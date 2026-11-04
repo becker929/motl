@@ -11,6 +11,6 @@ Checked 2026-11-03 on the Mac mini (Apple M6, macOS 27).
 - **Slice 1 results:** all 42 run and trap programs (C from `c/motlc`) pass with `ccomp -I runtime OUT.c motl_rt.o`. They pass under default flags, `-std=c99`, `-std=c11`, `-std=c18` and `-O0`, with `-Wall -Werror`, and ccomp prints no diagnostics.
 - **Assembler warning:** CompCert writes `\077` back into string data as a literal `?`, so Apple's assembler warns "trigraph ignored". The warning is harmless, and `-Werror` doesn't cover it.
 - **The interpreter can't run MotL programs:** `ccomp -interp` has no model for `memcpy`, `write` or `_exit`.
-- **Reproduce:** `python3 -I tools/run_ccomp.py ~/_agent_scratch/compcert/install/bin/ccomp` (written for slice 1).
+- **Reproduce:** compile the runtime and an emitted file with `~/_agent_scratch/compcert/install/bin/ccomp -I runtime OUT.c runtime/motl_rt.c -o PROGRAM`, then run it. The check covered slice 1; rerunning it on v0.1 output is a follow-up.
 
 **Conclusion:** the C99 plus `_Static_assert` dialect works on both Clang and CompCert here. The design doc's gate for the C dialect ("CompCert's C version and macOS arm64 support are checked") is met.
