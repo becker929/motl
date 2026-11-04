@@ -19,6 +19,7 @@ import time
 import wave
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+PORT = 8089  # targets/http_server/README.md
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'tools'))
 import motl  # noqa: E402
 
@@ -129,7 +130,7 @@ def check_mp3(exe, work):
 
 
 def http_request(raw, timeout=5):
-    s = socket.create_connection(('127.0.0.1', 8080), timeout=timeout)
+    s = socket.create_connection(('127.0.0.1', PORT), timeout=timeout)
     s.sendall(raw)
     s.shutdown(socket.SHUT_WR)
     data = b''
@@ -147,12 +148,12 @@ def check_http(exe, work):
     try:
         for _ in range(50):
             try:
-                socket.create_connection(('127.0.0.1', 8080), timeout=0.2).close()
+                socket.create_connection(('127.0.0.1', PORT), timeout=0.2).close()
                 break
             except OSError:
                 time.sleep(0.1)
         else:
-            print('FAIL: nothing is listening on 127.0.0.1:8080.')
+            print('FAIL: nothing is listening on 127.0.0.1:%d.' % PORT)
             return 1
         index = open(os.path.join(work, 'www', 'index.html'), 'rb').read()
         logo = open(os.path.join(work, 'www', 'logo.png'), 'rb').read()
@@ -195,7 +196,7 @@ def check_http(exe, work):
                 print('FAIL %s:\n  got:  %r\n  want: %r' % (name, got[:200], want[:200]))
                 status = 1
         # A client that connects and says nothing must not block the server forever.
-        idle = socket.create_connection(('127.0.0.1', 8080))
+        idle = socket.create_connection(('127.0.0.1', PORT))
         start = time.monotonic()
         try:
             got = http_request(b'GET / HTTP/1.0\r\n\r\n', timeout=15)

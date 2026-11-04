@@ -1,6 +1,6 @@
 # HTTP server
 
-Listen on 127.0.0.1, port 8080, and serve files from the `www` folder in the current directory over HTTP/1.0, one connection at a time, forever.
+Listen on 127.0.0.1, port 8089, and serve files from the `www` folder in the current directory over HTTP/1.0, one connection at a time, forever.
 
 ## For each connection
 
