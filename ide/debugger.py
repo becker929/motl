@@ -69,6 +69,13 @@ class Session:
                 'motl': bool(path and path.endswith('.motl') and c_fn[:2] in ('m_', 't_'))}
 
     def value(self, v, depth):
+        # An inout parameter is a pointer in C; show what it points at, as MotL does.
+        if v.GetType().IsPointerType() and depth == 0:
+            name = v.GetName()
+            v = v.Dereference()
+            out = self.value(v, depth)
+            out['name'] = name or out['name']
+            return out
         t = v.GetType()
         tn = t.GetName() or ''
         out = {'name': v.GetName() or '', 'type': tn}
@@ -81,9 +88,35 @@ class Session:
         if depth >= MAX_DEPTH:
             out['value'] = '{…}'
             return out
+        # A MotL slice is a C struct of a pointer and a length: show the elements it views.
+        if n == 2 and v.GetChildAtIndex(0).GetType().IsPointerType() and v.GetChildAtIndex(1).GetType().GetBasicType() in (
+                lldb.eBasicTypeUnsignedLong, lldb.eBasicTypeUnsignedLongLong):
+            ptr, length = v.GetChildAtIndex(0), v.GetChildAtIndex(1).GetValueAsUnsigned()
+            elem = ptr.GetType().GetPointeeType()
+            shown = min(length, MAX_CHILDREN)
+            out['type'] = '[]' + (elem.GetName() or '')
+            kids = []
+            if shown:
+                target = v.GetTarget()
+                arr = target.CreateValueFromAddress('slice', lldb.SBAddress(ptr.GetValueAsUnsigned(), target), elem.GetArrayType(shown))
+                for i in range(shown):
+                    kids.append(self.value(arr.GetChildAtIndex(i), depth + 1))
+            if length > shown:
+                kids.append({'name': '…', 'type': '', 'value': '%d more' % (length - shown)})
+            out['children'] = kids
+            out['value'] = 'length %d' % length
+            return out
+        # A MotL array is a C struct around one C array: show the elements.
+        if n == 1 and '[' in (v.GetChildAtIndex(0).GetType().GetName() or ''):
+            inner = v.GetChildAtIndex(0)
+            out['type'] = inner.GetType().GetName() or tn
+            v, n = inner, inner.GetNumChildren()
         kids = []
         for i in range(min(n, MAX_CHILDREN)):
-            kids.append(self.value(v.GetChildAtIndex(i), depth + 1))
+            kid = self.value(v.GetChildAtIndex(i), depth + 1)
+            if kid['name'].startswith('v_'):
+                kid['name'] = kid['name'][2:]  # a struct field's MotL name
+            kids.append(kid)
         if n > MAX_CHILDREN:
             kids.append({'name': '…', 'type': '', 'value': '%d more' % (n - MAX_CHILDREN)})
         out['children'] = kids

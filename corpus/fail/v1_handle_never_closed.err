@@ -1,0 +1,2 @@
+error: handle_not_closed at 13:1: `ff` is still open here, where it goes out of reach.
+  help: Close every handle on every path: `file_close(sink ff) else err { ... }`. Even when leaving early on an error.

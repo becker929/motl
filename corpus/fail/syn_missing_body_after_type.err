@@ -1,2 +1,2 @@
 error: syntax_error at 2:17: Expected `{` to start the body of `value`, found `return`.
-  help: The body is a block in braces after the result type.
+  help: The body is a block in braces after the result type. If the function can fail, write `fails` and the error type first: `: i64 fails parse_error {`.

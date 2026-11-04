@@ -217,13 +217,13 @@ Any other pair, including converting a type to itself, is `bad_conversion` at th
 
 ### 5.2 Literal types
 
-An integer literal has no type of its own. It takes the type **expected** where it appears: the declared type it meets (as in section 5.1), or, as an argument of a built-in operation whose arguments must share one type (section 6), the type of the first argument that is not a literal. If every argument of such an operation is a literal, they take the type expected for the operation's result, when that is a type the operation accepts (so `let small: u8 = add(1, 2);` is legal); otherwise, and when nothing gives a type at all, an integer literal is `i64`. A float literal works the same way, defaulting to `f64`. The same goes for the two bounds of a `for` range, except that both literals there are always `i64`.
+An integer literal has no type of its own. It takes the type **expected** where it appears: the declared type it meets (as in section 5.1), or, as an argument of a built-in operation whose arguments must share one type (section 6), the type of the first argument that is not a literal. If every argument of such an operation is a literal, they take the type expected for the operation's result, when that is a type the operation accepts (so `let small: u8 = add(1, 2);` is legal). Otherwise the first argument's own default type (`i64` for an integer literal, `f64` for a float literal) is the shared type, and the other literals are checked against it: in `mul(0.1, 255)` the shared type is `f64`, so `255` is `type_mismatch` ("write `255.0`"). When nothing gives a type at all, an integer literal is `i64`. **An operation whose arguments are all literals, or such operations, is itself untyped in the same way**: it takes the type expected where it appears and passes it down to its arguments. So in `print_i64(add(2, mul(1.0, 4)))`, `mul(1.0, 4)` is expected to be `i64`, and the error is at `1.0`. A float literal works the same way, defaulting to `f64`. The same goes for the two bounds of a `for` range, except that both literals there are always `i64`.
 
 - An integer literal expected as a float type, or a float literal expected as an integer type: `type_mismatch` at the literal. (`1.0` is a float; `1` is an integer.)
 - An integer literal whose value doesn't fit its type: `literal_range` at the literal. Negative numbers are written `neg(5)`. **`neg` applied directly to an integer or float literal is itself a literal**, with the negative value: it takes its type like any literal, and its position is that of `neg`. So `let low: i8 = neg(128);` is legal, `let low: u8 = neg(1);` is `literal_range` at `neg`, and `neg(0)` is 0.
 - A float literal is rounded to the nearest value of its type. If that is infinite: `literal_range`. The compilers write float literals into the C as their source text with a suffix (`f` for `f32`), so the C compiler does the rounding.
 
-`none` and `fill(...)` also take their type from the expected type. With no expected type: `no_type_context` at `none` or `fill`.
+`none`, `fill(...)` and array literals also take their type from the expected type. With no expected type at all: `no_type_context` at `none`, `fill` or the `[`. With an expected type of the wrong kind (`none` where no optional is expected, `fill` or `[1, 2]` where no array is expected): `type_mismatch` at it, saying what was expected.
 
 ## 6. Operations
 
@@ -307,6 +307,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 
 - A slice is made only as an argument, written `place[lo..hi]` (half-open: `lo` up to but not including `hi`), where `place` is an array (any variable, parameter or constant) or a slice parameter. Elsewhere: `slice_position` at the `..`. `lo` and `hi` are `u64` (narrower unsigned types widen). At run time `lo ≤ hi ≤ len(place)`, or the program traps `bounds`.
 - A slice parameter may also be passed on whole, by name, to another slice parameter.
+- A slice argument has the type `[]T`. Passed to a parameter that isn't a slice, it is `type_mismatch` at the argument, like any other wrong type (`print(buf[0..4])`: use `print_bytes`).
 - For an `inout` slice parameter, the argument is `inout place[lo..hi]` and the place must be changeable (a `var` or an `inout` parameter). Writing `buf[ii] = value;` inside the callee changes the caller's array.
 - Indexing: `xs[ii]` on an array or slice, where `ii` is `u64` (narrower unsigned types widen; a signed index is `type_mismatch`). Out of range traps `bounds`. Indexing anything else: `not_indexable` at the `[`.
 
@@ -327,7 +328,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 
 ### 8.1 Values and calls
 
-- Each argument must have the parameter's type (with widening); the count must match. Wrong count: `wrong_arity` at the call's name. Wrong type: `type_mismatch` at that argument.
+- Each argument must have the parameter's type (with widening); the count must match. Wrong count: `wrong_arity` at the call's name; the call still has its declared result type. Wrong type: `type_mismatch` at that argument.
 - A `void` call used where a value is needed: `void_value` at the call's name.
 - An expression statement that is a call must have a `void` result: `unused_result` at the call's name. Use `_ = call(...);` to discard a value.
 - `let` and `var` initializers, assignments and `return` values must have the declared type (with widening): `type_mismatch` at the expression.

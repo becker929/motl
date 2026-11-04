@@ -1,0 +1,328 @@
+//! The handle walk (SPEC.md section 11.3): every handle is consumed exactly
+//! once on every path.
+
+use std::collections::HashMap;
+
+use crate::ast::*;
+use crate::body::{Fx, LocalKind};
+use crate::error::{CompileError, Pos, Result};
+use crate::types::Type;
+
+#[derive(Clone)]
+struct Handle {
+    name: String,
+    /// Owned handles (`var`s and `sink` parameters) must be consumed.
+    owned: bool,
+    kind: &'static str,
+    /// `None` while live; the position where it was consumed.
+    consumed: Option<Pos>,
+}
+
+/// The handles in scope, in declaration order.
+type State = Vec<Handle>;
+
+struct Loop {
+    /// Handles declared before the loop.
+    outer: usize,
+    start: State,
+}
+
+struct Walk<'a> {
+    /// Handle variables by name: (owned, type name).
+    handles: HashMap<String, (bool, &'static str)>,
+    loops: Vec<Loop>,
+    _fx: &'a Fx<'a>,
+}
+
+fn close_text(name: &str, kind: &str) -> String {
+    match kind {
+        "file" => format!("`file_close(sink {name}) else err {{ ... }}`"),
+        "conn" => format!("`conn_close(sink {name}) ...`"),
+        _ => format!("`listener_close(sink {name}) ...`"),
+    }
+}
+
+fn not_closed(h: &Handle, pos: Pos) -> CompileError {
+    CompileError::new("handle_not_closed", pos, &[("name", &h.name), ("close", &close_text(&h.name, h.kind))])
+}
+
+fn same(a: &State, b: &State, upto: usize) -> Option<String> {
+    a.iter().zip(b).take(upto).find(|(x, y)| x.consumed.is_some() != y.consumed.is_some()).map(|(x, _)| x.name.clone())
+}
+
+impl Walk<'_> {
+    fn find(state: &mut State, name: &str) -> Option<usize> {
+        state.iter().rposition(|h| h.name == name)
+    }
+
+    /// Visits an expression's arguments: `sink` consumes, `inout` uses.
+    fn expr(&self, e: &Expr, state: &mut State) -> Result<()> {
+        match &e.kind {
+            ExprKind::Call { callee, args, .. } => {
+                self.path(callee, state)?;
+                for a in args {
+                    if let (Mode::Sink | Mode::Inout, ExprKind::Path(p)) = (a.mode, &a.expr.kind) {
+                        if p.parts.is_empty() && self.handles.contains_key(&p.root) {
+                            if let Some(i) = Self::find(state, &p.root) {
+                                if let Some(at) = state[i].consumed {
+                                    let line = at.line.to_string();
+                                    return Err(CompileError::new(
+                                        "handle_used_after_close",
+                                        p.root_pos,
+                                        &[("name", &p.root), ("line", &line)],
+                                    ));
+                                }
+                                if a.mode == Mode::Sink {
+                                    state[i].consumed = Some(p.root_pos);
+                                }
+                            }
+                            continue;
+                        }
+                    }
+                    self.expr(&a.expr, state)?;
+                }
+                Ok(())
+            }
+            ExprKind::Some(inner) => self.expr(inner, state),
+            ExprKind::Convert { value, .. } => self.expr(value, state),
+            ExprKind::Array(elems) => {
+                for el in elems {
+                    self.expr(el, state)?;
+                }
+                Ok(())
+            }
+            ExprKind::Path(p) => self.path(p, state),
+            ExprKind::Struct { fields, .. } => {
+                for (_, _, v) in fields {
+                    self.expr(v, state)?;
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn path(&self, p: &Path, state: &mut State) -> Result<()> {
+        for part in &p.parts {
+            match part {
+                PathPart::Index { index, .. } => self.expr(index, state)?,
+                PathPart::Slice { lo, hi, .. } => {
+                    self.expr(lo, state)?;
+                    self.expr(hi, state)?;
+                }
+                PathPart::Field { .. } => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Walks a block; returns the state at its end, or `None` if it ends.
+    fn block(&mut self, b: &Block, mut state: State) -> Result<Option<State>> {
+        let depth = state.len();
+        for s in &b.statements {
+            match self.statement(s, state)? {
+                Some(next) => state = next,
+                None => return Ok(None),
+            }
+        }
+        for h in &state[depth..] {
+            if h.owned && h.consumed.is_none() {
+                return Err(not_closed(h, b.close));
+            }
+        }
+        state.truncate(depth);
+        Ok(Some(state))
+    }
+
+    fn leave(&self, state: &State, from: usize, pos: Pos) -> Result<()> {
+        for h in &state[from..] {
+            if h.owned && h.consumed.is_none() {
+                return Err(not_closed(h, pos));
+            }
+        }
+        Ok(())
+    }
+
+    fn loop_check(&self, state: &State, pos: Pos) -> Result<()> {
+        let lp = self.loops.last().expect("inside a loop");
+        if let Some(name) = same(state, &lp.start, lp.outer) {
+            return Err(CompileError::new("handle_closed_in_loop", pos, &[("name", &name)]));
+        }
+        Ok(())
+    }
+
+    /// Merges branch results: they must agree on every handle from before.
+    fn merge(&self, results: Vec<Option<State>>, upto: usize, pos: Pos) -> Result<Option<State>> {
+        let live: Vec<State> = results.into_iter().flatten().collect();
+        for other in live.iter().skip(1) {
+            if let Some(name) = same(&live[0], other, upto) {
+                return Err(CompileError::new("handle_maybe_closed", pos, &[("name", &name)]));
+            }
+        }
+        Ok(live.into_iter().next())
+    }
+
+    fn else_clause(&mut self, oc: &Option<ElseClause>, state: &State) -> Result<()> {
+        if let Some(oc) = oc {
+            self.block(&oc.block, state.clone())?;
+        }
+        Ok(())
+    }
+
+    fn statement(&mut self, s: &Statement, mut state: State) -> Result<Option<State>> {
+        match &s.kind {
+            StatementKind::Declare { name, init, otherwise, mutable, .. } => {
+                self.expr(init, &mut state)?;
+                self.else_clause(otherwise, &state)?;
+                if *mutable {
+                    if let Some(&(owned, kind)) = self.handles.get(name) {
+                        state.push(Handle { name: name.clone(), owned, kind, consumed: None });
+                    }
+                }
+                Ok(Some(state))
+            }
+            StatementKind::Assign { target, value, .. } => {
+                self.path(target, &mut state)?;
+                self.expr(value, &mut state)?;
+                Ok(Some(state))
+            }
+            StatementKind::Discard(e) => {
+                self.expr(e, &mut state)?;
+                Ok(Some(state))
+            }
+            StatementKind::Call { call, otherwise } => {
+                let is_exit = matches!(&call.kind, ExprKind::Call { callee, .. } if callee.root == "exit" && callee.parts.is_empty());
+                if is_exit && otherwise.is_none() {
+                    return Ok(None);
+                }
+                self.expr(call, &mut state)?;
+                self.else_clause(otherwise, &state)?;
+                Ok(Some(state))
+            }
+            StatementKind::If { cond, then, otherwise } => {
+                self.expr(cond, &mut state)?;
+                let upto = state.len();
+                let a = self.block(then, state.clone())?;
+                let b = match otherwise {
+                    None => Some(state.clone()),
+                    Some(Else::Block(b)) => self.block(b, state.clone())?,
+                    Some(Else::If(nested)) => self.statement(nested, state.clone())?,
+                };
+                self.merge(vec![a, b], upto, s.pos)
+            }
+            StatementKind::Match { value, arms, else_arm, .. } => {
+                self.expr(value, &mut state)?;
+                let upto = state.len();
+                let mut results = Vec::new();
+                for arm in arms {
+                    results.push(self.block(&arm.block, state.clone())?);
+                }
+                if let Some((_, b)) = else_arm {
+                    results.push(self.block(b, state.clone())?);
+                }
+                self.merge(results, upto, s.pos)
+            }
+            StatementKind::While { cond, body } => {
+                self.expr(cond, &mut state)?;
+                self.loop_body(body, state)
+            }
+            StatementKind::For { lo, hi, body, .. } => {
+                self.expr(lo, &mut state)?;
+                self.expr(hi, &mut state)?;
+                self.loop_body(body, state)
+            }
+            StatementKind::Return(value) => {
+                if let Some(v) = value {
+                    match &v.kind {
+                        ExprKind::Path(p) if p.parts.is_empty() && self.handles.contains_key(&p.root) => {
+                            if let Some(i) = Self::find(&mut state, &p.root) {
+                                if let Some(at) = state[i].consumed {
+                                    let line = at.line.to_string();
+                                    return Err(CompileError::new(
+                                        "handle_used_after_close",
+                                        p.root_pos,
+                                        &[("name", &p.root), ("line", &line)],
+                                    ));
+                                }
+                                state[i].consumed = Some(p.root_pos);
+                            }
+                        }
+                        _ => self.expr(v, &mut state)?,
+                    }
+                }
+                self.leave(&state, 0, s.pos)?;
+                Ok(None)
+            }
+            StatementKind::Fail(v) => {
+                self.expr(v, &mut state)?;
+                self.leave(&state, 0, s.pos)?;
+                Ok(None)
+            }
+            StatementKind::Break | StatementKind::Continue => {
+                if !self.loops.is_empty() {
+                    self.loop_check(&state, s.pos)?;
+                    let outer = self.loops.last().map_or(0, |l| l.outer);
+                    self.leave(&state, outer, s.pos)?;
+                }
+                Ok(None)
+            }
+        }
+    }
+
+    fn loop_body(&mut self, body: &Block, state: State) -> Result<Option<State>> {
+        self.loops.push(Loop { outer: state.len(), start: state.clone() });
+        let r = self.block(body, state.clone());
+        let end = match r {
+            Ok(end) => end,
+            Err(e) => {
+                self.loops.pop();
+                return Err(e);
+            }
+        };
+        if let Some(end) = &end {
+            let r = self.loop_check(end, body.close);
+            if r.is_err() {
+                self.loops.pop();
+                return r.map(|_| None);
+            }
+        }
+        self.loops.pop();
+        Ok(Some(state))
+    }
+}
+
+pub fn walk(fx: &Fx, body: &Block) -> Result<()> {
+    let mut handles = HashMap::new();
+    let mut state = State::new();
+    for local in &fx.locals {
+        let Type::Handle(h) = local.ty else { continue };
+        let owned = match local.kind {
+            LocalKind::Var | LocalKind::Param(Mode::Sink) => true,
+            LocalKind::Param(Mode::Inout) => false,
+            _ => continue,
+        };
+        handles.insert(local.name.clone(), (owned, h.name()));
+        if let LocalKind::Param(_) = local.kind {
+            state.push(Handle { name: local.name.clone(), owned, kind: h.name(), consumed: None });
+        }
+    }
+    if handles.is_empty() {
+        return Ok(());
+    }
+    let mut w = Walk { handles, loops: Vec::new(), _fx: fx };
+    // Parameters belong to the body's scope: the body's `}` checks them.
+    let depth = 0;
+    let mut st = state;
+    for s in &body.statements {
+        match w.statement(s, st)? {
+            Some(next) => st = next,
+            None => return Ok(()),
+        }
+    }
+    for h in &st[depth..] {
+        if h.owned && h.consumed.is_none() {
+            return Err(not_closed(h, body.close));
+        }
+    }
+    Ok(())
+}

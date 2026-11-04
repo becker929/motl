@@ -1,0 +1,2 @@
+error: duplicate_field at 8:36: The field `xx` is given twice.
+  help: Each field appears once.

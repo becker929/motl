@@ -1,0 +1,2 @@
+error: type_mismatch at 5:23: Argument 2 of `add` is `u32`, but argument 1 is `u8`.
+  help: Both sides of an operation must have the same type. Convert one with `as(u8, value)`.

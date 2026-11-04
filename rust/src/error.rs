@@ -16,9 +16,11 @@ impl Pos {
 }
 
 /// The first error found; the compiler stops there (SPEC.md section 1).
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct CompileError {
-    pub code: &'static str,
+    pub code: String,
+    /// The file, relative to the package directory, for a package.
+    pub path: Option<String>,
     pub pos: Pos,
     pub message: String,
     pub help: String,
@@ -28,7 +30,10 @@ pub struct CompileError {
 pub type Vars<'a> = &'a [(&'a str, &'a str)];
 
 fn template(key: &str) -> &'static Template {
-    TEMPLATES.iter().find(|t| t.key == key).unwrap_or_else(|| panic!("no message template `{key}`"))
+    TEMPLATES
+        .iter()
+        .find(|t| t.key == key)
+        .unwrap_or_else(|| panic!("no message template `{key}`"))
 }
 
 /// Replaces every `${name}` in `text` with its value from `vars`.
@@ -54,25 +59,31 @@ fn fill(text: &str, vars: Vars) -> String {
 
 /// The error code for a template key: `syntax.*` is `syntax_error`, any
 /// other key is its code, optionally followed by `.situation`.
-fn code_of(key: &str) -> &'static str {
-    const CODES: &[&str] = &[
-        "not_utf8", "not_nfc", "bad_whitespace", "illegal_character", "ascii_operator",
-        "bad_number", "bad_identifier", "bad_string", "syntax_error", "literal_overflow",
-        "unknown_type", "reserved_name", "duplicate_function", "shadowing", "unknown_name",
-        "unused_variable", "var_never_assigned", "not_assignable", "wrong_arity",
-        "type_mismatch", "void_value", "unused_result", "unreachable_code", "missing_return",
-        "missing_main", "bad_main", "recursion",
-    ];
+fn code_of(key: &str) -> String {
     let base = key.split('.').next().unwrap_or(key);
-    let base = if base == "syntax" { "syntax_error" } else { base };
-    CODES.iter().find(|c| **c == base).copied().unwrap_or_else(|| panic!("unknown code in `{key}`"))
+    if base == "syntax" { "syntax_error".to_string() } else { base.to_string() }
 }
 
 impl CompileError {
     /// The error for the MESSAGES.md entry `key`, with its placeholders filled.
     pub fn new(key: &str, pos: Pos, vars: Vars) -> Self {
         let t = template(key);
-        CompileError { code: code_of(key), pos, message: fill(t.message, vars), help: fill(t.help, vars) }
+        // In a test, `${fn}` in backticks reads "this test" (MESSAGES.md 7).
+        let in_test = vars.iter().any(|(n, _)| *n == "in_test");
+        let prep = |text: &str| -> String {
+            if in_test {
+                text.replace("`${fn}`", "this test").replace("${fn}", "this test")
+            } else {
+                text.to_string()
+            }
+        };
+        CompileError {
+            code: code_of(key),
+            path: None,
+            pos,
+            message: fill(&prep(t.message), vars),
+            help: fill(&prep(t.help), vars),
+        }
     }
 
     /// A syntax error; for an entry marked `(name)`, a keyword found there
@@ -90,9 +101,10 @@ impl CompileError {
 
 impl fmt::Display for CompileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let path = self.path.as_ref().map_or(String::new(), |p| format!("{p}:"));
         write!(
             f,
-            "error: {} at {}:{}: {}\n  help: {}",
+            "error: {} at {path}{}:{}: {}\n  help: {}",
             self.code, self.pos.line, self.pos.col, self.message, self.help
         )
     }

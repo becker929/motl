@@ -1,2 +1,2 @@
-error: type_mismatch at 3:19: A string can only be the argument of `print`.
-  help: MotL has no string type yet, so strings can only be printed.
+error: type_mismatch at 3:19: A string can only be the argument of `print` or `bytes_of`.
+  help: Text as data is bytes: `let word: [5]u8 = bytes_of("hello");`.

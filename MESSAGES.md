@@ -42,6 +42,8 @@ H: help template
 - an integer literal that has no type yet: the words `a whole number`. That includes a literal where the expected type isn't a number, as in `print(42)` or `if 1 {`: it can't take that type, so it never gets one.
 - a float literal that has no type yet: the words `a float`, by the same rule
 - an unknown type written in the source: its name in backticks
+- `none` where something else is expected: `` `none` ``
+- an array literal where no array is expected: its type with the elements' default types, like `` `[2]i64` ``; `fill(...)` there: the words `an array`
 
 `${expected_bare}`, `${type_bare}` and `${t}` are the type's text with no backticks.
 
@@ -399,7 +401,7 @@ H: The largest integer type is `u64`, up to 18446744073709551615.
 
 ### syntax_error
 
-Each place in the grammar where parsing can fail has its own entry. `${found}` is the token found (section 3).
+Each place in the grammar where parsing can fail has its own entry. `${found}` is the token found (section 3). Where an entry names the function being called (`${name}` in `syntax.argument`, `syntax.call_after` and `syntax.call_end`), it is the callee's path as written, with no spaces: `print`, `http.parse`, `values[0]`.
 
 **Keyword rule.** For the entries marked `(name)`, if `${found}` is a keyword, the help line is instead:
 
@@ -681,7 +683,7 @@ M: Expected `:` and a type after `${kw} ${name}`, found ${found}.
 H: Every variable has a type: `${kw} ${name}: i64 = 0;`.
 
 [syntax.decl_equals]
-# After ${kw} ${name}: ${type}, where ${type} is the type's source text.
+# After ${kw} ${name}: ${type}, where ${type} is the type's source text with no spaces (`i64`, `[4]u8`, `http.request`). The same goes for ${type} in syntax.const_equals and syntax.decl_end.
 M: Expected `=` and a starting value after `${kw} ${name}: ${type}`, found ${found}.
 H: Every variable starts with a value: `${kw} ${name}: ${type} = ...;`.
 
@@ -1205,7 +1207,7 @@ M: `${text}` doesn't fit in ${type}.
 H: ${type} holds ${range}.
 
 [no_type_context]
-# none, fill, or an array literal with no expected type. ${what} is `none`, `fill` or `an array`.
+# none, fill, or an array literal with no expected type. ${what} is `` `none` `` or `` `fill` ``, with the backticks, or the words `an array`, without them.
 M: The type of ${what} isn't known here.
 H: Give it a declared type, like `let empty: ?i64 = none;` or `var buf: [64]u8 = fill(0);`.
 

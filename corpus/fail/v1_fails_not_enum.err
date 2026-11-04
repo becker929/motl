@@ -1,0 +1,2 @@
+error: type_mismatch at 2:19: The error type after `fails` must be an enum, but `i64` is not.
+  help: Declare the errors as an enum: `enum parse_error { too_long, bad_digit }`.

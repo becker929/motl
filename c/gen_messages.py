@@ -28,6 +28,8 @@ def cstr(s):
         else: r += ch
     return r + '"'
 entries = [e for e in entries if e['key'] != 'key']
+# Entries marked unused in MESSAGES.md have no text.
+entries = [e for e in entries if 'M' in e or 'H' in e]
 for e in entries: assert 'M' in e and 'H' in e, e
 out = ['/* Message templates, transcribed mechanically from MESSAGES.md (sections 4',
        ' * to 7). Text is literal except ${name} placeholders. */',

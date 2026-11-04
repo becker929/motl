@@ -1,0 +1,2 @@
+error: type_mismatch at 11:10: `helper` fails with `oops`, but this is `other`.
+  help: `fail` takes a variant of the error type: `fail oops.something;`.

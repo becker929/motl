@@ -298,6 +298,12 @@ class Debug:
             Debug.LLDB_PATH = subprocess.run(['lldb', '-P'], capture_output=True, text=True).stdout.strip()
         env = dict(os.environ, MOTL_LLDB_PATH=Debug.LLDB_PATH)
         self.out = tempfile.NamedTemporaryFile(prefix='motl-debug-', suffix='.out', delete=False).name
+        # macOS won't let lldb launch a program stored under ~/Desktop (its
+        # privacy protection holds the launch forever), so debug a copy.
+        self.copy_dir = tempfile.mkdtemp(prefix='motl-debug-')
+        copy = os.path.join(self.copy_dir, os.path.basename(exe))
+        shutil.copy2(exe, copy)
+        exe = copy
         self.proc = subprocess.Popen(['/usr/bin/python3', '-I', os.path.join(HERE, 'debugger.py')],
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, text=True)
         self.lock = threading.Lock()
@@ -334,6 +340,7 @@ class Debug:
             os.unlink(self.out)
         except OSError:
             pass
+        shutil.rmtree(self.copy_dir, ignore_errors=True)
 
 
 sessions = {}

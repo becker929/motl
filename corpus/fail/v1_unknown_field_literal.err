@@ -1,0 +1,2 @@
+error: unknown_field at 8:36: `point` has no field named `zz`.
+  help: Its fields are `xx` and `yy`.

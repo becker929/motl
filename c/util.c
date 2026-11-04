@@ -1,4 +1,4 @@
-/* Errors, memory and buffers. */
+/* Errors, memory, buffers and the file table. */
 #include "common.h"
 
 #include <stdarg.h>
@@ -102,4 +102,39 @@ void buf_printf(Buf *b, const char *fmt, ...) {
     vsnprintf(b->data + b->len, (size_t)n + 1, fmt, ap);
     va_end(ap);
     b->len += (size_t)n;
+}
+
+char *xstrdup(const char *s) { return xstrndup(s, strlen(s)); }
+
+void buf_put(Buf *b, const char *s, size_t n) {
+    buf_reserve(b, n);
+    if (n) memcpy(b->data + b->len, s, n);
+    b->len += n;
+    b->data[b->len] = '\0';
+}
+
+char *buf_str(Buf *b) {
+    if (!b->data) buf_reserve(b, 0), b->data[0] = '\0';
+    return b->data;
+}
+
+bool pos_before(Pos a, Pos b) { return a.line < b.line || (a.line == b.line && a.col < b.col); }
+bool pos_same(Pos a, Pos b) { return a.line == b.line && a.col == b.col; }
+
+FileInfo *g_files;
+int g_nfiles;
+bool g_package;
+static int files_cap;
+
+int add_file(const char *rel, const char *disk) {
+    if (g_nfiles == files_cap) {
+        int cap = files_cap ? files_cap * 2 : 16;
+        FileInfo *f = xalloc(sizeof(FileInfo) * (size_t)cap);
+        if (g_nfiles) memcpy(f, g_files, sizeof(FileInfo) * (size_t)g_nfiles);
+        g_files = f;
+        files_cap = cap;
+    }
+    g_files[g_nfiles].rel = xstrdup(rel);
+    g_files[g_nfiles].disk = xstrdup(disk);
+    return g_nfiles++;
 }

@@ -1,2 +1,2 @@
 error: syntax_error at 2:1: Expected `fn` to start a function, found `print`.
-  help: Code goes inside functions, and every program starts in `main`. Write `fn main() {` before your code and `}` after it.
+  help: Code goes inside functions, and every program starts in `main`. Write `fn main() {` before your code and `}` after it. At the top level you can also declare `struct`, `enum`, `const` and `test`.

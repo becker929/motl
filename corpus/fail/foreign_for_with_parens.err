@@ -1,0 +1,2 @@
+error: syntax_error at 3:9: Expected a name after `for`, found `(`.
+  help: Write `for count in 0..10 { ... }`.

@@ -2,7 +2,7 @@
 compilers on each mutant. Any difference in the error (code, position,
 text) or in the built program's behavior points at a gap in the spec.
 
-    python3 -I tools/differential.py [-n 2000] [--seed 1] [--run]
+    python3 -I tools/differential.py [-n 2000] [--seed 1] [--run] [--compilers c,rust]
 
 Without --run, only compile results are compared, which is fast. With
 --run, programs that compile are also built and run. Disagreements are
@@ -83,6 +83,8 @@ def main(argv):
     if '--seed' in argv:
         seed = int(argv[argv.index('--seed') + 1])
     compilers = motlkit.available()
+    if '--compilers' in argv:
+        compilers = argv[argv.index('--compilers') + 1].split(',')
     if len(compilers) < 2:
         print('need at least two built compilers')
         return 2

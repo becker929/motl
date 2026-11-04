@@ -5,6 +5,7 @@
  * backtracking regex. */
 #include "messages.h"
 
+#include <setjmp.h>
 #include <string.h>
 
 typedef struct {
@@ -122,7 +123,7 @@ static bool uhex_ok(const Text *t, size_t from, size_t to, uint32_t *value) {
     return true;
 }
 
-static void put_utf8(Buf *b, uint32_t cp) {
+void put_utf8(Buf *b, uint32_t cp) {
     if (cp < 0x80) {
         buf_putc(b, (char)cp);
     } else if (cp < 0x800) {
@@ -140,32 +141,48 @@ static void put_utf8(Buf *b, uint32_t cp) {
     }
 }
 
+typedef struct {
+    uint32_t *c;
+    size_t n, cap;
+} Cps;
+
+static void cps_push(Cps *v, uint32_t c) {
+    if (v->n == v->cap) {
+        size_t cap = v->cap ? v->cap * 2 : 64;
+        uint32_t *nc = xalloc(sizeof(uint32_t) * cap);
+        if (v->n) memcpy(nc, v->c, sizeof(uint32_t) * v->n);
+        v->c = nc;
+        v->cap = cap;
+    }
+    v->c[v->n++] = c;
+}
+
 /* string  "(?:[\x20\x21\x23-\x5b\x5d-\x7e]|\\[nt\\"]|\\u\{UHEX\})*"
- * Decodes into *value and sets *mark to the first code point in
- * U+0300..U+036F in the value (0 if none). */
-static size_t match_string(const Text *t, size_t i, Buf *value, uint32_t *mark) {
+ * Decodes into *value (UTF-8) and *cps (code points). */
+static size_t match_string(const Text *t, size_t i, Buf *value, Cps *cps) {
     if (at(t, i) != '"') return 0;
     size_t j = i + 1;
-    *mark = 0;
     for (;;) {
         uint32_t c = at(t, j);
         if (c == '"') return j + 1 - i;
         if (c >= 0x20 && c <= 0x7e && c != '\\') {
             buf_putc(value, (char)c);
+            cps_push(cps, c);
             j++;
         } else if (c == '\\') {
             uint32_t e = at(t, j + 1);
-            if (e == 'n') buf_putc(value, '\n');
-            else if (e == 't') buf_putc(value, '\t');
-            else if (e == '\\') buf_putc(value, '\\');
-            else if (e == '"') buf_putc(value, '"');
+            uint32_t d = e == 'n' ? '\n' : e == 't' ? '\t' : e;
+            if (e == 'n' || e == 't' || e == '\\' || e == '"') {
+                buf_putc(value, (char)d);
+                cps_push(cps, d);
+            }
             else if (e == 'u' && at(t, j + 2) == '{') {
                 size_t k = j + 3;
                 while (is_hex(at(t, k))) k++;
                 uint32_t cp;
                 if (at(t, k) != '}' || !uhex_ok(t, j + 3, k, &cp)) return 0;
-                if (cp >= 0x300 && cp <= 0x36f && !*mark) *mark = cp;
                 put_utf8(value, cp);
+                cps_push(cps, cp);
                 j = k + 1;
                 continue;
             } else {
@@ -213,7 +230,12 @@ static const struct {
     TokKind kind;
 } KEYWORDS[] = {
     {"fn", T_FN}, {"let", T_LET}, {"var", T_VAR}, {"if", T_IF}, {"else", T_ELSE},
-    {"while", T_WHILE}, {"return", T_RETURN}, {"true", T_TRUE}, {"false", T_FALSE},
+    {"while", T_WHILE}, {"for", T_FOR}, {"in", T_IN}, {"match", T_MATCH}, {"when", T_WHEN},
+    {"break", T_BREAK}, {"continue", T_CONTINUE}, {"return", T_RETURN}, {"fail", T_FAIL},
+    {"fails", T_FAILS}, {"true", T_TRUE}, {"false", T_FALSE}, {"none", T_NONE}, {"some", T_SOME},
+    {"pub", T_PUB}, {"use", T_USE}, {"struct", T_STRUCT}, {"enum", T_ENUM}, {"const", T_CONST},
+    {"inout", T_INOUT}, {"sink", T_SINK}, {"test", T_TEST}, {"as", T_AS}, {"truncate", T_TRUNCATE},
+    {"bitcast", T_BITCAST},
 };
 
 static char *ascii_text(const Text *t, size_t i, size_t n) {
@@ -389,10 +411,26 @@ static _Noreturn void no_match(const Text *t, size_t i, Pos pos) {
     fail("illegal_character", pos, "illegal_character.control", "U", u_plus(c), NULL);
 }
 
-Token *lex(const Source *src, int *count) {
+Token *lex(const Source *src, int file, int *count) {
+    (void)file;
     Text t = {src->cps, src->len};
-    Vec toks = {0};
+    Vec *toks = xalloc(sizeof(Vec)); /* not a local: setjmp */
     size_t i = 0;
+    jmp_buf jb;
+    if (setjmp(jb)) {
+        /* A lexing error: it becomes a token, so a syntax error at an
+         * earlier position is still found first. */
+        g_catch = NULL;
+        Token *tok = xalloc(sizeof *tok);
+        tok->kind = T_ERROR;
+        tok->err = xalloc(sizeof(Diag));
+        *tok->err = g_caught;
+        tok->pos = g_caught.pos;
+        tok->text = "";
+        vec_push(toks, tok);
+        goto done;
+    }
+    g_catch = &jb;
     while (i < t.len) {
         Pos pos = src->pos[i];
         size_t n;
@@ -403,7 +441,7 @@ Token *lex(const Source *src, int *count) {
         Token *tok = xalloc(sizeof *tok);
         tok->pos = pos;
         Buf value = {0};
-        uint32_t mark = 0;
+        Cps cps = {0};
         TokKind punct;
         if ((n = match_float(&t, i))) {
             tok->kind = T_FLOAT;
@@ -417,27 +455,33 @@ Token *lex(const Source *src, int *count) {
             for (size_t k = 0; k < sizeof KEYWORDS / sizeof KEYWORDS[0]; k++) {
                 if (strcmp(tok->text, KEYWORDS[k].word) == 0) tok->kind = KEYWORDS[k].kind;
             }
-        } else if ((n = match_string(&t, i, &value, &mark))) {
-            if (mark) fail("bad_string", pos, "bad_string.not_nfc", "U", u_plus(mark), NULL);
+        } else if ((n = match_string(&t, i, &value, &cps))) {
+            long bad = nfc_report_index(cps.c, cps.n);
+            if (bad >= 0) fail("bad_string", pos, "bad_string.not_nfc", "U", u_plus(cps.c[bad]), NULL);
             tok->kind = T_STRING;
-            tok->bytes = value.data ? value.data : xalloc(1);
+            tok->bytes = buf_str(&value);
             tok->nbytes = value.len;
+            tok->text = ascii_text(&t, i, n); /* as written: ASCII, since non-ASCII is escaped */
         } else if ((n = match_punct(&t, i, &punct))) {
             tok->kind = punct;
             tok->text = ascii_text(&t, i, n);
         } else {
             no_match(&t, i, pos);
         }
-        vec_push(&toks, tok);
+        vec_push(toks, tok);
         i += n;
     }
-    Token *eof = xalloc(sizeof *eof);
+    g_catch = NULL;
+    Token *eof;
+done:
+    eof = xalloc(sizeof *eof);
     eof->kind = T_EOF;
     eof->pos = src->end;
-    vec_push(&toks, eof);
+    eof->text = "";
+    vec_push(toks, eof);
 
-    Token *out = xalloc(sizeof(Token) * (size_t)toks.len);
-    for (int k = 0; k < toks.len; k++) out[k] = *(Token *)toks.items[k];
-    *count = toks.len;
+    Token *out = xalloc(sizeof(Token) * (size_t)toks->len);
+    for (int k = 0; k < toks->len; k++) out[k] = *(Token *)toks->items[k];
+    *count = toks->len;
     return out;
 }

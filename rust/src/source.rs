@@ -1,6 +1,6 @@
 //! File checks (SPEC.md section 2) and the decoded source text.
 
-use crate::error::{code_point, CompileError, Pos, Result};
+use crate::error::{CompileError, Pos, Result};
 
 /// Source text as code points, with the position of each one.
 pub struct Source {
@@ -19,19 +19,14 @@ impl Source {
     }
 }
 
-/// The slice-1 NFC check: no combining diacritical marks.
-pub fn fails_nfc(c: char) -> bool {
-    ('\u{300}'..='\u{36f}').contains(&c)
-}
-
 /// Runs the four file checks in order and returns the decoded source.
 pub fn load(bytes: &[u8]) -> Result<Source> {
     let text = std::str::from_utf8(bytes).map_err(|_| CompileError::new("not_utf8", Pos::START, &[]))?;
-    if let Some(mark) = text.chars().find(|&c| fails_nfc(c)) {
-        return Err(CompileError::new("not_nfc", Pos::START, &[("U", &code_point(mark))]));
+    let chars: Vec<char> = text.chars().collect();
+    if crate::nfc::first_change(&chars).is_some() {
+        return Err(CompileError::new("not_nfc", Pos::START, &[]));
     }
 
-    let chars: Vec<char> = text.chars().collect();
     let mut positions = Vec::with_capacity(chars.len());
     let (mut line, mut col) = (1, 1);
     for &c in &chars {

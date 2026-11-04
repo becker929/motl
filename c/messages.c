@@ -53,6 +53,14 @@ static char *render(const char *tmpl, const char *key, const char **vars, int n)
                 fprintf(stderr, "motlc: internal error: %s needs ${%.*s}\n", key, (int)len, p + 2);
                 abort();
             }
+            if (value[0] == '\001') {
+                /* `${fn}` for a test: the words, without the backticks */
+                value++;
+                if (b.len && b.data[b.len - 1] == '`' && end[1] == '`') {
+                    b.data[--b.len] = '\0';
+                    end++;
+                }
+            }
             buf_puts(&b, value);
             p = end + 1;
         } else {
@@ -68,7 +76,7 @@ Diag diag_va(const char *code, Pos pos, const char *key, va_list ap) {
     for (;;) {
         const char *name = va_arg(ap, const char *);
         if (!name) break;
-        if (n == 16) abort();
+        if (n == 15) abort();
         vars[2 * n] = name;
         vars[2 * n + 1] = va_arg(ap, const char *);
         n++;
@@ -94,7 +102,7 @@ char *fill(const char *tmpl, ...) {
     for (;;) {
         const char *name = va_arg(ap, const char *);
         if (!name) break;
-        if (n == 16) abort();
+        if (n == 15) abort();
         vars[2 * n] = name;
         vars[2 * n + 1] = va_arg(ap, const char *);
         n++;
@@ -103,8 +111,25 @@ char *fill(const char *tmpl, ...) {
     return render(tmpl, "(inline)", vars, n);
 }
 
+char *where(Pos p) {
+    if (g_package) return strf("%s:%d:%d", g_files[p.file].rel, p.line, p.col);
+    return strf("%d:%d", p.line, p.col);
+}
+
+char *line_ref(Pos decl, Pos here) {
+    if (g_package && decl.file != here.file) return strf("%s line %d", g_files[decl.file].rel, decl.line);
+    return strf("%d", decl.line);
+}
+
+jmp_buf *g_catch;
+Diag g_caught;
+
 _Noreturn void report(Diag d) {
-    fprintf(stderr, "error: %s at %d:%d: %s\n  help: %s\n", d.code, d.pos.line, d.pos.col, d.msg, d.help);
+    if (g_catch) {
+        g_caught = d;
+        longjmp(*g_catch, 1);
+    }
+    fprintf(stderr, "error: %s at %s: %s\n  help: %s\n", d.code, where(d.pos), d.msg, d.help);
     exit(1);
 }
 

@@ -62,3 +62,5 @@ Every program is built with the spec's fixed flags, including `-Werror` and UBSa
 
 - Recursion, references, generics, allocators, the `set` parameter mode and float printing are absent in v0.1, by design. SPEC.md section 16 lists where the spec narrows the design doc.
 - CompCert is checked (see `docs/compcert.md`), but the driver builds with clang only.
+- A value of the wrong kind inside an array or struct literal (`none` in a `[4]i64`) gets the numeric-conversion help line, which doesn't fit. It needs its own MESSAGES.md entry.
+- Each compiler's `SPEC_NOTES.md` lists the readings it chose where the spec is silent and no corpus program tests the case. `tools/differential.py` finds such cases; the last run found no disagreements in 3,000 mutants.
