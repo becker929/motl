@@ -1,0 +1,4 @@
+// expect: trap overflow
+fn main() {
+    print_i64(mul(4611686018427387904, 2));
+}

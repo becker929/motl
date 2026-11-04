@@ -1,0 +1,2 @@
+error: bad_number at 3:15: Number prefixes are lowercase: `0x`, `0o` and `0b`.
+  help: Write `0x1f`.

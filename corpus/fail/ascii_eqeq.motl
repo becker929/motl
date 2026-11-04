@@ -1,0 +1,6 @@
+// expect: error ascii_operator 3
+fn main() {
+    if 1 == 2 {
+        print("no\n");
+    }
+}

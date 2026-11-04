@@ -1,0 +1,18 @@
+// expect: exit 0
+fn main() {
+    var outer: i64 = 0;
+    var row: i64 = 0;
+    while lt(row, 3) {
+        var col: i64 = 0;
+        while lt(col, 3) {
+            if eq(row, col) {
+                let diag: i64 = mul(row, 10);
+                outer = add(outer, diag);
+            }
+            col = add(col, 1);
+        }
+        row = add(row, 1);
+    }
+    print_i64(outer);
+    print("\n");
+}

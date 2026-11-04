@@ -1,0 +1,2 @@
+error: unreachable_code at 8:5: This statement can never run.
+  help: The code before it always returns. Delete it or move it above the `return`.

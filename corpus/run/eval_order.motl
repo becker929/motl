@@ -1,0 +1,11 @@
+// expect: exit 0
+fn tag(num: i64): i64 {
+    print_i64(num);
+    print(" ");
+    return num;
+}
+
+fn main() {
+    print_i64(add(tag(1), mul(tag(2), tag(3))));
+    print("\n");
+}

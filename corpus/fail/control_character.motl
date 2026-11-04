@@ -1,0 +1,4 @@
+// expect: error illegal_character 3:5
+fn main() {
+    
+}

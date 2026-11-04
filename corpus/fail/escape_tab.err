@@ -1,0 +1,2 @@
+error: bad_string at 3:11: Write a tab as `\t`, not as `\u{9}`.
+  help: Each character has exactly one spelling in a string.

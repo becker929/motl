@@ -1,0 +1,4 @@
+// expect: exit 0
+fn main() {
+    print("tab\there \"quoted\" back\\slash \u{e9}\n");
+}

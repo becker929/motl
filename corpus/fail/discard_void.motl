@@ -1,0 +1,4 @@
+// expect: error void_value 3
+fn main() {
+    _ = print("x");
+}

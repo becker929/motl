@@ -1,0 +1,4 @@
+// expect: error bad_whitespace 2
+fn main() {
+    print("x\n");
+}

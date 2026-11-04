@@ -1,0 +1,4 @@
+// expect: error bad_string 3
+fn main() {
+    print("bad \q");
+}

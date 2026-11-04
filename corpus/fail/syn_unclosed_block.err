@@ -1,0 +1,2 @@
+error: syntax_error at 3:18: The file ended inside the block that opens on line 2.
+  help: Add `}` to close it. Every `{` needs a matching `}`.

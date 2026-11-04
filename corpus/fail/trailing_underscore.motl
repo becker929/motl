@@ -1,0 +1,5 @@
+// expect: error bad_identifier 3
+fn main() {
+    let aa_: i64 = 1;
+    print_i64(aa_);
+}

@@ -1,0 +1,4 @@
+// expect: trap exit_range
+fn main() {
+    exit(256);
+}

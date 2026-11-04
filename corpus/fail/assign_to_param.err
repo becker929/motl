@@ -1,0 +1,2 @@
+error: not_assignable at 3:5: `num` is a parameter, and parameters can't change.
+  help: Copy it into a variable first: `var current: i64 = num;`.

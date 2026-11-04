@@ -1,0 +1,8 @@
+// expect: error type_mismatch 3:5
+fn helper() {
+    return 1;
+}
+
+fn main() {
+    helper();
+}

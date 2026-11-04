@@ -1,0 +1,4 @@
+// expect: error syntax_error 3:13
+fn main() {
+    let xx: = 1;
+}

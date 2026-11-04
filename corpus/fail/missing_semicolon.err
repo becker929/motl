@@ -1,0 +1,2 @@
+error: syntax_error at 4:1: Expected `;` to end the statement, found `}`.
+  help: Every statement except `if` and `while` ends with `;`.

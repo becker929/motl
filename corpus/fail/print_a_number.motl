@@ -1,0 +1,4 @@
+// expect: error type_mismatch 3:11
+fn main() {
+    print(42);
+}

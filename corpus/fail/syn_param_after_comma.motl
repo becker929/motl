@@ -1,0 +1,6 @@
+// expect: error syntax_error 2:18
+fn show(aa: i64, ) {
+}
+
+fn main() {
+}

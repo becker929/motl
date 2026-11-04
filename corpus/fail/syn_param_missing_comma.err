@@ -1,0 +1,2 @@
+error: syntax_error at 2:18: Expected `,` or `)` after the parameter `num`, found `flag`.
+  help: Separate parameters with commas and close the list with `)`.

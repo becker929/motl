@@ -1,0 +1,2 @@
+error: bad_string at 3:11: `\u{` needs hex digits and a closing `}`.
+  help: Write it like `\u{e9}`.

@@ -1,0 +1,4 @@
+// expect: error missing_main 4
+fn helper() {
+    print("x\n");
+}

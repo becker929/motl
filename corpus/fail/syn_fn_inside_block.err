@@ -1,0 +1,2 @@
+error: syntax_error at 5:1: Found `fn` inside the block that opens on line 2.
+  help: Functions can't be nested. Close the block with `}` first.

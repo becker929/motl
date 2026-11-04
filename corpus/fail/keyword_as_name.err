@@ -1,0 +1,2 @@
+error: syntax_error at 3:9: Expected a name after `let`, found `while`.
+  help: `while` is a keyword, so it can't be used as a name. Pick another name.

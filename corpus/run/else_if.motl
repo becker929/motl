@@ -1,0 +1,19 @@
+// expect: exit 0
+fn sign(value: i64): i64 {
+    if lt(value, 0) {
+        return neg(1);
+    } else if eq(value, 0) {
+        return 0;
+    } else {
+        return 1;
+    }
+}
+
+fn main() {
+    print_i64(sign(neg(4)));
+    print(" ");
+    print_i64(sign(0));
+    print(" ");
+    print_i64(sign(9));
+    print("\n");
+}

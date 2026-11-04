@@ -1,0 +1,2 @@
+error: bad_string at 3:11: Write a backslash as `\\`, not as `\u{5c}`.
+  help: Each character has exactly one spelling in a string.

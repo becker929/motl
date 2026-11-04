@@ -1,0 +1,9 @@
+// expect: error var_never_assigned 4:9
+fn main() {
+    var total: i64 = 0;
+    var ii: i64 = 1;
+    while le(ii, 10) {
+        total = add(total, ii);
+    }
+    print_i64(total);
+}

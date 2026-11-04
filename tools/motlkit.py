@@ -1,0 +1,88 @@
+"""Shared pieces for the corpus runner and the playground: where each
+compiler lives, how to compile MotL to C, how to build and run the C."""
+import os
+import subprocess
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BUILD = os.path.join(ROOT, 'build')
+RUNTIME = os.path.join(ROOT, 'runtime')
+
+COMPILERS = {
+    'c': os.path.join(ROOT, 'c', 'motlc'),
+    'ocaml': os.path.join(ROOT, 'ocaml', '_build', 'default', 'bin', 'motlc.exe'),
+    'rust': os.path.join(ROOT, 'rust', 'target', 'release', 'motlc'),
+}
+ORDER = ['c', 'ocaml', 'rust']
+
+# SPEC.md section 9: the one fixed set of flags.
+CFLAGS = ['-std=c99', '-O2', '-ffp-contract=off', '-Wall', '-Wextra', '-Werror',
+          '-fsanitize=undefined,address', '-fno-sanitize-recover=all']
+
+TIMEOUT = 10
+
+
+def available():
+    return [name for name in ORDER if os.path.exists(COMPILERS[name])]
+
+
+def runtime_object():
+    """Build runtime/motl_rt.c once with the fixed flags; rebuild when it changes."""
+    os.makedirs(BUILD, exist_ok=True)
+    obj = os.path.join(BUILD, 'motl_rt.o')
+    srcs = [os.path.join(RUNTIME, 'motl_rt.c'), os.path.join(RUNTIME, 'motl_rt.h')]
+    if not os.path.exists(obj) or os.path.getmtime(obj) < max(os.path.getmtime(s) for s in srcs):
+        subprocess.run(['clang', *CFLAGS, '-I', RUNTIME, '-c', srcs[0], '-o', obj], check=True)
+    return obj
+
+
+def compile_motl(compiler, src, out_c):
+    """Returns (ok, error) where error is (code, line, col, full stderr text) or None."""
+    try:
+        p = subprocess.run([COMPILERS[compiler], src, '-o', out_c], capture_output=True, timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return False, ('compiler_timeout', 0, 0, 'compiler took longer than %d s' % TIMEOUT)
+    if p.returncode == 0:
+        return True, None
+    text = p.stderr.decode('utf-8', 'replace')
+    first = text.split('\n')[0] if text else ''
+    if p.returncode == 1 and first.startswith('error: ') and ' at ' in first:
+        code, rest = first[len('error: '):].split(' at ', 1)
+        where = rest.split(':', 2)
+        try:
+            return False, (code, int(where[0]), int(where[1]), text)
+        except (ValueError, IndexError):
+            pass
+    return False, ('compiler_crash', 0, 0, 'status %d: %s' % (p.returncode, text[:500]))
+
+
+def build_c(c_file, exe):
+    """Returns (ok, clang_output)."""
+    p = subprocess.run(['clang', *CFLAGS, '-I', RUNTIME, c_file, runtime_object(), '-o', exe],
+                       capture_output=True, timeout=60)
+    return p.returncode == 0, p.stderr.decode('utf-8', 'replace')
+
+
+def run_exe(exe, timeout=TIMEOUT):
+    """Returns (status, stdout_bytes, stderr_text). status None means timeout."""
+    try:
+        p = subprocess.run([exe], capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired as e:
+        return None, e.stdout or b'', 'timed out after %d s' % timeout
+    return p.returncode, p.stdout, p.stderr.decode('utf-8', 'replace')
+
+
+def expectation(src):
+    """Parse a corpus file's first line: ('exit', n) | ('error', code, line) | ('trap', kind) | None."""
+    with open(src, 'rb') as f:
+        first = f.readline().decode('ascii', 'replace').strip()
+    if not first.startswith('// expect: '):
+        return None
+    parts = first[len('// expect: '):].split()
+    if parts[0] == 'exit':
+        return ('exit', int(parts[1]))
+    if parts[0] == 'error':
+        line, _, col = parts[2].partition(':')
+        return ('error', parts[1], int(line), int(col) if col else None)
+    if parts[0] == 'trap':
+        return ('trap', parts[1])
+    return None

@@ -1,0 +1,4 @@
+// expect: error unknown_name 3:19
+fn main() {
+    let xx: i64 = xx;
+}

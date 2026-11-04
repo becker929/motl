@@ -1,0 +1,8 @@
+// expect: error type_mismatch 3:11
+fn main() {
+    later("hi");
+}
+
+fn later(num: xyz) {
+    _ = num;
+}

@@ -1,0 +1,15 @@
+// expect: exit 0
+fn factorial(num: i64): i64 {
+    var acc: i64 = 1;
+    var kk: i64 = 2;
+    while le(kk, num) {
+        acc = mul(acc, kk);
+        kk = add(kk, 1);
+    }
+    return acc;
+}
+
+fn main() {
+    print_i64(factorial(20));
+    print("\n");
+}

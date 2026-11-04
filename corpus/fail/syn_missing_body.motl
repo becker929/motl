@@ -1,0 +1,2 @@
+// expect: error syntax_error 2:11
+fn main() print("x");

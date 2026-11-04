@@ -1,0 +1,4 @@
+// expect: error ascii_operator 3
+fn main() {
+    print_i64(1 + 2);
+}

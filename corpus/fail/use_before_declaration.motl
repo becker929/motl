@@ -1,0 +1,6 @@
+// expect: error unknown_name 3
+fn main() {
+    print_i64(later);
+    let later: i64 = 1;
+    print_i64(later);
+}

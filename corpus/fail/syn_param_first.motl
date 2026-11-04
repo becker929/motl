@@ -1,0 +1,6 @@
+// expect: error syntax_error 2:9
+fn show(5) {
+}
+
+fn main() {
+}

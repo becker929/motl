@@ -1,0 +1,11 @@
+// expect: exit 0
+fn main() {
+    var ii: i64 = 1;
+    var total: i64 = 0;
+    while le(ii, 10) {
+        total = add(total, ii);
+        ii = add(ii, 1);
+    }
+    print_i64(total);
+    print("\n");
+}

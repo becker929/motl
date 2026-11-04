@@ -1,0 +1,6 @@
+// expect: error bad_identifier 4
+fn main() {
+    let aa: i64 = 1;
+    let b: i64 = aa;
+    print_i64(b);
+}

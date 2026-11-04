@@ -1,0 +1,4 @@
+// expect: error literal_overflow 3
+fn main() {
+    print_i64(9223372036854775808);
+}

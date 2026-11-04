@@ -1,0 +1,4 @@
+// expect: error syntax_error 3:16
+fn main() {
+    while true print("x");
+}

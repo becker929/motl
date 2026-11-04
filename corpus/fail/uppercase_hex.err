@@ -1,0 +1,2 @@
+error: bad_number at 3:15: Hex digits are lowercase: `0xFF`.
+  help: Write `0xff`.

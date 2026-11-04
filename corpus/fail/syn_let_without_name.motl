@@ -1,0 +1,4 @@
+// expect: error syntax_error 3:9
+fn main() {
+    let = 1;
+}

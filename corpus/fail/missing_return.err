@@ -1,0 +1,2 @@
+error: missing_return at 7:1: `pick` can reach its end without returning `i64`.
+  help: Every path through it must end in `return`. Add a `return` before this `}`.

@@ -1,0 +1,6 @@
+// expect: error syntax_error 2:13
+fn show(num i64) {
+}
+
+fn main() {
+}

@@ -1,0 +1,4 @@
+// expect: error syntax_error 3:15
+fn main() {
+    let count = 1;
+}

@@ -1,0 +1,8 @@
+// expect: error void_value 3:11
+fn main() {
+    later(print("x"));
+}
+
+fn later(num: xyz) {
+    _ = num;
+}

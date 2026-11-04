@@ -1,0 +1,13 @@
+// expect: error unreachable_code 8
+fn pick(flag: bool): i64 {
+    if flag {
+        return 1;
+    } else {
+        return 2;
+    }
+    return 3;
+}
+
+fn main() {
+    print_i64(pick(true));
+}

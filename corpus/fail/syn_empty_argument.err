@@ -1,0 +1,2 @@
+error: syntax_error at 3:15: Expected an argument in the call to `print_i64`, found `,`.
+  help: Arguments are values separated by commas, like `add(1, 2)`.

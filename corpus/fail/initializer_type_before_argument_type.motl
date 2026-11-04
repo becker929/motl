@@ -1,0 +1,5 @@
+// expect: error type_mismatch 3:22
+fn main() {
+    let flag: bool = add(true, 1);
+    print_bool(flag);
+}

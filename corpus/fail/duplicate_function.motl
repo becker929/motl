@@ -1,0 +1,12 @@
+// expect: error duplicate_function 6
+fn helper() {
+    print("a\n");
+}
+
+fn helper() {
+    print("b\n");
+}
+
+fn main() {
+    helper();
+}

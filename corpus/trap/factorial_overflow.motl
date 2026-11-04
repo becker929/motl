@@ -1,0 +1,11 @@
+// expect: trap overflow
+fn main() {
+    var acc: i64 = 1;
+    var kk: i64 = 1;
+    while true {
+        acc = mul(acc, kk);
+        print_i64(acc);
+        print("\n");
+        kk = add(kk, 1);
+    }
+}

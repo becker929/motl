@@ -1,0 +1,4 @@
+// expect: error unused_variable 3
+fn main() {
+    let xx: i64 = 1;
+}

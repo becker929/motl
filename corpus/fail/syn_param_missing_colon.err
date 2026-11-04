@@ -1,0 +1,2 @@
+error: syntax_error at 2:13: Expected `:` after the parameter `num`, found `i64`.
+  help: Each parameter has a type: `num: i64` or `num: bool`.

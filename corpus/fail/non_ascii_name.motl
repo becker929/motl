@@ -1,0 +1,5 @@
+// expect: error illegal_character 3
+fn main() {
+    let café: i64 = 1;
+    print_i64(café);
+}

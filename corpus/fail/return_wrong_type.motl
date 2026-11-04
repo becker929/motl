@@ -1,0 +1,8 @@
+// expect: error type_mismatch 3
+fn value(): i64 {
+    return true;
+}
+
+fn main() {
+    print_i64(value());
+}

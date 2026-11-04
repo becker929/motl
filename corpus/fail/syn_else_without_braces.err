@@ -1,0 +1,2 @@
+error: syntax_error at 4:12: Expected `{` or `if` after `else`, found `print`.
+  help: Write `else { ... }` or `else if condition { ... }`.

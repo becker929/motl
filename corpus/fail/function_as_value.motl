@@ -1,0 +1,8 @@
+// expect: error unknown_name 7:9
+fn helper(): i64 {
+    return 1;
+}
+
+fn main() {
+    _ = helper;
+}

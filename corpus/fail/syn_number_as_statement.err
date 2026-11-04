@@ -1,0 +1,2 @@
+error: syntax_error at 3:5: Expected a statement or `}`, found `42`.
+  help: A statement is a `let`, `var`, assignment, `if`, `while`, `return` or call, such as `print("hi\n");`. A block ends with `}`.

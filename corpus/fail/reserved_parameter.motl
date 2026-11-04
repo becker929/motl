@@ -1,0 +1,8 @@
+// expect: error reserved_name 2:9
+fn show(print: i64) {
+    print_i64(print);
+}
+
+fn main() {
+    show(1);
+}

@@ -1,0 +1,7 @@
+// expect: error not_assignable 3:5
+fn main() {
+    helper = 1;
+}
+
+fn helper() {
+}

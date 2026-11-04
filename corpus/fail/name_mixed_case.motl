@@ -1,0 +1,4 @@
+// expect: error bad_identifier 3:9
+fn main() {
+    let abC: i64 = 1;
+}

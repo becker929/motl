@@ -1,0 +1,2 @@
+error: type_mismatch at 3:11: Argument 1 of `print` must be a string, but this is `i64`.
+  help: `print` prints text. For a number use `print_i64(...)`, and for a bool `print_bool(...)`.

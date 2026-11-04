@@ -1,0 +1,9 @@
+// expect: exit 0
+fn main() {
+    print_bool(and(true, false));
+    print(" ");
+    print_bool(or(true, false));
+    print(" ");
+    print_bool(not(false));
+    print("\n");
+}

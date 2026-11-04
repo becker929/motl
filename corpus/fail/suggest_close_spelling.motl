@@ -1,0 +1,4 @@
+// expect: error unknown_name 3:5
+fn main() {
+    print_i46(1);
+}

@@ -1,0 +1,4 @@
+// expect: error unknown_name 3
+fn main() {
+    missing();
+}

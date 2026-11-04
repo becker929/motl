@@ -1,0 +1,4 @@
+// expect: error not_utf8 1
+fn main() {
+    // ÿ
+}

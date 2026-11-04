@@ -1,0 +1,15 @@
+// expect: error recursion 8
+fn main() {
+    print_i64(ping(3));
+}
+
+fn ping(num: i64): i64 {
+    if gt(num, 0) {
+        return pong(sub(num, 1));
+    }
+    return 0;
+}
+
+fn pong(num: i64): i64 {
+    return ping(num);
+}

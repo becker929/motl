@@ -1,0 +1,2 @@
+error: syntax_error at 3:11: Expected `(` after `print`, found a string.
+  help: Calls always have parentheses around their arguments, even `print`: `print(...);`.

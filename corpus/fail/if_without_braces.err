@@ -1,0 +1,2 @@
+error: syntax_error at 3:13: Expected `{` after the condition of `if`, found `print`.
+  help: The body of `if` is always a block in braces: `if done { ... }`.

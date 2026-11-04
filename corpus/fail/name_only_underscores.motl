@@ -1,0 +1,4 @@
+// expect: error bad_identifier 3:5
+fn main() {
+    __ = 1;
+}

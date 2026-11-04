@@ -1,0 +1,14 @@
+// expect: exit 0
+fn below(num: i64, limit: i64): bool {
+    print("?");
+    return lt(num, limit);
+}
+
+fn main() {
+    var ii: i64 = 0;
+    while below(ii, 3) {
+        ii = add(ii, 1);
+    }
+    print_i64(ii);
+    print("\n");
+}

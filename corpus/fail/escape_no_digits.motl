@@ -1,0 +1,4 @@
+// expect: error bad_string 3:11
+fn main() {
+    print("x\u{}");
+}

@@ -1,0 +1,2 @@
+error: var_never_assigned at 4:9: `ii` is a `var`, but it never changes.
+  help: If it should change, assign it somewhere, like `ii = ...;`. If it shouldn't, declare it with `let`: `let ii: i64 = ...;`.

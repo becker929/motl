@@ -1,0 +1,2 @@
+error: reserved_name at 3:9: `print` is the name of a built-in operation, so it can't name a variable.
+  help: Pick another name, like `my_print`.

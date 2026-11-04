@@ -1,0 +1,2 @@
+error: ascii_operator at 3:11: `'` has no meaning in MotL.
+  help: Strings use double quotes: `"text"`.

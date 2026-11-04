@@ -1,0 +1,10 @@
+// expect: exit 0
+fn main() {
+    let smallest: i64 = sub(neg(9223372036854775807), 1);
+    print_i64(smallest);
+    print(" ");
+    print_i64(rem(smallest, neg(1)));
+    print(" ");
+    print_i64(mod(smallest, neg(1)));
+    print("\n");
+}

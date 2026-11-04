@@ -1,0 +1,4 @@
+// expect: error reserved_name 3:9
+fn main() {
+    let bool: i64 = 1;
+}

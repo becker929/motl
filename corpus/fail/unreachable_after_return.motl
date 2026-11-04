@@ -1,0 +1,5 @@
+// expect: error unreachable_code 4
+fn main() {
+    return;
+    print("never\n");
+}

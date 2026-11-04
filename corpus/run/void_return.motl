@@ -1,0 +1,13 @@
+// expect: exit 0
+fn maybe(flag: bool) {
+    if flag {
+        print("early\n");
+        return;
+    }
+    print("late\n");
+}
+
+fn main() {
+    maybe(true);
+    maybe(false);
+}

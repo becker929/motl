@@ -1,0 +1,8 @@
+// expect: error wrong_arity 7:15
+fn area(width: i64, height: i64): i64 {
+    return mul(width, height);
+}
+
+fn main() {
+    print_i64(area(3));
+}

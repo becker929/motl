@@ -1,0 +1,15 @@
+// expect: exit 0
+fn main() {
+    print_bool(lt(1, 2));
+    print(" ");
+    print_bool(eq(3, 3));
+    print(" ");
+    print_bool(ge(2, 5));
+    print(" ");
+    print_bool(ne(1, 1));
+    print(" ");
+    print_bool(le(4, 4));
+    print(" ");
+    print_bool(gt(neg(1), neg(2)));
+    print("\n");
+}

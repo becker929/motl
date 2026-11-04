@@ -1,0 +1,6 @@
+// expect: error syntax_error 5:1
+fn main() {
+    print("x\n");
+
+fn helper() {
+}

@@ -1,0 +1,7 @@
+// expect: exit 0
+fn main() {
+    print_i64(neg(5));
+    print(" ");
+    print_i64(sub(3, 10));
+    print("\n");
+}

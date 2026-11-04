@@ -1,0 +1,11 @@
+// expect: error shadowing 8
+fn main() {
+    if true {
+        let tmp: i64 = 1;
+        print_i64(tmp);
+    }
+    if true {
+        let tmp: i64 = 2;
+        print_i64(tmp);
+    }
+}

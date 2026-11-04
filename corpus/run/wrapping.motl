@@ -1,0 +1,9 @@
+// expect: exit 0
+fn main() {
+    print_i64(wrap_add(9223372036854775807, 1));
+    print(" ");
+    print_i64(wrap_mul(4611686018427387904, 2));
+    print(" ");
+    print_i64(wrap_sub(neg(9223372036854775807), 2));
+    print("\n");
+}

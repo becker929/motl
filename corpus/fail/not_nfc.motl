@@ -1,0 +1,4 @@
+// expect: error not_nfc 1
+fn main() {
+    // é
+}

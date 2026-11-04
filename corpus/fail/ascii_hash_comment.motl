@@ -1,0 +1,4 @@
+// expect: error ascii_operator 2:1
+# hello
+fn main() {
+}

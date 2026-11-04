@@ -1,0 +1,4 @@
+// expect: trap divide_by_zero
+fn main() {
+    print_i64(div_trunc(1, 0));
+}

@@ -1,0 +1,8 @@
+// expect: error unused_variable 2
+fn helper(num: i64) {
+    print("x\n");
+}
+
+fn main() {
+    helper(1);
+}

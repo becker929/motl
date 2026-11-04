@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MotL Playground</title>
+<style>
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a64; --line: #e3e1da;
+  --accent: #2f5bd3; --accent-ink: #ffffff; --ok: #1f7a46; --warn: #a15c00; --bad: #b3261e;
+  --ok-bg: #e5f4e4; --warn-bg: #f9eeda; --bad-bg: #fbebeb; --code-bg: #fbfaf7; --mark: #fff1c2;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --code-size: 14px; --control-size: 15px;
+  --hl-kw: #8a3ab9; --hl-ty: #0f7b80; --hl-op: #2f5bd3; --hl-num: #b5530a; --hl-str: #2c7a2c; --hl-esc: #a15c00; --hl-com: #8a8980;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161614; --panel: #1f1f1d; --ink: #ecebe6; --muted: #9b9a93; --line: #34332f;
+    --accent: #7c9cff; --accent-ink: #10131c; --ok: #6fd39a; --warn: #f0b660; --bad: #ff8a80;
+    --ok-bg: #1d3326; --warn-bg: #3a2e18; --bad-bg: #3d2020; --code-bg: #1a1a18; --mark: #4a3f14;
+    --hl-kw: #d39cf5; --hl-ty: #6fd0cf; --hl-op: #8eaaff; --hl-num: #f2a66b; --hl-str: #9bd68a; --hl-esc: #f0c674; --hl-com: #7d7c75;
+  }
+}
+/* iOS zooms into any focused field whose text is under 16px. */
+@media (pointer: coarse) { :root { --code-size: 16px; --control-size: 16px; } }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 var(--sans); }
+body { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); -webkit-text-size-adjust: 100%; min-height: 100dvh; display: flex; flex-direction: column; }
+header { display: flex; align-items: baseline; gap: 10px; padding: 0 12px; }
+h1 { font-size: 16px; margin: 0; letter-spacing: -0.01em; }
+h1 small { font-weight: 400; color: var(--muted); font-size: 13px; margin-left: 6px; }
+.spacer { flex: 1; }
+button, select {
+  font: inherit; font-size: var(--control-size); color: var(--ink); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 8px; padding: 0 10px; min-height: 34px; cursor: pointer; white-space: nowrap;
+}
+button { display: inline-flex; align-items: center; justify-content: center; }
+select { max-width: min(36vw, 220px); min-width: 0; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+button svg { width: 16px; height: 16px; vertical-align: -3px; margin-right: 6px; fill: currentColor; }
+button:disabled { opacity: 0.6; cursor: default; }
+main { display: flex; flex-direction: column; width: 100%; flex: 1; }
+/* The open editor takes whatever height the page has left. */
+#program { border-radius: 0; border-left: 0; border-right: 0; }
+#program.open { flex: 1; display: flex; flex-direction: column; }
+#program.open > .body { flex: 1; display: flex; }
+.editor { flex: 1; }
+
+/* Every part of the page is a panel: a head that collapses it, and a body. */
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.head { display: flex; align-items: center; gap: 6px; padding: 0 4px 0 0; }
+.panel.open > .head { border-bottom: 1px solid var(--line); }
+.toggle {
+  border: 0; background: transparent; display: inline-flex; align-items: center; gap: 4px;
+  font-weight: 600; padding: 0 6px; min-height: 34px; font-size: 15px;
+}
+.toggle svg { margin: 0; width: 18px; height: 18px; transition: transform 0.15s; transform: rotate(-90deg); }
+.open > .head .toggle svg { transform: none; }
+.panel:not(.open) > .body { display: none; }
+.summary { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+.editor { display: flex; font: var(--code-size)/1.5 var(--mono); }
+.gutter {
+  padding: 0 3px; text-align: center; color: var(--muted); user-select: none;
+  background: var(--code-bg); border-right: 1px solid var(--line); white-space: pre; overflow: hidden; min-width: 0;
+}
+.gutter .err { color: var(--bad); font-weight: 700; }
+/* Highlighting: the colored copy sits under a textarea whose own text is transparent. */
+.code { flex: 1; display: flex; position: relative; min-width: 0; }
+textarea {
+  flex: 1; position: relative; border: 0; outline: 0; resize: none; padding: 0 8px; font: inherit;
+  color: transparent; -webkit-text-fill-color: transparent; caret-color: var(--ink);
+  background: transparent; white-space: pre; overflow-x: auto; overflow-y: hidden; tab-size: 4;
+}
+textarea::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+pre.hl {
+  position: absolute; inset: 0; margin: 0; padding: 0 8px; border: 0; border-radius: 0; background: transparent;
+  font: inherit; color: var(--ink); white-space: pre; overflow: hidden; pointer-events: none; tab-size: 4;
+}
+.hl .kw { color: var(--hl-kw); font-weight: 600; } .hl .ty { color: var(--hl-ty); } .hl .op { color: var(--hl-op); }
+.hl .num { color: var(--hl-num); } .hl .str { color: var(--hl-str); } .hl .esc { color: var(--hl-esc); }
+.hl .com { color: var(--hl-com); font-style: italic; }
+
+/* The run panel stays on the bottom edge of the screen. */
+#dock {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; border-radius: 16px 16px 0 0;
+  border-bottom: 0; max-width: 1100px; margin: 0 auto; box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.12);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@media (min-width: 1132px) { #dock { left: 16px; right: 16px; } }
+#dock .head { gap: 8px; padding: 8px 8px 8px 4px; }
+#dock button { border-radius: 10px; padding: 6px 12px; min-height: 38px; }
+#dock .toggle { padding: 6px 8px; }
+#dock .body { max-height: min(55vh, 520px); overflow: auto; }
+#dock .summary.ok { color: var(--ok); } #dock .summary.warn { color: var(--warn); } #dock .summary.bad { color: var(--bad); }
+#dockSpace { height: 120px; flex: none; }
+
+.strip { display: flex; align-items: center; gap: 8px; padding: 10px 14px; font-size: 14px; border-bottom: 1px solid var(--line); }
+.strip.ok { background: var(--ok-bg); color: var(--ok); }
+.strip.warn { background: var(--warn-bg); color: var(--warn); }
+.strip.idle { color: var(--muted); }
+.tabs { display: flex; gap: 6px; padding: 10px 12px 0; flex-wrap: wrap; }
+#dock .tab {
+  border-radius: 999px; padding: 6px 12px; min-height: 34px; font-size: 14px;
+  display: inline-flex; align-items: center; gap: 7px;
+}
+.tab[aria-selected="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.dot.exit { background: var(--ok); } .dot.trap { background: var(--warn); } .dot.error, .dot.crash, .dot.clang_failed, .dot.timeout { background: var(--bad); }
+.views { padding: 8px 12px 0; }
+#dock .views .tab { font-size: 13px; min-height: 30px; padding: 4px 10px; }
+.outcome { margin: 12px; padding: 10px 12px; border-radius: 10px; font-size: 14px; }
+.outcome.exit { background: var(--ok-bg); color: var(--ok); }
+.outcome.trap { background: var(--warn-bg); color: var(--warn); }
+.outcome.bad { background: var(--bad-bg); color: var(--bad); }
+.outcome code { font: 13px var(--mono); }
+.errcard { margin: 12px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.errcard .what { background: var(--bad-bg); color: var(--bad); padding: 10px 12px; font-weight: 600; }
+.errcard .where { font: 12px var(--mono); color: var(--muted); padding: 8px 12px 0; }
+.errcard .where a { color: inherit; }
+.errcard .snippet { margin: 6px 12px 0; padding: 8px 10px; border: 0; max-height: none; }
+.errcard .help { padding: 10px 12px 12px; }
+.errcard .help b { color: var(--muted); font-weight: 600; margin-right: 4px; }
+.errcard code, .help code { font: 13px var(--mono); background: var(--code-bg); border: 1px solid var(--line); border-radius: 5px; padding: 0 4px; }
+.outcome a { color: inherit; }
+pre {
+  margin: 0 12px 12px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 10px;
+  font: 13px/1.5 var(--mono); overflow: auto; white-space: pre;
+}
+pre.empty { color: var(--muted); font-style: italic; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MotL<small>slice 1 playground</small></h1>
+</header>
+
+<main>
+  <section class="panel open" id="program">
+    <div class="head">
+      <button class="toggle" type="button" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9.5l5 5 5-5z"/></svg>Program</button>
+      <span class="spacer"></span>
+      <button id="newBtn" type="button" aria-label="New blank program">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm7 1.5V9h5.5L13 3.5zM11 12v3H8v2h3v3h2v-3h3v-2h-3v-3h-2z"/></svg>New
+      </button>
+      <select id="examples" aria-label="Load an example"><option value="">Examples</option></select>
+    </div>
+    <div class="body">
+      <div class="editor">
+        <div class="gutter" id="gutter">1</div>
+        <div class="code">
+          <pre class="hl" id="hl" aria-hidden="true"></pre>
+          <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="MotL source"></textarea>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="dockSpace"></div>
+</main>
+
+<section class="panel" id="dock" aria-label="Run and output">
+  <div class="head">
+    <button class="toggle" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9.5l5 5 5-5z"/></svg>Output</button>
+    <span class="summary" id="summary">Not run yet</span>
+    <span class="spacer"></span>
+    <button id="runBtn" class="primary" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Run
+    </button>
+  </div>
+  <div class="body" id="results">
+    <div class="strip idle" id="strip">Press Run to compile with every compiler.</div>
+    <div class="tabs" id="compilerTabs" role="tablist"></div>
+    <div class="views tabs" id="viewTabs" role="tablist"></div>
+    <div id="detail"></div>
+  </div>
+</section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const src = $('source'), gutter = $('gutter'), hl = $('hl');
+const NAMES = { c: 'C', ocaml: 'OCaml', rust: 'Rust' };
+const STARTER = 'fn main() {\n    var count: i64 = 1;\n    while le(count, 5) {\n        print_i64(mul(count, count));\n        print(" ");\n        count = add(count, 1);\n    }\n    print("\\n");\n}\n';
+let state = { data: null, compiler: null, view: 'output', errorLine: 0, source: '' };
+
+function store(key, value) { try { localStorage.setItem(key, value); } catch (e) {} }
+function load(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+
+const KEYWORDS = new Set('fn let var if else while return true false'.split(' '));
+const TYPES = new Set(['i64', 'bool', 'str']);
+const OPS = new Set('add sub mul neg div_trunc div_floor rem mod wrap_add wrap_sub wrap_mul eq ne lt le gt ge and or not print print_i64 print_bool exit'.split(' '));
+const TOKEN = /(\/\/[^\n]*)|("(?:[^"\\\n]|\\.)*"?)|([0-9][A-Za-z0-9_.]*)|([A-Za-z_][A-Za-z0-9_]*)/g;
+
+function span(cls, html) { return '<span class="' + cls + '">' + html + '</span>'; }
+
+// Colors for reading only. The compilers decide what is legal.
+function highlight(text) {
+  let html = '', last = 0, m;
+  TOKEN.lastIndex = 0;
+  while ((m = TOKEN.exec(text))) {
+    html += esc(text.slice(last, m.index));
+    last = TOKEN.lastIndex;
+    if (m[1]) html += span('com', esc(m[1]));
+    else if (m[2]) html += span('str', m[2].split(/(\\u\{[^}"]*\}?|\\.)/).map((part, i) => i % 2 ? span('esc', esc(part)) : esc(part)).join(''));
+    else if (m[3]) html += span('num', esc(m[3]));
+    else if (KEYWORDS.has(m[4])) html += span('kw', m[4]);
+    else if (TYPES.has(m[4])) html += span('ty', m[4]);
+    else if (OPS.has(m[4])) html += span('op', m[4]);
+    else html += esc(m[4]);
+  }
+  // A trailing newline needs a character after it, or the copy is one line short.
+  return html + esc(text.slice(last)) + ' ';
+}
+
+function renderGutter() {
+  hl.innerHTML = highlight(src.value);
+  const n = src.value.split('\n').length;
+  let html = '';
+  for (let i = 1; i <= n; i++) html += (i === state.errorLine ? '<span class="err">' + i + '</span>' : i) + '\n';
+  gutter.innerHTML = html;
+  // The editor is as tall as the program, with room for a few more lines.
+  src.rows = Math.max(n + 1, 6);
+}
+
+src.addEventListener('input', () => { state.errorLine = 0; renderGutter(); store('motl.source', src.value); });
+src.addEventListener('scroll', () => { hl.scrollLeft = src.scrollLeft; });
+src.addEventListener('keydown', (e) => {
+  if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey) {
+    e.preventDefault();
+    document.execCommand('insertText', false, '    ');
+  } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+    e.preventDefault();
+    run();
+  }
+});
+
+function esc(s) { return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+function goToLine(line) {
+  const lines = src.value.split('\n');
+  let pos = 0;
+  for (let i = 0; i < line - 1 && i < lines.length; i++) pos += lines[i].length + 1;
+  setOpen($('program'), true);
+  src.focus();
+  src.setSelectionRange(pos, pos + (lines[line - 1] || '').length);
+}
+
+// Backticks in compiler messages mark code.
+function fmt(text) {
+  return esc(text).replace(/`([^`]+)`/g, '<code>$1</code>');
+}
+
+function errorCard(r) {
+  const lines = state.source.split('\n');
+  const text = lines[r.line - 1];
+  let snippet = '';
+  if (text !== undefined) {
+    const num = String(r.line);
+    const shown = text.replace(/\t/g, ' ').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '?');
+    snippet = '<pre class="snippet">' + esc(num + ' | ' + shown) + '\n' + ' '.repeat(num.length) + ' | ' + ' '.repeat(Math.max(0, r.col - 1)) + '^</pre>';
+  }
+  return '<div class="errcard"><div class="what">' + fmt(r.message) + '</div>' +
+    '<div class="where"><a href="#" data-line="' + r.line + '">line ' + r.line + ', column ' + r.col + '</a> · ' + esc(r.code) + '</div>' +
+    snippet + (r.help ? '<div class="help"><b>Help</b>' + fmt(r.help) + '</div>' : '') + '</div>';
+}
+
+function outcomeHtml(r) {
+  switch (r.outcome) {
+    case 'exit': return '<div class="outcome exit">Exited with status ' + r.status + '</div>';
+    case 'trap': return '<div class="outcome trap">Trapped: <code>' + esc(r.trap) + '</code></div>';
+    case 'error': return errorCard(r);
+    case 'timeout': return '<div class="outcome bad">' + esc(r.message) + '</div>';
+    default: return '<div class="outcome bad">' + esc(r.outcome.replace('_', ' ')) + (r.message ? '<pre>' + esc(r.message) + '</pre>' : '') + '</div>';
+  }
+}
+
+function setSummary(kind, text) {
+  if (text === undefined) [kind, text] = kind;
+  $('summary').className = 'summary ' + kind;
+  $('summary').textContent = text;
+}
+
+// One line for the run panel's head, so a collapsed panel still says what happened.
+function summaryOf(r, agree) {
+  const tail = agree ? '' : ' · compilers disagree';
+  switch (r.outcome) {
+    case 'exit': {
+      const out = (r.stdout || '').trim().split('\n')[0];
+      return [agree ? 'ok' : 'warn', (out ? out : 'No output') + (r.status ? ' · status ' + r.status : '') + tail];
+    }
+    case 'trap': return ['warn', 'Trapped: ' + r.trap + tail];
+    case 'error': return ['bad', 'Line ' + r.line + ': ' + r.message.replace(/`/g, '') + tail];
+    default: return ['bad', r.outcome.replace('_', ' ') + tail];
+  }
+}
+
+function render() {
+  const d = state.data;
+  if (!d) return;
+  const strip = $('strip');
+  if (!d.results.length) {
+    strip.className = 'strip warn';
+    strip.textContent = 'No compiler is built yet.';
+    setSummary('warn', 'No compiler is built yet');
+    return;
+  }
+  const n = d.results.length;
+  strip.className = 'strip ' + (d.agree ? 'ok' : 'warn');
+  strip.textContent = d.agree ? (n === 1 ? 'One compiler ran.' : 'All ' + n + ' compilers agree.') : 'The compilers disagree. That points at a gap in the spec.';
+  if (d.missing.length) strip.textContent += ' Not built yet: ' + d.missing.map((c) => NAMES[c]).join(', ') + '.';
+
+  if (!state.compiler || !d.results.some((r) => r.compiler === state.compiler)) state.compiler = d.results[0].compiler;
+  $('compilerTabs').innerHTML = d.results.map((r) =>
+    '<button class="tab" role="tab" data-compiler="' + r.compiler + '" aria-selected="' + (r.compiler === state.compiler) + '"><span class="dot ' + r.outcome + '"></span>' + NAMES[r.compiler] + '</button>').join('');
+
+  const r = d.results.find((x) => x.compiler === state.compiler);
+  setSummary(summaryOf(r, d.agree));
+  const views = [['output', 'Output']];
+  if (r.c) views.push(['c', 'Emitted C'], ['asm', 'ARM64']);
+  if (!views.some((v) => v[0] === state.view)) state.view = 'output';
+  $('viewTabs').innerHTML = views.map(([k, label]) =>
+    '<button class="tab" role="tab" data-view="' + k + '" aria-selected="' + (k === state.view) + '">' + label + '</button>').join('');
+
+  let body = '';
+  if (state.view === 'output') {
+    body = outcomeHtml(r);
+    if (r.outcome !== 'error') {
+      const out = r.stdout || '';
+      body += out ? '<pre>' + esc(out) + (r.truncated ? '\n[output cut at 64 KB]' : '') + '</pre>' : '<pre class="empty">No output.</pre>';
+    }
+  } else {
+    body = '<pre>' + esc(r[state.view] || '') + '</pre>';
+  }
+  $('detail').innerHTML = body;
+  fitDock();
+
+  const err = d.results.find((x) => x.outcome === 'error');
+  state.errorLine = err ? err.line : 0;
+  renderGutter();
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-compiler],[data-view],[data-line]');
+  if (!t) return;
+  if (t.dataset.line) { e.preventDefault(); goToLine(+t.dataset.line); return; }
+  if (t.dataset.compiler) state.compiler = t.dataset.compiler;
+  if (t.dataset.view) state.view = t.dataset.view;
+  render();
+});
+
+async function run() {
+  const trimmed = src.value.split('\n').map((l) => l.replace(/ +$/, '')).join('\n').replace(/\n*$/, '');
+  const tidy = trimmed ? trimmed + '\n' : '';
+  if (tidy !== src.value) { src.value = tidy; store('motl.source', tidy); }
+  const btn = $('runBtn');
+  btn.disabled = true;
+  setOpen($('dock'), true);
+  setSummary('', 'Running…');
+  $('strip').className = 'strip idle';
+  $('strip').textContent = 'Compiling and running…';
+  try {
+    const res = await fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source: tidy }) });
+    if (!res.ok) throw new Error((await res.json()).error || res.statusText);
+    state.data = await res.json();
+    state.source = tidy;
+    render();
+  } catch (e) {
+    $('strip').className = 'strip warn';
+    $('strip').textContent = 'Could not reach the server: ' + e.message;
+    setSummary('warn', 'Could not reach the server');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+$('runBtn').addEventListener('click', run);
+$('newBtn').addEventListener('click', () => {
+  src.value = '';
+  store('motl.source', '');
+  state.errorLine = 0;
+  renderGutter();
+  src.focus();
+});
+
+// Panels open and close from their heads; each one remembers its state.
+function setOpen(panel, open) {
+  panel.classList.toggle('open', open);
+  panel.querySelector('.toggle').setAttribute('aria-expanded', open);
+  store('motl.open.' + panel.id, open ? '1' : '0');
+  if (panel.id === 'dock') fitDock();
+}
+document.querySelectorAll('.panel').forEach((panel) => {
+  const saved = load('motl.open.' + panel.id);
+  if (saved !== null) setOpen(panel, saved === '1');
+  panel.querySelector('.toggle').addEventListener('click', () => setOpen(panel, !panel.classList.contains('open')));
+});
+
+// Keep room under the page so the fixed run panel never covers the end of it.
+function fitDock() { $('dockSpace').style.height = $('dock').offsetHeight + 'px'; }
+new ResizeObserver(fitDock).observe($('dock'));
+fitDock();
+
+let examples = [];
+fetch('/api/examples').then((r) => r.json()).then((list) => {
+  examples = list;
+  const groups = { run: 'Programs', trap: 'Traps', fail: 'Compile errors' };
+  $('examples').innerHTML = '<option value="">Examples</option>' + Object.entries(groups).map(([kind, label]) =>
+    '<optgroup label="' + label + '">' + list.map((x, i) => x.kind === kind ? '<option value="' + i + '">' + esc(x.name.replace(/_/g, ' ')) + '</option>' : '').join('') + '</optgroup>').join('');
+}).catch(() => {});
+$('examples').addEventListener('change', (e) => {
+  const x = examples[+e.target.value];
+  if (x) { src.value = x.source; store('motl.source', x.source); state.errorLine = 0; renderGutter(); run(); }
+  e.target.value = '';
+});
+
+const saved = load('motl.source');
+src.value = saved === null ? STARTER : saved;
+renderGutter();
+</script>
+</body>
+</html>

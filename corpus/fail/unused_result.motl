@@ -1,0 +1,4 @@
+// expect: error unused_result 3
+fn main() {
+    add(1, 2);
+}

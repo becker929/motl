@@ -1,0 +1,2 @@
+error: syntax_error at 3:15: Expected `:` and a type after `let count`, found `=`.
+  help: Every variable has a type: `let count: i64 = 0;`.

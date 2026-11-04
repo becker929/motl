@@ -1,0 +1,2 @@
+error: syntax_error at 3:16: Expected `{` after the condition of `while`, found `print`.
+  help: The body of `while` is always a block in braces: `while done { ... }`.

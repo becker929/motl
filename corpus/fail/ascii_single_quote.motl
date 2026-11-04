@@ -1,0 +1,4 @@
+// expect: error ascii_operator 3:11
+fn main() {
+    print('hi');
+}

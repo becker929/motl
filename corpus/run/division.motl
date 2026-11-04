@@ -1,0 +1,18 @@
+// expect: exit 0
+fn show(value: i64) {
+    print_i64(value);
+    print(" ");
+}
+
+fn main() {
+    show(div_trunc(neg(7), 2));
+    show(div_floor(neg(7), 2));
+    show(rem(neg(7), 2));
+    show(mod(neg(7), 2));
+    print("| ");
+    show(div_trunc(7, neg(2)));
+    show(div_floor(7, neg(2)));
+    show(rem(7, neg(2)));
+    show(mod(7, neg(2)));
+    print("\n");
+}

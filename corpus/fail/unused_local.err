@@ -1,0 +1,2 @@
+error: unused_variable at 3:9: `xx` is never used.
+  help: Every variable must be read. Use it, remove it, or write `_ = xx;` to ignore it on purpose.

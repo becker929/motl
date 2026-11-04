@@ -1,0 +1,8 @@
+// expect: exit 0
+fn main() {
+    print("??= ??/ ??(\n");
+}
+
+fn never_called() {
+    print("x\n");
+}

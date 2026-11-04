@@ -1,0 +1,4 @@
+// expect: error type_mismatch 3
+fn main() {
+    print_i64("hi");
+}

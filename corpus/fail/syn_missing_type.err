@@ -1,0 +1,2 @@
+error: syntax_error at 3:13: Expected a type, found `=`.
+  help: The types are `i64` for whole numbers and `bool` for `true` or `false`.

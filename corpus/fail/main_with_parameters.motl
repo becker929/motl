@@ -1,0 +1,4 @@
+// expect: error bad_main 2:4
+fn main(aa: i64) {
+    _ = aa;
+}

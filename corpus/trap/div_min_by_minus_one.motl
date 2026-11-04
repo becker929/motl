@@ -1,0 +1,4 @@
+// expect: trap overflow
+fn main() {
+    print_i64(div_floor(sub(neg(9223372036854775807), 1), neg(1)));
+}

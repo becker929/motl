@@ -1,0 +1,5 @@
+// expect: error void_value 3:19
+fn main() {
+    let xx: i64 = print(missing);
+    print_i64(xx);
+}

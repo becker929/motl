@@ -1,0 +1,9 @@
+// expect: exit 0
+fn main() {
+    print_i64(twice(21));
+    print("\n");
+}
+
+fn twice(value: i64): i64 {
+    return mul(value, 2);
+}

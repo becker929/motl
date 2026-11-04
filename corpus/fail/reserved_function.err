@@ -1,0 +1,2 @@
+error: reserved_name at 2:4: `add` is the name of a built-in operation, so it can't name a function.
+  help: Pick another name, like `my_add`.

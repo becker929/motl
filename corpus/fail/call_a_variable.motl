@@ -1,0 +1,5 @@
+// expect: error unknown_name 4:5
+fn main() {
+    let count: i64 = 1;
+    count(1);
+}
