@@ -1,24 +1,47 @@
-/* MotL runtime, slice 1. Trusted C: every operation here is fully defined
- * for every input. Checked arithmetic uses plain comparisons, no compiler
- * builtins, so it also compiles under CompCert later. */
+/* MotL runtime, v0.1. Trusted C: every function here is fully defined for
+ * every input. Checked arithmetic uses plain comparisons, no compiler
+ * builtins, so it also compiles under CompCert.
+ *
+ * This header is the complete interface between emitted C and the runtime
+ * (SPEC.md section 14.3). Its comments are part of the spec. */
 #ifndef MOTL_RT_H
 #define MOTL_RT_H
 
+#include <float.h>
+#include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
+/* Trap kinds. A trap flushes stdout, writes "trap: KIND\n" to stderr and
+ * exits with status 101. */
 #define MOTL_TRAP_OVERFLOW 0
 #define MOTL_TRAP_DIVIDE_BY_ZERO 1
 #define MOTL_TRAP_EXIT_RANGE 2
+#define MOTL_TRAP_BOUNDS 3
+#define MOTL_TRAP_SHIFT_RANGE 4
+#define MOTL_TRAP_CONVERSION 5
+#define MOTL_TRAP_IO 6
 
 __attribute__((noreturn)) void motl_trap(int kind);
+/* For a switch default that the compiler knows can't be reached. Writes
+ * "trap: internal" and exits with status 101. */
+__attribute__((noreturn)) void motl_trap_internal(void);
+
+#include "motl_ops.h"
+
+/* Program start and end. main calls motl_start() first and returns
+ * motl_finish(), which flushes stdout and returns 0. */
 void motl_start(void);
 int motl_finish(void);
+
+/* Output, buffered. A failed write traps "io". */
 void motl_print(const char *bytes, size_t len);
 void motl_print_i64(int64_t value);
+void motl_print_u64(uint64_t value);
 void motl_print_bool(bool value);
+void motl_print_bytes(const uint8_t *bytes, uint64_t len);
 __attribute__((noreturn)) void motl_exit_now(int64_t code);
 
 static inline void motl_exit(int64_t code) {
@@ -26,81 +49,117 @@ static inline void motl_exit(int64_t code) {
     motl_exit_now(code);
 }
 
-static inline int64_t motl_add(int64_t a, int64_t b) {
-    if ((b > 0 && a > INT64_MAX - b) || (b < 0 && a < INT64_MIN - b)) motl_trap(MOTL_TRAP_OVERFLOW);
-    return a + b;
+/* expect and expect_eq. `where` is the call's location as the spec writes
+ * it ("12:5" or "src/parse.motl:12:5"). */
+void motl_expect(bool ok, const char *where);
+void motl_expect_eq_i64(int64_t got, int64_t expected, const char *where);
+void motl_expect_eq_u64(uint64_t got, uint64_t expected, const char *where);
+void motl_expect_eq_bool(bool got, bool expected, const char *where);
+
+/* Bounds. Each returns its first argument, or traps "bounds". */
+static inline uint64_t motl_check_index(uint64_t index, uint64_t len) {
+    if (index >= len) motl_trap(MOTL_TRAP_BOUNDS);
+    return index;
+}
+/* lo <= hi <= len. Returns lo. */
+static inline uint64_t motl_check_slice(uint64_t lo, uint64_t hi, uint64_t len) {
+    if (lo > hi || hi > len) motl_trap(MOTL_TRAP_BOUNDS);
+    return lo;
 }
 
-static inline int64_t motl_sub(int64_t a, int64_t b) {
-    if ((b < 0 && a > INT64_MAX + b) || (b > 0 && a < INT64_MIN + b)) motl_trap(MOTL_TRAP_OVERFLOW);
-    return a - b;
-}
+/* Handles. Move-only in MotL; plain structs here. */
+typedef struct { int32_t fd; } motl_file;
+typedef struct { int32_t fd; } motl_listener;
+typedef struct { int32_t fd; } motl_conn;
 
-static inline int64_t motl_mul(int64_t a, int64_t b) {
-    if (a > 0) {
-        if (b > 0) {
-            if (a > INT64_MAX / b) motl_trap(MOTL_TRAP_OVERFLOW);
-        } else {
-            if (b < INT64_MIN / a) motl_trap(MOTL_TRAP_OVERFLOW);
-        }
-    } else {
-        if (b > 0) {
-            if (a < INT64_MIN / b) motl_trap(MOTL_TRAP_OVERFLOW);
-        } else {
-            if (a != 0 && b < INT64_MAX / a) motl_trap(MOTL_TRAP_OVERFLOW);
-        }
-    }
-    return a * b;
-}
+/* Every fallible function returns 0 on success, or the error variant's
+ * ordinal plus 1 (SPEC.md section 9.4). Results come back through the last
+ * parameter, which is written only on success. */
 
-static inline int64_t motl_neg(int64_t a) {
-    if (a == INT64_MIN) motl_trap(MOTL_TRAP_OVERFLOW);
-    return -a;
-}
+/* io_error ordinals */
+#define MOTL_IO_BROKEN_PIPE 0
+#define MOTL_IO_NO_SPACE 1
+#define MOTL_IO_IO 2
+#define MOTL_IO_UNEXPECTED 3
+/* file_error ordinals */
+#define MOTL_FILE_NOT_FOUND 0
+#define MOTL_FILE_PERMISSION_DENIED 1
+#define MOTL_FILE_ALREADY_EXISTS 2
+#define MOTL_FILE_IS_DIRECTORY 3
+#define MOTL_FILE_NOT_DIRECTORY 4
+#define MOTL_FILE_NO_SPACE 5
+#define MOTL_FILE_TOO_MANY_OPEN 6
+#define MOTL_FILE_BAD_PATH 7
+#define MOTL_FILE_IO 8
+#define MOTL_FILE_UNEXPECTED 9
+/* net_error ordinals */
+#define MOTL_NET_ADDRESS_IN_USE 0
+#define MOTL_NET_ADDRESS_UNAVAILABLE 1
+#define MOTL_NET_PERMISSION_DENIED 2
+#define MOTL_NET_CONNECTION_RESET 3
+#define MOTL_NET_TIMED_OUT 4
+#define MOTL_NET_TOO_MANY_OPEN 5
+#define MOTL_NET_UNEXPECTED 6
+/* format_error ordinals */
+#define MOTL_FORMAT_NO_ROOM 0
 
-static inline int64_t motl_div_trunc(int64_t a, int64_t b) {
-    if (b == 0) motl_trap(MOTL_TRAP_DIVIDE_BY_ZERO);
-    if (a == INT64_MIN && b == -1) motl_trap(MOTL_TRAP_OVERFLOW);
-    return a / b;
-}
+/* write_stdout: flushes the print buffer, then writes every byte. */
+uint32_t motl_write_stdout(const uint8_t *bytes, uint64_t len, uint64_t *count);
 
-static inline int64_t motl_div_floor(int64_t a, int64_t b) {
-    int64_t q;
-    if (b == 0) motl_trap(MOTL_TRAP_DIVIDE_BY_ZERO);
-    if (a == INT64_MIN && b == -1) motl_trap(MOTL_TRAP_OVERFLOW);
-    q = a / b;
-    if (a % b != 0 && ((a < 0) != (b < 0))) q = q - 1;
-    return q;
-}
+uint32_t motl_file_open_read(const uint8_t *path, uint64_t path_len, motl_file *out);
+/* Fails with already_exists if the file exists. Mode 0644. */
+uint32_t motl_file_create(const uint8_t *path, uint64_t path_len, motl_file *out);
+/* One read: count is 0 at the end of the file. */
+uint32_t motl_file_read(motl_file *handle, uint8_t *buf, uint64_t len, uint64_t *count);
+/* Writes every byte; count is len. */
+uint32_t motl_file_write(motl_file *handle, const uint8_t *bytes, uint64_t len, uint64_t *count);
+uint32_t motl_file_close(motl_file handle);
 
-static inline int64_t motl_rem(int64_t a, int64_t b) {
-    if (b == 0) motl_trap(MOTL_TRAP_DIVIDE_BY_ZERO);
-    if (b == -1) return 0;
-    return a % b;
-}
+/* address is a.b.c.d. SO_REUSEADDR and SO_NOSIGPIPE are set. */
+uint32_t motl_tcp_listen(uint8_t a, uint8_t b, uint8_t c, uint8_t d, uint16_t port, uint32_t backlog, motl_listener *out);
+uint32_t motl_tcp_accept(motl_listener *server, motl_conn *out);
+/* One read, waiting at most timeout_ms (0: no limit). count 0: the peer closed. */
+uint32_t motl_conn_read(motl_conn *peer, uint8_t *buf, uint64_t len, uint32_t timeout_ms, uint64_t *count);
+/* Writes every byte, each wait at most timeout_ms; count is len. */
+uint32_t motl_conn_write(motl_conn *peer, const uint8_t *bytes, uint64_t len, uint32_t timeout_ms, uint64_t *count);
+uint32_t motl_conn_close(motl_conn peer);
+uint32_t motl_listener_close(motl_listener server);
 
-static inline int64_t motl_mod(int64_t a, int64_t b) {
-    int64_t r;
-    if (b == 0) motl_trap(MOTL_TRAP_DIVIDE_BY_ZERO);
-    if (b == -1) return 0;
-    r = a % b;
-    if (r != 0 && ((r < 0) != (b < 0))) r = r + b;
-    return r;
-}
+uint64_t motl_clock_mono_ns(void);
+void motl_sleep_ms(uint32_t ms);
 
-/* Wrapping: unsigned arithmetic is defined modulo 2^64; memcpy turns the
- * bits back into int64_t without an implementation-defined conversion. */
-static inline int64_t motl_from_bits(uint64_t bits) {
-    int64_t r;
-    memcpy(&r, &bits, sizeof r);
-    return r;
-}
+/* Decimal digits of value at buf[pos]; count is the number of digits.
+ * Fails with no_room (and writes nothing) if they don't fit. */
+uint32_t motl_format_u64(uint8_t *buf, uint64_t len, uint64_t pos, uint64_t value, uint64_t *count);
+/* Copies src to dst[pos]; count is src_len. Fails with no_room (and copies
+ * nothing) if pos + src_len > dst_len. dst and src never overlap. */
+uint32_t motl_copy_bytes(uint8_t *dst, uint64_t dst_len, uint64_t pos, const uint8_t *src, uint64_t src_len, uint64_t *count);
 
-static inline int64_t motl_wrap_add(int64_t a, int64_t b) { return motl_from_bits((uint64_t)a + (uint64_t)b); }
-static inline int64_t motl_wrap_sub(int64_t a, int64_t b) { return motl_from_bits((uint64_t)a - (uint64_t)b); }
-static inline int64_t motl_wrap_mul(int64_t a, int64_t b) { return motl_from_bits((uint64_t)a * (uint64_t)b); }
+/* Test harness (SPEC.md sections 13 and 14.4). */
+void motl_test_start(int argc, char **argv, uint32_t count, const char *const *names);
+/* Returns the index of the test this process runs. In the parent it never
+ * returns: it runs every test in a child and exits with the summary. */
+int64_t motl_test_next(void);
+/* A test returned: flush and exit the child with status 0. */
+__attribute__((noreturn)) void motl_test_pass(void);
+
+/* Slice 1 names for the i64 operations, kept so slice 1 output still
+ * builds. New code uses the suffixed names. */
+static inline int64_t motl_add(int64_t a, int64_t b) { return motl_add_i64(a, b); }
+static inline int64_t motl_sub(int64_t a, int64_t b) { return motl_sub_i64(a, b); }
+static inline int64_t motl_mul(int64_t a, int64_t b) { return motl_mul_i64(a, b); }
+static inline int64_t motl_neg(int64_t a) { return motl_neg_i64(a); }
+static inline int64_t motl_div_trunc(int64_t a, int64_t b) { return motl_div_trunc_i64(a, b); }
+static inline int64_t motl_div_floor(int64_t a, int64_t b) { return motl_div_floor_i64(a, b); }
+static inline int64_t motl_rem(int64_t a, int64_t b) { return motl_rem_i64(a, b); }
+static inline int64_t motl_mod(int64_t a, int64_t b) { return motl_mod_i64(a, b); }
+static inline int64_t motl_wrap_add(int64_t a, int64_t b) { return motl_wrap_add_i64(a, b); }
+static inline int64_t motl_wrap_sub(int64_t a, int64_t b) { return motl_wrap_sub_i64(a, b); }
+static inline int64_t motl_wrap_mul(int64_t a, int64_t b) { return motl_wrap_mul_i64(a, b); }
 
 _Static_assert(sizeof(int64_t) == 8, "int64_t is 8 bytes");
 _Static_assert(sizeof(void *) == 8, "pointers are 8 bytes");
+_Static_assert(sizeof(float) == 4 && sizeof(double) == 8, "IEEE float sizes");
+_Static_assert(FLT_MANT_DIG == 24 && DBL_MANT_DIG == 53, "IEEE float formats");
 
 #endif

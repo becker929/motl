@@ -1,0 +1,5 @@
+use mathx;
+
+test "uses mathx" {
+    expect_eq(mathx.square(3), 9);
+}

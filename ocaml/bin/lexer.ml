@@ -11,10 +11,15 @@ type kind =
   | Float
   | Punct of string
   | Eof
+  | Lex_error of exn     (* the first lexing error; reported when parsing reaches it *)
 
-type token = { kind : kind; pos : pos; text : string (* source text; "" for strings *) }
+(* [off, stop): the token's code points in the source *)
+type token = { kind : kind; pos : pos; text : string (* source text; "" for strings *); off : int; stop : int }
 
-let keywords = [ "fn"; "let"; "var"; "if"; "else"; "while"; "return"; "true"; "false" ]
+let keywords =
+  [ "fn"; "let"; "var"; "if"; "else"; "while"; "for"; "in"; "match"; "when"; "break"; "continue";
+    "return"; "fail"; "fails"; "true"; "false"; "none"; "some"; "pub"; "use"; "struct"; "enum";
+    "const"; "inout"; "sink"; "test"; "as"; "truncate"; "bitcast" ]
 
 let is_lower c = c >= Char.code 'a' && c <= Char.code 'z'
 let is_upper c = c >= Char.code 'A' && c <= Char.code 'Z'
@@ -26,7 +31,7 @@ let is_word c = is_lower c || is_digit c || c = Char.code '_'
 let is_any_word c = is_word c || is_upper c
 let ch c = Char.code c
 
-let tokenize (src : Source.t) : token list =
+let tokenize (src : Source.t) : token array =
   let cps = src.cps in
   let n = Array.length cps in
   let at i = if i < n then cps.(i) else -1 in
@@ -138,7 +143,7 @@ let tokenize (src : Source.t) : token list =
     if c = ch '.' && at (i + 1) = ch '.' then Some (i + 2)
     else if c = ch '_' then if is_any_word (at (i + 1)) then None else Some (i + 1)
     else if c = ch '=' then if at (i + 1) = ch '=' then None else Some (i + 1)
-    else if c >= 0 && String.contains "()[]{},:;.?" (Char.chr c) then Some (i + 1)
+    else if c >= 0 && c < 128 && String.contains "()[]{},:;.?" (Char.chr c) then Some (i + 1)
     else None
   in
 
@@ -275,7 +280,7 @@ let tokenize (src : Source.t) : token list =
   in
 
   let toks = ref [] in
-  let emit kind i j = toks := { kind; pos = src.pos.(i); text = text i j } :: !toks in
+  let emit kind i j = toks := { kind; pos = src.pos.(i); text = text i j; off = i; stop = j } :: !toks in
   let rec loop i =
     if i >= n then ()
     else
@@ -298,15 +303,20 @@ let tokenize (src : Source.t) : token list =
             | None -> (
               match match_string i with
               | Some (j, value) ->
-                (match List.find_opt Source.is_combining value with
-                 | Some cp -> fail "bad_string.not_nfc" src.pos.(i) [ ("U", code_point cp) ]
+                (let arr = Array.of_list value in
+                 match Nfc.first_change arr with
+                 | Some k -> fail "bad_string.not_nfc" src.pos.(i) [ ("U", code_point arr.(k)) ]
                  | None -> ());
-                toks := { kind = Str value; pos = src.pos.(i); text = "" } :: !toks;
+                toks := { kind = Str value; pos = src.pos.(i); text = ""; off = i; stop = j } :: !toks;
                 loop j
               | None -> (
                 match match_punct i with
                 | Some j -> emit (Punct (text i j)) i j; loop j
                 | None -> no_match i))))
   in
-  loop 0;
-  List.rev ({ kind = Eof; pos = src.end_pos; text = "" } :: !toks)
+  let last =
+    match loop 0 with
+    | () -> { kind = Eof; pos = src.end_pos; text = ""; off = n; stop = n }
+    | exception (Diag.Error (_, _, p, _, _) as e) -> { kind = Lex_error e; pos = p; text = ""; off = n; stop = n }
+  in
+  Array.of_list (List.rev (last :: !toks))

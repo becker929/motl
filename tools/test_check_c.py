@@ -1,0 +1,106 @@
+"""Unit tests for tools/check_c.py: each forbidden construct is rejected
+with its rule, and the allowed shapes pass.
+
+    python3 -I tools/test_check_c.py
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import check_c  # noqa: E402
+
+HEAD = '#include "motl_rt.h"\n'
+GOOD = HEAD + '''
+typedef struct { int64_t e[4]; } t_arr4;
+struct t_point { int64_t xx; bool flag; };
+static int64_t m_f(int64_t v_a, motl_file *v_h);
+static const char *const t_names[] = {"main: one", "main: two"};
+static int64_t m_f(int64_t v_a, motl_file *v_h) {
+#line 3 "x.motl"
+    int64_t t_1 = motl_add_i64(v_a, INT64_C(1));
+    t_arr4 v_xs = {{1, 2, 3, 4}};
+    struct t_point v_p = (struct t_point){1, true};
+    uint8_t v_buf[16] = {0};
+    (void)v_h;
+    while (1) {
+        if (!(t_1 < 10)) break;
+        t_1 = motl_add_i64(t_1, 1);
+        continue;
+    }
+    switch (t_1) {
+    case 0:
+        v_p.xx = v_xs.e[0];
+        break;
+    default:
+        motl_trap_internal();
+    }
+    motl_print("hi\\012", 3);
+    v_buf[0] = 1;
+    return t_1 + v_p.xx + v_buf[0];
+}
+int main(int argc, char **argv) {
+    motl_start();
+    motl_test_start(argc, argv, 2, t_names);
+    return motl_finish();
+}
+'''
+
+BAD = {
+    'no_goto': 'goto out;',
+    'no_union': 'union { int64_t a; } u;',
+    'no_sizeof': 'uint64_t n = sizeof(int64_t);',
+    'loops_are_while_1': 'for (;;) { break; }',
+    'no_increment': 'int64_t a = 0; a++;',
+    'no_compound_assignment': 'int64_t a = 0; a += 1;',
+    'no_conditional_operator': 'int64_t a = 1 ? 2 : 3;',
+    'no_comma_operator': 'int64_t a = 0; a = 1, a = 2;',
+    'no_pointer_casts': 'int64_t a = 0; uint8_t *p = (uint8_t *)&a;',
+    'fixed_size_arrays': 'int64_t n = 3; int64_t xs[n];',
+    'calls_to_motl_only': 'memcpy(0, 0, 0);',
+    'no_static_locals': 'static int64_t keep = 0;',
+    'strings_as_arguments': 'uint64_t n = "x"[0];',
+    'fixed_width_types': 'size_t n = 0;',
+    'int_only_in_main': 'int n = 0;',
+    'no_labels': 'out: return;',
+    'switch_default_traps': 'switch (1) { case 1: break; }',
+    'preprocessor': '#define X 1',
+    'no_builtins': '__builtin_trap();',
+    'no_char_literals': "int64_t c = 'a';",
+    'fixed_width_types ': 'uintptr_t p = 0;',
+}
+
+
+def wrap(body):
+    if body.startswith('#'):
+        return HEAD + body + '\n'
+    return HEAD + 'static void m_x(void) {\n    ' + body + '\n}\n'
+
+
+def main():
+    failures = 0
+    try:
+        check_c.check(GOOD)
+    except check_c.Reject as r:
+        print('FAIL good program rejected: %s at %d:%d (%s)' % (r.rule, r.tok.line, r.tok.col, r.tok.text))
+        failures += 1
+    try:
+        check_c.check(wrap('int64_t v_my_t = 1; m_size_t(v_my_t);'))
+    except check_c.Reject as r:
+        print('FAIL a MotL name ending in _t was rejected: %s' % r.rule)
+        failures += 1
+    for rule, body in BAD.items():
+        rule = rule.strip()
+        try:
+            check_c.check(wrap(body))
+            print('FAIL %s: accepted %r' % (rule, body))
+            failures += 1
+        except check_c.Reject as r:
+            if r.rule != rule:
+                print('FAIL %s: rejected as %s instead (%r)' % (rule, r.rule, body))
+                failures += 1
+    print('%d checks, %d failures' % (len(BAD) + 1, failures))
+    return 1 if failures else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

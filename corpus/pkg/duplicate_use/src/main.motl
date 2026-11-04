@@ -1,0 +1,6 @@
+use net.http;
+use web.http;
+
+fn main() {
+    http.one();
+}

@@ -1,0 +1,2 @@
+error: array_length at 3:22: This array has 2 elements, but `[3]i64` needs 3.
+  help: Give exactly 3 values, or use `fill(value)` to repeat one.

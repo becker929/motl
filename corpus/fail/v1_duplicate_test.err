@@ -1,0 +1,2 @@
+error: duplicate_test at 6:6: This module already has a test called "same", on line 2.
+  help: Give each test its own description, so a failure says which one broke.

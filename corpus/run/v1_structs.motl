@@ -1,0 +1,33 @@
+// expect: exit 0
+struct point {
+    xx: i64,
+    yy: i64
+}
+
+struct shape {
+    corner: point,
+    sizes: [2]i64,
+    filled: bool
+}
+
+fn length_squared(pp: point): i64 {
+    return add(mul(pp.xx, pp.xx), mul(pp.yy, pp.yy));
+}
+
+fn main() {
+    let pp: point = point { xx: 3, yy: 4 };
+    print_i64(length_squared(pp));
+    print(" ");
+    var box: shape = shape { corner: pp, sizes: [10, 20], filled: false };
+    box.corner.xx = 7;
+    box.sizes[1] = 25;
+    box.filled = true;
+    print_i64(box.corner.xx);
+    print(" ");
+    print_i64(pp.xx);
+    print(" ");
+    print_i64(box.sizes[1]);
+    print(" ");
+    print_bool(box.filled);
+    print("\n");
+}

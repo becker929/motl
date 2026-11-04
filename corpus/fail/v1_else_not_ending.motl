@@ -1,0 +1,18 @@
+// expect: error else_not_ending 16:5
+enum parse_error {
+    bad
+}
+
+fn parse(nn: i64): u64 fails parse_error {
+    if lt(nn, 0) {
+        fail parse_error.bad;
+    }
+    return 1;
+}
+
+fn main() {
+    let value: u64 = parse(1) else _ {
+        print("failed\n");
+    }
+    print_u64(value);
+}

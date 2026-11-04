@@ -1,0 +1,2 @@
+error: missing_return at 20:1: `code` can reach its end without returning `u8`.
+  help: Every path through it must end in `return`. Add a `return` before this `}`.

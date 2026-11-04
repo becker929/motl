@@ -1,0 +1,21 @@
+// expect: error missing_arm 16:5
+enum color {
+    red,
+    green,
+    blue
+}
+
+fn show(cc: color) {
+    match cc {
+        when color.red {
+            print("r");
+        }
+        when color.green {
+            print("g");
+        }
+    }
+}
+
+fn main() {
+    show(color.red);
+}

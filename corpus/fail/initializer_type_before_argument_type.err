@@ -1,2 +1,2 @@
-error: type_mismatch at 3:22: `flag` is declared `bool`, but its value is `i64`.
-  help: Change the type or the value so they match.
+error: type_mismatch at 3:26: Argument 1 of `add` must be a number, but this is `bool`.
+  help: It is written `add(aa, bb)`, where both are the same number type.

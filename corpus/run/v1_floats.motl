@@ -1,0 +1,23 @@
+// expect: exit 0
+fn main() {
+    let third: f64 = div(1.0, 3.0);
+    print_i64(truncate(i64, mul(third, 1000000.0)));
+    print(" ");
+    print_bool(eq(add(0.1, 0.2), 0.3));
+    print(" ");
+    print_i64(truncate(i64, mul(fma(0.1, 10.0, neg(1.0)), 100000000000000000000.0)));
+    print(" ");
+    print_i64(truncate(i64, sub(mul(0.1, 10.0), 1.0)));
+    print(" ");
+    let tenth: f32 = 0.1;
+    let widened: f64 = tenth;
+    print_bool(eq(widened, 0.1));
+    print(" ");
+    print_u64(bitcast(u32, tenth));
+    print(" ");
+    let nan: f64 = div(0.0, 0.0);
+    print_bool(ne(nan, nan));
+    print(" ");
+    print_bool(lt(neg(0.5), 0.25));
+    print("\n");
+}

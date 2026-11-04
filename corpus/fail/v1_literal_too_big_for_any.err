@@ -1,0 +1,2 @@
+error: literal_overflow at 3:15: The number `18446744073709551616` is too big for any integer type.
+  help: The largest integer type is `u64`, up to 18446744073709551615.

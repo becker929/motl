@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MotL IDE</title>
+<link rel="stylesheet" href="ide.css">
+</head>
+<body>
+<header id="top">
+  <button id="menuBtn" class="plain" type="button" aria-label="Files">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+  </button>
+  <h1>MotL</h1>
+  <nav id="tabs" role="tablist" aria-label="Open files"></nav>
+  <button id="saveBtn" type="button" disabled aria-label="Save">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2 2v4h8V5H7zm5 8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>Save
+  </button>
+</header>
+
+<div id="body">
+  <aside id="files" aria-label="Files">
+    <section class="fsec">
+      <h2>Workspace</h2>
+      <div class="factions">
+        <button type="button" data-act="new-program">New program</button>
+        <button type="button" data-act="new-library">New library</button>
+        <button type="button" data-act="new-module">New module</button>
+        <button type="button" data-act="new-folder">New folder</button>
+        <button type="button" data-act="rename">Rename</button>
+        <button type="button" data-act="delete">Delete</button>
+      </div>
+      <ul class="tree" id="tree-workspace"></ul>
+    </section>
+    <section class="fsec">
+      <h2>MotL source</h2>
+      <div class="factions">
+        <button type="button" data-job="build">Build compilers</button>
+        <button type="button" data-job="test">Run corpus</button>
+        <button type="button" data-job="runtime_test">Runtime tests</button>
+        <button type="button" data-job="checker_test">Checker tests</button>
+      </div>
+      <ul class="tree" id="tree-motl"></ul>
+    </section>
+  </aside>
+  <div id="scrim"></div>
+
+  <main id="main">
+    <div id="welcome">
+      <h2>MotL IDE</h2>
+      <p>Your packages are in the Workspace. Open <code>scratch/src/main.motl</code> to start, or make a new program.</p>
+      <p>Run builds and runs the open file's package with every compiler. Test runs its tests. Debug stops at <code>main</code>: tap a line number to set a breakpoint.</p>
+      <p>MotL source holds the language itself: the spec, the three compilers, the runtime and the corpus. You can read and change all of it.</p>
+      <div class="row">
+        <button type="button" class="primary" data-open="workspace:scratch/src/main.motl">Open scratch</button>
+        <button type="button" data-open="motl:SPEC.md">Read the spec</button>
+      </div>
+    </div>
+    <div class="editor" id="editor" hidden>
+      <div class="gutter" id="gutter">1</div>
+      <div class="code">
+        <div class="marker err" id="errMarker"></div>
+        <div class="marker cur" id="curMarker"></div>
+        <pre class="hl" id="hl" aria-hidden="true"></pre>
+        <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Source"></textarea>
+      </div>
+    </div>
+    <div id="dockSpace"></div>
+  </main>
+</div>
+
+<section id="dock" aria-label="Run, tests and debugger">
+  <div id="dockHead">
+    <button class="toggle" id="dockToggle" type="button" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9.5l5 5 5-5z"/></svg><span id="dockTitle">Output</span>
+    </button>
+    <span id="summary">Not run yet</span>
+    <select id="compiler" aria-label="Compiler">
+      <option value="all">All three</option>
+      <option value="c">C</option>
+      <option value="ocaml">OCaml</option>
+      <option value="rust">Rust</option>
+    </select>
+    <button id="debugBtn" type="button" aria-label="Debug">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a4 4 0 0 1 4 4v1h2v2h-2.1a7 7 0 0 1 .1 1v1h3v2h-3v1a7 7 0 0 1-.2 1.5L20 17l-1.4 1.4-2-2A5.5 5.5 0 0 1 12 20a5.5 5.5 0 0 1-4.6-3.6l-2 2L4 17l2.2-1.5A7 7 0 0 1 6 14v-1H3v-2h3v-1c0-.3 0-.7.1-1H4V7h2V6a4 4 0 0 1 4-4h2zm-1 8v6h2v-6h-2z"/></svg>
+    </button>
+    <button id="testBtn" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg>Test
+    </button>
+    <button id="runBtn" class="primary" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Run
+    </button>
+  </div>
+  <div id="dockBody">
+    <div class="dtabs" role="tablist">
+      <button class="tab" data-panel="output" role="tab">Output</button>
+      <button class="tab" data-panel="tests" role="tab">Tests</button>
+      <button class="tab" data-panel="debug" role="tab">Debug</button>
+      <button class="tab" data-panel="jobs" role="tab">Jobs</button>
+    </div>
+    <div id="panel"></div>
+  </div>
+</section>
+
+<script src="highlight.js"></script>
+<script src="ide.js"></script>
+</body>
+</html>

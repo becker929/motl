@@ -1,0 +1,8 @@
+// expect: error duplicate_field 4:5
+struct point {
+    xx: i64,
+    xx: i64
+}
+
+fn main() {
+}

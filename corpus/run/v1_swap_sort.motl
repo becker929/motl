@@ -1,0 +1,17 @@
+// expect: exit 0
+fn main() {
+    var values: [5]i64 = [5, 2, 9, 1, 7];
+    for pass in 0..5 {
+        for ii in 0..sub(len(values), 1) {
+            if gt(values[ii], values[add(ii, 1)]) {
+                swap_elems(inout values, ii, add(ii, 1));
+            }
+        }
+        _ = pass;
+    }
+    for jj in 0..len(values) {
+        print_i64(values[jj]);
+        print(" ");
+    }
+    print("\n");
+}

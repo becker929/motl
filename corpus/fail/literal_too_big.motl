@@ -1,4 +1,4 @@
-// expect: error literal_overflow 3
+// expect: error literal_range 3:15
 fn main() {
     print_i64(9223372036854775808);
 }

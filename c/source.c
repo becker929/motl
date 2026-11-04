@@ -6,11 +6,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const Pos START = {1, 1};
 
-static unsigned char *read_file(const char *path, size_t *len) {
+static unsigned char *read_file(const char *path, size_t *len, bool missing_ok) {
     FILE *f = fopen(path, "rb");
     if (!f) {
+        if (missing_ok) return NULL;
         fprintf(stderr, "motlc: cannot open %s: %s\n", path, strerror(errno));
         exit(2);
     }
@@ -18,7 +18,7 @@ static unsigned char *read_file(const char *path, size_t *len) {
     char chunk[65536];
     size_t n;
     while ((n = fread(chunk, 1, sizeof chunk, f)) > 0) {
-        for (size_t i = 0; i < n; i++) buf_putc(&b, chunk[i]);
+        buf_put(&b, chunk, n);
     }
     if (ferror(f)) {
         fprintf(stderr, "motlc: cannot read %s\n", path);
@@ -63,24 +63,23 @@ static bool decode_utf8(const unsigned char *s, size_t len, uint32_t *out, size_
     return true;
 }
 
-void load_source(const char *path, Source *src) {
+bool load_source(int file, Source *src, bool missing_ok) {
     size_t nbytes;
-    unsigned char *bytes = read_file(path, &nbytes);
+    unsigned char *bytes = read_file(g_files[file].disk, &nbytes, missing_ok);
+    if (!bytes) return false;
+    Pos start = {1, 1, file};
 
     /* 1. valid UTF-8 */
     uint32_t *cps = xalloc(sizeof(uint32_t) * (nbytes + 1));
     size_t n;
-    if (!decode_utf8(bytes, nbytes, cps, &n)) fail("not_utf8", START, "not_utf8", NULL);
+    if (!decode_utf8(bytes, nbytes, cps, &n)) fail("not_utf8", start, "not_utf8", NULL);
     cps[n] = 0;
 
-    /* 2. the reduced NFC check */
-    for (size_t i = 0; i < n; i++) {
-        if (cps[i] >= 0x300 && cps[i] <= 0x36f)
-            fail("not_nfc", START, "not_nfc", "U", u_plus(cps[i]), NULL);
-    }
+    /* 2. NFC */
+    if (nfc_first_change(cps, n) >= 0) fail("not_nfc", start, "not_nfc", NULL);
 
     Pos *pos = xalloc(sizeof(Pos) * (n + 1));
-    Pos p = START;
+    Pos p = start;
     for (size_t i = 0; i < n; i++) {
         pos[i] = p;
         if (cps[i] == '\n') {
@@ -94,14 +93,14 @@ void load_source(const char *path, Source *src) {
     src->cps = cps;
     src->pos = pos;
     src->len = n;
-    src->end = n ? pos[n - 1] : START;
+    src->end = n ? pos[n - 1] : start;
 
-    /* 3. ends with a newline, unless empty (an empty file reaches
-     * missing_main) */
+    /* 3. ends with a newline, unless empty */
     if (n > 0 && cps[n - 1] != '\n') fail("bad_whitespace", src->end, "bad_whitespace.final_newline", NULL);
 
     /* 4. no trailing spaces */
     for (size_t i = 0; i + 1 < n; i++) {
         if (cps[i] == ' ' && cps[i + 1] == '\n') fail("bad_whitespace", pos[i], "bad_whitespace.trailing_space", NULL);
     }
+    return true;
 }

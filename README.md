@@ -1,42 +1,66 @@
-# MotL slice 1
+# MotL v0.1
 
-Three co-equal prototype compilers for the first slice of MotL, one shared test corpus, and a playground. The language is defined in [SPEC.md](SPEC.md); the design behind it is the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB).
+MotL is a language with no ambiguous words: every symbol has one meaning and every program has one behavior. It compiles to a narrow, checked subset of C99. This repo holds:
+- three co-equal prototype compilers, in C, OCaml and Rust
+- one shared test corpus
+- the trusted runtime and the build driver
+- an IDE
+- five target programs to write by hand
+
+The language is defined in [SPEC.md](SPEC.md), and its error messages in [MESSAGES.md](MESSAGES.md). The design behind it is the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB).
 
 ## Try it
 
-Open the playground: https://anthonys-mac-mini.tail771736.ts.net:8850/ on the tailnet, or http://127.0.0.1:8850/ on this Mac. To learn the language from scratch, press New for a blank page and press Run. Each error says what is wrong and how MotL writes it instead, and following the help leads to a working program. Write a program, press Run, and see what each compiler did, side by side: the output, the C it emitted, and the ARM64 assembly clang made from that C. The Examples menu loads every corpus program, including ones that trap or fail to compile.
+Open the IDE: https://anthonys-mac-mini.tail771736.ts.net:8850/ on the tailnet, or http://127.0.0.1:8850/ on this Mac.
+
+- **Workspace:** your packages. Each has a `motl.toml` and a `src` folder of modules. **New program** and **New library** make one; **New module** adds a file to the open package.
+- **Run:** builds and runs the open file's package with every compiler, side by side. You see the output, the emitted C and the ARM64 assembly. If the compilers disagree, the spec has a gap.
+- **Test:** runs every `test "..." { }` block, each in its own process. A failure links to its line.
+- **Debug:** builds without optimization and stops in `main`. Tap a line number to set a breakpoint. Step over, into and out go by MotL line. Variables show with their MotL names.
+- **MotL source:** the language itself (spec, compilers, runtime, tools and corpus), with syntax highlighting for every language in it. You can edit any of it. **Build compilers** and **Run corpus** rebuild it and test it.
+
+To learn the language, start with an empty file and follow the errors. Each one says what's wrong and how MotL writes it instead.
 
 ## Commands
 
 ```bash
 make          # build all three compilers
 make test     # run the corpus against all three and list any disagreements
-make play     # start the playground in tmux session motl-playground
+make play     # start the IDE in tmux session motl-ide
 make stop     # stop it
 ```
 
-`python3 -I tools/run_corpus.py rust -k shadow` runs one compiler on part of the corpus.
+```bash
+python3 -I tools/motl.py run workspace/scratch          # build and run a package (or a .motl file)
+python3 -I tools/motl.py test workspace/scratch         # run its tests
+python3 -I tools/motl.py build FILE --compiler rust --debug
+python3 -I targets/check.py http_server workspace/http_server
+```
 
 ## What's here
 
 | Path | What it is |
 |---|---|
-| `SPEC.md` | the slice 1 language: lexical grammar, syntax, rules, error codes, emitted-C contract |
-| `MESSAGES.md` | the exact text of every error message and its help line. All three compilers print it byte for byte |
-| `c/` `ocaml/` `rust/` | the three compilers. Each reads `.motl` and writes C99 |
-| `runtime/` | the trusted C runtime: checked arithmetic, traps, output |
-| `corpus/run` `trap` `fail` | programs that must run, trap, or fail with a named error at a given line. `fail/*.err` locks each error's exact text |
-| `tools/run_corpus.py` | the runner; `tools/gen_corpus.py` writes the corpus; `tools/snapshot_errors.py` writes `.err` files where all three compilers agree |
-| `playground/` | `server.py` (stdlib Python) and `index.html` |
+| `SPEC.md` | the language: grammar, types, rules, check order, error codes, runtime API, packages, tests, the emitted-C contract, the driver |
+| `MESSAGES.md` | the exact text of every error and its help line; all three compilers print it byte for byte |
+| `c/` `ocaml/` `rust/` | the three compilers; each reads `.motl` and writes C99 |
+| `runtime/` | the trusted C runtime: checked arithmetic and conversions (generated, with 2.1 million generated tests), output, files, sockets, time, the test harness |
+| `unicode/` | Unicode 13.0.0 data for the NFC check |
+| `corpus/` | programs that must run, trap, fail with a named error, or pass and fail tests, plus packages (see `corpus/README.md`) |
+| `tools/` | the driver (`motl.py`), the emitted-C checker (`check_c.py`), the corpus runner, generators and snapshot tool |
+| `ide/` | the IDE: `server.py`, the lldb helper `debugger.py`, and the page |
+| `targets/` | the five target programs: briefs, fixtures and a checker, no solutions |
+| `docs/` | notes, such as `compcert.md`, which records that CompCert 3.18 compiles MotL's C on this Mac |
 
 ## How the three are kept honest
 
-Each compiler was written from SPEC.md alone, without reading the other two. When they disagree, the spec is unclear. The fix goes into SPEC.md first, then a corpus program pins it, then the compilers change. Error messages work the same way: MESSAGES.md is the spec, each compiler generates its message table from it, and the runner flags any difference in wording. That loop has already fixed five gaps in the language rules: the order of errors within a statement, signature checking order, trigraphs in strings, warning-free C for uncalled functions, and string arguments to parameters of unknown type.
+Each compiler is written from SPEC.md alone, without reading the other two. When they disagree, the spec is unclear. The fix goes into SPEC.md first, then a corpus program pins it, then the compilers change. Error messages work the same way: each compiler generates its message table from MESSAGES.md, and the runner flags any difference in wording.
 
-Every emitted program is built with the spec's fixed flags, including `-Werror` and UBSan plus ASan with recovery off. The C compiler also runs the corpus under its own sanitizer build: `make -C c check`.
+Every program is built with the spec's fixed flags, including `-Werror` and UBSan plus ASan with recovery off. Before clang sees the C, the emitted-C checker rejects anything outside the allowed subset. After clang, the driver adds up the measured stack frames along the deepest call path and fails the build if they exceed the package's `stack_budget`.
 
 ## Known gaps
 
-- The NFC check is reduced: text fails if it contains a combining mark (U+0300 to U+036F). Full NFC needs Unicode tables that the C prototype doesn't have.
-- The stack-bound check and the separate emitted-C checker from the design doc are not built yet.
-- Slice 1 has only `i64`, `bool`, functions, `let`/`var`, `if`, `while` and printing.
+- Recursion, references, generics, allocators, the `set` parameter mode and float printing are absent in v0.1, by design. SPEC.md section 16 lists where the spec narrows the design doc.
+- CompCert is checked (see `docs/compcert.md`), but the driver builds with clang only.
+- A value of the wrong kind inside an array or struct literal (`none` in a `[4]i64`) gets the numeric-conversion help line, which doesn't fit. It needs its own MESSAGES.md entry.
+- Each compiler's `SPEC_NOTES.md` lists the readings it chose where the spec is silent and no corpus program tests the case. `tools/differential.py` finds such cases; the last run found no disagreements in 3,000 mutants.

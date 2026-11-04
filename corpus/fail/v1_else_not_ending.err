@@ -1,0 +1,2 @@
+error: else_not_ending at 16:5: This `else` block can reach its end.
+  help: The value doesn't exist if the `else` runs, so the block must leave: end it with `return`, `fail`, `break`, `continue` or `exit(...)`.

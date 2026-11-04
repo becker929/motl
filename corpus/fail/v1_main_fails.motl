@@ -1,0 +1,7 @@
+// expect: error bad_main 6:4
+enum oops {
+    bad
+}
+
+fn main() fails oops {
+}

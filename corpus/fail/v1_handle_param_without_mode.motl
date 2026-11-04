@@ -1,0 +1,7 @@
+// expect: error mode_mismatch 2:9
+fn take(handle: file) {
+    _ = handle;
+}
+
+fn main() {
+}

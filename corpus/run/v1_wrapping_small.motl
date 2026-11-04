@@ -1,0 +1,13 @@
+// expect: exit 0
+fn main() {
+    let aa: u8 = 250;
+    print_u64(wrap_add(aa, 10));
+    print(" ");
+    print_u64(wrap_mul(as(u8, 16), 16));
+    print(" ");
+    print_u64(wrap_sub(as(u8, 0), 1));
+    print(" ");
+    let bb: i8 = 127;
+    print_i64(wrap_add(bb, 1));
+    print("\n");
+}

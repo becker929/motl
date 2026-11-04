@@ -1,0 +1,2 @@
+error: slice_position at 4:31: A slice can only be made as an argument of a call.
+  help: Pass it straight to a function: `parse(buf[0..count])`. To keep the data, copy it into an array.

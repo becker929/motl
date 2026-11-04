@@ -1,0 +1,2001 @@
+//! Constants (SPEC.md section 8.5) and function and test bodies (sections
+//! 5 to 8, checked as in section 11.1 step 7). Within a statement every
+//! error is collected and the one at the smallest position is reported.
+
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use crate::ast::*;
+use crate::builtins::{builtin, signature, Builtin, Fixed, Group, Shared, SharedResult, Special, BUILTIN_NAMES};
+use crate::check::*;
+use crate::error::{CompileError, Pos, Result};
+use crate::types::{builtin_type, IntK, Type};
+
+const U64: Type = Type::Int(IntK::U64);
+
+/// An expected type for a place that takes no number: a literal there stays
+/// "a whole number" or "a float" (MESSAGES.md section 3).
+const NOT_A_NUMBER: Option<&Type> = Some(&Type::Void);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LocalKind {
+    Param(Mode),
+    Let,
+    Var,
+    For,
+    Binding,
+}
+
+pub struct Local {
+    pub name: String,
+    pub pos: Pos,
+    pub kind: LocalKind,
+    pub ty: Type,
+    pub ty_text: String,
+    pub read: bool,
+    pub changed: bool,
+}
+
+/// A parameter, `let` or `var` declared anywhere in the function, for the
+/// `unknown_name` situations.
+struct Declared {
+    name: String,
+    pos: Pos,
+    /// The `}` of the block it is declared in; `None` for parameters.
+    block_close: Option<Pos>,
+}
+
+/// How an expression is used.
+#[derive(Clone, Copy, Default)]
+struct Ex {
+    /// The whole value of a statement (not inside another expression).
+    top: bool,
+    /// A failing call here is handled by the statement's `else`.
+    handled: bool,
+    /// A call statement: the call must be void.
+    stmt: bool,
+    /// After `_ =`.
+    discard: bool,
+    /// A slice may be made here (a direct argument).
+    slice_ok: bool,
+    /// A handle variable may be named here.
+    handle_ok: bool,
+}
+
+/// What a value check is for, to pick the `type_mismatch` entry.
+enum Want<'a> {
+    Decl(&'a str),
+    Assign(&'a str),
+    Arg { callee: &'a str, index: usize, signature: &'a str, text: &'a str },
+    Return,
+    Cond(&'static str),
+    Fail,
+    /// A struct field, array element or the value in `some`.
+    Other,
+}
+
+enum Lit {
+    Int(i128),
+    /// A float literal: its digits with a sign.
+    Float(String),
+}
+
+pub struct Fx<'a> {
+    p: &'a Program,
+    pub an: &'a mut Annot,
+    m: usize,
+    fname: String,
+    is_test: bool,
+    result: Type,
+    fails: Option<usize>,
+    pub locals: Vec<Local>,
+    scopes: Vec<Vec<usize>>,
+    declared: Vec<Declared>,
+    declaring: Option<String>,
+    loops: usize,
+    errs: Errors,
+    pub calls: Vec<(usize, Pos)>,
+    /// Calls that fail, by address, with their error enum.
+    failing: HashMap<usize, usize>,
+    item_names: HashMap<String, (&'static str, Pos)>,
+    /// Void calls used as values, by address.
+    void_calls: std::collections::HashSet<usize>,
+}
+
+fn collect_declared(params: &[Param], body: &Block) -> Vec<Declared> {
+    fn block(b: &Block, out: &mut Vec<Declared>) {
+        for s in &b.statements {
+            statement(s, b.close, out);
+        }
+    }
+    fn else_clause(o: &Option<ElseClause>, out: &mut Vec<Declared>) {
+        if let Some(oc) = o {
+            block(&oc.block, out);
+        }
+    }
+    fn statement(s: &Statement, close: Pos, out: &mut Vec<Declared>) {
+        match &s.kind {
+            StatementKind::Declare { name, name_pos, otherwise, .. } => {
+                else_clause(otherwise, out);
+                out.push(Declared { name: name.clone(), pos: *name_pos, block_close: Some(close) });
+            }
+            StatementKind::Call { otherwise, .. } => else_clause(otherwise, out),
+            StatementKind::If { then, otherwise, .. } => {
+                block(then, out);
+                match otherwise {
+                    Some(Else::Block(b)) => block(b, out),
+                    Some(Else::If(s)) => statement(s, close, out),
+                    None => {}
+                }
+            }
+            StatementKind::While { body, .. } | StatementKind::For { body, .. } => block(body, out),
+            StatementKind::Match { arms, else_arm, .. } => {
+                for arm in arms {
+                    block(&arm.block, out);
+                }
+                if let Some((_, b)) = else_arm {
+                    block(b, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out: Vec<Declared> =
+        params.iter().map(|p| Declared { name: p.name.clone(), pos: p.pos, block_close: None }).collect();
+    block(body, &mut out);
+    out.sort_by_key(|d| d.pos);
+    out
+}
+
+/// The alias table of MESSAGES.md section 7, for calls.
+fn alias(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "println" | "printf" | "puts" | "echo" | "write" | "console_log" => "print",
+        "print_int" | "print_num" | "print_number" | "print_integer" => "print_i64",
+        "print_uint" | "print_unsigned" => "print_u64",
+        "length" | "size" | "count" => "len",
+        "assert" | "check" => "expect",
+        "assert_eq" | "assert_equal" | "check_eq" => "expect_eq",
+        "plus" => "add",
+        "minus" | "subtract" => "sub",
+        "times" | "multiply" => "mul",
+        "div" | "divide" => "div_trunc",
+        "modulo" => "mod",
+        "equals" | "equal" | "is_equal" => "eq",
+        "less" | "less_than" => "lt",
+        "greater" | "greater_than" => "gt",
+        "negate" => "neg",
+        "quit" => "exit",
+        _ => return None,
+    })
+}
+
+fn count(k: usize) -> String {
+    match k {
+        0 => "no arguments".to_string(),
+        1 => "1 argument".to_string(),
+        k => format!("{k} arguments"),
+    }
+}
+
+fn range_text(t: &Type) -> String {
+    match t {
+        Type::Int(k) => format!("{} to {}", k.min_value(), k.max_value()),
+        Type::F32 => "finite values up to about 3.4e38".to_string(),
+        _ => "finite values up to about 1.8e308".to_string(),
+    }
+}
+
+/// `neg(literal)` or a literal.
+fn literal_of(e: &Expr) -> Option<Lit> {
+    match &e.kind {
+        ExprKind::Int(v) => Some(Lit::Int(i128::from(*v))),
+        ExprKind::Float => Some(Lit::Float(e.text.clone())),
+        ExprKind::Call { callee, args, .. }
+            if callee.root == "neg" && callee.parts.is_empty() && args.len() == 1 && args[0].mode == Mode::Let =>
+        {
+            match &args[0].expr.kind {
+                ExprKind::Int(v) => Some(Lit::Int(-i128::from(*v))),
+                ExprKind::Float => Some(Lit::Float(format!("-{}", args[0].expr.text))),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// A literal, or an operation whose result is its arguments' shared type
+/// and whose arguments are all untyped: it takes the type expected where
+/// it appears (SPEC.md section 5.2).
+fn untyped(e: &Expr) -> bool {
+    if is_literal(e) {
+        return true;
+    }
+    let ExprKind::Call { callee, args, .. } = &e.kind else { return false };
+    if !callee.parts.is_empty() || args.is_empty() || args.iter().any(|a| a.mode != Mode::Let) {
+        return false;
+    }
+    match builtin(&callee.root) {
+        Some(Builtin::Shared(op)) => {
+            op.result == SharedResult::Same && op.arity == args.len() && args.iter().all(|a| untyped(&a.expr))
+        }
+        _ => false,
+    }
+}
+
+/// The default type of an untyped expression: its first literal's.
+fn default_of(e: &Expr) -> Option<Type> {
+    match (literal_of(e), &e.kind) {
+        (Some(Lit::Int(_)), _) => Some(Type::Int(IntK::I64)),
+        (Some(Lit::Float(_)), _) => Some(Type::F64),
+        (None, ExprKind::Call { args, .. }) if untyped(e) => default_of(&args[0].expr),
+        _ => None,
+    }
+}
+
+pub fn is_literal(e: &Expr) -> bool {
+    literal_of(e).is_some()
+}
+
+/// The value of a literal expression, for match arms and C.
+pub fn int_literal_value(e: &Expr) -> Option<i128> {
+    match literal_of(e) {
+        Some(Lit::Int(v)) => Some(v),
+        _ => None,
+    }
+}
+
+impl<'a> Fx<'a> {
+    fn new(p: &'a Program, an: &'a mut Annot, m: usize) -> Self {
+        let mut item_names = HashMap::new();
+        for item in &p.modules[m].ast.items {
+            if let Some((name, pos)) = item.name() {
+                item_names.entry(name.to_string()).or_insert((item.kind(), pos));
+            }
+        }
+        Fx {
+            p,
+            an,
+            m,
+            fname: String::new(),
+            is_test: false,
+            result: Type::Void,
+            fails: None,
+            locals: Vec::new(),
+            scopes: vec![Vec::new()],
+            declared: Vec::new(),
+            declaring: None,
+            loops: 0,
+            errs: Errors::default(),
+            calls: Vec::new(),
+            failing: HashMap::new(),
+            item_names,
+            void_calls: Default::default(),
+        }
+    }
+
+    fn report(&mut self, key: &str, pos: Pos, vars: &[(&str, &str)]) {
+        let mut all: Vec<(&str, &str)> = vars.to_vec();
+        all.push(("fn", &self.fname));
+        if self.is_test {
+            all.push(("in_test", "1"));
+        }
+        let e = CompileError::new(key, pos, &all);
+        self.errs.push(e);
+    }
+
+    fn flush(&mut self) -> Result<()> {
+        self.errs.flush()
+    }
+
+    fn show(&self, t: &Type) -> String {
+        self.p.show(t, self.m)
+    }
+
+    fn bare(&self, t: &Type) -> String {
+        self.p.show_bare(t, self.m)
+    }
+
+    fn visible(&self, name: &str) -> Option<usize> {
+        self.scopes.iter().flatten().copied().find(|&i| self.locals[i].name == name)
+    }
+
+    fn is_function(&self, name: &str) -> bool {
+        crate::builtins::is_builtin(name) || matches!(self.p.modules[self.m].items.get(name), Some(ItemRef::Func(_)))
+    }
+
+    fn type_of(&mut self, te: &TypeExpr, place: TypePlace, owner: &str) -> Type {
+        self.p.resolve_type(te, self.m, place, owner, &mut self.errs)
+    }
+
+    // ----- declarations of locals -----
+
+    /// The name rules for a new local: reserved names and shadowing.
+    fn name_check(&mut self, name: &str, pos: Pos, kind: &str) {
+        if let Some(e) = reserved(name, pos, kind) {
+            self.errs.push(e);
+        } else if let Some((item_kind, item_pos)) = self.item_names.get(name).copied() {
+            let line = item_pos.line.to_string();
+            self.report("shadowing.function", pos, &[("name", name), ("kind", item_kind), ("line", &line)]);
+        } else if self.p.modules[self.m].use_names.contains_key(name) {
+            self.report("shadowing.module", pos, &[("name", name)]);
+        } else if let Some(earlier) = self.locals.iter().find(|l| l.name == name) {
+            let line = earlier.pos.line.to_string();
+            self.report("shadowing.local", pos, &[("name", name), ("line", &line)]);
+        }
+    }
+
+    fn add_local(&mut self, name: &str, pos: Pos, kind: LocalKind, ty: Type, ty_text: String) -> usize {
+        self.locals.push(Local { name: name.to_string(), pos, kind, ty, ty_text, read: false, changed: false });
+        self.locals.len() - 1
+    }
+
+    fn bring_into_scope(&mut self, index: usize) {
+        self.scopes.last_mut().expect("a scope is open").push(index);
+    }
+
+    // ----- unknown names -----
+
+    fn unknown_value(&mut self, name: &str, pos: Pos, assign: bool) {
+        let n = ("name", name);
+        if !assign && self.is_function(name) {
+            return self.report("unknown_name.function_as_value", pos, &[n]);
+        }
+        if !assign && self.declaring.as_deref() == Some(name) {
+            return self.report("unknown_name.own_declaration", pos, &[n]);
+        }
+        if let Some(d) = self.declared.iter().find(|d| d.name == name) {
+            let line = d.pos.line.to_string();
+            if d.pos > pos {
+                return self.report("unknown_name.before_declaration", pos, &[n, ("line", &line)]);
+            }
+            if d.block_close.is_some_and(|close| close < pos) {
+                return self.report("unknown_name.out_of_scope", pos, &[n, ("line", &line)]);
+            }
+        }
+        let visible: Vec<String> = self.scopes.iter().flatten().map(|&i| self.locals[i].name.clone()).collect();
+        if let Some(s) = closest(name, visible.iter().map(String::as_str)) {
+            let s = s.to_string();
+            return self.report("unknown_name.suggest", pos, &[n, ("s", &s)]);
+        }
+        let key = if assign { "unknown_name.assign_target" } else { "unknown_name.value" };
+        self.report(key, pos, &[n]);
+    }
+
+    fn unknown_call(&mut self, name: &str, pos: Pos) {
+        let n = ("name", name);
+        if self.declared.iter().any(|d| d.name == name) || self.visible(name).is_some() {
+            return self.report("unknown_name.call_variable", pos, &[n]);
+        }
+        let mut functions: Vec<&str> = BUILTIN_NAMES.to_vec();
+        for (item, r) in &self.p.modules[self.m].items {
+            if matches!(r, ItemRef::Func(_)) {
+                functions.push(item);
+            }
+        }
+        if let Some(s) = alias(name).or_else(|| closest(name, functions.into_iter())) {
+            let s = s.to_string();
+            return self.report("unknown_name.call_suggest", pos, &[n, ("s", &s)]);
+        }
+        self.report("unknown_name.call", pos, &[n]);
+    }
+
+    /// An item of a used module, by name: reports a missing or non-`pub`
+    /// one.
+    fn module_item(&mut self, use_name: &str, target: usize, name: &str, pos: Pos) -> Option<ItemRef> {
+        let Some(&item) = self.p.modules[target].items.get(name) else {
+            let public: Vec<String> = self.p.modules[target]
+                .items
+                .iter()
+                .filter(|(_, r)| self.item_public(**r))
+                .map(|(n, _)| n.clone())
+                .collect();
+            let vars = [("module", use_name), ("name", name)];
+            match closest(name, public.iter().map(String::as_str)) {
+                Some(s) => {
+                    let s = s.to_string();
+                    self.report("unknown_name.in_module_suggest", pos, &[vars[0], vars[1], ("s", &s)]);
+                }
+                None => self.report("unknown_name.in_module", pos, &vars),
+            }
+            return None;
+        };
+        if !self.item_public(item) {
+            self.report("not_public", pos, &[("module", use_name), ("name", name)]);
+            return None;
+        }
+        Some(item)
+    }
+
+    fn item_public(&self, r: ItemRef) -> bool {
+        match r {
+            ItemRef::Func(f) => self.p.funcs[f].public,
+            ItemRef::Struct(s) => self.p.structs[s].public,
+            ItemRef::Enum(e) => self.p.enums[e].public,
+            ItemRef::Const(c) => self.p.consts[c].public,
+        }
+    }
+
+    // ----- literals -----
+
+    fn int_lit(&mut self, value: i128, e: &Expr, expected: Option<&Type>) -> Type {
+        let t = match expected {
+            Some(Type::Int(k)) => Type::Int(*k),
+            Some(t @ (Type::F32 | Type::F64)) => {
+                let shown = self.show(t);
+                let bare = self.bare(t);
+                self.report(
+                    "type_mismatch.int_for_float",
+                    e.pos,
+                    &[("text", &e.text), ("expected", &shown), ("expected_bare", &bare)],
+                );
+                return Type::Unknown;
+            }
+            Some(Type::Unknown) => return Type::Unknown,
+            Some(_) => return Type::IntLit,
+            None => Type::Int(IntK::I64),
+        };
+        let k = t.int().expect("an integer type");
+        if value < k.min_value() || value > k.max_value() {
+            let shown = self.show(&t);
+            let range = range_text(&t);
+            self.report("literal_range", e.pos, &[("text", &e.text), ("type", &shown), ("range", &range)]);
+        }
+        t
+    }
+
+    fn float_lit(&mut self, digits: &str, e: &Expr, expected: Option<&Type>) -> Type {
+        let t = match expected {
+            Some(t @ (Type::F32 | Type::F64)) => t.clone(),
+            Some(t @ Type::Int(_)) => {
+                let shown = self.show(t);
+                let bare = self.bare(t);
+                self.report(
+                    "type_mismatch.float_for_int",
+                    e.pos,
+                    &[("text", &e.text), ("expected", &shown), ("expected_bare", &bare)],
+                );
+                return Type::Unknown;
+            }
+            Some(Type::Unknown) => return Type::Unknown,
+            Some(_) => return Type::FloatLit,
+            None => Type::F64,
+        };
+        let infinite = match t {
+            Type::F32 => digits.parse::<f32>().map_or(true, f32::is_infinite),
+            _ => digits.parse::<f64>().map_or(true, f64::is_infinite),
+        };
+        if infinite {
+            let shown = self.show(&t);
+            let range = range_text(&t);
+            self.report("literal_range", e.pos, &[("text", &e.text), ("type", &shown), ("range", &range)]);
+        }
+        t
+    }
+
+    // ----- values -----
+
+    fn expr(&mut self, e: &Expr, expected: Option<&Type>, ex: Ex) -> Type {
+        let t = self.expr_inner(e, expected, ex);
+        self.an.ty.insert(addr(e), t.clone());
+        t
+    }
+
+    fn expr_inner(&mut self, e: &Expr, expected: Option<&Type>, ex: Ex) -> Type {
+        let nested = Ex::default();
+        match &e.kind {
+            ExprKind::Int(v) => self.int_lit(i128::from(*v), e, expected),
+            ExprKind::Float => self.float_lit(&e.text, e, expected),
+            ExprKind::Str(_) => {
+                self.report("type_mismatch.string", e.pos, &[]);
+                Type::Unknown
+            }
+            ExprKind::Bool(_) => Type::Bool,
+            ExprKind::None => match expected {
+                Some(t @ Type::Optional(_)) => t.clone(),
+                Some(Type::Unknown) => Type::Unknown,
+                Some(_) => Type::NoneLit,
+                None => {
+                    self.report("no_type_context", e.pos, &[("what", "`none`")]);
+                    Type::Unknown
+                }
+            },
+            ExprKind::Some(inner) => match expected {
+                Some(Type::Optional(t)) => {
+                    let t = (**t).clone();
+                    self.value(inner, &t, Want::Other, nested);
+                    Type::Optional(Rc::new(t))
+                }
+                _ => {
+                    let t = self.expr(inner, None, nested);
+                    match t {
+                        Type::Unknown => Type::Unknown,
+                        Type::Optional(_) | Type::Slice(_) | Type::Void | Type::Str | Type::Handle(_) => {
+                            let shown = self.show(&t);
+                            self.report("type_mismatch.argument", inner.pos, &[
+                                ("i", "1"), ("name", "some"), ("expected", "a value"), ("actual", &shown),
+                                ("signature", "`some(value)`"),
+                            ]);
+                            Type::Unknown
+                        }
+                        t => Type::Optional(Rc::new(t)),
+                    }
+                }
+            },
+            ExprKind::Convert { kind, ty, value } => self.convert(e, *kind, ty, value),
+            ExprKind::Array(elems) => match expected {
+                Some(t @ Type::Array(n, elem)) => {
+                    let (n, elem) = (*n, (**elem).clone());
+                    if elems.len() as u64 != n {
+                        let shown = self.show(t);
+                        self.report(
+                            "array_length",
+                            e.pos,
+                            &[("n", &elems.len().to_string()), ("type", &shown), ("m", &n.to_string())],
+                        );
+                    }
+                    for el in elems {
+                        self.value(el, &elem, Want::Other, nested);
+                    }
+                    t.clone()
+                }
+                Some(Type::Unknown) => {
+                    for el in elems {
+                        self.expr(el, Some(&Type::Unknown), nested);
+                    }
+                    Type::Unknown
+                }
+                Some(_) => {
+                    // The wrong kind of type: the array's own type, with
+                    // the elements' default types.
+                    let types: Vec<Type> = elems.iter().map(|el| self.expr(el, None, nested)).collect();
+                    match types.first() {
+                        Some(t) if !t.unknown() => Type::Array(elems.len() as u64, Rc::new(t.clone())),
+                        _ => Type::Unknown,
+                    }
+                }
+                None => {
+                    self.report("no_type_context", e.pos, &[("what", "an array")]);
+                    for el in elems {
+                        self.expr(el, None, nested);
+                    }
+                    Type::Unknown
+                }
+            },
+            ExprKind::Path(path) => self.path_value(path, ex),
+            ExprKind::Call { .. } => self.call(e, expected, ex),
+            ExprKind::Struct { name, open, fields, close } => self.struct_lit(name, *open, fields, *close),
+        }
+    }
+
+    /// A value where `declared` is the declared type, with widening.
+    fn value(&mut self, e: &Expr, declared: &Type, want: Want, ex: Ex) -> Type {
+        if let ExprKind::Str(_) = e.kind {
+            if let Want::Arg { callee, index, text, .. } = want {
+                let expected = if declared.unknown() { format!("`{text}`") } else { self.show(declared) };
+                let i = index.to_string();
+                self.report(
+                    "type_mismatch.string_argument",
+                    e.pos,
+                    &[("i", &i), ("name", callee), ("expected", &expected)],
+                );
+                self.an.ty.insert(addr(e), Type::Unknown);
+                return Type::Unknown;
+            }
+        }
+        let t = self.expr(e, Some(declared), ex);
+        if !t.widens_to(declared) {
+            self.mismatch(&t, declared, &want, e.pos);
+        }
+        t
+    }
+
+    fn mismatch(&mut self, actual: &Type, declared: &Type, want: &Want, pos: Pos) {
+        let a = self.show(actual);
+        let d = self.show(declared);
+        let db = self.bare(declared);
+        if (actual.is_num() && declared.is_num()) || matches!(want, Want::Other) {
+            return self.report(
+                "type_mismatch.widening",
+                pos,
+                &[("expected", &d), ("actual", &a), ("expected_bare", &db)],
+            );
+        }
+        match want {
+            Want::Decl(name) => {
+                self.report("type_mismatch.declaration", pos, &[("name", name), ("type", &d), ("actual", &a)])
+            }
+            Want::Assign(name) => {
+                self.report("type_mismatch.assignment", pos, &[("name", name), ("type", &d), ("actual", &a)])
+            }
+            Want::Arg { callee, index, signature, .. } => {
+                let i = index.to_string();
+                self.report(
+                    "type_mismatch.argument",
+                    pos,
+                    &[("i", &i), ("name", callee), ("expected", &d), ("actual", &a), ("signature", signature)],
+                )
+            }
+            Want::Return => self.report("type_mismatch.return_value", pos, &[("type", &d), ("actual", &a)]),
+            Want::Cond(kw) => self.report("type_mismatch.condition", pos, &[("kw", kw), ("actual", &a)]),
+            Want::Fail => {
+                self.report("type_mismatch.fail_value", pos, &[("type", &d), ("actual", &a), ("type_bare", &db)])
+            }
+            Want::Other => {}
+        }
+    }
+
+    // ----- paths -----
+
+    /// The type of a path used as a value.
+    fn path_value(&mut self, path: &Path, ex: Ex) -> Type {
+        let Some((t, start)) = self.root(path, ex) else {
+            self.parts_quietly(path);
+            return Type::Unknown;
+        };
+        self.parts(path, t, start, ex.slice_ok)
+    }
+
+    /// Checks the index expressions of a path whose root failed.
+    fn parts_quietly(&mut self, path: &Path) {
+        for part in &path.parts {
+            match part {
+                PathPart::Index { index, .. } => {
+                    self.expr(index, Some(&U64), Ex::default());
+                }
+                PathPart::Slice { lo, hi, .. } => {
+                    self.expr(lo, Some(&U64), Ex::default());
+                    self.expr(hi, Some(&U64), Ex::default());
+                }
+                PathPart::Field { .. } => {}
+            }
+        }
+    }
+
+    fn parts(&mut self, path: &Path, mut t: Type, start: usize, slice_ok: bool) -> Type {
+        let n = path.parts.len();
+        for (k, part) in path.parts.iter().enumerate().skip(start) {
+            t = match part {
+                PathPart::Field { name, pos } => match &t {
+                    Type::Struct(id) => {
+                        let s = &self.p.structs[*id];
+                        match s.fields.iter().find(|f| &f.0 == name) {
+                            Some(f) => f.1.clone(),
+                            None => {
+                                let fields: Vec<String> = s.fields.iter().map(|f| f.0.clone()).collect();
+                                let shown = self.bare(&t);
+                                self.report(
+                                    "unknown_field",
+                                    *pos,
+                                    &[("struct", &shown), ("field", name), ("fields", &list_and(&fields))],
+                                );
+                                Type::Unknown
+                            }
+                        }
+                    }
+                    Type::Unknown => Type::Unknown,
+                    other => {
+                        let shown = self.bare(other);
+                        self.report("unknown_field", *pos, &[("struct", &shown), ("field", name), ("fields", "none")]);
+                        Type::Unknown
+                    }
+                },
+                PathPart::Index { index, open } => {
+                    self.index_expr(index);
+                    match &t {
+                        Type::Array(_, e) | Type::Slice(e) => (**e).clone(),
+                        Type::Unknown => Type::Unknown,
+                        other => {
+                            let shown = self.show(other);
+                            self.report("not_indexable", *open, &[("actual", &shown)]);
+                            Type::Unknown
+                        }
+                    }
+                }
+                PathPart::Slice { lo, hi, open, dots } => {
+                    let misplaced = !(slice_ok && k + 1 == n);
+                    if misplaced {
+                        self.report("slice_position.value", *dots, &[]);
+                    }
+                    self.index_expr(lo);
+                    self.index_expr(hi);
+                    match &t {
+                        _ if misplaced => Type::Unknown,
+                        Type::Array(_, e) | Type::Slice(e) => Type::Slice(e.clone()),
+                        Type::Unknown => Type::Unknown,
+                        other => {
+                            let shown = self.show(other);
+                            self.report("not_indexable", *open, &[("actual", &shown)]);
+                            Type::Unknown
+                        }
+                    }
+                }
+            };
+        }
+        t
+    }
+
+    fn index_expr(&mut self, e: &Expr) {
+        let t = self.expr(e, Some(&U64), Ex::default());
+        let ok = t.unknown() || t.int().is_some_and(|k| !k.signed());
+        if !ok {
+            let shown = self.show(&t);
+            self.report("type_mismatch.index", e.pos, &[("actual", &shown)]);
+        }
+    }
+
+    /// Resolves a path's first name (and, for modules and enums, the parts
+    /// that belong to it): the type so far and the parts used.
+    fn root(&mut self, path: &Path, ex: Ex) -> Option<(Type, usize)> {
+        let name = path.root.as_str();
+        let pos = path.root_pos;
+        if let Some(i) = self.visible(name) {
+            self.locals[i].read = true;
+            let t = self.locals[i].ty.clone();
+            if t.is_handle() && !ex.handle_ok {
+                self.report("handle_copy", pos, &[("name", name)]);
+            }
+            self.an.path.insert(addr(path), PathRoot::Local);
+            return Some((t, 0));
+        }
+        let module = &self.p.modules[self.m];
+        if let Some(ItemRef::Const(c)) = module.items.get(name) {
+            self.an.path.insert(addr(path), PathRoot::Const(*c));
+            return Some((self.p.consts[*c].ty.clone(), 0));
+        }
+        if let Some(&target) = module.use_names.get(name) {
+            let Some(PathPart::Field { name: item, pos: item_pos }) = path.parts.first() else {
+                self.report("unknown_name.value", pos, &[("name", name)]);
+                return None;
+            };
+            match self.module_item(name, target, item, *item_pos)? {
+                ItemRef::Const(c) => {
+                    self.an.path.insert(addr(path), PathRoot::Const(c));
+                    return Some((self.p.consts[c].ty.clone(), 1));
+                }
+                ItemRef::Enum(e) => return self.variant(path, e, 1),
+                ItemRef::Func(_) => {
+                    self.report("unknown_name.function_as_value", *item_pos, &[("name", item)]);
+                    return None;
+                }
+                ItemRef::Struct(_) => {
+                    self.report("unknown_name.value", *item_pos, &[("name", item)]);
+                    return None;
+                }
+            }
+        }
+        let enum_id = match module.items.get(name) {
+            Some(ItemRef::Enum(e)) => Some(*e),
+            _ => match builtin_type(name) {
+                Some(Type::Enum(e)) => Some(e),
+                _ => None,
+            },
+        };
+        if let Some(e) = enum_id {
+            return self.variant(path, e, 0);
+        }
+        self.unknown_value(name, pos, false);
+        None
+    }
+
+    /// `enum.variant` where the enum is named by the parts before `at`.
+    fn variant(&mut self, path: &Path, e: usize, at: usize) -> Option<(Type, usize)> {
+        let info = &self.p.enums[e];
+        let Some(PathPart::Field { name, pos }) = path.parts.get(at) else {
+            let pos = path.root_pos;
+            self.report("unknown_name.value", pos, &[("name", &path.text)]);
+            return None;
+        };
+        match info.variants.iter().position(|v| v == name) {
+            Some(ordinal) => {
+                self.an.path.insert(addr(path), PathRoot::Variant(e, ordinal as u32));
+                Some((Type::Enum(e), at + 1))
+            }
+            None => {
+                let shown = self.bare(&Type::Enum(e));
+                let variants = list_and(&info.variants);
+                self.report("unknown_variant", *pos, &[("enum", &shown), ("variant", name), ("variants", &variants)]);
+                None
+            }
+        }
+    }
+
+    /// An assignment's target: its type, after the assignability rules.
+    fn target(&mut self, path: &Path) -> Type {
+        let name = path.root.as_str();
+        let pos = path.root_pos;
+        let Some(i) = self.visible(name) else {
+            let module = &self.p.modules[self.m];
+            if let Some(ItemRef::Const(c)) = module.items.get(name) {
+                let item = self.p.consts[*c].item;
+                let text = match &module.ast.items[item] {
+                    Item::Const(cd) => cd.ty.text.clone(),
+                    _ => String::new(),
+                };
+                self.report("not_assignable.constant", pos, &[("name", name), ("t", &text)]);
+            } else if self.is_function(name) {
+                self.report("not_assignable.function", pos, &[("name", name)]);
+            } else {
+                self.unknown_value(name, pos, true);
+            }
+            self.parts_quietly(path);
+            return Type::Unknown;
+        };
+        let local = &self.locals[i];
+        let line = local.pos.line.to_string();
+        let vars: Vec<(&str, String)> = vec![("name", name.to_string()), ("t", local.ty_text.clone()), ("line", line)];
+        let key = match local.kind {
+            LocalKind::Var | LocalKind::Param(Mode::Inout) => None,
+            LocalKind::Let => Some("not_assignable.let"),
+            LocalKind::Param(_) => Some("not_assignable.parameter"),
+            LocalKind::For => Some("not_assignable.for_variable"),
+            LocalKind::Binding => Some("not_assignable.binding"),
+        };
+        if let Some(key) = key {
+            let v: Vec<(&str, &str)> = vars.iter().map(|(k, v)| (*k, v.as_str())).collect();
+            self.report(key, pos, &v);
+        }
+        self.locals[i].changed = true;
+        if self.locals[i].kind == LocalKind::Param(Mode::Inout) {
+            // The caller reads what an inout parameter is given.
+            self.locals[i].read = true;
+        }
+        let t = self.locals[i].ty.clone();
+        self.an.path.insert(addr(path), PathRoot::Local);
+        self.parts(path, t, 0, false)
+    }
+
+    // ----- struct literals and conversions -----
+
+    fn struct_lit(&mut self, name: &Path, open: Pos, fields: &[(String, Pos, Expr)], close: Pos) -> Type {
+        let id = self.struct_name(name, open);
+        let Some(id) = id else {
+            for (_, _, v) in fields {
+                self.expr(v, None, Ex::default());
+            }
+            return Type::Unknown;
+        };
+        let decl: Vec<(String, Type)> = self.p.structs[id].fields.clone();
+        let names: Vec<String> = decl.iter().map(|f| f.0.clone()).collect();
+        let all = list_and(&names);
+        let sname = self.bare(&Type::Struct(id));
+        let mut given: Vec<(usize, Pos, &str)> = Vec::new();
+        for (fname, fpos, value) in fields {
+            match decl.iter().position(|f| &f.0 == fname) {
+                None => {
+                    self.report("unknown_field", *fpos, &[("struct", &sname), ("field", fname), ("fields", &all)]);
+                    self.expr(value, None, Ex::default());
+                }
+                Some(k) => {
+                    if given.iter().any(|g| g.0 == k) {
+                        self.report("duplicate_field", *fpos, &[("field", fname)]);
+                    } else {
+                        given.push((k, *fpos, fname));
+                    }
+                    let t = decl[k].1.clone();
+                    self.value(value, &t, Want::Other, Ex::default());
+                }
+            }
+        }
+        if let Some(j) = (0..given.len()).find(|&j| given[j + 1..].iter().any(|g| g.0 < given[j].0)) {
+            let (_, fpos, fname) = given[j];
+            self.report("field_order", fpos, &[("field", fname), ("fields", &all)]);
+        }
+        if let Some(missing) = (0..decl.len()).find(|k| !given.iter().any(|g| g.0 == *k)) {
+            self.report("missing_field", close, &[("struct", &sname), ("field", &decl[missing].0), ("fields", &all)]);
+        }
+        Type::Struct(id)
+    }
+
+    /// The struct a struct literal names.
+    fn struct_name(&mut self, name: &Path, open: Pos) -> Option<usize> {
+        let module = &self.p.modules[self.m];
+        if name.parts.is_empty() {
+            if let Some(ItemRef::Struct(id)) = module.items.get(&name.root) {
+                return Some(*id);
+            }
+            // The name of a struct literal is a type name.
+            let t = self.p.named_type(&name.root, name.root_pos, self.m, &mut self.errs);
+            if !t.unknown() {
+                let shown = self.show(&t);
+                self.report("not_callable", open, &[("actual", &shown)]);
+            }
+            return None;
+        } else if let (Some(&target), [PathPart::Field { name: item, pos }]) =
+            (module.use_names.get(&name.root), name.parts.as_slice())
+        {
+            if self.visible(&name.root).is_none() {
+                return match self.module_item(&name.root, target, item, *pos)? {
+                    ItemRef::Struct(id) => Some(id),
+                    _ => {
+                        self.report("not_callable", open, &[("actual", "not a struct")]);
+                        None
+                    }
+                };
+            }
+        }
+        let t = self.path_value(name, Ex { handle_ok: true, ..Ex::default() });
+        if !t.unknown() {
+            let shown = self.show(&t);
+            self.report("not_callable", open, &[("actual", &shown)]);
+        }
+        None
+    }
+
+    fn convert(&mut self, e: &Expr, kind: Conversion, te: &TypeExpr, value: &Expr) -> Type {
+        let to = self.type_of(te, TypePlace::Convert, "");
+        let from = self.expr(value, None, Ex::default());
+        if to.unknown() || from.unknown() {
+            return to;
+        }
+        if !conversion_allowed(kind, &from, &to) {
+            let f = self.show(&from);
+            let t = self.show(&to);
+            let help = conversion_help(kind, &from, &to, &t);
+            self.report("bad_conversion", e.pos, &[("kw", kind.word()), ("from", &f), ("to", &t), ("conversion_help", &help)]);
+        }
+        to
+    }
+
+    // ----- calls -----
+
+    fn call(&mut self, e: &Expr, expected: Option<&Type>, ex: Ex) -> Type {
+        let ExprKind::Call { callee, open, args } = &e.kind else { unreachable!("a call") };
+        if let Some(lit) = literal_of(e) {
+            self.an.call.insert(addr(e), CallTarget::NegLiteral);
+            let inner = &args[0].expr;
+            let t = match lit {
+                Lit::Int(v) => self.int_lit(v, e, expected),
+                Lit::Float(digits) => self.float_lit(&digits, e, expected),
+            };
+            self.an.ty.insert(addr(inner), t.clone());
+            if ex.stmt {
+                self.report("unused_result", callee.root_pos, &[("name", &callee.text)]);
+            }
+            return t;
+        }
+        let name_text = callee.text.as_str();
+        let module = &self.p.modules[self.m];
+        // Resolve the callee: a user function, a built-in, or an error.
+        let target: Option<CallTarget> = if callee.parts.is_empty() {
+            if let Some(ItemRef::Func(f)) = module.items.get(&callee.root) {
+                Some(CallTarget::User(*f))
+            } else if builtin(&callee.root).is_some() {
+                Some(CallTarget::Builtin)
+            } else {
+                self.unknown_call(&callee.root, callee.root_pos);
+                None
+            }
+        } else if let (Some(&target), [PathPart::Field { name: item, pos }], None) =
+            (module.use_names.get(&callee.root), callee.parts.as_slice(), self.visible(&callee.root))
+        {
+            match self.module_item(&callee.root, target, item, *pos) {
+                Some(ItemRef::Func(f)) => Some(CallTarget::User(f)),
+                Some(_) => {
+                    self.report("not_callable", *open, &[("actual", "not a function")]);
+                    None
+                }
+                None => None,
+            }
+        } else {
+            let t = self.path_value(callee, Ex { handle_ok: true, ..Ex::default() });
+            if !t.unknown() {
+                let shown = self.show(&t);
+                self.report("not_callable", *open, &[("actual", &shown)]);
+            }
+            None
+        };
+        let Some(target) = target else {
+            for a in args {
+                self.expr(&a.expr, None, Ex { slice_ok: true, handle_ok: true, ..Ex::default() });
+            }
+            return Type::Unknown;
+        };
+        self.an.call.insert(addr(e), target.clone());
+        let (result, fails) = match target {
+            CallTarget::User(f) => {
+                self.calls.push((f, callee.root_pos));
+                let info = &self.p.funcs[f];
+                let params: Vec<(Mode, Type)> = info.params.iter().map(|(m, _, t)| (*m, t.clone())).collect();
+                let (result, fails) = (info.result.clone(), info.fails);
+                let sig = self.p.func_signature(f, name_text, self.m);
+                let texts = self.p.funcs[f].texts.clone();
+                self.fixed_args(name_text, callee.root_pos, &params, args, &sig, &texts);
+                (result, fails)
+            }
+            _ => match builtin(&callee.root).expect("a built-in") {
+                Builtin::Shared(op) => (self.shared(e, &callee.root, op, args, expected), None),
+                Builtin::Fixed(Fixed { params, result, fails }) => {
+                    let sig = signature(&callee.root);
+                    self.fixed_args(name_text, callee.root_pos, &params, args, &sig, &[]);
+                    (result, fails)
+                }
+                Builtin::Special(s) => (self.special(e, &callee.root, s, args, expected), None),
+            },
+        };
+        let n = ("name", name_text);
+        if let Some(err_enum) = fails {
+            self.failing.insert(addr(e), err_enum);
+            if !ex.handled {
+                if ex.top {
+                    let shown = self.show(&Type::Enum(err_enum));
+                    self.report("unhandled_error", callee.root_pos, &[n, ("type", &shown)]);
+                } else {
+                    let t = self.bare(&result);
+                    self.report("unhandled_error.nested", callee.root_pos, &[n, ("t", &t)]);
+                }
+            }
+        }
+        if result == Type::Void {
+            if ex.stmt {
+                return Type::Void;
+            }
+            let key = if ex.discard { "void_value.discard" } else { "void_value" };
+            self.void_calls.insert(addr(e));
+            self.report(key, callee.root_pos, &[n]);
+            return Type::Unknown;
+        }
+        if ex.stmt {
+            self.report("unused_result", callee.root_pos, &[n]);
+        }
+        if ex.discard && result.is_handle() {
+            self.report("handle_copy", callee.root_pos, &[n]);
+        }
+        result
+    }
+
+    fn mode_check(&mut self, arg: &Arg, param: Mode, i: usize, name: &str) {
+        if arg.mode == param {
+            return;
+        }
+        let i = i.to_string();
+        match (arg.mode, param) {
+            (Mode::Let, pm) => self.report(
+                "mode_mismatch.missing",
+                arg.pos,
+                &[("i", &i), ("name", name), ("mode", pm.word())],
+            ),
+            (am, Mode::Let) => {
+                self.report("mode_mismatch.extra", arg.pos, &[("i", &i), ("name", name), ("mode", am.word())])
+            }
+            (am, pm) => self.report(
+                "mode_mismatch.wrong",
+                arg.pos,
+                &[("i", &i), ("name", name), ("mode", am.word()), ("param_mode", pm.word())],
+            ),
+        }
+    }
+
+    /// Arguments of a function with fixed parameter types.
+    fn fixed_args(&mut self, name: &str, pos: Pos, params: &[(Mode, Type)], args: &[Arg], sig: &str, texts: &[String]) {
+        if args.len() != params.len() {
+            let (n, m) = (count(params.len()), count(args.len()));
+            self.report("wrong_arity", pos, &[("name", name), ("args_n", &n), ("args_m", &m), ("signature", sig)]);
+            for a in args {
+                self.expr(&a.expr, None, Ex { slice_ok: true, handle_ok: true, ..Ex::default() });
+            }
+            return;
+        }
+        for (k, (arg, (pmode, pty))) in args.iter().zip(params).enumerate() {
+            self.mode_check(arg, *pmode, k + 1, name);
+            let text = texts.get(k).map_or("", String::as_str);
+            let want = Want::Arg { callee: name, index: k + 1, signature: sig, text };
+            match pmode {
+                Mode::Inout => self.inout_arg(arg, pty, want),
+                Mode::Sink => self.sink_arg(arg, pty, want),
+                Mode::Let => {
+                    let ex = Ex { slice_ok: true, ..Ex::default() };
+                    self.value(&arg.expr, pty, want, ex);
+                }
+            }
+        }
+        self.exclusive(args);
+    }
+
+    /// The local an argument's path starts with, if it is a path.
+    fn arg_root(&self, arg: &Arg) -> Option<String> {
+        match &arg.expr.kind {
+            ExprKind::Path(p) if self.visible(&p.root).is_some() => Some(p.root.clone()),
+            _ => None,
+        }
+    }
+
+    fn exclusive(&mut self, args: &[Arg]) {
+        let roots: Vec<Option<String>> = args.iter().map(|a| self.arg_root(a)).collect();
+        for j in 1..args.len() {
+            let Some(rj) = &roots[j] else { continue };
+            let clash = (0..j).any(|i| {
+                roots[i].as_ref() == Some(rj) && (args[i].mode != Mode::Let || args[j].mode != Mode::Let)
+            });
+            if clash {
+                let rj = rj.clone();
+                self.report("exclusive_access", args[j].pos, &[("root", &rj)]);
+            }
+        }
+    }
+
+    /// An `inout` argument: a place of exactly the parameter's type.
+    fn inout_arg(&mut self, arg: &Arg, pty: &Type, want: Want) {
+        let slice_ok = true;
+        let ExprKind::Path(path) = &arg.expr.kind else {
+            self.report("not_a_place.inout", arg.expr.pos, &[]);
+            self.expr(&arg.expr, Some(pty), Ex::default());
+            return;
+        };
+        let place = self.visible(&path.root).filter(|&i| {
+            matches!(self.locals[i].kind, LocalKind::Var | LocalKind::Param(Mode::Inout))
+        });
+        if place.is_none() {
+            self.report("not_a_place.inout", arg.expr.pos, &[]);
+        }
+        let t = self.expr(&arg.expr, Some(pty), Ex { slice_ok, handle_ok: true, ..Ex::default() });
+        if let Some(i) = place {
+            self.locals[i].changed = true;
+        }
+        if t != *pty && !t.unknown() && !pty.unknown() {
+            self.mismatch_exact(&t, pty, want, arg.expr.pos);
+        }
+    }
+
+    fn mismatch_exact(&mut self, t: &Type, pty: &Type, want: Want, pos: Pos) {
+        if let Want::Arg { callee, index, signature, .. } = want {
+            let (a, d) = (self.show(t), self.show(pty));
+            let i = index.to_string();
+            self.report(
+                "type_mismatch.argument",
+                pos,
+                &[("i", &i), ("name", callee), ("expected", &d), ("actual", &a), ("signature", signature)],
+            );
+        }
+    }
+
+    /// A `sink` argument: a plain handle variable.
+    fn sink_arg(&mut self, arg: &Arg, pty: &Type, want: Want) {
+        let local = match &arg.expr.kind {
+            ExprKind::Path(p) if p.parts.is_empty() => {
+                // An inout handle parameter is only borrowed: the caller
+                // still owns it, so it can't be consumed here.
+                self.visible(&p.root).filter(|&i| {
+                    self.locals[i].ty.is_handle()
+                        && matches!(self.locals[i].kind, LocalKind::Var | LocalKind::Param(Mode::Sink))
+                })
+            }
+            _ => None,
+        };
+        if local.is_none() {
+            self.report("not_a_place.sink", arg.expr.pos, &[]);
+        }
+        let t = self.expr(&arg.expr, Some(pty), Ex { handle_ok: true, ..Ex::default() });
+        if let Some(i) = local {
+            self.locals[i].changed = true;
+        }
+        if t != *pty && !t.unknown() && !pty.unknown() {
+            self.mismatch_exact(&t, pty, want, arg.expr.pos);
+        }
+    }
+
+    fn no_modes(&mut self, args: &[Arg], name: &str) {
+        for (k, a) in args.iter().enumerate() {
+            if a.mode != Mode::Let {
+                self.mode_check(a, Mode::Let, k + 1, name);
+            }
+        }
+    }
+
+    /// An operation whose arguments share one type (SPEC.md sections 5.2
+    /// and 6).
+    fn shared(&mut self, e: &Expr, name: &str, op: Shared, args: &[Arg], expected: Option<&Type>) -> Type {
+        let sig = signature(name);
+        let pos = match &e.kind {
+            ExprKind::Call { callee, .. } => callee.root_pos,
+            _ => e.pos,
+        };
+        let failed = |op: Shared| match op.result {
+            SharedResult::Void => Type::Void,
+            SharedResult::Bool => Type::Bool,
+            SharedResult::Same => Type::Unknown,
+        };
+        if args.len() != op.arity {
+            let (n, m) = (count(op.arity), count(args.len()));
+            self.report("wrong_arity", pos, &[("name", name), ("args_n", &n), ("args_m", &m), ("signature", &sig)]);
+            for a in args {
+                self.expr(&a.expr, None, Ex::default());
+            }
+            return failed(op);
+        }
+        self.no_modes(args, name);
+        let mut types: Vec<Option<Type>> = vec![None; args.len()];
+        for (k, a) in args.iter().enumerate() {
+            if let ExprKind::Str(_) = a.expr.kind {
+                let i = (k + 1).to_string();
+                self.report(
+                    "type_mismatch.string_argument",
+                    a.expr.pos,
+                    &[("i", &i), ("name", name), ("expected", op.group.phrase())],
+                );
+                self.an.ty.insert(addr(&a.expr), Type::Unknown);
+                types[k] = Some(Type::Unknown);
+            }
+        }
+        let hint = match expected {
+            Some(t) if op.result == SharedResult::Same && op.group.accepts(t) => Some(t.clone()),
+            _ => None,
+        };
+        let first = (0..args.len()).find(|&k| types[k].is_none() && !untyped(&args[k].expr));
+        let shared = match first {
+            Some(k) => {
+                let t = self.expr(&args[k].expr, hint.as_ref(), Ex { slice_ok: true, ..Ex::default() });
+                types[k] = Some(t.clone());
+                Some(t)
+            }
+            // All literals and no expected type: the first one's default
+            // type is the shared type (SPEC.md section 5.2).
+            None => hint.or_else(|| args.first().and_then(|a| default_of(&a.expr))),
+        };
+        for k in 0..args.len() {
+            if types[k].is_none() {
+                types[k] = Some(self.expr(&args[k].expr, shared.as_ref(), Ex { slice_ok: true, ..Ex::default() }));
+            }
+        }
+        let types: Vec<Type> = types.into_iter().map(|t| t.unwrap_or(Type::Unknown)).collect();
+        let t1 = types[0].clone();
+        if t1.unknown() {
+            return failed(op);
+        }
+        if !op.group.accepts(&t1) {
+            let actual = self.show(&t1);
+            if op.group == Group::Equatable && matches!(t1, Type::Array(..) | Type::Struct(_) | Type::Optional(_)) {
+                self.report("type_mismatch.not_comparable", args[0].expr.pos, &[("name", name), ("actual", &actual)]);
+            } else {
+                self.report(
+                    "type_mismatch.argument",
+                    args[0].expr.pos,
+                    &[("i", "1"), ("name", name), ("expected", op.group.phrase()), ("actual", &actual), ("signature", &sig)],
+                );
+            }
+            return failed(op);
+        }
+        for (k, t) in types.iter().enumerate().skip(1) {
+            if *t != t1 && !t.unknown() {
+                let (a, x, xb) = (self.show(t), self.show(&t1), self.bare(&t1));
+                let i = (k + 1).to_string();
+                self.report(
+                    "type_mismatch.operands",
+                    args[k].expr.pos,
+                    &[("i", &i), ("name", name), ("actual", &a), ("expected", &x), ("expected_bare", &xb)],
+                );
+            }
+        }
+        self.an.operand.insert(addr(e), t1.clone());
+        match op.result {
+            SharedResult::Same => t1,
+            SharedResult::Bool => Type::Bool,
+            SharedResult::Void => Type::Void,
+        }
+    }
+
+    fn special(&mut self, e: &Expr, name: &str, s: Special, args: &[Arg], expected: Option<&Type>) -> Type {
+        let sig = signature(name);
+        let pos = e.pos;
+        let arity = crate::builtins::special_arity(s);
+        if args.len() != arity {
+            let (n, m) = (count(arity), count(args.len()));
+            self.report("wrong_arity", pos, &[("name", name), ("args_n", &n), ("args_m", &m), ("signature", &sig)]);
+            for a in args {
+                if !matches!(a.expr.kind, ExprKind::Str(_)) {
+                    self.expr(&a.expr, None, Ex { slice_ok: true, ..Ex::default() });
+                }
+            }
+            return match s {
+                Special::Print | Special::SwapElems => Type::Void,
+                Special::IsSome => Type::Bool,
+                Special::Len => U64,
+                _ => Type::Unknown,
+            };
+        }
+        let arg = &args[0];
+        if !matches!(s, Special::Print | Special::BytesOf) {
+            for (k, a) in args.iter().enumerate() {
+                if let ExprKind::Str(_) = a.expr.kind {
+                    let expected = match (s, k) {
+                        (Special::Len | Special::SwapElems, 0) => "an array or slice",
+                        (Special::IsSome, _) => "an optional",
+                        (Special::Fill, _) => "a value",
+                        _ => "`u64`",
+                    };
+                    let i = (k + 1).to_string();
+                    self.report("type_mismatch.string_argument", a.expr.pos, &[("i", &i), ("name", name), ("expected", expected)]);
+                    self.an.ty.insert(addr(&a.expr), Type::Unknown);
+                    return match s {
+                        Special::SwapElems => Type::Void,
+                        Special::IsSome => Type::Bool,
+                        Special::Len => U64,
+                        _ => Type::Unknown,
+                    };
+                }
+            }
+        }
+        let argument_error = |fx: &mut Self, expected: &str, t: &Type| {
+            if !t.unknown() {
+                let actual = fx.show(t);
+                fx.report(
+                    "type_mismatch.argument",
+                    arg.expr.pos,
+                    &[("i", "1"), ("name", name), ("expected", expected), ("actual", &actual), ("signature", &sig)],
+                );
+            }
+        };
+        match s {
+            Special::Print => {
+                self.no_modes(args, name);
+                if let ExprKind::Str(_) = arg.expr.kind {
+                    self.an.ty.insert(addr(&arg.expr), Type::Str);
+                } else {
+                    let t = self.expr(&arg.expr, NOT_A_NUMBER, Ex { slice_ok: true, ..Ex::default() });
+                    if !t.unknown() {
+                        let actual = self.show(&t);
+                        self.report("type_mismatch.print_argument", arg.expr.pos, &[("actual", &actual)]);
+                    }
+                }
+                Type::Void
+            }
+            Special::BytesOf => {
+                self.no_modes(args, name);
+                if let ExprKind::Str(text) = &arg.expr.kind {
+                    self.an.ty.insert(addr(&arg.expr), Type::Str);
+                    let n = text.len() as u64;
+                    if n == 0 {
+                        self.report("bad_array_size", arg.expr.pos, &[("text", "0")]);
+                        return Type::Unknown;
+                    }
+                    Type::Array(n, Rc::new(Type::Int(IntK::U8)))
+                } else {
+                    let t = self.expr(&arg.expr, NOT_A_NUMBER, Ex { slice_ok: true, ..Ex::default() });
+                    argument_error(self, "a string", &t);
+                    Type::Unknown
+                }
+            }
+            Special::Len => {
+                self.no_modes(args, name);
+                let t = self.expr(&arg.expr, NOT_A_NUMBER, Ex { slice_ok: true, ..Ex::default() });
+                if !matches!(t, Type::Array(..) | Type::Slice(_)) {
+                    argument_error(self, "an array or slice", &t);
+                }
+                U64
+            }
+            Special::IsSome => {
+                self.no_modes(args, name);
+                let t = self.expr(&arg.expr, NOT_A_NUMBER, Ex { slice_ok: true, ..Ex::default() });
+                if !matches!(t, Type::Optional(_)) {
+                    argument_error(self, "an optional", &t);
+                }
+                Type::Bool
+            }
+            Special::Fill => {
+                self.no_modes(args, name);
+                match expected {
+                    Some(t @ Type::Array(_, elem)) => {
+                        let elem = (**elem).clone();
+                        self.value(&arg.expr, &elem, Want::Other, Ex { slice_ok: true, ..Ex::default() });
+                        t.clone()
+                    }
+                    Some(Type::Unknown) => {
+                        self.expr(&arg.expr, Some(&Type::Unknown), Ex::default());
+                        Type::Unknown
+                    }
+                    Some(_) => {
+                        self.expr(&arg.expr, None, Ex::default());
+                        Type::FillLit
+                    }
+                    None => {
+                        self.report("no_type_context", pos, &[("what", "`fill`")]);
+                        self.expr(&arg.expr, None, Ex::default());
+                        Type::Unknown
+                    }
+                }
+            }
+            Special::SwapElems => {
+                self.mode_check(arg, Mode::Inout, 1, name);
+                let ExprKind::Path(path) = &arg.expr.kind else {
+                    self.report("not_a_place.inout", arg.expr.pos, &[]);
+                    self.expr(&arg.expr, None, Ex::default());
+                    self.swap_indexes(args, &sig);
+                    return Type::Void;
+                };
+                let place = self.visible(&path.root).filter(|&i| {
+                    matches!(self.locals[i].kind, LocalKind::Var | LocalKind::Param(Mode::Inout))
+                });
+                if place.is_none() {
+                    self.report("not_a_place.inout", arg.expr.pos, &[]);
+                }
+                let t = self.expr(&arg.expr, NOT_A_NUMBER, Ex { slice_ok: true, ..Ex::default() });
+                if let Some(i) = place {
+                    self.locals[i].changed = true;
+                }
+                if !matches!(t, Type::Array(..) | Type::Slice(_)) {
+                    argument_error(self, "an array or slice", &t);
+                }
+                self.swap_indexes(args, &sig);
+                self.exclusive(args);
+                Type::Void
+            }
+        }
+    }
+
+    fn swap_indexes(&mut self, args: &[Arg], sig: &str) {
+        for k in 1..3 {
+            self.mode_check(&args[k], Mode::Let, k + 1, "swap_elems");
+            let want = Want::Arg { callee: "swap_elems", index: k + 1, signature: sig, text: "" };
+            self.value(&args[k].expr, &U64, want, Ex { slice_ok: true, ..Ex::default() });
+        }
+    }
+
+    // ----- statements -----
+
+    fn block(&mut self, b: &Block) -> Result<bool> {
+        self.scopes.push(Vec::new());
+        let r = self.statements(b);
+        self.scopes.pop();
+        r
+    }
+
+    fn statements(&mut self, b: &Block) -> Result<bool> {
+        let mut ends = false;
+        for s in &b.statements {
+            if ends {
+                return err("unreachable_code", s.pos, &[]);
+            }
+            ends = self.statement(s)?;
+        }
+        Ok(ends)
+    }
+
+    /// The `else` binding of a failing value, or the errors of a wrong one.
+    fn else_binding(&mut self, oc: &ElseClause, fails: Option<usize>, callee: &str) -> Option<usize> {
+        let err_enum = fails?;
+        match &oc.binding {
+            Binding::None => {
+                let shown = self.show(&Type::Enum(err_enum));
+                self.report("bad_else.missing_binding", oc.pos, &[("name", callee), ("type", &shown)]);
+                None
+            }
+            Binding::Underscore => None,
+            Binding::Name(name, pos) => {
+                self.name_check(name, *pos, "variable");
+                let t = Type::Enum(err_enum);
+                let text = self.bare(&t);
+                Some(self.add_local(name, *pos, LocalKind::Binding, t, text))
+            }
+        }
+    }
+
+    /// The `else` block, with its binding in scope, then `else_not_ending`.
+    fn else_block(&mut self, oc: &ElseClause, binding: Option<usize>) -> Result<()> {
+        self.scopes.push(Vec::new());
+        if let Some(b) = binding {
+            self.bring_into_scope(b);
+        }
+        let ends = self.statements(&oc.block);
+        self.scopes.pop();
+        if !ends? {
+            return err("else_not_ending", oc.block.close, &[]);
+        }
+        Ok(())
+    }
+
+    fn callee_text(e: &Expr) -> String {
+        match &e.kind {
+            ExprKind::Call { callee, .. } => callee.text.clone(),
+            _ => e.text.clone(),
+        }
+    }
+
+    fn statement(&mut self, s: &Statement) -> Result<bool> {
+        let top = Ex { top: true, ..Ex::default() };
+        match &s.kind {
+            StatementKind::Declare { mutable, name, name_pos, ty, init, otherwise } => {
+                self.name_check(name, *name_pos, "variable");
+                let place = if *mutable { TypePlace::Var } else { TypePlace::Value };
+                let t = self.type_of(ty, place, name);
+                self.an.decl.insert(addr(s), t.clone());
+                self.declaring = Some(name.clone());
+                let handle_var = *mutable && t.is_handle();
+                let is_call = matches!(init.kind, ExprKind::Call { .. });
+                if handle_var && !is_call {
+                    self.report("handle_copy.source", init.pos, &[]);
+                }
+                let mut binding = None;
+                match otherwise {
+                    None => {
+                        if handle_var && !is_call {
+                            self.expr(init, Some(&t), Ex { handle_ok: true, ..top });
+                        } else {
+                            self.value(init, &t, Want::Decl(name), top);
+                        }
+                    }
+                    Some(oc) => {
+                        let ex = Ex { handled: true, handle_ok: handle_var && !is_call, ..top };
+                        let got = self.expr(init, Some(&t), ex);
+                        let fails = self.failing.get(&addr(init)).copied();
+                        if fails.is_some() {
+                            self.an.else_kind.insert(addr(s), ElseKind::Fallible);
+                            if !got.widens_to(&t) {
+                                self.mismatch(&got, &t, &Want::Decl(name), init.pos);
+                            }
+                            binding = self.else_binding(oc, fails, &Self::callee_text(init));
+                        } else if let Type::Optional(inner) = &got {
+                            self.an.else_kind.insert(addr(s), ElseKind::Optional);
+                            if !inner.widens_to(&t) {
+                                self.mismatch(inner, &t, &Want::Decl(name), init.pos);
+                            }
+                            if !matches!(oc.binding, Binding::None) {
+                                self.report("bad_else.binding_on_optional", oc.pos, &[]);
+                            }
+                        } else if !got.unknown() {
+                            self.report("bad_else.not_fallible", oc.pos, &[]);
+                            if !got.widens_to(&t) {
+                                self.mismatch(&got, &t, &Want::Decl(name), init.pos);
+                            }
+                        }
+                    }
+                }
+                if handle_var && is_call {
+                    // A call that returns something other than a handle.
+                    let got = self.an.ty.get(&addr(init)).cloned().unwrap_or(Type::Unknown);
+                    if !got.is_handle() && (!got.unknown() || self.void_calls.contains(&addr(init))) {
+                        self.report("handle_copy.source", init.pos, &[]);
+                    }
+                }
+                self.declaring = None;
+                let kind = if *mutable { LocalKind::Var } else { LocalKind::Let };
+                let local = self.add_local(name, *name_pos, kind, t, ty.text.clone());
+                self.flush()?;
+                if let Some(oc) = otherwise {
+                    self.else_block(oc, binding)?;
+                }
+                self.bring_into_scope(local);
+                Ok(false)
+            }
+            StatementKind::Assign { target, eq_pos, value } => {
+                let t = self.target(target);
+                if t.is_handle() {
+                    self.report("handle_copy", *eq_pos, &[("name", &target.root)]);
+                }
+                self.value(value, &t, Want::Assign(&target.text), top);
+                self.flush()?;
+                Ok(false)
+            }
+            StatementKind::Discard(value) => {
+                self.expr(value, None, Ex { discard: true, ..top });
+                self.flush()?;
+                Ok(false)
+            }
+            StatementKind::Call { call, otherwise } => {
+                self.expr(call, None, Ex { stmt: true, handled: otherwise.is_some(), ..top });
+                let mut binding = None;
+                if let Some(oc) = otherwise {
+                    let fails = self.failing.get(&addr(call)).copied();
+                    let known = self.an.call.contains_key(&addr(call));
+                    if fails.is_some() {
+                        self.an.else_kind.insert(addr(s), ElseKind::Fallible);
+                        binding = self.else_binding(oc, fails, &Self::callee_text(call));
+                    } else if known {
+                        self.report("bad_else.not_fallible", oc.pos, &[]);
+                    }
+                }
+                self.flush()?;
+                if let Some(oc) = otherwise {
+                    self.else_block(oc, binding)?;
+                    return Ok(false);
+                }
+                let is_exit = matches!(&call.kind, ExprKind::Call { callee, .. } if callee.root == "exit" && callee.parts.is_empty());
+                Ok(is_exit)
+            }
+            StatementKind::If { cond, then, otherwise } => {
+                self.value(cond, &Type::Bool, Want::Cond("if"), top);
+                self.flush()?;
+                let then_ends = self.block(then)?;
+                let else_ends = match otherwise {
+                    None => false,
+                    Some(Else::Block(b)) => self.block(b)?,
+                    Some(Else::If(nested)) => self.statement(nested)?,
+                };
+                Ok(then_ends && else_ends)
+            }
+            StatementKind::While { cond, body } => {
+                self.value(cond, &Type::Bool, Want::Cond("while"), top);
+                self.flush()?;
+                self.loops += 1;
+                self.block(body)?;
+                self.loops -= 1;
+                Ok(false)
+            }
+            StatementKind::For { name, name_pos, lo, hi, body } => {
+                self.name_check(name, *name_pos, "variable");
+                let (tl, th) = if !untyped(lo) {
+                    let tl = self.expr(lo, None, top);
+                    let hint = if tl.is_int() { Some(tl.clone()) } else { None };
+                    (tl, self.expr(hi, hint.as_ref(), top))
+                } else if !untyped(hi) {
+                    let th = self.expr(hi, None, top);
+                    let hint = if th.is_int() { Some(th.clone()) } else { None };
+                    (self.expr(lo, hint.as_ref(), top), th)
+                } else {
+                    let i64t = Type::Int(IntK::I64);
+                    (self.expr(lo, Some(&i64t), top), self.expr(hi, Some(&i64t), top))
+                };
+                if !tl.unknown() && !tl.is_int() {
+                    let a = self.show(&tl);
+                    self.report("type_mismatch.for_range", lo.pos, &[("actual", &a)]);
+                } else if !tl.unknown() && !th.unknown() && th != tl {
+                    let a = self.show(&th);
+                    self.report("type_mismatch.for_range", hi.pos, &[("actual", &a)]);
+                }
+                let t = if tl.is_int() { tl } else { Type::Unknown };
+                self.an.decl.insert(addr(s), t.clone());
+                let text = self.bare(&t);
+                let local = self.add_local(name, *name_pos, LocalKind::For, t, text);
+                self.flush()?;
+                self.scopes.push(vec![local]);
+                self.loops += 1;
+                let r = self.statements(body);
+                self.loops -= 1;
+                self.scopes.pop();
+                r?;
+                Ok(false)
+            }
+            StatementKind::Match { value, arms, else_arm, close } => self.match_statement(value, arms, else_arm, *close),
+            StatementKind::Return(value) => {
+                match (value, self.result.clone()) {
+                    (None, Type::Void) => {}
+                    (None, result) => {
+                        let shown = self.show(&result);
+                        self.report("type_mismatch.return_missing", s.pos, &[("type", &shown)]);
+                    }
+                    (Some(_), Type::Void) => self.report("type_mismatch.return_extra", s.pos, &[]),
+                    (Some(v), result) => {
+                        let plain_name = matches!(&v.kind, ExprKind::Path(p) if p.parts.is_empty()
+                            && self.visible(&p.root).is_some_and(|i| self.locals[i].kind != LocalKind::Param(Mode::Inout)));
+                        let ex = Ex { handle_ok: result.is_handle() && plain_name, ..top };
+                        self.value(v, &result, Want::Return, ex);
+                        // Returning a handle consumes it, as `sink` does.
+                        if let ExprKind::Path(p) = &v.kind {
+                            if let (true, Some(i)) = (plain_name, self.visible(&p.root)) {
+                                if self.locals[i].ty.is_handle() {
+                                    self.locals[i].changed = true;
+                                }
+                            }
+                        }
+                    }
+                }
+                self.flush()?;
+                Ok(true)
+            }
+            StatementKind::Fail(value) => {
+                match self.fails {
+                    None => {
+                        self.report("type_mismatch.fail_outside", s.pos, &[]);
+                        self.expr(value, None, top);
+                    }
+                    Some(e) => {
+                        self.value(value, &Type::Enum(e), Want::Fail, top);
+                    }
+                }
+                self.flush()?;
+                Ok(true)
+            }
+            StatementKind::Break | StatementKind::Continue => {
+                if self.loops == 0 {
+                    let kw = if matches!(s.kind, StatementKind::Break) { "break" } else { "continue" };
+                    self.report("break_outside", s.pos, &[("kw", kw)]);
+                }
+                self.flush()?;
+                Ok(true)
+            }
+        }
+    }
+
+    fn match_statement(&mut self, value: &Expr, arms: &[Arm], else_arm: &Option<(Pos, Block)>, close: Pos) -> Result<bool> {
+        let top = Ex { top: true, ..Ex::default() };
+        let t = self.expr(value, None, top);
+        let ok = matches!(t, Type::Int(_) | Type::Enum(_));
+        if !ok && !t.unknown() {
+            let a = self.show(&t);
+            self.report("type_mismatch.match_value", value.pos, &[("actual", &a)]);
+        }
+        self.flush()?;
+        let mut seen: Vec<(String, Pos)> = Vec::new();
+        let mut ends = true;
+        for arm in arms {
+            let mut keys = Vec::new();
+            for v in &arm.values {
+                keys.push(self.arm_value(v, &t));
+            }
+            self.flush()?;
+            for (v, key) in arm.values.iter().zip(keys) {
+                let Some(key) = key else { continue };
+                if let Some((_, first)) = seen.iter().find(|(k, _)| *k == key) {
+                    let line = first.line.to_string();
+                    return err("duplicate_arm", v.pos, &[("value", &v.text), ("line", &line)]);
+                }
+                seen.push((key, v.pos));
+            }
+            ends &= self.block(&arm.block)?;
+        }
+        if let Some((else_pos, block)) = else_arm {
+            if let Type::Enum(_) = t {
+                return err("match_else.enum", *else_pos, &[]);
+            }
+            ends &= self.block(block)?;
+        }
+        match &t {
+            Type::Enum(e) => {
+                let info = &self.p.enums[*e];
+                if let Some(missing) = info.variants.iter().find(|v| !seen.iter().any(|(k, _)| k == *v)) {
+                    let shown = self.bare(&t);
+                    return err("missing_arm", close, &[("enum", &shown), ("variant", missing)]);
+                }
+            }
+            Type::Int(_) if else_arm.is_none() => return err("match_else.missing", close, &[]),
+            _ => {}
+        }
+        Ok(ends)
+    }
+
+    /// Checks one `when` value; returns a key that identifies it, for
+    /// `duplicate_arm`.
+    fn arm_value(&mut self, v: &Expr, t: &Type) -> Option<String> {
+        let expected = self.show(t);
+        match t {
+            Type::Int(_) => {
+                if let Some(value) = int_literal_value(v) {
+                    let got = self.expr(v, Some(t), Ex::default());
+                    return if got.unknown() { None } else { Some(value.to_string()) };
+                }
+                let got = self.expr(v, NOT_A_NUMBER, Ex::default());
+                if !got.unknown() {
+                    let a = self.show(&got);
+                    self.report("type_mismatch.arm_value", v.pos, &[("expected", &expected), ("actual", &a)]);
+                }
+                None
+            }
+            Type::Enum(_) => {
+                let got = self.expr(v, Some(t), Ex::default());
+                let variant = match (&v.kind, &got) {
+                    (ExprKind::Path(p), _) => match self.an.path.get(&addr(p)) {
+                        Some(PathRoot::Variant(e, ord)) if Type::Enum(*e) == *t => {
+                            Some(self.p.enums[*e].variants[*ord as usize].clone())
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                if variant.is_none() && !got.unknown() {
+                    let a = self.show(&got);
+                    self.report("type_mismatch.arm_value", v.pos, &[("expected", &expected), ("actual", &a)]);
+                }
+                variant
+            }
+            _ => {
+                self.expr(v, None, Ex::default());
+                None
+            }
+        }
+    }
+
+    // ----- functions -----
+
+    fn signature(&mut self, f: &Function) -> Result<()> {
+        for param in &f.params {
+            self.name_check(&param.name, param.pos, "parameter");
+            self.flush()?;
+            let t = self.type_of(&param.ty, TypePlace::Param, &param.name);
+            self.flush()?;
+            if param.mode == Mode::Sink && !t.is_handle() && !t.unknown() {
+                let shown = self.show(&t);
+                self.report("mode_mismatch.sink_param", param.pos, &[("type", &shown)]);
+            } else if param.mode == Mode::Let && t.is_handle() {
+                self.report("mode_mismatch.handle_param", param.pos, &[("name", &param.name), ("t", &param.ty.text)]);
+            }
+            self.flush()?;
+            let local = self.add_local(&param.name, param.pos, LocalKind::Param(param.mode), t, param.ty.text.clone());
+            self.bring_into_scope(local);
+        }
+        if let Some(te) = &f.result {
+            self.result = self.type_of(te, TypePlace::Result, "");
+            self.flush()?;
+        }
+        if let Some(te) = &f.fails {
+            let t = self.type_of(te, TypePlace::Value, "");
+            self.flush()?;
+            match t {
+                Type::Enum(e) => self.fails = Some(e),
+                Type::Unknown => {}
+                other => {
+                    let shown = self.show(&other);
+                    self.report("type_mismatch.fails_type", te.pos, &[("type", &shown)]);
+                    self.flush()?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn finish(&mut self, body: &Block, ends: bool) -> Result<()> {
+        let mut order: Vec<usize> = (0..self.locals.len()).collect();
+        order.sort_by_key(|&i| self.locals[i].pos);
+        for i in order {
+            let local = &self.locals[i];
+            let n = ("name", local.name.as_str());
+            if !local.read {
+                let key = match local.kind {
+                    LocalKind::Param(_) => "unused_variable.parameter",
+                    _ if local.changed => "unused_variable.write_only",
+                    _ => "unused_variable.local",
+                };
+                return err(key, local.pos, &[n]);
+            }
+            if local.kind == LocalKind::Var && !local.changed {
+                return err("var_never_assigned", local.pos, &[n, ("t", &local.ty_text)]);
+            }
+        }
+        if self.result != Type::Void && !self.result.unknown() && !ends {
+            let shown = self.show(&self.result.clone());
+            self.report("missing_return", body.close, &[("type", &shown)]);
+            self.flush()?;
+        }
+        Ok(())
+    }
+}
+
+pub fn conversion_allowed(kind: Conversion, from: &Type, to: &Type) -> bool {
+    if from == to {
+        return false;
+    }
+    let (fi, ti) = (from.is_int(), to.is_int());
+    let (ff, tf) = (from.is_float(), to.is_float());
+    match kind {
+        Conversion::As => {
+            (fi || ff) && (ti || tf)
+                || matches!(from, Type::Enum(_)) && ti
+                || fi && matches!(to, Type::Enum(_))
+        }
+        Conversion::Truncate => {
+            (fi && ti && to.bits() < from.bits()) || (ff && ti) || (fi && tf) || (*from == Type::F64 && *to == Type::F32)
+        }
+        Conversion::Bitcast => (fi || ff) && (ti || tf) && !(ff && tf) && from.bits() == to.bits(),
+    }
+}
+
+fn conversion_help(kind: Conversion, from: &Type, to: &Type, to_shown: &str) -> String {
+    let is_enum = |t: &Type| matches!(t, Type::Enum(_));
+    let not_number = |t: &Type| {
+        matches!(t, Type::Bool | Type::Array(..) | Type::Slice(_) | Type::Struct(_) | Type::Optional(_) | Type::Handle(_))
+    };
+    if from == to {
+        format!("It is already {to_shown}. Remove the conversion.")
+    } else if kind == Conversion::Truncate && from.is_int() && to.is_int() && to.bits() >= from.bits() {
+        "Use `as`, which converts any value that fits.".to_string()
+    } else if kind == Conversion::Bitcast && from.is_num() && to.is_num() && from.bits() != to.bits() {
+        "Bit casts keep the bits, so both types must have the same width.".to_string()
+    } else if (kind != Conversion::As && (is_enum(from) || is_enum(to)))
+        || (kind == Conversion::Truncate && *from == Type::F32 && *to == Type::F64)
+    {
+        "Use `as`.".to_string()
+    } else if not_number(from) || not_number(to) {
+        "Only numbers and enums convert.".to_string()
+    } else {
+        "See the conversion table: `as` for exact, `truncate` for rounding or cutting.".to_string()
+    }
+}
+
+/// The first part of a constant's value that is not a literal.
+fn first_non_constant(p: &Program, m: usize, e: &Expr) -> Option<Pos> {
+    match &e.kind {
+        ExprKind::Int(_) | ExprKind::Float | ExprKind::Bool(_) => None,
+        ExprKind::Call { callee, args, .. } => {
+            if is_literal(e) {
+                return None;
+            }
+            let bytes = callee.root == "bytes_of"
+                && callee.parts.is_empty()
+                && args.len() == 1
+                && args[0].mode == Mode::Let
+                && matches!(args[0].expr.kind, ExprKind::Str(_));
+            if bytes {
+                None
+            } else {
+                Some(e.pos)
+            }
+        }
+        ExprKind::Array(elems) => elems.iter().find_map(|el| first_non_constant(p, m, el)),
+        ExprKind::Struct { fields, .. } => fields.iter().find_map(|(_, _, v)| first_non_constant(p, m, v)),
+        ExprKind::Path(path) => {
+            let module = &p.modules[m];
+            let is_enum = |md: &ModInfo, name: &str| {
+                matches!(md.items.get(name), Some(ItemRef::Enum(_))) || matches!(builtin_type(name), Some(Type::Enum(_)))
+            };
+            let variant = match path.parts.as_slice() {
+                [PathPart::Field { .. }] => is_enum(module, &path.root),
+                [PathPart::Field { name, .. }, PathPart::Field { .. }] => module
+                    .use_names
+                    .get(&path.root)
+                    .is_some_and(|&t| matches!(p.modules[t].items.get(name), Some(ItemRef::Enum(_)))),
+                _ => false,
+            };
+            if variant {
+                None
+            } else {
+                Some(e.pos)
+            }
+        }
+        _ => Some(e.pos),
+    }
+}
+
+/// Step 6: the constants of module `m`.
+pub fn constants(p: &mut Program, m: usize) -> Result<()> {
+    let mut an = std::mem::take(&mut p.annot);
+    let r = constants_in(p, &mut an, m);
+    p.annot = an;
+    let types = r?;
+    for (c, t) in types {
+        p.consts[c].ty = t;
+    }
+    Ok(())
+}
+
+fn constants_in(p: &mut Program, an: &mut Annot, m: usize) -> Result<Vec<(usize, Type)>> {
+    let mut out = Vec::new();
+    for i in 0..p.modules[m].ast.items.len() {
+        let Item::Const(c) = &p.modules[m].ast.items[i] else { continue };
+        let id = p.const_of[&(m, i)];
+        let t = {
+            let mut fx = Fx::new(p, an, m);
+            let t = fx.type_of(&c.ty, TypePlace::Value, &c.name);
+            fx.flush()?;
+            if let Some(pos) = first_non_constant(p, m, &c.value) {
+                return err("not_constant", pos, &[]);
+            }
+            fx.value(&c.value, &t, Want::Decl(&c.name), Ex { top: true, ..Ex::default() });
+            fx.flush()?;
+            t
+        };
+        // Later constants of this module see this one's type (for C).
+        p.consts[id].ty = t.clone();
+        out.push((id, t));
+    }
+    Ok(out)
+}
+
+/// Step 7 for one function or test: signature, body, the handle walk,
+/// unused variables and `missing_return`.
+pub fn check_function(p: &mut Program, m: usize, item: usize, calls: &mut Vec<(usize, Pos)>) -> Result<()> {
+    let mut an = std::mem::take(&mut p.annot);
+    let r = check_function_in(p, &mut an, m, item, calls);
+    p.annot = an;
+    r
+}
+
+fn check_function_in(p: &Program, an: &mut Annot, m: usize, item: usize, calls: &mut Vec<(usize, Pos)>) -> Result<()> {
+    let mut fx = Fx::new(p, an, m);
+    let (params, body): (&[Param], &Block) = match &p.modules[m].ast.items[item] {
+        Item::Function(f) => {
+            fx.fname = f.name.clone();
+            fx.signature(f)?;
+            (&f.params, &f.body)
+        }
+        Item::Test(t) => {
+            fx.fname = "this test".to_string();
+            fx.is_test = true;
+            (&[], &t.body)
+        }
+        _ => return Ok(()),
+    };
+    fx.declared = collect_declared(params, body);
+    let ends = fx.statements(body)?;
+    crate::handles::walk(&fx, body)?;
+    fx.finish(body, ends)?;
+    calls.extend(fx.calls.iter().copied());
+    Ok(())
+}

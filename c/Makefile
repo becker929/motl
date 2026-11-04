@@ -1,4 +1,4 @@
-# MotL slice 1 compiler, C implementation.
+# MotL v0.1 compiler, C implementation.
 #   make         build ./motlc
 #   make check   build with UBSan and ASan, run the corpus with it, then
 #                rebuild the normal ./motlc
@@ -7,9 +7,10 @@ CC      ?= cc
 CFLAGS  ?= -std=c11 -O2 -Wall -Wextra -Werror
 SAN     := -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=undefined,address -fno-sanitize-recover=all -fno-omit-frame-pointer
 
-SRCS := main.c util.c messages.c messages_table.c source.c lexer.c parser.c checker.c emitter.c
+SRCS := main.c util.c messages.c messages_table.c nfc.c nfc_table.c source.c lexer.c parser.c types.c \
+        builtins.c check.c handles.c emit.c
 OBJS := $(SRCS:.c=.o)
-HDRS := common.h messages.h
+HDRS := common.h messages.h builtins.h
 # Outside the source tree: ../build is ignored by git.
 SANBIN := ../build/c-san/motlc
 
@@ -30,11 +31,23 @@ check: $(SANBIN)
 	cp $(SANBIN) motlc
 	cd .. && python3 -I tools/run_corpus.py c; status=$$?; rm -f c/motlc; $(MAKE) -C c motlc >/dev/null; exit $$status
 
-# Regenerate the message templates from MESSAGES.md (needs python3).
-messages:
+# Regenerate the message templates from MESSAGES.md, and the NFC tables
+# from ../unicode (needs python3).
+messages: messages_table.c
+nfc: nfc_table.c
+
+messages_table.c: ../MESSAGES.md gen_messages.py
 	python3 -I gen_messages.py ../MESSAGES.md messages_table.c
+
+nfc_table.c: ../unicode/decompositions.txt ../unicode/ccc.txt ../unicode/compositions.txt gen_nfc.py
+	python3 -I gen_nfc.py ../unicode nfc_table.c
+
+# The NFC tables against every line of unicode/nfc_tests.txt.
+nfc-test: nfc_test.c nfc.c nfc_table.c util.c common.h
+	$(CC) $(CFLAGS) -o ../build/nfc_test nfc_test.c nfc.c nfc_table.c util.c
+	../build/nfc_test ../unicode/nfc_tests.txt
 
 clean:
 	rm -rf motlc $(OBJS) $(dir $(SANBIN))
 
-.PHONY: check clean messages
+.PHONY: check clean messages nfc nfc-test

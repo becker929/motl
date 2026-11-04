@@ -1,0 +1,6 @@
+// expect: error type_mismatch 2:19
+fn helper() fails i64 {
+}
+
+fn main() {
+}

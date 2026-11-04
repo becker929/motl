@@ -1,0 +1,11 @@
+// expect: error unknown_variant 9:27
+enum color {
+    red,
+    green,
+    blue
+}
+
+fn main() {
+    let cc: color = color.purple;
+    print_bool(eq(cc, color.red));
+}

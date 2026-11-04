@@ -1,0 +1,2 @@
+error: handle_maybe_closed at 8:5: `ff` is closed on one branch but not the other.
+  help: After an `if` or `match`, each handle must be either open or closed on every path. Close it in both branches, or after them.

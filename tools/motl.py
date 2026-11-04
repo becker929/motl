@@ -1,0 +1,242 @@
+"""The MotL driver (SPEC.md section 15): build, run and test programs.
+
+    python3 -I tools/motl.py build DIR_OR_FILE [--compiler c|ocaml|rust] [--debug] [-o PROGRAM]
+    python3 -I tools/motl.py run   DIR_OR_FILE [--compiler ...] [--debug]
+    python3 -I tools/motl.py test  DIR_OR_FILE [--compiler ...] [--debug] [--one N]
+    python3 -I tools/motl.py check-c FILE.c
+
+A build runs the compiler, the emitted-C checker, clang with the fixed
+flags plus -fstack-usage, and the stack bound. Build products go in
+`.build/` next to the program: `PACKAGE/.build/` or `DIR/.build/STEM/`.
+
+The IDE imports this file and calls build() directly.
+"""
+import os
+import re
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import check_c  # noqa: E402
+import messages  # noqa: E402
+import motlkit  # noqa: E402
+
+RESERVE = 16384           # SPEC.md 15.1: for the C library under the runtime
+SINGLE_FILE_BUDGET = 1048576
+OPT = {False: ['-O2'], True: ['-O0', '-g']}
+
+
+def flags(debug):
+    """The fixed flags of SPEC.md 14.1, with -O0 -g in place of -O2 for a debug build."""
+    return [f for f in motlkit.CFLAGS if f != '-O2'] + OPT[debug]
+
+
+def runtime_build(debug):
+    """The runtime object and its stack usage, built once per mode."""
+    d = os.path.join(motlkit.BUILD, 'runtime-debug' if debug else 'runtime')
+    os.makedirs(d, exist_ok=True)
+    obj = os.path.join(d, 'motl_rt.o')
+    srcs = [os.path.join(motlkit.RUNTIME, n) for n in ('motl_rt.c', 'motl_rt.h', 'motl_ops.h')]
+    if not os.path.exists(obj) or os.path.getmtime(obj) < max(os.path.getmtime(s) for s in srcs):
+        subprocess.run(['clang', *flags(debug), '-fstack-usage', '-I', motlkit.RUNTIME, '-c', srcs[0], '-o', obj],
+                       check=True, cwd=d)
+    return obj, obj[:-2] + '.su'
+
+
+def read_su(path):
+    """{function: (bytes, dynamic)} from a clang .su file."""
+    frames = {}
+    if not os.path.exists(path):
+        return frames
+    for line in open(path, encoding='utf-8', errors='replace'):
+        parts = line.rstrip('\n').split('\t')
+        if len(parts) < 3:
+            continue
+        name = parts[0].rsplit(':', 1)[-1]
+        frames[name] = (int(parts[1]), 'dynamic' in parts[2] and 'bounded' not in parts[2])
+    return frames
+
+
+def call_graph(src):
+    """{function: set of called identifiers} for every function defined at
+    file scope in a C source, by tokens."""
+    try:
+        toks = check_c.tokenize(src)
+    except check_c.Reject:
+        toks = check_c.tokenize('\n'.join(l for l in src.split('\n') if not l.lstrip().startswith('#')))
+    graph = {}
+    depth = 0
+    current = None
+    pending = None
+    for i, t in enumerate(toks):
+        if t.text == '{':
+            if depth == 0 and pending:
+                current = pending
+                graph.setdefault(current, set())
+            depth += 1
+        elif t.text == '}':
+            depth -= 1
+            if depth == 0:
+                current = None
+        elif t.text == ';' and depth == 0:
+            pending = None
+        elif t.kind == 'ident' and i + 1 < len(toks) and toks[i + 1].text == '(':
+            if depth == 0:
+                pending = t.text
+            elif current and t.text not in ('if', 'while', 'switch', 'return'):
+                graph[current].add(t.text)
+    return graph
+
+
+def stack_bound(c_path, su_path, rt_su, budget, roots):
+    """Returns None if within budget, else (need, path, dynamic_fn)."""
+    graph = {}
+    for src in (c_path, os.path.join(motlkit.RUNTIME, 'motl_rt.c'), os.path.join(motlkit.RUNTIME, 'motl_rt.h'),
+                os.path.join(motlkit.RUNTIME, 'motl_ops.h')):
+        for fn, calls in call_graph(open(src, encoding='utf-8').read()).items():
+            graph.setdefault(fn, set()).update(calls)
+    frames = read_su(rt_su)
+    frames.update(read_su(su_path))
+    for fn, (_, dynamic) in frames.items():
+        if dynamic:
+            return 0, [fn], fn
+    best = {}
+
+    def worst(fn, seen):
+        if fn in best:
+            return best[fn]
+        if fn in seen:  # the runtime has no recursion and MotL forbids it; be safe
+            return 0, [fn]
+        seen = seen | {fn}
+        own = frames.get(fn, (0, False))[0]
+        deepest, path = 0, []
+        for callee in graph.get(fn, ()):
+            if callee in graph or callee in frames:
+                need, sub = worst(callee, seen)
+                if need > deepest:
+                    deepest, path = need, sub
+        best[fn] = (own + deepest, [fn] + path)
+        return best[fn]
+
+    need, path = 0, []
+    for root in roots:
+        n, p = worst(root, set())
+        if n > need:
+            need, path = n, p
+    need += RESERVE
+    if need > budget:
+        return need, path, None
+    return None
+
+
+def read_budget(pkg):
+    for line in open(os.path.join(pkg, 'motl.toml'), encoding='utf-8'):
+        m = re.fullmatch(r'stack_budget = ([0-9]+)\n?', line)
+        if m:
+            return int(m.group(1))
+    return SINGLE_FILE_BUDGET
+
+
+def build(target, compiler='c', mode='build', debug=False, exe=None):
+    """Build a file or package. mode is 'build' or 'test'. Returns a dict:
+    ok, stage ('compile', 'check', 'clang', 'stack' or 'done'), error (text),
+    c (emitted C path), exe, stack (bytes needed, when known)."""
+    target = os.path.abspath(target)
+    is_pkg = os.path.isdir(target)
+    name = os.path.basename(target.rstrip('/')) if is_pkg else os.path.splitext(os.path.basename(target))[0]
+    out_dir = os.path.join(target, '.build') if is_pkg else os.path.join(os.path.dirname(target), '.build', name)
+    os.makedirs(out_dir, exist_ok=True)
+    suffix = ('-test' if mode == 'test' else '') + ('-debug' if debug else '')
+    c_path = os.path.join(out_dir, name + suffix + '.c')
+    exe = exe or os.path.join(out_dir, name + suffix)
+    result = {'ok': False, 'c': c_path, 'exe': exe, 'stage': 'compile', 'error': '', 'stack': None}
+    cmode = 'test' if mode == 'test' else ('build' if is_pkg else None)
+    ok, err = motlkit.compile_motl(compiler, target, c_path, cmode)
+    if not ok:
+        result['error'] = err[3]
+        result['where'] = (err[4], err[1], err[2], err[0])
+        return result
+    result['stage'] = 'check'
+    try:
+        check_c.check(open(c_path, encoding='utf-8').read())
+    except check_c.Reject as r:
+        result['error'] = messages.error('emitted_c_rejected', 'emitted_c_rejected', '%d:%d' % (r.tok.line, r.tok.col),
+                                         rule=r.rule, text=r.tok.text[:40])
+        return result
+    result['stage'] = 'clang'
+    rt_obj, rt_su = runtime_build(debug)
+    obj = c_path[:-2] + '.o'
+    p = subprocess.run(['clang', *flags(debug), '-fstack-usage', '-I', motlkit.RUNTIME, '-c', c_path, '-o', obj],
+                       capture_output=True, text=True, cwd=out_dir)
+    if p.returncode != 0:
+        result['error'] = p.stderr
+        return result
+    p = subprocess.run(['clang', *flags(debug), obj, rt_obj, '-o', exe], capture_output=True, text=True, cwd=out_dir)
+    if p.returncode != 0:
+        result['error'] = p.stderr
+        return result
+    result['stage'] = 'stack'
+    budget = read_budget(target) if is_pkg else SINGLE_FILE_BUDGET
+    over = stack_bound(c_path, obj[:-2] + '.su', rt_su, budget, ['main'])
+    if over:
+        need, path, dynamic = over
+        if dynamic:
+            result['error'] = messages.error('stack_budget.dynamic', 'stack_budget', exe, fn=dynamic)
+        else:
+            shown = ' → '.join('`%s`' % f for f in path)
+            result['error'] = messages.error('stack_budget', 'stack_budget', exe, need=need, budget=budget, path=shown)
+        return result
+    result['stack'] = None
+    result['stage'] = 'done'
+    result['ok'] = True
+    return result
+
+
+def program_dir(target):
+    target = os.path.abspath(target)
+    return target if os.path.isdir(target) else os.path.dirname(target)
+
+
+def main(argv):
+    if not argv:
+        sys.stderr.write(__doc__)
+        return 2
+    cmd, rest = argv[0], argv[1:]
+    if cmd == 'check-c':
+        return check_c.main(rest)
+    opts = {'compiler': 'c', 'debug': False, 'out': None, 'one': None}
+    args = []
+    i = 0
+    while i < len(rest):
+        a = rest[i]
+        if a == '--compiler':
+            opts['compiler'] = rest[i + 1]
+            i += 2
+        elif a == '--debug':
+            opts['debug'] = True
+            i += 1
+        elif a == '-o':
+            opts['out'] = rest[i + 1]
+            i += 2
+        elif a == '--one':
+            opts['one'] = rest[i + 1]
+            i += 2
+        else:
+            args.append(a)
+            i += 1
+    if cmd not in ('build', 'run', 'test') or len(args) != 1 or opts['compiler'] not in motlkit.COMPILERS:
+        sys.stderr.write(__doc__)
+        return 2
+    r = build(args[0], opts['compiler'], 'test' if cmd == 'test' else 'build', opts['debug'], opts['out'])
+    if not r['ok']:
+        sys.stderr.write(r['error'])
+        return 1
+    if cmd == 'build':
+        print(r['exe'])
+        return 0
+    run_args = ['--one', opts['one']] if opts['one'] is not None else []
+    return subprocess.run([r['exe'], *run_args], cwd=program_dir(args[0])).returncode
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

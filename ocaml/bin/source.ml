@@ -11,9 +11,6 @@ type t = {
 
 let start = { line = 1; col = 1 }
 
-(* The slice-1 reduced NFC check. *)
-let is_combining cp = cp >= 0x300 && cp <= 0x36f
-
 let decode_utf8 (s : string) : int array option =
   let n = String.length s in
   let out = ref [] in
@@ -44,9 +41,7 @@ let load (bytes : string) : t =
     | Some c -> c
     | None -> fail "not_utf8" start []
   in
-  (match Array.find_opt is_combining cps with
-   | Some cp -> fail "not_nfc" start [ ("U", code_point cp) ]
-   | None -> ());
+  if not (Nfc.is_nfc cps) then fail "not_nfc" start [];
   let pos = positions cps in
   let n = Array.length cps in
   let end_pos = if n = 0 then start else pos.(n - 1) in
@@ -55,3 +50,6 @@ let load (bytes : string) : t =
     if cps.(i) = 0x20 && cps.(i + 1) = 0x0a then fail "bad_whitespace.trailing_space" pos.(i) []
   done;
   { cps; pos; end_pos }
+
+(* The source text of code points [i, j). *)
+let text (src : t) i j = String.concat "" (List.init (j - i) (fun k -> utf8_of src.cps.(i + k)))

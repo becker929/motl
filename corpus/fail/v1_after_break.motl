@@ -1,0 +1,7 @@
+// expect: error unreachable_code 5:9
+fn main() {
+    while true {
+        break;
+        print("x");
+    }
+}

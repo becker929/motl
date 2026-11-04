@@ -1,0 +1,10 @@
+// expect: error duplicate_name 6:4
+struct point {
+    xx: i64
+}
+
+fn point() {
+}
+
+fn main() {
+}

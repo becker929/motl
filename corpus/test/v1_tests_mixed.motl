@@ -1,0 +1,22 @@
+// expect: test 1
+fn add_one(nn: i64): i64 {
+    return add(nn, 1);
+}
+
+test "first" {
+    print("output from first\n");
+    expect_eq(add_one(1), 2);
+}
+
+test "second" {
+    expect_eq(add_one(2), 4);
+}
+
+test "third" {
+    let big: u8 = 255;
+    _ = add(big, 1);
+}
+
+fn main() {
+    print("main does not run in a test build\n");
+}

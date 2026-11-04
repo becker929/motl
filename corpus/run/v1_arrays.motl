@@ -1,0 +1,27 @@
+// expect: exit 0
+fn main() {
+    let digits: [4]i64 = [3, 1, 4, 1];
+    var total: i64 = 0;
+    for ii in 0..len(digits) {
+        total = add(total, digits[ii]);
+    }
+    print_i64(total);
+    print(" ");
+    var buf: [8]u8 = fill(0);
+    buf[2] = 7;
+    print_u64(buf[2]);
+    print(" ");
+    print_u64(len(buf));
+    print(" ");
+    let first: [3]i64 = [1, 2, 3];
+    var copy: [3]i64 = first;
+    copy[0] = 9;
+    print_i64(first[0]);
+    print_i64(copy[0]);
+    print(" ");
+    var grid: [3][3]bool = fill(fill(false));
+    grid[1][2] = true;
+    print_bool(grid[1][2]);
+    print_bool(grid[2][1]);
+    print("\n");
+}

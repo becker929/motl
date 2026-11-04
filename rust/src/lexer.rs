@@ -3,20 +3,14 @@
 //! error situations follow MESSAGES.md section 5.
 
 use crate::error::{code_point, hex, CompileError, Pos, Result};
-use crate::source::{fails_nfc, Source};
+use crate::nfc::first_change;
+use crate::source::Source;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Keyword {
-    Fn,
-    Let,
-    Var,
-    If,
-    Else,
-    While,
-    Return,
-    True,
-    False,
-}
+pub const KEYWORDS: &[&str] = &[
+    "fn", "let", "var", "if", "else", "while", "for", "in", "match", "when", "break", "continue",
+    "return", "fail", "fails", "true", "false", "none", "some", "pub", "use", "struct", "enum",
+    "const", "inout", "sink", "test", "as", "truncate", "bitcast",
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Punct {
@@ -38,14 +32,17 @@ pub enum Punct {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TokenKind {
-    /// An integer literal; `None` when it exceeds the i64 range.
-    Int(Option<i64>),
+    /// An integer literal; `None` when it exceeds the u64 range.
+    Int(Option<u64>),
     Float,
     Str(String),
     Ident(String),
-    Keyword(Keyword),
+    Keyword(&'static str),
     Punct(Punct),
     Eof,
+    /// The first lexing error: the parser reports it when it gets here,
+    /// unless it finds a syntax error earlier.
+    Error,
 }
 
 #[derive(Clone, Debug)]
@@ -54,6 +51,9 @@ pub struct Token {
     pub pos: Pos,
     /// The token's source text (empty for `Eof`).
     pub text: String,
+    /// Code point offsets of the token in the source.
+    pub start: usize,
+    pub end: usize,
 }
 
 /// `[A-Za-z0-9_]`, the class every lookahead uses.
@@ -61,19 +61,8 @@ fn is_word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
 
-fn keyword(word: &str) -> Option<Keyword> {
-    Some(match word {
-        "fn" => Keyword::Fn,
-        "let" => Keyword::Let,
-        "var" => Keyword::Var,
-        "if" => Keyword::If,
-        "else" => Keyword::Else,
-        "while" => Keyword::While,
-        "return" => Keyword::Return,
-        "true" => Keyword::True,
-        "false" => Keyword::False,
-        _ => return None,
-    })
+fn keyword(word: &str) -> Option<&'static str> {
+    KEYWORDS.iter().find(|k| **k == word).copied()
 }
 
 struct Lexer<'a> {
@@ -120,7 +109,7 @@ impl Lexer<'_> {
     }
 
     /// `int`; returns the end index and the value (`None` on overflow).
-    fn int(&self, i: usize) -> Option<(usize, Option<i64>)> {
+    fn int(&self, i: usize) -> Option<(usize, Option<u64>)> {
         let prefixed = |prefix: char, radix: u32| -> Option<(usize, u32, usize)> {
             if self.at(i) == Some('0') && self.at(i + 1) == Some(prefix) {
                 let digits = |c: char| c.is_digit(radix) && !c.is_ascii_uppercase();
@@ -150,11 +139,11 @@ impl Lexer<'_> {
         None
     }
 
-    fn value(&self, start: usize, end: usize, radix: u32) -> Option<i64> {
-        let mut value: i64 = 0;
+    fn value(&self, start: usize, end: usize, radix: u32) -> Option<u64> {
+        let mut value: u64 = 0;
         for &c in &self.chars[start..end] {
-            let digit = c.to_digit(radix)? as i64;
-            value = value.checked_mul(radix as i64)?.checked_add(digit)?;
+            let digit = u64::from(c.to_digit(radix)?);
+            value = value.checked_mul(u64::from(radix))?.checked_add(digit)?;
         }
         Some(value)
     }
@@ -203,8 +192,11 @@ impl Lexer<'_> {
                 }
             }
         }
-        if let Some(mark) = value.chars().find(|&c| fails_nfc(c)) {
-            return fail("bad_string.not_nfc", &[("U", &code_point(mark))]);
+        let decoded: Vec<char> = value.chars().collect();
+        if let Some(i) = first_change(&decoded) {
+            // The first combining mark at or after the first difference.
+            let at = (i..decoded.len()).find(|&k| crate::nfc::ccc(decoded[k] as u32) != 0).unwrap_or(i);
+            return fail("bad_string.not_nfc", &[("U", &code_point(decoded[at]))]);
         }
         Ok((j + 1, value))
     }
@@ -394,8 +386,9 @@ impl Lexer<'_> {
     }
 }
 
-/// Splits the source into tokens, ending with `Eof` at the end position.
-pub fn lex(source: &Source) -> Result<Vec<Token>> {
+/// Splits the source into tokens, ending with `Eof` at the end position,
+/// or with an `Error` token at the first lexing error.
+pub fn lex(source: &Source) -> (Vec<Token>, Option<CompileError>) {
     let lexer = Lexer { chars: &source.chars };
     let mut tokens = Vec::new();
     let mut i = 0;
@@ -410,28 +403,36 @@ pub fn lex(source: &Source) -> Result<Vec<Token>> {
             i = lexer.run(i + 2, |c| ('\x20'..='\x7e').contains(&c));
             continue;
         }
-        let (end, kind) = if let Some(end) = lexer.float(i) {
-            (end, TokenKind::Float)
+        let result = if let Some(end) = lexer.float(i) {
+            Ok((end, TokenKind::Float))
         } else if let Some((end, value)) = lexer.int(i) {
-            (end, TokenKind::Int(value))
+            Ok((end, TokenKind::Int(value)))
         } else if let Some(end) = lexer.ident(i) {
             let word = lexer.text(i, end);
             let kind = match keyword(&word) {
                 Some(k) => TokenKind::Keyword(k),
                 None => TokenKind::Ident(word),
             };
-            (end, kind)
+            Ok((end, kind))
         } else if c == '"' {
-            let (end, value) = lexer.string(i, pos)?;
-            (end, TokenKind::Str(value))
+            lexer.string(i, pos).map(|(end, value)| (end, TokenKind::Str(value)))
         } else if let Some((end, p)) = lexer.punct(i) {
-            (end, TokenKind::Punct(p))
+            Ok((end, TokenKind::Punct(p)))
         } else {
-            return Err(lexer.no_match(i, pos));
+            Err(lexer.no_match(i, pos))
         };
-        tokens.push(Token { kind, pos, text: lexer.text(i, end) });
-        i = end;
+        match result {
+            Ok((end, kind)) => {
+                tokens.push(Token { kind, pos, text: lexer.text(i, end), start: i, end });
+                i = end;
+            }
+            Err(e) => {
+                tokens.push(Token { kind: TokenKind::Error, pos, text: String::new(), start: i, end: i });
+                return (tokens, Some(e));
+            }
+        }
     }
-    tokens.push(Token { kind: TokenKind::Eof, pos: source.end_pos(), text: String::new() });
-    Ok(tokens)
+    let n = source.chars.len();
+    tokens.push(Token { kind: TokenKind::Eof, pos: source.end_pos(), text: String::new(), start: n, end: n });
+    (tokens, None)
 }

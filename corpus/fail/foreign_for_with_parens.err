@@ -1,2 +1,2 @@
-error: syntax_error at 3:5: MotL has no `for` loop.
-  help: Loops are written `while condition { ... }`, for example `while lt(count, 10) { ... }`.
+error: syntax_error at 3:9: Expected a name after `for`, found `(`.
+  help: Write `for count in 0..10 { ... }`.

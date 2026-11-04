@@ -1,0 +1,6 @@
+// expect: error not_assignable 4:5
+fn main() {
+    let values: [2]i64 = [1, 2];
+    values[0] = 3;
+    print_i64(values[0]);
+}

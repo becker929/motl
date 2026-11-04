@@ -1,0 +1,3 @@
+name = "two_modules"
+kind = "program"
+stack_budget = 262144

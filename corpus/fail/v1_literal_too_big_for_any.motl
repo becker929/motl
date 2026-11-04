@@ -1,0 +1,4 @@
+// expect: error literal_overflow 3:15
+fn main() {
+    print_u64(18446744073709551616);
+}

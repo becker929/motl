@@ -1,25 +1,70 @@
-/* MotL runtime, slice 1: buffered stdout, traps, exit. */
+/* MotL runtime, v0.1: buffered stdout, traps, exit, files, sockets, time,
+ * formatting and the test harness. Trusted C. */
 #include "motl_rt.h"
 
-#include <stdio.h>
+#include <arpa/inet.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <poll.h>
 #include <stdlib.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 static char out_buf[65536];
 static size_t out_len = 0;
 
-static void write_all(int fd, const char *bytes, size_t len) {
+/* Writes everything or reports failure. Used for stdout and stderr. */
+static bool write_fd_all(int fd, const char *bytes, size_t len) {
     while (len > 0) {
         ssize_t n = write(fd, bytes, len);
-        if (n <= 0) _exit(1);  /* stdout is gone: nothing sensible is left to do */
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) return false;
         bytes += n;
         len -= (size_t)n;
     }
+    return true;
+}
+
+/* stderr is the last resort: if it is gone, there is no one left to tell. */
+static void write_err(const char *bytes, size_t len) {
+    (void)write_fd_all(2, bytes, len);
+}
+
+static void write_err_str(const char *s) {
+    write_err(s, strlen(s));
+}
+
+static bool flush_out_quiet(void) {
+    bool ok = write_fd_all(1, out_buf, out_len);
+    out_len = 0;
+    return ok;
+}
+
+static __attribute__((noreturn)) void trap_named(const char *name) {
+    (void)flush_out_quiet();
+    write_err("trap: ", 6);
+    write_err_str(name);
+    write_err("\n", 1);
+    _exit(101);
 }
 
 static void flush_out(void) {
-    write_all(1, out_buf, out_len);
-    out_len = 0;
+    if (!flush_out_quiet()) trap_named("io");
+}
+
+void motl_trap(int kind) {
+    static const char *const names[] = {"overflow", "divide_by_zero", "exit_range", "bounds", "shift_range", "conversion", "io"};
+    if (kind < 0 || kind > MOTL_TRAP_IO) trap_named("internal");
+    trap_named(names[kind]);
+}
+
+void motl_trap_internal(void) {
+    trap_named("internal");
 }
 
 void motl_print(const char *bytes, size_t len) {
@@ -34,40 +79,51 @@ void motl_print(const char *bytes, size_t len) {
     }
 }
 
-void motl_print_i64(int64_t value) {
-    char digits[20];
-    size_t n = 0;
-    uint64_t mag;
-    if (value < 0) {
-        motl_print("-", 1);
-        mag = (uint64_t)0 - (uint64_t)value;  /* defined for INT64_MIN too */
-    } else {
-        mag = (uint64_t)value;
+void motl_print_bytes(const uint8_t *bytes, uint64_t len) {
+    /* uint8_t and char have the same representation; print copies bytes. */
+    while (len > 0) {
+        size_t room = sizeof out_buf - out_len;
+        size_t take = len < room ? (size_t)len : room;
+        memcpy(out_buf + out_len, bytes, take);
+        out_len += take;
+        bytes += take;
+        len -= take;
+        if (out_len == sizeof out_buf) flush_out();
     }
+}
+
+/* Decimal digits of mag, most significant first, into digits[]; returns the count. */
+static size_t u64_digits(uint64_t mag, char digits[20]) {
+    char rev[20];
+    size_t n = 0;
+    size_t i;
     do {
-        digits[n] = (char)('0' + (int)(mag % 10));
+        rev[n] = (char)('0' + (int)(mag % 10));
         n = n + 1;
         mag = mag / 10;
     } while (mag != 0);
-    while (n > 0) {
-        n = n - 1;
-        motl_print(&digits[n], 1);
+    for (i = 0; i < n; i++) digits[i] = rev[n - 1 - i];
+    return n;
+}
+
+void motl_print_u64(uint64_t value) {
+    char digits[20];
+    size_t n = u64_digits(value, digits);
+    motl_print(digits, n);
+}
+
+void motl_print_i64(int64_t value) {
+    if (value < 0) {
+        motl_print("-", 1);
+        motl_print_u64((uint64_t)0 - (uint64_t)value);  /* defined for INT64_MIN too */
+    } else {
+        motl_print_u64((uint64_t)value);
     }
 }
 
 void motl_print_bool(bool value) {
     if (value) motl_print("true", 4);
     else motl_print("false", 5);
-}
-
-void motl_trap(int kind) {
-    static const char *const names[] = {"overflow", "divide_by_zero", "exit_range"};
-    const char *name = names[kind];
-    flush_out();
-    write_all(2, "trap: ", 6);
-    write_all(2, name, strlen(name));
-    write_all(2, "\n", 1);
-    _exit(101);
 }
 
 void motl_exit_now(int64_t code) {
@@ -80,4 +136,425 @@ void motl_start(void) {}
 int motl_finish(void) {
     flush_out();
     return 0;
+}
+
+/* expect */
+
+static void err_i64(int64_t value) {
+    char digits[20];
+    size_t n;
+    if (value < 0) {
+        write_err("-", 1);
+        n = u64_digits((uint64_t)0 - (uint64_t)value, digits);
+    } else {
+        n = u64_digits((uint64_t)value, digits);
+    }
+    write_err(digits, n);
+}
+
+static void err_u64(uint64_t value) {
+    char digits[20];
+    size_t n = u64_digits(value, digits);
+    write_err(digits, n);
+}
+
+static void err_bool(bool value) {
+    write_err_str(value ? "true" : "false");
+}
+
+static void expect_head(const char *kind, const char *where) {
+    (void)flush_out_quiet();
+    write_err("trap: ", 6);
+    write_err_str(kind);
+    write_err(" at ", 4);
+    write_err_str(where);
+}
+
+void motl_expect(bool ok, const char *where) {
+    if (ok) return;
+    expect_head("expect", where);
+    write_err("\n", 1);
+    _exit(101);
+}
+
+void motl_expect_eq_i64(int64_t got, int64_t expected, const char *where) {
+    if (got == expected) return;
+    expect_head("expect_eq", where);
+    write_err(": got ", 6);
+    err_i64(got);
+    write_err(", expected ", 11);
+    err_i64(expected);
+    write_err("\n", 1);
+    _exit(101);
+}
+
+void motl_expect_eq_u64(uint64_t got, uint64_t expected, const char *where) {
+    if (got == expected) return;
+    expect_head("expect_eq", where);
+    write_err(": got ", 6);
+    err_u64(got);
+    write_err(", expected ", 11);
+    err_u64(expected);
+    write_err("\n", 1);
+    _exit(101);
+}
+
+void motl_expect_eq_bool(bool got, bool expected, const char *where) {
+    if (got == expected) return;
+    expect_head("expect_eq", where);
+    write_err(": got ", 6);
+    err_bool(got);
+    write_err(", expected ", 11);
+    err_bool(expected);
+    write_err("\n", 1);
+    _exit(101);
+}
+
+/* Error mapping. Each returns the ordinal plus 1. */
+
+static uint32_t io_err(int e) {
+    if (e == EPIPE) return MOTL_IO_BROKEN_PIPE + 1;
+    if (e == ENOSPC || e == EDQUOT) return MOTL_IO_NO_SPACE + 1;
+    if (e == EIO) return MOTL_IO_IO + 1;
+    return MOTL_IO_UNEXPECTED + 1;
+}
+
+static uint32_t file_err(int e) {
+    if (e == ENOENT) return MOTL_FILE_NOT_FOUND + 1;
+    if (e == EACCES || e == EPERM) return MOTL_FILE_PERMISSION_DENIED + 1;
+    if (e == EEXIST) return MOTL_FILE_ALREADY_EXISTS + 1;
+    if (e == EISDIR) return MOTL_FILE_IS_DIRECTORY + 1;
+    if (e == ENOTDIR) return MOTL_FILE_NOT_DIRECTORY + 1;
+    if (e == ENOSPC || e == EDQUOT) return MOTL_FILE_NO_SPACE + 1;
+    if (e == EMFILE || e == ENFILE) return MOTL_FILE_TOO_MANY_OPEN + 1;
+    if (e == ENAMETOOLONG) return MOTL_FILE_BAD_PATH + 1;
+    if (e == EIO) return MOTL_FILE_IO + 1;
+    return MOTL_FILE_UNEXPECTED + 1;
+}
+
+static uint32_t net_err(int e) {
+    if (e == EADDRINUSE) return MOTL_NET_ADDRESS_IN_USE + 1;
+    if (e == EADDRNOTAVAIL) return MOTL_NET_ADDRESS_UNAVAILABLE + 1;
+    if (e == EACCES || e == EPERM) return MOTL_NET_PERMISSION_DENIED + 1;
+    if (e == ECONNRESET || e == EPIPE || e == ECONNABORTED) return MOTL_NET_CONNECTION_RESET + 1;
+    if (e == ETIMEDOUT || e == EAGAIN || e == EWOULDBLOCK) return MOTL_NET_TIMED_OUT + 1;
+    if (e == EMFILE || e == ENFILE) return MOTL_NET_TOO_MANY_OPEN + 1;
+    return MOTL_NET_UNEXPECTED + 1;
+}
+
+/* Output */
+
+uint32_t motl_write_stdout(const uint8_t *bytes, uint64_t len, uint64_t *count) {
+    uint64_t done = 0;
+    if (!flush_out_quiet()) return io_err(errno);
+    while (done < len) {
+        ssize_t n = write(1, bytes + done, (size_t)(len - done));
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0) return io_err(errno);
+        if (n == 0) return MOTL_IO_IO + 1;
+        done += (uint64_t)n;
+    }
+    *count = len;
+    return 0;
+}
+
+/* Files */
+
+/* Copies a path into a NUL-terminated buffer; false if it's not a valid path. */
+static bool c_path(const uint8_t *path, uint64_t len, char out[1024]) {
+    uint64_t i;
+    if (len == 0 || len > 1023) return false;
+    for (i = 0; i < len; i++) {
+        if (path[i] == 0) return false;
+        out[i] = (char)path[i];
+    }
+    out[len] = 0;
+    return true;
+}
+
+static uint32_t open_path(const uint8_t *path, uint64_t len, int flags, motl_file *out) {
+    char cpath[1024];
+    int fd;
+    if (!c_path(path, len, cpath)) return MOTL_FILE_BAD_PATH + 1;
+    do {
+        fd = open(cpath, flags | O_CLOEXEC, 0644);
+    } while (fd < 0 && errno == EINTR);
+    if (fd < 0) return file_err(errno);
+    if ((flags & O_ACCMODE) == O_RDONLY) {
+        struct stat st;
+        if (fstat(fd, &st) == 0 && S_ISDIR(st.st_mode)) {
+            close(fd);
+            return MOTL_FILE_IS_DIRECTORY + 1;
+        }
+    }
+    out->fd = fd;
+    return 0;
+}
+
+uint32_t motl_file_open_read(const uint8_t *path, uint64_t path_len, motl_file *out) {
+    return open_path(path, path_len, O_RDONLY, out);
+}
+
+uint32_t motl_file_create(const uint8_t *path, uint64_t path_len, motl_file *out) {
+    return open_path(path, path_len, O_WRONLY | O_CREAT | O_EXCL, out);
+}
+
+uint32_t motl_file_read(motl_file *handle, uint8_t *buf, uint64_t len, uint64_t *count) {
+    ssize_t n;
+    do {
+        n = read(handle->fd, buf, (size_t)len);
+    } while (n < 0 && errno == EINTR);
+    if (n < 0) return file_err(errno);
+    *count = (uint64_t)n;
+    return 0;
+}
+
+uint32_t motl_file_write(motl_file *handle, const uint8_t *bytes, uint64_t len, uint64_t *count) {
+    uint64_t done = 0;
+    while (done < len) {
+        ssize_t n = write(handle->fd, bytes + done, (size_t)(len - done));
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0) return file_err(errno);
+        if (n == 0) return MOTL_FILE_IO + 1;
+        done += (uint64_t)n;
+    }
+    *count = len;
+    return 0;
+}
+
+uint32_t motl_file_close(motl_file handle) {
+    /* close is not retried on EINTR: on macOS the descriptor is gone either way. */
+    if (close(handle.fd) != 0 && errno != EINTR) return file_err(errno);
+    return 0;
+}
+
+/* Sockets */
+
+static void no_sigpipe(int fd) {
+    int one = 1;
+    (void)setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
+}
+
+uint32_t motl_tcp_listen(uint8_t a, uint8_t b, uint8_t c, uint8_t d, uint16_t port, uint32_t backlog, motl_listener *out) {
+    struct sockaddr_in addr;
+    int one = 1;
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return net_err(errno);
+    (void)fcntl(fd, F_SETFD, FD_CLOEXEC);
+    no_sigpipe(fd);
+    if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one) != 0) {
+        int e = errno;
+        close(fd);
+        return net_err(e);
+    }
+    memset(&addr, 0, sizeof addr);
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);
+    addr.sin_addr.s_addr = htonl(((uint32_t)a << 24) | ((uint32_t)b << 16) | ((uint32_t)c << 8) | (uint32_t)d);
+    if (bind(fd, (struct sockaddr *)&addr, sizeof addr) != 0 || listen(fd, backlog > 1024 ? 1024 : (int)backlog) != 0) {
+        int e = errno;
+        close(fd);
+        return net_err(e);
+    }
+    out->fd = fd;
+    return 0;
+}
+
+uint32_t motl_tcp_accept(motl_listener *server, motl_conn *out) {
+    int fd;
+    do {
+        fd = accept(server->fd, NULL, NULL);
+    } while (fd < 0 && (errno == EINTR || errno == ECONNABORTED));
+    if (fd < 0) return net_err(errno);
+    (void)fcntl(fd, F_SETFD, FD_CLOEXEC);
+    no_sigpipe(fd);
+    out->fd = fd;
+    return 0;
+}
+
+/* Waits until fd is ready for events; 0 when ready, else an error ordinal + 1. */
+static uint32_t wait_fd(int fd, short events, uint32_t timeout_ms) {
+    struct pollfd p;
+    int r;
+    p.fd = fd;
+    p.events = events;
+    p.revents = 0;
+    do {
+        r = poll(&p, 1, timeout_ms == 0 ? -1 : (timeout_ms > 2147483647u ? 2147483647 : (int)timeout_ms));
+    } while (r < 0 && errno == EINTR);
+    if (r < 0) return net_err(errno);
+    if (r == 0) return MOTL_NET_TIMED_OUT + 1;
+    return 0;
+}
+
+uint32_t motl_conn_read(motl_conn *peer, uint8_t *buf, uint64_t len, uint32_t timeout_ms, uint64_t *count) {
+    ssize_t n;
+    uint32_t w = wait_fd(peer->fd, POLLIN, timeout_ms);
+    if (w != 0) return w;
+    do {
+        n = recv(peer->fd, buf, (size_t)len, 0);
+    } while (n < 0 && errno == EINTR);
+    if (n < 0) return net_err(errno);
+    *count = (uint64_t)n;
+    return 0;
+}
+
+uint32_t motl_conn_write(motl_conn *peer, const uint8_t *bytes, uint64_t len, uint32_t timeout_ms, uint64_t *count) {
+    uint64_t done = 0;
+    while (done < len) {
+        ssize_t n;
+        uint32_t w = wait_fd(peer->fd, POLLOUT, timeout_ms);
+        if (w != 0) return w;
+        n = send(peer->fd, bytes + done, (size_t)(len - done), 0);
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0) return net_err(errno);
+        done += (uint64_t)n;
+    }
+    *count = len;
+    return 0;
+}
+
+uint32_t motl_conn_close(motl_conn peer) {
+    if (close(peer.fd) != 0 && errno != EINTR) return net_err(errno);
+    return 0;
+}
+
+uint32_t motl_listener_close(motl_listener server) {
+    if (close(server.fd) != 0 && errno != EINTR) return net_err(errno);
+    return 0;
+}
+
+/* Time */
+
+uint64_t motl_clock_mono_ns(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) trap_named("internal");
+    return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
+}
+
+void motl_sleep_ms(uint32_t ms) {
+    struct timespec req, rem;
+    req.tv_sec = (time_t)(ms / 1000u);
+    req.tv_nsec = (long)(ms % 1000u) * 1000000L;
+    while (nanosleep(&req, &rem) != 0 && errno == EINTR) req = rem;
+}
+
+/* Formatting */
+
+uint32_t motl_format_u64(uint8_t *buf, uint64_t len, uint64_t pos, uint64_t value, uint64_t *count) {
+    char digits[20];
+    size_t n = u64_digits(value, digits);
+    if (pos > len || n > len - pos) return MOTL_FORMAT_NO_ROOM + 1;
+    memcpy(buf + pos, digits, n);
+    *count = n;
+    return 0;
+}
+
+uint32_t motl_copy_bytes(uint8_t *dst, uint64_t dst_len, uint64_t pos, const uint8_t *src, uint64_t src_len, uint64_t *count) {
+    if (pos > dst_len || src_len > dst_len - pos) return MOTL_FORMAT_NO_ROOM + 1;
+    if (src_len > 0) memcpy(dst + pos, src, (size_t)src_len);
+    *count = src_len;
+    return 0;
+}
+
+/* Test harness */
+
+static uint32_t test_count = 0;
+static const char *const *test_names = NULL;
+static int64_t test_one = -1;
+
+void motl_test_start(int argc, char **argv, uint32_t count, const char *const *names) {
+    test_count = count;
+    test_names = names;
+    if (argc == 3 && strcmp(argv[1], "--one") == 0) {
+        char *end = NULL;
+        long n = strtol(argv[2], &end, 10);
+        if (end == argv[2] || *end != 0 || n < 0 || (unsigned long)n >= count) {
+            write_err_str("usage: --one N, where N is a test index from 0\n");
+            _exit(2);
+        }
+        test_one = (int64_t)n;
+    } else if (argc != 1) {
+        write_err_str("usage: run with no arguments, or --one N\n");
+        _exit(2);
+    }
+}
+
+static void out_str(const char *s) {
+    motl_print(s, strlen(s));
+}
+
+/* Prints a child's stderr, each line indented five spaces. */
+static void print_indented(const char *text, size_t len) {
+    size_t i = 0;
+    while (i < len) {
+        size_t j = i;
+        while (j < len && text[j] != '\n') j++;
+        motl_print("     ", 5);
+        motl_print(text + i, j - i);
+        motl_print("\n", 1);
+        i = j + 1;
+    }
+}
+
+int64_t motl_test_next(void) {
+    uint32_t i, passed = 0, failed = 0;
+    static char err_text[16384];
+    if (test_one >= 0) return test_one;
+    for (i = 0; i < test_count; i++) {
+        int fds[2];
+        pid_t pid;
+        int status = 0;
+        size_t got = 0;
+        flush_out();
+        if (pipe(fds) != 0) trap_named("internal");
+        pid = fork();
+        if (pid < 0) trap_named("internal");
+        if (pid == 0) {
+            close(fds[0]);
+            if (dup2(fds[1], 2) < 0) _exit(101);
+            close(fds[1]);
+            return (int64_t)i;
+        }
+        close(fds[1]);
+        for (;;) {
+            ssize_t n = read(fds[0], err_text + got, sizeof err_text - got);
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) break;
+            got += (size_t)n;
+            if (got == sizeof err_text) {
+                char sink[512];
+                while (read(fds[0], sink, sizeof sink) > 0) {}
+                break;
+            }
+        }
+        close(fds[0]);
+        while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+        if (WIFEXITED(status) && WEXITSTATUS(status) == 0) {
+            out_str("ok   ");
+            out_str(test_names[i]);
+            out_str("\n");
+            passed++;
+        } else {
+            out_str("FAIL ");
+            out_str(test_names[i]);
+            out_str("\n");
+            if (got > 0) print_indented(err_text, got);
+            else if (WIFSIGNALED(status)) out_str("     killed by a signal\n");
+            failed++;
+        }
+    }
+    motl_print_u64(test_count);
+    out_str(test_count == 1 ? " test: " : " tests: ");
+    motl_print_u64(passed);
+    out_str(" passed, ");
+    motl_print_u64(failed);
+    out_str(" failed\n");
+    flush_out();
+    _exit(failed == 0 ? 0 : 1);
+}
+
+void motl_test_pass(void) {
+    flush_out();
+    _exit(0);
 }

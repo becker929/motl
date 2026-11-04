@@ -1,0 +1,7 @@
+use geometry;
+
+fn main() {
+    let pp: geometry.point = geometry.point { xx: 3, yy: 4 };
+    print_i64(geometry.area(pp));
+    print("\n");
+}

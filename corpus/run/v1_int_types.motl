@@ -1,0 +1,17 @@
+// expect: exit 0
+fn main() {
+    let small: u8 = 200;
+    let wide: u32 = small;
+    let sum: u32 = add(wide, 100);
+    print_u64(sum);
+    print("\n");
+    let low: i8 = neg(128);
+    print_i64(low);
+    print("\n");
+    let mixed: i64 = small;
+    print_i64(mixed);
+    print("\n");
+    let big: u64 = 18446744073709551615;
+    print_u64(big);
+    print("\n");
+}

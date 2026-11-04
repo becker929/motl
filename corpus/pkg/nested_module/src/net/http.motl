@@ -1,0 +1,15 @@
+pub enum class {
+    ok,
+    client_error,
+    other
+}
+
+pub fn status_class(code: u16): class {
+    if and(ge(code, 200), lt(code, 300)) {
+        return class.ok;
+    }
+    if and(ge(code, 400), lt(code, 500)) {
+        return class.client_error;
+    }
+    return class.other;
+}

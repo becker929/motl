@@ -1,0 +1,11 @@
+// expect: error recursive_type 3:12
+struct outer {
+    inner: middle
+}
+
+struct middle {
+    items: [2]outer
+}
+
+fn main() {
+}

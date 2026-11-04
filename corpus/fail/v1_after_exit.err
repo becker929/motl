@@ -1,0 +1,2 @@
+error: unreachable_code at 4:5: This statement can never run.
+  help: The code before it always leaves, by `return`, `fail`, `break`, `continue` or `exit`. Delete it or move it above.

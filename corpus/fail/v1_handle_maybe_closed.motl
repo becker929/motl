@@ -1,0 +1,13 @@
+// expect: error handle_maybe_closed 8:5
+const path: [5]u8 = bytes_of("a.txt");
+
+fn main() {
+    var ff: file = file_open_read(path[0..5]) else _ {
+        return;
+    }
+    if true {
+        file_close(sink ff) else _ {
+            return;
+        }
+    }
+}

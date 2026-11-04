@@ -1,0 +1,24 @@
+// expect: exit 3
+enum check_error {
+    negative
+}
+
+fn require_positive(nn: i64) fails check_error {
+    if lt(nn, 0) {
+        fail check_error.negative;
+    }
+}
+
+fn main() {
+    require_positive(5) else _ {
+        print("five failed\n");
+        return;
+    }
+    print("five ok\n");
+    require_positive(neg(5)) else err {
+        print_bool(eq(err, check_error.negative));
+        print("\n");
+        exit(3);
+    }
+    print("not reached\n");
+}

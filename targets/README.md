@@ -1,0 +1,28 @@
+# Target programs
+
+These are the five programs the design doc names as v0.1's proof. Each is yours to write by hand in MotL. This folder holds what you need to know you're done: a brief, input fixtures, and a checker. There are no MotL solutions here.
+
+| Program | What it exercises |
+|---|---|
+| [parser](parser/README.md) | an expression evaluator with operator precedence, written without recursion |
+| [graph_search](graph_search/README.md) | breadth-first search over a maze read from a file |
+| [game_loop](game_loop/README.md) | a paced simulation loop: the clock, sleeping and frame timing |
+| [mp3_to_wav](mp3_to_wav/README.md) | bit-level parsing, Huffman tables, big constant tables, floats, the stack bound under load |
+| [http_server](http_server/README.md) | sockets, error unions on every call, move-only handles, timeouts, byte parsing |
+
+## How to work on one
+
+1. In the IDE, make a new program package named after the target, like `http_server`.
+2. Copy the target's `fixtures` folder into the package folder, so Run finds the files. Run uses the package folder as the current directory.
+3. Write it. Run and Test as you go; the error messages say what MotL wants.
+4. Check it:
+
+```bash
+python3 -I targets/check.py http_server workspace/http_server
+```
+
+The checker builds the package with the driver (checker, stack bound and all), copies the fixtures into a fresh directory, runs the program there, and compares. Add `--compiler ocaml` or `--compiler rust` to check the build from another compiler; all three should pass.
+
+Programs get no command-line arguments in v0.1, so each one reads and writes fixed file names in the current directory.
+
+`python3 -I targets/make_fixtures.py` regenerates the fixtures for the first, second, third and fifth programs from reference implementations written in Python. The MP3 fixtures are made with ffmpeg (see that README).

@@ -1,0 +1,5 @@
+// expect: error type_mismatch 3:19
+fn main() {
+    let ff: f64 = 1;
+    _ = ff;
+}

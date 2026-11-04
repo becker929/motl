@@ -1,0 +1,2 @@
+error: bad_else at 14:31: `parse` fails with `parse_error`, so `else` needs a name for the error.
+  help: Write `else err { ... }`, or `else _ { ... }` if you don't need it.

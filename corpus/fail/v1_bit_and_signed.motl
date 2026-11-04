@@ -1,0 +1,5 @@
+// expect: error type_mismatch 4:23
+fn main() {
+    let aa: i32 = 1;
+    print_i64(bit_and(aa, aa));
+}

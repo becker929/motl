@@ -1,0 +1,2 @@
+error: match_else at 13:9: A `match` on an enum can't have `else`.
+  help: List every variant instead, so adding a variant later shows every place to update.

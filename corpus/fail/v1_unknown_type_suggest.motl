@@ -1,0 +1,5 @@
+// expect: error unknown_type 3:13
+fn main() {
+    let xx: u63 = 1;
+    print_u64(xx);
+}

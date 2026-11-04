@@ -2,33 +2,138 @@
 
 use crate::error::Pos;
 
-pub struct Program {
-    pub functions: Vec<Function>,
+pub struct Module {
+    pub uses: Vec<Use>,
+    pub items: Vec<Item>,
     /// The end position of the file, for `missing_main`.
     pub end: Pos,
 }
 
+pub struct Use {
+    /// Each part of the path and its position.
+    pub parts: Vec<(String, Pos)>,
+}
+
+impl Use {
+    pub fn path(&self) -> String {
+        self.parts.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>().join(".")
+    }
+    pub fn name(&self) -> &str {
+        &self.parts.last().expect("a use has a part").0
+    }
+}
+
+pub enum Item {
+    Function(Function),
+    Struct(StructDecl),
+    Enum(EnumDecl),
+    Const(ConstDecl),
+    Test(TestDecl),
+}
+
+impl Item {
+    /// The declared name and its position (tests have none).
+    pub fn name(&self) -> Option<(&str, Pos)> {
+        match self {
+            Item::Function(f) => Some((&f.name, f.name_pos)),
+            Item::Struct(s) => Some((&s.name, s.name_pos)),
+            Item::Enum(e) => Some((&e.name, e.name_pos)),
+            Item::Const(c) => Some((&c.name, c.name_pos)),
+            Item::Test(_) => None,
+        }
+    }
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Item::Function(_) => "function",
+            Item::Struct(_) => "struct",
+            Item::Enum(_) => "enum",
+            Item::Const(_) => "constant",
+            Item::Test(_) => "test",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Let,
+    Inout,
+    Sink,
+}
+
+impl Mode {
+    pub fn word(self) -> &'static str {
+        match self {
+            Mode::Let => "let",
+            Mode::Inout => "inout",
+            Mode::Sink => "sink",
+        }
+    }
+}
+
 pub struct Function {
+    pub public: bool,
     pub name: String,
     pub name_pos: Pos,
     pub params: Vec<Param>,
-    pub result: Option<TypeName>,
+    pub result: Option<TypeExpr>,
+    pub fails: Option<TypeExpr>,
     pub body: Block,
 }
 
 pub struct Param {
+    pub mode: Mode,
     pub name: String,
     pub pos: Pos,
-    pub ty: TypeName,
+    pub ty: TypeExpr,
 }
 
-pub struct TypeName {
+pub struct StructDecl {
+    pub public: bool,
     pub name: String,
+    pub name_pos: Pos,
+    pub fields: Vec<(String, Pos, TypeExpr)>,
+}
+
+pub struct EnumDecl {
+    pub public: bool,
+    pub name: String,
+    pub name_pos: Pos,
+    pub variants: Vec<(String, Pos)>,
+}
+
+pub struct ConstDecl {
+    pub public: bool,
+    pub name: String,
+    pub name_pos: Pos,
+    pub ty: TypeExpr,
+    pub value: Expr,
+}
+
+pub struct TestDecl {
+    pub desc: String,
     pub pos: Pos,
+    pub body: Block,
+}
+
+pub struct TypeExpr {
+    pub pos: Pos,
+    /// The source text, as written.
+    pub text: String,
+    pub kind: TypeExprKind,
+}
+
+pub enum TypeExprKind {
+    /// `[N]T`; the size is `None` when it does not fit a u64 (reported as
+    /// `literal_overflow` by the parser, so never seen by the checker).
+    Array { size: u64, size_pos: Pos, size_text: String, elem: Box<TypeExpr> },
+    Slice(Box<TypeExpr>),
+    Optional(Box<TypeExpr>),
+    Named { module: Option<(String, Pos)>, name: String, name_pos: Pos },
 }
 
 pub struct Block {
     pub statements: Vec<Statement>,
+    pub open: Pos,
     /// The position of the closing `}`.
     pub close: Pos,
 }
@@ -38,15 +143,44 @@ pub struct Statement {
     pub kind: StatementKind,
 }
 
+pub enum Binding {
+    None,
+    Underscore,
+    Name(String, Pos),
+}
+
+pub struct ElseClause {
+    pub pos: Pos,
+    pub binding: Binding,
+    pub block: Block,
+}
+
+pub struct Arm {
+    pub values: Vec<Expr>,
+    pub block: Block,
+}
+
 pub enum StatementKind {
-    /// `let` (mutable: false) or `var` (mutable: true).
-    Declare { mutable: bool, name: String, name_pos: Pos, ty: TypeName, init: Expr },
-    Assign { name: String, name_pos: Pos, value: Expr },
+    Declare {
+        mutable: bool,
+        name: String,
+        name_pos: Pos,
+        ty: TypeExpr,
+        init: Expr,
+        otherwise: Option<ElseClause>,
+    },
+    Assign { target: Path, eq_pos: Pos, value: Expr },
     Discard(Expr),
+    /// A call statement: `expr` is always `ExprKind::Call`.
+    Call { call: Expr, otherwise: Option<ElseClause> },
     If { cond: Expr, then: Block, otherwise: Option<Else> },
     While { cond: Expr, body: Block },
+    For { name: String, name_pos: Pos, lo: Expr, hi: Expr, body: Block },
+    Match { value: Expr, arms: Vec<Arm>, else_arm: Option<(Pos, Block)>, close: Pos },
     Return(Option<Expr>),
-    Call(Call),
+    Fail(Expr),
+    Break,
+    Continue,
 }
 
 pub enum Else {
@@ -55,16 +189,60 @@ pub enum Else {
     If(Box<Statement>),
 }
 
-pub enum Expr {
-    Int(i64, Pos),
-    Str(String, Pos),
-    Bool(bool, Pos),
-    Name(String, Pos),
-    Call(Call),
+pub struct Expr {
+    pub pos: Pos,
+    /// The source text, as written.
+    pub text: String,
+    pub kind: ExprKind,
 }
 
-pub struct Call {
-    pub name: String,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Conversion {
+    As,
+    Truncate,
+    Bitcast,
+}
+
+impl Conversion {
+    pub fn word(self) -> &'static str {
+        match self {
+            Conversion::As => "as",
+            Conversion::Truncate => "truncate",
+            Conversion::Bitcast => "bitcast",
+        }
+    }
+}
+
+pub enum ExprKind {
+    Int(u64),
+    Float,
+    Str(String),
+    Bool(bool),
+    None,
+    Some(Box<Expr>),
+    Convert { kind: Conversion, ty: TypeExpr, value: Box<Expr> },
+    Array(Vec<Expr>),
+    Path(Path),
+    Call { callee: Path, open: Pos, args: Vec<Arg> },
+    Struct { name: Path, open: Pos, fields: Vec<(String, Pos, Expr)>, close: Pos },
+}
+
+pub struct Path {
+    pub root: String,
+    pub root_pos: Pos,
+    pub parts: Vec<PathPart>,
+    pub text: String,
+}
+
+pub enum PathPart {
+    Field { name: String, pos: Pos },
+    Index { index: Box<Expr>, open: Pos },
+    Slice { lo: Box<Expr>, hi: Box<Expr>, open: Pos, dots: Pos },
+}
+
+pub struct Arg {
+    pub mode: Mode,
+    /// The position of the argument: its mode keyword, if any.
     pub pos: Pos,
-    pub args: Vec<Expr>,
+    pub expr: Expr,
 }

@@ -1,0 +1,2 @@
+error: unknown_module at 2:5: A single file has no other modules to use.
+  help: To split code across files, make a package: a folder with `motl.toml` and `src/main.motl`.

@@ -1,0 +1,36 @@
+// expect: exit 0
+fn kind(nn: u8) {
+    match nn {
+        when 0 {
+            print("zero");
+        }
+        when 1, 2, 3 {
+            print("small");
+        }
+        else {
+            print("big");
+        }
+    }
+}
+
+fn sign(nn: i32) {
+    match nn {
+        when neg(1) {
+            print("minus one");
+        }
+        else {
+            print("other");
+        }
+    }
+}
+
+fn main() {
+    kind(0);
+    print(" ");
+    kind(2);
+    print(" ");
+    kind(200);
+    print(" ");
+    sign(neg(1));
+    print("\n");
+}

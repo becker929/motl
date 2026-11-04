@@ -1,0 +1,3 @@
+fn secret() {
+    print("hidden\n");
+}

@@ -1,0 +1,2 @@
+error: recursive_type at 4:11: The struct `node` contains itself, through the field `next`.
+  help: A struct value can't contain itself, or it would be infinitely big. Store an index into an array instead.

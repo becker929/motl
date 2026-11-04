@@ -1,0 +1,12 @@
+// expect: error match_else 7:5
+fn show(nn: u8) {
+    match nn {
+        when 1 {
+            print("one");
+        }
+    }
+}
+
+fn main() {
+    show(1);
+}

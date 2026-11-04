@@ -1,0 +1,258 @@
+//! MotL types (SPEC.md section 5).
+
+use std::rc::Rc;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum IntK {
+    I8,
+    I16,
+    I32,
+    I64,
+    U8,
+    U16,
+    U32,
+    U64,
+}
+
+impl IntK {
+    pub fn name(self) -> &'static str {
+        match self {
+            IntK::I8 => "i8",
+            IntK::I16 => "i16",
+            IntK::I32 => "i32",
+            IntK::I64 => "i64",
+            IntK::U8 => "u8",
+            IntK::U16 => "u16",
+            IntK::U32 => "u32",
+            IntK::U64 => "u64",
+        }
+    }
+    pub fn signed(self) -> bool {
+        matches!(self, IntK::I8 | IntK::I16 | IntK::I32 | IntK::I64)
+    }
+    pub fn bits(self) -> u32 {
+        match self {
+            IntK::I8 | IntK::U8 => 8,
+            IntK::I16 | IntK::U16 => 16,
+            IntK::I32 | IntK::U32 => 32,
+            IntK::I64 | IntK::U64 => 64,
+        }
+    }
+    pub fn min_value(self) -> i128 {
+        if self.signed() {
+            -(1i128 << (self.bits() - 1))
+        } else {
+            0
+        }
+    }
+    pub fn max_value(self) -> i128 {
+        if self.signed() {
+            (1i128 << (self.bits() - 1)) - 1
+        } else {
+            (1i128 << self.bits()) - 1
+        }
+    }
+    pub fn c_name(self) -> &'static str {
+        match self {
+            IntK::I8 => "int8_t",
+            IntK::I16 => "int16_t",
+            IntK::I32 => "int32_t",
+            IntK::I64 => "int64_t",
+            IntK::U8 => "uint8_t",
+            IntK::U16 => "uint16_t",
+            IntK::U32 => "uint32_t",
+            IntK::U64 => "uint64_t",
+        }
+    }
+    /// Lossless widening (SPEC.md section 5.1).
+    pub fn widens_to(self, to: IntK) -> bool {
+        if self == to {
+            return true;
+        }
+        match (self.signed(), to.signed()) {
+            (true, true) | (false, false) => to.bits() > self.bits(),
+            (false, true) => to.bits() > self.bits(),
+            (true, false) => false,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum HandleK {
+    File,
+    Listener,
+    Conn,
+}
+
+impl HandleK {
+    pub fn name(self) -> &'static str {
+        match self {
+            HandleK::File => "file",
+            HandleK::Listener => "listener",
+            HandleK::Conn => "conn",
+        }
+    }
+    pub fn c_name(self) -> &'static str {
+        match self {
+            HandleK::File => "motl_file",
+            HandleK::Listener => "motl_listener",
+            HandleK::Conn => "motl_conn",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Type {
+    Int(IntK),
+    F32,
+    F64,
+    Bool,
+    Array(u64, Rc<Type>),
+    Slice(Rc<Type>),
+    Optional(Rc<Type>),
+    /// A struct, by its index in the program's struct table.
+    Struct(usize),
+    /// An enum, by its index in the program's enum table.
+    Enum(usize),
+    Handle(HandleK),
+    Void,
+    /// A string literal.
+    Str,
+    /// An integer literal that has no type yet.
+    IntLit,
+    /// A float literal that has no type yet.
+    FloatLit,
+    /// `none` where no optional is expected.
+    NoneLit,
+    /// `fill(...)` where no array is expected.
+    FillLit,
+    /// The type of something already reported as an error: compatible with
+    /// everything, so it causes no follow-on errors.
+    Unknown,
+}
+
+impl Type {
+    pub fn is_int(&self) -> bool {
+        matches!(self, Type::Int(_))
+    }
+    pub fn is_float(&self) -> bool {
+        matches!(self, Type::F32 | Type::F64)
+    }
+    pub fn is_num(&self) -> bool {
+        self.is_int() || self.is_float()
+    }
+    pub fn is_handle(&self) -> bool {
+        matches!(self, Type::Handle(_))
+    }
+    pub fn int(&self) -> Option<IntK> {
+        match self {
+            Type::Int(k) => Some(*k),
+            _ => None,
+        }
+    }
+    pub fn unknown(&self) -> bool {
+        matches!(self, Type::Unknown)
+    }
+    pub fn array_elem(&self) -> Option<&Type> {
+        match self {
+            Type::Array(_, e) | Type::Slice(e) => Some(e),
+            _ => None,
+        }
+    }
+
+    /// Whether a value of this type may be given where `to` is declared.
+    pub fn widens_to(&self, to: &Type) -> bool {
+        if self == to || self.unknown() || to.unknown() {
+            return true;
+        }
+        match (self, to) {
+            (Type::Int(a), Type::Int(b)) => a.widens_to(*b),
+            (Type::F32, Type::F64) => true,
+            _ => false,
+        }
+    }
+
+    /// The width in bits of a number type.
+    pub fn bits(&self) -> Option<u32> {
+        match self {
+            Type::Int(k) => Some(k.bits()),
+            Type::F32 => Some(32),
+            Type::F64 => Some(64),
+            _ => None,
+        }
+    }
+
+    /// The suffix the runtime uses for this number type: `i64`, `f32`.
+    pub fn suffix(&self) -> &'static str {
+        match self {
+            Type::Int(k) => k.name(),
+            Type::F32 => "f32",
+            Type::F64 => "f64",
+            _ => "",
+        }
+    }
+}
+
+/// A built-in type name.
+pub fn builtin_type(name: &str) -> Option<Type> {
+    Some(match name {
+        "i8" => Type::Int(IntK::I8),
+        "i16" => Type::Int(IntK::I16),
+        "i32" => Type::Int(IntK::I32),
+        "i64" => Type::Int(IntK::I64),
+        "u8" => Type::Int(IntK::U8),
+        "u16" => Type::Int(IntK::U16),
+        "u32" => Type::Int(IntK::U32),
+        "u64" => Type::Int(IntK::U64),
+        "f32" => Type::F32,
+        "f64" => Type::F64,
+        "bool" => Type::Bool,
+        "file" => Type::Handle(HandleK::File),
+        "listener" => Type::Handle(HandleK::Listener),
+        "conn" => Type::Handle(HandleK::Conn),
+        "io_error" => Type::Enum(0),
+        "file_error" => Type::Enum(1),
+        "net_error" => Type::Enum(2),
+        "format_error" => Type::Enum(3),
+        _ => return None,
+    })
+}
+
+/// The built-in type names (SPEC.md section 7.1), reserved.
+pub const BUILTIN_TYPE_NAMES: &[&str] = &[
+    "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64", "bool", "str", "file", "listener", "conn",
+    "io_error", "file_error", "net_error", "format_error",
+];
+
+/// The built-in error enums (SPEC.md section 9.4), in enum-table order.
+pub const BUILTIN_ENUMS: &[(&str, &[&str])] = &[
+    ("io_error", &["broken_pipe", "no_space", "io", "unexpected"]),
+    (
+        "file_error",
+        &[
+            "not_found",
+            "permission_denied",
+            "already_exists",
+            "is_directory",
+            "not_directory",
+            "no_space",
+            "too_many_open",
+            "bad_path",
+            "io",
+            "unexpected",
+        ],
+    ),
+    (
+        "net_error",
+        &[
+            "address_in_use",
+            "address_unavailable",
+            "permission_denied",
+            "connection_reset",
+            "timed_out",
+            "too_many_open",
+            "unexpected",
+        ],
+    ),
+    ("format_error", &["no_room"]),
+];

@@ -16,7 +16,7 @@ typedef struct {
 extern const Template TEMPLATES[];
 extern const char *const KEYWORD_NAME_HELP;
 
-typedef struct {
+typedef struct Diag {
     const char *code;
     Pos pos;
     char *msg;
@@ -33,6 +33,12 @@ Diag diag_va(const char *code, Pos pos, const char *key, va_list ap);
 /* Render a template string directly (same variadic pairs). */
 char *fill(const char *tmpl, ...);
 
+#include <setjmp.h>
+/* When set, report() stores the diagnostic in g_caught and jumps here
+ * instead of printing it. */
+extern jmp_buf *g_catch;
+extern Diag g_caught;
+
 /* Print a diagnostic and exit with status 1. */
 _Noreturn void report(Diag d);
 
@@ -45,5 +51,12 @@ char *u_plus(uint32_t cp);    /* U+00E9 */
 char *hex_lower(uint32_t cp); /* e9 */
 char *ticked(const char *s);  /* `s` */
 char *count_args(int n);      /* no arguments / 1 argument / 2 arguments */
+/* ${line} for a declaration at decl, seen from here: N, or PATH line N. */
+char *line_ref(Pos decl, Pos here);
+/* WHERE: LINE:COL, or PATH:LINE:COL in a package. */
+char *where(Pos p);
+/* A ${fn} value that replaces `${fn}` including its backticks. */
+#define BARE "\001"
+
 
 #endif

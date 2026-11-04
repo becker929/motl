@@ -1,2 +1,2 @@
-error: syntax_error at 3:21: Expected a value, found `1.5`.
-  help: MotL has whole numbers only so far. Write a number without a decimal point.
+error: type_mismatch at 3:21: `1.5` is a float, but `i64` is expected here.
+  help: Integers have no point. To convert a float, use `truncate(i64, value)`.

@@ -1,0 +1,2 @@
+One connection at a time.
+Every error handled where it happens.

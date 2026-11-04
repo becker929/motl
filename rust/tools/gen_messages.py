@@ -30,6 +30,8 @@ def main():
         elif current and line.startswith('H: ') and current[2] is None:
             current[2] = line[3:]
     entries = [e for e in entries if e[0] != 'key']  # the format example in section 2
+    # Entries marked unused in MESSAGES.md have no templates.
+    entries = [e for e in entries if e[1] is not None or e[2] is not None]
     keyword_help = next(l[3:] for l in lines if l.startswith('H: ${found} is a keyword'))
 
     out = [

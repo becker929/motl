@@ -1,0 +1,2 @@
+error: field_order at 8:29: The field `yy` is out of order.
+  help: Give the fields in the order they were declared: `xx` and `yy`.

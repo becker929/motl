@@ -1,0 +1,5 @@
+// expect: trap conversion
+fn main() {
+    let half: f64 = 2.5;
+    print_i64(as(i64, half));
+}

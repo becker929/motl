@@ -547,7 +547,7 @@ fail('missing_semicolon', 'syntax_error', 4, '''fn main() {
     print_i64(1)
 }
 ''')
-fail('float_literal', 'syntax_error', 3, '''fn main() {
+fail('float_literal', 'type_mismatch', '3:21', '''fn main() {
     let half: i64 = 1.5;
     print_i64(half);
 }
@@ -560,12 +560,12 @@ fail('if_without_braces', 'syntax_error', 3, '''fn main() {
     if true print("x\\n");
 }
 ''')
-fail('literal_too_big', 'literal_overflow', 3, '''fn main() {
+fail('literal_too_big', 'literal_range', '3:15', '''fn main() {
     print_i64(9223372036854775808);
 }
 ''')
 fail('unknown_type', 'unknown_type', 3, '''fn main() {
-    let xx: i32 = 1;
+    let xx: whole = 1;
     print_i64(xx);
 }
 ''')
@@ -817,7 +817,7 @@ fail('unused_result_before_bad_argument', 'unused_result', '3:5', '''fn main() {
     add(missing, 1);
 }
 ''')
-fail('initializer_type_before_argument_type', 'type_mismatch', '3:22', '''fn main() {
+fail('initializer_type_before_argument_type', 'type_mismatch', '3:26', '''fn main() {
     let flag: bool = add(true, 1);
     print_bool(flag);
 }
@@ -837,7 +837,7 @@ fail('assign_to_function', 'not_assignable', '3:5', '''fn main() {
 fn helper() {
 }
 ''')
-fail('unknown_type_in_later_signature', 'unknown_type', '2:14', '''fn helper(): i32 {
+fail('unknown_type_in_later_signature', 'unknown_type', '2:14', '''fn helper(): numeric {
     return 1;
 }
 
@@ -972,13 +972,13 @@ fail('name_mixed_case', 'bad_identifier', '3:9', body('let abC: i64 = 1;'))
 fail('number_into_uppercase', 'bad_number', '3:15', body('print_i64(12AB);'))
 fail('own_declaration', 'unknown_name', '3:19', body('let xx: i64 = xx;'))
 fail('string_backslash_at_end', 'bad_string', '3:11', 'fn main() {\n    print("x\\\n}\n')
-fail('foreign_for_loop', 'syntax_error', '3:5', body('for ii in 10 {', '}'))
+fail('foreign_for_loop', 'syntax_error', '3:18', body('for ii in 10 {', '}'))
 fail('foreign_const', 'syntax_error', '3:5', body('const limit: i64 = 10;'))
 fail('foreign_type_first', 'syntax_error', '3:5', body('int count = 0;'))
 fail('foreign_elif', 'syntax_error', '5:5', 'fn main() {\n    if true {\n        print("a\\n");\n    elif false {\n    }\n}\n')
 fail('foreign_def', 'syntax_error', '2:1', 'def main():\n    print("hi\\n")\n')
 fail('foreign_switch', 'syntax_error', '3:5', body('switch count {', '}'))
 fail('backslash_then_tab', 'bad_string', '3:11', body('print("a\\\tb");'))
-fail('foreign_for_with_parens', 'syntax_error', '3:5', body('for (count in items) {', '}'))
-fail('reserved_future_word', 'reserved_name', '3:9', body('let match: i64 = 1;', 'print_i64(match);'))
+fail('foreign_for_with_parens', 'syntax_error', '3:9', body('for (count in items) {', '}'))
+fail('reserved_future_word', 'reserved_name', '3:9', body('let repeat: i64 = 1;', 'print_i64(repeat);'))
 fail('loop_counter_never_changes', 'var_never_assigned', '4:9', body('var total: i64 = 0;', 'var ii: i64 = 1;', 'while le(ii, 10) {', '    total = add(total, ii);', '}', 'print_i64(total);'))

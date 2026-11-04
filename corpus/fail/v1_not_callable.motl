@@ -1,0 +1,5 @@
+// expect: error not_callable 4:24
+fn main() {
+    let values: [1]i64 = [1];
+    print_i64(values[0](1));
+}
