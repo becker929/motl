@@ -39,8 +39,8 @@ H: help template
 **Types** (`${type}`, `${expected}`, `${actual}`): the type as MotL writes it, in backticks: `` `i64` ``, `` `u8` ``, `` `[4]u8` ``, `` `[]u8` ``, `` `?i64` ``, `` `point` ``, `` `http.request` `` (another module's type, by its use name), `` `file` ``. Except:
 
 - a string literal: the words `a string`
-- an integer literal that has no type yet: the words `a whole number`
-- a float literal that has no type yet: the words `a float`
+- an integer literal that has no type yet: the words `a whole number`. That includes a literal where the expected type isn't a number, as in `print(42)` or `if 1 {`: it can't take that type, so it never gets one.
+- a float literal that has no type yet: the words `a float`, by the same rule
 - an unknown type written in the source: its name in backticks
 
 `${expected_bare}`, `${type_bare}` and `${t}` are the type's text with no backticks.
@@ -383,7 +383,7 @@ M: `\u{${hex}}` is past the last Unicode character, U+10FFFF.
 H: Check the code point.
 
 [bad_string.not_nfc]
-# After decoding, the string's value is not in NFC (SPEC.md section 2.1). ${U} is the first code point that NFC would change: the first position where the value and its NFC form differ, in the value.
+# After decoding, the string's value is not in NFC (SPEC.md section 2.1). Find the first position where the value and its NFC form differ; ${U} is the first code point of the value, at or after that position, whose canonical combining class is not 0. If there is none, ${U} is the code point at that position. (For `e\u{301}` it is U+0301.)
 M: This string isn't in NFC form: ${U} combines with what comes before it.
 H: Write the combined character as one code point instead: for é, `\u{e9}`, not `e\u{301}`.
 ```
@@ -880,15 +880,15 @@ H: MotL may use this word one day. Pick another name.
 M: `${name}` is a type name, so it can't name a ${kind}.
 H: Pick another name.
 
-[unknown_type.suggest]
-# ${name} is the type's source text, and there is a suggestion ${s}: the candidates are the built-in type names and the struct and enum names of this module, compared as for unknown_name.
-M: `${name}` is not a type.
-H: Did you mean `${s}`?
-
 [unknown_type.foreign]
 # ${name} is one of: int long short char byte float double string str usize isize size_t uint int64 uint64 boolean.
 M: `${name}` is not a MotL type.
 H: MotL's types say their size: `i8` to `i64` and `u8` to `u64` for integers, `f32` and `f64` for floats, and `bool`. Text is bytes: `[]u8`.
+
+[unknown_type.suggest]
+# ${name} is the type's source text, and there is a suggestion ${s}: the candidates are the built-in type names and the struct and enum names of this module, compared as for unknown_name.
+M: `${name}` is not a type.
+H: Did you mean `${s}`?
 
 [unknown_type]
 M: `${name}` is not a type.
@@ -1223,8 +1223,13 @@ M: The field `${field}` is out of order.
 H: Give the fields in the order they were declared: ${fields}.
 
 [duplicate_field]
+# In a struct literal, or in a struct declaration.
 M: The field `${field}` is given twice.
 H: Each field appears once.
+
+[duplicate_variant]
+M: The variant `${variant}` is listed twice.
+H: Each variant of an enum appears once.
 
 [unknown_field]
 # A struct literal or field access with a name the struct doesn't have; ${struct} is the struct's name.

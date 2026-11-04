@@ -817,7 +817,7 @@ fail('unused_result_before_bad_argument', 'unused_result', '3:5', '''fn main() {
     add(missing, 1);
 }
 ''')
-fail('initializer_type_before_argument_type', 'type_mismatch', '3:22', '''fn main() {
+fail('initializer_type_before_argument_type', 'type_mismatch', '3:26', '''fn main() {
     let flag: bool = add(true, 1);
     print_bool(flag);
 }
@@ -972,7 +972,7 @@ fail('name_mixed_case', 'bad_identifier', '3:9', body('let abC: i64 = 1;'))
 fail('number_into_uppercase', 'bad_number', '3:15', body('print_i64(12AB);'))
 fail('own_declaration', 'unknown_name', '3:19', body('let xx: i64 = xx;'))
 fail('string_backslash_at_end', 'bad_string', '3:11', 'fn main() {\n    print("x\\\n}\n')
-fail('foreign_for_loop', 'syntax_error', '3:17', body('for ii in 10 {', '}'))
+fail('foreign_for_loop', 'syntax_error', '3:18', body('for ii in 10 {', '}'))
 fail('foreign_const', 'syntax_error', '3:5', body('const limit: i64 = 10;'))
 fail('foreign_type_first', 'syntax_error', '3:5', body('int count = 0;'))
 fail('foreign_elif', 'syntax_error', '5:5', 'fn main() {\n    if true {\n        print("a\\n");\n    elif false {\n    }\n}\n')

@@ -420,6 +420,7 @@ fn main() {
     print(" ");
     var maybe: ?i64 = none;
     print_bool(is_some(maybe));
+    print(" ");
     maybe = some(5);
     let inside: i64 = maybe else {
         return;

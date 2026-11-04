@@ -27,6 +27,9 @@ BANNED_WORDS = {
     '_Bool': 'fixed_width_types', '_Complex': 'no_complex', '_Generic': 'no_generic', 'setjmp': 'no_setjmp',
     'longjmp': 'no_setjmp',
 }
+# C library type names. MotL names may end in _t too (v_my_t), so only these are refused.
+LIBC_TYPES = {'size_t', 'ssize_t', 'ptrdiff_t', 'wchar_t', 'off_t', 'pid_t', 'time_t', 'clock_t', 'FILE', 'va_list',
+              'jmp_buf', 'sig_atomic_t', 'max_align_t', 'intptr_t', 'uintptr_t', 'intmax_t', 'uintmax_t'}
 STDINT_MACROS = {'INT8_C', 'INT16_C', 'INT32_C', 'INT64_C', 'UINT8_C', 'UINT16_C', 'UINT32_C', 'UINT64_C'}
 KEYWORDS_BEFORE_PAREN = {'if', 'while', 'switch', 'return'}
 STATEMENT_KEYWORDS = {'if', 'else', 'while', 'break', 'continue', 'return', 'switch', 'case', 'default', 'static',
@@ -133,7 +136,7 @@ def check(src):
                 raise Reject(BANNED_WORDS[x], t)
             if x.startswith('__builtin') or x.startswith('__'):
                 raise Reject('no_builtins', t)
-            if x.endswith('_t') and x not in INT_TYPES:
+            if x in LIBC_TYPES or re.fullmatch(r'u?int(?:_least|_fast)?[0-9]+_t|u?int(?:max|ptr)_t', x) and x not in INT_TYPES:
                 raise Reject('fixed_width_types', t)
             if x == 'int':
                 ok = (nxt and nxt.text == 'main' and fn_depth == 0) or \

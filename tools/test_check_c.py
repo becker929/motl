@@ -66,6 +66,7 @@ BAD = {
     'preprocessor': '#define X 1',
     'no_builtins': '__builtin_trap();',
     'no_char_literals': "int64_t c = 'a';",
+    'fixed_width_types ': 'uintptr_t p = 0;',
 }
 
 
@@ -82,7 +83,13 @@ def main():
     except check_c.Reject as r:
         print('FAIL good program rejected: %s at %d:%d (%s)' % (r.rule, r.tok.line, r.tok.col, r.tok.text))
         failures += 1
+    try:
+        check_c.check(wrap('int64_t v_my_t = 1; m_size_t(v_my_t);'))
+    except check_c.Reject as r:
+        print('FAIL a MotL name ending in _t was rejected: %s' % r.rule)
+        failures += 1
     for rule, body in BAD.items():
+        rule = rule.strip()
         try:
             check_c.check(wrap(body))
             print('FAIL %s: accepted %r' % (rule, body))
