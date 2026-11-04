@@ -3,3 +3,7 @@ c/motlc
 c/*.o
 ocaml/_build/
 rust/target/
+runtime/test/test_ops.c
+runtime/test/test_ops
+*.su
+workspace/

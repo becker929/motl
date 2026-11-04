@@ -1,0 +1,12 @@
+pub struct point {
+    xx: i64,
+    yy: i64
+}
+
+fn product(aa: i64, bb: i64): i64 {
+    return mul(aa, bb);
+}
+
+pub fn area(pp: point): i64 {
+    return product(pp.xx, pp.yy);
+}

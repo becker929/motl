@@ -1,0 +1,5 @@
+// expect: error not_indexable 4:17
+fn main() {
+    let xx: i64 = 5;
+    print_i64(xx[0]);
+}

@@ -1,0 +1,10 @@
+// expect: error missing_field 8:35
+struct point {
+    xx: i64,
+    yy: i64
+}
+
+fn main() {
+    let pp: point = point { xx: 1 };
+    print_i64(pp.xx);
+}

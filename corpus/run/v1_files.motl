@@ -1,0 +1,44 @@
+// expect: exit 0
+const path: [9]u8 = bytes_of("notes.txt");
+const text: [6]u8 = bytes_of("hello\n");
+
+fn main() {
+    var out: file = file_create(path[0..9]) else _ {
+        print("create failed\n");
+        return;
+    }
+    let wrote: u64 = file_write(inout out, text[0..6]) else _ {
+        file_close(sink out) else _ {
+            return;
+        }
+        return;
+    }
+    file_close(sink out) else _ {
+        return;
+    }
+    print_u64(wrote);
+    print("\n");
+    var input: file = file_open_read(path[0..9]) else _ {
+        print("open failed\n");
+        return;
+    }
+    var buf: [64]u8 = fill(0);
+    let got: u64 = file_read(inout input, inout buf[0..64]) else _ {
+        file_close(sink input) else _ {
+            return;
+        }
+        return;
+    }
+    file_close(sink input) else _ {
+        return;
+    }
+    print_bytes(buf[0..got]);
+    var again: file = file_create(path[0..9]) else err {
+        print_bool(eq(err, file_error.already_exists));
+        print("\n");
+        return;
+    }
+    file_close(sink again) else _ {
+        return;
+    }
+}

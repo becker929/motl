@@ -1,0 +1,4 @@
+// expect: test 0
+fn main() {
+    print("hi\n");
+}

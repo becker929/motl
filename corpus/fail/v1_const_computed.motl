@@ -1,0 +1,6 @@
+// expect: error not_constant 2:20
+const total: i64 = add(1, 2);
+
+fn main() {
+    print_i64(total);
+}

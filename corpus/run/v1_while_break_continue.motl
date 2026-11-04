@@ -1,0 +1,15 @@
+// expect: exit 0
+fn main() {
+    var nn: i64 = 0;
+    while true {
+        nn = add(nn, 1);
+        if lt(nn, 3) {
+            continue;
+        }
+        if gt(nn, 5) {
+            break;
+        }
+        print_i64(nn);
+    }
+    print("\n");
+}

@@ -1,0 +1,12 @@
+// expect: error type_mismatch 3:11
+fn show(flag: bool) {
+    match flag {
+        when true {
+            print("yes");
+        }
+    }
+}
+
+fn main() {
+    show(true);
+}

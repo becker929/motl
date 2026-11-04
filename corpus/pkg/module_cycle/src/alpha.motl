@@ -1,0 +1,5 @@
+use beta;
+
+pub fn one() {
+    beta.two();
+}

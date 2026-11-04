@@ -1,0 +1,10 @@
+// expect: error field_order 8:29
+struct point {
+    xx: i64,
+    yy: i64
+}
+
+fn main() {
+    let pp: point = point { yy: 2, xx: 1 };
+    print_i64(pp.xx);
+}

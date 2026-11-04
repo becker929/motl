@@ -1,0 +1,7 @@
+// expect: error unknown_type 2:16
+fn show(value: int) {
+    _ = value;
+}
+
+fn main() {
+}

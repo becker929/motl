@@ -1,0 +1,18 @@
+// expect: error type_mismatch 10:14
+enum color {
+    red,
+    green,
+    blue
+}
+
+fn show(cc: color) {
+    match cc {
+        when 1 {
+            print("one");
+        }
+    }
+}
+
+fn main() {
+    show(color.red);
+}

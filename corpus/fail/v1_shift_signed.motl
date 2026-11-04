@@ -1,0 +1,5 @@
+// expect: error type_mismatch 4:19
+fn main() {
+    let aa: i64 = 1;
+    print_i64(shl(aa, 2));
+}

@@ -1,0 +1,10 @@
+// expect: error mode_mismatch 8:10
+fn bump(inout count: i64) {
+    count = add(count, 1);
+}
+
+fn main() {
+    var nn: i64 = 0;
+    bump(nn);
+    print_i64(nn);
+}

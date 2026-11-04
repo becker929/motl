@@ -1,0 +1,14 @@
+// expect: error handle_used_after_close 11:21
+const path: [5]u8 = bytes_of("a.txt");
+
+fn main() {
+    var ff: file = file_open_read(path[0..5]) else _ {
+        return;
+    }
+    file_close(sink ff) else _ {
+        return;
+    }
+    file_close(sink ff) else _ {
+        return;
+    }
+}

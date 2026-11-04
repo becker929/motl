@@ -1,0 +1,11 @@
+// expect: exit 0
+fn fill_in(inout slot: i64) {
+    slot = 42;
+}
+
+fn main() {
+    var answer: i64 = 0;
+    fill_in(inout answer);
+    print_i64(answer);
+    print("\n");
+}

@@ -1,0 +1,7 @@
+// expect: error handle_in_value 3:9
+struct holder {
+    ff: file
+}
+
+fn main() {
+}

@@ -1,0 +1,7 @@
+// expect: trap divide_by_zero
+fn main() {
+    let aa: u32 = 10;
+    var bb: u32 = 1;
+    bb = sub(bb, 1);
+    print_u64(div_trunc(aa, bb));
+}

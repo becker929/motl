@@ -1,5 +1,5 @@
 // expect: error unknown_type 3
 fn main() {
-    let xx: i32 = 1;
+    let xx: whole = 1;
     print_i64(xx);
 }

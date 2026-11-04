@@ -1,0 +1,15 @@
+use net.http;
+
+fn main() {
+    match http.status_class(404) {
+        when http.class.ok {
+            print("ok\n");
+        }
+        when http.class.client_error {
+            print("client error\n");
+        }
+        when http.class.other {
+            print("other\n");
+        }
+    }
+}

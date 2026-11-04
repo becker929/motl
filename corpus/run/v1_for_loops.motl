@@ -1,0 +1,28 @@
+// expect: exit 0
+fn main() {
+    var total: u32 = 0;
+    for ii in 0..10 {
+        total = add(total, as(u32, ii));
+    }
+    print_u64(total);
+    print(" ");
+    for jj in 5..5 {
+        print_i64(jj);
+    }
+    for kk in 0..100 {
+        if eq(kk, 3) {
+            break;
+        }
+        if eq(rem(kk, 2), 1) {
+            continue;
+        }
+        print_i64(kk);
+    }
+    print(" ");
+    let low: u8 = 250;
+    for nn in low..255 {
+        print_u64(nn);
+        print(",");
+    }
+    print("\n");
+}

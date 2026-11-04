@@ -1,0 +1,12 @@
+// expect: test 0
+fn double(nn: i64): i64 {
+    return mul(nn, 2);
+}
+
+test "doubles" {
+    expect_eq(double(4), 8);
+}
+
+test "compares" {
+    expect(lt(double(1), double(2)));
+}

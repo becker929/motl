@@ -1,0 +1,30 @@
+// expect: exit 0
+const greeting: [5]u8 = bytes_of("hello");
+const label: [2]u8 = bytes_of("n=");
+
+fn main() {
+    print_bytes(greeting[0..5]);
+    print(" ");
+    print_bytes(greeting[1..3]);
+    print("\n");
+    var buf: [16]u8 = fill(0);
+    var pos: u64 = 0;
+    let copied: u64 = copy_bytes(inout buf[0..16], pos, label[0..2]) else _ {
+        return;
+    }
+    pos = add(pos, copied);
+    let digits: u64 = format_u64(inout buf[0..16], pos, 42) else _ {
+        return;
+    }
+    pos = add(pos, digits);
+    buf[pos] = 10;
+    print_bytes(buf[0..add(pos, 1)]);
+    let tiny: [2]u8 = [0, 0];
+    var room: [2]u8 = tiny;
+    let wrote: u64 = format_u64(inout room[0..2], 0, 12345) else err {
+        print_bool(eq(err, format_error.no_room));
+        print("\n");
+        return;
+    }
+    print_u64(wrote);
+}

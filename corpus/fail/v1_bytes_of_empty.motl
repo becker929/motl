@@ -1,0 +1,6 @@
+// expect: error bad_array_size 2:31
+const empty: [1]u8 = bytes_of("");
+
+fn main() {
+    print_u64(empty[0]);
+}

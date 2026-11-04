@@ -1,0 +1,5 @@
+// expect: error void_value 3:24
+fn main() {
+    let nothing: i64 = sleep_ms(1);
+    _ = nothing;
+}

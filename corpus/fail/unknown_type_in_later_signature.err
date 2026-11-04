@@ -1,2 +1,0 @@
-error: unknown_type at 2:14: `i32` is not a type.
-  help: The types are `i64` for whole numbers and `bool` for `true` or `false`.

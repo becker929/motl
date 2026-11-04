@@ -1,2 +1,0 @@
-error: syntax_error at 3:5: MotL has no `for` loop.
-  help: Loops are written `while condition { ... }`, for example `while lt(count, 10) { ... }`.

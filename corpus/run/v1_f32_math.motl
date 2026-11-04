@@ -1,0 +1,12 @@
+// expect: exit 0
+fn main() {
+    let aa: f32 = 1.5;
+    let bb: f32 = 2.25;
+    print_i64(truncate(i64, mul(add(aa, bb), 100.0)));
+    print(" ");
+    let narrowed: f32 = truncate(f32, 0.1);
+    print_u64(bitcast(u32, narrowed));
+    print(" ");
+    print_i64(truncate(i64, as(f64, aa)));
+    print("\n");
+}

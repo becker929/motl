@@ -1,0 +1,18 @@
+// expect: exit 0
+struct entry {
+    len: u64,
+    match_count: u8
+}
+
+enum level {
+    low,
+    print
+}
+
+fn main() {
+    let ee: entry = entry { len: 3, match_count: 1 };
+    print_u64(ee.len);
+    print_u64(ee.match_count);
+    print_bool(eq(level.print, level.print));
+    print("\n");
+}

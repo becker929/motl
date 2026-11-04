@@ -1,0 +1,5 @@
+// expect: error bad_conversion 4:15
+fn main() {
+    let aa: f64 = 1.0;
+    print_u64(bitcast(u32, aa));
+}

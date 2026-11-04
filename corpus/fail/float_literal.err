@@ -1,2 +1,0 @@
-error: syntax_error at 3:21: Expected a value, found `1.5`.
-  help: MotL has whole numbers only so far. Write a number without a decimal point.

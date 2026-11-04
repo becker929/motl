@@ -1,0 +1,10 @@
+// expect: error shadowing 8:9
+struct point {
+    xx: i64,
+    yy: i64
+}
+
+fn main() {
+    let point: i64 = 1;
+    print_i64(point);
+}

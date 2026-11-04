@@ -1,0 +1,21 @@
+// expect: error match_else 13:9
+enum color {
+    red,
+    green,
+    blue
+}
+
+fn show(cc: color) {
+    match cc {
+        when color.red {
+            print("r");
+        }
+        else {
+            print("other");
+        }
+    }
+}
+
+fn main() {
+    show(color.red);
+}

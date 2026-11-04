@@ -1,0 +1,4 @@
+// expect: error no_type_context 3:9
+fn main() {
+    _ = fill(0);
+}

@@ -28,3 +28,4 @@ stop:
 # Regenerate the corpus from tools/gen_corpus.py (overwrites corpus files).
 corpus:
 	python3 -I tools/gen_corpus.py .
+	python3 -I tools/gen_corpus_v01.py

@@ -1,0 +1,30 @@
+// expect: exit 0
+enum color {
+    red,
+    green,
+    blue
+}
+
+fn describe(cc: color) {
+    match cc {
+        when color.red {
+            print("red");
+        }
+        when color.green, color.blue {
+            print("cool");
+        }
+    }
+}
+
+fn main() {
+    describe(color.red);
+    print(" ");
+    describe(color.blue);
+    print(" ");
+    print_u64(as(u8, color.blue));
+    print(" ");
+    let picked: color = as(color, 1);
+    print_bool(eq(picked, color.green));
+    print_bool(ne(picked, color.red));
+    print("\n");
+}

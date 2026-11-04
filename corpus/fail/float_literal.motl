@@ -1,4 +1,4 @@
-// expect: error syntax_error 3
+// expect: error type_mismatch 3:21
 fn main() {
     let half: i64 = 1.5;
     print_i64(half);

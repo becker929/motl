@@ -1,0 +1,5 @@
+// expect: trap expect_eq
+fn main() {
+    let got: u32 = 4;
+    expect_eq(got, 5);
+}

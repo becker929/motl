@@ -1,0 +1,21 @@
+// expect: error duplicate_arm 13:26
+enum color {
+    red,
+    green,
+    blue
+}
+
+fn show(cc: color) {
+    match cc {
+        when color.red, color.green {
+            print("rg");
+        }
+        when color.blue, color.red {
+            print("b");
+        }
+    }
+}
+
+fn main() {
+    show(color.red);
+}

@@ -1,0 +1,31 @@
+// expect: exit 0
+struct counter {
+    hits: i64,
+    misses: i64
+}
+
+fn bump(inout count: i64) {
+    count = add(count, 1);
+}
+
+fn zero_first(inout buf: []u8) {
+    buf[0] = 0;
+}
+
+fn main() {
+    var nn: i64 = 0;
+    bump(inout nn);
+    bump(inout nn);
+    print_i64(nn);
+    print(" ");
+    var stats: counter = counter { hits: 0, misses: 10 };
+    bump(inout stats.misses);
+    print_i64(stats.misses);
+    print_i64(stats.hits);
+    print(" ");
+    var bytes: [4]u8 = [9, 9, 9, 9];
+    zero_first(inout bytes[2..4]);
+    print_u64(bytes[2]);
+    print_u64(bytes[3]);
+    print("\n");
+}

@@ -1,0 +1,24 @@
+// expect: error missing_return 20:1
+enum color {
+    red,
+    green,
+    blue
+}
+
+fn code(cc: color): u8 {
+    match cc {
+        when color.red {
+            return 1;
+        }
+        when color.green {
+            return 2;
+        }
+        when color.blue {
+            print("b");
+        }
+    }
+}
+
+fn main() {
+    print_u64(code(color.red));
+}

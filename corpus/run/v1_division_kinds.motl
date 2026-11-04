@@ -1,0 +1,17 @@
+// expect: exit 0
+fn main() {
+    let aa: i32 = neg(7);
+    print_i64(div_trunc(aa, 2));
+    print(" ");
+    print_i64(div_floor(aa, 2));
+    print(" ");
+    print_i64(rem(aa, 2));
+    print(" ");
+    print_i64(mod(aa, 2));
+    print(" ");
+    let bb: u16 = 17;
+    print_u64(div_floor(bb, 5));
+    print(" ");
+    print_u64(mod(bb, 5));
+    print("\n");
+}

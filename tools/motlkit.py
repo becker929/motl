@@ -35,24 +35,28 @@ def runtime_object():
     return obj
 
 
-def compile_motl(compiler, src, out_c):
-    """Returns (ok, error) where error is (code, line, col, full stderr text) or None."""
+def compile_motl(compiler, src, out_c, mode=None):
+    """Compile a file or package. mode is None (a single file), 'build' or
+    'test'. Returns (ok, error) where error is (code, line, col, full stderr
+    text, path) or None; path is '' for a single file."""
+    args = [src, '-o', out_c] if mode is None else [mode, src, '-o', out_c]
     try:
-        p = subprocess.run([COMPILERS[compiler], src, '-o', out_c], capture_output=True, timeout=TIMEOUT)
+        p = subprocess.run([COMPILERS[compiler], *args], capture_output=True, timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
-        return False, ('compiler_timeout', 0, 0, 'compiler took longer than %d s' % TIMEOUT)
+        return False, ('compiler_timeout', 0, 0, 'compiler took longer than %d s' % TIMEOUT, '')
     if p.returncode == 0:
         return True, None
     text = p.stderr.decode('utf-8', 'replace')
     first = text.split('\n')[0] if text else ''
     if p.returncode == 1 and first.startswith('error: ') and ' at ' in first:
         code, rest = first[len('error: '):].split(' at ', 1)
-        where = rest.split(':', 2)
+        where = rest.split(': ', 1)[0].split(':')
+        path = ':'.join(where[:-2]) if len(where) > 2 else ''
         try:
-            return False, (code, int(where[0]), int(where[1]), text)
+            return False, (code, int(where[-2]), int(where[-1]), text, path)
         except (ValueError, IndexError):
             pass
-    return False, ('compiler_crash', 0, 0, 'status %d: %s' % (p.returncode, text[:500]))
+    return False, ('compiler_crash', 0, 0, 'status %d: %s' % (p.returncode, text[:500]), '')
 
 
 def build_c(c_file, exe):
@@ -62,27 +66,35 @@ def build_c(c_file, exe):
     return p.returncode == 0, p.stderr.decode('utf-8', 'replace')
 
 
-def run_exe(exe, timeout=TIMEOUT):
+def run_exe(exe, timeout=TIMEOUT, cwd=None, args=()):
     """Returns (status, stdout_bytes, stderr_text). status None means timeout."""
     try:
-        p = subprocess.run([exe], capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        p = subprocess.run([exe, *args], capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL, cwd=cwd)
     except subprocess.TimeoutExpired as e:
         return None, e.stdout or b'', 'timed out after %d s' % timeout
     return p.returncode, p.stdout, p.stderr.decode('utf-8', 'replace')
 
 
 def expectation(src):
-    """Parse a corpus file's first line: ('exit', n) | ('error', code, line) | ('trap', kind) | None."""
+    """Parse a corpus file's first line, or a package's `expect` file:
+    ('exit', n) | ('error', code, line, col, path) | ('trap', kind) | ('test', status) | None."""
     with open(src, 'rb') as f:
         first = f.readline().decode('ascii', 'replace').strip()
+    if os.path.basename(src) == 'expect':
+        first = '// expect: ' + first
     if not first.startswith('// expect: '):
         return None
     parts = first[len('// expect: '):].split()
+    if parts[0] == 'error' and parts[2].count(':') == 2:
+        path, line, col = parts[2].split(':')
+        return ('error', parts[1], int(line), int(col), path)
     if parts[0] == 'exit':
         return ('exit', int(parts[1]))
     if parts[0] == 'error':
         line, _, col = parts[2].partition(':')
-        return ('error', parts[1], int(line), int(col) if col else None)
+        return ('error', parts[1], int(line), int(col) if col else None, '')
     if parts[0] == 'trap':
         return ('trap', parts[1])
+    if parts[0] == 'test':
+        return ('test', int(parts[1]))
     return None

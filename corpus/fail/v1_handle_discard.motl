@@ -1,0 +1,12 @@
+// expect: error handle_copy 8:9
+const path: [5]u8 = bytes_of("a.txt");
+
+fn main() {
+    var ff: file = file_open_read(path[0..5]) else _ {
+        return;
+    }
+    _ = ff;
+    file_close(sink ff) else _ {
+        return;
+    }
+}

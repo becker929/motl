@@ -1,0 +1,8 @@
+// expect: error type_mismatch 5:20
+fn main() {
+    let low: u8 = 0;
+    let high: u16 = 3;
+    for ii in low..high {
+        print_u64(ii);
+    }
+}

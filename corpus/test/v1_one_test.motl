@@ -1,0 +1,4 @@
+// expect: test 0
+test "alone" {
+    expect(true);
+}

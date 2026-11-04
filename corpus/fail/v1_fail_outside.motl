@@ -1,0 +1,12 @@
+// expect: error type_mismatch 7:5
+enum oops {
+    bad
+}
+
+fn helper() {
+    fail oops.bad;
+}
+
+fn main() {
+    helper();
+}

@@ -1,0 +1,18 @@
+// expect: error type_mismatch 11:10
+enum oops {
+    bad
+}
+
+enum other {
+    worse
+}
+
+fn helper() fails oops {
+    fail other.worse;
+}
+
+fn main() {
+    helper() else _ {
+        return;
+    }
+}

@@ -1,0 +1,9 @@
+// expect: trap bounds
+fn main() {
+    let values: [4]i64 = [1, 2, 3, 4];
+    var ii: u64 = 0;
+    while true {
+        print_i64(values[ii]);
+        ii = add(ii, 1);
+    }
+}

@@ -1,0 +1,10 @@
+// expect: error unknown_field 9:18
+struct point {
+    xx: i64,
+    yy: i64
+}
+
+fn main() {
+    let pp: point = point { xx: 1, yy: 2 };
+    print_i64(pp.zz);
+}

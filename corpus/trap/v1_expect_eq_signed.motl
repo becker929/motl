@@ -1,0 +1,4 @@
+// expect: trap expect_eq
+fn main() {
+    expect_eq(neg(3), 3);
+}

@@ -1,0 +1,8 @@
+// expect: error break_outside 3:5
+fn helper() {
+    continue;
+}
+
+fn main() {
+    helper();
+}

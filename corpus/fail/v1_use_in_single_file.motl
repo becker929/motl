@@ -1,0 +1,5 @@
+// expect: error unknown_module 2:5
+use helpers;
+
+fn main() {
+}

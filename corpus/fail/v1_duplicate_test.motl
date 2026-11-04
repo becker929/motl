@@ -1,0 +1,8 @@
+// expect: error duplicate_test 6:6
+test "same" {
+    expect(true);
+}
+
+test "same" {
+    expect(true);
+}

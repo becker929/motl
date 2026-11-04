@@ -1,0 +1,6 @@
+// expect: exit 3
+fn main() {
+    print("bye\n");
+    let code: u8 = 3;
+    exit(code);
+}
