@@ -543,8 +543,10 @@ The last line is `N tests: P passed, F failed`, with `1 test:` when there is exa
 The compilers emit C99 that includes `"motl_rt.h"` and uses only what that header provides. The driver (section 15) compiles it with exactly:
 
 ```
-clang -std=c99 -O2 -ffp-contract=off -Wall -Wextra -Werror -fsanitize=undefined,address -fno-sanitize-recover=all -I runtime OUTPUT.c runtime/motl_rt.c -o PROGRAM
+clang -std=c99 -O2 -ffp-contract=off -Wall -Wextra -Werror -fsanitize=undefined,address -fno-sanitize-recover=all -fsanitize-address-use-after-return=never -I runtime OUTPUT.c runtime/motl_rt.c -o PROGRAM
 ```
+
+`-fsanitize-address-use-after-return=never` keeps every stack frame a fixed size, so the stack bound (section 15.1) measures the frames that actually run, redzones included. MotL has no pointer that can outlive its call, so the check it turns off has nothing to find.
 
 A debug build uses `-O0 -g` in place of `-O2`. Nothing else changes, and since the C has no undefined behavior, the program's behavior is the same.
 
@@ -597,7 +599,7 @@ Clang writes each function's frame size to a `.su` file. The driver takes the ca
 - Preprocessor lines: only `#include "motl_rt.h"` and `#line N "PATH"`.
 - Types: `void`, `bool`, `int8_t` … `uint64_t`, `float`, `double`, the runtime's `motl_` types, `struct` types the file defines, pointers to these, and fixed-size arrays with integer-literal sizes. `char` only as `const char *` in a `NAMES` table and `int main(int argc, char **argv)`. `int` only in `main`.
 - Statements: blocks, declarations with initializers, expression statements, `if`/`else`, `while (1)`, `break`, `continue`, `return`, and `switch` whose last label is `default:` followed by a call to `motl_trap_internal()`.
-- Not allowed anywhere: `goto`, `union`, `typedef` of anything but a struct, casts to a pointer type, the comma operator, `?:`, `++`/`--`, compound assignment (`+=` and so on), `sizeof`, `alloca`, variable-length arrays, `__builtin` anything, `asm`, `volatile`, `register`, `extern`, `static` local variables, string literals outside a call argument or the `NAMES` table, and calls to anything but `m_`, `t_` and `motl_` functions.
+- Not allowed anywhere: `goto`, `union`, `typedef` of anything but a struct, casts to a pointer type, the comma operator, `?:`, `++`/`--`, compound assignment (`+=` and so on), `sizeof`, `alloca`, variable-length arrays, `__builtin` anything, `asm`, `volatile`, `register`, `extern`, `static` local variables, string literals outside a call argument or the `NAMES` table, and calls to anything but `m_`, `t_` and `motl_` functions (the `<stdint.h>` constant macros `INT8_C` … `UINT64_C` are allowed).
 
 ## 16. Where this file narrows the design doc
 

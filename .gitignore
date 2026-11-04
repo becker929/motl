@@ -7,3 +7,4 @@ runtime/test/test_ops.c
 runtime/test/test_ops
 *.su
 workspace/
+.build/

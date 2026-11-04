@@ -14,9 +14,10 @@ COMPILERS = {
 }
 ORDER = ['c', 'ocaml', 'rust']
 
-# SPEC.md section 9: the one fixed set of flags.
+# SPEC.md section 14.1: the one fixed set of flags.
 CFLAGS = ['-std=c99', '-O2', '-ffp-contract=off', '-Wall', '-Wextra', '-Werror',
-          '-fsanitize=undefined,address', '-fno-sanitize-recover=all']
+          '-fsanitize=undefined,address', '-fno-sanitize-recover=all',
+          '-fsanitize-address-use-after-return=never']
 
 TIMEOUT = 10
 
