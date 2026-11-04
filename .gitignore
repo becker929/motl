@@ -8,3 +8,4 @@ runtime/test/test_ops
 *.su
 workspace/
 .build/
+.ide-trash/

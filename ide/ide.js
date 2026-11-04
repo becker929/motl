@@ -1,0 +1,652 @@
+// MotL IDE: files, tabs, a highlighted editor, and a dock that runs, tests
+// and debugs the open package.
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const H = window.MotLHighlight;
+  const NAMES = { c: 'C', ocaml: 'OCaml', rust: 'Rust' };
+  const ICON = {
+    folder: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+    file: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm7 1.5V9h5.5z"/></svg>',
+    chev: '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9.5l5 5 5-5z"/></svg>',
+    x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z"/></svg>',
+  };
+
+  // ---------------------------------------------------------------- state
+
+  const state = {
+    trees: { workspace: [], motl: [] },
+    tabs: [],            // {root, path, text, saved, lang}
+    active: -1,
+    collapsed: new Set(),
+    breakpoints: {},     // "root:path" -> [lines]
+    errorAt: null,       // {root, path, line}
+    debugAt: null,       // {root, path, line}
+    panel: 'output',
+    results: null, tests: null, debug: null, jobs: {}, view: 'output', resultCompiler: null,
+  };
+
+  function store(key, value) { try { localStorage.setItem('motl.ide.' + key, JSON.stringify(value)); } catch (e) {} }
+  function load(key, fallback) {
+    try { const v = localStorage.getItem('motl.ide.' + key); return v === null ? fallback : JSON.parse(v); } catch (e) { return fallback; }
+  }
+
+  async function api(method, url, body) {
+    const res = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    const data = await res.json().catch(() => ({ error: res.statusText }));
+    if (!res.ok) throw new Error(data.error || res.statusText);
+    return data;
+  }
+
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const fmt = (text) => esc(text).replace(/`([^`]+)`/g, '<code>$1</code>');
+  const key = (root, path) => root + ':' + path;
+  const tab = () => state.tabs[state.active];
+
+  // ---------------------------------------------------------------- files
+
+  async function loadTree(root) {
+    state.trees[root] = (await api('GET', '/api/tree?root=' + root)).tree;
+    renderTree(root);
+  }
+
+  function renderTree(root) {
+    const t = tab();
+    function items(nodes) {
+      return nodes.map((n) => {
+        const k = key(root, n.path);
+        if (n.dir) {
+          const collapsed = state.collapsed.has(k) || (!state.collapsed.has('open:' + k) && root === 'motl' && n.path.includes('/'));
+          return '<li><button class="node' + (collapsed ? ' collapsed' : '') + '" data-dir="' + esc(k) + '">' + ICON.chev + ICON.folder +
+            '<span>' + esc(n.name) + '</span>' + (n.package ? '<span class="pkg">package</span>' : '') + '</button>' +
+            '<ul class="tree">' + items(n.children) + '</ul></li>';
+        }
+        const act = t && t.root === root && t.path === n.path ? ' active' : '';
+        return '<li><button class="node' + act + '" data-file="' + esc(k) + '">' + ICON.file + '<span>' + esc(n.name) + '</span></button></li>';
+      }).join('');
+    }
+    $('tree-' + root).innerHTML = items(state.trees[root]);
+  }
+
+  async function openFile(root, path, line) {
+    let i = state.tabs.findIndex((x) => x.root === root && x.path === path);
+    if (i < 0) {
+      let data;
+      try { data = await api('GET', '/api/file?root=' + root + '&path=' + encodeURIComponent(path)); } catch (e) { return toast(e.message); }
+      if (data.error) return toast(data.error);
+      state.tabs.push({ root, path, text: data.text, saved: data.text, lang: H.languageOf(path) });
+      i = state.tabs.length - 1;
+    }
+    activate(i);
+    if (line) goToLine(line);
+    document.body.classList.remove('drawer');
+  }
+
+  function activate(i) {
+    if (state.active >= 0 && state.tabs[state.active]) state.tabs[state.active].text = $('source').value;
+    state.active = i;
+    const t = tab();
+    $('welcome').hidden = !!t;
+    $('editor').hidden = !t;
+    if (t) {
+      $('source').value = t.text;
+      $('source').scrollLeft = 0;
+    }
+    renderTabs();
+    renderEditor();
+    renderTree('workspace');
+    renderTree('motl');
+    store('tabs', state.tabs.map((x) => [x.root, x.path]));
+    store('active', state.active);
+  }
+
+  function closeTab(i) {
+    const t = state.tabs[i];
+    if (t.text !== t.saved && !confirm('Close ' + t.path + ' without saving?')) return;
+    state.tabs.splice(i, 1);
+    if (state.active >= state.tabs.length) state.active = state.tabs.length - 1;
+    else if (i < state.active) state.active -= 1;
+    const a = state.active;
+    state.active = -1;
+    activate(a);
+  }
+
+  function renderTabs() {
+    $('tabs').innerHTML = state.tabs.map((t, i) =>
+      '<button class="ftab' + (t.text !== t.saved ? ' dirty' : '') + '" role="tab" aria-selected="' + (i === state.active) + '" data-tab="' + i + '" title="' + esc(t.root + '/' + t.path) + '">' +
+      '<span class="name">' + esc(t.path.split('/').pop()) + '</span><span class="x" data-close="' + i + '" aria-label="Close">' + ICON.x + '</span></button>').join('');
+    const t = tab();
+    $('saveBtn').disabled = !t || t.text === t.saved;
+  }
+
+  // MotL files must end with a newline and have no trailing spaces (SPEC.md section 2).
+  function tidy(t) {
+    if (!t.path.endsWith('.motl') && !t.path.endsWith('motl.toml')) return t.text;
+    const trimmed = t.text.split('\n').map((l) => l.replace(/ +$/, '')).join('\n').replace(/\n*$/, '');
+    return trimmed ? trimmed + '\n' : '';
+  }
+
+  async function save(t) {
+    t = t || tab();
+    if (!t) return;
+    if (t === tab()) t.text = $('source').value;
+    const text = tidy(t);
+    await api('PUT', '/api/file', { root: t.root, path: t.path, text });
+    t.text = t.saved = text;
+    if (t === tab() && $('source').value !== text) {
+      const pos = $('source').selectionStart;
+      $('source').value = text;
+      $('source').setSelectionRange(Math.min(pos, text.length), Math.min(pos, text.length));
+    }
+    renderTabs();
+    renderEditor();
+  }
+
+  async function saveAll() {
+    if (tab()) tab().text = $('source').value;
+    for (const t of state.tabs) if (t.text !== t.saved) await save(t);
+  }
+
+  // ---------------------------------------------------------------- editor
+
+  const src = $('source');
+  let pending = 0;
+
+  function lineHeight() { return parseFloat(getComputedStyle(src).lineHeight) || 21; }
+
+  function renderEditor() {
+    const t = tab();
+    if (!t) return;
+    const text = src.value;
+    const n = text.split('\n').length;
+    const k = key(t.root, t.path);
+    const bps = new Set(state.breakpoints[k] || []);
+    const err = state.errorAt && key(state.errorAt.root, state.errorAt.path) === k ? state.errorAt.line : 0;
+    const cur = state.debugAt && key(state.debugAt.root, state.debugAt.path) === k ? state.debugAt.line : 0;
+    let g = '';
+    for (let i = 1; i <= n; i++) {
+      const cls = bps.has(i) ? 'bp' : i === err ? 'err' : i === cur ? 'cur' : '';
+      g += '<span' + (cls ? ' class="' + cls + '"' : '') + ' data-line="' + i + '">' + i + '</span>';
+    }
+    $('gutter').innerHTML = g;
+    $('hl').innerHTML = H.highlight(text, t.lang) + ' ';
+    src.rows = Math.max(n + 1, 6);
+    const lh = lineHeight();
+    for (const [id, line] of [['errMarker', err], ['curMarker', cur]]) {
+      const m = $(id);
+      m.style.display = line ? 'block' : 'none';
+      m.style.top = ((line - 1) * lh) + 'px';
+      m.style.height = lh + 'px';
+    }
+    t.text = text;
+    renderTabs();
+  }
+
+  src.addEventListener('input', () => {
+    if (state.errorAt && tab() && key(state.errorAt.root, state.errorAt.path) === key(tab().root, tab().path)) state.errorAt = null;
+    cancelAnimationFrame(pending);
+    pending = requestAnimationFrame(renderEditor);
+  });
+  src.addEventListener('scroll', () => { $('hl').scrollLeft = src.scrollLeft; });
+  src.addEventListener('keydown', (e) => {
+    const t = tab();
+    if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      document.execCommand('insertText', false, t && t.lang === 'makefile' ? '\t' : '    ');
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); save().catch((x) => toast(x.message)); }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); run(); }
+  });
+
+  function goToLine(line) {
+    const lines = src.value.split('\n');
+    let pos = 0;
+    for (let i = 0; i < line - 1 && i < lines.length; i++) pos += lines[i].length + 1;
+    src.focus({ preventScroll: true });
+    src.setSelectionRange(pos, pos + (lines[line - 1] || '').length);
+    const top = $('editor').getBoundingClientRect().top + window.scrollY + (line - 1) * lineHeight();
+    window.scrollTo({ top: Math.max(0, top - window.innerHeight / 3), behavior: 'smooth' });
+  }
+
+  // Tap a line number to set or clear a breakpoint.
+  $('gutter').addEventListener('click', (e) => {
+    const s = e.target.closest('[data-line]');
+    const t = tab();
+    if (!s || !t) return;
+    const k = key(t.root, t.path);
+    const set = new Set(state.breakpoints[k] || []);
+    const line = +s.dataset.line;
+    if (set.has(line)) set.delete(line); else set.add(line);
+    state.breakpoints[k] = [...set].sort((a, b) => a - b);
+    if (!state.breakpoints[k].length) delete state.breakpoints[k];
+    store('breakpoints', state.breakpoints);
+    renderEditor();
+    if (state.debug && state.debug.id && state.debug.status === 'stopped') debugCmd('breakpoints');
+  });
+
+  // ---------------------------------------------------------------- dock
+
+  function setDock(open) {
+    $('dock').classList.toggle('open', open);
+    $('dockToggle').setAttribute('aria-expanded', open);
+    store('dock', open);
+    fitDock();
+  }
+  function fitDock() { $('dockSpace').style.height = $('dock').offsetHeight + 'px'; }
+  new ResizeObserver(fitDock).observe($('dock'));
+
+  function setSummary(kind, text) {
+    $('summary').className = kind || '';
+    $('summary').textContent = text;
+  }
+
+  function showPanel(name) {
+    state.panel = name;
+    $('dockTitle').textContent = { output: 'Output', tests: 'Tests', debug: 'Debug', jobs: 'Jobs' }[name];
+    document.querySelectorAll('[data-panel]').forEach((b) => b.setAttribute('aria-selected', b.dataset.panel === name));
+    renderPanel();
+    fitDock();
+  }
+
+  function renderPanel() {
+    const p = $('panel');
+    if (state.panel === 'output') p.innerHTML = outputHtml();
+    else if (state.panel === 'tests') p.innerHTML = testsHtml();
+    else if (state.panel === 'debug') p.innerHTML = debugHtml();
+    else p.innerHTML = jobsHtml();
+    fitDock();
+  }
+
+  function where(e) {
+    if (!e.path) return esc('line ' + e.line + ', column ' + e.col);
+    return esc(e.path.split('/').slice(-2).join('/') + ':' + e.line + ':' + e.col);
+  }
+
+  function errorCard(e) {
+    let snippet = '';
+    const t = e.root && state.tabs.find((x) => x.root === e.root && x.path === e.path);
+    const text = t ? t.text.split('\n')[e.line - 1] : undefined;
+    if (text !== undefined && e.line) {
+      const num = String(e.line);
+      snippet = '<pre class="snippet">' + esc(num + ' | ' + text) + '\n' + ' '.repeat(num.length) + ' | ' + ' '.repeat(Math.max(0, e.col - 1)) + '^</pre>';
+    }
+    const link = e.root ? '<a href="#" data-goto="' + esc(e.root + ':' + e.path + ':' + e.line) + '">' + where(e) + '</a>' : where(e);
+    return '<div class="errcard"><div class="what">' + fmt(e.message) + '</div><div class="where">' + link + ' · ' + esc(e.code) + '</div>' +
+      snippet + (e.help ? '<div class="help"><b>Help</b>' + fmt(e.help) + '</div>' : '') + '</div>';
+  }
+
+  function outcomeHtml(r) {
+    switch (r.outcome) {
+      case 'exit': return '<div class="outcome exit">Exited with status ' + r.status + '</div>';
+      case 'trap': return '<div class="outcome trap">Trapped: <code>' + esc(r.trap) + '</code></div>';
+      case 'error': return errorCard(r);
+      case 'timeout': return '<div class="outcome timeout">' + esc(r.message) + '</div>';
+      case 'build_failed': return '<div class="outcome bad">The build failed at the ' + esc(r.stage) + ' step.</div><pre class="box">' + esc(r.message) + '</pre>';
+      default: return '<div class="outcome bad">' + esc(r.outcome) + '</div>' + (r.message ? '<pre class="box">' + esc(r.message) + '</pre>' : '');
+    }
+  }
+
+  function outputHtml() {
+    const d = state.results;
+    if (!d) return '<p class="hint">Run builds the open file\'s package (or the file itself) and runs it. With "All three", every compiler runs it and their results are compared.</p>';
+    if (!d.results.length) return '<div class="strip warn">No compiler is built yet. Use Build compilers under MotL source.</div>';
+    const n = d.results.length;
+    let html = '<div class="strip ' + (d.agree ? 'ok' : 'warn') + '">' +
+      (d.agree ? (n === 1 ? 'One compiler ran.' : 'All ' + n + ' compilers agree.') : 'The compilers disagree. That points at a gap in the spec.') +
+      (d.missing.length ? ' Not built: ' + d.missing.map((c) => NAMES[c]).join(', ') + '.' : '') + '</div>';
+    if (!state.resultCompiler || !d.results.some((r) => r.compiler === state.resultCompiler)) state.resultCompiler = d.results[0].compiler;
+    html += '<div class="dtabs">' + d.results.map((r) => '<button class="tab" data-rc="' + r.compiler + '" aria-selected="' + (r.compiler === state.resultCompiler) + '"><span class="dot ' + r.outcome + '"></span>' + NAMES[r.compiler] + '</button>').join('') + '</div>';
+    const r = d.results.find((x) => x.compiler === state.resultCompiler);
+    const views = [['output', 'Output']];
+    if (r.c) views.push(['c', 'Emitted C']);
+    if (r.asm) views.push(['asm', 'ARM64']);
+    if (!views.some((v) => v[0] === state.view)) state.view = 'output';
+    html += '<div class="dtabs views">' + views.map(([k, l]) => '<button class="tab" data-view="' + k + '" aria-selected="' + (k === state.view) + '">' + l + '</button>').join('') + '</div><div class="res">';
+    if (state.view === 'output') {
+      html += outcomeHtml(r);
+      if (r.outcome !== 'error' && r.outcome !== 'build_failed') {
+        html += r.stdout ? '<pre>' + esc(r.stdout) + (r.truncated ? '\n[output cut at 256 KB]' : '') + '</pre>' : '<pre class="empty">No output.</pre>';
+        if (r.stderr && r.outcome !== 'trap') html += '<pre>' + esc(r.stderr) + '</pre>';
+      }
+    } else {
+      html += '<pre class="hlbox">' + H.highlight(r[state.view] || '', state.view === 'c' ? 'c' : 'asm') + '</pre>';
+    }
+    return html + '</div>';
+  }
+
+  function testsHtml() {
+    const d = state.tests;
+    if (!d) return '<p class="hint">Test builds the package\'s tests (every <code>test "..." { }</code> block) and runs each one in its own process. A test passes if it returns, and fails if it traps, as <code>expect</code> and <code>expect_eq</code> do.</p>';
+    if (d.outcome === 'error') return errorCard(d);
+    if (d.outcome === 'build_failed') return outcomeHtml(d);
+    let html = '';
+    if (!d.tests.length) html += '<p class="hint">No tests yet. Add one: <code>test "adds" { expect_eq(add(1, 2), 3); }</code></p>';
+    else {
+      const failed = d.tests.filter((t) => !t.ok).length;
+      html += '<div class="strip ' + (failed ? 'bad' : 'ok') + '">' + (failed ? failed + ' of ' + d.tests.length + ' failed.' : 'All ' + d.tests.length + ' passed.') + '</div>';
+      html += '<ul class="tests">' + d.tests.map((t) => '<li class="' + (t.ok ? 'pass' : 'fail') + '"><span class="mark">' + (t.ok ? 'ok' : 'FAIL') + '</span>' +
+        (t.root ? '<a href="#" data-goto="' + esc(t.root + ':' + t.path + ':' + t.line) + '">' + esc(t.name) + '</a>' : esc(t.name)) +
+        (t.detail ? '<pre>' + esc(t.detail.trimEnd()) + '</pre>' : '') +
+        '<div class="acts"><button type="button" data-debugtest="' + t.index + '">Debug this test</button></div></li>').join('') + '</ul>';
+    }
+    const other = d.output.split('\n').filter((l) => l && !/^(ok  |FAIL|     |[0-9]+ tests?:)/.test(l)).join('\n');
+    if (other) html += '<div class="dbgsec"><h3>Printed by the tests</h3></div><div class="res"><pre>' + esc(other) + '</pre></div>';
+    return html;
+  }
+
+  function varsHtml(vars) {
+    return '<ul class="vars">' + vars.map((v) => {
+      const head = '<span class="vn">' + esc(v.name) + '</span> = ';
+      if (v.children) {
+        return '<li><details><summary>' + head + '<span class="vt">' + esc(v.type) + '</span></summary>' + varsHtml(v.children) + '</details></li>';
+      }
+      return '<li>' + head + esc(v.value) + '<span class="vt">' + esc(v.type) + '</span></li>';
+    }).join('') + '</ul>';
+  }
+
+  function debugHtml() {
+    const d = state.debug;
+    if (!d) return '<p class="hint">Debug builds the package without optimization and stops at the start of <code>main</code>. Tap a line number to set a breakpoint; then Continue runs to it. Step over runs one MotL line, Step into enters a call, Step out finishes the function.</p>';
+    if (d.build_error) return errorCard(d.build_error);
+    const stopped = d.status === 'stopped';
+    const btn = (cmd, label, primary) => '<button type="button" data-dbg="' + cmd + '"' + (primary ? ' class="primary"' : '') + (stopped || cmd === 'stop' ? '' : ' disabled') + '>' + label + '</button>';
+    let html = '<div class="dbgbar">' + btn('continue', 'Continue', true) + btn('next', 'Step over') + btn('step', 'Step into') + btn('out', 'Step out') +
+      (d.status === 'running' ? '<button type="button" data-dbg="pause">Pause</button>' : '') + btn('stop', 'Stop') + '</div>';
+    if (d.status === 'stopped') {
+      const at = d.path ? d.path.split('/').pop() + ':' + d.line : 'line ' + d.line;
+      html += '<div class="dbgsec"><h3>Stopped</h3>' + esc(d.reason === 'signal' || d.reason === 'exception' ? 'The program trapped or crashed at ' + at + '. ' + (d.detail || '') : 'At ' + at + (d.reason === 'breakpoint' ? ', a breakpoint.' : '.')) + '</div>';
+      html += '<div class="dbgsec"><h3>Call stack</h3><ul class="frames">' + (d.frames || []).map((f, i) => '<li' + (i === 0 ? ' class="top"' : '') + '>' +
+        (f.root ? '<a href="#" data-goto="' + esc(f.root + ':' + f.path + ':' + f.line) + '">' + esc(f.fn) + '</a>' : esc(f.fn)) + ' <span class="muted">line ' + f.line + '</span></li>').join('') + '</ul></div>';
+      html += '<div class="dbgsec"><h3>Variables</h3>' + ((d.vars || []).length ? varsHtml(d.vars) : '<span class="muted">none in scope</span>') + '</div>';
+    } else if (d.status === 'running') {
+      html += '<div class="dbgsec">Running. Pause stops it where it is.</div>';
+    } else if (d.status === 'exited') {
+      html += '<div class="dbgsec">' + (d.exit_status === null || d.exit_status === undefined ? 'The session has ended.' : 'The program exited with status ' + d.exit_status + (d.exit_status === 101 ? ' (a trap)' : '') + '.') + '</div>';
+    } else {
+      html += '<div class="outcome bad">' + esc(d.message || 'The debugger hit a problem.') + '</div>';
+    }
+    if (d.output) html += '<div class="dbgsec"><h3>Program output</h3></div><div class="res"><pre>' + esc(d.output) + '</pre></div>';
+    return html;
+  }
+
+  function jobsHtml() {
+    const ids = Object.keys(state.jobs).sort((a, b) => b - a);
+    if (!ids.length) return '<p class="hint">Jobs build and test MotL itself. Start one from MotL source in the file list: Build compilers runs <code>make all</code>, Run corpus runs <code>make test</code>.</p>';
+    return ids.map((id) => {
+      const j = state.jobs[id];
+      const st = j.status === 'running' ? 'running' : (j.exit === 0 ? 'done' : 'failed with status ' + j.exit);
+      return '<div class="dbgsec"><h3>' + esc(j.command) + ' · ' + esc(st) + '</h3></div><div class="res"><pre>' + esc(j.output.slice(-20000) || ' ') + '</pre></div>';
+    }).join('');
+  }
+
+  // ---------------------------------------------------------------- actions
+
+  function compilerChoice() { return $('compiler').value; }
+  function oneCompiler() { const c = compilerChoice(); return c === 'all' ? 'c' : c; }
+
+  function requireTab() {
+    const t = tab();
+    if (!t) { toast('Open a file first.'); return null; }
+    return t;
+  }
+
+  function markError(e) {
+    state.errorAt = e && e.root ? { root: e.root, path: e.path, line: e.line } : null;
+    renderEditor();
+  }
+
+  async function run() {
+    const t = requireTab();
+    if (!t) return;
+    try { await saveAll(); } catch (e) { return toast(e.message); }
+    setDock(true);
+    showPanel('output');
+    setSummary('', 'Building and running…');
+    $('runBtn').disabled = true;
+    try {
+      const c = compilerChoice();
+      const d = await api('POST', '/api/run', { root: t.root, path: t.path, compilers: c === 'all' ? ['c', 'ocaml', 'rust'] : [c] });
+      state.results = d;
+      const err = d.results.find((x) => x.outcome === 'error');
+      markError(err);
+      const r = d.results[0];
+      if (!r) setSummary('warn', 'No compiler is built');
+      else if (err) setSummary('bad', (err.path ? err.path.split('/').pop() + ':' : 'line ') + err.line + ': ' + err.message.replace(/`/g, ''));
+      else if (r.outcome === 'exit') setSummary(d.agree ? 'ok' : 'warn', ((r.stdout || '').trim().split('\n')[0] || 'No output') + (r.status ? ' · status ' + r.status : '') + (d.agree ? '' : ' · compilers disagree'));
+      else if (r.outcome === 'trap') setSummary('warn', 'Trapped: ' + r.trap);
+      else setSummary('bad', r.outcome.replace('_', ' '));
+      if (err && err.root && (err.root !== t.root || err.path !== t.path)) openFile(err.root, err.path, err.line);
+    } catch (e) {
+      setSummary('warn', e.message);
+    } finally {
+      $('runBtn').disabled = false;
+      renderPanel();
+    }
+  }
+
+  async function test() {
+    const t = requireTab();
+    if (!t) return;
+    try { await saveAll(); } catch (e) { return toast(e.message); }
+    setDock(true);
+    showPanel('tests');
+    setSummary('', 'Building and running the tests…');
+    $('testBtn').disabled = true;
+    try {
+      const d = await api('POST', '/api/test', { root: t.root, path: t.path, compiler: oneCompiler() });
+      state.tests = d;
+      markError(d.outcome === 'error' ? d : null);
+      if (d.outcome === 'error') setSummary('bad', d.message.replace(/`/g, ''));
+      else if (d.outcome === 'build_failed') setSummary('bad', 'The test build failed');
+      else {
+        const failed = d.tests.filter((x) => !x.ok).length;
+        setSummary(failed ? 'bad' : 'ok', d.tests.length + ' tests: ' + (d.tests.length - failed) + ' passed, ' + failed + ' failed');
+      }
+    } catch (e) {
+      setSummary('warn', e.message);
+    } finally {
+      $('testBtn').disabled = false;
+      renderPanel();
+    }
+  }
+
+  function allBreakpoints() {
+    const out = [];
+    for (const [k, lines] of Object.entries(state.breakpoints)) {
+      const i = k.indexOf(':');
+      for (const line of lines) out.push({ root: k.slice(0, i), path: k.slice(i + 1), line });
+    }
+    return out;
+  }
+
+  async function applyDebug(d) {
+    state.debug = d;
+    if (d.status === 'stopped' && d.root) {
+      state.debugAt = { root: d.root, path: d.path, line: d.line };
+      if (!tab() || tab().root !== d.root || tab().path !== d.path) await openFile(d.root, d.path);
+      renderEditor();
+      goToLine(d.line);
+      setSummary('', 'Stopped at ' + d.path.split('/').pop() + ':' + d.line);
+    } else {
+      state.debugAt = null;
+      renderEditor();
+      if (d.build_error) { markError(d.build_error); setSummary('bad', d.build_error.message.replace(/`/g, '')); }
+      else if (d.status === 'exited') setSummary(d.exit_status === 0 ? 'ok' : 'warn', d.exit_status === undefined || d.exit_status === null ? 'Debug session ended' : 'Exited with status ' + d.exit_status);
+      else if (d.status === 'running') setSummary('', 'Running…');
+      else setSummary('bad', d.message || 'Debugger error');
+    }
+    renderPanel();
+  }
+
+  async function debugStart(testIndex) {
+    const t = requireTab();
+    if (!t) return;
+    try { await saveAll(); } catch (e) { return toast(e.message); }
+    setDock(true);
+    showPanel('debug');
+    setSummary('', 'Building for the debugger…');
+    try {
+      const body = { action: 'start', root: t.root, path: t.path, compiler: oneCompiler(), breakpoints: allBreakpoints() };
+      if (testIndex !== undefined) body.test = testIndex;
+      await applyDebug(await api('POST', '/api/debug', body));
+    } catch (e) {
+      setSummary('warn', e.message);
+    }
+  }
+
+  async function debugCmd(action) {
+    if (!state.debug || !state.debug.id) return;
+    try {
+      const d = await api('POST', '/api/debug', { action, id: state.debug.id, breakpoints: allBreakpoints() });
+      if (action === 'breakpoints') { state.debug = Object.assign(state.debug, { output: d.output }); return; }
+      await applyDebug(d);
+    } catch (e) {
+      setSummary('warn', e.message);
+    }
+  }
+
+  async function startJob(kind) {
+    setDock(true);
+    showPanel('jobs');
+    try {
+      const { id } = await api('POST', '/api/job', { kind });
+      const poll = async () => {
+        const j = await api('GET', '/api/job?id=' + id);
+        state.jobs[id] = j;
+        setSummary(j.status === 'running' ? '' : j.exit === 0 ? 'ok' : 'bad', j.command + ': ' + (j.status === 'running' ? 'running…' : j.exit === 0 ? 'done' : 'failed'));
+        if (state.panel === 'jobs') renderPanel();
+        if (j.status === 'running') setTimeout(poll, 1000);
+        else loadTree('motl');
+      };
+      poll();
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  // The folder new files go in: the open file's folder, or its package's src.
+  function currentFolder() {
+    const t = tab();
+    if (!t || t.root !== 'workspace') return '';
+    const parts = t.path.split('/');
+    parts.pop();
+    return parts.join('/');
+  }
+
+  async function fileAction(act) {
+    try {
+      if (act === 'new-program' || act === 'new-library') {
+        const name = prompt('Package name (lowercase, like my_app):');
+        if (!name) return;
+        await api('POST', '/api/new', { root: 'workspace', path: name, kind: act === 'new-program' ? 'program' : 'library' });
+        await loadTree('workspace');
+        await openFile('workspace', name + '/src/main.motl');
+      } else if (act === 'new-module' || act === 'new-folder') {
+        const base = currentFolder();
+        const hint = act === 'new-module' ? 'Module path, like parse or net/http (in ' + (base || 'the workspace') + '):' : 'Folder name (in ' + (base || 'the workspace') + '):';
+        let name = prompt(hint);
+        if (!name) return;
+        if (act === 'new-module' && !name.endsWith('.motl')) name += '.motl';
+        const path = (base ? base + '/' : '') + name;
+        await api('POST', '/api/new', { root: 'workspace', path, kind: act === 'new-module' ? 'file' : 'folder' });
+        await loadTree('workspace');
+        if (act === 'new-module') await openFile('workspace', path);
+      } else if (act === 'rename') {
+        const t = tab();
+        if (!t || t.root !== 'workspace') return toast('Open a workspace file to rename it.');
+        const to = prompt('New path:', t.path);
+        if (!to || to === t.path) return;
+        await api('POST', '/api/rename', { root: 'workspace', path: t.path, to });
+        t.path = to;
+        t.lang = H.languageOf(to);
+        await loadTree('workspace');
+        activate(state.active);
+      } else if (act === 'delete') {
+        const t = tab();
+        if (!t || t.root !== 'workspace') return toast('Open a workspace file to delete it.');
+        if (!confirm('Move ' + t.path + ' to the trash folder (.ide-trash)?')) return;
+        await api('POST', '/api/delete', { root: 'workspace', path: t.path });
+        t.saved = t.text;
+        closeTab(state.active);
+        await loadTree('workspace');
+      }
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  let toastTimer = 0;
+  function toast(msg) {
+    setSummary('warn', msg);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {}, 4000);
+  }
+
+  // ---------------------------------------------------------------- events
+
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-close],[data-tab],[data-file],[data-dir],[data-goto],[data-open],[data-act],[data-job],[data-panel],[data-rc],[data-view],[data-dbg],[data-debugtest]');
+    if (!el) return;
+    const d = el.dataset;
+    if (d.close !== undefined) { e.stopPropagation(); closeTab(+d.close); return; }
+    if (d.tab !== undefined) return activate(+d.tab);
+    if (d.file) { const i = d.file.indexOf(':'); return openFile(d.file.slice(0, i), d.file.slice(i + 1)); }
+    if (d.dir) {
+      const k = d.dir;
+      const isCollapsed = el.classList.contains('collapsed');
+      if (isCollapsed) { state.collapsed.delete(k); state.collapsed.add('open:' + k); } else { state.collapsed.add(k); state.collapsed.delete('open:' + k); }
+      el.classList.toggle('collapsed');
+      store('collapsed', [...state.collapsed]);
+      return;
+    }
+    if (d.goto) {
+      e.preventDefault();
+      const [root, ...rest] = d.goto.split(':');
+      const line = +rest.pop();
+      return openFile(root, rest.join(':'), line);
+    }
+    if (d.open) { const i = d.open.indexOf(':'); return openFile(d.open.slice(0, i), d.open.slice(i + 1)); }
+    if (d.act) return fileAction(d.act);
+    if (d.job) return startJob(d.job);
+    if (d.panel) return showPanel(d.panel);
+    if (d.rc) { state.resultCompiler = d.rc; return renderPanel(); }
+    if (d.view) { state.view = d.view; return renderPanel(); }
+    if (d.dbg) return debugCmd(d.dbg);
+    if (d.debugtest !== undefined) return debugStart(+d.debugtest);
+  });
+
+  $('menuBtn').addEventListener('click', () => document.body.classList.toggle('drawer'));
+  $('scrim').addEventListener('click', () => document.body.classList.remove('drawer'));
+  $('saveBtn').addEventListener('click', () => save().catch((x) => toast(x.message)));
+  $('dockToggle').addEventListener('click', () => setDock(!$('dock').classList.contains('open')));
+  $('runBtn').addEventListener('click', run);
+  $('testBtn').addEventListener('click', test);
+  $('debugBtn').addEventListener('click', () => debugStart());
+  $('compiler').addEventListener('change', () => store('compiler', $('compiler').value));
+  window.addEventListener('beforeunload', (e) => {
+    if (state.tabs.some((t) => t.text !== t.saved)) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  // ---------------------------------------------------------------- start
+
+  (async function start() {
+    state.collapsed = new Set(load('collapsed', []));
+    state.breakpoints = load('breakpoints', {});
+    $('compiler').value = load('compiler', 'all');
+    setDock(load('dock', false));
+    showPanel('output');
+    await Promise.all([loadTree('workspace'), loadTree('motl')]).catch((e) => toast(e.message));
+    const tabs = load('tabs', []);
+    for (const [root, path] of tabs) {
+      try {
+        const data = await api('GET', '/api/file?root=' + root + '&path=' + encodeURIComponent(path));
+        if (!data.error) state.tabs.push({ root, path, text: data.text, saved: data.text, lang: H.languageOf(path) });
+      } catch (e) { /* the file is gone */ }
+    }
+    const a = Math.min(load('active', 0), state.tabs.length - 1);
+    if (state.tabs.length) activate(Math.max(a, 0));
+    else if (window.innerWidth >= 960) openFile('workspace', 'scratch/src/main.motl');
+  })();
+})();
