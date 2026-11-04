@@ -1,0 +1,36 @@
+= 3
+= 10
+= 14
+= 20
+= 3
+= -3
+= 1
+= -1
+= 1
+= 0
+= 24
+= -5
+= 3
+= 10
+= 0
+= 42
+= 83810205
+= 1000000000000000000
+= 1
+= 10
+error at column 4: expected a number
+error at column 1: expected a number
+error at column 1: unclosed parenthesis
+error at column 6: unexpected )
+error at column 3: expected an operator
+error at column 3: division by zero
+error at column 5: unexpected character
+error at column 1: empty expression
+error at column 1: empty expression
+error at column 12: unclosed parenthesis
+error at column 3: division by zero
+error at column 3: expected an operator
+error at column 1: expected a number
+= 9223372036854775806
+= -1
+= 4

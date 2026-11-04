@@ -1,0 +1,41 @@
+# HTTP server
+
+Listen on 127.0.0.1, port 8080, and serve files from the `www` folder in the current directory over HTTP/1.0, one connection at a time, forever.
+
+## For each connection
+
+1. Read the request, for up to 5 seconds, until the bytes `\r\n\r\n` arrive. Reading stops at 4096 bytes. If the blank line hasn't arrived by then, the request is bad. If the client goes silent, close the connection after the timeout and move on.
+2. The first line is `METHOD SP PATH SP VERSION`. VERSION may be `HTTP/1.0` or `HTTP/1.1`, and both are answered as 1.0. Ignore the headers.
+3. Answer:
+
+| Situation | Status |
+|---|---|
+| the request line doesn't have that shape, the path doesn't start with `/`, or the request is over 4096 bytes | 400 Bad Request |
+| the path contains `..` anywhere | 400 Bad Request |
+| METHOD isn't `GET` | 405 Method Not Allowed |
+| the path names a file under `www` | 200 OK |
+| anything else, folders included | 404 Not Found |
+
+   `/` means `/index.html`.
+
+4. Write the response, then close the connection:
+
+```
+HTTP/1.0 200 OK\r\n
+Content-Type: TYPE\r\n
+Content-Length: N\r\n
+\r\n
+BODY
+```
+
+TYPE comes from the extension: `.html` is `text/html`, `.txt` is `text/plain`, `.png` is `image/png`, and anything else is `application/octet-stream`. An error response has `Content-Type: text/plain`, and its body is the status and reason with a newline, like `404 Not Found\n`.
+
+## Errors
+
+Every runtime call can fail, and MotL makes you handle each one. A failed accept, read or write ends that connection, never the server. Close every connection on every path; the compiler checks it (`handle_not_closed`).
+
+The checker sends 14 requests, including `GET /../secret.txt`, and then a silent client.
+
+## The MotL part
+
+Parse the request into index pairs (start and end positions in the buffer), not stored slices. Slices are parameters only. Build the path to open with `copy_bytes` into a path buffer, after `bytes_of("www")`. Build the response headers with `copy_bytes` and `format_u64`.
