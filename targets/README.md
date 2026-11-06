@@ -8,7 +8,7 @@ These are the five programs the design doc names as v0.1's proof. Each is yours 
 | [graph_search](graph_search/README.md) | breadth-first search over a maze read from a file |
 | [game_loop](game_loop/README.md) | a paced simulation loop: the clock, sleeping and frame timing |
 | [mp3_to_wav](mp3_to_wav/README.md) | bit-level parsing, Huffman tables, big constant tables, floats, the stack bound under load |
-| [http_server](http_server/README.md) | sockets, error unions on every call, move-only handles, timeouts, byte parsing |
+| [http_server](http_server/README.md) ([tutorial](http_server/TUTORIAL.md)) | sockets, error unions on every call, move-only handles, timeouts, byte parsing |
 
 ## How to work on one
 
@@ -20,6 +20,8 @@ These are the five programs the design doc names as v0.1's proof. Each is yours 
 ```bash
 python3 -I targets/check.py http_server workspace/http_server
 ```
+
+Or tap **Check targets** in the IDE menu. It checks every package in the workspace named after a target, with all three compilers, and shows the output under Jobs. From a shell, `python3 -I targets/check.py all workspace` does the same.
 
 The checker builds the package with the driver (checker, stack bound and all), copies the fixtures into a fresh directory, runs the program there, and compares. Add `--compiler ocaml` or `--compiler rust` to check the build from another compiler; all three should pass.
 
