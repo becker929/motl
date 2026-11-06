@@ -2,7 +2,7 @@
 
 This builds the [http_server](README.md) target step by step. It serves the files in `www` over HTTP/1.0, one connection at a time.
 
-The finished server is about 600 lines in four modules. This tutorial shows about half of them and explains each piece. The rest is yours. Those parts are marked **Your turn**, and each comes with its signature, a description, and usually the tests it must pass. Your version doesn't have to match anyone else's. It only has to pass the tests and the checker.
+The finished server is about 570 lines in four modules. This tutorial shows about half of them and explains each piece. The rest is yours. Those parts are marked **Your turn**, and each comes with its signature, a description, and usually the tests it must pass. Your version doesn't have to match anyone else's. It only has to pass the tests and the checker.
 
 You'll meet most of MotL v0.1 on the way: handles, error unions, optionals, slices, structs, enums, `match`, modules and tests.
 
@@ -23,7 +23,7 @@ stack_budget = 262144
 Two buttons give you feedback:
 
 - **Test** runs every `test` block in the package. Each test runs in its own process, so a trap fails only that test.
-- **Check targets**, in the menu under the workspace, runs [check.py](../check.py) with all three compilers. It starts your server, sends it 14 requests and a silent client, and prints PASS or FAIL for each, with what it got and what it wanted. The output is under **Jobs**.
+- **Check targets**, in the menu under the workspace, runs [check.py](../check.py) with all three compilers. It starts your server, sends it 17 requests and a silent client, and prints PASS or FAIL for each, with what it got and what it wanted. The output is under **Jobs**.
 
 Run is less useful here. The server never exits, so the IDE stops it after 10 seconds, and nothing has connected to it in that time. To try it by hand on the Mac, copy the fixtures into the package and run it from a shell:
 
@@ -55,7 +55,7 @@ fn main() {
             continue;
         }
         answer(inout peer);
-        conn_close(sink peer) else _ {
+        conn_close(sink peer, 2000) else _ {
             continue;
         }
     }
@@ -77,7 +77,7 @@ fn answer(inout peer: conn) {
 }
 ```
 
-Tap **Check targets**. Two cases pass: "a missing file" and "a folder". Everything else fails, and the FAIL lines show you what each request expects.
+Tap **Check targets**. Five cases pass, the ones whose answer is 404. Everything else fails, and the FAIL lines show you what each request expects.
 
 Here's what's going on.
 
@@ -89,11 +89,13 @@ error: unhandled_error at src/main.motl:25:20: `conn_read` can fail with `net_er
 
 Write `else _ { ... }` when you don't need the error. `exit(add(as(i64, err), 1))` turns the error's ordinal into an exit status. `as` is the exact conversion, and enum to integer is always exact.
 
-**Handles are move-only.** `listener` and `conn` live only in a `var`, and only a call can create one. You use one by passing it `inout`, and give it up by passing it `sink`. `conn_close(sink peer)` consumes `peer`, and the compiler checks that every handle is consumed exactly once on every path. That's why `listener_close` comes after a loop that never ends. The compiler doesn't reason about `while true`, and nothing is silent, so the handle has to be closed at the end of its block. Delete those three lines and you get:
+**Handles are move-only.** `listener` and `conn` live only in a `var`, and only a call can create one. You use one by passing it `inout`, and give it up by passing it `sink`. `conn_close(sink peer, 2000)` consumes `peer`, and the compiler checks that every handle is consumed exactly once on every path. That's why `listener_close` comes after a loop that never ends. The compiler doesn't reason about `while true`, and nothing is silent, so the handle has to be closed at the end of its block. Delete those three lines and you get:
 
 ```
 error: handle_not_closed at src/main.motl:18:1: `server` is still open here, where it goes out of reach.
 ```
+
+The `2000` is how long `conn_close` may wait for the client to finish, in milliseconds. Step 7 explains why closing a connection needs one.
 
 Look at `answer`'s early `return`s too. `answer` borrows the connection `inout` and never closes it, so it can leave on any path. Closing happens in exactly one place, in `main`. The rest of the server keeps that shape.
 
@@ -479,12 +481,12 @@ pub fn write_type(inout out: []u8, pos: u64, kind: content): u64 fails format_er
 Like `write_status`. The names are `text/html`, `text/plain`, `image/png` and `application/octet-stream`.
 
 ```motl
-// Writes www and then the path into out, with / meaning /index.html.
-// Returns the length written.
-pub fn file_path(inout out: []u8, path: []u8): u64 fails format_error {
+// Writes the name to open under www for a URL path: the path without its
+// first slash, with / meaning index.html. Returns the length written.
+pub fn page_name(inout out: []u8, path: []u8): u64 fails format_error {
 ```
 
-This turns the URL path into the path to open: `/docs/notes.txt` becomes `www/docs/notes.txt`, and `/` becomes `www/index.html`.
+This turns the URL path into the name `file_open_under` takes in step 6: `/docs/notes.txt` becomes `docs/notes.txt`, and `/` becomes `index.html`. A slice of a slice parameter, like `path[1..len(path)]`, is still a slice.
 
 ```motl
 // Writes a whole error response, head and body, into out. The body is the
@@ -499,8 +501,8 @@ These tests check all four. They use one helper, `same`, that's worth keeping:
 ```motl
 const root: [1]u8 = bytes_of("/");
 const notes: [15]u8 = bytes_of("/docs/notes.txt");
-const notes_path: [18]u8 = bytes_of("www/docs/notes.txt");
-const index_full: [14]u8 = bytes_of("www/index.html");
+const notes_name: [14]u8 = bytes_of("docs/notes.txt");
+const index_full: [10]u8 = bytes_of("index.html");
 const logo: [9]u8 = bytes_of("/logo.png");
 const folder: [5]u8 = bytes_of("/docs");
 const ok_head: [66]u8 = bytes_of("HTTP/1.0 200 OK\u{d}\nContent-Type: text/html\u{d}\nContent-Length: 1234\u{d}\n\u{d}\n");
@@ -512,25 +514,25 @@ fn same(aa: []u8, bb: []u8): bool {
 
 test "the root means index.html" {
     var out: [64]u8 = fill(0);
-    let out_len: u64 = file_path(inout out[0..64], root[0..1]) else _ {
+    let out_len: u64 = page_name(inout out[0..64], root[0..1]) else _ {
         expect(false);
         return;
     }
-    expect(same(out[0..out_len], index_full[0..14]));
+    expect(same(out[0..out_len], index_full[0..10]));
 }
 
-test "a path goes under www" {
+test "a path loses its first slash" {
     var out: [64]u8 = fill(0);
-    let out_len: u64 = file_path(inout out[0..64], notes[0..15]) else _ {
+    let out_len: u64 = page_name(inout out[0..64], notes[0..15]) else _ {
         expect(false);
         return;
     }
-    expect(same(out[0..out_len], notes_path[0..18]));
+    expect(same(out[0..out_len], notes_name[0..14]));
 }
 
 test "a path that doesn't fit fails" {
     var out: [8]u8 = fill(0);
-    let out_len: u64 = file_path(inout out[0..8], notes[0..15]) else err {
+    let out_len: u64 = page_name(inout out[0..8], notes[0..15]) else err {
         expect(eq(err, format_error.no_room));
         return;
     }
@@ -539,7 +541,7 @@ test "a path that doesn't fit fails" {
 }
 
 test "content types come from the extension" {
-    expect(eq(content_type(index_full[0..14]), content.html));
+    expect(eq(content_type(index_full[0..10]), content.html));
     expect(eq(content_type(notes[0..15]), content.text));
     expect(eq(content_type(logo[0..9]), content.png));
     expect(eq(content_type(folder[0..5]), content.binary));
@@ -568,25 +570,29 @@ test "writes a whole error response" {
 
 ## 6. Serving files
 
-Back in `src/main.motl`. Replace `answer` and the `reply` constant with the real thing. `main` stays as it was in step 1, except it calls `serve(inout peer);`. Its `use` lines go at the top:
+Back in `src/main.motl`. Replace `answer` and the `reply` constant with the real thing. Its `use` lines and two constants go at the top:
 
 ```motl
 // A static file server: HTTP/1.0 on 127.0.0.1:8089, files from ./www.
 use request;
 use response;
+
+const localhost: [4]u8 = [127, 0, 0, 1];
+const www: [3]u8 = bytes_of("www");
 ```
 
-`serve` reads the request and hands it to `respond`. `respond` follows the brief's table from top to bottom. Each check that fails sends an error and returns, and `main` closes the connection.
+`serve` reads the request and hands it to `respond`. It returns whether the client got a reply, which step 7 uses. `respond` follows the brief's table from top to bottom. Each check that fails sends an error and returns, and `main` closes the connection.
 
 ```motl
-// Reads one request and answers it. A client that fails or times out gets
-// no reply; main closes the connection either way.
-fn serve(inout peer: conn) {
+// Reads one request and answers it. Returns false if the client failed or
+// timed out before sending a whole head, so it got no reply.
+fn serve(inout peer: conn): bool {
     var buf: [4096]u8 = fill(0);
     let head: ?u64 = request.read_head(inout peer, inout buf[0..4096]) else _ {
-        return;
+        return false;
     }
     respond(inout peer, buf[0..4096], head);
+    return true;
 }
 
 // Answers the request in buf. Any failure just ends the reply.
@@ -607,68 +613,64 @@ fn respond(inout peer: conn, buf: []u8, head: ?u64) {
         send_error(inout peer, response.status.not_allowed);
         return;
     }
-    var path: [1024]u8 = fill(0);
-    let path_len: u64 = response.file_path(inout path[0..1024], buf[line.path_lo..line.path_hi]) else _ {
+    var name: [1024]u8 = fill(0);
+    let name_len: u64 = response.page_name(inout name[0..1024], buf[line.path_lo..line.path_hi]) else _ {
         send_error(inout peer, response.status.not_found);
         return;
     }
-    let size: u64 = file_size(path[0..path_len]) else _ {
+    var input: file = file_open_under(www[0..3], name[0..name_len]) else _ {
+        send_error(inout peer, response.status.not_found);
+        return;
+    }
+    let size: u64 = file_size(inout input) else _ {
+        file_close(sink input) else _ {
+            return;
+        }
         send_error(inout peer, response.status.not_found);
         return;
     }
     var out: [256]u8 = fill(0);
-    let kind: response.content = response.content_type(path[0..path_len]);
+    let kind: response.content = response.content_type(name[0..name_len]);
     let out_len: u64 = response.write_head(inout out[0..256], response.status.ok, kind, size) else _ {
+        file_close(sink input) else _ {
+            return;
+        }
         return;
     }
     send_all(inout peer, out[0..out_len]) else _ {
+        file_close(sink input) else _ {
+            return;
+        }
         return;
     }
-    send_file(inout peer, path[0..path_len], size) else _ {
+    send_body(inout peer, inout input, size) else _ {
+        file_close(sink input) else _ {
+            return;
+        }
+        return;
+    }
+    file_close(sink input) else _ {
         return;
     }
 }
 ```
 
-- `send_error`, `send_all` and `send_file` are yours, below. The package compiles once they exist.
-- `read_head`'s three outcomes are handled in two places. A network error (a silent client times out) ends the connection with no reply. `none` reaches `respond`, which sends a 400.
+- `send_error`, `send_all` and `send_body` are yours, below. The package compiles once they exist.
+- `read_head`'s three outcomes are handled in two places. A network error (a silent client times out) means no reply, and `serve` returns `false`. `none` reaches `respond`, which sends a 400.
 - `respond` takes `buf` as a plain `[]u8`, because it only reads it. The caller's `var` is passed as a slice.
 - Types and variants from another module are written `request.request_line` and `response.status.bad_request`.
 - `buf[line.path_lo..line.path_hi]` is where the index pairs become a slice again.
-- Folders need no special case. Opening one fails with `file_error.is_directory`, which becomes a 404 like any failed open.
+- **`input` is closed on every path out of `respond`.** Count them: after `file_size`, `write_head`, `send_all` and `send_body` fail, and at the end. Closing can fail too, and that needs its own `else`. Delete any one of those `file_close` calls and the compiler names the line where `input` leaks.
 
-The header needs `Content-Length` before the body is sent. v0.1 has no `stat`, so `file_size` counts by reading the file once:
+**Why `file_open_under`, not `file_open_read`.** `file_open_read("www/" + path)` would pass the checker's `..` cases and still be wrong in three ways. An earlier version of this tutorial used it, and [fuzz_http.py](../fuzz_http.py) found all three:
 
-```motl
-// Counts a file's bytes by reading it to the end. MotL v0.1 has no stat.
-fn file_size(path: []u8): u64 fails file_error {
-    var input: file = file_open_read(path) else open_err {
-        fail open_err;
-    }
-    var chunk: [4096]u8 = fill(0);
-    var total: u64 = 0;
-    while true {
-        let got: u64 = file_read(inout input, inout chunk[0..4096]) else read_err {
-            file_close(sink input) else _ {
-                fail read_err;
-            }
-            fail read_err;
-        }
-        if eq(got, 0) {
-            break;
-        }
-        total = add(total, got);
-    }
-    file_close(sink input) else close_err {
-        fail close_err;
-    }
-    return total;
-}
-```
+- A symbolic link inside `www` that points outside it, like `escape.txt -> ../secret.txt`, served `secret.txt`. The `..` check only sees the request, not the disk.
+- A FIFO named `pipe.txt` in `www` hung the whole server. Opening a FIFO waits for a writer, forever.
+- This Mac's volume ignores case, so `/INDEX.HTML` opened `index.html` and was served as `application/octet-stream`.
 
-Read the `file_read` failure branch slowly. `input` is still open there, so it has to be closed before the function fails. Closing can fail too, and that needs its own `else`. Either way, the function then fails with the read error, the one that matters. The compiler would reject any version that leaks `input`. The three error names are different because they're all in one function.
+`file_open_under(root, name)` never leaves `root`. It matches every name byte for byte against the names on disk, refuses symbolic links (`is_link`), and refuses anything that isn't a regular file without opening it (`not_regular`, `is_directory`). Folders need no special case: they fail with `is_directory`, which becomes a 404 like any failed open. `file_size` reads the length from the open file, so the file is opened once.
 
-### Your turn: `send_all`, `send_error` and `send_file`
+### Your turn: `send_all`, `send_error` and `send_body`
 
 ```motl
 fn send_all(inout peer: conn, bytes: []u8) fails net_error {
@@ -685,52 +687,43 @@ Build the response with `response.write_error` into a local buffer and send it. 
 ```motl
 // Sends at most size bytes of the file, so the body matches the
 // Content-Length already sent even if the file grew.
-fn send_file(inout peer: conn, path: []u8, size: u64) fails ...
+fn send_body(inout peer: conn, inout input: file, size: u64) fails ...
 ```
 
-Open the file again and send it in chunks. The loop has the same shape as `file_size`, but there are now two handles. `input` is yours to close on every path. `peer` belongs to `main`. And there are two kinds of failure, `file_error` and `net_error`, and one function can fail with only one enum. Declare an enum of your own for it, like `enum send_failure { file, net }`, and fail with its variants.
+Read `input` in chunks with `file_read` and send each with `send_all`, until `size` bytes are sent or the file ends. Both handles are borrowed `inout`, so neither is yours to close. But there are two kinds of failure, `file_error` and `net_error`, and one function can fail with only one enum. Declare an enum of your own for it, like `enum send_failure { file, net }`, and fail with its variants.
 
-When those compile, tap **Check targets**. Every case should pass but one:
-
-```
-FAIL a request over 4096 bytes: [Errno 54] Connection reset by peer
-```
-
-## 7. The reset
-
-The server did reply `400 Bad Request` to the oversized request. The client never saw it.
-
-The client sent more than 5000 bytes, and the server read only 4096. Closing a TCP socket with unread bytes still waiting makes the OS send a reset (RST) instead of a normal close. When the reset arrives, the client's side can throw away the reply that was already sent. The brief doesn't mention this, and MotL can't catch it. It's TCP's behavior, not a type error.
-
-It isn't only oversized requests. A client can send bytes after the blank line, like a body on a GET, and a 200 reply gets reset the same way. ([fuzz_http.py](../fuzz_http.py) found that one.)
-
-The fix is to read and drop what's left before every close. That should take a moment, not seconds. The client has usually finished sending and closed its side, and then `conn_read` returns 0 right away.
-
-### Your turn: `drain`
+Then change one line in `main`. `serve` returns a `bool` now, and a result can't be dropped:
 
 ```motl
-// Reads and drops what the client sent that wasn't read, until it closes
-// its side, goes quiet for 100 ms, or 2 seconds pass.
-fn drain(inout peer: conn) {
+        let replied: bool = serve(inout peer);
+        _ = replied;
 ```
 
-Call it at the end of `serve`, after `respond`. Every reply is then followed by a drain, whatever `respond` sent. A client that failed or timed out returns earlier and never drains. It got no reply, so there's nothing to lose, and draining would only give a trickling client 2 more seconds.
+When it compiles, tap **Check targets**. All 18 cases should pass. Step 7 is about the one thing they can't see.
 
-Some hints:
+## 7. Closing a connection
 
-- Stop when `conn_read` returns 0, or fails. With a 100 ms timeout, failing usually means the client went quiet.
-- Bound it by time, not by a count of reads. A client trickling a body in small pieces can outlast any fixed number of reads. Take a deadline with `clock_mono_ns()`, as in step 8.
-- Reuse one scratch buffer for every read.
+`main` still closes every connection with `conn_close(sink peer, 2000)`. That's right for a client that got a reply, and wrong for one that didn't.
 
-Check targets again. All 15 cases should pass with all three compilers.
+**What `conn_close` does.** It sends the end of data, then reads and drops whatever the client sent that the server never read, until the client closes its side. It waits at most the linger time, here 2000 ms. Only then does it close the socket.
 
-Then fuzz it. The checker sends 15 fixed requests. The fuzzer generates thousands: mutated request lines, paths near the length limits, heads that end right at byte 4096, requests split into tiny pieces, bursts of connections, clients that hang up or reset. It compares every response with a model of the brief:
+The reading matters. A plain OS close with unread bytes still waiting doesn't end the connection cleanly: it sends a reset, and the client can throw away the reply it was already sent. An earlier version of this tutorial hit exactly that. The 400 for a request over 4096 bytes never arrived, and neither did a 200 for a GET with bytes after its blank line. You had to write a `drain` function to fix it, and the first two versions of `drain` were still wrong. MotL's rule is that nothing is silent, so the runtime now does this itself, and the time limit is an argument you can see.
+
+**What `conn_abort` does.** It resets the connection at once, with no waiting. That's right for a client that never got a reply, like one that went silent for 5 seconds. There's nothing to protect. And lingering hands a client that ignores the end of data 2 more seconds of a server that serves one connection at a time.
+
+### Your turn: close or abort
+
+Replace the two lines from step 6 with an `if` on `replied`. Close the connection with `conn_close` if the client got a reply, and abort it with `conn_abort` if it didn't. `conn_abort` can't fail, so it takes no `else`.
+
+The compiler checks the shape. Each branch must consume `peer` exactly once, or you get `handle_maybe_closed` at the `if`.
+
+The checker can't tell the two apart, but the fuzzer can. It sends thousands of generated requests and compares every response with a model of the brief. That includes mutated request lines, paths near the length limits, links, FIFOs, wrong-case names, heads that end right at byte 4096, requests split into tiny pieces, bursts of connections, and clients that hang up or reset. `--slow` adds clients that trickle a byte every 1.2 seconds. Each must be dropped at 5 seconds, and dropped for good: the fuzzer keeps the dropped client's socket open and times the next request.
 
 ```bash
-python3 -I targets/fuzz_http.py workspace/http_server -n 5000
+python3 -I targets/fuzz_http.py workspace/http_server -n 5000 --slow
 ```
 
-Add `--compiler ocaml` or `--compiler rust` for the other builds, and `--slow` for the trickling clients of step 8. A failure prints the request and saves it to `fuzz-http-failure.bin`.
+Before your change, that next request waits 2 seconds. `conn_close` sent the end of data, but the dropped client ignored it, so the server sat out the whole linger time with nobody else served. After your change, it waits for nothing. Add `--compiler ocaml` or `--compiler rust` for the other builds. A failure prints the request and saves it to `fuzz-http-failure.bin`.
 
 ## 8. Your turn: a real deadline
 
@@ -746,6 +739,6 @@ The checker's silent client still passes. To see the difference by hand, run the
 
 When Check targets passes everywhere, you've written a server where every error is handled where it happens, every handle is closed on every path, and no buffer can overflow. The compiler checked the first two. Bounds checks trap on the third.
 
-One more thing is worth doing while it's fresh. Write down where MotL got in your way: the repeated `let` names in `match` arms, `_ = sent;`, counting bytes for constants, making an enum just to merge two errors. The design doc says v0.2 relaxes rules based on evidence from writing these targets, and your notes are that evidence.
+One more thing is worth doing while it's fresh. Write down where MotL got in your way: the repeated `let` names in `match` arms, `_ = sent;`, counting bytes for constants, making an enum just to merge two errors, closing `input` on five paths. The design doc says v0.2 relaxes rules based on evidence from writing these targets, and your notes are that evidence.
 
 A complete reference solution, which passes the checker with all three compilers, is in `~/_agent_scratch/motl-tutorial/http_server`, outside the repo. Look only once you're done, or truly stuck.

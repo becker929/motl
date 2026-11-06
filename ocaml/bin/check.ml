@@ -1331,7 +1331,7 @@ type loop_ctx = { start : (local * hstate) list; mutable inner : local list }
 let close_text (l : local) =
   match l.lty with
   | Handle H_file -> Printf.sprintf "`file_close(sink %s) else err { ... }`" l.lname
-  | Handle H_conn -> Printf.sprintf "`conn_close(sink %s) ...`" l.lname
+  | Handle H_conn -> Printf.sprintf "`conn_close(sink %s, 1000) ...`" l.lname
   | _ -> Printf.sprintf "`listener_close(sink %s) ...`" l.lname
 
 let not_closed (l : local) p = fail "handle_not_closed" p [ ("name", l.lname); ("close", close_text l) ]
@@ -1342,6 +1342,12 @@ let handle_local (e : expr) =
   | _ -> None
 
 let state_of st l = List.assq_opt l st
+
+(* Live or consumed; the line a handle was consumed on is only for messages. *)
+let same_state a b =
+  match (a, b) with
+  | Some Live, Some Live | Some (Consumed _), Some (Consumed _) | None, None -> true
+  | _ -> false
 
 let set st l v = List.map (fun (x, s) -> if x == l then (x, v) else (x, s)) st
 
@@ -1406,7 +1412,7 @@ and merge (p : pos) (st : (local * hstate) list) (results : (local * hstate) lis
     List.iter
       (fun (l, _) ->
         let v = state_of first l in
-        if List.exists (fun r -> state_of r l <> v) rest then fail "handle_maybe_closed" p [ ("name", l.lname) ])
+        if List.exists (fun r -> not (same_state (state_of r l) v)) rest then fail "handle_maybe_closed" p [ ("name", l.lname) ])
       st;
     Some first
 
@@ -1416,7 +1422,7 @@ and loop_body st body (p_end : pos) =
   (match walk_block st body decls (Some ctx) with
    | Some st' ->
      List.iter
-       (fun (l, v) -> if state_of st' l <> Some v then fail "handle_closed_in_loop" p_end [ ("name", l.lname) ])
+       (fun (l, v) -> if not (same_state (state_of st' l) (Some v)) then fail "handle_closed_in_loop" p_end [ ("name", l.lname) ])
        st
    | None -> ());
   Some st
@@ -1473,7 +1479,7 @@ and walk_stmt st (s : stmt) decls loop =
     | Some c ->
       (match live_in st (List.rev c.inner) with l :: _ -> not_closed l s.spos | [] -> ());
       List.iter
-        (fun (l, v) -> if state_of st l <> Some v then fail "handle_closed_in_loop" s.spos [ ("name", l.lname) ])
+        (fun (l, v) -> if not (same_state (state_of st l) (Some v)) then fail "handle_closed_in_loop" s.spos [ ("name", l.lname) ])
         c.start;
       None)
 

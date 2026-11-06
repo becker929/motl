@@ -412,6 +412,7 @@ JOBS = {
     'rust': ['make', 'rust'],
     'runtime_test': ['python3', '-I', 'runtime/test/gen_tests.py'],
     'checker_test': ['python3', '-I', 'tools/test_check_c.py'],
+    'kernel_test': ['make', 'kernel'],
     'check_targets': ['python3', '-I', '-u', 'targets/check.py', 'all', ROOTS['workspace']],
 }
 jobs = {}

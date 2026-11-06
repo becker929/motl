@@ -69,6 +69,9 @@ let table : (string * kind) list =
       ("write_stdout", Fixed ([ (M_let, slice_u8, "bytes") ], u64, fe "io_error"));
       ("file_open_read", Fixed ([ (M_let, slice_u8, "path") ], Handle H_file, fe "file_error"));
       ("file_create", Fixed ([ (M_let, slice_u8, "path") ], Handle H_file, fe "file_error"));
+      ("file_open_under",
+        Fixed ([ (M_let, slice_u8, "root"); (M_let, slice_u8, "path") ], Handle H_file, fe "file_error"));
+      ("file_size", Fixed ([ (M_inout, Handle H_file, "handle") ], u64, fe "file_error"));
       ("file_read", Fixed ([ (M_inout, Handle H_file, "handle"); (M_inout, slice_u8, "buf") ], u64, fe "file_error"));
       ("file_write", Fixed ([ (M_inout, Handle H_file, "handle"); (M_let, slice_u8, "bytes") ], u64, fe "file_error"));
       ("file_close", Fixed ([ (M_sink, Handle H_file, "handle") ], Void, fe "file_error"));
@@ -82,7 +85,8 @@ let table : (string * kind) list =
       ("conn_write",
         Fixed ([ (M_inout, Handle H_conn, "peer"); (M_let, slice_u8, "bytes"); (M_let, u32, "timeout_ms") ], u64,
           fe "net_error"));
-      ("conn_close", Fixed ([ (M_sink, Handle H_conn, "peer") ], Void, fe "net_error"));
+      ("conn_close", Fixed ([ (M_sink, Handle H_conn, "peer"); (M_let, u32, "linger_ms") ], Void, fe "net_error"));
+      ("conn_abort", Fixed ([ (M_sink, Handle H_conn, "peer") ], Void, None));
       ("listener_close", Fixed ([ (M_sink, Handle H_listener, "server") ], Void, fe "net_error"));
       ("clock_mono_ns", Fixed ([], u64, None));
       ("sleep_ms", Fixed ([ (M_let, u32, "ms") ], Void, None));

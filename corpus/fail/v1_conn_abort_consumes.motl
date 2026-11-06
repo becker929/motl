@@ -1,0 +1,19 @@
+// expect: error handle_used_after_close 15:21
+const localhost: [4]u8 = [127, 0, 0, 1];
+
+fn main() {
+    var server: listener = tcp_listen(localhost, 8090, 4) else _ {
+        return;
+    }
+    var peer: conn = tcp_accept(inout server) else _ {
+        listener_close(sink server) else _ {
+            return;
+        }
+        return;
+    }
+    conn_abort(sink peer);
+    conn_abort(sink peer);
+    listener_close(sink server) else _ {
+        return;
+    }
+}

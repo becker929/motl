@@ -569,6 +569,12 @@ impl<'a> Em<'a> {
                 self.line(&format!("motl_{name}({v});"));
                 (String::new(), None)
             }
+            "conn_abort" => {
+                // The one runtime function that takes a handle and can't fail.
+                let v = self.expr(&args[0].expr);
+                self.line(&format!("motl_conn_abort({v});"));
+                (String::new(), None)
+            }
             "clock_mono_ns" => (self.temp("uint64_t", "motl_clock_mono_ns()"), None),
             "print_bytes" => {
                 let (ptr, n) = self.slice_parts(&args[0].expr);

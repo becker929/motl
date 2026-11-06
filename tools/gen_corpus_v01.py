@@ -763,7 +763,7 @@ fn main() {
             when file_error.not_found {
                 print("not found\\n");
             }
-            when file_error.permission_denied, file_error.already_exists, file_error.is_directory, file_error.not_directory, file_error.no_space, file_error.too_many_open, file_error.bad_path, file_error.io, file_error.unexpected {
+            when file_error.permission_denied, file_error.already_exists, file_error.is_directory, file_error.not_directory, file_error.no_space, file_error.too_many_open, file_error.bad_path, file_error.is_link, file_error.not_regular, file_error.io, file_error.unexpected {
                 print("other\\n");
             }
         }
@@ -1089,5 +1089,143 @@ pkg('library_build', {
     'motl.toml': 'name = "library_build"\nkind = @@"library"\nstack_budget = 262144\n',
     'src/main.motl': 'fn helper() {\n}\n',
 }, 'error bad_config')
+
+# Kernel contracts (SPEC.md sections 9.2 and 9.3). Symbolic links, FIFOs and
+# sockets need a prepared directory or a peer, so runtime/test/test_kernel.c
+# covers those; here are the parts a program can set up for itself.
+
+run('close_in_both_branches', '''const path: [9]u8 = bytes_of("notes.txt");
+
+fn main() {
+    var out: file = file_create(path[0..9]) else _ {
+        return;
+    }
+    let flag: bool = eq(len(path), 9);
+    if flag {
+        file_close(sink out) else _ {
+            return;
+        }
+        print("then\\n");
+    } else {
+        print("else\\n");
+        file_close(sink out) else _ {
+            return;
+        }
+    }
+}
+''', 'then\n')
+
+run('open_under', '''const root: [1]u8 = bytes_of(".");
+const name: [9]u8 = bytes_of("notes.txt");
+const upper: [9]u8 = bytes_of("NOTES.TXT");
+const dotted: [11]u8 = bytes_of("./notes.txt");
+const rooted: [10]u8 = bytes_of("/notes.txt");
+const trailing: [10]u8 = bytes_of("notes.txt/");
+const missing: [7]u8 = bytes_of("missing");
+const text: [6]u8 = bytes_of("hello\\n");
+
+fn show(err: file_error) {
+    match err {
+        when file_error.not_found {
+            print("not_found\\n");
+        }
+        when file_error.bad_path {
+            print("bad_path\\n");
+        }
+        when file_error.not_directory {
+            print("not_directory\\n");
+        }
+        when file_error.permission_denied, file_error.already_exists, file_error.is_directory, file_error.no_space, file_error.too_many_open, file_error.is_link, file_error.not_regular, file_error.io, file_error.unexpected {
+            print("other\\n");
+        }
+    }
+}
+
+fn try_open(dir: []u8, path: []u8) {
+    var input: file = file_open_under(dir, path) else err {
+        show(err);
+        return;
+    }
+    let size: u64 = file_size(inout input) else _ {
+        file_close(sink input) else _ {
+            return;
+        }
+        return;
+    }
+    print_u64(size);
+    print("\\n");
+    file_close(sink input) else _ {
+        return;
+    }
+}
+
+fn main() {
+    var out: file = file_create(name[0..9]) else _ {
+        return;
+    }
+    let wrote: u64 = file_write(inout out, text[0..6]) else _ {
+        file_close(sink out) else _ {
+            return;
+        }
+        return;
+    }
+    _ = wrote;
+    file_close(sink out) else _ {
+        return;
+    }
+    try_open(root[0..1], name[0..9]);
+    try_open(root[0..1], upper[0..9]);
+    try_open(root[0..1], dotted[0..11]);
+    try_open(root[0..1], rooted[0..10]);
+    try_open(root[0..1], trailing[0..10]);
+    try_open(root[0..1], missing[0..7]);
+    try_open(name[0..9], name[0..9]);
+}
+''', '6\nnot_found\nbad_path\nbad_path\nbad_path\nnot_found\nnot_directory\n')
+
+ACCEPT = '''const localhost: [4]u8 = [127, 0, 0, 1];
+
+fn main() {
+    var server: listener = tcp_listen(localhost, 8090, 4) else _ {
+        return;
+    }
+    var peer: conn = tcp_accept(inout server) else _ {
+        listener_close(sink server) else _ {
+            return;
+        }
+        return;
+    }
+'''
+LISTENER_END = '''    listener_close(sink server) else _ {
+        return;
+    }
+}
+'''
+
+fail('conn_close_needs_linger', 'wrong_arity', ACCEPT + '''    @@conn_close(sink peer) else _ {
+        listener_close(sink server) else _ {
+            return;
+        }
+        return;
+    }
+''' + LISTENER_END)
+
+fail('conn_abort_cannot_fail', 'bad_else', ACCEPT + '''    conn_abort(sink peer) @@else _ {
+        listener_close(sink server) else _ {
+            return;
+        }
+        return;
+    }
+''' + LISTENER_END)
+
+fail('conn_abort_consumes', 'handle_used_after_close', ACCEPT + '''    conn_abort(sink peer);
+    conn_abort(sink @@peer);
+''' + LISTENER_END)
+
+fail('conn_not_closed_help', 'handle_not_closed', ACCEPT + '''    listener_close(sink server) else _ {
+        @@return;
+    }
+}
+''')
 
 print('wrote the v0.1 corpus')
