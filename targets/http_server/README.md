@@ -36,7 +36,9 @@ TYPE comes from the extension: `.html` is `text/html`, `.txt` is `text/plain`, `
 
 Every runtime call can fail, and MotL makes you handle each one. A failed accept, read or write ends that connection, never the server. Close every connection on every path; the compiler checks it (`handle_not_closed`).
 
-Before closing a connection whose request you didn't read to the end, read and drop what's left, briefly. Closing a socket with unread bytes makes the OS reset the connection, and the client can lose the response. The 400 for a request over 4096 bytes fails the checker with "Connection reset by peer" otherwise.
+Before closing any connection, read and drop whatever the client sent that you didn't read, briefly. Closing a socket with unread bytes makes the OS reset the connection, and the client can lose the response. That happens to the 400 for a request over 4096 bytes, and to any reply to a request with bytes after its blank line.
+
+[fuzz_http.py](../fuzz_http.py) checks a server against a model of this brief with thousands of generated requests: `python3 -I targets/fuzz_http.py workspace/http_server`.
 
 The checker sends 14 requests, including `GET /../secret.txt`, and then a silent client.
 

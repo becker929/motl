@@ -9,3 +9,4 @@ runtime/test/test_ops
 workspace/
 .build/
 .ide-trash/
+fuzz-http-failure.bin
