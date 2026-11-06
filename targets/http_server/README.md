@@ -1,5 +1,7 @@
 # HTTP server
 
+New to MotL? [TUTORIAL.md](TUTORIAL.md) builds this step by step and leaves part of it to you.
+
 Listen on 127.0.0.1, port 8089, and serve files from the `www` folder in the current directory over HTTP/1.0, one connection at a time, forever.
 
 ## For each connection
@@ -33,6 +35,8 @@ TYPE comes from the extension: `.html` is `text/html`, `.txt` is `text/plain`, `
 ## Errors
 
 Every runtime call can fail, and MotL makes you handle each one. A failed accept, read or write ends that connection, never the server. Close every connection on every path; the compiler checks it (`handle_not_closed`).
+
+Before closing a connection whose request you didn't read to the end, read and drop what's left, briefly. Closing a socket with unread bytes makes the OS reset the connection, and the client can lose the response. The 400 for a request over 4096 bytes fails the checker with "Connection reset by peer" otherwise.
 
 The checker sends 14 requests, including `GET /../secret.txt`, and then a silent client.
 

@@ -1,11 +1,16 @@
 """Check a target program against its fixtures.
 
     python3 -I targets/check.py NAME PACKAGE_DIR [--compiler c|ocaml|rust]
+    python3 -I targets/check.py all WORKSPACE_DIR [--compiler c|ocaml|rust]
 
 NAME is parser, graph_search, game_loop, mp3_to_wav or http_server.
 PACKAGE_DIR is your MotL package for it (with motl.toml). The checker
 builds it with the driver, copies the fixtures into a fresh directory, runs
 the program there, and compares what it did with what the README asks for.
+
+`all` checks each target that has a package of its name in WORKSPACE_DIR,
+with all three compilers unless --compiler names one. The IDE's Check
+targets button runs it on the workspace.
 """
 import math
 import os
@@ -217,17 +222,46 @@ def check_http(exe, work):
         proc.wait()
 
 
+TARGETS = ('parser', 'graph_search', 'game_loop', 'mp3_to_wav', 'http_server')
+
+
+def check_all(workspace, compilers):
+    found = [n for n in TARGETS if os.path.exists(os.path.join(workspace, n, 'motl.toml'))]
+    if not found:
+        print('No target packages in %s. Make a program package named after a target, like http_server.' % workspace)
+        return 1
+    status = 0
+    for name, compiler in [(n, c) for n in found for c in compilers]:
+        print('== %s (%s compiler)' % (name, compiler))
+        sys.stdout.flush()
+        r = motl.build(os.path.join(workspace, name), compiler, 'build')
+        if not r['ok']:
+            print(r['error'].rstrip('\n'))
+            print('FAIL: the build failed.')
+            status = 1
+            continue
+        status |= check_one(name, r['exe'])
+        sys.stdout.flush()
+    return status
+
+
 def main(argv):
-    compiler = 'c'
+    compiler = None
     if '--compiler' in argv:
         i = argv.index('--compiler')
         compiler = argv[i + 1]
         argv = argv[:i] + argv[i + 2:]
-    if len(argv) != 2 or argv[0] not in ('parser', 'graph_search', 'game_loop', 'mp3_to_wav', 'http_server'):
+    if len(argv) == 2 and argv[0] == 'all':
+        return check_all(os.path.abspath(argv[1]), [compiler] if compiler else ['c', 'ocaml', 'rust'])
+    compiler = compiler or 'c'
+    if len(argv) != 2 or argv[0] not in TARGETS:
         sys.stderr.write(__doc__)
         return 2
     name, pkg = argv
-    exe = build(os.path.abspath(pkg), compiler)
+    return check_one(name, build(os.path.abspath(pkg), compiler))
+
+
+def check_one(name, exe):
     with tempfile.TemporaryDirectory() as work:
         fixtures(name, work)
         if name == 'mp3_to_wav':
