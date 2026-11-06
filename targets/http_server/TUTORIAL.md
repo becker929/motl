@@ -576,15 +576,21 @@ use request;
 use response;
 ```
 
-`serve` follows the brief's table from top to bottom. Each check that fails sends an error and returns, and `main` closes the connection.
+`serve` reads the request and hands it to `respond`. `respond` follows the brief's table from top to bottom. Each check that fails sends an error and returns, and `main` closes the connection.
 
 ```motl
-// Answers one request. Any failure just ends the connection; main closes it.
+// Reads one request and answers it. A client that fails or times out gets
+// no reply; main closes the connection either way.
 fn serve(inout peer: conn) {
     var buf: [4096]u8 = fill(0);
     let head: ?u64 = request.read_head(inout peer, inout buf[0..4096]) else _ {
         return;
     }
+    respond(inout peer, buf[0..4096], head);
+}
+
+// Answers the request in buf. Any failure just ends the reply.
+fn respond(inout peer: conn, buf: []u8, head: ?u64) {
     let head_len: u64 = head else {
         send_error(inout peer, response.status.bad_request);
         return;
@@ -625,7 +631,8 @@ fn serve(inout peer: conn) {
 ```
 
 - `send_error`, `send_all` and `send_file` are yours, below. The package compiles once they exist.
-- `read_head`'s three outcomes are handled in two lines. A network error (a silent client times out) ends the connection with no reply. `none` gets a 400.
+- `read_head`'s three outcomes are handled in two places. A network error (a silent client times out) ends the connection with no reply. `none` reaches `respond`, which sends a 400.
+- `respond` takes `buf` as a plain `[]u8`, because it only reads it. The caller's `var` is passed as a slice.
 - Types and variants from another module are written `request.request_line` and `response.status.bad_request`.
 - `buf[line.path_lo..line.path_hi]` is where the index pairs become a slice again.
 - Folders need no special case. Opening one fails with `file_error.is_directory`, which becomes a 404 like any failed open.
@@ -695,25 +702,35 @@ The server did reply `400 Bad Request` to the oversized request. The client neve
 
 The client sent more than 5000 bytes, and the server read only 4096. Closing a TCP socket with unread bytes still waiting makes the OS send a reset (RST) instead of a normal close. When the reset arrives, the client's side can throw away the reply that was already sent. The brief doesn't mention this, and MotL can't catch it. It's TCP's behavior, not a type error.
 
-The fix is to read and drop what's left before closing. That should take a moment, not 5 seconds. The client has usually finished sending and closed its side, and then `conn_read` returns 0 right away.
+It isn't only oversized requests. A client can send bytes after the blank line, like a body on a GET, and a 200 reply gets reset the same way. ([fuzz_http.py](../fuzz_http.py) found that one.)
+
+The fix is to read and drop what's left before every close. That should take a moment, not seconds. The client has usually finished sending and closed its side, and then `conn_read` returns 0 right away.
 
 ### Your turn: `drain`
 
 ```motl
 // Reads and drops what the client sent that wasn't read, until it closes
-// its side, for at most 16 reads of 100 ms.
+// its side, goes quiet for 100 ms, or 2 seconds pass.
 fn drain(inout peer: conn) {
 ```
 
-Call it at the end of `send_error`, after the error response is sent. Only error replies can leave a request unread.
+Call it at the end of `serve`, after `respond`. Every reply is then followed by a drain, whatever `respond` sent. A client that failed or timed out returns earlier and never drains. It got no reply, so there's nothing to lose, and draining would only give a trickling client 2 more seconds.
 
 Some hints:
 
-- A `for` loop gives you a bounded number of tries. Its variable must be read, so `_ = round;` it.
-- Stop when `conn_read` returns 0 or fails.
+- Stop when `conn_read` returns 0, or fails. With a 100 ms timeout, failing usually means the client went quiet.
+- Bound it by time, not by a count of reads. A client trickling a body in small pieces can outlast any fixed number of reads. Take a deadline with `clock_mono_ns()`, as in step 8.
 - Reuse one scratch buffer for every read.
 
 Check targets again. All 15 cases should pass with all three compilers.
+
+Then fuzz it. The checker sends 15 fixed requests. The fuzzer generates thousands: mutated request lines, paths near the length limits, heads that end right at byte 4096, requests split into tiny pieces, bursts of connections, clients that hang up or reset. It compares every response with a model of the brief:
+
+```bash
+python3 -I targets/fuzz_http.py workspace/http_server -n 5000
+```
+
+Add `--compiler ocaml` or `--compiler rust` for the other builds, and `--slow` for the trickling clients of step 8. A failure prints the request and saves it to `fuzz-http-failure.bin`.
 
 ## 8. Your turn: a real deadline
 
