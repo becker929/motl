@@ -1,15 +1,15 @@
-pub fn square(number: i64): i64 {
-    return mul(number, number);
+public function square(number: i64): i64 {
+    return multiply(number, number);
 }
 
-fn cube(number: i64): i64 {
-    return mul(number, square(number));
+function cube(number: i64): i64 {
+    return multiply(number, square(number));
 }
 
 test "squares" {
-    expect_eq(square(4), 16);
+    expect_equal(square(4), 16);
 }
 
 test "cubes" {
-    expect_eq(cube(2), 9);
+    expect_equal(cube(2), 9);
 }

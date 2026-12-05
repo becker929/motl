@@ -12,7 +12,7 @@ What you'll need from the standard (ISO/IEC 11172-3) or a careful reference:
 - requantization, reordering for short blocks, and mid/side stereo (intensity stereo is not used in these files)
 - antialiasing, the IMDCT with windowing and overlap-add, frequency inversion, and the polyphase synthesis filterbank
 
-The design doc's rule: **no libm**, so MotL has none. The `pow(x, 4/3)`, `2^(x/4)` and cosine values come from constant tables you generate offline, with a script of your own, and paste in as `const` arrays. That keeps the output bit-exact across the three compilers. The Huffman tables are constants too.
+The design doc's rule: **no libm**, so MotL has none. The `pow(x, 4/3)`, `2^(x/4)` and cosine values come from constant tables you generate offline, with a script of your own, and paste in as `constant` arrays. That keeps the output bit-exact across the three compilers. The Huffman tables are constants too.
 
 Regenerating the fixtures (not needed; they're checked in):
 
@@ -22,4 +22,4 @@ ffmpeg -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=2" -f lavfi -i
 
 ## The MotL part
 
-This one tests the stack bound and the strict numeric rules under load: big arrays live in a decoder state struct passed `inout`, bits come out with `shr` and `bit_and` on unsigned types, and every float-to-int step is an explicit `truncate`. Raise `stack_budget` in `motl.toml` if the driver says so, and note how far you had to raise it.
+This one tests the stack bound and the strict numeric rules under load: big arrays live in a decoder state struct passed `inout`, bits come out with `shift_right` and `bit_and` on unsigned types, and every float-to-int step is an explicit `truncate`. Raise `stack_budget` in `motl.toml` if the driver says so, and note how far you had to raise it.

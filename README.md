@@ -62,6 +62,8 @@ Every program is built with the spec's fixed flags, including `-Werror` and UBSa
 
 ## Words
 
+**The rule is that no word is ambiguous. The norm is that a name says what it is.** The compilers enforce the rule. The norm guides MotL's own vocabulary: keywords and built-ins are whole words (`function`, `choice`, `mutable`, `length`, `shift_left`), and so are the names in this repo's programs.
+
 A name is split at `_`, and each part must be a number or a word (SPEC.md section 7.5). `core` words work everywhere. A package lists the domains it uses in `motl.toml` (`lexicons = ["net"]`), and can define its own words in `glossary.txt`, one `word: what it means` per line. A glossary can't redefine a lexicon's word, so a word keeps one meaning across MotL. A single file can use every lexicon.
 
 To add a word to MotL, add a line to the right file in `lexicon/` (keep it sorted), then `make lexicon` and `make test`. `tools/lexicon.py` rejects a word that is already in another file.
@@ -69,7 +71,6 @@ To add a word to MotL, add a line to the right file in `lexicon/` (keep it sorte
 ## Known gaps
 
 - The lexicon checks spelling, not sense: it can't tell whether a program uses `frame` the way its definition says.
-- Some built-in names are abbreviations (`shl`, `fma`, `div_trunc`, `clock_mono_ns`), so `core` holds them as words. Renaming the built-ins to whole words would let those leave the lexicon. One already gets in the way: `mono` means monotonic (from `clock_mono_ns`), so audio code can't use it for one channel.
 - Recursion, references, generics, allocators, the `set` parameter mode and float printing are absent in v0.1, by design. SPEC.md section 16 lists where the spec narrows the design doc.
 - CompCert is checked (see `docs/compcert.md`), but the driver builds with clang only.
 - A value of the wrong kind inside an array or struct literal (`none` in a `[4]i64`) gets the numeric-conversion help line, which doesn't fit. It needs its own MESSAGES.md entry.

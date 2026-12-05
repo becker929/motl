@@ -1,8 +1,8 @@
 // expect: exit 0
-fn main() {
+function main() {
     print("??= ??/ ??(\n");
 }
 
-fn never_called() {
+function never_called() {
     print("x\n");
 }

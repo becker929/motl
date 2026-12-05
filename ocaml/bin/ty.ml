@@ -36,11 +36,11 @@ let iname = function
 let signed = function I8 | I16 | I32 | I64 -> true | _ -> false
 let width = function I8 | U8 -> 8 | I16 | U16 -> 16 | I32 | U32 -> 32 | I64 | U64 -> 64
 let fname = function F32 -> "f32" | F64 -> "f64"
-let hname = function H_file -> "file" | H_listener -> "listener" | H_conn -> "conn"
+let hname = function H_file -> "file" | H_listener -> "listener" | H_conn -> "connection"
 
 let builtin_type_names =
   [ "i8"; "i16"; "i32"; "i64"; "u8"; "u16"; "u32"; "u64"; "f32"; "f64"; "bool"; "str"; "file";
-    "listener"; "conn"; "io_error"; "file_error"; "net_error"; "format_error" ]
+    "listener"; "connection"; "io_error"; "file_error"; "net_error"; "format_error" ]
 
 let error_enums =
   [ ("io_error", [ "broken_pipe"; "no_space"; "io"; "unexpected" ]);
@@ -56,7 +56,7 @@ let builtin_type = function
   | "i8" -> Some (Int I8) | "i16" -> Some (Int I16) | "i32" -> Some (Int I32) | "i64" -> Some (Int I64)
   | "u8" -> Some (Int U8) | "u16" -> Some (Int U16) | "u32" -> Some (Int U32) | "u64" -> Some (Int U64)
   | "f32" -> Some (Float F32) | "f64" -> Some (Float F64) | "bool" -> Some Bool
-  | "file" -> Some (Handle H_file) | "listener" -> Some (Handle H_listener) | "conn" -> Some (Handle H_conn)
+  | "file" -> Some (Handle H_file) | "listener" -> Some (Handle H_listener) | "connection" -> Some (Handle H_conn)
   | n when List.mem_assoc n error_enums -> Some (Enum { tmod = ""; tname = n })
   | _ -> None
 

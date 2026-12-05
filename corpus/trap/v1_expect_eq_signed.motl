@@ -1,4 +1,4 @@
-// expect: trap expect_eq
-fn main() {
-    expect_eq(neg(3), 3);
+// expect: trap expect_equal
+function main() {
+    expect_equal(negate(3), 3);
 }

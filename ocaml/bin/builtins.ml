@@ -33,7 +33,7 @@ let group_phrase = function
   | G_uint -> "an unsigned integer"
   | G_neg -> "a signed integer or float"
   | G_float -> "a float"
-  | G_eq -> "a number, bool or enum"
+  | G_eq -> "a number, bool or choice"
   | G_expect_eq -> "an integer or bool"
 
 let slice_u8 = Slice (Int U8)
@@ -42,19 +42,19 @@ let u32 = Int U32
 let fe n = Some (Enum { tmod = ""; tname = n })
 
 let table : (string * kind) list =
-  List.map (fun n -> (n, Shared (G_num, 2, R_same))) [ "add"; "sub"; "mul" ]
-  @ [ ("neg", Shared (G_neg, 1, R_same)); ("div", Shared (G_float, 2, R_same)) ]
+  List.map (fun n -> (n, Shared (G_num, 2, R_same))) [ "add"; "subtract"; "multiply" ]
+  @ [ ("negate", Shared (G_neg, 1, R_same)); ("divide", Shared (G_float, 2, R_same)) ]
   @ List.map (fun n -> (n, Shared (G_int, 2, R_same)))
-      [ "div_trunc"; "div_floor"; "rem"; "mod"; "wrap_add"; "wrap_sub"; "wrap_mul" ]
-  @ List.map (fun n -> (n, Shared (G_uint, 2, R_same))) [ "bit_and"; "bit_or"; "bit_xor"; "shl"; "shr" ]
-  @ [ ("bit_not", Shared (G_uint, 1, R_same)); ("fma", Shared (G_float, 3, R_same)) ]
-  @ List.map (fun n -> (n, Shared (G_eq, 2, R_bool))) [ "eq"; "ne" ]
-  @ List.map (fun n -> (n, Shared (G_cmp, 2, R_bool))) [ "lt"; "le"; "gt"; "ge" ]
+      [ "divide_truncate"; "divide_floor"; "remainder"; "modulo"; "wrap_add"; "wrap_subtract"; "wrap_multiply" ]
+  @ List.map (fun n -> (n, Shared (G_uint, 2, R_same))) [ "bit_and"; "bit_or"; "bit_exclusive_or"; "shift_left"; "shift_right" ]
+  @ [ ("bit_not", Shared (G_uint, 1, R_same)); ("fused_multiply_add", Shared (G_float, 3, R_same)) ]
+  @ List.map (fun n -> (n, Shared (G_eq, 2, R_bool))) [ "equal"; "not_equal" ]
+  @ List.map (fun n -> (n, Shared (G_cmp, 2, R_bool))) [ "less"; "less_or_equal"; "greater"; "greater_or_equal" ]
   @ [ ("and", Fixed ([ (M_let, Bool, ""); (M_let, Bool, "") ], Bool, None));
       ("or", Fixed ([ (M_let, Bool, ""); (M_let, Bool, "") ], Bool, None));
       ("not", Fixed ([ (M_let, Bool, "") ], Bool, None));
-      ("len", Len); ("fill", Fill); ("bytes_of", Bytes_of); ("is_some", Is_some);
-      ("swap_elems", Swap_elems);
+      ("length", Len); ("fill", Fill); ("bytes_of", Bytes_of); ("is_some", Is_some);
+      ("swap_elements", Swap_elems);
       ("copy_bytes",
         Fixed ([ (M_inout, slice_u8, "dst"); (M_let, u64, "position"); (M_let, slice_u8, "src") ], u64, fe "format_error"));
       ("print", Print);
@@ -64,9 +64,9 @@ let table : (string * kind) list =
       ("print_bytes", Fixed ([ (M_let, slice_u8, "") ], Void, None));
       ("exit", Fixed ([ (M_let, Int I64, "") ], Void, None));
       ("expect", Fixed ([ (M_let, Bool, "") ], Void, None));
-      ("expect_eq", Shared (G_expect_eq, 2, R_void));
+      ("expect_equal", Shared (G_expect_eq, 2, R_void));
       (* section 9 *)
-      ("write_stdout", Fixed ([ (M_let, slice_u8, "bytes") ], u64, fe "io_error"));
+      ("write_standard_output", Fixed ([ (M_let, slice_u8, "bytes") ], u64, fe "io_error"));
       ("file_open_read", Fixed ([ (M_let, slice_u8, "path") ], Handle H_file, fe "file_error"));
       ("file_create", Fixed ([ (M_let, slice_u8, "path") ], Handle H_file, fe "file_error"));
       ("file_read", Fixed ([ (M_inout, Handle H_file, "handle"); (M_inout, slice_u8, "buffer") ], u64, fe "file_error"));
@@ -76,21 +76,54 @@ let table : (string * kind) list =
         Fixed ([ (M_let, Array (4L, Int U8), "address"); (M_let, Int U16, "port"); (M_let, u32, "backlog") ],
           Handle H_listener, fe "net_error"));
       ("tcp_accept", Fixed ([ (M_inout, Handle H_listener, "server") ], Handle H_conn, fe "net_error"));
-      ("conn_read",
-        Fixed ([ (M_inout, Handle H_conn, "peer"); (M_inout, slice_u8, "buffer"); (M_let, u32, "timeout_ms") ], u64,
+      ("connection_read",
+        Fixed ([ (M_inout, Handle H_conn, "peer"); (M_inout, slice_u8, "buffer"); (M_let, u32, "timeout_milliseconds") ], u64,
           fe "net_error"));
-      ("conn_write",
-        Fixed ([ (M_inout, Handle H_conn, "peer"); (M_let, slice_u8, "bytes"); (M_let, u32, "timeout_ms") ], u64,
+      ("connection_write",
+        Fixed ([ (M_inout, Handle H_conn, "peer"); (M_let, slice_u8, "bytes"); (M_let, u32, "timeout_milliseconds") ], u64,
           fe "net_error"));
-      ("conn_close", Fixed ([ (M_sink, Handle H_conn, "peer") ], Void, fe "net_error"));
+      ("connection_close", Fixed ([ (M_sink, Handle H_conn, "peer") ], Void, fe "net_error"));
       ("listener_close", Fixed ([ (M_sink, Handle H_listener, "server") ], Void, fe "net_error"));
-      ("clock_mono_ns", Fixed ([], u64, None));
-      ("sleep_ms", Fixed ([ (M_let, u32, "ms") ], Void, None));
+      ("clock_monotonic_nanoseconds", Fixed ([], u64, None));
+      ("sleep_milliseconds", Fixed ([ (M_let, u32, "milliseconds") ], Void, None));
       ("format_u64",
         Fixed ([ (M_inout, slice_u8, "buffer"); (M_let, u64, "position"); (M_let, u64, "value") ], u64, fe "format_error"));
     ]
 
 let names = List.map fst table
+
+(* The runtime keeps the short C names of its functions (SPEC section 14.2). *)
+let runtime_name = function
+  | "subtract" -> "sub"
+  | "multiply" -> "mul"
+  | "negate" -> "neg"
+  | "divide" -> "div"
+  | "divide_truncate" -> "div_trunc"
+  | "divide_floor" -> "div_floor"
+  | "remainder" -> "rem"
+  | "modulo" -> "mod"
+  | "wrap_subtract" -> "wrap_sub"
+  | "wrap_multiply" -> "wrap_mul"
+  | "bit_exclusive_or" -> "bit_xor"
+  | "shift_left" -> "shl"
+  | "shift_right" -> "shr"
+  | "fused_multiply_add" -> "fma"
+  | "equal" -> "eq"
+  | "not_equal" -> "ne"
+  | "less" -> "lt"
+  | "less_or_equal" -> "le"
+  | "greater" -> "gt"
+  | "greater_or_equal" -> "ge"
+  | "length" -> "len"
+  | "swap_elements" -> "swap_elems"
+  | "expect_equal" -> "expect_eq"
+  | "write_standard_output" -> "write_stdout"
+  | "connection_read" -> "conn_read"
+  | "connection_write" -> "conn_write"
+  | "connection_close" -> "conn_close"
+  | "clock_monotonic_nanoseconds" -> "clock_mono_ns"
+  | "sleep_milliseconds" -> "sleep_ms"
+  | n -> n
 let is_builtin n = List.mem_assoc n table
 let find n = List.assoc_opt n table
 
@@ -115,24 +148,24 @@ let signature name =
   | "print_bytes" -> "`print_bytes([]u8)`"
   | "exit" -> "`exit(i64)`"
   | "expect" -> "`expect(bool)`"
-  | "len" -> "`len(array): u64`"
+  | "length" -> "`length(array): u64`"
   | "is_some" -> "`is_some(optional): bool`"
-  | "swap_elems" -> "`swap_elems(inout array, u64, u64)`"
+  | "swap_elements" -> "`swap_elements(inout array, u64, u64)`"
   | "copy_bytes" -> "`copy_bytes(inout destination: []u8, position: u64, source: []u8): u64 fails format_error`"
   | "bytes_of" -> "`bytes_of(\"text\")`"
   | "fill" -> "`fill(value)`"
-  | "add" | "sub" | "mul" -> Printf.sprintf "`%s(left, right)`, where both are the same number type" name
-  | "wrap_add" | "wrap_sub" | "wrap_mul" | "div_trunc" | "div_floor" | "rem" | "mod" ->
+  | "add" | "subtract" | "multiply" -> Printf.sprintf "`%s(left, right)`, where both are the same number type" name
+  | "wrap_add" | "wrap_subtract" | "wrap_multiply" | "divide_truncate" | "divide_floor" | "remainder" | "modulo" ->
     Printf.sprintf "`%s(left, right)`, where both are the same integer type" name
-  | "div" -> "`div(left, right)`, where both are the same float type"
-  | "neg" -> "`neg(value)`, where it is a signed integer or a float"
-  | "bit_and" | "bit_or" | "bit_xor" | "shl" | "shr" ->
+  | "divide" -> "`divide(left, right)`, where both are the same float type"
+  | "negate" -> "`negate(value)`, where it is a signed integer or a float"
+  | "bit_and" | "bit_or" | "bit_exclusive_or" | "shift_left" | "shift_right" ->
     Printf.sprintf "`%s(left, right)`, where both are the same unsigned type" name
   | "bit_not" -> "`bit_not(value)`, where it is an unsigned type"
-  | "fma" -> "`fma(first, second, third)`, where all three are the same float type"
-  | "eq" | "ne" -> Printf.sprintf "`%s(left, right)`, where both are the same number type, `bool`, or enum" name
-  | "lt" | "le" | "gt" | "ge" -> Printf.sprintf "`%s(left, right)`, where both are the same number type" name
-  | "expect_eq" -> "`expect_eq(got, expected)`, where both are the same integer type or `bool`"
+  | "fused_multiply_add" -> "`fused_multiply_add(first, second, third)`, where all three are the same float type"
+  | "equal" | "not_equal" -> Printf.sprintf "`%s(left, right)`, where both are the same number type, `bool`, or choice" name
+  | "less" | "less_or_equal" | "greater" | "greater_or_equal" -> Printf.sprintf "`%s(left, right)`, where both are the same number type" name
+  | "expect_equal" -> "`expect_equal(got, expected)`, where both are the same integer type or `bool`"
   | _ -> (
     match find name with
     | Some (Fixed (ps, r, f)) -> signature_text name ps r f

@@ -1,8 +1,8 @@
 // expect: error unused_variable 2
-fn helper(number: i64) {
+function helper(number: i64) {
     print("x\n");
 }
 
-fn main() {
+function main() {
     helper(1);
 }

@@ -1,6 +1,6 @@
 // expect: error syntax_error 5:1
-fn main() {
+function main() {
     print("x\n");
 
-fn helper() {
+function helper() {
 }

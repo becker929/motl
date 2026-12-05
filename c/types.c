@@ -101,7 +101,7 @@ const char *prim_name(TKind k) {
     switch (k) {
     case TK_FILE: return "file";
     case TK_LISTENER: return "listener";
-    case TK_CONN: return "conn";
+    case TK_CONN: return "connection";
     default: return "?";
     }
 }

@@ -1,9 +1,9 @@
 // expect: error shadowing 3
-fn show(count: i64) {
+function show(count: i64) {
     let count: i64 = 2;
     print_i64(count);
 }
 
-fn main() {
+function main() {
     show(1);
 }

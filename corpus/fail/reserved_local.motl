@@ -1,4 +1,4 @@
 // expect: error reserved_name 3
-fn main() {
+function main() {
     let print: i64 = 1;
 }

@@ -41,7 +41,7 @@ let item_pub = function
   | En { epub; _ } -> epub
   | Co { cpub; _ } -> cpub
 
-let item_kind = function Fn _ -> "function" | St _ -> "struct" | En _ -> "enum" | Co _ -> "constant"
+let item_kind = function Fn _ -> "function" | St _ -> "struct" | En _ -> "choice" | Co _ -> "constant"
 
 let item_pos = function
   | Fn { f; _ } -> f.fpos_

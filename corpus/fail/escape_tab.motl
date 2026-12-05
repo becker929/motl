@@ -1,4 +1,4 @@
 // expect: error bad_string 3:11
-fn main() {
+function main() {
     print("x\u{9}");
 }

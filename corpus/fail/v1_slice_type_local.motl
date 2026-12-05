@@ -1,5 +1,5 @@
 // expect: error slice_position 3:18
-fn main() {
+function main() {
     let numbers: []u8 = fill(0);
-    print_u64(len(numbers));
+    print_u64(length(numbers));
 }

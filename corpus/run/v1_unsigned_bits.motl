@@ -1,19 +1,19 @@
 // expect: exit 0
-fn main() {
+function main() {
     let bits: u8 = 0b10110110;
     print_u64(bit_and(bits, 0x0f));
     print(" ");
     print_u64(bit_or(bits, 1));
     print(" ");
-    print_u64(bit_xor(bits, 0xff));
+    print_u64(bit_exclusive_or(bits, 0xff));
     print(" ");
     print_u64(bit_not(bits));
     print(" ");
-    print_u64(shl(bits, 1));
+    print_u64(shift_left(bits, 1));
     print(" ");
-    print_u64(shr(bits, 4));
+    print_u64(shift_right(bits, 4));
     print("\n");
     let word: u32 = 0xdeadbeef;
-    print_u64(shr(word, 16));
+    print_u64(shift_right(word, 16));
     print("\n");
 }

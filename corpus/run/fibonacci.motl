@@ -1,9 +1,9 @@
 // expect: exit 0
-fn fibonacci(count: i64): i64 {
-    var previous: i64 = 0;
-    var current: i64 = 1;
-    var step: i64 = 0;
-    while lt(step, count) {
+function fibonacci(count: i64): i64 {
+    mutable previous: i64 = 0;
+    mutable current: i64 = 1;
+    mutable step: i64 = 0;
+    while less(step, count) {
         let next: i64 = add(previous, current);
         previous = current;
         current = next;
@@ -12,7 +12,7 @@ fn fibonacci(count: i64): i64 {
     return previous;
 }
 
-fn main() {
+function main() {
     print_i64(fibonacci(30));
     print(" ");
     print_i64(fibonacci(90));

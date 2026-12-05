@@ -1,4 +1,4 @@
-// expect: error bad_main 2:4
-fn main(left: i64) {
+// expect: error bad_main 2:10
+function main(left: i64) {
     _ = left;
 }

@@ -1,2 +1,2 @@
-error: bad_array_size at 2:31: An array's length must be from 1 to 4294967295, and this is `0`.
+error: bad_array_size at 2:34: An array's length must be from 1 to 4294967295, and this is `0`.
   help: Write a positive whole number: `[16]u8`.

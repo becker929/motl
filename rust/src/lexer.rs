@@ -7,9 +7,9 @@ use crate::nfc::first_change;
 use crate::source::Source;
 
 pub const KEYWORDS: &[&str] = &[
-    "fn", "let", "var", "if", "else", "while", "for", "in", "match", "when", "break", "continue",
-    "return", "fail", "fails", "true", "false", "none", "some", "pub", "use", "struct", "enum",
-    "const", "inout", "sink", "test", "as", "truncate", "bitcast",
+    "function", "let", "mutable", "if", "else", "while", "for", "in", "match", "when", "break", "continue",
+    "return", "fail", "fails", "true", "false", "none", "some", "public", "use", "struct", "choice",
+    "constant", "inout", "sink", "test", "as", "truncate", "bitcast",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,9 +1,9 @@
 // expect: exit 0
-fn main() {
+function main() {
     let top: u16 = 65535;
     print_u64(add(top, 0));
     print("\n");
-    let tiny: i16 = sub(neg(32767), 1);
+    let tiny: i16 = subtract(negate(32767), 1);
     print_i64(tiny);
     print("\n");
     print_i64(add(2, 3));

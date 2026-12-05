@@ -1,5 +1,5 @@
 use beta;
 
-pub fn one() {
+public function one() {
     beta.two();
 }

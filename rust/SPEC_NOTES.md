@@ -32,24 +32,24 @@ the file, the spec section, the readings, and the choice.
 
 ## Gaps and ambiguities in the spec
 
-### 2. The expected type inside `eq`, `lt` and other operations whose result is `bool`
+### 2. The expected type inside `equal`, `less` and other operations whose result is `bool`
 
 - Spec: section 5.2, "If every argument of such an operation is a literal,
   they take the type expected for the operation's result, when that is a
   type the operation accepts".
-- `print_bool(eq(1, 2))`: the result is expected to be `bool`, and `eq`
+- `print_bool(equal(1, 2))`: the result is expected to be `bool`, and `equal`
   accepts `bool` arguments, so read literally the literals would have to
   be `bool`.
 - Choice: the expected result type is passed on to the arguments only for
-  operations whose result is the shared argument type (`add` ... `shr`,
-  `neg`, `div`, `fma`). For `eq`, `ne`, `lt` ... `ge` and `expect_eq`,
+  operations whose result is the shared argument type (`add` ... `shift_right`,
+  `negate`, `divide`, `fused_multiply_add`). For `equal`, `not_equal`, `less` ... `greater_or_equal` and `expect_equal`,
   literals default to `i64` / `f64`. A non-literal first argument gets the
-  same expected type as a hint (so `let small: u8 = add(mul(2, 3), 1);`
-  types `mul` as `u8`).
+  same expected type as a hint (so `let small: u8 = add(multiply(2, 3), 1);`
+  types `multiply` as `u8`).
 
 ### 3. `${example}` in `handle_in_value` is not defined
 
-- MESSAGES.md: the help line has `var ${example}: ${type_bare} = ...`.
+- MESSAGES.md: the help line has `mutable ${example}: ${type_bare} = ...`.
 - Choice: the name being declared (the `let`, field, constant or
   parameter); with no name (a conversion target), the handle type's name.
 
@@ -86,11 +86,11 @@ the file, the spec section, the readings, and the choice.
 - Choice: (b): `sink` of an inout parameter is `not_a_place`, and
   `return name;` of one is `handle_copy`. The walk tracks inout handle
   parameters for use after close but doesn't require them to be closed;
-  `sink` parameters must be consumed like `var`s.
+  `sink` parameters must be consumed like `mutable`s.
 
 ### 8. "Declared in this function" for `unknown_name`
 
-- MESSAGES.md: "a parameter, `let` or `var` with that name exists anywhere
+- MESSAGES.md: "a parameter, `let` or `mutable` with that name exists anywhere
   in `${fn}`".
 - Choice: exactly those; `for` variables and `else` bindings are not
   counted, so using one outside its block gives the plain entries.
@@ -124,7 +124,7 @@ the file, the spec section, the readings, and the choice.
 - Spec: section 11.1 step 7.3, arm rules "are checked with the arms, after
   the arm's values and before its block".
 - `duplicate_arm` is checked after each arm's values and before its block;
-  `match_else.enum` when the `else` arm is reached, before its block;
+  `match_else.choice` when the `else` arm is reached, before its block;
   `missing_arm` and `match_else.missing`, which are at the closing `}`,
   after every arm.
 
@@ -135,7 +135,7 @@ the file, the spec section, the readings, and the choice.
 
 ### 14. Values the spec leaves without an entry
 
-- A struct name or module name used as a value, or an enum name with no
+- A struct name or module name used as a value, or a choice name with no
   variant: `unknown_name.value`.
 - `.field` on a value that is not a struct: `unknown_field` with the
   type as `${struct}` and `none` as `${fields}`.
@@ -146,7 +146,7 @@ the file, the spec section, the readings, and the choice.
 
 ## Resolved by the lead during this work
 
-- An `inout` parameter that is assigned counts as used, and a handle `var`
+- An `inout` parameter that is assigned counts as used, and a handle `mutable`
   that is returned counts as changed (SPEC 7.1). Implemented.
 - `[unknown_type.foreign]` now comes before `[unknown_type.suggest]`, and
   `[duplicate_variant]` has an entry (MESSAGES.md). Implemented.
@@ -154,7 +154,7 @@ the file, the spec section, the readings, and the choice.
   combining class at or after the first difference. Implemented.
 - `run/v1_optionals` and `fail/foreign_for_loop` were fixed in the corpus.
 - A literal where the expected type isn't a number is "a whole number" or
-  "a float" (`print(42)`, `if 1 {`, `when 1` on an enum, `is_some(3)`...).
+  "a float" (`print(42)`, `if 1 {`, `when 1` on a choice, `is_some(3)`...).
   Implemented.
 - An argument of a type the operation doesn't accept is the error, and the
   call then has no type (`initializer_type_before_argument_type` now

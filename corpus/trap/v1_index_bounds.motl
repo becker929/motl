@@ -1,7 +1,7 @@
 // expect: trap bounds
-fn main() {
+function main() {
     let values: [4]i64 = [1, 2, 3, 4];
-    var index: u64 = 0;
+    mutable index: u64 = 0;
     while true {
         print_i64(values[index]);
         index = add(index, 1);

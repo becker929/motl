@@ -1,30 +1,30 @@
 // expect: exit 0
-enum parse_error {
+choice parse_error {
     empty,
     bad_digit,
     too_big
 }
 
-fn parse_digits(text: []u8): u64 fails parse_error {
-    if eq(len(text), 0) {
+function parse_digits(text: []u8): u64 fails parse_error {
+    if equal(length(text), 0) {
         fail parse_error.empty;
     }
-    var value: u64 = 0;
-    for index in 0..len(text) {
+    mutable value: u64 = 0;
+    for index in 0..length(text) {
         let character: u8 = text[index];
-        if or(lt(character, 48), gt(character, 57)) {
+        if or(less(character, 48), greater(character, 57)) {
             fail parse_error.bad_digit;
         }
-        if gt(value, 1000000) {
+        if greater(value, 1000000) {
             fail parse_error.too_big;
         }
-        let digit: u64 = sub(character, 48);
-        value = add(mul(value, 10), digit);
+        let digit: u64 = subtract(character, 48);
+        value = add(multiply(value, 10), digit);
     }
     return value;
 }
 
-fn show(text: []u8) {
+function show(text: []u8) {
     let value: u64 = parse_digits(text) else failure {
         match failure {
             when parse_error.empty {
@@ -44,10 +44,10 @@ fn show(text: []u8) {
     print("\n");
 }
 
-const good: [4]u8 = bytes_of("1234");
-const bad: [3]u8 = bytes_of("1x3");
+constant good: [4]u8 = bytes_of("1234");
+constant bad: [3]u8 = bytes_of("1x3");
 
-fn main() {
+function main() {
     show(good[0..4]);
     show(bad[0..3]);
     show(good[0..0]);

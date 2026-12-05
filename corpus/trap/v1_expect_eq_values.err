@@ -1,1 +1,1 @@
-trap: expect_eq at 4:5: got 4, expected 5
+trap: expect_equal at 4:5: got 4, expected 5

@@ -1,4 +1,4 @@
 // expect: error unused_variable 3
-fn main() {
+function main() {
     let amount: i64 = 1;
 }

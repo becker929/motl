@@ -1,5 +1,5 @@
 // expect: error bad_identifier 4
-fn main() {
+function main() {
     let left: i64 = 1;
     let b: i64 = left;
     print_i64(b);

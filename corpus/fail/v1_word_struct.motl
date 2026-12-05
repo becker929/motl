@@ -3,5 +3,5 @@ struct gadget {
     count: i64
 }
 
-fn main() {
+function main() {
 }

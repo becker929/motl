@@ -1,5 +1,5 @@
 // expect: error not_indexable 4:21
-fn main() {
+function main() {
     let amount: i64 = 5;
     print_i64(amount[0]);
 }

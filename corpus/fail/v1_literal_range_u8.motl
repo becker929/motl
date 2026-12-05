@@ -1,5 +1,5 @@
 // expect: error literal_range 3:22
-fn main() {
+function main() {
     let amount: u8 = 256;
     print_u64(amount);
 }

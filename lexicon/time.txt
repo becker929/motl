@@ -7,10 +7,6 @@ due: expected to happen now
 game: a program that is played, step by step
 generation: one step of a simulation of life
 life: Conway's Game of Life
-millisecond: one thousandth of a second of time
-milliseconds: more than one millisecond
-nanosecond: one billionth of a second of time
-nanoseconds: more than one nanosecond
 pace: keep a loop to a fixed rate
 population: how many cells are alive
 tick: one step of a paced loop

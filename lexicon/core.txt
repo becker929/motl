@@ -41,14 +41,15 @@ bytes: more than one byte
 called: having been invoked as a function
 character: one letter, digit, space or symbol of text
 check: test whether something is right
+choice: a type whose value is one of a fixed list of variants
 class: a group that things are sorted into
 clock: the source of the current time
 close: finish using a handle and give it back to the system
 code: a number that stands for a fixed meaning
 color: a kind of colour, as in red, green or blue
 column: a position across a line or grid, counted from one side
-conn: a connection handle
 connection: an open link to another program over a network
+constant: a value fixed when the program is written
 copied: moved over as a copy
 copy: make another value equal to one that exists
 corner: a point where two edges meet
@@ -64,7 +65,7 @@ digit: one of the characters 0 to 9
 digits: more than one digit
 directory: a folder in a file system
 distance: how far apart two things are
-div: division
+divide: split a number into a given number of equal parts
 document: an open file being read or written
 done: finished
 dot: the character .
@@ -72,13 +73,14 @@ double: twice as much
 duplicate: a second one that is the same as the first
 east: the horizontal coordinate of a point
 elapsed: how much time has passed
-elems: elements, the values in an array
+elements: the values in an array
 empty: holding nothing
 end: the position just past the last item
 ends: finishes at
 entry: one item in a list or table
-eq: equal to
+equal: the same in value
 error: a value that says what went wrong
+exclusive: true for one but not both
 exists: is present
 exit: end the program with a status
 expect: check in a test that something is true
@@ -98,7 +100,6 @@ flag: a bool that records whether something happened
 flags: more than one flag
 flipped: turned to the opposite value
 floor: rounding down, toward negative infinity
-fma: fused multiply-add, a times b plus c with one rounding
 folder: a directory in a file system
 forever: with no end
 format: write a value out as text
@@ -106,15 +107,16 @@ found: located by a search
 from: starting at
 front: the end of a sequence that items leave from first
 full: holding as much as it can
+function: a named block of code that can be called
+fused: done as one step, with one rounding
 garbage: bytes that have no valid meaning
-ge: greater than or equal to
 good: right or usable
 got: received
+greater: larger in value
 green: the colour green
 greet: say hello to
 greeting: words said when meeting
 grid: rows and columns of cells
-gt: greater than
 half: one of two equal parts
 handle: a value that stands for a resource of the system
 has: holds or contains
@@ -145,10 +147,9 @@ kind: the category something belongs to
 label: a short text that names something
 last: coming after all others
 later: coming after now
-le: less than or equal to
 left: the first of two operands, or the side toward the start
-len: length, the number of elements
 length: the number of elements or bytes
+less: smaller in value
 letter: one alphabetic character
 level: a step in a series of increasing values
 library: a package with no main, used by tests or other code
@@ -161,28 +162,30 @@ logo: a small picture that stands for a name
 loop: code that runs again and again
 loud: printing a lot of output
 low: the lower bound of a range
-lt: less than
 main: the function or module where a program starts
 many: a large number of
 match: a case where two values agree
 maybe: possibly present, an optional
 message: a piece of text that tells something
 middle: the position halfway between the ends
+millisecond: one thousandth of a second of time
+milliseconds: more than one millisecond
 misses: times a search did not find what it looked for
 missing: absent when it was expected
 mixed: made of more than one kind
-mod: the remainder with the sign of the divisor
 module: a file of MotL source in a package
 modules: more than one module
-mono: monotonic, never going backward
-ms: milliseconds
-mul: multiplication
+modulo: the remainder with the sign of the divisor
+monotonic: never going backward
+multiply: add a number to itself a given number of times
+mutable: able to change after it is declared
 name: the word or words that identify something
 nan: the floating-point value that is not a number
+nanosecond: one billionth of a second of time
+nanoseconds: more than one nanosecond
 narrowed: converted to a type with fewer bits
-ne: not equal to
 needle: the bytes that are searched for
-neg: the negative of a number
+negate: give a number the opposite sign
 negative: less than zero
 neighbor: a cell next to another in a grid
 nested: placed inside another
@@ -197,7 +200,6 @@ north: the vertical coordinate of a point
 not: the opposite of a bool
 notes: short written remarks
 nothing: no value at all
-ns: nanoseconds
 number: a numeric value
 numbers: more than one number
 numeric: made of numbers
@@ -211,6 +213,7 @@ other: a different one
 out: going from inside a program to outside it
 outcome: the result of something that may succeed or fail
 outer: the one outside another
+output: data that goes out of a program
 package: a directory of modules with a motl.toml
 pair: two values that belong together
 part: a piece of a whole
@@ -233,11 +236,11 @@ raw: not yet processed
 read: take bytes in from a file or connection
 record: a struct value with named fields
 red: the colour red
-rem: the remainder with the sign of the dividend
 remainder: what is left after division
 repeat: do again
 require: demand that something holds
 reset: dropped by the other end
+rest: what is left over
 result: the value that a computation gives
 right: the second of two operands, or the side toward the end
 room: free space for more
@@ -249,9 +252,8 @@ second: coming after the first
 secret: kept from others
 seven: the number 7
 shade: a colour, as a value of an enum of colours
-shl: shift bits left
+shift: move bits left or right
 show: print a value
-shr: shift bits right
 sign: whether a number is negative, zero or positive
 simple: having few parts
 size: how many bytes something takes
@@ -265,13 +267,13 @@ source: the place that data is moved from
 space: room to store data, or the character between words
 spot: the position where something was found
 stack: a store where the last item added is the first taken out
+standard: the default one a program is given, as in standard output
 start: the position of the first item
 stats: numbers that sum up a run
 status: the state that a code reports
-stdout: standard output
 step: one move of a fixed size
 steps: more than one step
-sub: subtraction
+subtract: take one number away from another
 sum: the result of adding
 swap: exchange two values
 tag: a short label attached to a value
@@ -293,7 +295,6 @@ too: more than allowed
 top: the highest part
 total: a running sum
 true: the bool value that is not false
-trunc: truncation, rounding toward zero
 truncate: converting by dropping what does not fit
 twice: two times
 two: the number 2
@@ -321,5 +322,4 @@ worse: less good
 wrap: arithmetic that wraps around modulo a power of two
 write: send bytes out to a file or connection
 wrote: sent out as bytes
-xor: exclusive or
 zero: the number 0

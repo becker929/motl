@@ -1,5 +1,5 @@
 // expect: error literal_range 3:22
-fn main() {
-    let amount: i8 = neg(129);
+function main() {
+    let amount: i8 = negate(129);
     print_i64(amount);
 }

@@ -17,7 +17,7 @@ generation G: P alive
 
 ```
 
-**Pacing:** advance at 30 generations a second. Use `clock_mono_ns` to know when each generation is due, and `sleep_ms` to wait for it. The whole run must take at least 2 seconds, and the checker measures that. Pace against the clock, not with a fixed sleep per frame, so the loop doesn't drift.
+**Pacing:** advance at 30 generations a second. Use `clock_monotonic_nanoseconds` to know when each generation is due, and `sleep_milliseconds` to wait for it. The whole run must take at least 2 seconds, and the checker measures that. Pace against the clock, not with a fixed sleep per frame, so the loop doesn't drift.
 
 Expected output: `fixtures/output.expected`.
 

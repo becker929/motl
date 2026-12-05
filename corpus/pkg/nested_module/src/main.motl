@@ -1,6 +1,6 @@
 use net.http;
 
-fn main() {
+function main() {
     match http.status_class(404) {
         when http.class.ok {
             print("ok\n");

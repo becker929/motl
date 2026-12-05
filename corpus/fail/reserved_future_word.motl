@@ -1,5 +1,5 @@
 // expect: error reserved_name 3:9
-fn main() {
+function main() {
     let repeat: i64 = 1;
     print_i64(repeat);
 }

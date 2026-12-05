@@ -1,5 +1,5 @@
 // expect: error shadowing 8
-fn main() {
+function main() {
     if true {
         let scratch: i64 = 1;
         print_i64(scratch);

@@ -1,5 +1,5 @@
 // expect: error reserved_name 3:9
-fn main() {
-    let len: u64 = 1;
-    print_u64(len);
+function main() {
+    let length: u64 = 1;
+    print_u64(length);
 }

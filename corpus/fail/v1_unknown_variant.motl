@@ -1,11 +1,11 @@
 // expect: error unknown_variant 9:30
-enum color {
+choice color {
     red,
     green,
     blue
 }
 
-fn main() {
+function main() {
     let shade: color = color.purple;
-    print_bool(eq(shade, color.red));
+    print_bool(equal(shade, color.red));
 }

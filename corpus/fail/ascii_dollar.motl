@@ -1,4 +1,4 @@
 // expect: error ascii_operator 3:17
-fn main() {
+function main() {
     print_i64(5 $ 3);
 }

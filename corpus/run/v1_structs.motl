@@ -10,15 +10,15 @@ struct shape {
     filled: bool
 }
 
-fn length_squared(location: point): i64 {
-    return add(mul(location.east, location.east), mul(location.north, location.north));
+function length_squared(location: point): i64 {
+    return add(multiply(location.east, location.east), multiply(location.north, location.north));
 }
 
-fn main() {
+function main() {
     let location: point = point { east: 3, north: 4 };
     print_i64(length_squared(location));
     print(" ");
-    var box: shape = shape { corner: location, sizes: [10, 20], filled: false };
+    mutable box: shape = shape { corner: location, sizes: [10, 20], filled: false };
     box.corner.east = 7;
     box.sizes[1] = 25;
     box.filled = true;

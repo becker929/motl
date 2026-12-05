@@ -1,5 +1,5 @@
 // expect: error unknown_name 4:15
-fn main() {
+function main() {
     let count: i64 = 1;
     print_i64(cout);
 }

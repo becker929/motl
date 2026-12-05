@@ -179,7 +179,7 @@ void motl_expect(bool ok, const char *where) {
 
 void motl_expect_eq_i64(int64_t got, int64_t expected, const char *where) {
     if (got == expected) return;
-    expect_head("expect_eq", where);
+    expect_head("expect_equal", where);
     write_err(": got ", 6);
     err_i64(got);
     write_err(", expected ", 11);
@@ -190,7 +190,7 @@ void motl_expect_eq_i64(int64_t got, int64_t expected, const char *where) {
 
 void motl_expect_eq_u64(uint64_t got, uint64_t expected, const char *where) {
     if (got == expected) return;
-    expect_head("expect_eq", where);
+    expect_head("expect_equal", where);
     write_err(": got ", 6);
     err_u64(got);
     write_err(", expected ", 11);
@@ -201,7 +201,7 @@ void motl_expect_eq_u64(uint64_t got, uint64_t expected, const char *where) {
 
 void motl_expect_eq_bool(bool got, bool expected, const char *where) {
     if (got == expected) return;
-    expect_head("expect_eq", where);
+    expect_head("expect_equal", where);
     write_err(": got ", 6);
     err_bool(got);
     write_err(", expected ", 11);

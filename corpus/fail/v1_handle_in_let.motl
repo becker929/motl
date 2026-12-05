@@ -1,7 +1,7 @@
 // expect: error handle_in_value 5:19
-const path: [1]u8 = bytes_of("x");
+constant path: [1]u8 = bytes_of("x");
 
-fn main() {
+function main() {
     let document: file = file_open_read(path[0..1]) else _ {
         return;
     }

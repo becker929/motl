@@ -1,8 +1,8 @@
 // expect: error type_mismatch 3
-fn value(): i64 {
+function value(): i64 {
     return;
 }
 
-fn main() {
+function main() {
     print_i64(value());
 }

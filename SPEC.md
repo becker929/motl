@@ -2,7 +2,7 @@
 
 This is the language the three prototype compilers implement: MotL v0.1 as described in the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB). Where this file and the compilers disagree, this file wins. Where this file is unclear, fix this file first, then the compilers.
 
-v0.1 has integer and float types, booleans, fixed arrays, slices (as parameters only), structs, closed enums, optionals, error unions, functions with parameter modes, move-only handles, modules and packages, tests, and a small runtime for output, files, sockets and time. Anything not described here is absent.
+v0.1 has integer and float types, booleans, fixed arrays, slices (as parameters only), structs, closed choices, optionals, error unions, functions with parameter modes, move-only handles, modules and packages, tests, and a small runtime for output, files, sockets and time. Anything not described here is absent.
 
 Section 16 lists where this file narrows the design doc, and why.
 
@@ -98,8 +98,8 @@ The error position is the current position. MESSAGES.md gives the message for ea
 These match `ident` but are keyword tokens, not identifiers:
 
 ```
-fn let var if else while for in match when break continue return fail fails
-true false none some pub use struct enum const inout sink test as truncate bitcast
+function let mutable if else while for in match when break continue return fail fails
+true false none some public use struct choice constant inout sink test as truncate bitcast
 ```
 
 ### Integer literals
@@ -113,22 +113,22 @@ EBNF. `{ value }` is zero or more, `[ value ]` is optional. Quoted strings are t
 ```
 file        = { use_decl } { item } ;
 use_decl    = "use" IDENT { "." IDENT } ";" ;
-item        = [ "pub" ] ( function | struct_decl | enum_decl | const_decl ) | test_decl ;
-function    = "fn" IDENT "(" [ param { "," param } ] ")" [ ":" type ] [ "fails" type ] block ;
+item        = [ "public" ] ( function | struct_decl | choice_decl | constant_decl ) | test_decl ;
+function    = "function" IDENT "(" [ param { "," param } ] ")" [ ":" type ] [ "fails" type ] block ;
 param       = [ "inout" | "sink" ] IDENT ":" type ;
 struct_decl = "struct" IDENT "{" field { "," field } "}" ;
 field       = IDENT ":" type ;
-enum_decl   = "enum" IDENT "{" IDENT { "," IDENT } "}" ;
-const_decl  = "const" IDENT ":" type "=" expr ";" ;
+choice_decl   = "choice" IDENT "{" IDENT { "," IDENT } "}" ;
+constant_decl  = "constant" IDENT ":" type "=" expr ";" ;
 test_decl   = "test" STRING block ;
 
 type        = "[" INT "]" type | "[" "]" type | "?" type | IDENT [ "." IDENT ] ;
 
 block       = "{" { statement } "}" ;
-statement   = let_stmt | var_stmt | discard | if_stmt | while_stmt | for_stmt | match_stmt
+statement   = let_stmt | mutable_stmt | discard | if_stmt | while_stmt | for_stmt | match_stmt
             | return_stmt | fail_stmt | break_stmt | continue_stmt | expr_stmt ;
 let_stmt    = "let" IDENT ":" type "=" expr ( ";" | else_clause ) ;
-var_stmt    = "var" IDENT ":" type "=" expr ( ";" | else_clause ) ;
+mutable_stmt    = "mutable" IDENT ":" type "=" expr ( ";" | else_clause ) ;
 else_clause = "else" [ IDENT | "_" ] block ;
 discard     = "_" "=" expr ";" ;
 expr_stmt   = path ( "=" expr ";" | args ( ";" | else_clause ) ) ;
@@ -157,7 +157,7 @@ Disambiguation, so the grammar is LL(1) with these lookaheads:
 
 - After a `path` in an `expr`, `{` starts a `struct_body` only if the next two tokens are `IDENT` and `:`. Otherwise the `{` is not part of the expression (it is the block of an `if`, `while`, `for` or `match`).
 - In `expr_stmt`, the `path` is followed by `=` (an assignment) or `(` (a call).
-- `else` after a `let`, `var` or call statement is an `else_clause`. `else` after an `if` block belongs to the `if`.
+- `else` after a `let`, `mutable` or call statement is an `else_clause`. `else` after an `if` block belongs to the `if`.
 
 Any token that does not fit the grammar is `syntax_error` at that token. Reaching the end of the file where a token is required is `syntax_error` at the end position. Which syntax message applies is in MESSAGES.md.
 
@@ -175,20 +175,20 @@ The grammar accepts some shapes the checker then rejects with a named error: a c
 | `[]T` | a slice: a view of part of an array, parameters only | compiler's choice |
 | `?T` | an optional: `some(value)` or `none` | compiler's choice |
 | a struct name | a struct value | compiler's choice |
-| an enum name | one of the enum's variants | compiler's choice |
-| `file` `listener` `conn` | move-only handles (section 7) | `motl_file` and so on |
+| a choice name | one of the choice's variants | compiler's choice |
+| `file` `listener` `connection` | move-only handles (section 7) | `motl_file` and so on |
 
 Every type except the handles is a **value type**: assigning or passing it copies it, and no two variables ever share storage.
 
 - `N` in `[N]T` is an `INT` from 1 to 4294967295. Otherwise `bad_array_size` at the `INT`.
 - `T` in `[N]T` and `[]T` is any value type except a slice. `T` in `?T` is any value type except a slice or an optional.
 - A slice type is legal only as the type of a parameter. Anywhere else: `slice_position` at the `[`.
-- A handle type is legal only as the type of a parameter, a function result, or a `var`. Inside an array, struct field, optional or constant, or as a `let`: `handle_in_value` at the type's name. A handle parameter must be `inout` or `sink`: otherwise `mode_mismatch` at the parameter's name.
+- A handle type is legal only as the type of a parameter, a function result, or a `mutable`. Inside an array, struct field, optional or constant, or as a `let`: `handle_in_value` at the type's name. A handle parameter must be `inout` or `sink`: otherwise `mode_mismatch` at the parameter's name.
 - A struct may not contain itself, directly or through other structs or arrays: `recursive_type` at the type of the field that leads into the cycle, in the struct declared first (in module order and source order) among those in the cycle; if that struct has several such fields, the first.
-- A type name is a built-in type, a struct or enum declared in this module, or `module.name` for a `pub` struct or enum of a used module. Otherwise `unknown_type`.
-- A function result type may be any type except a slice. `fails E` names an enum type E, the error type.
+- A type name is a built-in type, a struct or choice declared in this module, or `module.name` for a `public` struct or choice of a used module. Otherwise `unknown_type`.
+- A function result type may be any type except a slice. `fails E` names a choice type E, the error type.
 
-The built-in error enums (section 9.4) are `io_error`, `file_error`, `net_error` and `format_error`.
+The built-in error choices (section 9.4) are `io_error`, `file_error`, `net_error` and `format_error`.
 
 ### 5.1 Conversions
 
@@ -210,17 +210,17 @@ Explicit conversions are written `as(TYPE, value)`, `truncate(TYPE, value)` and 
 | integer → float | exact: traps `conversion` unless the float holds the value exactly | rounds to nearest, ties to even | (as above) |
 | `f64 → f32` | exact: traps `conversion` unless the value is unchanged (NaN converts to NaN) | rounds to nearest, ties to even; overflow gives an infinity | not allowed |
 | `f32 → f64` | always exact | not allowed | not allowed |
-| enum → integer | exact, from the variant's ordinal (0, 1, 2…) | not allowed | not allowed |
-| integer → enum | the variant with that ordinal; traps `conversion` if there is none | not allowed | not allowed |
+| choice → integer | exact, from the variant's ordinal (0, 1, 2…) | not allowed | not allowed |
+| integer → choice | the variant with that ordinal; traps `conversion` if there is none | not allowed | not allowed |
 
 Any other pair, including converting a type to itself, is `bad_conversion` at the keyword.
 
 ### 5.2 Literal types
 
-An integer literal has no type of its own. It takes the type **expected** where it appears: the declared type it meets (as in section 5.1), or, as an argument of a built-in operation whose arguments must share one type (section 6), the type of the first argument that is not a literal. If every argument of such an operation is a literal, they take the type expected for the operation's result, when that is a type the operation accepts (so `let small: u8 = add(1, 2);` is legal). Otherwise the first argument's own default type (`i64` for an integer literal, `f64` for a float literal) is the shared type, and the other literals are checked against it: in `mul(0.1, 255)` the shared type is `f64`, so `255` is `type_mismatch` ("write `255.0`"). When nothing gives a type at all, an integer literal is `i64`. **An operation whose arguments are all literals, or such operations, is itself untyped in the same way**: it takes the type expected where it appears and passes it down to its arguments. So in `print_i64(add(2, mul(1.0, 4)))`, `mul(1.0, 4)` is expected to be `i64`, and the error is at `1.0`. A float literal works the same way, defaulting to `f64`. The same goes for the two bounds of a `for` range, except that both literals there are always `i64`.
+An integer literal has no type of its own. It takes the type **expected** where it appears: the declared type it meets (as in section 5.1), or, as an argument of a built-in operation whose arguments must share one type (section 6), the type of the first argument that is not a literal. If every argument of such an operation is a literal, they take the type expected for the operation's result, when that is a type the operation accepts (so `let small: u8 = add(1, 2);` is legal). Otherwise the first argument's own default type (`i64` for an integer literal, `f64` for a float literal) is the shared type, and the other literals are checked against it: in `multiply(0.1, 255)` the shared type is `f64`, so `255` is `type_mismatch` ("write `255.0`"). When nothing gives a type at all, an integer literal is `i64`. **An operation whose arguments are all literals, or such operations, is itself untyped in the same way**: it takes the type expected where it appears and passes it down to its arguments. So in `print_i64(add(2, multiply(1.0, 4)))`, `multiply(1.0, 4)` is expected to be `i64`, and the error is at `1.0`. A float literal works the same way, defaulting to `f64`. The same goes for the two bounds of a `for` range, except that both literals there are always `i64`.
 
 - An integer literal expected as a float type, or a float literal expected as an integer type: `type_mismatch` at the literal. (`1.0` is a float; `1` is an integer.)
-- An integer literal whose value doesn't fit its type: `literal_range` at the literal. Negative numbers are written `neg(5)`. **`neg` applied directly to an integer or float literal is itself a literal**, with the negative value: it takes its type like any literal, and its position is that of `neg`. So `let low: i8 = neg(128);` is legal, `let low: u8 = neg(1);` is `literal_range` at `neg`, and `neg(0)` is 0.
+- An integer literal whose value doesn't fit its type: `literal_range` at the literal. Negative numbers are written `negate(5)`. **`negate` applied directly to an integer or float literal is itself a literal**, with the negative value: it takes its type like any literal, and its position is that of `negate`. So `let low: i8 = negate(128);` is legal, `let low: u8 = negate(1);` is `literal_range` at `negate`, and `negate(0)` is 0.
 - A float literal is rounded to the nearest value of its type. If that is infinite: `literal_range`. The compilers write float literals into the C as their source text with a suffix (`f` for `f32`), so the C compiler does the rounding.
 
 `none`, `fill(...)` and array literals also take their type from the expected type. With no expected type at all: `no_type_context` at `none`, `fill` or the `[`. With an expected type of the wrong kind (`none` where no optional is expected, `fill` or `[1, 2]` where no array is expected): `type_mismatch` at it, saying what was expected.
@@ -235,25 +235,25 @@ In the table, `int` is any integer type, `sint` any signed integer type, `uint` 
 
 | Name | Arguments | Result | Traps |
 |---|---|---|---|
-| `add` `sub` `mul` | num, num | same | integers: `overflow` if the exact result does not fit |
-| `neg` | sint or float | same | `overflow` for the minimum signed value |
-| `div` | float, float | same | none (IEEE: x/0 is an infinity or NaN) |
-| `div_trunc` `div_floor` | int, int | same | `divide_by_zero`; `overflow` for the minimum signed value ÷ −1 |
-| `rem` `mod` | int, int | same | `divide_by_zero` |
-| `wrap_add` `wrap_sub` `wrap_mul` | int, int | same, reduced modulo 2^width | none |
-| `bit_and` `bit_or` `bit_xor` | uint, uint | same | none |
+| `add` `subtract` `multiply` | num, num | same | integers: `overflow` if the exact result does not fit |
+| `negate` | sint or float | same | `overflow` for the minimum signed value |
+| `divide` | float, float | same | none (IEEE: x/0 is an infinity or NaN) |
+| `divide_truncate` `divide_floor` | int, int | same | `divide_by_zero`; `overflow` for the minimum signed value ÷ −1 |
+| `remainder` `modulo` | int, int | same | `divide_by_zero` |
+| `wrap_add` `wrap_subtract` `wrap_multiply` | int, int | same, reduced modulo 2^width | none |
+| `bit_and` `bit_or` `bit_exclusive_or` | uint, uint | same | none |
 | `bit_not` | uint | same | none |
-| `shl` `shr` | uint, uint | same; `shl` drops the bits shifted out | `shift_range` if the shift is ≥ the type's width |
-| `fma` | float, float, float | `a × b + c` with one rounding | none |
-| `eq` `ne` | num, num; or bool, bool; or enum, enum (same enum) | bool | none. Floats compare by IEEE |
-| `lt` `le` `gt` `ge` | num, num | bool | none |
+| `shift_left` `shift_right` | uint, uint | same; `shift_left` drops the bits shifted out | `shift_range` if the shift is ≥ the type's width |
+| `fused_multiply_add` | float, float, float | `a × b + c` with one rounding | none |
+| `equal` `not_equal` | num, num; or bool, bool; or choice, choice (same choice) | bool | none. Floats compare by IEEE |
+| `less` `less_or_equal` `greater` `greater_or_equal` | num, num | bool | none |
 | `and` `or` | bool, bool | bool | none |
 | `not` | bool | bool | none |
-| `len` | an array or slice | `u64` | none |
+| `length` | an array or slice | `u64` | none |
 | `fill` | one value | the expected array type, every element that value | none |
 | `bytes_of` | a string literal | `[N]u8`, the string's UTF-8 bytes | none. `bytes_of("")` is `bad_array_size` at the string |
 | `is_some` | an optional | bool | none |
-| `swap_elems` | `inout` array or slice, `u64`, `u64` | void | `bounds` |
+| `swap_elements` | `inout` array or slice, `u64`, `u64` | void | `bounds` |
 | `copy_bytes` | `inout []u8`, `u64` position, `[]u8` | `u64` count copied, `fails format_error` | none |
 | `print` | a string literal | void | `io` |
 | `print_i64` `print_u64` | `i64` / `u64` | void | `io` |
@@ -261,17 +261,17 @@ In the table, `int` is any integer type, `sint` any signed integer type, `uint` 
 | `print_bytes` | `[]u8` | void | `io` |
 | `exit` | `i64` | ends the program | `exit_range` unless 0 ≤ code ≤ 255 |
 | `expect` | bool | void | `expect` if false |
-| `expect_eq` | int, int; or bool, bool (shared type) | void | `expect_eq` if they differ |
+| `expect_equal` | int, int; or bool, bool (shared type) | void | `expect_equal` if they differ |
 
-`rem` gives the remainder with the sign of the dividend (`a − b × div_trunc(a, b)`); `mod` with the sign of the divisor (`a − b × div_floor(a, b)`). For unsigned types `div_trunc` and `div_floor` agree, as do `rem` and `mod`. The minimum signed value `rem` or `mod` −1 is 0, with no trap.
+`remainder` gives the remainder with the sign of the dividend (`a − b × divide_truncate(a, b)`); `modulo` with the sign of the divisor (`a − b × divide_floor(a, b)`). For unsigned types `divide_truncate` and `divide_floor` agree, as do `remainder` and `modulo`. The minimum signed value `remainder` or `modulo` −1 is 0, with no trap.
 
 `print_i64` and `print_u64` write decimal: an optional `-`, then digits, no leading zeros. `print_bool` writes `true` or `false`. No print operation adds a newline.
 
 A string literal is legal only as the argument of `print` or `bytes_of`. Anywhere else: `type_mismatch` at the string.
 
-`fill(value)`: the value takes the element type of the expected array, so `var buffer: [512]u8 = fill(0);` and `var grid: [8][8]bool = fill(fill(false));` work.
+`fill(value)`: the value takes the element type of the expected array, so `mutable buffer: [512]u8 = fill(0);` and `mutable grid: [8][8]bool = fill(fill(false));` work.
 
-`copy_bytes(inout destination, position, source)` copies all of `source` into `destination` starting at `position` and returns `len(source)`. If `position + len(source) > len(destination)` it copies nothing and fails with `format_error.no_room`.
+`copy_bytes(inout destination, position, source)` copies all of `source` into `destination` starting at `position` and returns `length(source)`. If `position + length(source) > length(destination)` it copies nothing and fails with `format_error.no_room`.
 
 The runtime functions of section 9 are also built-ins, with the signatures given there.
 
@@ -279,13 +279,13 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 
 ### 7.1 Names
 
-- Each module has one namespace for its items (functions, structs, enums, constants) and its `use` names. Two items with the same name: `duplicate_function` at the second if both are functions, otherwise `duplicate_name` at the second.
+- Each module has one namespace for its items (functions, structs, choices, constants) and its `use` names. Two items with the same name: `duplicate_function` at the second if both are functions, otherwise `duplicate_name` at the second.
 - Within one function or test, every parameter, local variable, `for` variable and `else` binding must have a name no other one in that function has, and no item or `use` name of the module has. Otherwise `shadowing` at the second declaration. This holds across sibling blocks too.
-- The names of the built-in operations and runtime functions, the built-in type names (`i8` … `u64`, `f32`, `f64`, `bool`, `str`, `file`, `listener`, `conn`, `io_error`, `file_error`, `net_error`, `format_error`), and the words `loop do until repeat foreach switch case select elif elsif elseif` are reserved. The last group is reserved so that habits from other languages get a clear message, and so that MotL can use them later. Declaring anything with a reserved name: `reserved_name`. Struct fields and enum variants are not names in this sense: they may be any identifier, reserved words included, except that two fields of one struct, or two variants of one enum, may not share a name (`duplicate_field`, `duplicate_variant`). They must still be made of words (section 7.5).
+- The names of the built-in operations and runtime functions, the built-in type names (`i8` … `u64`, `f32`, `f64`, `bool`, `str`, `file`, `listener`, `connection`, `io_error`, `file_error`, `net_error`, `format_error`), and the words `loop do until repeat foreach switch case select elif elsif elseif` are reserved. The last group is reserved so that habits from other languages get a clear message, and so that MotL can use them later. Declaring anything with a reserved name: `reserved_name`. Struct fields and choice variants are not names in this sense: they may be any identifier, reserved words included, except that two fields of one struct, or two variants of one choice, may not share a name (`duplicate_field`, `duplicate_variant`). They must still be made of words (section 7.5).
 - A local is visible from the statement after its declaration to the end of its block. A `for` variable and an `else` binding are visible in their block. Using a name that is not visible: `unknown_name`.
-- Items are visible everywhere in their module, before and after their definition. An item of another module is written `module.item`, where `module` is the last part of a `use` (section 12.2), and must be `pub`: otherwise `not_public` at the item's name.
+- Items are visible everywhere in their module, before and after their definition. An item of another module is written `module.item`, where `module` is the last part of a `use` (section 12.2), and must be `public`: otherwise `not_public` at the item's name.
 - Every parameter, local, `for` variable and `else` binding must be read at least once. Otherwise `unused_variable` at its declaration. Being assigned does not count as being read, except for an `inout` parameter: assigning it (as a whole or in part) passes a result back to the caller, so it counts as a use. `_ = name;` counts as a read; so does passing it as an argument in any mode.
-- A `var` must change at least once after its declaration: be assigned (as a whole, or one of its elements or fields), passed as `inout` or `sink`, or (a handle) returned. Otherwise `var_never_assigned`. Use `let` instead.
+- A `mutable` must change at least once after its declaration: be assigned (as a whole, or one of its elements or fields), passed as `inout` or `sink`, or (a handle) returned. Otherwise `var_never_assigned`. Use `let` instead.
 - Assigning to (any part of) a `let`, a parameter that isn't `inout`, a constant, a `for` variable or an `else` binding: `not_assignable` at the path's first name.
 
 `unused_variable` and `var_never_assigned` are checked when the function's body has been checked, in declaration order. If a declaration breaks both rules, report `unused_variable`.
@@ -299,23 +299,23 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 | sink | `sink name: T` | `sink name` | the value moves to the callee. Handles only |
 
 - The mode written at the call must match the parameter's: otherwise `mode_mismatch` at the argument's `inout` or `sink` keyword if it has one, or at the start of the argument if it has none.
-- An `inout` argument must be a **place**: a `var`, an `inout` parameter, or an element or field of one, or (for a slice parameter) a slice of one. Otherwise `not_a_place` at the start of the expression after `inout`.
+- An `inout` argument must be a **place**: a `mutable`, an `inout` parameter, or an element or field of one, or (for a slice parameter) a slice of one. Otherwise `not_a_place` at the start of the expression after `inout`.
 - A `sink` argument must be a plain variable name of a handle type. Otherwise `not_a_place` at the start of the expression after `sink`. `sink` parameters must have a handle type: otherwise `mode_mismatch` at the parameter's name.
-- **Exclusive access.** In one call, if two arguments have the same root variable (the first name of the path) and at least one of them is `inout` or `sink`, the error is `exclusive_access` at the later argument. `swap_elems(inout values, index, place)` swaps two elements of one array.
+- **Exclusive access.** In one call, if two arguments have the same root variable (the first name of the path) and at least one of them is `inout` or `sink`, the error is `exclusive_access` at the later argument. `swap_elements(inout values, index, place)` swaps two elements of one array.
 
 ### 7.3 Slices
 
-- A slice is made only as an argument, written `place[lo..hi]` (half-open: `lo` up to but not including `hi`), where `place` is an array (any variable, parameter or constant) or a slice parameter. Elsewhere: `slice_position` at the `..`. `lo` and `hi` are `u64` (narrower unsigned types widen). At run time `lo ≤ hi ≤ len(place)`, or the program traps `bounds`.
+- A slice is made only as an argument, written `place[lo..hi]` (half-open: `lo` up to but not including `hi`), where `place` is an array (any variable, parameter or constant) or a slice parameter. Elsewhere: `slice_position` at the `..`. `lo` and `hi` are `u64` (narrower unsigned types widen). At run time `lo ≤ hi ≤ length(place)`, or the program traps `bounds`.
 - A slice parameter may also be passed on whole, by name, to another slice parameter.
 - A slice argument has the type `[]T`. Passed to a parameter that isn't a slice, it is `type_mismatch` at the argument, like any other wrong type (`print(buffer[0..4])`: use `print_bytes`).
-- For an `inout` slice parameter, the argument is `inout place[lo..hi]` and the place must be changeable (a `var` or an `inout` parameter). Writing `buffer[index] = value;` inside the callee changes the caller's array.
+- For an `inout` slice parameter, the argument is `inout place[lo..hi]` and the place must be changeable (a `mutable` or an `inout` parameter). Writing `buffer[index] = value;` inside the callee changes the caller's array.
 - Indexing: `values[index]` on an array or slice, where `index` is `u64` (narrower unsigned types widen; a signed index is `type_mismatch`). Out of range traps `bounds`. Indexing anything else: `not_indexable` at the `[`.
 
 ### 7.4 Handles
 
-`file`, `listener` and `conn` are move-only handles to OS resources. They come only from runtime functions, or from user functions that return one.
+`file`, `listener` and `connection` are move-only handles to OS resources. They come only from runtime functions, or from user functions that return one.
 
-- A handle is held only in a `var` declared with an initializer that is a call returning a handle (with its `else` clause). Any other source, including another variable: `handle_copy` at the initializer. Assigning to a handle variable: `handle_copy` at the `=`.
+- A handle is held only in a `mutable` declared with an initializer that is a call returning a handle (with its `else` clause). Any other source, including another variable: `handle_copy` at the initializer. Assigning to a handle variable: `handle_copy` at the `=`.
 - A handle is used only as an `inout` argument, a `sink` argument, or as `return name;` in a function whose result is that handle type. Any other use (`_ = document;`, `let duplicate: file = document;`, passing it without a mode): `handle_copy` at the name.
 - **It must be consumed exactly once on every path.** Consuming means passing it as `sink` or returning it. The rules, checked by walking the body (section 11.3):
   - Using a handle after it has been consumed: `handle_used_after_close` at the use.
@@ -334,7 +334,7 @@ Every name a program declares is made of words. A name is split at each `_` into
 
 Otherwise the error is `unknown_word` at the name, naming its first part that isn't a word.
 
-This applies to the names of functions, structs, enums, constants, struct fields, enum variants, parameters, local variables (`let` and `var`), `for` variables and `else` bindings, and to module names and the package name (section 12). It doesn't apply to the names of built-ins, which belong to the language, nor to test descriptions, strings or comments.
+This applies to the names of functions, structs, choices, constants, struct fields, choice variants, parameters, local variables (`let` and `mutable`), `for` variables and `else` bindings, and to module names and the package name (section 12). It doesn't apply to the names of built-ins, which belong to the language, nor to test descriptions, strings or comments.
 
 **Lexicons.** A lexicon is a file `lexicon/NAME.txt` in the MotL repository. Its words are listed there with what each one means:
 
@@ -363,23 +363,23 @@ The compilers take the lexicons from these files when they are built, the way th
 - Each argument must have the parameter's type (with widening); the count must match. Wrong count: `wrong_arity` at the call's name; the call still has its declared result type. Wrong type: `type_mismatch` at that argument.
 - A `void` call used where a value is needed: `void_value` at the call's name.
 - An expression statement that is a call must have a `void` result: `unused_result` at the call's name. Use `_ = call(...);` to discard a value.
-- `let` and `var` initializers, assignments and `return` values must have the declared type (with widening): `type_mismatch` at the expression.
+- `let` and `mutable` initializers, assignments and `return` values must have the declared type (with widening): `type_mismatch` at the expression.
 - `if` and `while` conditions must be `bool`: `type_mismatch` at the condition.
 - `return;` in a function with a result type, or `return expr;` in one without: `type_mismatch` at `return`.
 - A call or struct literal on a path that is not a name (`name`, `module.name`): `syntax_error`-shaped shapes like `values[0](1)` are `not_callable` at the `(`.
-- A path's first name is resolved as: a local or parameter; else a constant of this module; else a `use` name (then `.item` names an item of that module, which may be followed by `.variant` for an enum); else an enum of this module (then `.variant`). Then each `.field` must name a field of the struct value (`unknown_field`), each `[...]` must index an array or slice (`not_indexable`), and an enum's `.variant` must exist (`unknown_variant`).
-- An enum value is written `color.red` (or `module.color.red`).
+- A path's first name is resolved as: a local or parameter; else a constant of this module; else a `use` name (then `.item` names an item of that module, which may be followed by `.variant` for a choice); else a choice of this module (then `.variant`). Then each `.field` must name a field of the struct value (`unknown_field`), each `[...]` must index an array or slice (`not_indexable`), and a choice's `.variant` must exist (`unknown_variant`).
+- A choice value is written `color.red` (or `module.color.red`).
 
 ### 8.2 Struct and array literals
 
 - A struct literal gives every field exactly once, in declaration order: `point { east: 1, north: 2 }`. A field the struct doesn't have: `unknown_field`. A field given twice: `duplicate_field`. A missing field: `missing_field` at the `}`. Fields out of order: `field_order` at the first field out of place.
 - An array literal `[first, second, third]` has the expected array type, which must exist (`no_type_context` at the `[`), and exactly N elements (`array_length` at the `[`).
-- Equality (`eq`, `ne`) is not defined on arrays, structs or optionals: `type_mismatch` at the argument.
+- Equality (`equal`, `not_equal`) is not defined on arrays, structs or optionals: `type_mismatch` at the argument.
 
 ### 8.3 Optionals and error unions
 
 - `some(value)` has the expected optional type `?T`; with no expected type, it is `?T` where T is the value's type. `none` needs an expected type.
-- A function declared `fails E` returns either its result or an error, a variant of the enum E. In its body, `fail value;` returns the error, which must be of type E. `fail` in a function without `fails`: `type_mismatch` at `fail`.
+- A function declared `fails E` returns either its result or an error, a variant of the choice E. In its body, `fail value;` returns the error, which must be of type E. `fail` in a function without `fails`: `type_mismatch` at `fail`.
 - **Every call to a function that fails must be handled where it is made**, by an `else_clause` on the statement that contains it, and it must be the whole initializer (`let value: T = call() else failure { ... }`) or the whole statement (`call() else failure { ... }`). A failing call anywhere else, or with no `else`: `unhandled_error` at the call's name.
 - In `else failure { ... }`, `failure` is the error value, of type E. Write `else _ { ... }` to not name it.
 - An optional is unwrapped the same way: `let value: T = opt else { ... }`, with no binding. `opt` is any expression of type `?T`.
@@ -393,14 +393,14 @@ The compilers take the lexicons from these files when they are built, the way th
 - A function with a result type whose body does not end: `missing_return` at the function's closing `}`. (Ending by `break` or `continue` outside a loop can't happen, see below.)
 - `break` and `continue` outside a loop: `break_outside` at the keyword. They act on the innermost `while` or `for`.
 - `for name in lo..hi { ... }`: `lo` and `hi` share one integer type (as an operation's arguments do), evaluated once, before the loop. `name` is a read-only variable of that type that takes `lo`, `lo + 1`, … up to but not including `hi`. If `hi ≤ lo` the body never runs.
-- `match value { when ... { } ... }`: the value is an integer or an enum.
-  - For an enum, every variant must appear in exactly one arm: a missing variant is `missing_arm` at the `match`'s closing `}`; a repeated one is `duplicate_arm`. An enum match may not have an `else` arm: `match_else` at that `else`.
-  - For an integer, arm values are integer literals (or `neg(literal)`) of the value's type, each at most once (`duplicate_arm`), and the `else` arm is required: `match_else` at the closing `}` if it is missing.
-  - Arm values must be constants of the value's type: an enum variant (`color.red`) or an integer literal. Anything else: `type_mismatch`.
+- `match value { when ... { } ... }`: the value is an integer or a choice.
+  - For a choice, every variant must appear in exactly one arm: a missing variant is `missing_arm` at the `match`'s closing `}`; a repeated one is `duplicate_arm`. A choice match may not have an `else` arm: `match_else` at that `else`.
+  - For an integer, arm values are integer literals (or `negate(literal)`) of the value's type, each at most once (`duplicate_arm`), and the `else` arm is required: `match_else` at the closing `}` if it is missing.
+  - Arm values must be constants of the value's type: a choice variant (`color.red`) or an integer literal. Anything else: `type_mismatch`.
 
 ### 8.5 Constants
 
-`const name: T = value;` at module level. The value is a literal: an integer, float, `true`/`false`, an enum variant, `neg` of a numeric literal, `bytes_of("...")`, or an array or struct literal made of these. Anything else, including another constant's name: `not_constant` at the first part of the value that isn't. Constants are read-only values; indexing and field access work on them.
+`constant name: T = value;` at module level. The value is a literal: an integer, float, `true`/`false`, a choice variant, `negate` of a numeric literal, `bytes_of("...")`, or an array or struct literal made of these. Anything else, including another constant's name: `not_constant` at the first part of the value that isn't. Constants are read-only values; indexing and field access work on them.
 
 ## 9. Runtime functions
 
@@ -410,7 +410,7 @@ The runtime is the program's whole view of the OS. Each function below is a buil
 
 | Function | Signature |
 |---|---|
-| `write_stdout` | `(bytes: []u8): u64 fails io_error` — writes directly, after flushing the print buffer |
+| `write_standard_output` | `(bytes: []u8): u64 fails io_error` — writes directly, after flushing the print buffer |
 
 ### 9.2 Files
 
@@ -429,22 +429,22 @@ Paths are relative to the current directory or absolute. A path that is empty, l
 | Function | Signature |
 |---|---|
 | `tcp_listen` | `(address: [4]u8, port: u16, backlog: u32): listener fails net_error` — IPv4, with `SO_REUSEADDR` |
-| `tcp_accept` | `(inout server: listener): conn fails net_error` |
-| `conn_read` | `(inout peer: conn, inout buffer: []u8, timeout_ms: u32): u64 fails net_error` — 0 when the peer closed |
-| `conn_write` | `(inout peer: conn, bytes: []u8, timeout_ms: u32): u64 fails net_error` |
-| `conn_close` | `(sink peer: conn) fails net_error` |
+| `tcp_accept` | `(inout server: listener): connection fails net_error` |
+| `connection_read` | `(inout peer: connection, inout buffer: []u8, timeout_milliseconds: u32): u64 fails net_error` — 0 when the peer closed |
+| `connection_write` | `(inout peer: connection, bytes: []u8, timeout_milliseconds: u32): u64 fails net_error` |
+| `connection_close` | `(sink peer: connection) fails net_error` |
 | `listener_close` | `(sink server: listener) fails net_error` |
-| `clock_mono_ns` | `(): u64` — nanoseconds from a monotonic clock |
-| `sleep_ms` | `(ms: u32)` |
+| `clock_monotonic_nanoseconds` | `(): u64` — nanoseconds from a monotonic clock |
+| `sleep_milliseconds` | `(milliseconds: u32)` |
 | `format_u64` | `(inout buffer: []u8, position: u64, value: u64): u64 fails format_error` — writes the decimal digits at `position`, returns the count |
 
 A timeout of 0 means wait without limit.
 
-### 9.4 Error enums
+### 9.4 Error choices
 
 The variants, in ordinal order, and the errno values each maps from. Any other errno becomes `unexpected`.
 
-| Enum | Variants |
+| Choice | Variants |
 |---|---|
 | `io_error` | `broken_pipe` (EPIPE), `no_space` (ENOSPC, EDQUOT), `io` (EIO), `unexpected` |
 | `file_error` | `not_found` (ENOENT), `permission_denied` (EACCES, EPERM), `already_exists` (EEXIST), `is_directory` (EISDIR), `not_directory` (ENOTDIR), `no_space` (ENOSPC, EDQUOT), `too_many_open` (EMFILE, ENFILE), `bad_path` (ENAMETOOLONG, and the checks above), `io` (EIO), `unexpected` |
@@ -457,12 +457,12 @@ The variants, in ordinal order, and the errno values each maps from. Any other e
 
 - A program (a single file, or a package of kind `program`) must have a function `main` in its module `main`, with no parameters, no result type and no `fails`. None: `missing_main` at the end position of the main module's file (or `motl.toml:1:1` if the package has no `src/main.motl`). One with parameters, a result or `fails`: `bad_main` at its name. For `motlc test`, a missing `main` is not an error, but a `main` that exists must still be valid (`bad_main`). A library doesn't need `main`; if its module `main` has a function named `main`, the same rules apply to it.
 - The call graph (user functions and tests) must have no cycles, including a function calling itself. A call from F to G is part of a cycle if G can reach F through calls. Otherwise `recursion` at the name, in the call, of the first call in check order that is part of a cycle.
-- Output to stdout is buffered by the runtime and flushed at program end, at `exit`, before `write_stdout`, and at a trap.
-- A trap flushes stdout, writes `trap: KIND\n` to stderr, and exits with status 101. `KIND` is `overflow`, `divide_by_zero`, `exit_range`, `bounds`, `shift_range`, `conversion` or `io`. For `expect` and `expect_eq` the line has a location and, for `expect_eq`, the values:
+- Output to stdout is buffered by the runtime and flushed at program end, at `exit`, before `write_standard_output`, and at a trap.
+- A trap flushes stdout, writes `trap: KIND\n` to stderr, and exits with status 101. `KIND` is `overflow`, `divide_by_zero`, `exit_range`, `bounds`, `shift_range`, `conversion` or `io`. For `expect` and `expect_equal` the line has a location and, for `expect_equal`, the values:
 
 ```
 trap: expect at 12:5
-trap: expect_eq at src/parse.motl:12:5: got 4, expected 5
+trap: expect_equal at src/parse.motl:12:5: got 4, expected 5
 ```
 
   The location is that of the call's name, written as in error messages (section 1). `got` is the first argument, `expected` the second, printed as `print_i64`, `print_u64` or `print_bool` would.
@@ -478,11 +478,11 @@ The compiler stops at the first error, in this order:
 2. Each file, in module order (section 12.2): file checks, then lexing, then parsing. Within a file, the first error is the one with the smallest position.
 3. `use` declarations, for each module in module order, in source order: `unknown_module`, `duplicate_use`, `reserved_name`. Then `module_cycle`.
 4. Item names, for each module in module order, in source order: `reserved_name`, then `unknown_word`, then `duplicate_function` / `duplicate_name`; then `duplicate_test` for tests, across the package in check order.
-5. Struct and enum declarations, each module in order, in source order: each field or variant in order, with `unknown_word` and then `duplicate_field` or `duplicate_variant` (`reserved_name` does not apply), then field types (`unknown_type`, `not_public`, `slice_position`, `handle_in_value`, `bad_array_size`). Then `recursive_type`.
+5. Struct and choice declarations, each module in order, in source order: each field or variant in order, with `unknown_word` and then `duplicate_field` or `duplicate_variant` (`reserved_name` does not apply), then field types (`unknown_type`, `not_public`, `slice_position`, `handle_in_value`, `bad_array_size`). Then `recursive_type`.
 6. Constants, each module in order, in source order: the type (as in step 5), then the value (`not_constant`, then the value's type rules).
 7. Each function and test, in module order, in source order:
-    1. Its signature, left to right: each parameter's name (`reserved_name`, `unknown_word`, `shadowing`), mode and type (`unknown_type`, `not_public`, `bad_array_size`, `handle_in_value`, `mode_mismatch`), then the result type, then the `fails` type (must be an enum: `type_mismatch` at it).
-    2. Its body, one statement at a time in source order. For `if`, `while`, `for` and `match`, the statement is the keyword and its header (condition, range, value); the statements inside its blocks, and its arms, are checked afterwards in order. For a `let`, `var` or call statement with an `else_clause`, the statement is everything before the block, plus the `else` and its binding; the block's statements are checked afterwards, then `else_not_ending`. **Of all the errors in one statement, report the one at the smallest position.** When several share a position, report the first in this list: `unreachable_code`, `break_outside`, `unknown_name`, `unknown_module`, `not_public`, `unknown_field`, `unknown_variant`, `reserved_name`, `unknown_word`, `shadowing`, `unknown_type`, `bad_array_size`, `slice_position`, `handle_in_value`, `wrong_arity`, `not_callable`, `not_indexable`, `mode_mismatch`, `not_a_place`, `not_assignable`, `exclusive_access`, `handle_copy`, `unhandled_error`, `bad_else`, `void_value`, `unused_result`, `no_type_context`, `array_length`, `missing_field`, `duplicate_field`, `field_order`, `bad_conversion`, `literal_range`, `type_mismatch`.
+    1. Its signature, left to right: each parameter's name (`reserved_name`, `unknown_word`, `shadowing`), mode and type (`unknown_type`, `not_public`, `bad_array_size`, `handle_in_value`, `mode_mismatch`), then the result type, then the `fails` type (must be a choice: `type_mismatch` at it).
+    2. Its body, one statement at a time in source order. For `if`, `while`, `for` and `match`, the statement is the keyword and its header (condition, range, value); the statements inside its blocks, and its arms, are checked afterwards in order. For a `let`, `mutable` or call statement with an `else_clause`, the statement is everything before the block, plus the `else` and its binding; the block's statements are checked afterwards, then `else_not_ending`. **Of all the errors in one statement, report the one at the smallest position.** When several share a position, report the first in this list: `unreachable_code`, `break_outside`, `unknown_name`, `unknown_module`, `not_public`, `unknown_field`, `unknown_variant`, `reserved_name`, `unknown_word`, `shadowing`, `unknown_type`, `bad_array_size`, `slice_position`, `handle_in_value`, `wrong_arity`, `not_callable`, `not_indexable`, `mode_mismatch`, `not_a_place`, `not_assignable`, `exclusive_access`, `handle_copy`, `unhandled_error`, `bad_else`, `void_value`, `unused_result`, `no_type_context`, `array_length`, `missing_field`, `duplicate_field`, `field_order`, `bad_conversion`, `literal_range`, `type_mismatch`.
     3. `match` arm rules (`duplicate_arm`, `missing_arm`, `match_else`) are checked with the arms, after the arm's values and before its block.
     4. The handle walk (section 11.3).
     5. `unused_variable` and `var_never_assigned`, in declaration order (parameters first).
@@ -515,7 +515,7 @@ The compiler stops at the first error, in this order:
 
 For each function and test, walk the body in source order, keeping a state (live or consumed) for each handle variable in scope:
 
-- A `var` holding a handle starts live after its statement.
+- A `mutable` holding a handle starts live after its statement.
 - An argument `sink name`, or `return name;`: if `name` is consumed, `handle_used_after_close`; otherwise it becomes consumed. An argument `inout name` when consumed: `handle_used_after_close`.
 - `if`: walk the then-block, then the else-block (if any), each from the state before the `if`. Then merge the branches that don't end: if they disagree on any handle, `handle_maybe_closed` at `if`. If all branches end, the code after is unreachable anyway. `match` works the same over its arms, in order.
 - `while` and `for`: walk the body from the state before the loop. A handle declared outside the loop must have its starting state at the body's end and at each `break` and `continue` inside it (not inside a nested loop): otherwise `handle_closed_in_loop` there.
@@ -569,7 +569,7 @@ No `glossary.txt` means no words of the package's own.
 
 ## 13. Tests
 
-`test "description" { ... }` declares a test. Its body is checked like a function with no parameters and no result. Tests may call any function in their module, `pub` or not. Two tests in a package with the same module and description: `duplicate_test` at the second's string.
+`test "description" { ... }` declares a test. Its body is checked like a function with no parameters and no result. Tests may call any function in their module, `public` or not. Two tests in a package with the same module and description: `duplicate_test` at the second's string.
 
 `motlc INPUT.motl` and `motlc build` check tests but do not emit them. `motlc test` emits every test, in check order, and a `main` that runs them (section 14.4); in a program it also checks `main` but does not run it. A test passes if it returns; it fails if it traps.
 
@@ -578,7 +578,7 @@ The test program's output:
 ```
 ok   main: adds two numbers
 FAIL parse: reads the method
-     trap: expect_eq at src/parse.motl:12:5: got 4, expected 5
+     trap: expect_equal at src/parse.motl:12:5: got 4, expected 5
 2 tests: 1 passed, 1 failed
 ```
 
@@ -603,7 +603,7 @@ A debug build uses `-O0 -g` in place of `-O2`. Nothing else changes, and since t
 - A function `name` in module `main` becomes the C function `m_name`. In another module `a.b` it becomes `m_a__b__name`. Tests become `t_` followed by their index in check order. Parameters and locals `name` become `v_name`. The compiler's own names start with `t_` followed by a digit, or with `motl_` only when they come from the runtime. MotL names never contain `__` or start with `_`, so these never collide.
 - All functions are `static` and forward-declared before any definition.
 - Every call is evaluated into its own temporary, in left-to-right order, before the statement that uses it. Each C statement has at most one call, so evaluation order is fixed.
-- Integer operations call the runtime: `motl_OP_T` for `OP` in `add sub mul neg div_trunc div_floor rem mod wrap_add wrap_sub wrap_mul bit_and bit_or bit_xor bit_not shl shr` and `T` in `i8 … u64` (where the operation exists for T). Conversions call `motl_as_FROM_TO`, `motl_truncate_FROM_TO` and `motl_bitcast_FROM_TO`. Bounds checks call `motl_check_index(index, length)` and `motl_check_slice(lo, hi, length)`. `fma` calls `motl_fma_f32` or `motl_fma_f64`. Float arithmetic and all comparisons are plain C operators on already-evaluated temporaries.
+- Integer operations call the runtime: `motl_OP_T` for `T` in `i8 … u64` (where the operation exists for T). The runtime keeps short names for its C functions, so `OP` is the operation's name with these exceptions: `subtract` is `sub`, `multiply` is `mul`, `negate` is `neg`, `divide_truncate` is `div_trunc`, `divide_floor` is `div_floor`, `remainder` is `rem`, `modulo` is `mod`, `wrap_subtract` is `wrap_sub`, `wrap_multiply` is `wrap_mul`, `bit_exclusive_or` is `bit_xor`, `shift_left` is `shl` and `shift_right` is `shr`. The runtime functions of section 9 keep short C names too: `connection_read` calls `motl_conn_read`, and likewise `connection_write`, `connection_close`, `write_standard_output` (`motl_write_stdout`), `clock_monotonic_nanoseconds` (`motl_clock_mono_ns`) and `sleep_milliseconds` (`motl_sleep_ms`). `expect_equal` calls `motl_expect_eq_T` and `fused_multiply_add` calls `motl_fma_T`. Conversions call `motl_as_FROM_TO`, `motl_truncate_FROM_TO` and `motl_bitcast_FROM_TO`. Bounds checks call `motl_check_index(index, length)` and `motl_check_slice(lo, hi, length)`. `fused_multiply_add` calls `motl_fma_f32` or `motl_fma_f64`. Float arithmetic and all comparisons are plain C operators on already-evaluated temporaries.
 - Inside function bodies, **every line of C** is preceded by its own `#line LINE "PATH"` directive naming the MotL line it comes from: the line of the statement's first token, and for the C lines that evaluate a loop's condition or range, the line of `while` or `for`. (A `#line N` numbers the line after it N, the next N+1, and so on, so one directive per statement would drift.) This is how a debugger stops on MotL lines. `PATH` is the input path as given (single file) or the package directory as given joined with the file's path under it.
 - `print("…")` passes a C string literal and its length: `motl_print("…", N)`. Bytes outside printable ASCII, `"`, `\` and `?` are written as octal escapes `\NNN` (three digits), never `\value`. Non-ASCII code points become their UTF-8 bytes. The same goes for `bytes_of` and for test descriptions.
 - A `while` condition is evaluated again before every iteration: `while (1) { /* condition */ if (!t_N) break; /* body */ }`.
@@ -655,6 +655,6 @@ Clang writes each function's frame size to a `.su` file. The driver takes the ca
 - **Printing** is `print` with a literal plus one function per type (`print_i64`, `print_u64`, `print_bool`, `print_bytes`). There is no format string, so a `{` in a string is always just a brace. Float printing is absent.
 - **Errors carry no payload.** `unexpected` doesn't carry the errno.
 - **Exits.** `exit` takes an `i64` (as in slice 1); `u8` values widen to it.
-- **`sleep_ms`** is added to the runtime so a game loop doesn't spin.
-- **Words.** The design doc asks for a language without ambiguous words. Section 7.5 carries that to names: every declared name is made of words from a lexicon, each with one meaning. Only spelling is checked, against one definition per word; the compiler can't check that a program uses a word in its defined sense.
+- **`sleep_milliseconds`** is added to the runtime so a game loop doesn't spin.
+- **Words.** The design doc asks for a language without ambiguous words. Section 7.5 carries that to names: every declared name is made of words from a lexicon, each with one meaning. That is the rule. The norm, which the rule can't check, is that a name says what it is: MotL's keywords and built-ins are whole words for that reason. Only spelling is checked, against one definition per word; the compiler can't check that a program uses a word in its defined sense.
 - **The stack budget** is declared in `motl.toml`, the package's source of truth, rather than in a `.motl` file.

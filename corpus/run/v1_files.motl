@@ -1,9 +1,9 @@
 // expect: exit 0
-const path: [9]u8 = bytes_of("notes.txt");
-const text: [6]u8 = bytes_of("hello\n");
+constant path: [9]u8 = bytes_of("notes.txt");
+constant text: [6]u8 = bytes_of("hello\n");
 
-fn main() {
-    var out: file = file_create(path[0..9]) else _ {
+function main() {
+    mutable out: file = file_create(path[0..9]) else _ {
         print("create failed\n");
         return;
     }
@@ -18,11 +18,11 @@ fn main() {
     }
     print_u64(wrote);
     print("\n");
-    var input: file = file_open_read(path[0..9]) else _ {
+    mutable input: file = file_open_read(path[0..9]) else _ {
         print("open failed\n");
         return;
     }
-    var buffer: [64]u8 = fill(0);
+    mutable buffer: [64]u8 = fill(0);
     let got: u64 = file_read(inout input, inout buffer[0..64]) else _ {
         file_close(sink input) else _ {
             return;
@@ -33,8 +33,8 @@ fn main() {
         return;
     }
     print_bytes(buffer[0..got]);
-    var again: file = file_create(path[0..9]) else failure {
-        print_bool(eq(failure, file_error.already_exists));
+    mutable again: file = file_create(path[0..9]) else failure {
+        print_bool(equal(failure, file_error.already_exists));
         print("\n");
         return;
     }

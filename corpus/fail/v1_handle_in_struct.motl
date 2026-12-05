@@ -3,5 +3,5 @@ struct holder {
     document: file
 }
 
-fn main() {
+function main() {
 }

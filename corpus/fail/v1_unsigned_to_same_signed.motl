@@ -1,5 +1,5 @@
 // expect: error type_mismatch 4:22
-fn main() {
+function main() {
     let natural: u32 = 1;
     let index: i32 = natural;
     print_i64(index);

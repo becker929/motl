@@ -1,12 +1,12 @@
 // expect: exit 0
-fn main() {
-    var number: i64 = 0;
+function main() {
+    mutable number: i64 = 0;
     while true {
         number = add(number, 1);
-        if lt(number, 3) {
+        if less(number, 3) {
             continue;
         }
-        if gt(number, 5) {
+        if greater(number, 5) {
             break;
         }
         print_i64(number);

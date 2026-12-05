@@ -1,0 +1,2 @@
+error: syntax_error at 2:1: MotL writes `pub` as `public`.
+  help: Keywords are whole words: `function`, `public`, `constant`, `choice` and `mutable`.

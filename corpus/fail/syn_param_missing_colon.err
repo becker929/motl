@@ -1,2 +1,2 @@
-error: syntax_error at 2:16: Expected `:` after the parameter `number`, found `i64`.
+error: syntax_error at 2:22: Expected `:` after the parameter `number`, found `i64`.
   help: Each parameter has a type: `number: i64` or `number: bool`.

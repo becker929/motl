@@ -1,5 +1,5 @@
 // expect: error type_mismatch 3:11
-fn show(flag: bool) {
+function show(flag: bool) {
     match flag {
         when true {
             print("yes");
@@ -7,6 +7,6 @@ fn show(flag: bool) {
     }
 }
 
-fn main() {
+function main() {
     show(true);
 }

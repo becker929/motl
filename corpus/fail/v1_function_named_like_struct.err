@@ -1,2 +1,2 @@
-error: duplicate_name at 6:4: `point` is already the name of a struct, on line 2.
+error: duplicate_name at 6:10: `point` is already the name of a struct, on line 2.
   help: Each declaration in a module needs its own name.

@@ -1,0 +1,2 @@
+error: syntax_error at 3:5: MotL writes `var` as `mutable`.
+  help: Keywords are whole words: `function`, `public`, `constant`, `choice` and `mutable`.

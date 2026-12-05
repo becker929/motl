@@ -58,49 +58,49 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "ascii_operator.minus",
         message: r#"`-` is not an operator in MotL."#,
-        help: r#"Write `sub(left, right)` to subtract. For a negative number, write `neg(5)`."#,
+        help: r#"Write `subtract(left, right)` to subtract. For a negative number, write `negate(5)`."#,
         names: false,
     },
     Template {
         key: "ascii_operator.star",
         message: r#"`*` is not an operator in MotL."#,
-        help: r#"Write `mul(left, right)` to multiply."#,
+        help: r#"Write `multiply(left, right)` to multiply."#,
         names: false,
     },
     Template {
         key: "ascii_operator.slash",
         message: r#"`/` is not an operator in MotL."#,
-        help: r#"Write `div_trunc(left, right)` to divide rounding toward zero, or `div_floor(left, right)` to round down. Comments start with `//`."#,
+        help: r#"Write `divide_truncate(left, right)` to divide rounding toward zero, or `divide_floor(left, right)` to round down. Comments start with `//`."#,
         names: false,
     },
     Template {
         key: "ascii_operator.percent",
         message: r#"`%` is not an operator in MotL."#,
-        help: r#"Write `rem(left, right)` for a remainder with the sign of `left`, or `mod(left, right)` for one with the sign of `right`."#,
+        help: r#"Write `remainder(left, right)` for a remainder with the sign of `left`, or `modulo(left, right)` for one with the sign of `right`."#,
         names: false,
     },
     Template {
         key: "ascii_operator.less",
         message: r#"`<` is not an operator in MotL."#,
-        help: r#"Write `lt(left, right)` for less than, or `le(left, right)` for less than or equal."#,
+        help: r#"Write `less(left, right)` for less than, or `less_or_equal(left, right)` for less than or equal."#,
         names: false,
     },
     Template {
         key: "ascii_operator.greater",
         message: r#"`>` is not an operator in MotL."#,
-        help: r#"Write `gt(left, right)` for greater than, or `ge(left, right)` for greater than or equal."#,
+        help: r#"Write `greater(left, right)` for greater than, or `greater_or_equal(left, right)` for greater than or equal."#,
         names: false,
     },
     Template {
         key: "ascii_operator.equal_equal",
         message: r#"`==` is not an operator in MotL."#,
-        help: r#"Write `eq(left, right)` to compare. A single `=` gives a variable a value."#,
+        help: r#"Write `equal(left, right)` to compare. A single `=` gives a variable a value."#,
         names: false,
     },
     Template {
         key: "ascii_operator.bang",
         message: r#"`!` is not an operator in MotL."#,
-        help: r#"Write `not(flag)`, or `ne(left, right)` for not equal."#,
+        help: r#"Write `not(flag)`, or `not_equal(left, right)` for not equal."#,
         names: false,
     },
     Template {
@@ -351,8 +351,14 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "syntax.program_foreign",
-        message: r#"MotL functions start with `fn`, not `${name}`."#,
-        help: r#"Write `fn main() {` to start the main function, and `}` to end it."#,
+        message: r#"MotL functions start with `function`, not `${name}`."#,
+        help: r#"Write `function main() {` to start the main function, and `}` to end it."#,
+        names: false,
+    },
+    Template {
+        key: "syntax.old_keyword",
+        message: r#"MotL writes `${name}` as `${keyword}`."#,
+        help: r#"Keywords are whole words: `function`, `public`, `constant`, `choice` and `mutable`."#,
         names: false,
     },
     Template {
@@ -363,14 +369,14 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "syntax.program",
-        message: r#"Expected `fn` to start a function, found ${found}."#,
-        help: r#"Code goes inside functions, and every program starts in `main`. Write `fn main() {` before your code and `}` after it. At the top level you can also declare `struct`, `enum`, `const` and `test`."#,
+        message: r#"Expected `function` to start a function, found ${found}."#,
+        help: r#"Code goes inside functions, and every program starts in `main`. Write `function main() {` before your code and `}` after it. At the top level you can also declare `struct`, `choice`, `constant` and `test`."#,
         names: false,
     },
     Template {
         key: "syntax.pub_item",
-        message: r#"Expected `fn`, `struct`, `enum` or `const` after `pub`, found ${found}."#,
-        help: r#"`pub` makes a declaration visible to other modules: `pub fn parse(...) {`."#,
+        message: r#"Expected `function`, `struct`, `choice` or `constant` after `public`, found ${found}."#,
+        help: r#"`public` makes a declaration visible to other modules: `public function parse(...) {`."#,
         names: false,
     },
     Template {
@@ -387,26 +393,26 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "syntax.fn_name",
-        message: r#"Expected a function name after `fn`, found ${found}."#,
+        message: r#"Expected a function name after `function`, found ${found}."#,
         help: r#"Function names are lowercase words like `greet` or `add_total`."#,
         names: true,
     },
     Template {
         key: "syntax.fn_paren",
-        message: r#"Expected `(` after `fn ${name}`, found ${found}."#,
-        help: r#"Every function has parentheses for its parameters, even when there are none: `fn ${name}() {`."#,
+        message: r#"Expected `(` after `function ${name}`, found ${found}."#,
+        help: r#"Every function has parentheses for its parameters, even when there are none: `function ${name}() {`."#,
         names: false,
     },
     Template {
         key: "syntax.param_first",
         message: r#"Expected a parameter name or `)`, found ${found}."#,
-        help: r#"Parameters are written `name: type` and separated by commas: `fn area(width: i64, height: i64): i64 {`. Put `inout` or `sink` first to change the mode."#,
+        help: r#"Parameters are written `name: type` and separated by commas: `function area(width: i64, height: i64): i64 {`. Put `inout` or `sink` first to change the mode."#,
         names: true,
     },
     Template {
         key: "syntax.param_next",
         message: r#"Expected a parameter name after `,`, found ${found}."#,
-        help: r#"Parameters are written `name: type` and separated by commas: `fn area(width: i64, height: i64): i64 {`."#,
+        help: r#"Parameters are written `name: type` and separated by commas: `function area(width: i64, height: i64): i64 {`."#,
         names: true,
     },
     Template {
@@ -501,44 +507,44 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "syntax.enum_name",
-        message: r#"Expected an enum name after `enum`, found ${found}."#,
-        help: r#"Write `enum color { red, green, blue }`."#,
+        message: r#"Expected a choice name after `choice`, found ${found}."#,
+        help: r#"Write `choice color { red, green, blue }`."#,
         names: true,
     },
     Template {
         key: "syntax.enum_open",
-        message: r#"Expected `{` after `enum ${name}`, found ${found}."#,
-        help: r#"An enum lists its variants in braces: `enum ${name} { first, second }`."#,
+        message: r#"Expected `{` after `choice ${name}`, found ${found}."#,
+        help: r#"A choice lists its variants in braces: `choice ${name} { first, second }`."#,
         names: false,
     },
     Template {
         key: "syntax.variant_name",
         message: r#"Expected a variant name, found ${found}."#,
-        help: r#"Variants are names separated by commas. An enum has at least one."#,
+        help: r#"Variants are names separated by commas. A choice has at least one."#,
         names: true,
     },
     Template {
         key: "syntax.variant_after",
         message: r#"Expected `,` or `}` after the variant `${name}`, found ${found}."#,
-        help: r#"Separate variants with commas, with none after the last, and close the enum with `}`."#,
+        help: r#"Separate variants with commas, with none after the last, and close the choice with `}`."#,
         names: false,
     },
     Template {
         key: "syntax.const_name",
-        message: r#"Expected a name after `const`, found ${found}."#,
-        help: r#"Write `const limit: u32 = 100;`."#,
+        message: r#"Expected a name after `constant`, found ${found}."#,
+        help: r#"Write `constant limit: u32 = 100;`."#,
         names: true,
     },
     Template {
         key: "syntax.const_colon",
-        message: r#"Expected `:` and a type after `const ${name}`, found ${found}."#,
-        help: r#"Every constant has a type: `const ${name}: u32 = 100;`."#,
+        message: r#"Expected `:` and a type after `constant ${name}`, found ${found}."#,
+        help: r#"Every constant has a type: `constant ${name}: u32 = 100;`."#,
         names: false,
     },
     Template {
         key: "syntax.const_equals",
-        message: r#"Expected `=` and a value after `const ${name}: ${type}`, found ${found}."#,
-        help: r#"Every constant has a value: `const ${name}: ${type} = ...;`."#,
+        message: r#"Expected `=` and a value after `constant ${name}: ${type}`, found ${found}."#,
+        help: r#"Every constant has a value: `constant ${name}: ${type} = ...;`."#,
         names: false,
     },
     Template {
@@ -550,7 +556,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.test_body",
         message: r#"Expected `{` to start the test's body, found ${found}."#,
-        help: r#"A test's body is a block: `test "adds two numbers" { expect_eq(add(2, 2), 4); }`."#,
+        help: r#"A test's body is a block: `test "adds two numbers" { expect_equal(add(2, 2), 4); }`."#,
         names: false,
     },
     Template {
@@ -561,7 +567,7 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "syntax.block_fn",
-        message: r#"Found `fn` inside the block that opens on line ${line}."#,
+        message: r#"Found `function` inside the block that opens on line ${line}."#,
         help: r#"Functions can't be nested. Close the block with `}` first."#,
         names: false,
     },
@@ -573,14 +579,14 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "syntax.local_const",
-        message: r#"`const` declares constants at the top level, outside functions."#,
+        message: r#"`constant` declares constants at the top level, outside functions."#,
         help: r#"Inside a function, use `let` for a value that never changes: `let limit: i64 = 10;`."#,
         names: false,
     },
     Template {
         key: "syntax.statement",
         message: r#"Expected a statement or `}`, found ${found}."#,
-        help: r#"A statement is a `let`, `var`, assignment, `if`, `while`, `for`, `match`, `return`, `break`, `continue` or call, such as `print("hi\n");`. A block ends with `}`."#,
+        help: r#"A statement is a `let`, `mutable`, assignment, `if`, `while`, `for`, `match`, `return`, `break`, `continue` or call, such as `print("hi\n");`. A block ends with `}`."#,
         names: false,
     },
     Template {
@@ -604,7 +610,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.foreign_type",
         message: r#"In MotL the type comes after the name, not before it."#,
-        help: r#"Write `let count: i64 = 0;`. Use `var` instead of `let` if it will change."#,
+        help: r#"Write `let count: i64 = 0;`. Use `mutable` instead of `let` if it will change."#,
         names: false,
     },
     Template {
@@ -628,7 +634,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.after_dot",
         message: r#"Expected a name after `.`, found ${found}."#,
-        help: r#"A dot is followed by a field, an enum variant or a module's item: `point.xx`, `color.red`, `http.parse`."#,
+        help: r#"A dot is followed by a field, a choice variant or a module's item: `point.xx`, `color.red`, `http.parse`."#,
         names: true,
     },
     Template {
@@ -724,7 +730,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.for_range",
         message: r#"Expected `..` in the range of `for ${name}`, found ${found}."#,
-        help: r#"A range is `low..high`, and stops before `high`: `for ${name} in 0..len(items) { ... }`."#,
+        help: r#"A range is `low..high`, and stops before `high`: `for ${name} in 0..length(items) { ... }`."#,
         names: false,
     },
     Template {
@@ -778,7 +784,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.value_paren",
         message: r#"Expected a value, found `(`."#,
-        help: r#"Parentheses only follow a function's name. Conditions need none: `if lt(left, right) {`."#,
+        help: r#"Parentheses only follow a function's name. Conditions need none: `if less(left, right) {`."#,
         names: false,
     },
     Template {
@@ -916,7 +922,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "unknown_type",
         message: r#"`${name}` is not a type."#,
-        help: r#"The built-in types are `i8`-`i64`, `u8`-`u64`, `f32`, `f64` and `bool`. Declare your own with `struct` or `enum`."#,
+        help: r#"The built-in types are `i8`-`i64`, `u8`-`u64`, `f32`, `f64` and `bool`. Declare your own with `struct` or `choice`."#,
         names: false,
     },
     Template {
@@ -988,7 +994,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "unknown_name.assign_target",
         message: r#"Nothing named `${name}` exists here."#,
-        help: r#"Declare it first with `var`: `var ${name}: i64 = 0;`."#,
+        help: r#"Declare it first with `mutable`: `mutable ${name}: i64 = 0;`."#,
         names: false,
     },
     Template {
@@ -1012,7 +1018,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "unknown_name.call",
         message: r#"There is no function named `${name}`."#,
-        help: r#"Define it with `fn ${name}() { ... }`, or check the list of operations."#,
+        help: r#"Define it with `function ${name}() { ... }`, or check the list of operations."#,
         names: false,
     },
     Template {
@@ -1024,7 +1030,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "unknown_name.in_module",
         message: r#"The module `${module}` has nothing named `${name}`."#,
-        help: r#"Check the module's file. Only its `pub` declarations can be used from here."#,
+        help: r#"Check the module's file. Only its `public` declarations can be used from here."#,
         names: false,
     },
     Template {
@@ -1047,38 +1053,38 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "var_never_assigned",
-        message: r#"`${name}` is a `var`, but it never changes."#,
+        message: r#"`${name}` is a `mutable`, but it never changes."#,
         help: r#"If it should change, assign it somewhere, like `${name} = ...;`. If it shouldn't, declare it with `let`: `let ${name}: ${t} = ...;`."#,
         names: false,
     },
     Template {
         key: "not_assignable.let",
         message: r#"`${name}` was declared with `let` on line ${line}, so it can't change."#,
-        help: r#"To change it, declare it with `var`: `var ${name}: ${t} = ...;`."#,
+        help: r#"To change it, declare it with `mutable`: `mutable ${name}: ${t} = ...;`."#,
         names: false,
     },
     Template {
         key: "not_assignable.parameter",
         message: r#"`${name}` is a parameter, and parameters can't change unless they are `inout`."#,
-        help: r#"Copy it into a variable first: `var current: ${t} = ${name};`. To change the caller's value, declare it `inout ${name}: ${t}`."#,
+        help: r#"Copy it into a variable first: `mutable current: ${t} = ${name};`. To change the caller's value, declare it `inout ${name}: ${t}`."#,
         names: false,
     },
     Template {
         key: "not_assignable.function",
         message: r#"`${name}` is a function, so it can't be assigned."#,
-        help: r#"Only variables declared with `var` can change."#,
+        help: r#"Only variables declared with `mutable` can change."#,
         names: false,
     },
     Template {
         key: "not_assignable.constant",
         message: r#"`${name}` is a constant, so it can't change."#,
-        help: r#"Copy it into a variable first: `var current: ${t} = ${name};`."#,
+        help: r#"Copy it into a variable first: `mutable current: ${t} = ${name};`."#,
         names: false,
     },
     Template {
         key: "not_assignable.for_variable",
         message: r#"`${name}` is the counter of a `for` loop, so it can't change."#,
-        help: r#"`for` sets it on every pass. To count by hand, use `var` and `while`."#,
+        help: r#"`for` sets it on every pass. To count by hand, use `mutable` and `while`."#,
         names: false,
     },
     Template {
@@ -1102,7 +1108,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "type_mismatch.string_argument",
         message: r#"Argument ${i} of `${name}` must be ${expected}, but this is a string."#,
-        help: r#"Only `print` takes a string. To pass text as bytes, make a constant: `const word: [5]u8 = bytes_of("hello");`."#,
+        help: r#"Only `print` takes a string. To pass text as bytes, make a constant: `constant word: [5]u8 = bytes_of("hello");`."#,
         names: false,
     },
     Template {
@@ -1132,7 +1138,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "type_mismatch.not_comparable",
         message: r#"`${name}` can't compare ${actual} values."#,
-        help: r#"`eq` and `ne` compare numbers, bools and enums. Compare arrays and structs part by part."#,
+        help: r#"`equal` and `not_equal` compare numbers, bools and choices. Compare arrays and structs part by part."#,
         names: false,
     },
     Template {
@@ -1144,7 +1150,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "type_mismatch.fail_outside",
         message: r#"`${fn}` has no error type, so it can't `fail`."#,
-        help: r#"Declare what it fails with: `fn ${fn}(...) fails parse_error {`."#,
+        help: r#"Declare what it fails with: `function ${fn}(...) fails parse_error {`."#,
         names: false,
     },
     Template {
@@ -1155,26 +1161,26 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "type_mismatch.fails_type",
-        message: r#"The error type after `fails` must be an enum, but ${type} is not."#,
-        help: r#"Declare the errors as an enum: `enum parse_error { too_long, bad_digit }`."#,
+        message: r#"The error type after `fails` must be a choice, but ${type} is not."#,
+        help: r#"Declare the errors as a choice: `choice parse_error { too_long, bad_digit }`."#,
         names: false,
     },
     Template {
         key: "type_mismatch.arm_value",
         message: r#"Each `when` value must be ${expected}, but this is ${actual}."#,
-        help: r#"A `when` lists fixed values: enum variants like `color.red`, or numbers like `1`."#,
+        help: r#"A `when` lists fixed values: choice variants like `color.red`, or numbers like `1`."#,
         names: false,
     },
     Template {
         key: "type_mismatch.match_value",
-        message: r#"`match` works on integers and enums, but this is ${actual}."#,
+        message: r#"`match` works on integers and choices, but this is ${actual}."#,
         help: r#"For a bool, use `if`."#,
         names: false,
     },
     Template {
         key: "type_mismatch.for_range",
         message: r#"The range of `for` must be two integers of the same type, but this is ${actual}."#,
-        help: r#"Write `for count in 0..10 { ... }`, or with a variable bound, `for index in 0..len(items) { ... }`."#,
+        help: r#"Write `for count in 0..10 { ... }`, or with a variable bound, `for index in 0..length(items) { ... }`."#,
         names: false,
     },
     Template {
@@ -1192,7 +1198,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "type_mismatch.condition",
         message: r#"The condition of `${kw}` must be `bool`, but this is ${actual}."#,
-        help: r#"MotL doesn't treat numbers as true or false. Compare instead: `${kw} ne(count, 0) {`."#,
+        help: r#"MotL doesn't treat numbers as true or false. Compare instead: `${kw} not_equal(count, 0) {`."#,
         names: false,
     },
     Template {
@@ -1222,7 +1228,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "type_mismatch.return_extra",
         message: r#"`${fn}` has no result type, so `return` can't carry a value."#,
-        help: r#"To return a value, declare its type: `fn ${fn}(...): i64 {`. Otherwise write `return;`."#,
+        help: r#"To return a value, declare its type: `function ${fn}(...): i64 {`. Otherwise write `return;`."#,
         names: false,
     },
     Template {
@@ -1252,7 +1258,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "no_type_context",
         message: r#"The type of ${what} isn't known here."#,
-        help: r#"Give it a declared type, like `let empty: ?i64 = none;` or `var buffer: [64]u8 = fill(0);`."#,
+        help: r#"Give it a declared type, like `let empty: ?i64 = none;` or `mutable buffer: [64]u8 = fill(0);`."#,
         names: false,
     },
     Template {
@@ -1282,7 +1288,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "duplicate_variant",
         message: r#"The variant `${variant}` is listed twice."#,
-        help: r#"Each variant of an enum appears once."#,
+        help: r#"Each variant of a choice appears once."#,
         names: false,
     },
     Template {
@@ -1348,19 +1354,19 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "not_a_place.inout",
         message: r#"An `inout` argument must be a variable you can change, and this is not."#,
-        help: r#"Pass a `var`, an `inout` parameter, or part of one: `inout buffer`, `inout point.xx`, `inout buffer[0..16]`."#,
+        help: r#"Pass a `mutable`, an `inout` parameter, or part of one: `inout buffer`, `inout point.xx`, `inout buffer[0..16]`."#,
         names: false,
     },
     Template {
         key: "not_a_place.sink",
-        message: r#"A `sink` argument must be a handle variable, like `sink conn`."#,
+        message: r#"A `sink` argument must be a handle variable, like `sink connection`."#,
         help: r#"`sink` hands the handle over, so the name can't be used afterwards."#,
         names: false,
     },
     Template {
         key: "exclusive_access",
         message: r#"`${root}` is passed twice in this call, and one of them can change it."#,
-        help: r#"While a call may change a variable, nothing else in the call may see it. To swap two elements, use `swap_elems(inout ${root}, index, place)`."#,
+        help: r#"While a call may change a variable, nothing else in the call may see it. To swap two elements, use `swap_elements(inout ${root}, index, place)`."#,
         names: false,
     },
     Template {
@@ -1384,7 +1390,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "handle_in_value",
         message: r#"A ${type} handle can't be stored here."#,
-        help: r#"A handle lives in one `var` and is closed exactly once, so it can't be copied into other values. Declare it `var ${example}: ${type_bare} = ...`."#,
+        help: r#"A handle lives in one `mutable` and is closed exactly once, so it can't be copied into other values. Declare it `mutable ${example}: ${type_bare} = ...`."#,
         names: false,
     },
     Template {
@@ -1396,7 +1402,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "not_constant",
         message: r#"A constant's value must be written out, and this is computed."#,
-        help: r#"Constants hold literals: numbers, `true`/`false`, enum variants, `bytes_of("...")`, and arrays and structs of these. Compute values inside a function instead."#,
+        help: r#"Constants hold literals: numbers, `true`/`false`, choice variants, `bytes_of("...")`, and arrays and structs of these. Compute values inside a function instead."#,
         names: false,
     },
     Template {
@@ -1444,7 +1450,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "handle_copy.source",
         message: r#"A handle variable can only be set by the call that opens it."#,
-        help: r#"Open it in the declaration: `var document: file = file_open_read(path) else failure { ... }`."#,
+        help: r#"Open it in the declaration: `mutable document: file = file_open_read(path) else failure { ... }`."#,
         names: false,
     },
     Template {
@@ -1509,8 +1515,8 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "not_public",
-        message: r#"`${module}.${name}` is not `pub`."#,
-        help: r#"Only `pub` declarations can be used from other modules. Mark it `pub` in its file."#,
+        message: r#"`${module}.${name}` is not `public`."#,
+        help: r#"Only `public` declarations can be used from other modules. Mark it `public` in its file."#,
         names: false,
     },
     Template {
@@ -1624,7 +1630,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "missing_arm",
         message: r#"This `match` doesn't handle `${enum}.${variant}`."#,
-        help: r#"A `match` on an enum lists every variant, so adding a variant later shows every place to update. Add `when ${enum}.${variant} { ... }`."#,
+        help: r#"A `match` on a choice lists every variant, so adding a variant later shows every place to update. Add `when ${enum}.${variant} { ... }`."#,
         names: false,
     },
     Template {
@@ -1635,7 +1641,7 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "match_else.enum",
-        message: r#"A `match` on an enum can't have `else`."#,
+        message: r#"A `match` on a choice can't have `else`."#,
         help: r#"List every variant instead, so adding a variant later shows every place to update."#,
         names: false,
     },
@@ -1654,19 +1660,19 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "missing_main",
         message: r#"This program has no `main` function."#,
-        help: r#"Every program starts in `main`. Add: `fn main() { print("hello\n"); }`."#,
+        help: r#"Every program starts in `main`. Add: `function main() { print("hello\n"); }`."#,
         names: false,
     },
     Template {
         key: "bad_main.parameters",
         message: r#"`main` can't have parameters."#,
-        help: r#"Write `fn main() {`. A program gets no input in this version."#,
+        help: r#"Write `function main() {`. A program gets no input in this version."#,
         names: false,
     },
     Template {
         key: "bad_main.result",
         message: r#"`main` can't return a value."#,
-        help: r#"Write `fn main() {`. To end with a status code, call `exit(code);`."#,
+        help: r#"Write `function main() {`. To end with a status code, call `exit(code);`."#,
         names: false,
     },
     Template {

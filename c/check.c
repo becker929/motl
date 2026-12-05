@@ -114,7 +114,7 @@ static bool is_future_word(const char *name) {
 
 static bool is_type_word(const char *name) {
     static const char *const words[] = {"i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64",
-                                        "bool", "str", "file", "listener", "conn", "io_error", "file_error",
+                                        "bool", "str", "file", "listener", "connection", "io_error", "file_error",
                                         "net_error", "format_error"};
     for (size_t k = 0; k < sizeof words / sizeof words[0]; k++) {
         if (strcmp(words[k], name) == 0) return true;
@@ -152,7 +152,7 @@ static const char *item_kind(const Item *it) {
     switch (it->kind) {
     case IT_FN: return "function";
     case IT_STRUCT: return "struct";
-    case IT_ENUM: return "enum";
+    case IT_ENUM: return "choice";
     case IT_CONST: return "constant";
     default: return "test";
     }
@@ -234,14 +234,18 @@ static const struct {
     {"write", "print"}, {"console_log", "print"},
     {"print_int", "print_i64"}, {"print_num", "print_i64"}, {"print_number", "print_i64"},
     {"print_integer", "print_i64"}, {"print_uint", "print_u64"}, {"print_unsigned", "print_u64"},
-    {"length", "len"}, {"size", "len"}, {"count", "len"},
+    {"len", "length"}, {"size", "length"}, {"count", "length"},
     {"assert", "expect"}, {"check", "expect"},
-    {"assert_eq", "expect_eq"}, {"assert_equal", "expect_eq"}, {"check_eq", "expect_eq"},
-    {"plus", "add"}, {"minus", "sub"}, {"subtract", "sub"}, {"times", "mul"}, {"multiply", "mul"},
-    {"div", "div_trunc"}, {"divide", "div_trunc"}, {"modulo", "mod"},
-    {"equals", "eq"}, {"equal", "eq"}, {"is_equal", "eq"},
-    {"less", "lt"}, {"less_than", "lt"}, {"greater", "gt"}, {"greater_than", "gt"},
-    {"negate", "neg"}, {"quit", "exit"},
+    {"assert_eq", "expect_equal"}, {"assert_equal", "expect_equal"}, {"check_eq", "expect_equal"},
+    {"expect_eq", "expect_equal"},
+    {"plus", "add"}, {"minus", "subtract"}, {"sub", "subtract"}, {"times", "multiply"}, {"mul", "multiply"},
+    {"div", "divide_truncate"}, {"div_trunc", "divide_truncate"}, {"div_floor", "divide_floor"},
+    {"rem", "remainder"}, {"mod", "modulo"},
+    {"equals", "equal"}, {"eq", "equal"}, {"is_equal", "equal"}, {"ne", "not_equal"},
+    {"lt", "less"}, {"less_than", "less"}, {"le", "less_or_equal"},
+    {"gt", "greater"}, {"greater_than", "greater"}, {"ge", "greater_or_equal"},
+    {"neg", "negate"}, {"shl", "shift_left"}, {"shr", "shift_right"}, {"fma", "fused_multiply_add"},
+    {"swap_elems", "swap_elements"}, {"quit", "exit"},
 };
 
 static const char *suggest_call(const char *name) {
@@ -332,7 +336,7 @@ static Type *prim_by_name(const char *n) {
     } prims[] = {
         {"i8", &T_I8}, {"i16", &T_I16}, {"i32", &T_I32}, {"i64", &T_I64}, {"u8", &T_U8}, {"u16", &T_U16},
         {"u32", &T_U32}, {"u64", &T_U64}, {"f32", &T_F32}, {"f64", &T_F64}, {"bool", &T_BOOL},
-        {"file", &T_FILE}, {"listener", &T_LISTENER}, {"conn", &T_CONN},
+        {"file", &T_FILE}, {"listener", &T_LISTENER}, {"connection", &T_CONN},
     };
     for (size_t k = 0; k < sizeof prims / sizeof prims[0]; k++) {
         if (strcmp(prims[k].name, n) == 0) return prims[k].t;
@@ -346,7 +350,7 @@ static void unknown_type(const char *name, Pos pos) {
                                           "str", "usize", "isize", "size_t", "uint", "int64", "uint64",
                                           "boolean", NULL};
     static const char *const builtin_types[] = {"i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32",
-                                                "f64", "bool", "file", "listener", "conn", "io_error",
+                                                "f64", "bool", "file", "listener", "connection", "io_error",
                                                 "file_error", "net_error", "format_error", NULL};
     const char *best = NULL;
     int best_d = 0;
@@ -445,7 +449,7 @@ static Type *resolve_quiet(TypeExpr *tx, TypeCtx ctx) {
 /* ---- literals ------------------------------------------------------------ */
 
 static bool is_neg_literal(const Expr *e) {
-    return e->kind == E_CALL && e->nsegs == 0 && strcmp(e->name, "neg") == 0 && e->nargs == 1 &&
+    return e->kind == E_CALL && e->nsegs == 0 && strcmp(e->name, "negate") == 0 && e->nargs == 1 &&
            e->args[0].mode == MODE_LET && (e->args[0].expr->kind == E_INT || e->args[0].expr->kind == E_FLOAT);
 }
 
@@ -454,7 +458,7 @@ static bool is_literal(const Expr *e) { return e->kind == E_INT || e->kind == E_
 static const Expr *lit_base(const Expr *e) { return is_neg_literal(e) ? e->args[0].expr : e; }
 
 static char *lit_text(const Expr *e) {
-    if (is_neg_literal(e)) return strf("neg(%s)", e->args[0].expr->text);
+    if (is_neg_literal(e)) return strf("negate(%s)", e->args[0].expr->text);
     return e->text;
 }
 

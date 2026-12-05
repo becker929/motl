@@ -73,8 +73,8 @@ def load():
 
 # MotL code in the docs: every part of every identifier must be a word.
 DOCS = ['targets/http_server/TUTORIAL.md']
-KEYWORDS = set('fn let var if else while for in match when break continue return fail fails true false none '
-               'some pub use struct enum const inout sink test as truncate bitcast'.split())
+KEYWORDS = set('function let mutable if else while for in match when break continue return fail fails true false none '
+               'some public use struct choice constant inout sink test as truncate bitcast'.split())
 
 
 def doc_problems(words):

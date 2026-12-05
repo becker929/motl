@@ -1,4 +1,4 @@
 // expect: error bad_whitespace 2
-fn main() {
+function main() {
     print("x\n");
 }

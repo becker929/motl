@@ -1,2 +1,2 @@
-error: syntax_error at 2:1: MotL functions start with `fn`, not `def`.
-  help: Write `fn main() {` to start the main function, and `}` to end it.
+error: syntax_error at 2:1: MotL functions start with `function`, not `def`.
+  help: Write `function main() {` to start the main function, and `}` to end it.

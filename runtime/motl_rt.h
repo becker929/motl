@@ -49,7 +49,7 @@ static inline void motl_exit(int64_t code) {
     motl_exit_now(code);
 }
 
-/* expect and expect_eq. `where` is the call's location as the spec writes
+/* expect and expect_equal. `where` is the call's location as the spec writes
  * it ("12:5" or "src/parse.motl:12:5"). */
 void motl_expect(bool ok, const char *where);
 void motl_expect_eq_i64(int64_t got, int64_t expected, const char *where);

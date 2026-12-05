@@ -1,5 +1,5 @@
 // expect: error unused_variable 3
-fn main() {
-    var amount: i64 = 1;
+function main() {
+    mutable amount: i64 = 1;
     amount = 2;
 }

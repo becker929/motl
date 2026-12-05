@@ -1,5 +1,5 @@
 // expect: error type_mismatch 5:25
-fn main() {
+function main() {
     let left: u8 = 1;
     let right: u32 = 2;
     print_u64(add(left, right));

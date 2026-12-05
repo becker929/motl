@@ -1,5 +1,5 @@
 // expect: error type_mismatch 3:21
-fn main() {
+function main() {
     let half: i64 = 1.5;
     print_i64(half);
 }

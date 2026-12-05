@@ -1,5 +1,5 @@
 // expect: error unknown_word 3:9
-fn main() {
+function main() {
     for ii in 0..3 {
         print_i64(ii);
     }

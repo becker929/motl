@@ -1,6 +1,6 @@
-// expect: error reserved_name 2:4
-fn file_read() {
+// expect: error reserved_name 2:10
+function file_read() {
 }
 
-fn main() {
+function main() {
 }

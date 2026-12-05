@@ -153,18 +153,27 @@ fn alias(name: &str) -> Option<&'static str> {
         "println" | "printf" | "puts" | "echo" | "write" | "console_log" => "print",
         "print_int" | "print_num" | "print_number" | "print_integer" => "print_i64",
         "print_uint" | "print_unsigned" => "print_u64",
-        "length" | "size" | "count" => "len",
+        "len" | "size" | "count" => "length",
         "assert" | "check" => "expect",
-        "assert_eq" | "assert_equal" | "check_eq" => "expect_eq",
+        "assert_eq" | "assert_equal" | "check_eq" | "expect_eq" => "expect_equal",
         "plus" => "add",
-        "minus" | "subtract" => "sub",
-        "times" | "multiply" => "mul",
-        "div" | "divide" => "div_trunc",
-        "modulo" => "mod",
-        "equals" | "equal" | "is_equal" => "eq",
-        "less" | "less_than" => "lt",
-        "greater" | "greater_than" => "gt",
-        "negate" => "neg",
+        "minus" | "sub" => "subtract",
+        "times" | "mul" => "multiply",
+        "div" | "div_trunc" => "divide_truncate",
+        "div_floor" => "divide_floor",
+        "rem" => "remainder",
+        "mod" => "modulo",
+        "equals" | "eq" | "is_equal" => "equal",
+        "ne" => "not_equal",
+        "lt" | "less_than" => "less",
+        "le" => "less_or_equal",
+        "gt" | "greater_than" => "greater",
+        "ge" => "greater_or_equal",
+        "neg" => "negate",
+        "shl" => "shift_left",
+        "shr" => "shift_right",
+        "fma" => "fused_multiply_add",
+        "swap_elems" => "swap_elements",
         "quit" => "exit",
         _ => return None,
     })
@@ -192,7 +201,7 @@ fn literal_of(e: &Expr) -> Option<Lit> {
         ExprKind::Int(v) => Some(Lit::Int(i128::from(*v))),
         ExprKind::Float => Some(Lit::Float(e.text.clone())),
         ExprKind::Call { callee, args, .. }
-            if callee.root == "neg" && callee.parts.is_empty() && args.len() == 1 && args[0].mode == Mode::Let =>
+            if callee.root == "negate" && callee.parts.is_empty() && args.len() == 1 && args[0].mode == Mode::Let =>
         {
             match &args[0].expr.kind {
                 ExprKind::Int(v) => Some(Lit::Int(-i128::from(*v))),
@@ -1427,8 +1436,8 @@ impl<'a> Fx<'a> {
 
     fn swap_indexes(&mut self, args: &[Arg], sig: &str) {
         for k in 1..3 {
-            self.mode_check(&args[k], Mode::Let, k + 1, "swap_elems");
-            let want = Want::Arg { callee: "swap_elems", index: k + 1, signature: sig, text: "" };
+            self.mode_check(&args[k], Mode::Let, k + 1, "swap_elements");
+            let want = Want::Arg { callee: "swap_elements", index: k + 1, signature: sig, text: "" };
             self.value(&args[k].expr, &U64, want, Ex { slice_ok: true, ..Ex::default() });
         }
     }
