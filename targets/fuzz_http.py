@@ -357,6 +357,12 @@ def main(argv):
         elif a == '--slow':
             opts['slow'] = True
             i += 1
+        elif a in ('-h', '--help'):
+            sys.stdout.write(__doc__)
+            return 0
+        elif a.startswith('-'):
+            sys.stderr.write('fuzz_http.py: unknown option %s\n%s' % (a, __doc__))
+            return 2
         else:
             args.append(a)
             i += 1
