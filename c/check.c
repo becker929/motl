@@ -457,6 +457,25 @@ static bool is_literal(const Expr *e) { return e->kind == E_INT || e->kind == E_
 
 static const Expr *lit_base(const Expr *e) { return is_neg_literal(e) ? e->args[0].expr : e; }
 
+/* SPEC.md section 5.2: a literal, or an operation over one shared type whose
+ * arguments are all such untyped expressions, is untyped. */
+static bool is_untyped(const Expr *e) {
+    if (is_literal(e)) return true;
+    if (e->kind != E_CALL || e->nsegs != 0 || e->nargs == 0) return false;
+    const Builtin *b = find_builtin(e->name);
+    if (!b || b->bk != BK_SHARED || b->res != RES_SAME) return false;
+    for (int k = 0; k < e->nargs; k++) {
+        if (e->args[k].mode != MODE_LET || !is_untyped(e->args[k].expr)) return false;
+    }
+    return true;
+}
+
+/* The leftmost literal of an untyped expression: it gives the default type. */
+static const Expr *untyped_base(const Expr *e) {
+    while (!is_literal(e)) e = e->args[0].expr;
+    return lit_base(e);
+}
+
 static char *lit_text(const Expr *e) {
     if (is_neg_literal(e)) return strf("negate(%s)", e->args[0].expr->text);
     return e->text;
@@ -784,7 +803,7 @@ static Type *chk_shared(Expr *e, const Builtin *b, Type *expected) {
     if (b->res == RES_SAME && expected && group_accepts(b->group, expected)) op_expected = expected;
     int first = -1;
     for (int k = 0; k < n; k++) {
-        if (!is_literal(e->args[k].expr)) {
+        if (!is_untyped(e->args[k].expr)) {
             first = k;
             break;
         }
@@ -813,12 +832,14 @@ static Type *chk_shared(Expr *e, const Builtin *b, Type *expected) {
         }
     } else {
         T = op_expected;
-        if (!T && n > 0) T = lit_base(e->args[0].expr)->kind == E_INT ? &T_I64 : &T_F64;
+        if (!T && n > 0) T = untyped_base(e->args[0].expr)->kind == E_INT ? &T_I64 : &T_F64;
         if (!T) T = &T_ANY;
         if (n > 0 && !group_accepts(b->group, T)) {
             Expr *x = e->args[0].expr;
-            type_literal(x, T);
-            x->type = T;
+            if (is_literal(x)) {
+                type_literal(x, T);
+                x->type = T;
+            }
             note("type_mismatch", x->pos, "type_mismatch.argument", "i", "1", "name", name, "expected",
                  group_name(b->group), "actual", show(T), "signature", b->sig, NULL);
             T = &T_ANY;
@@ -1281,8 +1302,11 @@ static Type *chk_struct(Expr *e) {
     }
     e->item = st;
     bool *given = xalloc(sizeof(bool) * (size_t)(st->nfields + 1));
-    int next = 0;
-    bool order_noted = false;
+    /* the declared index of each field given, in source order (unknown and
+     * repeated fields left out), for field_order */
+    int *order = xalloc(sizeof(int) * (size_t)(e->nfields + 1));
+    FieldInit **order_fi = xalloc(sizeof(FieldInit *) * (size_t)(e->nfields + 1));
+    int norder = 0;
     for (int k = 0; k < e->nfields; k++) {
         FieldInit *fi = &e->fields[k];
         int j = -1;
@@ -1297,15 +1321,23 @@ static Type *chk_struct(Expr *e) {
             note("duplicate_field", fi->pos, "duplicate_field", "field", fi->name, NULL);
         } else {
             given[j] = true;
-            if (j == next) {
-                next++;
-            } else if (!order_noted) {
-                note("field_order", fi->pos, "field_order", "field", fi->name, "fields", field_list(st), NULL);
-                order_noted = true;
-            }
+            order[norder] = j;
+            order_fi[norder++] = fi;
         }
         Ctx c = {C_FIELD, fi->name, 0, NULL, NULL, NULL};
         want(fi->value, ft, &c, F_NESTED);
+    }
+    /* SPEC.md section 8.2: the first field that a later field is declared before */
+    for (int k = 0; k < norder; k++) {
+        bool out_of_place = false;
+        for (int q = k + 1; q < norder; q++) {
+            if (order[q] < order[k]) out_of_place = true;
+        }
+        if (out_of_place) {
+            note("field_order", order_fi[k]->pos, "field_order", "field", order_fi[k]->name, "fields", field_list(st),
+                 NULL);
+            break;
+        }
     }
     for (int q = 0; q < st->nfields; q++) {
         if (!given[q]) {

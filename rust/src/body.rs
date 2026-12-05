@@ -1250,7 +1250,12 @@ impl<'a> Fx<'a> {
             }
         }
         let types: Vec<Type> = types.into_iter().map(|t| t.unwrap_or(Type::Unknown)).collect();
-        let t1 = types[0].clone();
+        // With every argument untyped, the call has the shared type, even
+        // when an untyped argument failed and so has no type of its own.
+        let t1 = match (first, &shared) {
+            (None, Some(s)) => s.clone(),
+            _ => types[0].clone(),
+        };
         if t1.unknown() {
             return failed(op);
         }

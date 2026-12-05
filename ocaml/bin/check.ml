@@ -980,8 +980,9 @@ and builtin env scope fctx (e : expr) name (k : B.kind) (args : arg list) name_p
              report ("type_mismatch.not_comparable", a.value.epos, [ ("name", name); ("actual", show g) ])
            else wrong i a (B.group_phrase group) g
          | None ->
-           let lt = match List.hd lits with Some (L_float _) -> Lit_float | _ -> Lit_int in
-           wrong 1 arg1 (B.group_phrase group) lt);
+           (* the untyped arguments' shared type, from the expected type or
+              the first literal's default (SPEC section 5.2) *)
+           wrong 1 arg1 (B.group_phrase group) g);
         Poison
       end
       else begin

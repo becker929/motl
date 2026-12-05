@@ -1233,4 +1233,16 @@ function main() {
 }
 """, 'true\n')
 
+
+# ---- spec gaps found by tools/differential.py ------------------------------
+
+POINT_TWO = 'struct point {\n    east: i64,\n    north: i64\n}\n\n'
+fail('field_order_ignores_missing', 'unknown_field', POINT_TWO + main_fn('let location: point = point { north: 7, @@print: 1 };', 'print_i64(location.east);'))
+fail('field_missing_not_order', 'missing_field', POINT_TWO + main_fn('let location: point = point { north: 2 @@};', 'print_i64(location.east);'))
+fail('field_order_after_unknown', 'unknown_field', POINT_TWO + main_fn('let location: point = point { @@gizmo: 1, north: 2, east: 1 };', 'print_i64(location.east);'))
+fail('untyped_nested_takes_default', 'type_mismatch', main_fn('print_bool(less(2.5, add(@@2, 3)));'))
+fail('untyped_nested_first_literal', 'type_mismatch', main_fn('print_i64(truncate(i32, add(2, multiply(@@1.0, 4))));'))
+fail('untyped_failure_keeps_type', 'bad_conversion', main_fn('print_i64(@@truncate(i64, multiply(fused_multiply_add(2, 1.0, 1.0), 3)));'))
+fail('untyped_default_not_accepted', 'type_mismatch', main_fn('print_i64(truncate(i64, fused_multiply_add(@@2, 1.0, 1.0)));'))
+
 print('wrote the v0.1 corpus')

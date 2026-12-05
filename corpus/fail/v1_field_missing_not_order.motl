@@ -1,0 +1,10 @@
+// expect: error missing_field 8:44
+struct point {
+    east: i64,
+    north: i64
+}
+
+function main() {
+    let location: point = point { north: 2 };
+    print_i64(location.east);
+}
