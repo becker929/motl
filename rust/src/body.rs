@@ -902,25 +902,43 @@ impl<'a> Fx<'a> {
     /// The struct a struct literal names.
     fn struct_name(&mut self, name: &Path, open: Pos) -> Option<usize> {
         let module = &self.p.modules[self.m];
+        // SPEC.md section 8.2: the name names a struct; a built-in type or a
+        // choice is not_struct, and any other name an unknown type.
         if name.parts.is_empty() {
-            if let Some(ItemRef::Struct(id)) = module.items.get(&name.root) {
-                return Some(*id);
+            if self.visible(&name.root).is_none() {
+                match module.items.get(&name.root) {
+                    Some(ItemRef::Struct(id)) => return Some(*id),
+                    Some(ItemRef::Enum(_)) => {
+                        self.report("unknown_type.not_struct", name.root_pos, &[("name", &name.root)]);
+                        return None;
+                    }
+                    _ => {}
+                }
+                if name.root != "str" && crate::types::BUILTIN_TYPE_NAMES.contains(&name.root.as_str()) {
+                    self.report("unknown_type.not_struct", name.root_pos, &[("name", &name.root)]);
+                    return None;
+                }
             }
-            // The name of a struct literal is a type name.
-            let t = self.p.named_type(&name.root, name.root_pos, self.m, &mut self.errs);
-            if !t.unknown() {
-                let shown = self.show(&t);
-                self.report("not_callable", open, &[("actual", &shown)]);
-            }
+            let mut errs = crate::check::Errors::default();
+            let _ = self.p.named_type(&name.root, name.root_pos, self.m, &mut errs);
+            let unknown = errs.list.into_iter().next().unwrap_or_else(|| {
+                crate::error::CompileError::new("unknown_type", name.root_pos, &[("name", &name.root)])
+            });
+            self.errs.push(unknown);
             return None;
         } else if let (Some(&target), [PathPart::Field { name: item, pos }]) =
             (module.use_names.get(&name.root), name.parts.as_slice())
         {
             if self.visible(&name.root).is_none() {
+                let text = format!("{}.{}", name.root, item);
                 return match self.module_item(&name.root, target, item, *pos)? {
                     ItemRef::Struct(id) => Some(id),
+                    ItemRef::Enum(_) => {
+                        self.report("unknown_type.not_struct", name.root_pos, &[("name", &text)]);
+                        None
+                    }
                     _ => {
-                        self.report("not_callable", open, &[("actual", "not a struct")]);
+                        self.report("unknown_type", name.root_pos, &[("name", &text)]);
                         None
                     }
                 };
@@ -1217,14 +1235,10 @@ impl<'a> Fx<'a> {
         }
         self.no_modes(args, name);
         let mut types: Vec<Option<Type>> = vec![None; args.len()];
+        let mut strings: Vec<usize> = Vec::new();
         for (k, a) in args.iter().enumerate() {
             if let ExprKind::Str(_) = a.expr.kind {
-                let i = (k + 1).to_string();
-                self.report(
-                    "type_mismatch.string_argument",
-                    a.expr.pos,
-                    &[("i", &i), ("name", name), ("expected", op.group.phrase())],
-                );
+                strings.push(k);
                 self.an.ty.insert(addr(&a.expr), Type::Unknown);
                 types[k] = Some(Type::Unknown);
             }
@@ -1248,6 +1262,16 @@ impl<'a> Fx<'a> {
             if types[k].is_none() {
                 types[k] = Some(self.expr(&args[k].expr, shared.as_ref(), Ex { slice_ok: true, ..Ex::default() }));
             }
+        }
+        // A string argument: ${expected} is the group for argument 1, and
+        // argument 1's type for later ones (MESSAGES.md section 3).
+        for &k in &strings {
+            let expected = match (&shared, k) {
+                (Some(s), k) if k > 0 && !s.unknown() => self.show(s),
+                _ => op.group.phrase().to_string(),
+            };
+            let i = (k + 1).to_string();
+            self.report("type_mismatch.string_argument", args[k].expr.pos, &[("i", &i), ("name", name), ("expected", &expected)]);
         }
         let types: Vec<Type> = types.into_iter().map(|t| t.unwrap_or(Type::Unknown)).collect();
         // With every argument untyped, the call has the shared type, even

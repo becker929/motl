@@ -247,7 +247,7 @@ static Expr *parse_args(Parser *p, Expr *e) {
 /* struct_body = "{" IDENT ":" expr { "," IDENT ":" expr } "}" */
 static Expr *parse_struct_body(Parser *p, Expr *e) {
     e->kind = E_STRUCT;
-    advance(p); /* { */
+    e->paren = advance(p)->pos; /* { */
     Vec fields = {0};
     for (;;) {
         Token *n = advance(p); /* IDENT, checked by the caller or below */

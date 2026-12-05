@@ -156,6 +156,8 @@ let table = [
   ({|reserved_name.type|}, (false, {|`${name}` is a type name, so it can't name a ${kind}.|}, {|Pick another name.|}));
   ({|unknown_type.foreign|}, (false, {|`${name}` is not a MotL type.|}, {|MotL's types say their size: `i8` to `i64` and `u8` to `u64` for integers, `f32` and `f64` for floats, and `bool`. Text is bytes: `[]u8`.|}));
   ({|unknown_type.suggest|}, (false, {|`${name}` is not a type.|}, {|Did you mean `${s}`?|}));
+  ({|unknown_type.nested_optional|}, (false, {|An optional can't hold ${type}, another optional.|}, {|Write ${type}, with one `?`. To tell two kinds of nothing apart, declare a choice.|}));
+  ({|unknown_type.not_struct|}, (false, {|`${name}` is not a struct, so it has no fields to fill in.|}, {|Braces with fields make a struct value, like `point { east: 1, north: 2 }`.|}));
   ({|unknown_type|}, (false, {|`${name}` is not a type.|}, {|The built-in types are `i8`-`i64`, `u8`-`u64`, `f32`, `f64` and `bool`. Declare your own with `struct` or `choice`.|}));
   ({|duplicate_function|}, (false, {|A function named `${name}` already exists, on line ${line}.|}, {|Each function needs its own name.|}));
   ({|duplicate_name|}, (false, {|`${name}` is already the name of a ${kind}, on line ${line}.|}, {|Each declaration in a module needs its own name.|}));

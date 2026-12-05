@@ -1,0 +1,4 @@
+// expect: error type_mismatch 3:22
+function main() {
+    print_u64(add(1, "x"));
+}

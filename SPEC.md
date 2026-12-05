@@ -181,7 +181,7 @@ The grammar accepts some shapes the checker then rejects with a named error: a c
 Every type except the handles is a **value type**: assigning or passing it copies it, and no two variables ever share storage.
 
 - `N` in `[N]T` is an `INT` from 1 to 4294967295. Otherwise `bad_array_size` at the `INT`.
-- `T` in `[N]T` and `[]T` is any value type except a slice. `T` in `?T` is any value type except a slice or an optional.
+- `T` in `[N]T` and `[]T` is any value type except a slice. `T` in `?T` is any value type except a slice or an optional. A slice there is `slice_position`; an optional there is `unknown_type` at `T` (`? ?i64` is at the second `?`).
 - A slice type is legal only as the type of a parameter. Anywhere else: `slice_position` at the `[`.
 - A handle type is legal only as the type of a parameter, a function result, or a `mutable`. Inside an array, struct field, optional or constant, or as a `let`: `handle_in_value` at the type's name. A handle parameter must be `inout` or `sink`: otherwise `mode_mismatch` at the parameter's name.
 - A struct may not contain itself, directly or through other structs or arrays: `recursive_type` at the type of the field that leads into the cycle, in the struct declared first (in module order and source order) among those in the cycle; if that struct has several such fields, the first.
@@ -231,7 +231,7 @@ Every operation is a call. Arguments are evaluated left to right, every one of t
 
 If an argument has a type the operation doesn't accept (`add(true, 1)`), the error is `type_mismatch` at that argument, and the call itself then has no type: it is accepted wherever it appears, so it causes no second error. The same holds for a call to a function whose result type is unknown. **Only that call loses its type.** An argument that merely differs from the shared type (`add(small, big)` with `small: u8` and `big: u32`, or a float literal where the shared type is `i64`) is a `type_mismatch` at that argument, but the call keeps the shared type. So does an operation whose arguments are all untyped (section 5.2) when one of them fails: in `truncate(i64, multiply(fused_multiply_add(2, 1.0, 1.0), 3))`, `fused_multiply_add` has no type, `multiply` is still `i64`, and the error reported is the `bad_conversion` at `truncate`, the smallest position.
 
-In the table, `int` is any integer type, `sint` any signed integer type, `uint` any unsigned integer type, `float` `f32` or `f64`, and `num` any integer or float type. **All arguments of one call share one type** (after literals take it, section 5.2); widening does not apply between them. A mismatch is `type_mismatch` at the first argument whose type differs from the first argument's.
+In the table, `int` is any integer type, `sint` any signed integer type, `uint` any unsigned integer type, `float` `f32` or `f64`, and `num` any integer or float type. **All arguments of one call share one type** (after literals take it, section 5.2); widening does not apply between them. The shared type comes from the first argument that is not untyped and not a string, checked with no expected type; every other argument is then checked against it, so a later `none` is a `type_mismatch` (`less(count, none)`), not `no_type_context`. A mismatch is `type_mismatch` at the first argument whose type differs from the first argument's.
 
 | Name | Arguments | Result | Traps |
 |---|---|---|---|
@@ -372,6 +372,7 @@ The compilers take the lexicons from these files when they are built, the way th
 
 ### 8.2 Struct and array literals
 
+- The name of a struct literal names a struct, `point` or `module.point`. A built-in type or a choice there (`bool { ... }`, `color { ... }`): `unknown_type` at the name, as `unknown_type.not_struct`. Any other name, including a local, constant or function: `unknown_type` at the name, as for a written type (section 5). A path that isn't a name (`values[0] { ... }`): `not_callable` at the `{`.
 - A struct literal gives every field exactly once, in declaration order: `point { east: 1, north: 2 }`. A field the struct doesn't have: `unknown_field`. A field given twice: `duplicate_field`. A missing field: `missing_field` at the `}`. Fields out of order: `field_order` at the first field that a later field in the literal is declared before. Only the struct's own fields count, each at its first appearance: an unknown or repeated field is ignored for the order, and a missing field is `missing_field`, not `field_order` (`point { north: 2 }` is missing `east`; it is not out of order).
 - An array literal `[first, second, third]` has the expected array type, which must exist (`no_type_context` at the `[`), and exactly N elements (`array_length` at the `[`).
 - Equality (`equal`, `not_equal`) is not defined on arrays, structs or optionals: `type_mismatch` at the argument.

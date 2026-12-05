@@ -1,0 +1,2 @@
+error: unknown_type at 3:22: `bool` is not a struct, so it has no fields to fill in.
+  help: Braces with fields make a struct value, like `point { east: 1, north: 2 }`.

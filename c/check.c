@@ -394,6 +394,10 @@ static Type *resolve(TypeExpr *tx, TypeCtx ctx, int depth, const char *example) 
     case TX_OPT: {
         Type *elem = resolve(tx->elem, ctx, depth + 1, example);
         if (elem->k == TK_ANY) return &T_ANY;
+        if (elem->k == TK_OPT) {
+            note("unknown_type", tx->elem->pos, "unknown_type.nested_optional", "type", show(elem), NULL);
+            return &T_ANY;
+        }
         return mk_opt(elem);
     }
     case TX_NAME: break;
@@ -803,7 +807,8 @@ static Type *chk_shared(Expr *e, const Builtin *b, Type *expected) {
     if (b->res == RES_SAME && expected && group_accepts(b->group, expected)) op_expected = expected;
     int first = -1;
     for (int k = 0; k < n; k++) {
-        if (!is_untyped(e->args[k].expr)) {
+        /* a string says nothing about the shared type (MESSAGES.md section 3) */
+        if (!is_untyped(e->args[k].expr) && e->args[k].expr->kind != E_STR) {
             first = k;
             break;
         }
@@ -832,7 +837,11 @@ static Type *chk_shared(Expr *e, const Builtin *b, Type *expected) {
         }
     } else {
         T = op_expected;
-        if (!T && n > 0) T = untyped_base(e->args[0].expr)->kind == E_INT ? &T_I64 : &T_F64;
+        if (!T && n > 0) {
+            /* the first argument's default type; a string has none, so i64 */
+            const Expr *a0 = e->args[0].expr;
+            T = is_untyped(a0) && untyped_base(a0)->kind == E_FLOAT ? &T_F64 : &T_I64;
+        }
         if (!T) T = &T_ANY;
         if (n > 0 && !group_accepts(b->group, T)) {
             Expr *x = e->args[0].expr;
@@ -1270,15 +1279,15 @@ static Type *chk_call(Expr *e, Type *expected, int flags) {
 }
 
 static Item *find_struct_for_literal(Expr *e) {
+    /* SPEC.md section 8.2: the name names a struct; a built-in type or a
+     * choice is not_struct, and any other name an unknown type */
     if (e->nsegs == 0) {
-        Item *it = find_item(M, e->name);
+        Item *it = find_visible(e->name) ? NULL : find_item(M, e->name);
         if (it && it->kind == IT_STRUCT) return it;
-        if (find_visible(e->name) || (it && it->kind != IT_STRUCT)) {
-            Type *t = walk_path(e, 0, false);
-            note("not_callable", e->paren, "not_callable", "actual", show(t), NULL);
-            return NULL;
-        }
-        unknown_type(e->name, e->pos);
+        if ((it && it->kind == IT_ENUM) || (!find_visible(e->name) && is_type_word(e->name) && strcmp(e->name, "str") != 0))
+            note("unknown_type", e->pos, "unknown_type.not_struct", "name", e->name, NULL);
+        else
+            unknown_type(e->name, e->pos);
         return NULL;
     }
     Use *u = find_use(M, e->name);
@@ -1286,7 +1295,8 @@ static Item *find_struct_for_literal(Expr *e) {
         Item *it = module_item(u, e->segs[0].name, e->segs[0].pos);
         if (!it) return NULL;
         if (it->kind == IT_STRUCT) return it;
-        unknown_type(path_name(e), e->pos);
+        if (it->kind == IT_ENUM) note("unknown_type", e->pos, "unknown_type.not_struct", "name", path_name(e), NULL);
+        else unknown_type(path_name(e), e->pos);
         return NULL;
     }
     Type *t = walk_path(e, e->nsegs, false);

@@ -1,0 +1,7 @@
+// expect: error no_type_context 4:13
+function main() {
+    let number: i64 = 1;
+    if less(none, number) {
+        print("x");
+    }
+}
