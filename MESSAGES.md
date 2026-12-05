@@ -47,7 +47,7 @@ H: help template
 
 `${expected_bare}`, `${type_bare}` and `${t}` are the type's text with no backticks.
 
-When a built-in operation accepts several types (SPEC.md section 6), `${expected}` for argument 1 names the group, without backticks: `a number` (num), `an integer` (int), `an unsigned integer` (uint), `a signed integer or float` (negate), `a float` (divide, fused_multiply_add), `a number, bool or choice` (equal, not_equal), `an integer or bool` (expect_equal), `an array or slice` (length, swap_elements), `an optional` (is_some). For later arguments, it is argument 1's type (and the entry is `type_mismatch.operands`).
+When a built-in operation accepts several types (SPEC.md section 6), `${expected}` for argument 1 names the group, without backticks: `a number` (num), `an integer` (int), `an unsigned integer` (uint), `a signed integer or float` (negate), `a float` (divide, fused_multiply_add), `a number, bool or choice` (equal, not_equal), `an integer or bool` (expect_equal), `an array or slice` (length, swap_elements), `an optional` (is_some). For later arguments, it is the shared type: argument 1's type, or the expected type the literals took (and the entry is `type_mismatch.operands`). A string argument never sets the shared type.
 
 **Signatures** (`${signature}`), always in backticks unless noted:
 
@@ -916,6 +916,16 @@ H: MotL's types say their size: `i8` to `i64` and `u8` to `u64` for integers, `f
 # ${name} is the type's source text, and there is a suggestion ${s}: the candidates are the built-in type names and the struct and choice names of this module, compared as for unknown_name.
 M: `${name}` is not a type.
 H: Did you mean `${s}`?
+
+[unknown_type.nested_optional]
+# A type ?T where T is itself an optional; ${type} is T, as in section 3. Reported at T.
+M: An optional can't hold ${type}, another optional.
+H: Write ${type}, with one `?`. To tell two kinds of nothing apart, declare a choice.
+
+[unknown_type.not_struct]
+# A struct literal ${name} { ... } where ${name} is a built-in type or a choice: a type, but not a struct.
+M: `${name}` is not a struct, so it has no fields to fill in.
+H: Braces with fields make a struct value, like `point { east: 1, north: 2 }`.
 
 [unknown_type]
 M: `${name}` is not a type.

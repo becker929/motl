@@ -1245,4 +1245,20 @@ fail('untyped_nested_first_literal', 'type_mismatch', main_fn('print_i64(truncat
 fail('untyped_failure_keeps_type', 'bad_conversion', main_fn('print_i64(@@truncate(i64, multiply(fused_multiply_add(2, 1.0, 1.0), 3)));'))
 fail('untyped_default_not_accepted', 'type_mismatch', main_fn('print_i64(truncate(i64, fused_multiply_add(@@2, 1.0, 1.0)));'))
 
+
+# ---- more gaps found by tools/differential.py ------------------------------
+
+fail('optional_of_optional', 'unknown_type', main_fn('let maybe: ? @@?i64 = some(1);', '_ = maybe;'))
+fail('none_as_later_argument', 'type_mismatch', main_fn('let number: i64 = 1;', 'if less(number, @@none) {', '    print("x");', '}'))
+fail('none_as_first_argument', 'no_type_context', main_fn('let number: i64 = 1;', 'if less(@@none, number) {', '    print("x");', '}'))
+fail('unused_result_with_else', 'unused_result', 'constant name: [5]u8 = bytes_of("x.txt");\n\n' + main_fn('mutable document: file = file_open_read(name[0..5]) else _ {', '    return;', '}', '@@length(sink document) else _ {', '    return;', '}'))
+fail('struct_literal_builtin_type', 'unknown_type', main_fn('let flag: bool = @@bool { east: 1 };', '_ = flag;'))
+fail('struct_literal_choice', 'unknown_type', 'choice color {\n    red\n}\n\n' + main_fn('let shade: color = @@color { red: 1 };', '_ = shade;'))
+fail('struct_literal_local', 'unknown_type', main_fn('let count: i64 = 1;', 'let total: i64 = @@count { red: 1 };', '_ = total;'))
+fail('struct_literal_on_index', 'not_callable', main_fn('let values: [2]i64 = [1, 2];', 'let total: i64 = values[0] @@{ red: 1 };', '_ = total;'))
+fail('string_second_argument', 'type_mismatch', main_fn('let small: u8 = 1;', 'print_u64(bit_or(small, @@"x"));'))
+fail('string_after_literal', 'type_mismatch', main_fn('print_u64(add(1, @@"x"));'))
+fail('string_only_argument_arity', 'wrong_arity', main_fn('@@expect_equal("other");'))
+fail('string_first_then_float', 'type_mismatch', main_fn('expect_equal(@@"x", 1.5);'))
+
 print('wrote the v0.1 corpus')

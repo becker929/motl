@@ -1,0 +1,2 @@
+error: wrong_arity at 3:5: `expect_equal` takes 2 arguments, but this call gives 1 argument.
+  help: It is written `expect_equal(got, expected)`, where both are the same integer type or `bool`.

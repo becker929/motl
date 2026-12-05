@@ -920,6 +920,18 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "unknown_type.nested_optional",
+        message: r#"An optional can't hold ${type}, another optional."#,
+        help: r#"Write ${type}, with one `?`. To tell two kinds of nothing apart, declare a choice."#,
+        names: false,
+    },
+    Template {
+        key: "unknown_type.not_struct",
+        message: r#"`${name}` is not a struct, so it has no fields to fill in."#,
+        help: r#"Braces with fields make a struct value, like `point { east: 1, north: 2 }`."#,
+        names: false,
+    },
+    Template {
         key: "unknown_type",
         message: r#"`${name}` is not a type."#,
         help: r#"The built-in types are `i8`-`i64`, `u8`-`u64`, `f32`, `f64` and `bool`. Declare your own with `struct` or `choice`."#,

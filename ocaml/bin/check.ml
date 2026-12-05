@@ -142,7 +142,7 @@ let rec resolve_type (report : err -> unit) ?(slice_ok = false) ?(example = "nam
   | T_opt inner -> (
     let it = resolve_type report ~example inner in
     match it with
-    | Opt _ -> report (unknown_type_err te.ttext inner.tpos); Poison
+    | Opt _ -> report ("unknown_type.nested_optional", inner.tpos, [ ("type", show it) ]); Poison
     | Handle _ -> report (handle_err inner it example); Poison
     | Poison | Slice _ -> Poison
     | _ -> Opt it)
@@ -469,7 +469,7 @@ and infer_ env scope fctx pctx (e : expr) expected : ty =
       | None -> report ("no_type_context", e.epos, [ ("what", "an array") ]); Poison)
     | E_path p -> path_type env scope p pctx
     | E_call (p, lp, args) -> call env scope fctx e p lp args expected
-    | E_struct (p, _, inits, rb) -> struct_lit env scope p inits rb)
+    | E_struct (p, lb, inits, rb) -> struct_lit env scope p lb inits rb)
 
 (* An array element or the value inside fill. *)
 and elem_value env scope (x : expr) el =
@@ -581,19 +581,29 @@ and path_type env scope (p : path) pctx : ty =
   end
   else walk_parts env scope t (drop skip p.parts) pctx
 
-and struct_lit env scope (p : path) (inits : field_init list) (rb : pos) : ty =
+and struct_lit env scope (p : path) (lb : pos) (inits : field_init list) (rb : pos) : ty =
   let r =
     match p.parts with
     | [] -> (
-      match local_item p.root with
+      (* SPEC 8.2: the name names a struct; a built-in type or a choice is
+         not_struct, and any other name an unknown type *)
+      match (if lookup scope p.root = None then local_item p.root else None) with
       | Some (Prog.St _) -> Some { tmod = (m ()).mpath; tname = p.root }
+      | Some (Prog.En _) -> report ("unknown_type.not_struct", p.rpos, [ ("name", p.root) ]); None
+      | None when lookup scope p.root = None && List.mem p.root suggest_types ->
+        report ("unknown_type.not_struct", p.rpos, [ ("name", p.root) ]); None
       | _ -> report (unknown_type_err p.root p.rpos); None)
     | [ P_field (n, np) ] when use_target p.root <> None && lookup scope p.root = None -> (
       match module_item p.root n np with
       | Some (path, Prog.St _) -> Some { tmod = path; tname = n }
+      | Some (_, Prog.En _) -> report ("unknown_type.not_struct", p.rpos, [ ("name", p.ptext) ]); None
       | Some _ -> report (unknown_type_err p.ptext p.rpos); None
       | None -> None)
-    | _ -> report (unknown_type_err p.ptext p.rpos); None
+    | _ ->
+      (* a path that isn't a name: not_callable at the { (SPEC 8.1) *)
+      let t = path_type env scope p P_value in
+      if t <> Poison then report ("not_callable", lb, [ ("actual", show t) ]);
+      None
   in
   match r with
   | None -> List.iter (fun fi -> ignore (infer env scope fi.fvalue None)) inits; Poison
@@ -919,12 +929,27 @@ and builtin env scope fctx (e : expr) name (k : B.kind) (args : arg list) name_p
       extra_modes ();
       let lits = List.map (fun (a : arg) -> untyped_lit a.value) args in
       let strings = ref [] in
+      (* SPEC 5.2: the first argument that is not untyped is checked with no
+         expected type; every later one is checked against the shared type,
+         so a later `none` takes it *)
+      let first_plain =
+        let rec go i = function
+          | [] -> -1
+          | ((a : arg), None) :: _ when (match a.value.e with E_str _ -> false | _ -> true) -> i
+          | _ :: rest -> go (i + 1) rest
+        in
+        go 0 (List.combine args lits)
+      in
+      let deferred i (a : arg) l =
+        l = None && i <> first_plain && first_plain >= 0 && (match a.value.e with E_str _ -> false | _ -> true)
+      in
       (* the types of the arguments that are not literals *)
       let types =
         List.mapi
           (fun i ((a : arg), l) ->
             match l with
             | Some _ -> None
+            | None when deferred i a l -> None
             | None ->
               let t = infer env scope ~pctx:P_arg a.value None in
               let t =
@@ -966,11 +991,18 @@ and builtin env scope fctx (e : expr) name (k : B.kind) (args : arg list) name_p
       in
       let result () = match res with B.R_same -> g | B.R_bool -> Bool | B.R_void -> Void in
       report_strings g;
+      (* the deferred arguments, when there is no shared type to check them against *)
+      let infer_deferred () =
+        List.iteri (fun i ((a : arg), l) -> if deferred i a l then ignore (infer env scope ~pctx:P_arg a.value (Some Poison)))
+          (List.combine args lits)
+      in
       if g = Poison then begin
+        infer_deferred ();
         List.iter2 (fun (a : arg) l -> if l <> None then ignore (infer env scope a.value None)) args lits;
         match res with B.R_same -> Poison | _ -> result ()
       end
       else if not (B.group_accepts group g) then begin
+        infer_deferred ();
         (* SPEC section 6: an argument of a type the operation doesn't
            accept; the call then has no type *)
         (match from_literal with
@@ -988,8 +1020,16 @@ and builtin env scope fctx (e : expr) name (k : B.kind) (args : arg list) name_p
       else begin
         List.iteri
           (fun i ((a : arg), (l, t)) ->
+            let d = deferred i a l in
             let i = i + 1 in
             match (l, t) with
+            | None, None when d ->
+              let t = infer env scope ~pctx:P_arg a.value (Some g) in
+              if t <> Poison && not (compat t g) then
+                report
+                  ( "type_mismatch.operands", a.value.epos,
+                    [ ("i", string_of_int i); ("name", name); ("actual", show t); ("expected", show g);
+                      ("expected_bare", bare g) ] )
             | Some _, _ ->
               let lt = infer env scope a.value (Some g) in
               if lt <> Poison && lt <> g then
@@ -1175,7 +1215,10 @@ and check_stmt env scope (s : stmt) : bool * local list =
             unused ();
             None
           | Poison -> None
-          | _ -> report ("bad_else.not_fallible", ec.else_pos, []); None))
+          | _ ->
+            unused ();
+            report ("bad_else.not_fallible", ec.else_pos, []);
+            None))
     in
     flush ();
     (match els with Some ec -> else_block env scope ec binding | None -> ());

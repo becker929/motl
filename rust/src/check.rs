@@ -352,6 +352,11 @@ impl Program {
                 if e.unknown() {
                     return Type::Unknown;
                 }
+                if let Type::Optional(_) = e {
+                    let shown = self.show(&e, m);
+                    errs.push(CompileError::new("unknown_type.nested_optional", inner.pos, &[("type", &shown)]));
+                    return Type::Unknown;
+                }
                 Type::Optional(std::rc::Rc::new(e))
             }
             TypeExprKind::Named { module, name, name_pos } => {

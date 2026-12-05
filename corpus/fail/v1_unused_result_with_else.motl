@@ -1,0 +1,11 @@
+// expect: error unused_result 8:5
+constant name: [5]u8 = bytes_of("x.txt");
+
+function main() {
+    mutable document: file = file_open_read(name[0..5]) else _ {
+        return;
+    }
+    length(sink document) else _ {
+        return;
+    }
+}
