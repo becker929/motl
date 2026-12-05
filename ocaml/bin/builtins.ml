@@ -50,20 +50,20 @@ let table : (string * kind) list =
   @ [ ("bit_not", Shared (G_uint, 1, R_same)); ("fused_multiply_add", Shared (G_float, 3, R_same)) ]
   @ List.map (fun n -> (n, Shared (G_eq, 2, R_bool))) [ "equal"; "not_equal" ]
   @ List.map (fun n -> (n, Shared (G_cmp, 2, R_bool))) [ "less"; "less_or_equal"; "greater"; "greater_or_equal" ]
-  @ [ ("and", Fixed ([ (M_let, Bool, ""); (M_let, Bool, "") ], Bool, None));
-      ("or", Fixed ([ (M_let, Bool, ""); (M_let, Bool, "") ], Bool, None));
-      ("not", Fixed ([ (M_let, Bool, "") ], Bool, None));
+  @ [ ("and", Fixed ([ (M_let, Bool, "left"); (M_let, Bool, "right") ], Bool, None));
+      ("or", Fixed ([ (M_let, Bool, "left"); (M_let, Bool, "right") ], Bool, None));
+      ("not", Fixed ([ (M_let, Bool, "value") ], Bool, None));
       ("length", Len); ("fill", Fill); ("bytes_of", Bytes_of); ("is_some", Is_some);
       ("swap_elements", Swap_elems);
       ("copy_bytes",
-        Fixed ([ (M_inout, slice_u8, "dst"); (M_let, u64, "position"); (M_let, slice_u8, "src") ], u64, fe "format_error"));
+        Fixed ([ (M_inout, slice_u8, "destination"); (M_let, u64, "position"); (M_let, slice_u8, "source") ], u64, fe "format_error"));
       ("print", Print);
-      ("print_i64", Fixed ([ (M_let, Int I64, "") ], Void, None));
-      ("print_u64", Fixed ([ (M_let, u64, "") ], Void, None));
-      ("print_bool", Fixed ([ (M_let, Bool, "") ], Void, None));
-      ("print_bytes", Fixed ([ (M_let, slice_u8, "") ], Void, None));
-      ("exit", Fixed ([ (M_let, Int I64, "") ], Void, None));
-      ("expect", Fixed ([ (M_let, Bool, "") ], Void, None));
+      ("print_i64", Fixed ([ (M_let, Int I64, "value") ], Void, None));
+      ("print_u64", Fixed ([ (M_let, u64, "value") ], Void, None));
+      ("print_bool", Fixed ([ (M_let, Bool, "value") ], Void, None));
+      ("print_bytes", Fixed ([ (M_let, slice_u8, "bytes") ], Void, None));
+      ("exit", Fixed ([ (M_let, Int I64, "code") ], Void, None));
+      ("expect", Fixed ([ (M_let, Bool, "condition") ], Void, None));
       ("expect_equal", Shared (G_expect_eq, 2, R_void));
       (* section 9 *)
       ("write_standard_output", Fixed ([ (M_let, slice_u8, "bytes") ], u64, fe "io_error"));
@@ -129,47 +129,65 @@ let find n = List.assoc_opt n table
 
 let mode_word = function M_let -> "" | M_inout -> "inout " | M_sink -> "sink "
 
-(* A user or runtime signature, `name(param: type, ...): type fails error`. *)
+(* A user or runtime signature, `name takes param: type, ... returns type fails error`. *)
 let signature_text name (params : (mode * ty * string) list) ret fails =
-  Printf.sprintf "`%s(%s)%s%s`" name
-    (String.concat ", " (List.map (fun (m, t, n) -> mode_word m ^ n ^ ": " ^ bare t) params))
-    (if ret = Void then "" else ": " ^ bare ret)
+  Printf.sprintf "`%s%s%s%s`" name
+    (if params = [] then ""
+     else " takes " ^ String.concat ", " (List.map (fun (m, t, n) -> mode_word m ^ n ^ ": " ^ bare t) params))
+    (if ret = Void then "" else " returns " ^ bare ret)
     (match fails with None -> "" | Some e -> " fails " ^ bare e)
 
 (* ${signature} of a built-in. *)
 let signature name =
   match name with
-  | "and" | "or" -> "`" ^ name ^ "(bool, bool): bool`"
-  | "not" -> "`not(bool): bool`"
-  | "print" -> "`print(string)`"
-  | "print_i64" -> "`print_i64(i64)`"
-  | "print_u64" -> "`print_u64(u64)`"
-  | "print_bool" -> "`print_bool(bool)`"
-  | "print_bytes" -> "`print_bytes([]u8)`"
-  | "exit" -> "`exit(i64)`"
-  | "expect" -> "`expect(bool)`"
-  | "length" -> "`length(array): u64`"
-  | "is_some" -> "`is_some(optional): bool`"
-  | "swap_elements" -> "`swap_elements(inout array, u64, u64)`"
-  | "copy_bytes" -> "`copy_bytes(inout destination: []u8, position: u64, source: []u8): u64 fails format_error`"
-  | "bytes_of" -> "`bytes_of(\"text\")`"
-  | "fill" -> "`fill(value)`"
-  | "add" | "subtract" | "multiply" -> Printf.sprintf "`%s(left, right)`, where both are the same number type" name
+  | "and" | "or" -> "`" ^ name ^ " takes left: bool, right: bool returns bool`"
+  | "not" -> "`not takes value: bool returns bool`"
+  | "print" -> "`print takes text: string`"
+  | "print_i64" -> "`print_i64 takes value: i64`"
+  | "print_u64" -> "`print_u64 takes value: u64`"
+  | "print_bool" -> "`print_bool takes value: bool`"
+  | "print_bytes" -> "`print_bytes takes bytes: slice of u8`"
+  | "exit" -> "`exit takes code: i64`"
+  | "expect" -> "`expect takes condition: bool`"
+  | "length" -> "`length takes values: array returns u64`"
+  | "is_some" -> "`is_some takes value: optional returns bool`"
+  | "swap_elements" -> "`swap_elements takes inout values: array, first: u64, second: u64`"
+  | "copy_bytes" -> "`copy_bytes takes inout destination: slice of u8, position: u64, source: slice of u8 returns u64 fails format_error`"
+  | "bytes_of" -> "`bytes_of takes text: string`"
+  | "fill" -> "`fill takes value`"
+  | "add" | "subtract" | "multiply" -> Printf.sprintf "`%s(left: ..., right: ...)`, where both are the same number type" name
   | "wrap_add" | "wrap_subtract" | "wrap_multiply" | "divide_truncate" | "divide_floor" | "remainder" | "modulo" ->
-    Printf.sprintf "`%s(left, right)`, where both are the same integer type" name
-  | "divide" -> "`divide(left, right)`, where both are the same float type"
-  | "negate" -> "`negate(value)`, where it is a signed integer or a float"
+    Printf.sprintf "`%s(left: ..., right: ...)`, where both are the same integer type" name
+  | "divide" -> "`divide(left: ..., right: ...)`, where both are the same float type"
+  | "negate" -> "`negate(value: ...)`, where it is a signed integer or a float"
   | "bit_and" | "bit_or" | "bit_exclusive_or" | "shift_left" | "shift_right" ->
-    Printf.sprintf "`%s(left, right)`, where both are the same unsigned type" name
-  | "bit_not" -> "`bit_not(value)`, where it is an unsigned type"
-  | "fused_multiply_add" -> "`fused_multiply_add(first, second, third)`, where all three are the same float type"
-  | "equal" | "not_equal" -> Printf.sprintf "`%s(left, right)`, where both are the same number type, `bool`, or choice" name
-  | "less" | "less_or_equal" | "greater" | "greater_or_equal" -> Printf.sprintf "`%s(left, right)`, where both are the same number type" name
-  | "expect_equal" -> "`expect_equal(got, expected)`, where both are the same integer type or `bool`"
+    Printf.sprintf "`%s(left: ..., right: ...)`, where both are the same unsigned type" name
+  | "bit_not" -> "`bit_not(value: ...)`, where it is an unsigned type"
+  | "fused_multiply_add" -> "`fused_multiply_add(first: ..., second: ..., third: ...)`, where all three are the same float type"
+  | "equal" | "not_equal" -> Printf.sprintf "`%s(left: ..., right: ...)`, where both are the same number type, `bool`, or choice" name
+  | "less" | "less_or_equal" | "greater" | "greater_or_equal" -> Printf.sprintf "`%s(left: ..., right: ...)`, where both are the same number type" name
+  | "expect_equal" -> "`expect_equal(got: ..., expected: ...)`, where both are the same integer type or `bool`"
   | _ -> (
     match find name with
     | Some (Fixed (ps, r, f)) -> signature_text name ps r f
     | _ -> "`" ^ name ^ "`")
+
+(* SPEC sections 6 and 9: the labels of a built-in's arguments. *)
+let labels name =
+  match (name, find name) with
+  | "fused_multiply_add", _ -> [ "first"; "second"; "third" ]
+  | "expect_equal", _ -> [ "got"; "expected" ]
+  | ("negate" | "bit_not" | "not" | "fill" | "is_some" | "print_i64" | "print_u64" | "print_bool"), _ -> [ "value" ]
+  | ("print" | "bytes_of"), _ -> [ "text" ]
+  | "print_bytes", _ -> [ "bytes" ]
+  | "exit", _ -> [ "code" ]
+  | "expect", _ -> [ "condition" ]
+  | "length", _ -> [ "values" ]
+  | "swap_elements", _ -> [ "values"; "first"; "second" ]
+  | ("and" | "or"), _ -> [ "left"; "right" ]
+  | _, Some (Shared (_, 2, _)) -> [ "left"; "right" ]
+  | _, Some (Fixed (ps, _, _)) -> List.map (fun (_, _, n) -> n) ps
+  | _ -> []
 
 (* The arity of a built-in. *)
 let arity = function
@@ -179,7 +197,7 @@ let arity = function
   | Swap_elems -> 3
 
 (* SPEC 7.1: reserved words. *)
-let future_words = [ "loop"; "do"; "until"; "repeat"; "foreach"; "switch"; "case"; "select"; "elif"; "elsif"; "elseif" ]
+let future_words = [ "loop"; "until"; "repeat"; "foreach"; "switch"; "case"; "select"; "elif"; "elsif"; "elseif" ]
 
 let reserved_key name =
   if List.mem name builtin_type_names then Some "reserved_name.type"

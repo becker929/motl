@@ -1293,7 +1293,7 @@ M: `${enum}` has no variant named `${variant}`.
 H: Its variants are ${variants}.
 
 [bad_conversion]
-# ${kw} is as, truncate or bitcast; ${from} and ${to} the types.
+# ${kw} is convert, truncate or bitcast; ${from} and ${to} the types.
 M: `${kw}` can't convert ${from} to ${to}.
 H: ${conversion_help}
 
@@ -1303,7 +1303,7 @@ H: Call a function by its name: `name(...)` or `module.name(...)`. To index, put
 
 [not_indexable]
 M: Only arrays and slices can be indexed, and this is ${actual}.
-H: Indexing is written `items[index]`.
+H: Indexing is written `items at index`.
 ```
 
 `${range}` is `0 to 255` for `u8`, `-128 to 127` for `i8`, and so on for each integer type, with the exact limits in digits; for floats, `finite values up to about 3.4e38` (`f32`) or `1.8e308` (`f64`).
@@ -1313,11 +1313,11 @@ H: Indexing is written `items[index]`.
 `${conversion_help}` is the first that applies:
 
 - converting a type to itself: `It is already ${to}. Remove the conversion.`
-- `truncate` to an integer type at least as wide: ``Use `as`, which converts any value that fits.``
+- `truncate` to an integer type at least as wide: ``Use `convert`, which converts any value that fits.``
 - `bitcast` between types of different widths: ``Bit casts keep the bits, so both types must have the same width.``
-- `truncate` or `bitcast` with a choice, or `f32` to `f64` by `truncate`: ``Use `as`.``
+- `truncate` or `bitcast` with a choice, or `f32` to `f64` by `truncate`: ``Use `convert`.``
 - anything with `bool`, an array, a struct, an optional or a handle: `Only numbers and choices convert.`
-- otherwise: ``See the conversion table: `as` for exact, `truncate` for rounding or cutting.``
+- otherwise: ``See the conversion table: `convert` for exact, `truncate` for rounding or cutting.``
 
 ### Modes and places
 

@@ -73,10 +73,10 @@ let rec bare = function
   | Int k -> iname k
   | Float k -> fname k
   | Bool -> "bool"
-  | Array (n, t) -> "[" ^ Int64.to_string n ^ "]" ^ bare t
-  | Slice t -> "[]" ^ bare t
+  | Array (n, t) -> "array " ^ Int64.to_string n ^ " of " ^ bare t
+  | Slice t -> "slice of " ^ bare t
   | Opt Poison -> "none"
-  | Opt t -> "?" ^ bare t
+  | Opt t -> "optional " ^ bare t
   | Struct r | Enum r -> ref_text r
   | Handle h -> hname h
   | Void -> "nothing"

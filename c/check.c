@@ -481,7 +481,7 @@ static const Expr *untyped_base(const Expr *e) {
 }
 
 static char *lit_text(const Expr *e) {
-    if (is_neg_literal(e)) return strf("negate(%s)", e->args[0].expr->text);
+    if (is_neg_literal(e)) return strf("negate(value: %s)", e->args[0].expr->text);
     return e->text;
 }
 
@@ -1038,15 +1038,15 @@ static void bad_conversion(Expr *e, Type *from, Type *to, const char *kw) {
     bool fen = from->k == TK_ENUM, ten = to->k == TK_ENUM;
     if (type_eq(from, to)) help = fill("It is already ${to}. Remove the conversion.", "to", show(to), NULL);
     else if (e->conv == CONV_TRUNCATE && is_int(from) && is_int(to) && int_bits(to) >= int_bits(from))
-        help = "Use `as`, which converts any value that fits.";
+        help = "Use `convert`, which converts any value that fits.";
     else if (e->conv == CONV_BITCAST && fnum && tnum && int_bits(from) != int_bits(to))
         help = "Bit casts keep the bits, so both types must have the same width.";
     else if ((e->conv != CONV_AS && (fen || ten)) || (e->conv == CONV_TRUNCATE && from->k == TK_F32 && to->k == TK_F64))
-        help = "Use `as`.";
+        help = "Use `convert`.";
     else if (!(fnum || fen) || !(tnum || ten))
-        help = "Only numbers and enums convert.";
+        help = "Only numbers and choices convert.";
     else
-        help = "See the conversion table: `as` for exact, `truncate` for rounding or cutting.";
+        help = "See the conversion table: `convert` for exact, `truncate` for rounding or cutting.";
     Diag d = diag("bad_conversion", e->pos, "bad_conversion", "kw", kw, "from", show(from), "to", show(to),
                   "conversion_help", help, NULL);
     note_diag(d);
@@ -1443,7 +1443,7 @@ static Type *chk_inner(Expr *e, Type *expected, int flags) {
         Type *to = resolve(e->conv_type, TC_CONV, 0, NULL);
         Ctx c = {C_NONE, NULL, 0, NULL, NULL, NULL};
         Type *from = want(e->inner, NULL, &c, F_NESTED);
-        static const char *const kws[] = {"as", "truncate", "bitcast"};
+        static const char *const kws[] = {"convert", "truncate", "bitcast"};
         if (from->k != TK_ANY && to->k != TK_ANY && !conversion_ok(e->conv, from, to))
             bad_conversion(e, from, to, kws[e->conv]);
         return to;

@@ -664,7 +664,7 @@ const Template TEMPLATES[] = {
      "Call a function by its name: `name(...)` or `module.name(...)`. To index, put the index after `at`."},
     {"not_indexable",
      "Only arrays and slices can be indexed, and this is ${actual}.",
-     "Indexing is written `items[index]`."},
+     "Indexing is written `items at index`."},
     {"mode_mismatch.missing",
      "Argument ${i} of `${name}` is `${mode}`, so the call must say so.",
      "Write `${mode}` after the argument's label, like `buffer: ${mode} bytes`. Then everyone reading the call sees it can change."},
