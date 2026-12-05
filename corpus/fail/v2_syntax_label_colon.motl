@@ -1,0 +1,5 @@
+// expect: error syntax_error 4:20
+function main
+    let count: i64 = 1;
+    print_i64(count);
+end function

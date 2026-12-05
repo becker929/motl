@@ -1,4 +1,4 @@
-// expect: error bad_else 14:39
+// expect: exit 0
 choice parse_error
     bad
 end choice

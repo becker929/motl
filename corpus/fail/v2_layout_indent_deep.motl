@@ -1,0 +1,4 @@
+// expect: error bad_layout 3:7
+function main
+      print(text: "a");
+end function

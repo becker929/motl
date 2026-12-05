@@ -1,0 +1,4 @@
+// expect: error syntax_error 3:9
+function main
+    set 5 to 1;
+end function

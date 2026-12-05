@@ -108,9 +108,9 @@ const char *prim_name(TKind k) {
 
 char *type_text(const Type *t, const Module *view) {
     switch (t->k) {
-    case TK_ARRAY: return strf("[%llu]%s", (unsigned long long)t->n, type_text(t->elem, view));
-    case TK_SLICE: return strf("[]%s", type_text(t->elem, view));
-    case TK_OPT: return strf("?%s", type_text(t->elem, view));
+    case TK_ARRAY: return strf("array %llu of %s", (unsigned long long)t->n, type_text(t->elem, view));
+    case TK_SLICE: return strf("slice of %s", type_text(t->elem, view));
+    case TK_OPT: return strf("optional %s", type_text(t->elem, view));
     case TK_STRUCT:
     case TK_ENUM:
         if (t->decl->mod && view && t->decl->mod != view) return strf("%s.%s", t->decl->mod->last, t->decl->name);

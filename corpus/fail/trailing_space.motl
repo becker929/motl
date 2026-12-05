@@ -1,4 +1,4 @@
 // expect: error bad_whitespace 3
 function main
-    print(text: "x\n");
+    print(text: "x\n"); 
 end function

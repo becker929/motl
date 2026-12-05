@@ -1,0 +1,4 @@
+// expect: error ascii_operator 3:16
+function main
+    let maybe: ?i64 = none;
+end function

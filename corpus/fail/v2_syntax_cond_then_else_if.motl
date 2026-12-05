@@ -1,0 +1,8 @@
+// expect: error syntax_error 5:19
+function main
+    if true then
+        print(text: "a");
+    else if false do
+        print(text: "b");
+    end if
+end function

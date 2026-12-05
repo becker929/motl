@@ -1,0 +1,6 @@
+// expect: error syntax_error 4:15
+function main
+    while true do
+        break 1;
+    end while
+end function

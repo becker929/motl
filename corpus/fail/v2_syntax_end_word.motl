@@ -1,0 +1,6 @@
+// expect: error syntax_error 5:9
+function main
+    if true then
+        print(text: "x");
+    end while
+end function

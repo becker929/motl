@@ -1,0 +1,5 @@
+// expect: error bad_layout 4:5
+function main
+    print_i64(value: add(left: 1,
+    right: 2));
+end function

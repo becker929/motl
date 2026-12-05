@@ -114,15 +114,19 @@ typedef enum {
     T_FLOAT,
     T_STRING,
     /* keywords, in SPEC order */
-    T_FN, T_LET, T_VAR, T_IF, T_ELSE, T_WHILE, T_FOR, T_IN, T_MATCH, T_WHEN, T_BREAK, T_CONTINUE,
-    T_RETURN, T_FAIL, T_FAILS, T_TRUE, T_FALSE, T_NONE, T_SOME, T_PUB, T_USE, T_STRUCT, T_ENUM,
-    T_CONST, T_INOUT, T_SINK, T_TEST, T_AS, T_TRUNCATE, T_BITCAST,
+    T_FN, T_TAKES, T_RETURNS, T_FAILS, T_LET, T_VAR, T_SET, T_TO, T_IF, T_THEN, T_ELSE, T_WHILE, T_DO,
+    T_FOR, T_IN, T_MATCH, T_WHEN, T_END, T_BREAK, T_CONTINUE, T_RETURN, T_FAIL, T_TRUE, T_FALSE,
+    T_NONE, T_SOME, T_PUB, T_USE, T_STRUCT, T_ENUM, T_CONST, T_INOUT, T_SINK, T_TEST, T_CONVERT,
+    T_TRUNCATE, T_BITCAST, T_AS, T_ARRAY, T_SLICE, T_OPTIONAL, T_OF, T_AT, T_FROM,
+    T_ELSEIF, /* "else if", one token */
     /* punctuation */
-    T_DOTDOT, T_UNDERSCORE, T_ASSIGN, T_LPAREN, T_RPAREN, T_LBRACKET, T_RBRACKET, T_LBRACE,
-    T_RBRACE, T_COMMA, T_COLON, T_SEMI, T_DOT, T_QUESTION
+    T_UNDERSCORE, T_ASSIGN, T_LPAREN, T_RPAREN, T_COMMA, T_COLON, T_SEMI, T_DOT
 } TokKind;
 
-#define IS_KEYWORD(k) ((k) >= T_FN && (k) <= T_BITCAST)
+#define IS_KEYWORD(k) ((k) >= T_FN && (k) <= T_ELSEIF)
+
+/* SPEC.md section 3, spacing: no space between A and B. */
+bool no_space_between(TokKind a, TokKind b);
 
 struct Diag;
 
@@ -133,6 +137,7 @@ typedef struct {
     char *bytes;    /* T_STRING: decoded value as UTF-8 */
     size_t nbytes;
     struct Diag *err; /* T_ERROR */
+    bool first;       /* the first token on its line */
 } Token;
 
 Token *lex(const Source *src, int file, int *count);
@@ -179,12 +184,16 @@ typedef struct {
     Mode mode;
     Pos pos;     /* the mode keyword, or the expression */
     Expr *expr;
+    char *label;
+    Pos label_pos;
 } Arg;
 
 typedef struct {
     char *name;
     Pos pos;
     Expr *value;
+    Mode mode;   /* written with inout or sink: mode_mismatch.field */
+    Pos mode_pos;
 } FieldInit;
 
 typedef enum {
@@ -234,7 +243,7 @@ struct Expr {
     int nargs;
     FieldInit *fields;   /* E_STRUCT */
     int nfields;
-    Pos close;           /* E_STRUCT: the } ; E_ARRAY: the ] */
+    Pos close;           /* E_CALL, E_STRUCT, E_ARRAY: the ) */
     /* filled in by the checker */
     Type *type;
     bool is_lit;         /* an integer or float literal (perhaps neg) */
@@ -251,8 +260,8 @@ struct Expr {
 
 typedef struct {
     Pos pos;          /* the else */
-    bool has_binding; /* a name or _ */
-    char *binding;    /* NULL for _ */
+    bool has_binding; /* else as NAME */
+    char *binding;
     Pos binding_pos;
     Block *block;
     Local *local;
@@ -288,7 +297,7 @@ typedef struct Stmt {
     int narms;
     Block *else_arm;   /* S_MATCH */
     Pos else_pos;
-    Pos close;         /* S_MATCH: the } */
+    Pos close;         /* S_MATCH: the end */
     /* checker */
     Local *local;      /* S_LET, S_VAR, S_FOR */
     bool ends;

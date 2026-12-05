@@ -1,0 +1,8 @@
+// expect: error bad_layout 4:5
+function main
+    match 1
+    when 1 then
+        print(text: "a");
+        else
+    end match
+end function

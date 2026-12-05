@@ -1,0 +1,4 @@
+// expect: error bad_layout 3:24
+function main
+    print(text: "x");  // two spaces
+end function

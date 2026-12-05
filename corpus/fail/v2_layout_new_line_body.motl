@@ -1,0 +1,5 @@
+// expect: error bad_layout 3:18
+function main
+    if true then print(text: "a");
+    end if
+end function

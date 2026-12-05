@@ -1,0 +1,5 @@
+// expect: error ascii_operator 3:19
+function main
+    for index in 0..4 do
+    end for
+end function
