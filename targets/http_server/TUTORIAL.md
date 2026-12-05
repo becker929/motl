@@ -347,7 +347,7 @@ test "rejects lines of the wrong shape" {
 }
 ```
 
-A failing `expect_equal` prints both values and the line, like `trap: expect_equal at source/request.motl:101:5: got 6, expected 5`. To watch a test run, tap **Debug this test** under it in the Tests panel. Tap line numbers to set breakpoints, then step through.
+A failing `expect_equal` prints both values and the line, like `trap: expect_equal at src/request.motl:101:5: got 6, expected 5`. To watch a test run, tap **Debug this test** under it in the Tests panel. Tap line numbers to set breakpoints, then step through.
 
 ### Your turn: `has_dot_dot`
 
@@ -359,7 +359,7 @@ True if `..` appears anywhere in the path. It's one line with `bytes.find`. Writ
 
 ## 5. Writing the response
 
-`source/response.motl` builds responses into byte buffers. It starts with two choices:
+`src/response.motl` builds responses into byte buffers. It starts with two choices:
 
 ```motl
 // Building responses: the file path, the content type and the head.
