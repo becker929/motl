@@ -7,7 +7,7 @@
 
   const words = (list) => new RegExp('\\b(?:' + list.trim().split(/\s+/).join('|') + ')\\b', 'y');
 
-  const MOTL_OPS = 'add subtract multiply negate divide divide_truncate divide_floor remainder modulo wrap_add wrap_subtract wrap_multiply bit_and bit_or bit_exclusive_or bit_not shift_left shift_right fused_multiply_add equal not_equal less less_or_equal greater greater_or_equal and or not length fill bytes_of is_some swap_elements copy_bytes print print_i64 print_u64 print_bool print_bytes exit expect expect_equal write_standard_output file_open_read file_create file_read file_write file_close tcp_listen tcp_accept connection_read connection_write connection_close listener_close clock_monotonic_nanoseconds sleep_milliseconds format_u64';
+  const MOTL_OPS = 'add subtract multiply negate divide divide_truncate divide_floor remainder modulo wrap_add wrap_subtract wrap_multiply bit_and bit_or bit_exclusive_or bit_not shift_left shift_right fused_multiply_add equal not_equal less less_or_equal greater greater_or_equal and or not length fill bytes_of is_some swap_elements copy_bytes print print_i64 print_u64 print_bool print_bytes exit expect expect_equal write_standard_output file_open_read file_create file_open_under file_size file_read file_write file_close tcp_listen tcp_accept connection_read connection_write connection_close connection_abort listener_close clock_monotonic_nanoseconds sleep_milliseconds format_u64';
 
   const LANGS = {
     motl: [
