@@ -1,0 +1,4 @@
+// expect: error type_mismatch 3:45
+function main() {
+    print_i64(truncate(i32, add(2, multiply(1.0, 4))));
+}
