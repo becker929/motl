@@ -1,0 +1,2 @@
+error: type_mismatch at 4:25: Argument 2 of `divide` must be a float, but this is `i64`.
+  help: It is written `divide(left, right)`, where both are the same float type.

@@ -1,0 +1,2 @@
+error: unknown_field at 4:21: `u64` has no fields, so it has no field named `size`.
+  help: Only a struct has fields. A choice's variants are written `color.red`, on the choice's name.

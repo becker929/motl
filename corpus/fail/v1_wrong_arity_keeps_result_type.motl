@@ -1,0 +1,4 @@
+// expect: error wrong_arity 3:11
+function main() {
+    print(less(3));
+}

@@ -1212,6 +1212,7 @@ M: `${name}` is declared ${type}, but its value is ${actual}.
 H: Change the type or the value so they match.
 
 [type_mismatch.assignment]
+# ${name} is the assignment's target as written, with no spaces: `count`, `point.east`, `values[0]`.
 M: `${name}` is ${type}, but the new value is ${actual}.
 H: A variable keeps the type it was declared with.
 
@@ -1276,6 +1277,11 @@ H: Each field appears once.
 [duplicate_variant]
 M: The variant `${variant}` is listed twice.
 H: Each variant of a choice appears once.
+
+[unknown_field.not_struct]
+# A field access `.${field}` on a value whose type ${type} is not a struct (a number, an array, a choice and so on).
+M: ${type} has no fields, so it has no field named `${field}`.
+H: Only a struct has fields. A choice's variants are written `color.red`, on the choice's name.
 
 [unknown_field]
 # A struct literal or field access with a name the struct doesn't have; ${struct} is the struct's name.

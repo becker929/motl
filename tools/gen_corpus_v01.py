@@ -1250,7 +1250,7 @@ fail('untyped_default_not_accepted', 'type_mismatch', main_fn('print_i64(truncat
 
 fail('optional_of_optional', 'unknown_type', main_fn('let maybe: ? @@?i64 = some(1);', '_ = maybe;'))
 fail('none_as_later_argument', 'type_mismatch', main_fn('let number: i64 = 1;', 'if less(number, @@none) {', '    print("x");', '}'))
-fail('none_as_first_argument', 'no_type_context', main_fn('let number: i64 = 1;', 'if less(@@none, number) {', '    print("x");', '}'))
+fail('none_as_first_argument', 'type_mismatch', main_fn('let number: i64 = 1;', 'if less(@@none, number) {', '    print("x");', '}'))
 fail('unused_result_with_else', 'unused_result', 'constant name: [5]u8 = bytes_of("x.txt");\n\n' + main_fn('mutable document: file = file_open_read(name[0..5]) else _ {', '    return;', '}', '@@length(sink document) else _ {', '    return;', '}'))
 fail('struct_literal_builtin_type', 'unknown_type', main_fn('let flag: bool = @@bool { east: 1 };', '_ = flag;'))
 fail('struct_literal_choice', 'unknown_type', 'choice color {\n    red\n}\n\n' + main_fn('let shade: color = @@color { red: 1 };', '_ = shade;'))
@@ -1260,5 +1260,31 @@ fail('string_second_argument', 'type_mismatch', main_fn('let small: u8 = 1;', 'p
 fail('string_after_literal', 'type_mismatch', main_fn('print_u64(add(1, @@"x"));'))
 fail('string_only_argument_arity', 'wrong_arity', main_fn('@@expect_equal("other");'))
 fail('string_first_then_float', 'type_mismatch', main_fn('expect_equal(@@"x", 1.5);'))
+
+
+# ---- argument context (SPEC.md sections 5.2 and 6) -------------------------
+
+fail('array_literal_for_slice', 'type_mismatch', 'function show(path: []u8) {\n    print_bytes(path);\n}\n\n' + main_fn('show(@@[255]);'))
+fail('array_literal_for_runtime_slice', 'type_mismatch', main_fn('mutable document: file = file_open_read(@@[255]) else _ {', '    return;', '}', 'file_close(sink document) else _ {', '    return;', '}'))
+fail('fill_for_number', 'type_mismatch', main_fn('mutable values: [8]i64 = fill(0);', 'values[0] = 1;', 'print_i64(@@fill(values[5..6]));'))
+fail('none_sets_shared_type', 'type_mismatch', main_fn('print_u64(add(1, @@none));'))
+fail('fill_sets_shared_type', 'type_mismatch', main_fn('print_bool(less(@@fill(1), 3));'))
+fail('array_sets_shared_type', 'type_mismatch', main_fn('print_bool(less(@@[1, 2], 3));'))
+fail('wrong_group_at_typed_argument', 'type_mismatch', main_fn('let left: i64 = 1;', 'print_i64(divide(2, @@left));'))
+fail('literal_range_before_group', 'literal_range', main_fn('print_i64(truncate(i64, fused_multiply_add(@@9223372036854775808, 1.0, 0x10)));'))
+fail('field_on_number', 'unknown_field', main_fn('let index: u64 = 1;', 'print_u64(index.@@size);'))
+fail('field_on_choice_value', 'unknown_field', 'choice color {\n    red\n}\n\n' + main_fn('let shade: color = color.red;', 'print_bool(shade.@@red);'))
+
+fail('rejected_comparison_has_no_type', 'type_mismatch', main_fn('print(less(@@[1, 2], 3));'))
+fail('rejected_comparison_in_let', 'type_mismatch', main_fn('let flag: i64 = less(@@true, 1);', '_ = flag;'))
+fail('wrong_arity_keeps_result_type', 'wrong_arity', main_fn('print(@@less(3));'))
+fail('match_on_string', 'type_mismatch', main_fn('match @@"one" {', '    when 1 {', '        print("x");', '    }', '    else {', '        print("y");', '    }', '}'))
+
+fail('none_printed', 'type_mismatch', main_fn('print(@@none);'))
+fail('none_as_bytes', 'type_mismatch', main_fn('let bytes: [2]u8 = bytes_of(@@none);', '_ = bytes;'))
+fail('broken_element_keeps_result', 'type_mismatch', main_fn('print(@@less([print_u64, 2], 3));'))
+
+fail('no_shared_type_no_literal_check', 'unknown_name', main_fn('print_i64(truncate(i64, fused_multiply_add(9223372036854775808, @@fill, 0x10)));'))
+fail('assignment_names_target_as_written', 'type_mismatch', main_fn('mutable values: [2]i64 = [1, 2];', 'values[0] = @@true;'))
 
 print('wrote the v0.1 corpus')

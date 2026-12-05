@@ -232,6 +232,15 @@ fn untyped(e: &Expr) -> bool {
     }
 }
 
+/// `none`, `fill(...)` and array literals take their type from the context.
+fn needs_context(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::None | ExprKind::Array(_) => true,
+        ExprKind::Call { callee, .. } => callee.root == "fill" && callee.parts.is_empty(),
+        _ => false,
+    }
+}
+
 /// The default type of an untyped expression: its first literal's.
 fn default_of(e: &Expr) -> Option<Type> {
     match (literal_of(e), &e.kind) {
@@ -687,8 +696,8 @@ impl<'a> Fx<'a> {
                     }
                     Type::Unknown => Type::Unknown,
                     other => {
-                        let shown = self.bare(other);
-                        self.report("unknown_field", *pos, &[("struct", &shown), ("field", name), ("fields", "none")]);
+                        let shown = self.show(other);
+                        self.report("unknown_field.not_struct", *pos, &[("type", &shown), ("field", name)]);
                         Type::Unknown
                     }
                 },
@@ -1250,8 +1259,42 @@ impl<'a> Fx<'a> {
         let first = (0..args.len()).find(|&k| types[k].is_none() && !untyped(&args[k].expr));
         let shared = match first {
             Some(k) => {
-                let t = self.expr(&args[k].expr, hint.as_ref(), Ex { slice_ok: true, ..Ex::default() });
+                // An operation's argument always has a context, so `none`,
+                // `fill` and array literals are a type_mismatch here, never
+                // no_type_context (SPEC.md section 6).
+                let context = match &hint {
+                    None if needs_context(&args[k].expr) => Some(Type::Int(IntK::I64)),
+                    h => h.clone(),
+                };
+                let t = self.expr(&args[k].expr, context.as_ref(), Ex { slice_ok: true, ..Ex::default() });
                 types[k] = Some(t.clone());
+                // The argument that sets the shared type is checked against
+                // the operation's group first, at its own position.
+                if !t.unknown() && !op.group.accepts(&t) {
+                    let actual = self.show(&t);
+                    if op.group == Group::Equatable && matches!(t, Type::Array(..) | Type::Struct(_) | Type::Optional(_)) {
+                        self.report("type_mismatch.not_comparable", args[k].expr.pos, &[("name", name), ("actual", &actual)]);
+                    } else {
+                        let i = (k + 1).to_string();
+                        self.report(
+                            "type_mismatch.argument",
+                            args[k].expr.pos,
+                            &[("i", &i), ("name", name), ("expected", op.group.phrase()), ("actual", &actual), ("signature", &sig)],
+                        );
+                    }
+                    for j in 0..args.len() {
+                        if types[j].is_none() {
+                            self.expr(&args[j].expr, Some(&Type::Unknown), Ex { slice_ok: true, ..Ex::default() });
+                        }
+                    }
+                    for &j in &strings {
+                        let expected = if j == 0 { op.group.phrase().to_string() } else { actual.clone() };
+                        let i = (j + 1).to_string();
+                        self.report("type_mismatch.string_argument", args[j].expr.pos, &[("i", &i), ("name", name), ("expected", &expected)]);
+                    }
+                    // SPEC.md section 6: the call then has no type.
+                    return Type::Unknown;
+                }
                 Some(t)
             }
             // All literals and no expected type: the first one's default
@@ -1294,7 +1337,7 @@ impl<'a> Fx<'a> {
                     &[("i", "1"), ("name", name), ("expected", op.group.phrase()), ("actual", &actual), ("signature", &sig)],
                 );
             }
-            return failed(op);
+            return Type::Unknown;
         }
         for (k, t) in types.iter().enumerate().skip(1) {
             if *t != t1 && !t.unknown() {

@@ -1,0 +1,8 @@
+// expect: error type_mismatch 7:10
+function show(path: []u8) {
+    print_bytes(path);
+}
+
+function main() {
+    show([255]);
+}

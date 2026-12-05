@@ -743,8 +743,7 @@ static Type *walk_path(Expr *e, int upto, bool target) {
                 continue;
             }
             if (t->k != TK_STRUCT) {
-                note("unknown_field", s->pos, "unknown_field", "struct", bare(t), "field", s->name, "fields", "none",
-                     NULL);
+                note("unknown_field", s->pos, "unknown_field.not_struct", "type", show(t), "field", s->name, NULL);
                 t = &T_ANY;
             } else {
                 Item *st = t->decl;
@@ -814,12 +813,17 @@ static Type *chk_shared(Expr *e, const Builtin *b, Type *expected) {
         }
     }
     Type *T;
+    bool rejected = false; /* an argument has a type the operation doesn't accept */
     Ctx actx = {C_ARG, name, 0, b->sig, NULL, NULL};
     if (first >= 0) {
         Expr *x = e->args[first].expr;
         actx.index = first + 1;
         actx.expected = group_name(b->group);
-        T = chk(x, op_expected, F_NESTED | F_ARG);
+        /* an operation's argument always has a context, so none, fill and
+         * array literals are a type_mismatch here (SPEC.md section 6) */
+        bool needs_context = x->kind == E_NONE || x->kind == E_ARRAY ||
+                             (x->kind == E_CALL && x->nsegs == 0 && strcmp(x->name, "fill") == 0);
+        T = chk(x, op_expected ? op_expected : needs_context ? &T_I64 : NULL, F_NESTED | F_ARG);
         if (T->k == TK_VOID) {
             note("void_value", x->pos, "void_value", "name", callee_name(x), NULL);
             T = &T_ANY;
@@ -830,10 +834,12 @@ static Type *chk_shared(Expr *e, const Builtin *b, Type *expected) {
                    (T->k == TK_ARRAY || T->k == TK_STRUCT || T->k == TK_OPT)) {
             note("type_mismatch", x->pos, "type_mismatch.not_comparable", "name", name, "actual", show(T), NULL);
             T = &T_ANY;
+            rejected = true;
         } else if (T->k != TK_ANY && !group_accepts(b->group, T)) {
             note("type_mismatch", x->pos, "type_mismatch.argument", "i", num(first + 1), "name", name, "expected",
                  group_name(b->group), "actual", show(T), "signature", b->sig, NULL);
             T = &T_ANY;
+            rejected = true;
         }
     } else {
         T = op_expected;
@@ -852,6 +858,7 @@ static Type *chk_shared(Expr *e, const Builtin *b, Type *expected) {
             note("type_mismatch", x->pos, "type_mismatch.argument", "i", "1", "name", name, "expected",
                  group_name(b->group), "actual", show(T), "signature", b->sig, NULL);
             T = &T_ANY;
+            rejected = true;
         }
     }
     for (int k = 0; k < n; k++) {
@@ -871,6 +878,8 @@ static Type *chk_shared(Expr *e, const Builtin *b, Type *expected) {
         }
     }
     e->op_type = T;
+    /* SPEC.md section 6: the call then has no type, so it causes no second error */
+    if (rejected) return &T_ANY;
     if (b->res == RES_BOOL) return &T_BOOL;
     if (b->res == RES_VOID) return &T_VOID;
     return T;
@@ -1633,7 +1642,7 @@ static void check_assign(Stmt *s) {
     Expr *tg = s->target;
     Local *l = find_visible(tg->name);
     Type *t;
-    Ctx ctx = {C_ASSIGN, path_name(tg), 0, NULL, NULL, NULL};
+    Ctx ctx = {C_ASSIGN, tg->text, 0, NULL, NULL, NULL}; /* the target as written, like `values[0]` */
     if (!l) {
         Item *it = find_item(M, tg->name);
         if (it && it->kind == IT_CONST) {

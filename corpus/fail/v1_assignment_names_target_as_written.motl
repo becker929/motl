@@ -1,0 +1,5 @@
+// expect: error type_mismatch 4:17
+function main() {
+    mutable values: [2]i64 = [1, 2];
+    values[0] = true;
+}

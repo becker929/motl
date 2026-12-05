@@ -421,6 +421,13 @@ let callee_fails scope (e : expr) : ty option =
     | _ -> None)
   | _ -> None
 
+(* none, fill(...) and array literals take their type from the context (SPEC 5.2) *)
+let needs_context (e : expr) =
+  match e.e with
+  | E_none | E_array _ -> true
+  | E_call ({ root = "fill"; parts = []; _ }, _, _) -> true
+  | _ -> false
+
 let rec infer env scope ?(fctx = Nested) ?(pctx = P_value) (e : expr) (expected : ty option) : ty =
   let t = infer_ env scope fctx pctx e expected in
   let t = match t with Unknown _ -> Poison | t -> t in
@@ -465,7 +472,9 @@ and infer_ env scope fctx pctx (e : expr) expected : ty =
       | Some Poison -> List.iter (fun x -> ignore (infer env scope x None)) elems; Poison
       | Some _ -> (
         let ts = List.map (fun x -> infer env scope x None) elems in
-        match ts with t :: _ -> Array (Int64.of_int (List.length elems), t) | [] -> Poison)
+        match ts with
+        | Poison :: _ | [] -> Poison
+        | t :: _ -> Array (Int64.of_int (List.length elems), t))
       | None -> report ("no_type_context", e.epos, [ ("what", "an array") ]); Poison)
     | E_path p -> path_type env scope p pctx
     | E_call (p, lp, args) -> call env scope fctx e p lp args expected
@@ -509,7 +518,7 @@ and walk_parts env scope (t : ty) parts pctx : ty =
         report ("unknown_field", fp, [ ("struct", ref_text r); ("field", f); ("fields", fields_text r) ]);
         Poison)
     | _ ->
-      report ("unknown_field", fp, [ ("struct", bare t); ("field", f); ("fields", "") ]);
+      report ("unknown_field.not_struct", fp, [ ("type", show t); ("field", f) ]);
       Poison)
   | P_index (bp, ie) :: rest -> (
     index_value env scope ie;
@@ -813,7 +822,7 @@ and check_args env scope name sigtext (params : (mode * ty * string) list) (args
         | M_let -> (
           match (pty, a.value.e) with
           | Slice _, _ ->
-            let t = infer env scope ~pctx:P_arg a.value None in
+            let t = infer env scope ~pctx:P_arg a.value (if needs_context a.value then Some pty else None) in
             if not (compat t pty) then check_value env ctx a.value t pty
           | _ -> coerce env scope ~pctx:P_arg ctx a.value pty))
       (List.combine params args);
@@ -863,7 +872,11 @@ and builtin env scope fctx (e : expr) name (k : B.kind) (args : arg list) name_p
       (match arg1.value.e with
        | E_str _ -> arg1.value.ety <- Str_lit
        | _ ->
-         let t = untyped arg1 in
+         (* an operation's argument always has a context (SPEC section 6) *)
+         let t =
+           if needs_context arg1.value then infer env scope ~pctx:P_arg arg1.value (Some (Group "a string"))
+           else untyped arg1
+         in
          (match t with
           | Poison -> ()
           | Void -> report ("void_value", arg1.value.epos, [ ("name", call_name arg1.value) ])
@@ -880,7 +893,10 @@ and builtin env scope fctx (e : expr) name (k : B.kind) (args : arg list) name_p
         if len = 0 then (report ("bad_array_size", arg1.value.epos, [ ("text", "0") ]); Poison)
         else Array (Int64.of_int len, Int U8)
       | _ ->
-        let t = untyped arg1 in
+        let t =
+          if needs_context arg1.value then infer env scope ~pctx:P_arg arg1.value (Some (Group "a string"))
+          else untyped arg1
+        in
         if t <> Poison then wrong 1 arg1 "a string" t;
         Poison)
     | B.Len -> (
@@ -905,7 +921,11 @@ and builtin env scope fctx (e : expr) name (k : B.kind) (args : arg list) name_p
       match expected with
       | Some (Array (_, el) as t) -> elem_value env scope arg1.value el; t
       | Some Poison -> ignore (infer env scope arg1.value None); Poison
-      | _ ->
+      | Some _ ->
+        (* SPEC 5.2: an expected type of the wrong kind; the context reports it *)
+        ignore (infer env scope arg1.value None);
+        Group "an array"
+      | None ->
         report ("no_type_context", e.epos, [ ("what", "`fill`") ]);
         ignore (infer env scope arg1.value None);
         Poison)
@@ -951,7 +971,10 @@ and builtin env scope fctx (e : expr) name (k : B.kind) (args : arg list) name_p
             | Some _ -> None
             | None when deferred i a l -> None
             | None ->
-              let t = infer env scope ~pctx:P_arg a.value None in
+              (* SPEC 6: an operation's argument always has a context, so
+                 none, fill and array literals are type_mismatch here *)
+              let hint = if needs_context a.value then Some (Group (B.group_phrase group)) else None in
+              let t = infer env scope ~pctx:P_arg a.value hint in
               let t =
                 match t with
                 | Void -> report ("void_value", a.value.epos, [ ("name", call_name a.value) ]); Poison
@@ -998,7 +1021,8 @@ and builtin env scope fctx (e : expr) name (k : B.kind) (args : arg list) name_p
       in
       if g = Poison then begin
         infer_deferred ();
-        List.iter2 (fun (a : arg) l -> if l <> None then ignore (infer env scope a.value None)) args lits;
+        (* no shared type, so the literals have nothing to be checked against *)
+        List.iter2 (fun (a : arg) l -> if l <> None then ignore (infer env scope a.value (Some Poison))) args lits;
         match res with B.R_same -> Poison | _ -> result ()
       end
       else if not (B.group_accepts group g) then begin
@@ -1013,7 +1037,9 @@ and builtin env scope fctx (e : expr) name (k : B.kind) (args : arg list) name_p
            else wrong i a (B.group_phrase group) g
          | None ->
            (* the untyped arguments' shared type, from the expected type or
-              the first literal's default (SPEC section 5.2) *)
+              the first literal's default (SPEC section 5.2); the literal
+              takes it first, so literal_range comes before this *)
+           (match lit_of arg1.value with Some l -> ignore (type_literal arg1.value l (Some g)) | None -> ());
            wrong 1 arg1 (B.group_phrase group) g);
         Poison
       end
@@ -1246,6 +1272,7 @@ and check_stmt env scope (s : stmt) : bool * local list =
     (match t with
      | Int _ | Enum _ | Poison -> ()
      | Void -> report ("void_value", v.epos, [ ("name", call_name v) ])
+     | Str_lit -> report ("type_mismatch.string", v.epos, [])
      | _ -> report ("type_mismatch.match_value", v.epos, [ ("actual", show t) ]));
     flush ();
     let seen = Hashtbl.create 8 in
