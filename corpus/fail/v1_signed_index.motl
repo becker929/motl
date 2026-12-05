@@ -1,5 +1,5 @@
 // expect: error type_mismatch 5:22
-fn main() {
+function main() {
     let values: [2]i64 = [1, 2];
     let index: i64 = 0;
     print_i64(values[index]);

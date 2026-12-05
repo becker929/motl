@@ -1,8 +1,8 @@
 // expect: error unknown_word 4:5
-enum color {
+choice color {
     red,
     teal
 }
 
-fn main() {
+function main() {
 }

@@ -1,0 +1,2 @@
+error: syntax_error at 2:1: MotL writes `fn` as `function`.
+  help: Keywords are whole words: `function`, `public`, `constant`, `choice` and `mutable`.

@@ -1,4 +1,4 @@
 // expect: error type_mismatch 3:11
-fn main() {
+function main() {
     print(42);
 }

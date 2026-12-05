@@ -1,3 +1,3 @@
-pub fn greet() {
+public function greet() {
     print(42);
 }

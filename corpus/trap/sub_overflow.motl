@@ -1,4 +1,4 @@
 // expect: trap overflow
-fn main() {
-    print_i64(sub(neg(9223372036854775807), 2));
+function main() {
+    print_i64(subtract(negate(9223372036854775807), 2));
 }

@@ -1,17 +1,17 @@
 // expect: exit 0
-fn sum(items: []i64): i64 {
-    var total: i64 = 0;
-    for index in 0..len(items) {
+function sum(items: []i64): i64 {
+    mutable total: i64 = 0;
+    for index in 0..length(items) {
         total = add(total, items[index]);
     }
     return total;
 }
 
-fn sum_again(items: []i64): i64 {
+function sum_again(items: []i64): i64 {
     return sum(items);
 }
 
-fn main() {
+function main() {
     let values: [6]i64 = [1, 2, 3, 4, 5, 6];
     print_i64(sum(values[0..6]));
     print(" ");

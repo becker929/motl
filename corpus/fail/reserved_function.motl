@@ -1,7 +1,7 @@
 // expect: error reserved_name 2
-fn add(first: i64, second: i64): i64 {
-    return sub(first, neg(second));
+function add(first: i64, second: i64): i64 {
+    return subtract(first, negate(second));
 }
 
-fn main() {
+function main() {
 }

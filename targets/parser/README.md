@@ -11,7 +11,7 @@ Expected output: `fixtures/output.expected`.
 
 - **Numbers:** decimal digits, with no sign. Every value fits in `i64`.
 - **Operators:** `+ - * / %`. `*`, `/` and `%` bind tighter than `+` and `-`, and all of them are left-associative.
-- **`/` and `%`:** `/` rounds toward zero, and `%` takes the sign of the dividend. That is MotL's `div_trunc` and `rem`.
+- **`/` and `%`:** `/` rounds toward zero, and `%` takes the sign of the dividend. That is MotL's `divide_truncate` and `remainder`.
 - **Unary minus:** a `-` where a number is expected negates what follows. It binds tighter than every other operator, so `-2 * 3` is `(-2) * 3`, and `- - 3` is `3`.
 - **Parentheses:** they group, as usual.
 - **Spaces:** they may appear anywhere and mean nothing.

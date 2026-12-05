@@ -1,11 +1,11 @@
 // expect: exit 0
-fn main() {
+function main() {
     let left: u8 = 250;
     print_u64(wrap_add(left, 10));
     print(" ");
-    print_u64(wrap_mul(as(u8, 16), 16));
+    print_u64(wrap_multiply(as(u8, 16), 16));
     print(" ");
-    print_u64(wrap_sub(as(u8, 0), 1));
+    print_u64(wrap_subtract(as(u8, 0), 1));
     print(" ");
     let right: i8 = 127;
     print_i64(wrap_add(right, 1));

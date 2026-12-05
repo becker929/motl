@@ -1,2 +1,2 @@
-error: unknown_word at 2:6: `hue` is not a word in MotL's lexicon.
+error: unknown_word at 2:8: `hue` is not a word in MotL's lexicon.
   help: Names are made of words from the files in `lexicon/`, joined by `_`. For words of your own, make the program a package and define them in its `glossary.txt`.

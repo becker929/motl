@@ -4,7 +4,7 @@ struct point {
     north: i64
 }
 
-fn main() {
+function main() {
     let point: i64 = 1;
     print_i64(point);
 }

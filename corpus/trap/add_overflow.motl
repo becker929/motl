@@ -1,5 +1,5 @@
 // expect: trap overflow
-fn main() {
+function main() {
     print("before\n");
     print_i64(add(9223372036854775807, 1));
 }

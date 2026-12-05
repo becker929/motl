@@ -1,7 +1,7 @@
 // expect: exit 0
-fn main() {
-    print_i64(neg(5));
+function main() {
+    print_i64(negate(5));
     print(" ");
-    print_i64(sub(3, 10));
+    print_i64(subtract(3, 10));
     print("\n");
 }

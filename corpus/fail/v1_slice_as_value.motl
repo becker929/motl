@@ -1,5 +1,5 @@
 // expect: error slice_position 4:31
-fn main() {
+function main() {
     let values: [4]u8 = [1, 2, 3, 4];
     let part: [2]u8 = values[0..2];
     print_u64(part[0]);

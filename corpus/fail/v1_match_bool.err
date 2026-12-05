@@ -1,2 +1,2 @@
-error: type_mismatch at 3:11: `match` works on integers and enums, but this is `bool`.
+error: type_mismatch at 3:11: `match` works on integers and choices, but this is `bool`.
   help: For a bool, use `if`.

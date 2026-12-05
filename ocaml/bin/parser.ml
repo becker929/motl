@@ -43,7 +43,10 @@ let int_value (text : string) : int64 option =
     (Some 0L) digits
 
 (* MESSAGES.md: words other languages use, and the entry each one gets. *)
-let foreign_functions = [ "def"; "func"; "function"; "fun"; "proc"; "sub"; "int"; "void" ]
+let foreign_functions = [ "def"; "func"; "fun"; "proc"; "sub"; "int"; "void" ]
+
+(* MotL's keywords before they became whole words, and what they are now. *)
+let old_keywords = [ ("fn", "function"); ("pub", "public"); ("const", "constant"); ("enum", "choice"); ("var", "mutable") ]
 
 (* Each word's entry, and whether it applies whatever token comes next. *)
 let foreign_statements =
@@ -265,9 +268,9 @@ let parse (src : Source.t) (toks : token array) : file =
       match t.kind with
       | Punct "}" -> advance (); { stmts = List.rev acc; open_; close = t.pos }
       | Eof -> error ~vars "block_eof"
-      | Keyword "fn" -> error ~vars "block_fn"
-      | Keyword ("struct" | "enum" | "use" | "pub" | "test") -> error ~vars "block_item"
-      | Keyword "const" -> error "local_const"
+      | Keyword "function" -> error ~vars "block_fn"
+      | Keyword ("struct" | "choice" | "use" | "public" | "test") -> error ~vars "block_item"
+      | Keyword "constant" -> error "local_const"
       | _ -> stmts (statement () :: acc)
     in
     stmts []
@@ -291,7 +294,7 @@ let parse (src : Source.t) (toks : token array) : file =
     let t = peek () in
     let mk s = { s; spos = t.pos } in
     match t.kind with
-    | Keyword ("let" | "var" as kw) ->
+    | Keyword ("let" | "mutable" as kw) ->
       advance ();
       let name, npos = ident ~vars:[ ("kw", kw) ] "decl_name" in
       let v = [ ("kw", kw); ("name", name) ] in
@@ -305,7 +308,7 @@ let parse (src : Source.t) (toks : token array) : file =
         else if is_kw "else" (peek ()) then Some (else_clause ())
         else error ~vars:v "decl_end"
       in
-      mk (S_decl { mutable_ = kw = "var"; name; npos; ty = dty; init; els; dty = Ty.Poison; dlocal = None })
+      mk (S_decl { mutable_ = kw = "mutable"; name; npos; ty = dty; init; els; dty = Ty.Poison; dlocal = None })
     | Keyword "if" -> mk (S_if (if_stmt ()))
     | Keyword "while" ->
       advance ();
@@ -380,6 +383,9 @@ let parse (src : Source.t) (toks : token array) : file =
       let next = peek2 () in
       let vars = [ ("name", name) ] in
       (* foreign_* errors are at the foreign word itself, the current token *)
+      (match List.assoc_opt name old_keywords with
+       | Some keyword -> error ~vars:[ ("name", name); ("keyword", keyword) ] "old_keyword"
+       | None -> ());
       let foreign = List.assoc_opt name foreign_statements in
       (match foreign with
        | Some (key, true) -> error ~vars key
@@ -533,19 +539,21 @@ let parse (src : Source.t) (toks : token array) : file =
     match t.kind with
     | Eof -> List.rev acc
     | Keyword "use" -> error "program_use_late"
-    | Keyword "pub" -> (
+    | Keyword "public" -> (
       advance ();
       match (peek ()).kind with
-      | Keyword "fn" -> items (func true :: acc)
+      | Keyword "function" -> items (func true :: acc)
       | Keyword "struct" -> items (struct_decl true :: acc)
-      | Keyword "enum" -> items (enum_decl true :: acc)
-      | Keyword "const" -> items (const_decl true :: acc)
+      | Keyword "choice" -> items (enum_decl true :: acc)
+      | Keyword "constant" -> items (const_decl true :: acc)
       | _ -> error "pub_item")
-    | Keyword "fn" -> items (func false :: acc)
+    | Keyword "function" -> items (func false :: acc)
     | Keyword "struct" -> items (struct_decl false :: acc)
-    | Keyword "enum" -> items (enum_decl false :: acc)
-    | Keyword "const" -> items (const_decl false :: acc)
+    | Keyword "choice" -> items (enum_decl false :: acc)
+    | Keyword "constant" -> items (const_decl false :: acc)
     | Keyword "test" -> items (test_decl () :: acc)
+    | Ident name when List.mem_assoc name old_keywords ->
+      error ~vars:[ ("name", name); ("keyword", List.assoc name old_keywords) ] "old_keyword"
     | Ident name when List.mem name foreign_functions -> error ~vars:[ ("name", name) ] "program_foreign"
     | _ -> error "program"
   in

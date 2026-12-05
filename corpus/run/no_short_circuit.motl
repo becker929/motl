@@ -1,10 +1,10 @@
 // expect: exit 0
-fn loud(): bool {
+function loud(): bool {
     print("loud ");
     return true;
 }
 
-fn main() {
+function main() {
     print_bool(or(true, loud()));
     print(" ");
     print_bool(and(false, loud()));

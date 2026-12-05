@@ -1,15 +1,15 @@
 // expect: exit 0
-fn main() {
-    var values: [5]i64 = [5, 2, 9, 1, 7];
+function main() {
+    mutable values: [5]i64 = [5, 2, 9, 1, 7];
     for pass in 0..5 {
-        for index in 0..sub(len(values), 1) {
-            if gt(values[index], values[add(index, 1)]) {
-                swap_elems(inout values, index, add(index, 1));
+        for index in 0..subtract(length(values), 1) {
+            if greater(values[index], values[add(index, 1)]) {
+                swap_elements(inout values, index, add(index, 1));
             }
         }
         _ = pass;
     }
-    for place in 0..len(values) {
+    for place in 0..length(values) {
         print_i64(values[place]);
         print(" ");
     }

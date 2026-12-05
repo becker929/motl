@@ -1,5 +1,5 @@
 // expect: exit 0
-fn main() {
+function main() {
     let count: i64 = 255;
     print_u64(as(u8, count));
     print(" ");
@@ -11,10 +11,10 @@ fn main() {
     print(" ");
     print_i64(as(i64, 3.0));
     print(" ");
-    print_i64(truncate(i32, neg(2.7)));
+    print_i64(truncate(i32, negate(2.7)));
     print(" ");
     let seven: f64 = as(f64, 7);
-    print_i64(truncate(i64, mul(seven, 1.5)));
+    print_i64(truncate(i64, multiply(seven, 1.5)));
     print(" ");
     print_u64(bitcast(u64, 1.0));
     print(" ");

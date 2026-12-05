@@ -1,10 +1,10 @@
 // expect: error exclusive_access 8:24
-fn pair(inout left: [2]i64, right: [2]i64) {
+function pair(inout left: [2]i64, right: [2]i64) {
     left[0] = right[1];
 }
 
-fn main() {
-    var values: [2]i64 = [1, 2];
+function main() {
+    mutable values: [2]i64 = [1, 2];
     pair(inout values, values);
     print_i64(values[0]);
 }

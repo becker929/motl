@@ -1,0 +1,11 @@
+// expect: exit 0
+constant tail: [2]u8 = bytes_of("b\n");
+
+function main() {
+    print("a");
+    let wrote: u64 = write_standard_output(tail[0..2]) else _ {
+        return;
+    }
+    print_u64(wrote);
+    print("\n");
+}

@@ -1,7 +1,7 @@
-// expect: error unknown_word 2:6
-enum hue {
+// expect: error unknown_word 2:8
+choice hue {
     red
 }
 
-fn main() {
+function main() {
 }

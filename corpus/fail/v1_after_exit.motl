@@ -1,5 +1,5 @@
 // expect: error unreachable_code 4:5
-fn main() {
+function main() {
     exit(0);
     print("x");
 }

@@ -1,2 +1,2 @@
-error: bad_main at 2:4: `main` can't have parameters.
-  help: Write `fn main() {`. A program gets no input in this version.
+error: bad_main at 2:10: `main` can't have parameters.
+  help: Write `function main() {`. A program gets no input in this version.

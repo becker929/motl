@@ -9,10 +9,50 @@ Builtin BUILTINS[B_COUNT];
 static Type *slice_u8;
 static Type *array4_u8;
 
+/* The runtime keeps the short C names of its functions (SPEC.md section 14.2). */
+static const char *runtime_name(const char *name) {
+    static const char *const map[][2] = {
+        {"subtract", "sub"},
+        {"multiply", "mul"},
+        {"negate", "neg"},
+        {"divide", "div"},
+        {"divide_truncate", "div_trunc"},
+        {"divide_floor", "div_floor"},
+        {"remainder", "rem"},
+        {"modulo", "mod"},
+        {"wrap_subtract", "wrap_sub"},
+        {"wrap_multiply", "wrap_mul"},
+        {"bit_exclusive_or", "bit_xor"},
+        {"shift_left", "shl"},
+        {"shift_right", "shr"},
+        {"fused_multiply_add", "fma"},
+        {"equal", "eq"},
+        {"not_equal", "ne"},
+        {"less", "lt"},
+        {"less_or_equal", "le"},
+        {"greater", "gt"},
+        {"greater_or_equal", "ge"},
+        {"length", "len"},
+        {"swap_elements", "swap_elems"},
+        {"expect_equal", "expect_eq"},
+        {"write_standard_output", "write_stdout"},
+        {"connection_read", "conn_read"},
+        {"connection_write", "conn_write"},
+        {"connection_close", "conn_close"},
+        {"clock_monotonic_nanoseconds", "clock_mono_ns"},
+        {"sleep_milliseconds", "sleep_ms"},
+    };
+    for (size_t k = 0; k < sizeof map / sizeof map[0]; k++) {
+        if (strcmp(map[k][0], name) == 0) return map[k][1];
+    }
+    return name;
+}
+
 static Builtin *def(BuiltinId id, const char *name, BKind bk, int nparams) {
     Builtin *b = &BUILTINS[id];
     b->id = id;
     b->name = name;
+    b->cname = runtime_name(name);
     b->bk = bk;
     b->nparams = nparams;
     b->result = &T_VOID;
@@ -70,32 +110,32 @@ void init_builtins(void) {
     slice_u8 = mk_slice(&T_U8);
     array4_u8 = mk_array(&T_U8, 4);
     shared(B_ADD, "add", 2, G_NUM, RES_SAME, "`add(left, right)`, where both are the same number type");
-    shared(B_SUB, "sub", 2, G_NUM, RES_SAME, "`sub(left, right)`, where both are the same number type");
-    shared(B_MUL, "mul", 2, G_NUM, RES_SAME, "`mul(left, right)`, where both are the same number type");
-    shared(B_NEG, "neg", 1, G_NEG, RES_SAME, "`neg(value)`, where it is a signed integer or a float");
-    shared(B_DIV, "div", 2, G_FLOAT, RES_SAME, "`div(left, right)`, where both are the same float type");
-    shared(B_DIV_TRUNC, "div_trunc", 2, G_INT, RES_SAME, "`div_trunc(left, right)`, where both are the same integer type");
-    shared(B_DIV_FLOOR, "div_floor", 2, G_INT, RES_SAME, "`div_floor(left, right)`, where both are the same integer type");
-    shared(B_REM, "rem", 2, G_INT, RES_SAME, "`rem(left, right)`, where both are the same integer type");
-    shared(B_MOD, "mod", 2, G_INT, RES_SAME, "`mod(left, right)`, where both are the same integer type");
+    shared(B_SUB, "subtract", 2, G_NUM, RES_SAME, "`subtract(left, right)`, where both are the same number type");
+    shared(B_MUL, "multiply", 2, G_NUM, RES_SAME, "`multiply(left, right)`, where both are the same number type");
+    shared(B_NEG, "negate", 1, G_NEG, RES_SAME, "`negate(value)`, where it is a signed integer or a float");
+    shared(B_DIV, "divide", 2, G_FLOAT, RES_SAME, "`divide(left, right)`, where both are the same float type");
+    shared(B_DIV_TRUNC, "divide_truncate", 2, G_INT, RES_SAME, "`divide_truncate(left, right)`, where both are the same integer type");
+    shared(B_DIV_FLOOR, "divide_floor", 2, G_INT, RES_SAME, "`divide_floor(left, right)`, where both are the same integer type");
+    shared(B_REM, "remainder", 2, G_INT, RES_SAME, "`remainder(left, right)`, where both are the same integer type");
+    shared(B_MOD, "modulo", 2, G_INT, RES_SAME, "`modulo(left, right)`, where both are the same integer type");
     shared(B_WRAP_ADD, "wrap_add", 2, G_INT, RES_SAME, "`wrap_add(left, right)`, where both are the same integer type");
-    shared(B_WRAP_SUB, "wrap_sub", 2, G_INT, RES_SAME, "`wrap_sub(left, right)`, where both are the same integer type");
-    shared(B_WRAP_MUL, "wrap_mul", 2, G_INT, RES_SAME, "`wrap_mul(left, right)`, where both are the same integer type");
+    shared(B_WRAP_SUB, "wrap_subtract", 2, G_INT, RES_SAME, "`wrap_subtract(left, right)`, where both are the same integer type");
+    shared(B_WRAP_MUL, "wrap_multiply", 2, G_INT, RES_SAME, "`wrap_multiply(left, right)`, where both are the same integer type");
     shared(B_BIT_AND, "bit_and", 2, G_UINT, RES_SAME, "`bit_and(left, right)`, where both are the same unsigned type");
     shared(B_BIT_OR, "bit_or", 2, G_UINT, RES_SAME, "`bit_or(left, right)`, where both are the same unsigned type");
-    shared(B_BIT_XOR, "bit_xor", 2, G_UINT, RES_SAME, "`bit_xor(left, right)`, where both are the same unsigned type");
+    shared(B_BIT_XOR, "bit_exclusive_or", 2, G_UINT, RES_SAME, "`bit_exclusive_or(left, right)`, where both are the same unsigned type");
     shared(B_BIT_NOT, "bit_not", 1, G_UINT, RES_SAME, "`bit_not(value)`, where it is an unsigned type");
-    shared(B_SHL, "shl", 2, G_UINT, RES_SAME, "`shl(left, right)`, where both are the same unsigned type");
-    shared(B_SHR, "shr", 2, G_UINT, RES_SAME, "`shr(left, right)`, where both are the same unsigned type");
-    shared(B_FMA, "fma", 3, G_FLOAT, RES_SAME, "`fma(first, second, third)`, where all three are the same float type");
-    shared(B_EQ, "eq", 2, G_EQ, RES_BOOL, "`eq(left, right)`, where both are the same number type, `bool`, or enum");
-    shared(B_NE, "ne", 2, G_EQ, RES_BOOL, "`ne(left, right)`, where both are the same number type, `bool`, or enum");
-    shared(B_LT, "lt", 2, G_NUM, RES_BOOL, "`lt(left, right)`, where both are the same number type");
-    shared(B_LE, "le", 2, G_NUM, RES_BOOL, "`le(left, right)`, where both are the same number type");
-    shared(B_GT, "gt", 2, G_NUM, RES_BOOL, "`gt(left, right)`, where both are the same number type");
-    shared(B_GE, "ge", 2, G_NUM, RES_BOOL, "`ge(left, right)`, where both are the same number type");
-    shared(B_EXPECT_EQ, "expect_eq", 2, G_INTBOOL, RES_VOID,
-           "`expect_eq(got, expected)`, where both are the same integer type or `bool`");
+    shared(B_SHL, "shift_left", 2, G_UINT, RES_SAME, "`shift_left(left, right)`, where both are the same unsigned type");
+    shared(B_SHR, "shift_right", 2, G_UINT, RES_SAME, "`shift_right(left, right)`, where both are the same unsigned type");
+    shared(B_FMA, "fused_multiply_add", 3, G_FLOAT, RES_SAME, "`fused_multiply_add(first, second, third)`, where all three are the same float type");
+    shared(B_EQ, "equal", 2, G_EQ, RES_BOOL, "`equal(left, right)`, where both are the same number type, `bool`, or choice");
+    shared(B_NE, "not_equal", 2, G_EQ, RES_BOOL, "`not_equal(left, right)`, where both are the same number type, `bool`, or choice");
+    shared(B_LT, "less", 2, G_NUM, RES_BOOL, "`less(left, right)`, where both are the same number type");
+    shared(B_LE, "less_or_equal", 2, G_NUM, RES_BOOL, "`less_or_equal(left, right)`, where both are the same number type");
+    shared(B_GT, "greater", 2, G_NUM, RES_BOOL, "`greater(left, right)`, where both are the same number type");
+    shared(B_GE, "greater_or_equal", 2, G_NUM, RES_BOOL, "`greater_or_equal(left, right)`, where both are the same number type");
+    shared(B_EXPECT_EQ, "expect_equal", 2, G_INTBOOL, RES_VOID,
+           "`expect_equal(got, expected)`, where both are the same integer type or `bool`");
 
     fixed(B_AND, "and", "`and(bool, bool): bool`", &T_BOOL, 2, &T_BOOL, &T_BOOL, NULL);
     fixed(B_OR, "or", "`or(bool, bool): bool`", &T_BOOL, 2, &T_BOOL, &T_BOOL, NULL);
@@ -107,9 +147,9 @@ void init_builtins(void) {
     fixed(B_PRINT_BYTES, "print_bytes", "`print_bytes([]u8)`", &T_VOID, 1, slice_u8, NULL, NULL);
     fixed(B_EXIT, "exit", "`exit(i64)`", &T_VOID, 1, &T_I64, NULL, NULL);
     fixed(B_EXPECT, "expect", "`expect(bool)`", &T_VOID, 1, &T_BOOL, NULL, NULL);
-    fixed(B_LEN, "len", "`len(array): u64`", &T_U64, 1, NULL, NULL, NULL);
+    fixed(B_LEN, "length", "`length(array): u64`", &T_U64, 1, NULL, NULL, NULL);
     fixed(B_IS_SOME, "is_some", "`is_some(optional): bool`", &T_BOOL, 1, NULL, NULL, NULL);
-    fixed(B_SWAP_ELEMS, "swap_elems", "`swap_elems(inout array, u64, u64)`", &T_VOID, 3, NULL, &T_U64, &T_U64);
+    fixed(B_SWAP_ELEMS, "swap_elements", "`swap_elements(inout array, u64, u64)`", &T_VOID, 3, NULL, &T_U64, &T_U64);
     BUILTINS[B_SWAP_ELEMS].modes[0] = MODE_INOUT;
     fixed(B_BYTES_OF, "bytes_of", "`bytes_of(\"text\")`", NULL, 1, NULL, NULL, NULL);
     fixed(B_FILL, "fill", "`fill(value)`", NULL, 1, NULL, NULL, NULL);
@@ -122,7 +162,7 @@ void init_builtins(void) {
     param(b, MODE_INOUT, "destination", slice_u8);
     param(b, MODE_LET, "position", &T_U64);
     param(b, MODE_LET, "source", slice_u8);
-    b = rt(B_WRITE_STDOUT, "write_stdout", &T_U64, io);
+    b = rt(B_WRITE_STDOUT, "write_standard_output", &T_U64, io);
     param(b, MODE_LET, "bytes", slice_u8);
     b = rt(B_FILE_OPEN_READ, "file_open_read", &T_FILE, fe);
     param(b, MODE_LET, "path", slice_u8);
@@ -142,21 +182,21 @@ void init_builtins(void) {
     param(b, MODE_LET, "backlog", &T_U32);
     b = rt(B_TCP_ACCEPT, "tcp_accept", &T_CONN, ne);
     param(b, MODE_INOUT, "server", &T_LISTENER);
-    b = rt(B_CONN_READ, "conn_read", &T_U64, ne);
+    b = rt(B_CONN_READ, "connection_read", &T_U64, ne);
     param(b, MODE_INOUT, "peer", &T_CONN);
     param(b, MODE_INOUT, "buffer", slice_u8);
-    param(b, MODE_LET, "timeout_ms", &T_U32);
-    b = rt(B_CONN_WRITE, "conn_write", &T_U64, ne);
+    param(b, MODE_LET, "timeout_milliseconds", &T_U32);
+    b = rt(B_CONN_WRITE, "connection_write", &T_U64, ne);
     param(b, MODE_INOUT, "peer", &T_CONN);
     param(b, MODE_LET, "bytes", slice_u8);
-    param(b, MODE_LET, "timeout_ms", &T_U32);
-    b = rt(B_CONN_CLOSE, "conn_close", &T_VOID, ne);
+    param(b, MODE_LET, "timeout_milliseconds", &T_U32);
+    b = rt(B_CONN_CLOSE, "connection_close", &T_VOID, ne);
     param(b, MODE_SINK, "peer", &T_CONN);
     b = rt(B_LISTENER_CLOSE, "listener_close", &T_VOID, ne);
     param(b, MODE_SINK, "server", &T_LISTENER);
-    rt(B_CLOCK_MONO_NS, "clock_mono_ns", &T_U64, NULL);
-    b = rt(B_SLEEP_MS, "sleep_ms", &T_VOID, NULL);
-    param(b, MODE_LET, "ms", &T_U32);
+    rt(B_CLOCK_MONO_NS, "clock_monotonic_nanoseconds", &T_U64, NULL);
+    b = rt(B_SLEEP_MS, "sleep_milliseconds", &T_VOID, NULL);
+    param(b, MODE_LET, "milliseconds", &T_U32);
     b = rt(B_FORMAT_U64, "format_u64", &T_U64, fm);
     param(b, MODE_INOUT, "buffer", slice_u8);
     param(b, MODE_LET, "position", &T_U64);
@@ -183,7 +223,7 @@ const char *group_name(Group g) {
     case G_UINT: return "an unsigned integer";
     case G_NEG: return "a signed integer or float";
     case G_FLOAT: return "a float";
-    case G_EQ: return "a number, bool or enum";
+    case G_EQ: return "a number, bool or choice";
     case G_INTBOOL: return "an integer or bool";
     }
     return "?";

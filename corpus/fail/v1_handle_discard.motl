@@ -1,8 +1,8 @@
 // expect: error handle_copy 8:9
-const path: [5]u8 = bytes_of("a.txt");
+constant path: [5]u8 = bytes_of("a.txt");
 
-fn main() {
-    var document: file = file_open_read(path[0..5]) else _ {
+function main() {
+    mutable document: file = file_open_read(path[0..5]) else _ {
         return;
     }
     _ = document;

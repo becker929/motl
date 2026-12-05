@@ -1,8 +1,8 @@
 // expect: exit 0
-fn main() {
+function main() {
     let left: f32 = 1.5;
     let right: f32 = 2.25;
-    print_i64(truncate(i64, mul(add(left, right), 100.0)));
+    print_i64(truncate(i64, multiply(add(left, right), 100.0)));
     print(" ");
     let narrowed: f32 = truncate(f32, 0.1);
     print_u64(bitcast(u32, narrowed));

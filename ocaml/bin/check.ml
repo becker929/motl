@@ -84,7 +84,7 @@ let foreign_types =
     "uint"; "int64"; "uint64"; "boolean" ]
 
 let suggest_types =
-  [ "i8"; "i16"; "i32"; "i64"; "u8"; "u16"; "u32"; "u64"; "f32"; "f64"; "bool"; "file"; "listener"; "conn";
+  [ "i8"; "i16"; "i32"; "i64"; "u8"; "u16"; "u32"; "u64"; "f32"; "f64"; "bool"; "file"; "listener"; "connection";
     "io_error"; "file_error"; "net_error"; "format_error" ]
 
 let unknown_type_err name p : err =
@@ -164,9 +164,9 @@ let lit_of (e : expr) : literal option =
   match e.e with
   | E_int t -> Some (L_int (false, t))
   | E_float t -> Some (L_float (false, t))
-  | E_call ({ root = "neg"; parts = []; _ }, _, [ { mode = M_let; value = { e = E_int t; _ }; _ } ]) ->
+  | E_call ({ root = "negate"; parts = []; _ }, _, [ { mode = M_let; value = { e = E_int t; _ }; _ } ]) ->
     Some (L_int (true, t))
-  | E_call ({ root = "neg"; parts = []; _ }, _, [ { mode = M_let; value = { e = E_float t; _ }; _ } ]) ->
+  | E_call ({ root = "negate"; parts = []; _ }, _, [ { mode = M_let; value = { e = E_float t; _ }; _ } ]) ->
     Some (L_float (true, t))
   | _ -> None
 
@@ -290,13 +290,17 @@ let aliases =
   [ ([ "println"; "printf"; "puts"; "echo"; "write"; "console_log" ], "print");
     ([ "print_int"; "print_num"; "print_number"; "print_integer" ], "print_i64");
     ([ "print_uint"; "print_unsigned" ], "print_u64");
-    ([ "length"; "size"; "count" ], "len");
+    ([ "len"; "size"; "count" ], "length");
     ([ "assert"; "check" ], "expect");
-    ([ "assert_eq"; "assert_equal"; "check_eq" ], "expect_eq");
-    ([ "plus" ], "add"); ([ "minus"; "subtract" ], "sub"); ([ "times"; "multiply" ], "mul");
-    ([ "div"; "divide" ], "div_trunc"); ([ "modulo" ], "mod");
-    ([ "equals"; "equal"; "is_equal" ], "eq"); ([ "less"; "less_than" ], "lt");
-    ([ "greater"; "greater_than" ], "gt"); ([ "negate" ], "neg"); ([ "quit" ], "exit") ]
+    ([ "assert_eq"; "assert_equal"; "check_eq"; "expect_eq" ], "expect_equal");
+    ([ "plus" ], "add"); ([ "minus"; "sub" ], "subtract"); ([ "times"; "mul" ], "multiply");
+    ([ "div"; "div_trunc" ], "divide_truncate"); ([ "div_floor" ], "divide_floor");
+    ([ "rem" ], "remainder"); ([ "mod" ], "modulo");
+    ([ "equals"; "eq"; "is_equal" ], "equal"); ([ "ne" ], "not_equal");
+    ([ "lt"; "less_than" ], "less"); ([ "le" ], "less_or_equal");
+    ([ "gt"; "greater_than" ], "greater"); ([ "ge" ], "greater_or_equal");
+    ([ "neg" ], "negate"); ([ "shl" ], "shift_left"); ([ "shr" ], "shift_right");
+    ([ "fma" ], "fused_multiply_add"); ([ "swap_elems" ], "swap_elements"); ([ "quit" ], "exit") ]
 
 let unknown_call env name (p : pos) =
   let nv = [ ("name", name) ] in
@@ -1331,8 +1335,8 @@ type loop_ctx = { start : (local * hstate) list; mutable inner : local list }
 
 let close_text (l : local) =
   match l.lty with
-  | Handle H_file -> Printf.sprintf "`file_close(sink %s) else err { ... }`" l.lname
-  | Handle H_conn -> Printf.sprintf "`conn_close(sink %s) ...`" l.lname
+  | Handle H_file -> Printf.sprintf "`file_close(sink %s) else failure { ... }`" l.lname
+  | Handle H_conn -> Printf.sprintf "`connection_close(sink %s) ...`" l.lname
   | _ -> Printf.sprintf "`listener_close(sink %s) ...`" l.lname
 
 let not_closed (l : local) p = fail "handle_not_closed" p [ ("name", l.lname); ("close", close_text l) ]

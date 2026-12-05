@@ -1,5 +1,5 @@
 // expect: error type_mismatch 3:25
-fn main() {
+function main() {
     let document: f64 = 1;
     _ = document;
 }

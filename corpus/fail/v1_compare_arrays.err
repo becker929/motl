@@ -1,2 +1,2 @@
-error: type_mismatch at 5:19: `eq` can't compare `[2]i64` values.
-  help: `eq` and `ne` compare numbers, bools and enums. Compare arrays and structs part by part.
+error: type_mismatch at 5:22: `equal` can't compare `[2]i64` values.
+  help: `equal` and `not_equal` compare numbers, bools and choices. Compare arrays and structs part by part.

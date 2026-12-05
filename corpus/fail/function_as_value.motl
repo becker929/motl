@@ -1,8 +1,8 @@
 // expect: error unknown_name 7:9
-fn helper(): i64 {
+function helper(): i64 {
     return 1;
 }
 
-fn main() {
+function main() {
     _ = helper;
 }

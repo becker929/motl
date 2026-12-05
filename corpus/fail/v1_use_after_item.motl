@@ -1,8 +1,8 @@
 // expect: error syntax_error 5:1
-fn helper() {
+function helper() {
 }
 
 use other;
 
-fn main() {
+function main() {
 }

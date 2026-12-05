@@ -1,4 +1,4 @@
 // expect: trap exit_range
-fn main() {
+function main() {
     exit(256);
 }

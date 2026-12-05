@@ -1,11 +1,11 @@
 // expect: exit 0
-fn tag(number: i64): i64 {
+function tag(number: i64): i64 {
     print_i64(number);
     print(" ");
     return number;
 }
 
-fn main() {
-    print_i64(add(tag(1), mul(tag(2), tag(3))));
+function main() {
+    print_i64(add(tag(1), multiply(tag(2), tag(3))));
     print("\n");
 }

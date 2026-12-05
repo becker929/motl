@@ -1,5 +1,5 @@
 // expect: error type_mismatch 5:23
-fn main() {
+function main() {
     let low: u8 = 0;
     let high: u16 = 3;
     for index in low..high {

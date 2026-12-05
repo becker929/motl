@@ -1,9 +1,9 @@
 // expect: trap overflow
-fn main() {
-    var running: i64 = 1;
-    var factor: i64 = 1;
+function main() {
+    mutable running: i64 = 1;
+    mutable factor: i64 = 1;
     while true {
-        running = mul(running, factor);
+        running = multiply(running, factor);
         print_i64(running);
         print("\n");
         factor = add(factor, 1);

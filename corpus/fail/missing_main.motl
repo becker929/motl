@@ -1,4 +1,4 @@
 // expect: error missing_main 4
-fn helper() {
+function helper() {
     print("x\n");
 }

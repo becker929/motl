@@ -3,5 +3,5 @@ struct test {
     east: i64
 }
 
-fn main() {
+function main() {
 }

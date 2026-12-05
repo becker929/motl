@@ -1,4 +1,4 @@
 // expect: error bad_main 2
-fn main(): i64 {
+function main(): i64 {
     return 0;
 }

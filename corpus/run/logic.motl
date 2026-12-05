@@ -1,5 +1,5 @@
 // expect: exit 0
-fn main() {
+function main() {
     print_bool(and(true, false));
     print(" ");
     print_bool(or(true, false));

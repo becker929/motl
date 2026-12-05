@@ -1,15 +1,15 @@
 // expect: test 1
-fn add_one(number: i64): i64 {
+function add_one(number: i64): i64 {
     return add(number, 1);
 }
 
 test "first" {
     print("output from first\n");
-    expect_eq(add_one(1), 2);
+    expect_equal(add_one(1), 2);
 }
 
 test "second" {
-    expect_eq(add_one(2), 4);
+    expect_equal(add_one(2), 4);
 }
 
 test "third" {
@@ -17,6 +17,6 @@ test "third" {
     _ = add(big, 1);
 }
 
-fn main() {
+function main() {
     print("main does not run in a test build\n");
 }

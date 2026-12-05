@@ -1,9 +1,9 @@
 // expect: error not_assignable 3
-fn helper(number: i64) {
+function helper(number: i64) {
     number = 2;
     print_i64(number);
 }
 
-fn main() {
+function main() {
     helper(1);
 }

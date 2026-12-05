@@ -1,2 +1,2 @@
-error: syntax_error at 2:11: Expected `{` to start the body of `main`, found `print`.
+error: syntax_error at 2:17: Expected `{` to start the body of `main`, found `print`.
   help: The body is a block in braces after the parameters. To return a value, put its type first: `): i64 {`.

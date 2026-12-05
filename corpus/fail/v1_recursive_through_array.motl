@@ -7,5 +7,5 @@ struct middle {
     items: [2]outer
 }
 
-fn main() {
+function main() {
 }

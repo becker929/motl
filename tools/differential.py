@@ -20,11 +20,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import motlkit  # noqa: E402
 
 TOKEN = re.compile(r'//[^\n]*|"(?:[^"\\\n]|\\.)*"|[0-9][A-Za-z0-9_.]*|[A-Za-z_][A-Za-z0-9_]*|\.\.|[^\s]')
-WORDS = ['let', 'var', 'fn', 'if', 'else', 'while', 'for', 'in', 'match', 'when', 'return', 'fail', 'break', 'continue',
-         'inout', 'sink', 'some', 'none', 'as', 'truncate', 'bitcast', 'pub', 'use', 'struct', 'enum', 'const', 'test',
-         'u8', 'i8', 'u16', 'i32', 'u64', 'i64', 'f32', 'f64', 'bool', 'add', 'sub', 'mul', 'neg', 'eq', 'lt', 'len', 'fill',
-         'print', 'print_i64', 'print_u64', 'expect', 'expect_eq', 'file', 'conn', 'true', 'false', '0', '1', '255', '256',
-         'neg(1)', '1.5', '"x"', 'xx', 'gizmo', 'request', 'value_2', '[', ']', '(', ')', '{', '}', ',', ';', ':', '.', '..', '=', '_', '?']
+WORDS = ['let', 'mutable', 'function', 'if', 'else', 'while', 'for', 'in', 'match', 'when', 'return', 'fail', 'break', 'continue',
+         'inout', 'sink', 'some', 'none', 'as', 'truncate', 'bitcast', 'public', 'use', 'struct', 'choice', 'constant', 'test', 'fn', 'var',
+         'u8', 'i8', 'u16', 'i32', 'u64', 'i64', 'f32', 'f64', 'bool', 'add', 'subtract', 'multiply', 'negate', 'equal', 'less', 'length', 'fill',
+         'print', 'print_i64', 'print_u64', 'expect', 'expect_equal', 'file', 'connection', 'true', 'false', '0', '1', '255', '256',
+         'negate(1)', '1.5', '"x"', 'xx', 'gizmo', 'request', 'value_2', '[', ']', '(', ')', '{', '}', ',', ';', ':', '.', '..', '=', '_', '?']
 
 
 def mutate(src, r):
@@ -58,7 +58,7 @@ def mutate(src, r):
     if not idents:
         return src
     old = r.choice(idents)
-    new = r.choice(['xx', 'yy', 'count', old + '_b', 'main', 'len', 'print', 'item', old])
+    new = r.choice(['xx', 'yy', 'count', old + '_b', 'main', 'length', 'print', 'item', old])
     return re.sub(r'\b%s\b' % re.escape(old), new, src)
 
 

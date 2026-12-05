@@ -1,11 +1,11 @@
 // expect: exit 0
-fn main() {
+function main() {
     let small: u8 = 200;
     let wide: u32 = small;
     let sum: u32 = add(wide, 100);
     print_u64(sum);
     print("\n");
-    let low: i8 = neg(128);
+    let low: i8 = negate(128);
     print_i64(low);
     print("\n");
     let mixed: i64 = small;

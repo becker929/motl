@@ -4,25 +4,25 @@ struct point {
     north: i64
 }
 
-enum color {
+choice color {
     red,
     green
 }
 
-const powers: [5]u16 = [1, 2, 4, 8, 16];
-const origin: point = point { east: 0, north: neg(3) };
-const favorite: color = color.green;
-const pi: f64 = 3.14159;
-const flags: [2]bool = [true, false];
+constant powers: [5]u16 = [1, 2, 4, 8, 16];
+constant origin: point = point { east: 0, north: negate(3) };
+constant favorite: color = color.green;
+constant pi: f64 = 3.14159;
+constant flags: [2]bool = [true, false];
 
-fn main() {
+function main() {
     print_u64(powers[4]);
     print(" ");
     print_i64(origin.north);
     print(" ");
-    print_bool(eq(favorite, color.green));
+    print_bool(equal(favorite, color.green));
     print(" ");
-    print_i64(truncate(i64, mul(pi, 100.0)));
+    print_i64(truncate(i64, multiply(pi, 100.0)));
     print(" ");
     print_bool(flags[1]);
     print("\n");

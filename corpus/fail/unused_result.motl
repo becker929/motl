@@ -1,4 +1,4 @@
 // expect: error unused_result 3
-fn main() {
+function main() {
     add(1, 2);
 }

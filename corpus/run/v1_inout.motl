@@ -4,26 +4,26 @@ struct counter {
     misses: i64
 }
 
-fn bump(inout count: i64) {
+function bump(inout count: i64) {
     count = add(count, 1);
 }
 
-fn zero_first(inout buffer: []u8) {
+function zero_first(inout buffer: []u8) {
     buffer[0] = 0;
 }
 
-fn main() {
-    var number: i64 = 0;
+function main() {
+    mutable number: i64 = 0;
     bump(inout number);
     bump(inout number);
     print_i64(number);
     print(" ");
-    var stats: counter = counter { hits: 0, misses: 10 };
+    mutable stats: counter = counter { hits: 0, misses: 10 };
     bump(inout stats.misses);
     print_i64(stats.misses);
     print_i64(stats.hits);
     print(" ");
-    var bytes: [4]u8 = [9, 9, 9, 9];
+    mutable bytes: [4]u8 = [9, 9, 9, 9];
     zero_first(inout bytes[2..4]);
     print_u64(bytes[2]);
     print_u64(bytes[3]);

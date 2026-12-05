@@ -368,7 +368,7 @@ and builtin (e : expr) name (args : arg list) : string =
       let s = utf8 cps in
       tmp (cty e.ety) ("{ { " ^ String.concat ", " (List.init (String.length s) (fun i -> string_of_int (Char.code s.[i]))) ^ " } }")
     | _ -> failwith "bytes_of")
-  | "len" -> (
+  | "length" -> (
     let v = arg 0 in
     match v.ety with
     | Array (n, _) ->
@@ -394,7 +394,7 @@ and builtin (e : expr) name (args : arg list) : string =
     decr depth;
     line "}";
     t
-  | "swap_elems" ->
+  | "swap_elements" ->
     let base, bt =
       match (arg 0).e with E_path p -> place p | _ -> failwith "swap"
     in
@@ -412,12 +412,12 @@ and builtin (e : expr) name (args : arg list) : string =
     let xs = operands args in
     tmp "bool" (String.concat (if name = "and" then " && " else " || ") xs)
   | "not" -> tmp "bool" ("!" ^ List.hd (operands args))
-  | "print_i64" | "print_u64" | "print_bool" | "exit" | "sleep_ms" ->
-    runtime_call ("motl_" ^ name) (operands args)
+  | "print_i64" | "print_u64" | "print_bool" | "exit" | "sleep_milliseconds" ->
+    runtime_call ("motl_" ^ Builtins.runtime_name name) (operands args)
   | "print_bytes" -> runtime_call "motl_print_bytes" (let s = slice_arg ~writable:false (arg 0) in [ s ^ ".t_0"; s ^ ".t_1" ])
-  | "clock_mono_ns" -> runtime_call ~ret:(Int U64) "motl_clock_mono_ns" []
+  | "clock_monotonic_nanoseconds" -> runtime_call ~ret:(Int U64) "motl_clock_mono_ns" []
   | "expect" -> runtime_call "motl_expect" (operands args @ [ c_string (where e.epos) ])
-  | "expect_eq" ->
+  | "expect_equal" ->
     let suffix = match g with Bool -> "bool" | Int k when signed k -> "i64" | _ -> "u64" in
     runtime_call ("motl_expect_eq_" ^ suffix) (operands args @ [ c_string (where e.epos) ])
   | _ -> (
@@ -433,17 +433,17 @@ and builtin (e : expr) name (args : arg list) : string =
       | _ -> failwith op
     in
     match (name, g) with
-    | ("add" | "sub" | "mul"), Float _ -> bin (match name with "add" -> "+" | "sub" -> "-" | _ -> "*")
-    | "div", _ -> bin "/"
-    | "neg", Float _ -> tmp (cty g) ("-(" ^ List.hd xs ^ ")")
-    | "fma", Float k -> tmp (cty g) (Printf.sprintf "motl_fma_%s(%s)" (fname k) (String.concat ", " xs))
-    | "eq", _ -> cmp "=="
-    | "ne", _ -> cmp "!="
-    | "lt", _ -> cmp "<"
-    | "le", _ -> cmp "<="
-    | "gt", _ -> cmp ">"
-    | "ge", _ -> cmp ">="
-    | _, Int k -> tmp (cty g) (Printf.sprintf "motl_%s_%s(%s)" name (iname k) (String.concat ", " xs))
+    | ("add" | "subtract" | "multiply"), Float _ -> bin (match name with "add" -> "+" | "subtract" -> "-" | _ -> "*")
+    | "divide", _ -> bin "/"
+    | "negate", Float _ -> tmp (cty g) ("-(" ^ List.hd xs ^ ")")
+    | "fused_multiply_add", Float k -> tmp (cty g) (Printf.sprintf "motl_fma_%s(%s)" (fname k) (String.concat ", " xs))
+    | "equal", _ -> cmp "=="
+    | "not_equal", _ -> cmp "!="
+    | "less", _ -> cmp "<"
+    | "less_or_equal", _ -> cmp "<="
+    | "greater", _ -> cmp ">"
+    | "greater_or_equal", _ -> cmp ">="
+    | _, Int k -> tmp (cty g) (Printf.sprintf "motl_%s_%s(%s)" (Builtins.runtime_name name) (iname k) (String.concat ", " xs))
     | _ -> failwith ("builtin " ^ name))
 
 (* A call to a function that fails: returns (status, result) atoms; the
@@ -480,7 +480,7 @@ let fallible_call (e : expr) : string * string =
           else args_c (List.map (fun (m, t, _) -> (m, t)) params) args ~runtime:true
         in
         let r, out = result_of ret in
-        let s = tmp "uint32_t" (Printf.sprintf "motl_%s(%s)" name (String.concat ", " (atoms @ out))) in
+        let s = tmp "uint32_t" (Printf.sprintf "motl_%s(%s)" (Builtins.runtime_name name) (String.concat ", " (atoms @ out))) in
         (s, r)
       | _ -> failwith "fallible builtin")
     | _ -> failwith "fallible call")

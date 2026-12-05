@@ -1,5 +1,5 @@
 // expect: error syntax_error 5:5
-fn main() {
+function main() {
     if true {
         print("a\n");
     elif false {

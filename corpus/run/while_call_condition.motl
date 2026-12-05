@@ -1,11 +1,11 @@
 // expect: exit 0
-fn below(number: i64, limit: i64): bool {
+function below(number: i64, limit: i64): bool {
     print("?");
-    return lt(number, limit);
+    return less(number, limit);
 }
 
-fn main() {
-    var index: i64 = 0;
+function main() {
+    mutable index: i64 = 0;
     while below(index, 3) {
         index = add(index, 1);
     }

@@ -1,12 +1,12 @@
 // expect: error type_mismatch 7:5
-enum oops {
+choice oops {
     bad
 }
 
-fn helper() {
+function helper() {
     fail oops.bad;
 }
 
-fn main() {
+function main() {
     helper();
 }

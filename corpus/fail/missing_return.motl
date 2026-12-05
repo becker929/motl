@@ -1,11 +1,11 @@
 // expect: error missing_return 7
-fn pick(flag: bool): i64 {
+function pick(flag: bool): i64 {
     if flag {
         return 1;
     }
     print("none\n");
 }
 
-fn main() {
+function main() {
     print_i64(pick(true));
 }

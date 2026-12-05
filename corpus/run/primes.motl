@@ -1,9 +1,9 @@
 // expect: exit 0
-fn is_prime(number: i64): bool {
-    var divisor: i64 = 2;
-    var prime: bool = ge(number, 2);
-    while and(prime, le(mul(divisor, divisor), number)) {
-        if eq(rem(number, divisor), 0) {
+function is_prime(number: i64): bool {
+    mutable divisor: i64 = 2;
+    mutable prime: bool = greater_or_equal(number, 2);
+    while and(prime, less_or_equal(multiply(divisor, divisor), number)) {
+        if equal(remainder(number, divisor), 0) {
             prime = false;
         }
         divisor = add(divisor, 1);
@@ -11,9 +11,9 @@ fn is_prime(number: i64): bool {
     return prime;
 }
 
-fn main() {
-    var number: i64 = 2;
-    while lt(number, 50) {
+function main() {
+    mutable number: i64 = 2;
+    while less(number, 50) {
         if is_prime(number) {
             print_i64(number);
             print(" ");

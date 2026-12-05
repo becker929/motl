@@ -1,16 +1,16 @@
 // expect: error bad_else 14:31
-enum parse_error {
+choice parse_error {
     bad
 }
 
-fn parse(number: i64): u64 fails parse_error {
-    if lt(number, 0) {
+function parse(number: i64): u64 fails parse_error {
+    if less(number, 0) {
         fail parse_error.bad;
     }
     return 1;
 }
 
-fn main() {
+function main() {
     let value: u64 = parse(1) else {
         return;
     }

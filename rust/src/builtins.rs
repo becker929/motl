@@ -42,7 +42,7 @@ impl Group {
             Group::Uint => "an unsigned integer",
             Group::SignedOrFloat => "a signed integer or float",
             Group::Float => "a float",
-            Group::Equatable => "a number, bool or enum",
+            Group::Equatable => "a number, bool or choice",
             Group::IntOrBool => "an integer or bool",
         }
     }
@@ -90,12 +90,12 @@ pub enum Builtin {
 
 /// Every built-in operation's and runtime function's name.
 pub const BUILTIN_NAMES: &[&str] = &[
-    "add", "sub", "mul", "neg", "div", "div_trunc", "div_floor", "rem", "mod", "wrap_add", "wrap_sub", "wrap_mul",
-    "bit_and", "bit_or", "bit_xor", "bit_not", "shl", "shr", "fma", "eq", "ne", "lt", "le", "gt", "ge", "and", "or",
-    "not", "len", "fill", "bytes_of", "is_some", "swap_elems", "copy_bytes", "print", "print_i64", "print_u64",
-    "print_bool", "print_bytes", "exit", "expect", "expect_eq", "write_stdout", "file_open_read", "file_create",
-    "file_read", "file_write", "file_close", "tcp_listen", "tcp_accept", "conn_read", "conn_write", "conn_close",
-    "listener_close", "clock_mono_ns", "sleep_ms", "format_u64",
+    "add", "subtract", "multiply", "negate", "divide", "divide_truncate", "divide_floor", "remainder", "modulo", "wrap_add", "wrap_subtract", "wrap_multiply",
+    "bit_and", "bit_or", "bit_exclusive_or", "bit_not", "shift_left", "shift_right", "fused_multiply_add", "equal", "not_equal", "less", "less_or_equal", "greater", "greater_or_equal", "and", "or",
+    "not", "length", "fill", "bytes_of", "is_some", "swap_elements", "copy_bytes", "print", "print_i64", "print_u64",
+    "print_bool", "print_bytes", "exit", "expect", "expect_equal", "write_standard_output", "file_open_read", "file_create",
+    "file_read", "file_write", "file_close", "tcp_listen", "tcp_accept", "connection_read", "connection_write", "connection_close",
+    "listener_close", "clock_monotonic_nanoseconds", "sleep_milliseconds", "format_u64",
 ];
 
 pub fn is_builtin(name: &str) -> bool {
@@ -125,16 +125,16 @@ pub fn builtin(name: &str) -> Option<Builtin> {
     let listener = Type::Handle(HandleK::Listener);
     let conn = Type::Handle(HandleK::Conn);
     match name {
-        "add" | "sub" | "mul" => shared(Num, 2, Same),
-        "neg" => shared(SignedOrFloat, 1, Same),
-        "div" => shared(Float, 2, Same),
-        "div_trunc" | "div_floor" | "rem" | "mod" | "wrap_add" | "wrap_sub" | "wrap_mul" => shared(Int, 2, Same),
-        "bit_and" | "bit_or" | "bit_xor" | "shl" | "shr" => shared(Uint, 2, Same),
+        "add" | "subtract" | "multiply" => shared(Num, 2, Same),
+        "negate" => shared(SignedOrFloat, 1, Same),
+        "divide" => shared(Float, 2, Same),
+        "divide_truncate" | "divide_floor" | "remainder" | "modulo" | "wrap_add" | "wrap_subtract" | "wrap_multiply" => shared(Int, 2, Same),
+        "bit_and" | "bit_or" | "bit_exclusive_or" | "shift_left" | "shift_right" => shared(Uint, 2, Same),
         "bit_not" => shared(Uint, 1, Same),
-        "fma" => shared(Float, 3, Same),
-        "eq" | "ne" => shared(Equatable, 2, Bool),
-        "lt" | "le" | "gt" | "ge" => shared(Num, 2, Bool),
-        "expect_eq" => shared(IntOrBool, 2, Void),
+        "fused_multiply_add" => shared(Float, 3, Same),
+        "equal" | "not_equal" => shared(Equatable, 2, Bool),
+        "less" | "less_or_equal" | "greater" | "greater_or_equal" => shared(Num, 2, Bool),
+        "expect_equal" => shared(IntOrBool, 2, Void),
         "and" | "or" => fixed(vec![(Let, Type::Bool), (Let, Type::Bool)], Type::Bool, None),
         "not" => fixed(vec![(Let, Type::Bool)], Type::Bool, None),
         "print_i64" | "exit" => fixed(vec![(Let, Type::Int(IntK::I64))], Type::Void, None),
@@ -142,7 +142,7 @@ pub fn builtin(name: &str) -> Option<Builtin> {
         "print_bool" | "expect" => fixed(vec![(Let, Type::Bool)], Type::Void, None),
         "print_bytes" => fixed(vec![(Let, bytes())], Type::Void, None),
         "copy_bytes" => fixed(vec![(Inout, bytes()), (Let, U64), (Let, bytes())], U64, Some(FORMAT_ERROR)),
-        "write_stdout" => fixed(vec![(Let, bytes())], U64, Some(IO_ERROR)),
+        "write_standard_output" => fixed(vec![(Let, bytes())], U64, Some(IO_ERROR)),
         "file_open_read" | "file_create" => fixed(vec![(Let, bytes())], file, Some(FILE_ERROR)),
         "file_read" => fixed(vec![(Inout, file), (Inout, bytes())], U64, Some(FILE_ERROR)),
         "file_write" => fixed(vec![(Inout, file), (Let, bytes())], U64, Some(FILE_ERROR)),
@@ -153,19 +153,19 @@ pub fn builtin(name: &str) -> Option<Builtin> {
             Some(NET_ERROR),
         ),
         "tcp_accept" => fixed(vec![(Inout, listener)], conn, Some(NET_ERROR)),
-        "conn_read" => fixed(vec![(Inout, conn), (Inout, bytes()), (Let, U32)], U64, Some(NET_ERROR)),
-        "conn_write" => fixed(vec![(Inout, conn), (Let, bytes()), (Let, U32)], U64, Some(NET_ERROR)),
-        "conn_close" => fixed(vec![(Sink, conn)], Type::Void, Some(NET_ERROR)),
+        "connection_read" => fixed(vec![(Inout, conn), (Inout, bytes()), (Let, U32)], U64, Some(NET_ERROR)),
+        "connection_write" => fixed(vec![(Inout, conn), (Let, bytes()), (Let, U32)], U64, Some(NET_ERROR)),
+        "connection_close" => fixed(vec![(Sink, conn)], Type::Void, Some(NET_ERROR)),
         "listener_close" => fixed(vec![(Sink, listener)], Type::Void, Some(NET_ERROR)),
-        "clock_mono_ns" => fixed(vec![], U64, None),
-        "sleep_ms" => fixed(vec![(Let, U32)], Type::Void, None),
+        "clock_monotonic_nanoseconds" => fixed(vec![], U64, None),
+        "sleep_milliseconds" => fixed(vec![(Let, U32)], Type::Void, None),
         "format_u64" => fixed(vec![(Inout, bytes()), (Let, U64), (Let, U64)], U64, Some(FORMAT_ERROR)),
         "print" => Some(Builtin::Special(Special::Print)),
-        "len" => Some(Builtin::Special(Special::Len)),
+        "length" => Some(Builtin::Special(Special::Len)),
         "fill" => Some(Builtin::Special(Special::Fill)),
         "bytes_of" => Some(Builtin::Special(Special::BytesOf)),
         "is_some" => Some(Builtin::Special(Special::IsSome)),
-        "swap_elems" => Some(Builtin::Special(Special::SwapElems)),
+        "swap_elements" => Some(Builtin::Special(Special::SwapElems)),
         _ => None,
     }
 }
@@ -174,20 +174,20 @@ pub fn builtin(name: &str) -> Option<Builtin> {
 /// unless it is a phrase.
 pub fn signature(name: &str) -> String {
     let s = match name {
-        "add" | "sub" | "mul" => return format!("`{name}(left, right)`, where both are the same number type"),
-        "wrap_add" | "wrap_sub" | "wrap_mul" | "div_trunc" | "div_floor" | "rem" | "mod" => {
+        "add" | "subtract" | "multiply" => return format!("`{name}(left, right)`, where both are the same number type"),
+        "wrap_add" | "wrap_subtract" | "wrap_multiply" | "divide_truncate" | "divide_floor" | "remainder" | "modulo" => {
             return format!("`{name}(left, right)`, where both are the same integer type")
         }
-        "div" => return format!("`{name}(left, right)`, where both are the same float type"),
-        "neg" => return format!("`{name}(value)`, where it is a signed integer or a float"),
-        "bit_and" | "bit_or" | "bit_xor" | "shl" | "shr" => {
+        "divide" => return format!("`{name}(left, right)`, where both are the same float type"),
+        "negate" => return format!("`{name}(value)`, where it is a signed integer or a float"),
+        "bit_and" | "bit_or" | "bit_exclusive_or" | "shift_left" | "shift_right" => {
             return format!("`{name}(left, right)`, where both are the same unsigned type")
         }
         "bit_not" => return format!("`{name}(value)`, where it is an unsigned type"),
-        "fma" => return format!("`{name}(first, second, third)`, where all three are the same float type"),
-        "eq" | "ne" => return format!("`{name}(left, right)`, where both are the same number type, `bool`, or enum"),
-        "lt" | "le" | "gt" | "ge" => return format!("`{name}(left, right)`, where both are the same number type"),
-        "expect_eq" => return format!("`{name}(got, expected)`, where both are the same integer type or `bool`"),
+        "fused_multiply_add" => return format!("`{name}(first, second, third)`, where all three are the same float type"),
+        "equal" | "not_equal" => return format!("`{name}(left, right)`, where both are the same number type, `bool`, or choice"),
+        "less" | "less_or_equal" | "greater" | "greater_or_equal" => return format!("`{name}(left, right)`, where both are the same number type"),
+        "expect_equal" => return format!("`{name}(got, expected)`, where both are the same integer type or `bool`"),
         "and" | "or" => format!("{name}(bool, bool): bool"),
         "not" => "not(bool): bool".to_string(),
         "print" => "print(string)".to_string(),
@@ -197,13 +197,13 @@ pub fn signature(name: &str) -> String {
         "print_bytes" => "print_bytes([]u8)".to_string(),
         "exit" => "exit(i64)".to_string(),
         "expect" => "expect(bool)".to_string(),
-        "len" => "len(array): u64".to_string(),
+        "length" => "length(array): u64".to_string(),
         "is_some" => "is_some(optional): bool".to_string(),
-        "swap_elems" => "swap_elems(inout array, u64, u64)".to_string(),
+        "swap_elements" => "swap_elements(inout array, u64, u64)".to_string(),
         "copy_bytes" => "copy_bytes(inout destination: []u8, position: u64, source: []u8): u64 fails format_error".to_string(),
         "bytes_of" => "bytes_of(\"text\")".to_string(),
         "fill" => "fill(value)".to_string(),
-        "write_stdout" => "write_stdout(bytes: []u8): u64 fails io_error".to_string(),
+        "write_standard_output" => "write_standard_output(bytes: []u8): u64 fails io_error".to_string(),
         "file_open_read" => "file_open_read(path: []u8): file fails file_error".to_string(),
         "file_create" => "file_create(path: []u8): file fails file_error".to_string(),
         "file_read" => "file_read(inout handle: file, inout buffer: []u8): u64 fails file_error".to_string(),
@@ -211,12 +211,12 @@ pub fn signature(name: &str) -> String {
         "file_close" => "file_close(sink handle: file) fails file_error".to_string(),
         "tcp_listen" => "tcp_listen(address: [4]u8, port: u16, backlog: u32): listener fails net_error".to_string(),
         "tcp_accept" => "tcp_accept(inout server: listener): conn fails net_error".to_string(),
-        "conn_read" => "conn_read(inout peer: conn, inout buffer: []u8, timeout_ms: u32): u64 fails net_error".to_string(),
-        "conn_write" => "conn_write(inout peer: conn, bytes: []u8, timeout_ms: u32): u64 fails net_error".to_string(),
-        "conn_close" => "conn_close(sink peer: conn) fails net_error".to_string(),
+        "connection_read" => "connection_read(inout peer: connection, inout buffer: []u8, timeout_milliseconds: u32): u64 fails net_error".to_string(),
+        "connection_write" => "connection_write(inout peer: connection, bytes: []u8, timeout_milliseconds: u32): u64 fails net_error".to_string(),
+        "connection_close" => "connection_close(sink peer: connection) fails net_error".to_string(),
         "listener_close" => "listener_close(sink server: listener) fails net_error".to_string(),
-        "clock_mono_ns" => "clock_mono_ns(): u64".to_string(),
-        "sleep_ms" => "sleep_ms(ms: u32)".to_string(),
+        "clock_monotonic_nanoseconds" => "clock_monotonic_nanoseconds(): u64".to_string(),
+        "sleep_milliseconds" => "sleep_milliseconds(milliseconds: u32)".to_string(),
         "format_u64" => "format_u64(inout buffer: []u8, position: u64, value: u64): u64 fails format_error".to_string(),
         _ => name.to_string(),
     };
@@ -237,4 +237,40 @@ pub fn is_future_word(name: &str) -> bool {
         name,
         "loop" | "do" | "until" | "repeat" | "foreach" | "switch" | "case" | "select" | "elif" | "elsif" | "elseif"
     )
+}
+
+/// The runtime keeps the short C names of its functions (SPEC.md section 14.2).
+pub fn runtime_name(name: &str) -> &str {
+    match name {
+        "subtract" => "sub",
+        "multiply" => "mul",
+        "negate" => "neg",
+        "divide" => "div",
+        "divide_truncate" => "div_trunc",
+        "divide_floor" => "div_floor",
+        "remainder" => "rem",
+        "modulo" => "mod",
+        "wrap_subtract" => "wrap_sub",
+        "wrap_multiply" => "wrap_mul",
+        "bit_exclusive_or" => "bit_xor",
+        "shift_left" => "shl",
+        "shift_right" => "shr",
+        "fused_multiply_add" => "fma",
+        "equal" => "eq",
+        "not_equal" => "ne",
+        "less" => "lt",
+        "less_or_equal" => "le",
+        "greater" => "gt",
+        "greater_or_equal" => "ge",
+        "length" => "len",
+        "swap_elements" => "swap_elems",
+        "expect_equal" => "expect_eq",
+        "write_standard_output" => "write_stdout",
+        "connection_read" => "conn_read",
+        "connection_write" => "conn_write",
+        "connection_close" => "conn_close",
+        "clock_monotonic_nanoseconds" => "clock_mono_ns",
+        "sleep_milliseconds" => "sleep_ms",
+        _ => name,
+    }
 }

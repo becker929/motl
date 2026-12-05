@@ -1,4 +1,4 @@
-fn main() {
+function main() {
     let request_count: i64 = 2;
     print_i64(request_count);
 }

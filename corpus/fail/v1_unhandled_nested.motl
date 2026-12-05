@@ -1,15 +1,15 @@
 // expect: error unhandled_error 14:15
-enum parse_error {
+choice parse_error {
     bad
 }
 
-fn parse(number: i64): u64 fails parse_error {
-    if lt(number, 0) {
+function parse(number: i64): u64 fails parse_error {
+    if less(number, 0) {
         fail parse_error.bad;
     }
     return 1;
 }
 
-fn main() {
+function main() {
     print_u64(parse(1));
 }

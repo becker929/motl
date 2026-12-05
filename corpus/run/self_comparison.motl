@@ -1,7 +1,7 @@
 // expect: exit 0
-fn main() {
+function main() {
     let number: i64 = 4;
-    print_bool(eq(number, number));
-    print_bool(lt(number, number));
+    print_bool(equal(number, number));
+    print_bool(less(number, number));
     print("\n");
 }

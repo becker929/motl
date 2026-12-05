@@ -1,8 +1,8 @@
 // expect: error bad_conversion 7:15
-enum color {
+choice color {
     red
 }
 
-fn main() {
+function main() {
     print_u64(truncate(u8, color.red));
 }

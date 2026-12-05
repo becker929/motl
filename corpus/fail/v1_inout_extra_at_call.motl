@@ -1,10 +1,10 @@
 // expect: error mode_mismatch 8:10
-fn show(value: i64) {
+function show(value: i64) {
     print_i64(value);
 }
 
-fn main() {
-    var number: i64 = 0;
+function main() {
+    mutable number: i64 = 0;
     show(inout number);
     number = 1;
 }

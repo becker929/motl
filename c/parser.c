@@ -398,7 +398,7 @@ static ElseClause *parse_else_clause(Parser *p) {
 }
 
 static Stmt *parse_decl(Parser *p, StmtKind k) {
-    const char *kw = k == S_LET ? "let" : "var";
+    const char *kw = k == S_LET ? "let" : "mutable";
     Stmt *s = new_stmt(k, advance(p)->pos);
     if (kind(p) != T_IDENT) NSYN1(peek(p), "syntax.decl_name", "kw", kw);
     Token *name = advance(p);
@@ -509,6 +509,17 @@ static bool word_in(const char *word, const char *const *list) {
 
 extern bool is_builtin_name(const char *name);
 
+/* MotL's keywords before they became whole words, and what they are now. */
+static const char *old_keyword(const char *word) {
+    static const char *const map[][2] = {
+        {"fn", "function"}, {"pub", "public"}, {"const", "constant"}, {"enum", "choice"}, {"var", "mutable"},
+    };
+    for (size_t k = 0; k < sizeof map / sizeof map[0]; k++) {
+        if (strcmp(map[k][0], word) == 0) return map[k][1];
+    }
+    return NULL;
+}
+
 static Stmt *parse_name_stmt(Parser *p) {
     static const char *const loops[] = {"loop", "do", "until", "repeat", "foreach", NULL};
     static const char *const switches[] = {"switch", "case", "select", NULL};
@@ -517,6 +528,7 @@ static Stmt *parse_name_stmt(Parser *p) {
     static const char *const types[] = {"int", "long", "short", "float", "double", "string", "char", "auto",
                                         "mut", "integer", "number", "boolean", NULL};
     Token *t = peek(p);
+    if (old_keyword(t->text)) SYN2(t, "syntax.old_keyword", "name", t->text, "keyword", old_keyword(t->text));
     if (word_in(t->text, loops)) SYN1(t, "syntax.foreign_loop", "name", t->text);
     if (word_in(t->text, switches)) SYN1(t, "syntax.foreign_switch", "name", t->text);
     if (word_in(t->text, elifs)) SYN1(t, "syntax.foreign_elif", "name", t->text);
@@ -832,7 +844,7 @@ void parse_module(Module *m, Token *toks, int count) {
     p->mod = m;
     Vec uses = {0}, items = {0};
     while (kind(p) == T_USE) vec_push(&uses, parse_use(p));
-    static const char *const foreign[] = {"def", "func", "function", "fun", "proc", "sub", "int", "void", NULL};
+    static const char *const foreign[] = {"def", "func", "fun", "proc", "sub", "int", "void", NULL};
     while (kind(p) != T_EOF) {
         Token *t = peek(p);
         bool pub = false;
@@ -851,6 +863,7 @@ void parse_module(Module *m, Token *toks, int count) {
         case T_TEST: vec_push(&items, parse_test(p)); break;
         case T_USE: SYN0(t, "syntax.program_use_late");
         case T_IDENT:
+            if (old_keyword(t->text)) SYN2(t, "syntax.old_keyword", "name", t->text, "keyword", old_keyword(t->text));
             if (word_in(t->text, foreign)) SYN1(t, "syntax.program_foreign", "name", t->text);
             SYN0(t, "syntax.program");
         default:

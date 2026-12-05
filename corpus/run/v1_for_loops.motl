@@ -1,6 +1,6 @@
 // expect: exit 0
-fn main() {
-    var total: u32 = 0;
+function main() {
+    mutable total: u32 = 0;
     for index in 0..10 {
         total = add(total, as(u32, index));
     }
@@ -10,10 +10,10 @@ fn main() {
         print_i64(place);
     }
     for factor in 0..100 {
-        if eq(factor, 3) {
+        if equal(factor, 3) {
             break;
         }
-        if eq(rem(factor, 2), 1) {
+        if equal(remainder(factor, 2), 1) {
             continue;
         }
         print_i64(factor);

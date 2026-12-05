@@ -1,8 +1,8 @@
-// expect: error unknown_word 2:9
-fn show(qq: i64) {
+// expect: error unknown_word 2:15
+function show(qq: i64) {
     print_i64(qq);
 }
 
-fn main() {
+function main() {
     show(1);
 }

@@ -1,17 +1,17 @@
 // expect: error type_mismatch 11:10
-enum oops {
+choice oops {
     bad
 }
 
-enum other {
+choice other {
     worse
 }
 
-fn helper() fails oops {
+function helper() fails oops {
     fail other.worse;
 }
 
-fn main() {
+function main() {
     helper() else _ {
         return;
     }

@@ -1,2 +1,2 @@
-pub fn one() {
+public function one() {
 }

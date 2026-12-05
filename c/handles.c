@@ -42,8 +42,8 @@ static State copy(State s) {
 }
 
 static const char *close_text(const Local *l) {
-    const char *fn = l->type->k == TK_FILE ? "file_close" : l->type->k == TK_CONN ? "conn_close" : "listener_close";
-    if (l->type->k == TK_FILE) return strf("`%s(sink %s) else err { ... }`", fn, l->name);
+    const char *fn = l->type->k == TK_FILE ? "file_close" : l->type->k == TK_CONN ? "connection_close" : "listener_close";
+    if (l->type->k == TK_FILE) return strf("`%s(sink %s) else failure { ... }`", fn, l->name);
     return strf("`%s(sink %s) ...`", fn, l->name);
 }
 

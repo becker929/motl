@@ -1,5 +1,5 @@
 // expect: error bad_conversion 4:15
-fn main() {
+function main() {
     let flag: bool = true;
     print_u64(as(u8, flag));
 }

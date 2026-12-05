@@ -1,6 +1,6 @@
 use geometry;
 
-fn main() {
+function main() {
     let location: geometry.point = geometry.point { east: 3, north: 4 };
     print_i64(geometry.area(location));
     print("\n");

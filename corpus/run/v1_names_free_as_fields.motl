@@ -1,18 +1,18 @@
 // expect: exit 0
 struct entry {
-    len: u64,
+    length: u64,
     match_count: u8
 }
 
-enum level {
+choice level {
     low,
     print
 }
 
-fn main() {
-    let record: entry = entry { len: 3, match_count: 1 };
-    print_u64(record.len);
+function main() {
+    let record: entry = entry { length: 3, match_count: 1 };
+    print_u64(record.length);
     print_u64(record.match_count);
-    print_bool(eq(level.print, level.print));
+    print_bool(equal(level.print, level.print));
     print("\n");
 }

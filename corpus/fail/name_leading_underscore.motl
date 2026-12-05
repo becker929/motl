@@ -1,4 +1,4 @@
 // expect: error bad_identifier 3:9
-fn main() {
+function main() {
     let _count: i64 = 1;
 }
