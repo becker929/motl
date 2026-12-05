@@ -1999,7 +1999,8 @@ static void check_function(Item *f) {
          * (SPEC.md section 7.1). */
         bool output = l->kind == L_PARAM && l->mode == MODE_INOUT && l->assigned;
         if (!l->read && !output) {
-            const char *key = l->kind == L_PARAM ? "unused_variable.parameter"
+            const char *key = l->kind == L_PARAM && is_handle(l->type) ? "unused_variable.handle_parameter"
+                              : l->kind == L_PARAM ? "unused_variable.parameter"
                               : l->assigned      ? "unused_variable.write_only"
                                                  : "unused_variable.local";
             fail("unused_variable", l->pos, key, "name", l->name, NULL);

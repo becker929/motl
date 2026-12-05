@@ -1,0 +1,6 @@
+// expect: error unused_variable 2:21
+function show(inout document: file) {
+}
+
+function main() {
+}

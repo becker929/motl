@@ -1922,6 +1922,7 @@ impl<'a> Fx<'a> {
             let n = ("name", local.name.as_str());
             if !local.read {
                 let key = match local.kind {
+                    LocalKind::Param(_) if local.ty.is_handle() => "unused_variable.handle_parameter",
                     LocalKind::Param(_) => "unused_variable.parameter",
                     _ if local.changed => "unused_variable.write_only",
                     _ => "unused_variable.local",

@@ -178,6 +178,7 @@ let table = [
   ({|unknown_name.in_module_suggest|}, (false, {|The module `${module}` has nothing named `${name}`.|}, {|Did you mean `${module}.${s}`?|}));
   ({|unknown_name.in_module|}, (false, {|The module `${module}` has nothing named `${name}`.|}, {|Check the module's file. Only its `public` declarations can be used from here.|}));
   ({|unused_variable.parameter|}, (false, {|The parameter `${name}` is never used.|}, {|Every parameter must be read. Use it, remove it, or write `_ = ${name};` to ignore it on purpose.|}));
+  ({|unused_variable.handle_parameter|}, (false, {|The parameter `${name}` is never used.|}, {|Every parameter must be read. `${name}` is a handle, so `_ =` can't take it: use it, or remove the parameter.|}));
   ({|unused_variable.write_only|}, (false, {|`${name}` is changed, but its value is never read.|}, {|Every variable must be read. Use it, remove it, or write `_ = ${name};` to ignore it on purpose.|}));
   ({|unused_variable.local|}, (false, {|`${name}` is never used.|}, {|Every variable must be read. Use it, remove it, or write `_ = ${name};` to ignore it on purpose.|}));
   ({|var_never_assigned|}, (false, {|`${name}` is a `mutable`, but it never changes.|}, {|If it should change, assign it somewhere, like `${name} = ...;`. If it shouldn't, declare it with `let`: `let ${name}: ${t} = ...;`.|}));

@@ -1075,6 +1075,11 @@ Otherwise the candidates are, for a call, every built-in and user function name;
 M: The parameter `${name}` is never used.
 H: Every parameter must be read. Use it, remove it, or write `_ = ${name};` to ignore it on purpose.
 
+[unused_variable.handle_parameter]
+# A handle can't be the value of `_ =` (handle_copy), so the help doesn't offer it.
+M: The parameter `${name}` is never used.
+H: Every parameter must be read. `${name}` is a handle, so `_ =` can't take it: use it, or remove the parameter.
+
 [unused_variable.write_only]
 # A local that is assigned somewhere but never read.
 M: `${name}` is changed, but its value is never read.

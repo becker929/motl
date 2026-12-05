@@ -1670,7 +1670,7 @@ let check_body (mi : Prog.modinfo) ~fn_name ~fkey ~(params : param list) ~ret ~f
       if not (l.read || (l.lkind = L_param M_inout && l.assigned)) then
         fail
           (match l.lkind with
-           | L_param _ -> "unused_variable.parameter"
+           | L_param _ -> (match l.lty with Handle _ -> "unused_variable.handle_parameter" | _ -> "unused_variable.parameter")
            | _ -> if l.assigned then "unused_variable.write_only" else "unused_variable.local")
           l.lpos nv;
       if l.lkind = L_var && not l.assigned then fail "var_never_assigned" l.lpos (("t", l.ltext) :: nv))

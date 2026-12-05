@@ -1052,6 +1052,12 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "unused_variable.handle_parameter",
+        message: r#"The parameter `${name}` is never used."#,
+        help: r#"Every parameter must be read. `${name}` is a handle, so `_ =` can't take it: use it, or remove the parameter."#,
+        names: false,
+    },
+    Template {
         key: "unused_variable.write_only",
         message: r#"`${name}` is changed, but its value is never read."#,
         help: r#"Every variable must be read. Use it, remove it, or write `_ = ${name};` to ignore it on purpose."#,
