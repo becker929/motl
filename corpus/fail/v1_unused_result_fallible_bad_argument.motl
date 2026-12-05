@@ -1,0 +1,17 @@
+// expect: error unused_result 14:5
+choice check_error {
+    bad
+}
+
+function check(value: i64): i64 fails check_error {
+    if less(value, 0) {
+        fail check_error.bad;
+    }
+    return value;
+}
+
+function main() {
+    check(true) else _ {
+        return;
+    }
+}

@@ -1243,6 +1243,16 @@ H: It only does something. Call it as its own statement: `${name}(...);`.
 M: The result of `${name}` is thrown away.
 H: Use it, or discard it on purpose with `_ = ${name}(...);`.
 
+[unused_result.fallible]
+# The callee can fail, so `_ = call(...);` would be unhandled_error.
+M: The result of `${name}` is thrown away.
+H: `${name}` can fail, so `_ =` can't take it. Keep it and handle the error, then discard it: `let value: ${t} = ${name}(...) else failure { ... }` and `_ = value;`.
+
+[unused_result.handle]
+# The result is a handle: it can't be discarded, only closed.
+M: The `${t}` that `${name}` gives is thrown away.
+H: A handle is kept until it's closed. Keep it in a `mutable`, like `mutable value: ${t} = ${name}(...) else failure { ... }`, and close it on every path.
+
 [wrong_arity.convert]
 # as, truncate or bitcast with other than a type and one value cannot happen: the grammar requires both. This entry is unused.
 

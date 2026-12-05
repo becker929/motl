@@ -1262,6 +1262,18 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "unused_result.fallible",
+        message: r#"The result of `${name}` is thrown away."#,
+        help: r#"`${name}` can fail, so `_ =` can't take it. Keep it and handle the error, then discard it: `let value: ${t} = ${name}(...) else failure { ... }` and `_ = value;`."#,
+        names: false,
+    },
+    Template {
+        key: "unused_result.handle",
+        message: r#"The `${t}` that `${name}` gives is thrown away."#,
+        help: r#"A handle is kept until it's closed. Keep it in a `mutable`, like `mutable value: ${t} = ${name}(...) else failure { ... }`, and close it on every path."#,
+        names: false,
+    },
+    Template {
         key: "literal_range",
         message: r#"`${text}` doesn't fit in ${type}."#,
         help: r#"${type} holds ${range}."#,

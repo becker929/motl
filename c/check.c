@@ -1903,7 +1903,18 @@ static bool check_stmt(Stmt *s) {
     case S_CALL: {
         Expr *e = s->expr;
         Type *t = chk(e, NULL, s->ec ? F_FAIL_OK : 0);
-        if (has_result(e, t)) note("unused_result", e->pos, "unused_result", "name", path_name(e), NULL);
+        if (has_result(e, t)) {
+            const Type *r = e->kind != E_CALL || e->lit_of ? NULL : e->item ? e->item->rtype
+                          : e->builtin && BUILTINS[e->builtin].bk != BK_SHARED ? BUILTINS[e->builtin].result : NULL;
+            if (r && is_handle(r)) {
+                note("unused_result", e->pos, "unused_result.handle", "name", path_name(e), "t", bare(r), NULL);
+            } else if (r && is_failing_call(e)) {
+                /* `_ =` can't take a call that can fail, so the help shows the way that works */
+                note("unused_result", e->pos, "unused_result.fallible", "name", path_name(e), "t", bare(r), NULL);
+            } else {
+                note("unused_result", e->pos, "unused_result", "name", path_name(e), NULL);
+            }
+        }
         if (s->ec) {
             if (t->k == TK_ANY && !is_failing_call(e)) {
                 if (e->builtin || e->item) note("bad_else", s->ec->pos, "bad_else.not_fallible", NULL);

@@ -213,6 +213,8 @@ let table = [
   ({|void_value.discard|}, (false, {|`_ =` discards a value, but `${name}` gives none.|}, {|Call it on its own instead: `${name}(...);`.|}));
   ({|void_value|}, (false, {|`${name}` gives no value, so it can't be used here.|}, {|It only does something. Call it as its own statement: `${name}(...);`.|}));
   ({|unused_result|}, (false, {|The result of `${name}` is thrown away.|}, {|Use it, or discard it on purpose with `_ = ${name}(...);`.|}));
+  ({|unused_result.fallible|}, (false, {|The result of `${name}` is thrown away.|}, {|`${name}` can fail, so `_ =` can't take it. Keep it and handle the error, then discard it: `let value: ${t} = ${name}(...) else failure { ... }` and `_ = value;`.|}));
+  ({|unused_result.handle|}, (false, {|The `${t}` that `${name}` gives is thrown away.|}, {|A handle is kept until it's closed. Keep it in a `mutable`, like `mutable value: ${t} = ${name}(...) else failure { ... }`, and close it on every path.|}));
   ({|literal_range|}, (false, {|`${text}` doesn't fit in ${type}.|}, {|${type} holds ${range}.|}));
   ({|no_type_context|}, (false, {|The type of ${what} isn't known here.|}, {|Give it a declared type, like `let empty: ?i64 = none;` or `mutable buffer: [64]u8 = fill(0);`.|}));
   ({|array_length|}, (false, {|This array has ${n} elements, but ${type} needs ${m}.|}, {|Give exactly ${m} values, or use `fill(value)` to repeat one.|}));

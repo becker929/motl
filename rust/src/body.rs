@@ -1075,7 +1075,16 @@ impl<'a> Fx<'a> {
             return Type::Unknown;
         }
         if ex.stmt {
-            self.report("unused_result", callee.root_pos, &[n]);
+            if result.is_handle() {
+                let t = self.bare(&result);
+                self.report("unused_result.handle", callee.root_pos, &[n, ("t", &t)]);
+            } else if fails.is_some() {
+                // `_ =` can't take a call that can fail, so the help shows the way that works.
+                let t = self.bare(&result);
+                self.report("unused_result.fallible", callee.root_pos, &[n, ("t", &t)]);
+            } else {
+                self.report("unused_result", callee.root_pos, &[n]);
+            }
         }
         if ex.discard && result.is_handle() {
             self.report("handle_copy", callee.root_pos, &[n]);

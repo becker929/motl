@@ -362,7 +362,7 @@ The compilers take the lexicons from these files when they are built, the way th
 
 - Each argument must have the parameter's type (with widening); the count must match. Wrong count: `wrong_arity` at the call's name; the call still has its declared result type. Wrong type: `type_mismatch` at that argument.
 - A `void` call used where a value is needed: `void_value` at the call's name.
-- An expression statement that is a call must have a `void` result: `unused_result` at the call's name. Use `_ = call(...);` to discard a value.
+- An expression statement that is a call must have a `void` result: `unused_result` at the call's name. Use `_ = call(...);` to discard a value. A call that can fail can't be the value of `_ =`: keep its result with `let` and an `else`, then discard that name. A handle can't be discarded at all; it is kept in a `mutable` and closed.
 - `let` and `mutable` initializers, assignments and `return` values must have the declared type (with widening): `type_mismatch` at the expression.
 - `if` and `while` conditions must be `bool`: `type_mismatch` at the condition.
 - `return;` in a function with a result type, or `return expr;` in one without: `type_mismatch` at `return`.
