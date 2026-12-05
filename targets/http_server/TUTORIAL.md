@@ -8,9 +8,9 @@ You'll meet most of MotL v0.1 on the way: handles, error unions, optionals, slic
 
 ## 0. Set up
 
-1. In the IDE, open the menu and tap **New program**. Name it `http_server`. You get `motl.toml` and `source/main.motl`.
-2. Tap **New module** three times, for `bytes`, `request` and `response`. Each becomes a file in `source/`.
-3. Delete the hello-world code in `source/main.motl`. Step 1 replaces it.
+1. In the IDE, open the menu and tap **New program**. Name it `http_server`. You get `motl.toml` and `src/main.motl`.
+2. Tap **New module** three times, for `bytes`, `request` and `response`. Each becomes a file in `src/`.
+3. Delete the hello-world code in `src/main.motl`. Step 1 replaces it.
 
 `motl.toml` should read:
 
@@ -42,7 +42,7 @@ Then `curl -i http://127.0.0.1:8089/` from another shell.
 
 ## 1. A server that says one thing
 
-The first version answers every request with `404 Not Found`. Put this in `source/main.motl`:
+The first version answers every request with `404 Not Found`. Put this in `src/main.motl`:
 
 ```motl
 constant localhost: [4]u8 = [127, 0, 0, 1];
@@ -116,7 +116,7 @@ There's no `\r` escape. The escapes are `\n`, `\t`, `\\`, `\"` and `\u{...}`, so
 
 ## 2. Searching bytes
 
-HTTP parsing is mostly looking for bytes: a space, `\r\n`, `\r\n\r\n`, `..`. That goes in `source/bytes.motl`.
+HTTP parsing is mostly looking for bytes: a space, `\r\n`, `\r\n\r\n`, `..`. That goes in `src/bytes.motl`.
 
 ```motl
 // Byte searches over slices. Every position is a u64 index into the slice.
@@ -215,7 +215,7 @@ The last `find` test passes a needle longer than the hay. Make sure that's `none
 
 ## 3. Reading the request
 
-A request is a head (a request line and headers) that ends with a blank line: the bytes `\r\n\r\n`. The server reads until it sees them, at most 4096 bytes. This goes in `source/request.motl`, which uses `bytes`:
+A request is a head (a request line and headers) that ends with a blank line: the bytes `\r\n\r\n`. The server reads until it sees them, at most 4096 bytes. This goes in `src/request.motl`, which uses `bytes`:
 
 ```motl
 // Reading a request and parsing its first line.
@@ -571,7 +571,7 @@ test "writes a whole error response" {
 
 ## 6. Serving files
 
-Back in `source/main.motl`. Replace `answer` and the `reply` constant with the real thing. `main` stays as it was in step 1, except it calls `serve(inout peer);`. Its `use` lines go at the top:
+Back in `src/main.motl`. Replace `answer` and the `reply` constant with the real thing. `main` stays as it was in step 1, except it calls `serve(inout peer);`. Its `use` lines go at the top:
 
 ```motl
 // A static file server: HTTP/1.0 on 127.0.0.1:8089, files from ./www.
