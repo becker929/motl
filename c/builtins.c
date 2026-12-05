@@ -69,31 +69,31 @@ static void runtime_sig(Builtin *b) {
 void init_builtins(void) {
     slice_u8 = mk_slice(&T_U8);
     array4_u8 = mk_array(&T_U8, 4);
-    shared(B_ADD, "add", 2, G_NUM, RES_SAME, "`add(aa, bb)`, where both are the same number type");
-    shared(B_SUB, "sub", 2, G_NUM, RES_SAME, "`sub(aa, bb)`, where both are the same number type");
-    shared(B_MUL, "mul", 2, G_NUM, RES_SAME, "`mul(aa, bb)`, where both are the same number type");
-    shared(B_NEG, "neg", 1, G_NEG, RES_SAME, "`neg(aa)`, where it is a signed integer or a float");
-    shared(B_DIV, "div", 2, G_FLOAT, RES_SAME, "`div(aa, bb)`, where both are the same float type");
-    shared(B_DIV_TRUNC, "div_trunc", 2, G_INT, RES_SAME, "`div_trunc(aa, bb)`, where both are the same integer type");
-    shared(B_DIV_FLOOR, "div_floor", 2, G_INT, RES_SAME, "`div_floor(aa, bb)`, where both are the same integer type");
-    shared(B_REM, "rem", 2, G_INT, RES_SAME, "`rem(aa, bb)`, where both are the same integer type");
-    shared(B_MOD, "mod", 2, G_INT, RES_SAME, "`mod(aa, bb)`, where both are the same integer type");
-    shared(B_WRAP_ADD, "wrap_add", 2, G_INT, RES_SAME, "`wrap_add(aa, bb)`, where both are the same integer type");
-    shared(B_WRAP_SUB, "wrap_sub", 2, G_INT, RES_SAME, "`wrap_sub(aa, bb)`, where both are the same integer type");
-    shared(B_WRAP_MUL, "wrap_mul", 2, G_INT, RES_SAME, "`wrap_mul(aa, bb)`, where both are the same integer type");
-    shared(B_BIT_AND, "bit_and", 2, G_UINT, RES_SAME, "`bit_and(aa, bb)`, where both are the same unsigned type");
-    shared(B_BIT_OR, "bit_or", 2, G_UINT, RES_SAME, "`bit_or(aa, bb)`, where both are the same unsigned type");
-    shared(B_BIT_XOR, "bit_xor", 2, G_UINT, RES_SAME, "`bit_xor(aa, bb)`, where both are the same unsigned type");
-    shared(B_BIT_NOT, "bit_not", 1, G_UINT, RES_SAME, "`bit_not(aa)`, where it is an unsigned type");
-    shared(B_SHL, "shl", 2, G_UINT, RES_SAME, "`shl(aa, bb)`, where both are the same unsigned type");
-    shared(B_SHR, "shr", 2, G_UINT, RES_SAME, "`shr(aa, bb)`, where both are the same unsigned type");
-    shared(B_FMA, "fma", 3, G_FLOAT, RES_SAME, "`fma(aa, bb, cc)`, where all three are the same float type");
-    shared(B_EQ, "eq", 2, G_EQ, RES_BOOL, "`eq(aa, bb)`, where both are the same number type, `bool`, or enum");
-    shared(B_NE, "ne", 2, G_EQ, RES_BOOL, "`ne(aa, bb)`, where both are the same number type, `bool`, or enum");
-    shared(B_LT, "lt", 2, G_NUM, RES_BOOL, "`lt(aa, bb)`, where both are the same number type");
-    shared(B_LE, "le", 2, G_NUM, RES_BOOL, "`le(aa, bb)`, where both are the same number type");
-    shared(B_GT, "gt", 2, G_NUM, RES_BOOL, "`gt(aa, bb)`, where both are the same number type");
-    shared(B_GE, "ge", 2, G_NUM, RES_BOOL, "`ge(aa, bb)`, where both are the same number type");
+    shared(B_ADD, "add", 2, G_NUM, RES_SAME, "`add(left, right)`, where both are the same number type");
+    shared(B_SUB, "sub", 2, G_NUM, RES_SAME, "`sub(left, right)`, where both are the same number type");
+    shared(B_MUL, "mul", 2, G_NUM, RES_SAME, "`mul(left, right)`, where both are the same number type");
+    shared(B_NEG, "neg", 1, G_NEG, RES_SAME, "`neg(value)`, where it is a signed integer or a float");
+    shared(B_DIV, "div", 2, G_FLOAT, RES_SAME, "`div(left, right)`, where both are the same float type");
+    shared(B_DIV_TRUNC, "div_trunc", 2, G_INT, RES_SAME, "`div_trunc(left, right)`, where both are the same integer type");
+    shared(B_DIV_FLOOR, "div_floor", 2, G_INT, RES_SAME, "`div_floor(left, right)`, where both are the same integer type");
+    shared(B_REM, "rem", 2, G_INT, RES_SAME, "`rem(left, right)`, where both are the same integer type");
+    shared(B_MOD, "mod", 2, G_INT, RES_SAME, "`mod(left, right)`, where both are the same integer type");
+    shared(B_WRAP_ADD, "wrap_add", 2, G_INT, RES_SAME, "`wrap_add(left, right)`, where both are the same integer type");
+    shared(B_WRAP_SUB, "wrap_sub", 2, G_INT, RES_SAME, "`wrap_sub(left, right)`, where both are the same integer type");
+    shared(B_WRAP_MUL, "wrap_mul", 2, G_INT, RES_SAME, "`wrap_mul(left, right)`, where both are the same integer type");
+    shared(B_BIT_AND, "bit_and", 2, G_UINT, RES_SAME, "`bit_and(left, right)`, where both are the same unsigned type");
+    shared(B_BIT_OR, "bit_or", 2, G_UINT, RES_SAME, "`bit_or(left, right)`, where both are the same unsigned type");
+    shared(B_BIT_XOR, "bit_xor", 2, G_UINT, RES_SAME, "`bit_xor(left, right)`, where both are the same unsigned type");
+    shared(B_BIT_NOT, "bit_not", 1, G_UINT, RES_SAME, "`bit_not(value)`, where it is an unsigned type");
+    shared(B_SHL, "shl", 2, G_UINT, RES_SAME, "`shl(left, right)`, where both are the same unsigned type");
+    shared(B_SHR, "shr", 2, G_UINT, RES_SAME, "`shr(left, right)`, where both are the same unsigned type");
+    shared(B_FMA, "fma", 3, G_FLOAT, RES_SAME, "`fma(first, second, third)`, where all three are the same float type");
+    shared(B_EQ, "eq", 2, G_EQ, RES_BOOL, "`eq(left, right)`, where both are the same number type, `bool`, or enum");
+    shared(B_NE, "ne", 2, G_EQ, RES_BOOL, "`ne(left, right)`, where both are the same number type, `bool`, or enum");
+    shared(B_LT, "lt", 2, G_NUM, RES_BOOL, "`lt(left, right)`, where both are the same number type");
+    shared(B_LE, "le", 2, G_NUM, RES_BOOL, "`le(left, right)`, where both are the same number type");
+    shared(B_GT, "gt", 2, G_NUM, RES_BOOL, "`gt(left, right)`, where both are the same number type");
+    shared(B_GE, "ge", 2, G_NUM, RES_BOOL, "`ge(left, right)`, where both are the same number type");
     shared(B_EXPECT_EQ, "expect_eq", 2, G_INTBOOL, RES_VOID,
            "`expect_eq(got, expected)`, where both are the same integer type or `bool`");
 
@@ -119,9 +119,9 @@ void init_builtins(void) {
     Item *io = ERR_ENUMS[0], *fe = ERR_ENUMS[1], *ne = ERR_ENUMS[2], *fm = ERR_ENUMS[3];
     Builtin *b;
     b = rt(B_COPY_BYTES, "copy_bytes", &T_U64, fm);
-    param(b, MODE_INOUT, "dst", slice_u8);
-    param(b, MODE_LET, "pos", &T_U64);
-    param(b, MODE_LET, "src", slice_u8);
+    param(b, MODE_INOUT, "destination", slice_u8);
+    param(b, MODE_LET, "position", &T_U64);
+    param(b, MODE_LET, "source", slice_u8);
     b = rt(B_WRITE_STDOUT, "write_stdout", &T_U64, io);
     param(b, MODE_LET, "bytes", slice_u8);
     b = rt(B_FILE_OPEN_READ, "file_open_read", &T_FILE, fe);
@@ -130,7 +130,7 @@ void init_builtins(void) {
     param(b, MODE_LET, "path", slice_u8);
     b = rt(B_FILE_READ, "file_read", &T_U64, fe);
     param(b, MODE_INOUT, "handle", &T_FILE);
-    param(b, MODE_INOUT, "buf", slice_u8);
+    param(b, MODE_INOUT, "buffer", slice_u8);
     b = rt(B_FILE_WRITE, "file_write", &T_U64, fe);
     param(b, MODE_INOUT, "handle", &T_FILE);
     param(b, MODE_LET, "bytes", slice_u8);
@@ -144,7 +144,7 @@ void init_builtins(void) {
     param(b, MODE_INOUT, "server", &T_LISTENER);
     b = rt(B_CONN_READ, "conn_read", &T_U64, ne);
     param(b, MODE_INOUT, "peer", &T_CONN);
-    param(b, MODE_INOUT, "buf", slice_u8);
+    param(b, MODE_INOUT, "buffer", slice_u8);
     param(b, MODE_LET, "timeout_ms", &T_U32);
     b = rt(B_CONN_WRITE, "conn_write", &T_U64, ne);
     param(b, MODE_INOUT, "peer", &T_CONN);
@@ -158,8 +158,8 @@ void init_builtins(void) {
     b = rt(B_SLEEP_MS, "sleep_ms", &T_VOID, NULL);
     param(b, MODE_LET, "ms", &T_U32);
     b = rt(B_FORMAT_U64, "format_u64", &T_U64, fm);
-    param(b, MODE_INOUT, "buf", slice_u8);
-    param(b, MODE_LET, "pos", &T_U64);
+    param(b, MODE_INOUT, "buffer", slice_u8);
+    param(b, MODE_LET, "position", &T_U64);
     param(b, MODE_LET, "value", &T_U64);
     for (int k = 1; k < B_COUNT; k++) {
         if (BUILTINS[k].runtime) runtime_sig(&BUILTINS[k]);

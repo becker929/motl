@@ -1,12 +1,12 @@
 // expect: exit 0
-fn factorial(num: i64): i64 {
-    var acc: i64 = 1;
-    var kk: i64 = 2;
-    while le(kk, num) {
-        acc = mul(acc, kk);
-        kk = add(kk, 1);
+fn factorial(number: i64): i64 {
+    var running: i64 = 1;
+    var factor: i64 = 2;
+    while le(factor, number) {
+        running = mul(running, factor);
+        factor = add(factor, 1);
     }
-    return acc;
+    return running;
 }
 
 fn main() {

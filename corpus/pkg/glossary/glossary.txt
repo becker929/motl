@@ -1,0 +1,4 @@
+# words of this package
+
+gizmo: a small device in this test
+widget: another device

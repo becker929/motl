@@ -1,6 +1,6 @@
 # MotL v0.1: three prototype compilers, one corpus, the runtime, the IDE.
 
-.PHONY: all c ocaml rust test play stop corpus
+.PHONY: all c ocaml rust test play stop corpus lexicon
 
 all: c ocaml rust
 
@@ -13,9 +13,17 @@ ocaml:
 rust:
 	cargo build --release --quiet --manifest-path rust/Cargo.toml
 
-# Every compiler against the corpus, plus where they disagree.
+# The lexicons and the tables built from them, then every compiler against
+# the corpus, plus where they disagree.
 test: all
+	python3 -I tools/lexicon.py
 	python3 -I tools/run_corpus.py
+
+# Regenerate each compiler's word table from lexicon/ (SPEC.md section 7.5).
+lexicon:
+	python3 -I c/gen_lexicon.py c/lexicon_table.c
+	python3 -I ocaml/gen_lexicon.py ocaml/bin/lexicon_data.ml
+	python3 -I rust/tools/gen_lexicon.py rust/src/lexicon_data.rs
 
 # The IDE runs in tmux session motl-ide on 127.0.0.1:8850.
 play: all

@@ -312,6 +312,9 @@ impl<'a> Fx<'a> {
 
     /// The name rules for a new local: reserved names and shadowing.
     fn name_check(&mut self, name: &str, pos: Pos, kind: &str) {
+        if let Some(e) = crate::words::check(name, pos) {
+            self.errs.push(e);
+        }
         if let Some(e) = reserved(name, pos, kind) {
             self.errs.push(e);
         } else if let Some((item_kind, item_pos)) = self.item_names.get(name).copied() {

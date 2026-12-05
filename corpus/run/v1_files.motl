@@ -22,8 +22,8 @@ fn main() {
         print("open failed\n");
         return;
     }
-    var buf: [64]u8 = fill(0);
-    let got: u64 = file_read(inout input, inout buf[0..64]) else _ {
+    var buffer: [64]u8 = fill(0);
+    let got: u64 = file_read(inout input, inout buffer[0..64]) else _ {
         file_close(sink input) else _ {
             return;
         }
@@ -32,9 +32,9 @@ fn main() {
     file_close(sink input) else _ {
         return;
     }
-    print_bytes(buf[0..got]);
-    var again: file = file_create(path[0..9]) else err {
-        print_bool(eq(err, file_error.already_exists));
+    print_bytes(buffer[0..got]);
+    var again: file = file_create(path[0..9]) else failure {
+        print_bool(eq(failure, file_error.already_exists));
         print("\n");
         return;
     }

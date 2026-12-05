@@ -1,7 +1,7 @@
 // expect: error not_assignable 3
-fn helper(num: i64) {
-    num = 2;
-    print_i64(num);
+fn helper(number: i64) {
+    number = 2;
+    print_i64(number);
 }
 
 fn main() {

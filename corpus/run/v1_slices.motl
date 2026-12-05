@@ -1,8 +1,8 @@
 // expect: exit 0
 fn sum(items: []i64): i64 {
     var total: i64 = 0;
-    for ii in 0..len(items) {
-        total = add(total, items[ii]);
+    for index in 0..len(items) {
+        total = add(total, items[index]);
     }
     return total;
 }

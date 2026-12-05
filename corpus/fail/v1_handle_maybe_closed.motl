@@ -2,11 +2,11 @@
 const path: [5]u8 = bytes_of("a.txt");
 
 fn main() {
-    var ff: file = file_open_read(path[0..5]) else _ {
+    var document: file = file_open_read(path[0..5]) else _ {
         return;
     }
     if true {
-        file_close(sink ff) else _ {
+        file_close(sink document) else _ {
             return;
         }
     }

@@ -1,0 +1,325 @@
+# The core lexicon: MotL's own words and general programming words.
+# Every package can use these. Each word has exactly one meaning in MotL,
+# so a word in this file is in no other lexicon file.
+#
+# Format: one entry per line, `word: what it means`, sorted by word.
+# Blank lines and lines starting with # are ignored.
+accept: take the next waiting connection
+add: put numbers together into their sum
+address: a number that names a machine on a network
+again: one more time
+all: every one, with none left out
+allowed: permitted by the rules
+alpha: the first in a series of trial versions or names
+already: before now
+amount: a quantity of something
+and: true when both are true
+answer: what is given back to a question or request
+as: converting exactly to another type
+at: located at a position
+back: the end of a sequence that items leave from last
+backlog: how many waiting connections are kept
+bad: wrong or not usable
+below: lower than a given value
+beta: the second in a series of trial versions or names
+big: large in size or value
+bigger: larger than another
+bit: a binary digit, 0 or 1
+bitcast: reading the same bits as another type
+bits: binary digits, more than one
+blank: holding nothing but spaces, or nothing at all
+blue: the colour blue
+body: the main content that follows a header
+bool: the type of true and false
+box: a container that holds one value
+broken: no longer working
+buffer: an array that holds bytes while they are moved
+build: turn source into a program
+bump: increase by a small fixed step
+byte: eight bits, a u8
+bytes: more than one byte
+called: having been invoked as a function
+character: one letter, digit, space or symbol of text
+check: test whether something is right
+class: a group that things are sorted into
+clock: the source of the current time
+close: finish using a handle and give it back to the system
+code: a number that stands for a fixed meaning
+color: a kind of colour, as in red, green or blue
+column: a position across a line or grid, counted from one side
+conn: a connection handle
+connection: an open link to another program over a network
+copied: moved over as a copy
+copy: make another value equal to one that exists
+corner: a point where two edges meet
+count: how many there are
+counter: a variable that counts up
+create: make something new that did not exist
+current: the one in use now
+cycle: a chain that leads back to where it started
+denied: refused
+describe: say what something is
+destination: the place that data is moved to
+digit: one of the characters 0 to 9
+digits: more than one digit
+directory: a folder in a file system
+distance: how far apart two things are
+div: division
+document: an open file being read or written
+done: finished
+dot: the character .
+double: twice as much
+duplicate: a second one that is the same as the first
+east: the horizontal coordinate of a point
+elapsed: how much time has passed
+elems: elements, the values in an array
+empty: holding nothing
+end: the position just past the last item
+ends: finishes at
+entry: one item in a list or table
+eq: equal to
+error: a value that says what went wrong
+exists: is present
+exit: end the program with a status
+expect: check in a test that something is true
+extra: more than is needed
+f32: the 32-bit floating-point type
+f64: the 64-bit floating-point type
+factor: a number that another is multiplied by
+failure: an error value returned by a call that failed
+false: the bool value that is not true
+favorite: the one liked best
+file: a named sequence of bytes kept by the system
+fill: give every element the same value
+filled: given a value in every place
+find: search for and locate
+first: coming before all others
+flag: a bool that records whether something happened
+flags: more than one flag
+flipped: turned to the opposite value
+floor: rounding down, toward negative infinity
+fma: fused multiply-add, a times b plus c with one rounding
+folder: a directory in a file system
+forever: with no end
+format: write a value out as text
+found: located by a search
+from: starting at
+front: the end of a sequence that items leave from first
+full: holding as much as it can
+garbage: bytes that have no valid meaning
+ge: greater than or equal to
+good: right or usable
+got: received
+green: the colour green
+greet: say hello to
+greeting: words said when meeting
+grid: rows and columns of cells
+gt: greater than
+half: one of two equal parts
+handle: a value that stands for a resource of the system
+has: holds or contains
+haystack: the bytes that are searched in
+header: the fixed fields at the start of a message or record
+height: the size from top to bottom
+hello: a word of greeting
+helper: a function that does part of another's work
+helpers: more than one helper
+high: the upper bound of a range
+hits: times a search found what it looked for
+holder: a struct that holds another value
+i16: the 16-bit signed integer type
+i32: the 32-bit signed integer type
+i64: the 64-bit signed integer type
+i8: the 8-bit signed integer type
+in: inside or within
+index: the position of an element in an array, counted from 0
+inner: the one inside another
+input: data that comes into a program
+inside: within the bounds of
+io: input and output
+is: has the property that follows
+item: one thing in a collection
+items: things in a collection
+key: the name of a setting
+kind: the category something belongs to
+label: a short text that names something
+last: coming after all others
+later: coming after now
+le: less than or equal to
+left: the first of two operands, or the side toward the start
+len: length, the number of elements
+length: the number of elements or bytes
+letter: one alphabetic character
+level: a step in a series of increasing values
+library: a package with no main, used by tests or other code
+limit: the largest allowed value
+line: a sequence of characters ending at a newline
+listen: wait for connections on a port
+listener: a handle that accepts connections
+location: a point given by its coordinates
+logo: a small picture that stands for a name
+loop: code that runs again and again
+loud: printing a lot of output
+low: the lower bound of a range
+lt: less than
+main: the function or module where a program starts
+many: a large number of
+match: a case where two values agree
+maybe: possibly present, an optional
+message: a piece of text that tells something
+middle: the position halfway between the ends
+misses: times a search did not find what it looked for
+missing: absent when it was expected
+mixed: made of more than one kind
+mod: the remainder with the sign of the divisor
+module: a file of MotL source in a package
+modules: more than one module
+mono: monotonic, never going backward
+ms: milliseconds
+mul: multiplication
+name: the word or words that identify something
+nan: the floating-point value that is not a number
+narrowed: converted to a type with fewer bits
+ne: not equal to
+needle: the bytes that are searched for
+neg: the negative of a number
+negative: less than zero
+neighbor: a cell next to another in a grid
+nested: placed inside another
+net: networking, as in the built-in net_error
+never: at no time
+next: the one that comes after
+no: none at all
+node: one point in a graph or tree
+noisy: printing output as a side effect
+none: the optional value that holds nothing
+north: the vertical coordinate of a point
+not: the opposite of a bool
+notes: short written remarks
+nothing: no value at all
+ns: nanoseconds
+number: a numeric value
+numbers: more than one number
+numeric: made of numbers
+of: belonging to
+ok: success, with no error
+one: the number 1
+oops: a deliberate mistake, in a test
+open: start using a file or connection, giving a handle
+or: true when either is true
+other: a different one
+out: going from inside a program to outside it
+outcome: the result of something that may succeed or fail
+outer: the one outside another
+package: a directory of modules with a motl.toml
+pair: two values that belong together
+part: a piece of a whole
+pass: one complete run through a loop
+path: the location of a file in a file system
+peer: the program at the other end of a connection
+permission: the right to do something
+pick: choose one
+picked: chosen
+pipe: a channel that carries bytes between programs
+place: a position in a sequence
+port: a number that names a service on a machine
+position: an index into bytes or text
+positive: greater than zero
+previous: the one that came before
+print: write text to standard output
+public: visible to other modules
+purple: the colour purple
+raw: not yet processed
+read: take bytes in from a file or connection
+record: a struct value with named fields
+red: the colour red
+rem: the remainder with the sign of the dividend
+remainder: what is left after division
+repeat: do again
+require: demand that something holds
+reset: dropped by the other end
+result: the value that a computation gives
+right: the second of two operands, or the side toward the end
+room: free space for more
+row: a line of cells across a grid
+running: kept up to date as a loop goes
+same: equal, not different
+scratch: a temporary value used during work
+second: coming after the first
+secret: kept from others
+seven: the number 7
+shade: a colour, as a value of an enum of colours
+shl: shift bits left
+show: print a value
+shr: shift bits right
+sign: whether a number is negative, zero or positive
+simple: having few parts
+size: how many bytes something takes
+sizes: more than one size
+sleep: pause the program for a time
+slot: a place in an array that holds one value
+small: little in size or value
+smallest: least in size or value
+some: the optional value that holds one
+source: the place that data is moved from
+space: room to store data, or the character between words
+spot: the position where something was found
+stack: a store where the last item added is the first taken out
+start: the position of the first item
+stats: numbers that sum up a run
+status: the state that a code reports
+stdout: standard output
+step: one move of a fixed size
+steps: more than one step
+sub: subtraction
+sum: the result of adding
+swap: exchange two values
+tag: a short label attached to a value
+tail: the part after the first
+take: remove and use
+target: the value searched for
+tcp: the Transmission Control Protocol
+tenth: one of ten equal parts
+test: a block that checks behavior
+tests: more than one test
+text: a sequence of characters
+third: coming after the second
+three: the number 3
+timed: having a time limit that ran out
+timeout: the longest time to wait
+tiny: very small
+to: into, as when converting one form to another
+too: more than allowed
+top: the highest part
+total: a running sum
+true: the bool value that is not false
+trunc: truncation, rounding toward zero
+truncate: converting by dropping what does not fit
+twice: two times
+two: the number 2
+type: a kind of value
+u16: the 16-bit unsigned integer type
+u32: the 32-bit unsigned integer type
+u64: the 64-bit unsigned integer type
+u8: the 8-bit unsigned integer type
+unavailable: not able to be used
+unexpected: not one of the cases planned for
+unknown: not known
+unused: never used
+use: an act of using
+value: a piece of data
+values: more than one value
+want: what is required
+when: at the time that
+wide: having many bits
+widened: converted to a type with more bits
+width: the size from side to side
+with: together with
+word: a sequence of letters
+world: everything, as in hello world
+worse: less good
+wrap: arithmetic that wraps around modulo a power of two
+write: send bytes out to a file or connection
+wrote: sent out as bytes
+xor: exclusive or
+zero: the number 0

@@ -1,6 +1,6 @@
-// expect: error type_mismatch 4:19
+// expect: error type_mismatch 4:24
 fn main() {
-    let ii: i64 = 1;
-    let uu: u64 = ii;
-    print_u64(uu);
+    let index: i64 = 1;
+    let natural: u64 = index;
+    print_u64(natural);
 }

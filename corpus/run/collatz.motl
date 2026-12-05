@@ -1,12 +1,12 @@
 // expect: exit 0
 fn steps(start: i64): i64 {
-    var num: i64 = start;
+    var number: i64 = start;
     var count: i64 = 0;
-    while ne(num, 1) {
-        if eq(rem(num, 2), 0) {
-            num = div_trunc(num, 2);
+    while ne(number, 1) {
+        if eq(rem(number, 2), 0) {
+            number = div_trunc(number, 2);
         } else {
-            num = add(mul(num, 3), 1);
+            number = add(mul(number, 3), 1);
         }
         count = add(count, 1);
     }

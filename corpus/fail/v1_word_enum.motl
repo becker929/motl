@@ -1,0 +1,7 @@
+// expect: error unknown_word 2:6
+enum hue {
+    red
+}
+
+fn main() {
+}

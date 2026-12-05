@@ -1,8 +1,8 @@
 // expect: exit 0
 fn find(items: []i64, target: i64): ?u64 {
-    for ii in 0..len(items) {
-        if eq(items[ii], target) {
-            return some(ii);
+    for index in 0..len(items) {
+        if eq(items[index], target) {
+            return some(index);
         }
     }
     return none;
@@ -10,11 +10,11 @@ fn find(items: []i64, target: i64): ?u64 {
 
 fn main() {
     let values: [5]i64 = [5, 3, 4, 1, 9];
-    let at: u64 = find(values[0..5], 4) else {
+    let spot: u64 = find(values[0..5], 4) else {
         print("missing\n");
         return;
     }
-    print_u64(at);
+    print_u64(spot);
     print(" ");
     print_bool(is_some(find(values[0..5], 7)));
     print(" ");

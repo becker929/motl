@@ -12,7 +12,7 @@ type err = string * pos * (string * string) list
 (* SPEC section 11.1 step 7.2: the tie-break for errors at one position. *)
 let priority =
   [ "unreachable_code"; "break_outside"; "unknown_name"; "unknown_module"; "not_public"; "unknown_field";
-    "unknown_variant"; "reserved_name"; "shadowing"; "unknown_type"; "bad_array_size"; "slice_position";
+    "unknown_variant"; "reserved_name"; "unknown_word"; "shadowing"; "unknown_type"; "bad_array_size"; "slice_position";
     "handle_in_value"; "wrong_arity"; "not_callable"; "not_indexable"; "mode_mismatch"; "not_a_place";
     "not_assignable"; "exclusive_access"; "handle_copy"; "unhandled_error"; "bad_else"; "void_value";
     "unused_result"; "no_type_context"; "array_length"; "missing_field"; "duplicate_field"; "field_order";
@@ -254,6 +254,7 @@ let kind_word = function L_param _ -> "parameter" | _ -> "variable"
 let declare env ~report name (p : pos) kind lty ltext : local =
   let nv = [ ("name", name); ("kind", kind_word kind) ] in
   (match B.reserved_key name with Some k -> report (k, p, nv) | None -> ());
+  (match Words.check name with Some (k, vars) -> report (k, p, vars) | None -> ());
   (match local_item name with
    | Some it ->
      report
@@ -1664,6 +1665,7 @@ let check_program (p : Prog.t) ~(mode : mode) ~(program : bool) =
             (match B.reserved_key name with
              | Some k -> fail k pos [ ("name", name); ("kind", Prog.item_kind info) ]
              | None -> ());
+            (match Words.check name with Some (k, vars) -> fail k pos vars | None -> ());
             (match List.find_opt (fun (n, _, _) -> n = name) mi.use_names with
              | Some (_, _, q) ->
                fail "duplicate_name" pos [ ("name", name); ("kind", "module name"); ("line", string_of_int q.line) ]
@@ -1725,6 +1727,7 @@ let check_program (p : Prog.t) ~(mode : mode) ~(program : bool) =
             let seen = Hashtbl.create 8 in
             List.iter
               (fun (n, np, _) ->
+                (match Words.check n with Some (k, vars) -> fail k np vars | None -> ());
                 if Hashtbl.mem seen n then fail "duplicate_field" np [ ("field", n) ];
                 Hashtbl.replace seen n ())
               s.sfields;
@@ -1736,6 +1739,7 @@ let check_program (p : Prog.t) ~(mode : mode) ~(program : bool) =
             let seen = Hashtbl.create 8 in
             List.iter
               (fun (n, np) ->
+                (match Words.check n with Some (k, vars) -> fail k np vars | None -> ());
                 if Hashtbl.mem seen n then fail "duplicate_variant" np [ ("variant", n) ];
                 Hashtbl.replace seen n ())
               e.variants

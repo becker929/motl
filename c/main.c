@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdint.h>
 #include <sys/stat.h>
 
 static _Noreturn void usage(void) {
@@ -57,12 +58,99 @@ static bool is_keyword_word(const char *s) {
     return false;
 }
 
-static bool read_config(const char *dir, bool build) {
+/* The lexicons value: [] or ["a", "b"] (section 12.1). */
+static void read_lexicons(const char *value, Pos vp) {
+    size_t n = strlen(value);
+    bool ok = n >= 2 && value[0] == '[' && value[n - 1] == ']';
+    size_t k = 1;
+    int starts[64], ends[64], count = 0;
+    if (ok && n > 2) {
+        for (;;) {
+            if (value[k] != '"' || count == 64) { ok = false; break; }
+            size_t s = ++k;
+            while (k < n - 1 && ((value[k] >= 'a' && value[k] <= 'z') || (value[k] >= '0' && value[k] <= '9'))) k++;
+            if (k == s || !(value[s] >= 'a' && value[s] <= 'z') || value[k] != '"') { ok = false; break; }
+            starts[count] = (int)s;
+            ends[count++] = (int)k;
+            k++;
+            if (k == n - 1) break;
+            if (value[k] != ',' || value[k + 1] != ' ') { ok = false; break; }
+            k += 2;
+        }
+    }
+    if (!ok) fail("bad_config", vp, "bad_config.lexicons", NULL);
+    for (int j = 0; j < count; j++) {
+        char *lex = xstrndup(value + starts[j], (size_t)(ends[j] - starts[j]));
+        Pos at = vp;
+        at.col += starts[j] - 1;
+        int found = -1;
+        for (int q = 1; q < NLEXICONS; q++) {
+            if (strcmp(LEXICON_NAMES[q], lex) == 0) found = q;
+        }
+        if (found < 0) fail("bad_config", at, "bad_config.unknown_lexicon", "lexicon", lex, NULL);
+        for (int q = 0; q < j; q++) {
+            if (ends[q] - starts[q] == ends[j] - starts[j] && memcmp(value + starts[q], lex, strlen(lex)) == 0)
+                fail("bad_config", at, "bad_config.duplicate_lexicon", "lexicon", lex, NULL);
+        }
+        use_lexicon(found);
+    }
+}
+
+/* glossary.txt (section 12.3), if there is one. */
+static void read_glossary(const char *dir) {
+    int f = add_file("glossary.txt", join(dir, "glossary.txt"));
+    Source src;
+    if (!load_source(f, &src, true)) return;
+    for (size_t k = 0; k < src.len; k++) {
+        if (src.cps[k] == '\t') fail("bad_whitespace", src.pos[k], "bad_whitespace.tab", NULL);
+        if (src.cps[k] == '\r') fail("bad_whitespace", src.pos[k], "bad_whitespace.carriage_return", NULL);
+    }
+    Vec words = {0}; /* char * */
+    Vec lines = {0}; /* line numbers, as intptr_t */
+    size_t i = 0;
+    while (i < src.len) {
+        size_t j = i;
+        while (j < src.len && src.cps[j] != '\n') j++;
+        Pos lp = src.pos[i];
+        size_t n = j - i;
+        const uint32_t *c = src.cps + i;
+        i = j + 1;
+        if (n == 0 || c[0] == '#') continue;
+        size_t w = 0;
+        while (w < n && ((c[w] >= 'a' && c[w] <= 'z') || (c[w] >= '0' && c[w] <= '9'))) w++;
+        if (w == 0 || w > 31 || !(c[0] >= 'a' && c[0] <= 'z') || w + 2 >= n + 0 || c[w] != ':' || c[w + 1] != ' ' ||
+            c[w + 2] == ' ')
+            fail("bad_config", lp, "bad_config.glossary_line", NULL);
+        char *word = xalloc(w + 1);
+        for (size_t k = 0; k < w; k++) word[k] = (char)c[k];
+        int lex = lexicon_of(word);
+        if (lex >= 0) fail("bad_config", lp, "bad_config.glossary_known", "word", word, "lexicon", LEXICON_NAMES[lex], NULL);
+        for (int k = 0; k < words.len; k++) {
+            if (strcmp(words.items[k], word) == 0)
+                fail("bad_config", lp, "bad_config.glossary_duplicate", "word", word, "line",
+                     strf("%d", (int)(intptr_t)lines.items[k]), NULL);
+        }
+        vec_push(&words, word);
+        vec_push(&lines, (void *)(intptr_t)lp.line);
+        add_glossary_word(word);
+    }
+}
+
+/* unknown_word for the package name or a module name. */
+static void check_name_words(const char *name, Pos at) {
+    const char *key, *lexicon;
+    char *word = first_non_word(name, &key, &lexicon);
+    if (!word) return;
+    if (lexicon) fail("unknown_word", at, key, "word", word, "lexicon", lexicon, NULL);
+    fail("unknown_word", at, key, "word", word, NULL);
+}
+
+static bool read_config(const char *dir, bool build, char **name, Pos *name_pos) {
     int f = add_file("motl.toml", join(dir, "motl.toml"));
     Source src;
     Pos start = {1, 1, f};
     if (!load_source(f, &src, true)) fail("bad_config", start, "bad_config.missing", NULL);
-    static const char *const keys[] = {"name", "kind", "stack_budget"};
+    static const char *const keys[] = {"name", "kind", "stack_budget", "lexicons"};
     int next = 0;
     bool library = false;
     Pos kind_pos = start;
@@ -90,21 +178,26 @@ static bool read_config(const char *dir, bool build) {
         Pos vp = lp;
         vp.col += (int)(eq - text) + 3;
         int which = -1;
-        for (int k = 0; k < 3; k++) {
+        for (int k = 0; k < 4; k++) {
             if (strcmp(keys[k], key) == 0) which = k;
         }
         if (which < 0) fail("bad_config", lp, "bad_config.unknown_key", "key", key, NULL);
-        if (next == 3) fail("bad_config", lp, "bad_config.line", NULL);
+        if (next == 4) fail("bad_config", lp, "bad_config.line", NULL);
         if (which != next) fail("bad_config", lp, "bad_config.order", "expected_key", keys[next], "key", key, NULL);
         next++;
         if (which == 0) {
             if (vlen < 2 || value[0] != '"' || value[vlen - 1] != '"' || !ident_ok(value + 1, vlen - 2))
                 fail("bad_config", vp, "bad_config.name", NULL);
+            *name = xstrndup(value + 1, vlen - 2);
+            *name_pos = vp;
+            name_pos->col++;
         } else if (which == 1) {
             kind_pos = vp;
             if (strcmp(value, "\"program\"") == 0) library = false;
             else if (strcmp(value, "\"library\"") == 0) library = true;
             else fail("bad_config", vp, "bad_config.kind", NULL);
+        } else if (which == 3) {
+            read_lexicons(value, vp);
         } else {
             bool ok = vlen > 0 && vlen <= 9 && !(value[0] == '0' && vlen > 1);
             long v = 0;
@@ -115,7 +208,7 @@ static bool read_config(const char *dir, bool build) {
             if (!ok || v < 4096 || v > 67108864) fail("bad_config", vp, "bad_config.budget", NULL);
         }
     }
-    if (next < 3) fail("bad_config", src.end, "bad_config.missing_key", "expected_key", keys[next], NULL);
+    if (next < 4) fail("bad_config", src.end, "bad_config.missing_key", "expected_key", keys[next], NULL);
     if (build && library) fail("bad_config", kind_pos, "bad_config.library_build", NULL);
     return !library;
 }
@@ -207,6 +300,7 @@ int main(int argc, char **argv) {
     Vec mods = {0};
     if (!package) {
         if (is_dir(input)) usage();
+        words_single_file();
         int f = add_file(input, input);
         Module *m = load_module("main", f);
         parse_file(m);
@@ -218,7 +312,11 @@ int main(int argc, char **argv) {
     } else {
         if (!is_dir(input)) usage();
         g_package = true;
-        p->program = read_config(input, !p->test_mode);
+        char *pkg_name = NULL;
+        Pos pkg_name_pos = {1, 1, 0};
+        p->program = read_config(input, !p->test_mode, &pkg_name, &pkg_name_pos);
+        read_glossary(input);
+        check_name_words(pkg_name, pkg_name_pos);
         char *src_dir = join(input, "src");
         Vec files = {0};
         find_modules(src_dir, "", &files);
@@ -248,6 +346,15 @@ int main(int argc, char **argv) {
                     Pos at = {1, 1, fids[k]};
                     fail("bad_module_name", at, "bad_module_name", "part", part, NULL);
                 }
+                s += n;
+                if (*s == '.') s++;
+            }
+            s = mf[k]->modpath;
+            while (*s) {
+                const char *e = strchr(s, '.');
+                size_t n = e ? (size_t)(e - s) : strlen(s);
+                Pos at = {1, 1, fids[k]};
+                check_name_words(xstrndup(s, n), at);
                 s += n;
                 if (*s == '.') s++;
             }

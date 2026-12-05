@@ -98,7 +98,7 @@ Choice: a known key after all three is `bad_config.line`; an unknown key is `bad
 
 ### 18. A struct literal whose name isn't a struct
 
-`pointt { xx: 1 }`: no entry is specified.
+`pointt { east: 1 }`: no entry is specified.
 
 Choice: `unknown_type` (with suggestions) at the name when nothing has that name; `not_callable` at the `{` when the name is a variable or another kind of item.
 

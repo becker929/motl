@@ -10,23 +10,23 @@ fn parse_digits(text: []u8): u64 fails parse_error {
         fail parse_error.empty;
     }
     var value: u64 = 0;
-    for ii in 0..len(text) {
-        let ch: u8 = text[ii];
-        if or(lt(ch, 48), gt(ch, 57)) {
+    for index in 0..len(text) {
+        let character: u8 = text[index];
+        if or(lt(character, 48), gt(character, 57)) {
             fail parse_error.bad_digit;
         }
         if gt(value, 1000000) {
             fail parse_error.too_big;
         }
-        let digit: u64 = sub(ch, 48);
+        let digit: u64 = sub(character, 48);
         value = add(mul(value, 10), digit);
     }
     return value;
 }
 
 fn show(text: []u8) {
-    let value: u64 = parse_digits(text) else err {
-        match err {
+    let value: u64 = parse_digits(text) else failure {
+        match failure {
             when parse_error.empty {
                 print("empty");
             }

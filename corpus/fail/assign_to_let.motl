@@ -1,6 +1,6 @@
 // expect: error not_assignable 5
 fn main() {
-    let xx: i64 = 1;
-    print_i64(xx);
-    xx = 2;
+    let amount: i64 = 1;
+    print_i64(amount);
+    amount = 2;
 }

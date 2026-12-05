@@ -1,2 +1,2 @@
-error: unknown_field at 8:36: `point` has no field named `zz`.
-  help: Its fields are `xx` and `yy`.
+error: unknown_field at 8:44: `point` has no field named `altitude`.
+  help: Its fields are `east` and `north`.

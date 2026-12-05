@@ -1,10 +1,10 @@
-// expect: error unknown_field 9:18
+// expect: error unknown_field 9:24
 struct point {
-    xx: i64,
-    yy: i64
+    east: i64,
+    north: i64
 }
 
 fn main() {
-    let pp: point = point { xx: 1, yy: 2 };
-    print_i64(pp.zz);
+    let location: point = point { east: 1, north: 2 };
+    print_i64(location.altitude);
 }

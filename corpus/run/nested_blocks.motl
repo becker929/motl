@@ -3,13 +3,13 @@ fn main() {
     var outer: i64 = 0;
     var row: i64 = 0;
     while lt(row, 3) {
-        var col: i64 = 0;
-        while lt(col, 3) {
-            if eq(row, col) {
-                let diag: i64 = mul(row, 10);
-                outer = add(outer, diag);
+        var column: i64 = 0;
+        while lt(column, 3) {
+            if eq(row, column) {
+                let diagonal: i64 = mul(row, 10);
+                outer = add(outer, diagonal);
             }
-            col = add(col, 1);
+            column = add(column, 1);
         }
         row = add(row, 1);
     }

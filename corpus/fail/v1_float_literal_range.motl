@@ -1,5 +1,5 @@
-// expect: error literal_range 3:19
+// expect: error literal_range 3:25
 fn main() {
-    let ff: f32 = 1000000000000000000000000000000000000000.0;
-    _ = ff;
+    let document: f32 = 1000000000000000000000000000000000000000.0;
+    _ = document;
 }

@@ -130,10 +130,10 @@ fn main() {
 }
 ''', 'loud true loud false\n')
 
-run('eval_order', '''fn tag(num: i64): i64 {
-    print_i64(num);
+run('eval_order', '''fn tag(number: i64): i64 {
+    print_i64(number);
     print(" ");
-    return num;
+    return number;
 }
 
 fn main() {
@@ -143,11 +143,11 @@ fn main() {
 ''', '1 2 3 7\n')
 
 run('while_sum', '''fn main() {
-    var ii: i64 = 1;
+    var index: i64 = 1;
     var total: i64 = 0;
-    while le(ii, 10) {
-        total = add(total, ii);
-        ii = add(ii, 1);
+    while le(index, 10) {
+        total = add(total, index);
+        index = add(index, 1);
     }
     print_i64(total);
     print("\\n");
@@ -188,35 +188,35 @@ def fib(n):
     a, b = 0, 1
     for _ in range(n): a, b = b, a + b
     return a
-run('fibonacci', '''fn fib(count: i64): i64 {
-    var prev: i64 = 0;
-    var curr: i64 = 1;
+run('fibonacci', '''fn fibonacci(count: i64): i64 {
+    var previous: i64 = 0;
+    var current: i64 = 1;
     var step: i64 = 0;
     while lt(step, count) {
-        let next: i64 = add(prev, curr);
-        prev = curr;
-        curr = next;
+        let next: i64 = add(previous, current);
+        previous = current;
+        current = next;
         step = add(step, 1);
     }
-    return prev;
+    return previous;
 }
 
 fn main() {
-    print_i64(fib(30));
+    print_i64(fibonacci(30));
     print(" ");
-    print_i64(fib(90));
+    print_i64(fibonacci(90));
     print("\\n");
 }
 ''', f'{fib(30)} {fib(90)}\n')
 
-run('factorial', '''fn factorial(num: i64): i64 {
-    var acc: i64 = 1;
-    var kk: i64 = 2;
-    while le(kk, num) {
-        acc = mul(acc, kk);
-        kk = add(kk, 1);
+run('factorial', '''fn factorial(number: i64): i64 {
+    var running: i64 = 1;
+    var factor: i64 = 2;
+    while le(factor, number) {
+        running = mul(running, factor);
+        factor = add(factor, 1);
     }
-    return acc;
+    return running;
 }
 
 fn main() {
@@ -225,19 +225,19 @@ fn main() {
 }
 ''', f'{math.factorial(20)}\n')
 
-run('gcd', '''fn gcd(first: i64, second: i64): i64 {
-    var aa: i64 = first;
-    var bb: i64 = second;
-    while ne(bb, 0) {
-        let tt: i64 = rem(aa, bb);
-        aa = bb;
-        bb = tt;
+run('greatest_common_divisor', '''fn greatest_common_divisor(first: i64, second: i64): i64 {
+    var left: i64 = first;
+    var right: i64 = second;
+    while ne(right, 0) {
+        let remainder: i64 = rem(left, right);
+        left = right;
+        right = remainder;
     }
-    return aa;
+    return left;
 }
 
 fn main() {
-    print_i64(gcd(1071, 462));
+    print_i64(greatest_common_divisor(1071, 462));
     print("\\n");
 }
 ''', f'{math.gcd(1071, 462)}\n')
@@ -249,13 +249,13 @@ def collatz(n):
         s += 1
     return s
 run('collatz', '''fn steps(start: i64): i64 {
-    var num: i64 = start;
+    var number: i64 = start;
     var count: i64 = 0;
-    while ne(num, 1) {
-        if eq(rem(num, 2), 0) {
-            num = div_trunc(num, 2);
+    while ne(number, 1) {
+        if eq(rem(number, 2), 0) {
+            number = div_trunc(number, 2);
         } else {
-            num = add(mul(num, 3), 1);
+            number = add(mul(number, 3), 1);
         }
         count = add(count, 1);
     }
@@ -269,26 +269,26 @@ fn main() {
 ''', f'{collatz(27)}\n')
 
 primes = [p for p in range(2, 50) if all(p % d for d in range(2, p))]
-run('primes', '''fn is_prime(num: i64): bool {
-    var dd: i64 = 2;
-    var prime: bool = ge(num, 2);
-    while and(prime, le(mul(dd, dd), num)) {
-        if eq(rem(num, dd), 0) {
+run('primes', '''fn is_prime(number: i64): bool {
+    var divisor: i64 = 2;
+    var prime: bool = ge(number, 2);
+    while and(prime, le(mul(divisor, divisor), number)) {
+        if eq(rem(number, divisor), 0) {
             prime = false;
         }
-        dd = add(dd, 1);
+        divisor = add(divisor, 1);
     }
     return prime;
 }
 
 fn main() {
-    var nn: i64 = 2;
-    while lt(nn, 50) {
-        if is_prime(nn) {
-            print_i64(nn);
+    var number: i64 = 2;
+    while lt(number, 50) {
+        if is_prime(number) {
+            print_i64(number);
             print(" ");
         }
-        nn = add(nn, 1);
+        number = add(number, 1);
     }
     print("\\n");
 }
@@ -340,13 +340,13 @@ run('nested_blocks', '''fn main() {
     var outer: i64 = 0;
     var row: i64 = 0;
     while lt(row, 3) {
-        var col: i64 = 0;
-        while lt(col, 3) {
-            if eq(row, col) {
-                let diag: i64 = mul(row, 10);
-                outer = add(outer, diag);
+        var column: i64 = 0;
+        while lt(column, 3) {
+            if eq(row, column) {
+                let diagonal: i64 = mul(row, 10);
+                outer = add(outer, diagonal);
             }
-            col = add(col, 1);
+            column = add(column, 1);
         }
         row = add(row, 1);
     }
@@ -373,7 +373,7 @@ run('extremes', '''fn main() {
 }
 ''', f'{MAX} {MAX} {-MAX-1}\n')
 
-run('power_of_two', '''fn pow2(exponent: i64): i64 {
+run('power_of_two', '''fn power_of_two(exponent: i64): i64 {
     var result: i64 = 1;
     var done: i64 = 0;
     while lt(done, exponent) {
@@ -384,7 +384,7 @@ run('power_of_two', '''fn pow2(exponent: i64): i64 {
 }
 
 fn main() {
-    print_i64(pow2(62));
+    print_i64(power_of_two(62));
     print("\\n");
 }
 ''', f'{2**62}\n')
@@ -451,13 +451,13 @@ trap('exit_negative', 'exit_range', '''fn main() {
 ''')
 
 trap('factorial_overflow', 'overflow', '''fn main() {
-    var acc: i64 = 1;
-    var kk: i64 = 1;
+    var running: i64 = 1;
+    var factor: i64 = 1;
     while true {
-        acc = mul(acc, kk);
-        print_i64(acc);
+        running = mul(running, factor);
+        print_i64(running);
         print("\\n");
-        kk = add(kk, 1);
+        factor = add(factor, 1);
     }
 }
 ''', ''.join(f'{math.factorial(k)}\n' for k in range(1, 21)))
@@ -511,8 +511,8 @@ fail('uppercase_name', 'bad_identifier', 3, '''fn main() {
 }
 ''')
 fail('one_letter_name', 'bad_identifier', 4, '''fn main() {
-    let aa: i64 = 1;
-    let b: i64 = aa;
+    let left: i64 = 1;
+    let b: i64 = left;
     print_i64(b);
 }
 ''')
@@ -565,13 +565,13 @@ fail('literal_too_big', 'literal_range', '3:15', '''fn main() {
 }
 ''')
 fail('unknown_type', 'unknown_type', 3, '''fn main() {
-    let xx: whole = 1;
-    print_i64(xx);
+    let amount: whole = 1;
+    print_i64(amount);
 }
 ''')
 fail('str_type', 'unknown_type', 3, '''fn main() {
-    let ss: str = "x";
-    print(ss);
+    let message: str = "x";
+    print(message);
 }
 ''')
 fail('reserved_function', 'reserved_name', 2, '''fn add(first: i64, second: i64): i64 {
@@ -608,12 +608,12 @@ fn main() {
 ''')
 fail('shadow_sibling_blocks', 'shadowing', 8, '''fn main() {
     if true {
-        let tmp: i64 = 1;
-        print_i64(tmp);
+        let scratch: i64 = 1;
+        print_i64(scratch);
     }
     if true {
-        let tmp: i64 = 2;
-        print_i64(tmp);
+        let scratch: i64 = 2;
+        print_i64(scratch);
     }
 }
 ''')
@@ -650,10 +650,10 @@ fail('use_before_declaration', 'unknown_name', 3, '''fn main() {
 }
 ''')
 fail('unused_local', 'unused_variable', 3, '''fn main() {
-    let xx: i64 = 1;
+    let amount: i64 = 1;
 }
 ''')
-fail('unused_param', 'unused_variable', 2, '''fn helper(num: i64) {
+fail('unused_param', 'unused_variable', 2, '''fn helper(number: i64) {
     print("x\\n");
 }
 
@@ -662,24 +662,24 @@ fn main() {
 }
 ''')
 fail('assigned_not_read', 'unused_variable', 3, '''fn main() {
-    var xx: i64 = 1;
-    xx = 2;
+    var amount: i64 = 1;
+    amount = 2;
 }
 ''')
 fail('var_never_assigned', 'var_never_assigned', 3, '''fn main() {
-    var xx: i64 = 1;
-    print_i64(xx);
+    var amount: i64 = 1;
+    print_i64(amount);
 }
 ''')
 fail('assign_to_let', 'not_assignable', 5, '''fn main() {
-    let xx: i64 = 1;
-    print_i64(xx);
-    xx = 2;
+    let amount: i64 = 1;
+    print_i64(amount);
+    amount = 2;
 }
 ''')
-fail('assign_to_param', 'not_assignable', 3, '''fn helper(num: i64) {
-    num = 2;
-    print_i64(num);
+fail('assign_to_param', 'not_assignable', 3, '''fn helper(number: i64) {
+    number = 2;
+    print_i64(number);
 }
 
 fn main() {
@@ -726,8 +726,8 @@ fn main() {
 }
 ''')
 fail('void_initializer', 'void_value', 3, '''fn main() {
-    let xx: i64 = print("x");
-    print_i64(xx);
+    let amount: i64 = print("x");
+    print_i64(amount);
 }
 ''')
 fail('discard_void', 'void_value', 3, '''fn main() {
@@ -780,8 +780,8 @@ fail('main_with_result', 'bad_main', 2, '''fn main(): i64 {
     return 0;
 }
 ''')
-fail('self_recursion', 'recursion', 3, '''fn forever(num: i64): i64 {
-    return forever(num);
+fail('self_recursion', 'recursion', 3, '''fn forever(number: i64): i64 {
+    return forever(number);
 }
 
 fn main() {
@@ -792,15 +792,15 @@ fail('mutual_recursion', 'recursion', 8, '''fn main() {
     print_i64(ping(3));
 }
 
-fn ping(num: i64): i64 {
-    if gt(num, 0) {
-        return pong(sub(num, 1));
+fn ping(number: i64): i64 {
+    if gt(number, 0) {
+        return pong(sub(number, 1));
     }
     return 0;
 }
 
-fn pong(num: i64): i64 {
-    return ping(num);
+fn pong(number: i64): i64 {
+    return ping(number);
 }
 ''')
 w('fail', 'not_utf8', None, raw=b'// expect: error not_utf8 1\nfn main() {\n    // \xff\n}\n')
@@ -808,9 +808,9 @@ w('fail', 'not_nfc', None, raw='// expect: error not_nfc 1\nfn main() {\n    // 
 print('ok')
 
 # ---- added after the first OCaml/Rust comparison: error order inside one statement ----
-fail('void_before_bad_argument', 'void_value', '3:19', '''fn main() {
-    let xx: i64 = print(missing);
-    print_i64(xx);
+fail('void_before_bad_argument', 'void_value', '3:23', '''fn main() {
+    let amount: i64 = print(missing);
+    print_i64(amount);
 }
 ''')
 fail('unused_result_before_bad_argument', 'unused_result', '3:5', '''fn main() {
@@ -854,23 +854,23 @@ fn never_called() {
 }
 ''', '??= ??/ ??(\n')
 run('self_comparison', '''fn main() {
-    let num: i64 = 4;
-    print_bool(eq(num, num));
-    print_bool(lt(num, num));
+    let number: i64 = 4;
+    print_bool(eq(number, number));
+    print_bool(lt(number, number));
     print("\\n");
 }
 ''', 'truefalse\n')
-run('while_call_condition', '''fn below(num: i64, limit: i64): bool {
+run('while_call_condition', '''fn below(number: i64, limit: i64): bool {
     print("?");
-    return lt(num, limit);
+    return lt(number, limit);
 }
 
 fn main() {
-    var ii: i64 = 0;
-    while below(ii, 3) {
-        ii = add(ii, 1);
+    var index: i64 = 0;
+    while below(index, 3) {
+        index = add(index, 1);
     }
-    print_i64(ii);
+    print_i64(index);
     print("\\n");
 }
 ''', '????3\n')
@@ -887,16 +887,16 @@ fail('string_to_unknown_param_type', 'type_mismatch', '3:11', '''fn main() {
     later("hi");
 }
 
-fn later(num: xyz) {
-    _ = num;
+fn later(number: xyz) {
+    _ = number;
 }
 ''')
 fail('void_to_unknown_param_type', 'void_value', '3:11', '''fn main() {
     later(print("x"));
 }
 
-fn later(num: xyz) {
-    _ = num;
+fn later(number: xyz) {
+    _ = number;
 }
 ''')
 
@@ -908,10 +908,10 @@ fail('syn_code_outside_function', 'syntax_error', '2:1', 'print("hi\\n");\n')
 fail('syn_keyword_as_function_name', 'syntax_error', '2:4', 'fn while() {\n}\n')
 fail('syn_missing_parens', 'syntax_error', '2:9', 'fn main {\n}\n')
 fail('syn_param_first', 'syntax_error', '2:9', 'fn show(5) {\n}\n\nfn main() {\n}\n')
-fail('syn_param_missing_colon', 'syntax_error', '2:13', 'fn show(num i64) {\n}\n\nfn main() {\n}\n')
-fail('syn_param_missing_comma', 'syntax_error', '2:18', 'fn show(num: i64 flag: bool) {\n}\n\nfn main() {\n}\n')
-fail('syn_param_after_comma', 'syntax_error', '2:18', 'fn show(aa: i64, ) {\n}\n\nfn main() {\n}\n')
-fail('syn_missing_type', 'syntax_error', '3:13', body('let xx: = 1;'))
+fail('syn_param_missing_colon', 'syntax_error', '2:16', 'fn show(number i64) {\n}\n\nfn main() {\n}\n')
+fail('syn_param_missing_comma', 'syntax_error', '2:21', 'fn show(number: i64 flag: bool) {\n}\n\nfn main() {\n}\n')
+fail('syn_param_after_comma', 'syntax_error', '2:20', 'fn show(left: i64, ) {\n}\n\nfn main() {\n}\n')
+fail('syn_missing_type', 'syntax_error', '3:17', body('let amount: = 1;'))
 fail('syn_missing_body', 'syntax_error', '2:11', 'fn main() print("x");\n')
 fail('syn_missing_body_after_type', 'syntax_error', '2:17', 'fn value(): i64 return 1;\n')
 fail('syn_unclosed_block', 'syntax_error', '3', 'fn main() {\n    print("x\\n");\n')
@@ -961,18 +961,18 @@ fail('assign_undeclared', 'unknown_name', '3:5', body('total = 1;'))
 fail('reserved_type_name', 'reserved_name', '3:9', body('let bool: i64 = 1;'))
 fail('reserved_parameter', 'reserved_name', '2:9', 'fn show(print: i64) {\n    print_i64(print);\n}\n\nfn main() {\n    show(1);\n}\n')
 fail('print_a_number', 'type_mismatch', '3:11', body('print(42);'))
-fail('string_as_value', 'type_mismatch', '3:19', body('let ss: i64 = "x";'))
+fail('string_as_value', 'type_mismatch', '3:24', body('let message: i64 = "x";'))
 fail('assign_wrong_type', 'type_mismatch', '4:13', body('var count: i64 = 0;', 'count = true;', 'print_i64(count);'))
 fail('return_value_from_void', 'type_mismatch', '3:5', 'fn helper() {\n    return 1;\n}\n\nfn main() {\n    helper();\n}\n')
-fail('main_with_parameters', 'bad_main', '2:4', 'fn main(aa: i64) {\n    _ = aa;\n}\n')
+fail('main_with_parameters', 'bad_main', '2:4', 'fn main(left: i64) {\n    _ = left;\n}\n')
 fail('arity_user_function', 'wrong_arity', '7:15', 'fn area(width: i64, height: i64): i64 {\n    return mul(width, height);\n}\n\nfn main() {\n    print_i64(area(3));\n}\n')
 w('fail', 'empty_program', None, raw=b'// expect: error missing_main 1\n')
 print('ok, with message tests')
 fail('name_mixed_case', 'bad_identifier', '3:9', body('let abC: i64 = 1;'))
 fail('number_into_uppercase', 'bad_number', '3:15', body('print_i64(12AB);'))
-fail('own_declaration', 'unknown_name', '3:19', body('let xx: i64 = xx;'))
+fail('own_declaration', 'unknown_name', '3:23', body('let amount: i64 = amount;'))
 fail('string_backslash_at_end', 'bad_string', '3:11', 'fn main() {\n    print("x\\\n}\n')
-fail('foreign_for_loop', 'syntax_error', '3:18', body('for ii in 10 {', '}'))
+fail('foreign_for_loop', 'syntax_error', '3:21', body('for index in 10 {', '}'))
 fail('foreign_const', 'syntax_error', '3:5', body('const limit: i64 = 10;'))
 fail('foreign_type_first', 'syntax_error', '3:5', body('int count = 0;'))
 fail('foreign_elif', 'syntax_error', '5:5', 'fn main() {\n    if true {\n        print("a\\n");\n    elif false {\n    }\n}\n')
@@ -981,4 +981,4 @@ fail('foreign_switch', 'syntax_error', '3:5', body('switch count {', '}'))
 fail('backslash_then_tab', 'bad_string', '3:11', body('print("a\\\tb");'))
 fail('foreign_for_with_parens', 'syntax_error', '3:9', body('for (count in items) {', '}'))
 fail('reserved_future_word', 'reserved_name', '3:9', body('let repeat: i64 = 1;', 'print_i64(repeat);'))
-fail('loop_counter_never_changes', 'var_never_assigned', '4:9', body('var total: i64 = 0;', 'var ii: i64 = 1;', 'while le(ii, 10) {', '    total = add(total, ii);', '}', 'print_i64(total);'))
+fail('loop_counter_never_changes', 'var_never_assigned', '4:9', body('var total: i64 = 0;', 'var index: i64 = 1;', 'while le(index, 10) {', '    total = add(total, index);', '}', 'print_i64(total);'))

@@ -18,7 +18,10 @@ You'll meet most of MotL v0.1 on the way: handles, error unions, optionals, slic
 name = "http_server"
 kind = "program"
 stack_budget = 262144
+lexicons = ["net"]
 ```
+
+`lexicons = ["net"]` lets your names use networking words like `request`, `response` and `server`. Every name in MotL is made of words from the files in `lexicon/`. If you need a word that isn't there, define it in a `glossary.txt` next to `motl.toml`, one `word: what it means` per line.
 
 Two buttons give you feedback:
 
@@ -46,9 +49,9 @@ const localhost: [4]u8 = [127, 0, 0, 1];
 const reply: [86]u8 = bytes_of("HTTP/1.0 404 Not Found\u{d}\nContent-Type: text/plain\u{d}\nContent-Length: 14\u{d}\n\u{d}\n404 Not Found\n");
 
 fn main() {
-    var server: listener = tcp_listen(localhost, 8089, 16) else err {
+    var server: listener = tcp_listen(localhost, 8089, 16) else failure {
         print("can't listen on 127.0.0.1:8089\n");
-        exit(add(as(i64, err), 1));
+        exit(add(as(i64, failure), 1));
     }
     while true {
         var peer: conn = tcp_accept(inout server) else _ {
@@ -65,8 +68,8 @@ fn main() {
 }
 
 fn answer(inout peer: conn) {
-    var buf: [4096]u8 = fill(0);
-    let got: u64 = conn_read(inout peer, inout buf[0..4096], 5000) else _ {
+    var buffer: [4096]u8 = fill(0);
+    let got: u64 = conn_read(inout peer, inout buffer[0..4096], 5000) else _ {
         return;
     }
     _ = got;
@@ -81,13 +84,13 @@ Tap **Check targets**. Two cases pass: "a missing file" and "a folder". Everythi
 
 Here's what's going on.
 
-**Errors are handled where they happen.** `tcp_listen` returns a `listener` or fails with a `net_error`. The `else err { ... }` clause runs on failure, with `err` bound to the error. The block must leave: by `return`, `fail`, `break`, `continue` or `exit`. Leave off the `else` and you get:
+**Errors are handled where they happen.** `tcp_listen` returns a `listener` or fails with a `net_error`. The `else failure { ... }` clause runs on failure, with `failure` bound to the error. The block must leave: by `return`, `fail`, `break`, `continue` or `exit`. Leave off the `else` and you get:
 
 ```
 error: unhandled_error at src/main.motl:25:20: `conn_read` can fail with `net_error`, and this call doesn't handle it.
 ```
 
-Write `else _ { ... }` when you don't need the error. `exit(add(as(i64, err), 1))` turns the error's ordinal into an exit status. `as` is the exact conversion, and enum to integer is always exact.
+Write `else _ { ... }` when you don't need the error. `exit(add(as(i64, failure), 1))` turns the error's ordinal into an exit status. `as` is the exact conversion, and enum to integer is always exact.
 
 **Handles are move-only.** `listener` and `conn` live only in a `var`, and only a call can create one. You use one by passing it `inout`, and give it up by passing it `sink`. `conn_close(sink peer)` consumes `peer`, and the compiler checks that every handle is consumed exactly once on every path. That's why `listener_close` comes after a loop that never ends. The compiler doesn't reason about `while true`, and nothing is silent, so the handle has to be closed at the end of its block. Delete those three lines and you get:
 
@@ -109,7 +112,7 @@ error: type_mismatch at src/main.motl:2:23: `reply` is declared `[80]u8`, but it
 
 There's no `\r` escape. The escapes are `\n`, `\t`, `\\`, `\"` and `\u{...}`, so a carriage return is `\u{d}`.
 
-**Slices are made at the call.** `buf[0..4096]` and `reply[0..86]` are slices: views of part of an array, half-open, `u64` positions. In MotL a slice exists only as an argument. You can't keep one in a variable or a struct. That shapes the rest of this program: positions are kept as pairs of `u64`, and slices are made from them when a function needs one.
+**Slices are made at the call.** `buffer[0..4096]` and `reply[0..86]` are slices: views of part of an array, half-open, `u64` positions. In MotL a slice exists only as an argument. You can't keep one in a variable or a struct. That shapes the rest of this program: positions are kept as pairs of `u64`, and slices are made from them when a function needs one.
 
 ## 2. Searching bytes
 
@@ -119,12 +122,12 @@ HTTP parsing is mostly looking for bytes: a space, `\r\n`, `\r\n\r\n`, `..`. Tha
 // Byte searches over slices. Every position is a u64 index into the slice.
 
 // True if needle appears in hay starting at pos.
-pub fn has_at(hay: []u8, pos: u64, needle: []u8): bool {
-    if gt(add(pos, len(needle)), len(hay)) {
+pub fn has_at(haystack: []u8, position: u64, needle: []u8): bool {
+    if gt(add(position, len(needle)), len(haystack)) {
         return false;
     }
-    for ii in 0..len(needle) {
-        if ne(hay[add(pos, ii)], needle[ii]) {
+    for index in 0..len(needle) {
+        if ne(haystack[add(position, index)], needle[index]) {
             return false;
         }
     }
@@ -133,13 +136,13 @@ pub fn has_at(hay: []u8, pos: u64, needle: []u8): bool {
 ```
 
 - `pub` makes it visible to other modules. Without it, other modules get `not_public`.
-- `for ii in 0..len(needle)` counts from 0 up to, but not including, `len(needle)`. The literal `0` takes the type of `len(...)`, which is `u64`. Names need at least two characters, so `ii` instead of `i`.
+- `for index in 0..len(needle)` counts from 0 up to, but not including, `len(needle)`. The literal `0` takes the type of `len(...)`, which is `u64`. Names need at least two characters, so `index` instead of `i`.
 - Indexing takes a `u64`. An index out of range traps `bounds`.
 
-**There's no short-circuit evaluation.** `and(aa, bb)` always evaluates both arguments. So this traps on an empty slice, even though it looks guarded:
+**There's no short-circuit evaluation.** `and(left, right)` always evaluates both arguments. So this traps on an empty slice, even though it looks guarded:
 
 ```motl
-return and(gt(len(hay), 0), eq(hay[0], want));
+return and(gt(len(haystack), 0), eq(haystack[0], want));
 ```
 
 That's why `has_at` checks the length first with an early `return`. Guard with an `if`, not with `and`.
@@ -149,7 +152,7 @@ Tests sit next to the code. Add these to `bytes.motl` and tap **Test**:
 ```motl
 const hello: [11]u8 = bytes_of("hello world");
 const world: [5]u8 = bytes_of("world");
-const oo: [1]u8 = bytes_of("o");
+const letter: [1]u8 = bytes_of("o");
 
 test "has_at matches at a position" {
     expect(has_at(hello[0..11], 6, world[0..5]));
@@ -167,14 +170,14 @@ Write these two in `bytes.motl`:
 
 ```motl
 // The first position at or after from where needle appears in hay.
-pub fn find(hay: []u8, from: u64, needle: []u8): ?u64 {
+pub fn find(haystack: []u8, from: u64, needle: []u8): ?u64 {
 
-pub fn ends_with(hay: []u8, needle: []u8): bool {
+pub fn ends_with(haystack: []u8, needle: []u8): bool {
 ```
 
 `?u64` is an optional: either `some(value)` or `none`. Here's what you need for them:
 
-- Build one with `return some(pos);` or `return none;`.
+- Build one with `return some(position);` or `return none;`.
 - Unwrap one with `let value: u64 = maybe else { ... };`. The block runs when it's `none` and must leave.
 - `is_some(maybe)` tells you which it is.
 - `find` should return `none` when the needle isn't there. Don't let it read past the end.
@@ -184,12 +187,12 @@ They must pass these tests:
 
 ```motl
 test "find returns the first match at or after from" {
-    let first: u64 = find(hello[0..11], 0, oo[0..1]) else {
+    let first: u64 = find(hello[0..11], 0, letter[0..1]) else {
         expect(false);
         return;
     }
     expect_eq(first, 4);
-    let second: u64 = find(hello[0..11], 5, oo[0..1]) else {
+    let second: u64 = find(hello[0..11], 5, letter[0..1]) else {
         expect(false);
         return;
     }
@@ -197,18 +200,18 @@ test "find returns the first match at or after from" {
 }
 
 test "find returns none when there is no match" {
-    expect(not(is_some(find(hello[0..11], 8, oo[0..1]))));
-    expect(not(is_some(find(oo[0..1], 0, world[0..5]))));
+    expect(not(is_some(find(hello[0..11], 8, letter[0..1]))));
+    expect(not(is_some(find(letter[0..1], 0, world[0..5]))));
 }
 
 test "ends_with" {
     expect(ends_with(hello[0..11], world[0..5]));
     expect(not(ends_with(world[0..5], hello[0..11])));
-    expect(not(ends_with(hello[0..11], oo[0..1])));
+    expect(not(ends_with(hello[0..11], letter[0..1])));
 }
 ```
 
-The last `find` test passes a needle longer than the hay. Make sure that's `none` and not a trap. In `find`'s loop, `add(pos, len(needle))` should be compared before anything is indexed.
+The last `find` test passes a needle longer than the hay. Make sure that's `none` and not a trap. In `find`'s loop, `add(position, len(needle))` should be compared before anything is indexed.
 
 ## 3. Reading the request
 
@@ -223,17 +226,17 @@ const blank_line: [4]u8 = bytes_of("\u{d}\n\u{d}\n");
 // Reads into buf until the blank line that ends the head. Returns the
 // head's length, blank line included, or none if buf filled up or the
 // client closed first.
-pub fn read_head(inout peer: conn, inout buf: []u8): ?u64 fails net_error {
+pub fn read_head(inout peer: conn, inout buffer: []u8): ?u64 fails net_error {
     var got: u64 = 0;
-    while lt(got, len(buf)) {
-        let count: u64 = conn_read(inout peer, inout buf[got..len(buf)], 5000) else read_err {
-            fail read_err;
+    while lt(got, len(buffer)) {
+        let count: u64 = conn_read(inout peer, inout buffer[got..len(buffer)], 5000) else read_failure {
+            fail read_failure;
         }
         if eq(count, 0) {
             return none;
         }
         got = add(got, count);
-        let found: u64 = bytes.find(buf[0..got], 0, blank_line[0..4]) else {
+        let found: u64 = bytes.find(buffer[0..got], 0, blank_line[0..4]) else {
             continue;
         }
         return some(add(found, 4));
@@ -244,8 +247,8 @@ pub fn read_head(inout peer: conn, inout buf: []u8): ?u64 fails net_error {
 
 - `use bytes;` makes the module available as `bytes`, and its `pub` items as `bytes.find`. A `use` that nothing mentions is an error (`unused_use`), so the `use` line won't compile until `bytes.find` appears below it.
 - **The result is `?u64 fails net_error`.** It has three outcomes, and the caller handles each one. A network error comes through `fail`. A full buffer or an early close comes back as `none`. A complete head comes back as `some(length)`.
-- `inout buf: []u8` is a slice the function may write into. The caller's array changes. `buf[got..len(buf)]` hands `conn_read` the part not yet filled.
-- `fail read_err;` passes the error on. You can't write `else { fail; }` or let it pass silently. Every error is named where it goes.
+- `inout buffer: []u8` is a slice the function may write into. The caller's array changes. `buffer[got..len(buffer)]` hands `conn_read` the part not yet filled.
+- `fail read_failure;` passes the error on. You can't write `else { fail; }` or let it pass silently. Every error is named where it goes.
 - `let found ... else { continue; }` unwraps an optional. If there's no blank line yet, it reads more.
 
 ## 4. Parsing the request line
@@ -263,8 +266,8 @@ const http_11: [8]u8 = bytes_of("HTTP/1.1");
 // The request line, as positions in the buffer it was read into.
 pub struct request_line {
     is_get: bool,
-    path_lo: u64,
-    path_hi: u64
+    path_low: u64,
+    path_high: u64
 }
 
 // Parses METHOD SP PATH SP VERSION CRLF at the start of head. none if the
@@ -276,31 +279,31 @@ pub fn parse_request_line(head: []u8): ?request_line {
     let first_space: u64 = bytes.find(head[0..line_end], 0, space[0..1]) else {
         return none;
     }
-    let path_lo: u64 = add(first_space, 1);
-    let second_space: u64 = bytes.find(head[0..line_end], path_lo, space[0..1]) else {
+    let path_low: u64 = add(first_space, 1);
+    let second_space: u64 = bytes.find(head[0..line_end], path_low, space[0..1]) else {
         return none;
     }
-    let version_lo: u64 = add(second_space, 1);
-    if ne(sub(line_end, version_lo), 8) {
+    let version_low: u64 = add(second_space, 1);
+    if ne(sub(line_end, version_low), 8) {
         return none;
     }
-    let is_10: bool = bytes.has_at(head, version_lo, http_10[0..8]);
-    let is_11: bool = bytes.has_at(head, version_lo, http_11[0..8]);
+    let is_10: bool = bytes.has_at(head, version_low, http_10[0..8]);
+    let is_11: bool = bytes.has_at(head, version_low, http_11[0..8]);
     if not(or(is_10, is_11)) {
         return none;
     }
     if eq(first_space, 0) {
         return none;
     }
-    if not(bytes.has_at(head, path_lo, slash[0..1])) {
+    if not(bytes.has_at(head, path_low, slash[0..1])) {
         return none;
     }
     let is_get: bool = and(eq(first_space, 3), bytes.has_at(head, 0, get_word[0..3]));
-    return some(request_line { is_get: is_get, path_lo: path_lo, path_hi: second_space });
+    return some(request_line { is_get: is_get, path_low: path_low, path_high: second_space });
 }
 ```
 
-- **`request_line` holds positions, not slices.** The caller makes the slice when it needs it: `buf[line.path_lo..line.path_hi]`. This is the "index pairs" the brief asks for.
+- **`request_line` holds positions, not slices.** The caller makes the slice when it needs it: `buffer[line.path_low..line.path_high]`. This is the "index pairs" the brief asks for.
 - A struct literal names every field, in declaration order. A field out of order is `field_order`, and a missing one is `missing_field`.
 - Searching `head[0..line_end]` keeps the spaces from being found in the headers.
 - The version check covers a third space too. `GET / HTTP/1.0 ` leaves 9 bytes after the second space, not 8.
@@ -322,8 +325,8 @@ test "parses a GET" {
         return;
     }
     expect(line.is_get);
-    expect_eq(line.path_lo, 4);
-    expect_eq(line.path_hi, 5);
+    expect_eq(line.path_low, 4);
+    expect_eq(line.path_high, 5);
 }
 
 test "parses another method and finds its path" {
@@ -332,8 +335,8 @@ test "parses another method and finds its path" {
         return;
     }
     expect(not(line.is_get));
-    expect_eq(line.path_lo, 5);
-    expect_eq(line.path_hi, 16);
+    expect_eq(line.path_low, 5);
+    expect_eq(line.path_high, 16);
 }
 
 test "rejects lines of the wrong shape" {
@@ -367,7 +370,7 @@ pub enum status { ok, bad_request, not_found, not_allowed }
 pub enum content { html, text, png, binary }
 ```
 
-A function can't return a slice, so it can't return "the text for this status". Instead each piece is written into the caller's buffer at a position, and the function returns how many bytes it wrote. `copy_bytes(inout out, pos, src)` does that for a slice, and fails with `format_error.no_room` if it doesn't fit.
+A function can't return a slice, so it can't return "the text for this status". Instead each piece is written into the caller's buffer at a position, and the function returns how many bytes it wrote. `copy_bytes(inout out, position, source)` does that for a slice, and fails with `format_error.no_room` if it doesn't fit.
 
 ```motl
 const ok_text: [6]u8 = bytes_of("200 OK");
@@ -377,28 +380,28 @@ const not_allowed_text: [22]u8 = bytes_of("405 Method Not Allowed");
 
 // Writes the status's code and reason, like "404 Not Found", at pos.
 // Returns the length written.
-pub fn write_status(inout out: []u8, pos: u64, st: status): u64 fails format_error {
-    match st {
+pub fn write_status(inout out: []u8, position: u64, outcome: status): u64 fails format_error {
+    match outcome {
         when status.ok {
-            let ok_len: u64 = copy_bytes(inout out, pos, ok_text[0..6]) else _ {
+            let ok_len: u64 = copy_bytes(inout out, position, ok_text[0..6]) else _ {
                 fail format_error.no_room;
             }
             return ok_len;
         }
         when status.bad_request {
-            let bad_len: u64 = copy_bytes(inout out, pos, bad_request_text[0..15]) else _ {
+            let bad_len: u64 = copy_bytes(inout out, position, bad_request_text[0..15]) else _ {
                 fail format_error.no_room;
             }
             return bad_len;
         }
         when status.not_found {
-            let missing_len: u64 = copy_bytes(inout out, pos, not_found_text[0..13]) else _ {
+            let missing_len: u64 = copy_bytes(inout out, position, not_found_text[0..13]) else _ {
                 fail format_error.no_room;
             }
             return missing_len;
         }
         when status.not_allowed {
-            let method_len: u64 = copy_bytes(inout out, pos, not_allowed_text[0..22]) else _ {
+            let method_len: u64 = copy_bytes(inout out, position, not_allowed_text[0..22]) else _ {
                 fail format_error.no_room;
             }
             return method_len;
@@ -430,34 +433,34 @@ const end_of_head: [4]u8 = bytes_of("\u{d}\n\u{d}\n");
 // Writes the response head into out:
 //     HTTP/1.0 STATUS\r\nContent-Type: TYPE\r\nContent-Length: N\r\n\r\n
 // Returns its length.
-pub fn write_head(inout out: []u8, st: status, kind: content, body_len: u64): u64 fails format_error {
-    var pos: u64 = copy_bytes(inout out, 0, version[0..9]) else _ {
+pub fn write_head(inout out: []u8, outcome: status, kind: content, body_len: u64): u64 fails format_error {
+    var position: u64 = copy_bytes(inout out, 0, version[0..9]) else _ {
         fail format_error.no_room;
     }
-    let status_len: u64 = write_status(inout out, pos, st) else _ {
+    let status_len: u64 = write_status(inout out, position, outcome) else _ {
         fail format_error.no_room;
     }
-    pos = add(pos, status_len);
-    let type_label_len: u64 = copy_bytes(inout out, pos, type_label[0..16]) else _ {
+    position = add(position, status_len);
+    let type_label_len: u64 = copy_bytes(inout out, position, type_label[0..16]) else _ {
         fail format_error.no_room;
     }
-    pos = add(pos, type_label_len);
-    let type_len: u64 = write_type(inout out, pos, kind) else _ {
+    position = add(position, type_label_len);
+    let type_len: u64 = write_type(inout out, position, kind) else _ {
         fail format_error.no_room;
     }
-    pos = add(pos, type_len);
-    let length_label_len: u64 = copy_bytes(inout out, pos, length_label[0..18]) else _ {
+    position = add(position, type_len);
+    let length_label_len: u64 = copy_bytes(inout out, position, length_label[0..18]) else _ {
         fail format_error.no_room;
     }
-    pos = add(pos, length_label_len);
-    let digits: u64 = format_u64(inout out, pos, body_len) else _ {
+    position = add(position, length_label_len);
+    let digits: u64 = format_u64(inout out, position, body_len) else _ {
         fail format_error.no_room;
     }
-    pos = add(pos, digits);
-    let end_len: u64 = copy_bytes(inout out, pos, end_of_head[0..4]) else _ {
+    position = add(position, digits);
+    let end_len: u64 = copy_bytes(inout out, position, end_of_head[0..4]) else _ {
         fail format_error.no_room;
     }
-    return add(pos, end_len);
+    return add(position, end_len);
 }
 ```
 
@@ -473,7 +476,7 @@ The content type from the path's extension: `.html` is `content.html`, `.txt` is
 
 ```motl
 // Writes the content type's name at pos. Returns the length written.
-pub fn write_type(inout out: []u8, pos: u64, kind: content): u64 fails format_error {
+pub fn write_type(inout out: []u8, position: u64, kind: content): u64 fails format_error {
 ```
 
 Like `write_status`. The names are `text/html`, `text/plain`, `image/png` and `application/octet-stream`.
@@ -489,7 +492,7 @@ This turns the URL path into the path to open: `/docs/notes.txt` becomes `www/do
 ```motl
 // Writes a whole error response, head and body, into out. The body is the
 // status and a newline, like "404 Not Found\n". Returns its length.
-pub fn write_error(inout out: []u8, st: status): u64 fails format_error {
+pub fn write_error(inout out: []u8, outcome: status): u64 fails format_error {
 ```
 
 Build the body in a small local buffer first, with `write_status` and a newline, so you know its length. Then write the head with that length, then copy the body after it.
@@ -506,8 +509,8 @@ const folder: [5]u8 = bytes_of("/docs");
 const ok_head: [66]u8 = bytes_of("HTTP/1.0 200 OK\u{d}\nContent-Type: text/html\u{d}\nContent-Length: 1234\u{d}\n\u{d}\n");
 const missing: [86]u8 = bytes_of("HTTP/1.0 404 Not Found\u{d}\nContent-Type: text/plain\u{d}\nContent-Length: 14\u{d}\n\u{d}\n404 Not Found\n");
 
-fn same(aa: []u8, bb: []u8): bool {
-    return and(eq(len(aa), len(bb)), bytes.has_at(aa, 0, bb));
+fn same(left: []u8, right: []u8): bool {
+    return and(eq(len(left), len(right)), bytes.has_at(left, 0, right));
 }
 
 test "the root means index.html" {
@@ -530,8 +533,8 @@ test "a path goes under www" {
 
 test "a path that doesn't fit fails" {
     var out: [8]u8 = fill(0);
-    let out_len: u64 = file_path(inout out[0..8], notes[0..15]) else err {
-        expect(eq(err, format_error.no_room));
+    let out_len: u64 = file_path(inout out[0..8], notes[0..15]) else failure {
+        expect(eq(failure, format_error.no_room));
         return;
     }
     _ = out_len;
@@ -582,24 +585,24 @@ use response;
 // Reads one request and answers it. A client that fails or times out gets
 // no reply; main closes the connection either way.
 fn serve(inout peer: conn) {
-    var buf: [4096]u8 = fill(0);
-    let head: ?u64 = request.read_head(inout peer, inout buf[0..4096]) else _ {
+    var buffer: [4096]u8 = fill(0);
+    let head: ?u64 = request.read_head(inout peer, inout buffer[0..4096]) else _ {
         return;
     }
-    respond(inout peer, buf[0..4096], head);
+    respond(inout peer, buffer[0..4096], head);
 }
 
 // Answers the request in buf. Any failure just ends the reply.
-fn respond(inout peer: conn, buf: []u8, head: ?u64) {
+fn respond(inout peer: conn, buffer: []u8, head: ?u64) {
     let head_len: u64 = head else {
         send_error(inout peer, response.status.bad_request);
         return;
     }
-    let line: request.request_line = request.parse_request_line(buf[0..head_len]) else {
+    let line: request.request_line = request.parse_request_line(buffer[0..head_len]) else {
         send_error(inout peer, response.status.bad_request);
         return;
     }
-    if request.has_dot_dot(buf[line.path_lo..line.path_hi]) {
+    if request.has_dot_dot(buffer[line.path_low..line.path_high]) {
         send_error(inout peer, response.status.bad_request);
         return;
     }
@@ -608,7 +611,7 @@ fn respond(inout peer: conn, buf: []u8, head: ?u64) {
         return;
     }
     var path: [1024]u8 = fill(0);
-    let path_len: u64 = response.file_path(inout path[0..1024], buf[line.path_lo..line.path_hi]) else _ {
+    let path_len: u64 = response.file_path(inout path[0..1024], buffer[line.path_low..line.path_high]) else _ {
         send_error(inout peer, response.status.not_found);
         return;
     }
@@ -632,9 +635,9 @@ fn respond(inout peer: conn, buf: []u8, head: ?u64) {
 
 - `send_error`, `send_all` and `send_file` are yours, below. The package compiles once they exist.
 - `read_head`'s three outcomes are handled in two places. A network error (a silent client times out) ends the connection with no reply. `none` reaches `respond`, which sends a 400.
-- `respond` takes `buf` as a plain `[]u8`, because it only reads it. The caller's `var` is passed as a slice.
+- `respond` takes `buffer` as a plain `[]u8`, because it only reads it. The caller's `var` is passed as a slice.
 - Types and variants from another module are written `request.request_line` and `response.status.bad_request`.
-- `buf[line.path_lo..line.path_hi]` is where the index pairs become a slice again.
+- `buffer[line.path_low..line.path_high]` is where the index pairs become a slice again.
 - Folders need no special case. Opening one fails with `file_error.is_directory`, which becomes a 404 like any failed open.
 
 The header needs `Content-Length` before the body is sent. v0.1 has no `stat`, so `file_size` counts by reading the file once:
@@ -642,25 +645,25 @@ The header needs `Content-Length` before the body is sent. v0.1 has no `stat`, s
 ```motl
 // Counts a file's bytes by reading it to the end. MotL v0.1 has no stat.
 fn file_size(path: []u8): u64 fails file_error {
-    var input: file = file_open_read(path) else open_err {
-        fail open_err;
+    var input: file = file_open_read(path) else open_failure {
+        fail open_failure;
     }
     var chunk: [4096]u8 = fill(0);
     var total: u64 = 0;
     while true {
-        let got: u64 = file_read(inout input, inout chunk[0..4096]) else read_err {
+        let got: u64 = file_read(inout input, inout chunk[0..4096]) else read_failure {
             file_close(sink input) else _ {
-                fail read_err;
+                fail read_failure;
             }
-            fail read_err;
+            fail read_failure;
         }
         if eq(got, 0) {
             break;
         }
         total = add(total, got);
     }
-    file_close(sink input) else close_err {
-        fail close_err;
+    file_close(sink input) else close_failure {
+        fail close_failure;
     }
     return total;
 }
@@ -677,7 +680,7 @@ fn send_all(inout peer: conn, bytes: []u8) fails net_error {
 Write all of `bytes` with `conn_write`, with a 5000 ms timeout, and pass any error on. (`conn_write` already loops until every byte is written. This wrapper is here so callers have no count to discard.)
 
 ```motl
-fn send_error(inout peer: conn, st: response.status) {
+fn send_error(inout peer: conn, outcome: response.status) {
 ```
 
 Build the response with `response.write_error` into a local buffer and send it. If anything fails, just return.

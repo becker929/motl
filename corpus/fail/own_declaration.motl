@@ -1,4 +1,4 @@
-// expect: error unknown_name 3:19
+// expect: error unknown_name 3:23
 fn main() {
-    let xx: i64 = xx;
+    let amount: i64 = amount;
 }

@@ -1,0 +1,2 @@
+error: unknown_word at 3:9: `ii` is not a word.
+  help: Names are made of whole words, joined by `_`. Say what it holds, like `index`, `count` or `total`.

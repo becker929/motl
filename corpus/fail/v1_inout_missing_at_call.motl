@@ -4,7 +4,7 @@ fn bump(inout count: i64) {
 }
 
 fn main() {
-    var nn: i64 = 0;
-    bump(nn);
-    print_i64(nn);
+    var number: i64 = 0;
+    bump(number);
+    print_i64(number);
 }

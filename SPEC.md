@@ -108,7 +108,7 @@ An `int` token's value is its number in base 10, 16 (`0x`), 8 (`0o`) or 2 (`0b`)
 
 ## 4. Syntax
 
-EBNF. `{ x }` is zero or more, `[ x ]` is optional. Quoted strings are tokens; `IDENT`, `INT`, `FLOAT` and `STRING` are token classes.
+EBNF. `{ value }` is zero or more, `[ value ]` is optional. Quoted strings are tokens; `IDENT`, `INT`, `FLOAT` and `STRING` are token classes.
 
 ```
 file        = { use_decl } { item } ;
@@ -161,7 +161,7 @@ Disambiguation, so the grammar is LL(1) with these lookaheads:
 
 Any token that does not fit the grammar is `syntax_error` at that token. Reaching the end of the file where a token is required is `syntax_error` at the end position. Which syntax message applies is in MESSAGES.md.
 
-The grammar accepts some shapes the checker then rejects with a named error: a call or struct literal on a path that isn't a plain name (`aa[0](1)`), a slice outside an argument, a string outside `print` and `bytes_of`, and so on. Section 8 lists them.
+The grammar accepts some shapes the checker then rejects with a named error: a call or struct literal on a path that isn't a plain name (`values[0](1)`), a slice outside an argument, a string outside `print` and `bytes_of`, and so on. Section 8 lists them.
 
 ## 5. Types
 
@@ -269,9 +269,9 @@ In the table, `int` is any integer type, `sint` any signed integer type, `uint` 
 
 A string literal is legal only as the argument of `print` or `bytes_of`. Anywhere else: `type_mismatch` at the string.
 
-`fill(value)`: the value takes the element type of the expected array, so `var buf: [512]u8 = fill(0);` and `var grid: [8][8]bool = fill(fill(false));` work.
+`fill(value)`: the value takes the element type of the expected array, so `var buffer: [512]u8 = fill(0);` and `var grid: [8][8]bool = fill(fill(false));` work.
 
-`copy_bytes(inout dst, pos, src)` copies all of `src` into `dst` starting at `pos` and returns `len(src)`. If `pos + len(src) > len(dst)` it copies nothing and fails with `format_error.no_room`.
+`copy_bytes(inout destination, position, source)` copies all of `source` into `destination` starting at `position` and returns `len(source)`. If `position + len(source) > len(destination)` it copies nothing and fails with `format_error.no_room`.
 
 The runtime functions of section 9 are also built-ins, with the signatures given there.
 
@@ -281,7 +281,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 
 - Each module has one namespace for its items (functions, structs, enums, constants) and its `use` names. Two items with the same name: `duplicate_function` at the second if both are functions, otherwise `duplicate_name` at the second.
 - Within one function or test, every parameter, local variable, `for` variable and `else` binding must have a name no other one in that function has, and no item or `use` name of the module has. Otherwise `shadowing` at the second declaration. This holds across sibling blocks too.
-- The names of the built-in operations and runtime functions, the built-in type names (`i8` … `u64`, `f32`, `f64`, `bool`, `str`, `file`, `listener`, `conn`, `io_error`, `file_error`, `net_error`, `format_error`), and the words `loop do until repeat foreach switch case select elif elsif elseif` are reserved. The last group is reserved so that habits from other languages get a clear message, and so that MotL can use them later. Declaring anything with a reserved name: `reserved_name`. Struct fields and enum variants are not names in this sense: they may be any identifier, reserved words included, except that two fields of one struct, or two variants of one enum, may not share a name (`duplicate_field`, `duplicate_variant`).
+- The names of the built-in operations and runtime functions, the built-in type names (`i8` … `u64`, `f32`, `f64`, `bool`, `str`, `file`, `listener`, `conn`, `io_error`, `file_error`, `net_error`, `format_error`), and the words `loop do until repeat foreach switch case select elif elsif elseif` are reserved. The last group is reserved so that habits from other languages get a clear message, and so that MotL can use them later. Declaring anything with a reserved name: `reserved_name`. Struct fields and enum variants are not names in this sense: they may be any identifier, reserved words included, except that two fields of one struct, or two variants of one enum, may not share a name (`duplicate_field`, `duplicate_variant`). They must still be made of words (section 7.5).
 - A local is visible from the statement after its declaration to the end of its block. A `for` variable and an `else` binding are visible in their block. Using a name that is not visible: `unknown_name`.
 - Items are visible everywhere in their module, before and after their definition. An item of another module is written `module.item`, where `module` is the last part of a `use` (section 12.2), and must be `pub`: otherwise `not_public` at the item's name.
 - Every parameter, local, `for` variable and `else` binding must be read at least once. Otherwise `unused_variable` at its declaration. Being assigned does not count as being read, except for an `inout` parameter: assigning it (as a whole or in part) passes a result back to the caller, so it counts as a use. `_ = name;` counts as a read; so does passing it as an argument in any mode.
@@ -301,28 +301,60 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 - The mode written at the call must match the parameter's: otherwise `mode_mismatch` at the argument's `inout` or `sink` keyword if it has one, or at the start of the argument if it has none.
 - An `inout` argument must be a **place**: a `var`, an `inout` parameter, or an element or field of one, or (for a slice parameter) a slice of one. Otherwise `not_a_place` at the start of the expression after `inout`.
 - A `sink` argument must be a plain variable name of a handle type. Otherwise `not_a_place` at the start of the expression after `sink`. `sink` parameters must have a handle type: otherwise `mode_mismatch` at the parameter's name.
-- **Exclusive access.** In one call, if two arguments have the same root variable (the first name of the path) and at least one of them is `inout` or `sink`, the error is `exclusive_access` at the later argument. `swap_elems(inout xs, ii, jj)` swaps two elements of one array.
+- **Exclusive access.** In one call, if two arguments have the same root variable (the first name of the path) and at least one of them is `inout` or `sink`, the error is `exclusive_access` at the later argument. `swap_elems(inout values, index, place)` swaps two elements of one array.
 
 ### 7.3 Slices
 
 - A slice is made only as an argument, written `place[lo..hi]` (half-open: `lo` up to but not including `hi`), where `place` is an array (any variable, parameter or constant) or a slice parameter. Elsewhere: `slice_position` at the `..`. `lo` and `hi` are `u64` (narrower unsigned types widen). At run time `lo ≤ hi ≤ len(place)`, or the program traps `bounds`.
 - A slice parameter may also be passed on whole, by name, to another slice parameter.
-- A slice argument has the type `[]T`. Passed to a parameter that isn't a slice, it is `type_mismatch` at the argument, like any other wrong type (`print(buf[0..4])`: use `print_bytes`).
-- For an `inout` slice parameter, the argument is `inout place[lo..hi]` and the place must be changeable (a `var` or an `inout` parameter). Writing `buf[ii] = value;` inside the callee changes the caller's array.
-- Indexing: `xs[ii]` on an array or slice, where `ii` is `u64` (narrower unsigned types widen; a signed index is `type_mismatch`). Out of range traps `bounds`. Indexing anything else: `not_indexable` at the `[`.
+- A slice argument has the type `[]T`. Passed to a parameter that isn't a slice, it is `type_mismatch` at the argument, like any other wrong type (`print(buffer[0..4])`: use `print_bytes`).
+- For an `inout` slice parameter, the argument is `inout place[lo..hi]` and the place must be changeable (a `var` or an `inout` parameter). Writing `buffer[index] = value;` inside the callee changes the caller's array.
+- Indexing: `values[index]` on an array or slice, where `index` is `u64` (narrower unsigned types widen; a signed index is `type_mismatch`). Out of range traps `bounds`. Indexing anything else: `not_indexable` at the `[`.
 
 ### 7.4 Handles
 
 `file`, `listener` and `conn` are move-only handles to OS resources. They come only from runtime functions, or from user functions that return one.
 
 - A handle is held only in a `var` declared with an initializer that is a call returning a handle (with its `else` clause). Any other source, including another variable: `handle_copy` at the initializer. Assigning to a handle variable: `handle_copy` at the `=`.
-- A handle is used only as an `inout` argument, a `sink` argument, or as `return name;` in a function whose result is that handle type. Any other use (`_ = ff;`, `let gg: file = ff;`, passing it without a mode): `handle_copy` at the name.
+- A handle is used only as an `inout` argument, a `sink` argument, or as `return name;` in a function whose result is that handle type. Any other use (`_ = document;`, `let duplicate: file = document;`, passing it without a mode): `handle_copy` at the name.
 - **It must be consumed exactly once on every path.** Consuming means passing it as `sink` or returning it. The rules, checked by walking the body (section 11.3):
   - Using a handle after it has been consumed: `handle_used_after_close` at the use.
   - Leaving the scope of a handle variable while it is live: `handle_not_closed`. The position is the statement that leaves the scope (a `return`, `fail`, `break` or `continue`) or the closing `}` of the variable's block.
   - The branches of an `if` or `match` that don't end (section 8.4) must leave every handle in the same state. Otherwise `handle_maybe_closed` at the `if` or `match` keyword. An `if` without `else` has an empty `else`.
   - In a loop body, a handle declared outside the loop must have the same state at the end of the body, and at each `break` and `continue`, as at the start. Otherwise `handle_closed_in_loop` at the `}` of the body, or at the `break` or `continue`.
   - A path that ends with a call to `exit` needs no handle to be consumed.
+
+### 7.5 Words
+
+Every name a program declares is made of words. A name is split at each `_` into parts, and each part must be one of these:
+
+- a number: only digits, as in `http_10`
+- a word of a lexicon that applies (below)
+- a word of the package's glossary (section 12.3)
+
+Otherwise the error is `unknown_word` at the name, naming its first part that isn't a word.
+
+This applies to the names of functions, structs, enums, constants, struct fields, enum variants, parameters, local variables (`let` and `var`), `for` variables and `else` bindings, and to module names and the package name (section 12). It doesn't apply to the names of built-ins, which belong to the language, nor to test descriptions, strings or comments.
+
+**Lexicons.** A lexicon is a file `lexicon/NAME.txt` in the MotL repository. Its words are listed there with what each one means:
+
+```
+# comment
+word: what it means
+```
+
+Each line is blank, a comment starting with `#`, or an entry: a word, `: `, and a definition of at least one character that doesn't start with a space. A word is a lowercase letter followed by lowercase letters and digits, 1 to 31 characters in all. Entries are sorted by word. **A word appears in exactly one entry across all the lexicon files**, so it has one meaning everywhere in MotL. A lexicon file follows the source file rules of section 2.
+
+`lexicon/core.txt` always applies. It holds the language's own words, such as the parts of the built-in names, and general programming words. The other files are domains, such as `net` or `audio`. A single file uses every lexicon. A package uses `core` and the lexicons listed in its `motl.toml` (section 12.1).
+
+The compilers take the lexicons from these files when they are built, the way they take the Unicode tables (section 2.1). `tools/lexicon.py` checks the files.
+
+**Which message.** The help depends on the part, `WORD`, that isn't a word. Take the first that applies:
+
+1. `WORD` is in a lexicon that doesn't apply: `unknown_word.lexicon`, naming that lexicon.
+2. `WORD` is one letter written two or more times, like `xx`: `unknown_word.repeated`.
+3. In a single file: `unknown_word.file`.
+4. In a package: `unknown_word.package`.
 
 ## 8. Statements and checking rules
 
@@ -334,22 +366,22 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 - `let` and `var` initializers, assignments and `return` values must have the declared type (with widening): `type_mismatch` at the expression.
 - `if` and `while` conditions must be `bool`: `type_mismatch` at the condition.
 - `return;` in a function with a result type, or `return expr;` in one without: `type_mismatch` at `return`.
-- A call or struct literal on a path that is not a name (`name`, `module.name`): `syntax_error`-shaped shapes like `aa[0](1)` are `not_callable` at the `(`.
+- A call or struct literal on a path that is not a name (`name`, `module.name`): `syntax_error`-shaped shapes like `values[0](1)` are `not_callable` at the `(`.
 - A path's first name is resolved as: a local or parameter; else a constant of this module; else a `use` name (then `.item` names an item of that module, which may be followed by `.variant` for an enum); else an enum of this module (then `.variant`). Then each `.field` must name a field of the struct value (`unknown_field`), each `[...]` must index an array or slice (`not_indexable`), and an enum's `.variant` must exist (`unknown_variant`).
 - An enum value is written `color.red` (or `module.color.red`).
 
 ### 8.2 Struct and array literals
 
-- A struct literal gives every field exactly once, in declaration order: `point { xx: 1, yy: 2 }`. A field the struct doesn't have: `unknown_field`. A field given twice: `duplicate_field`. A missing field: `missing_field` at the `}`. Fields out of order: `field_order` at the first field out of place.
-- An array literal `[aa, bb, cc]` has the expected array type, which must exist (`no_type_context` at the `[`), and exactly N elements (`array_length` at the `[`).
+- A struct literal gives every field exactly once, in declaration order: `point { east: 1, north: 2 }`. A field the struct doesn't have: `unknown_field`. A field given twice: `duplicate_field`. A missing field: `missing_field` at the `}`. Fields out of order: `field_order` at the first field out of place.
+- An array literal `[first, second, third]` has the expected array type, which must exist (`no_type_context` at the `[`), and exactly N elements (`array_length` at the `[`).
 - Equality (`eq`, `ne`) is not defined on arrays, structs or optionals: `type_mismatch` at the argument.
 
 ### 8.3 Optionals and error unions
 
 - `some(value)` has the expected optional type `?T`; with no expected type, it is `?T` where T is the value's type. `none` needs an expected type.
 - A function declared `fails E` returns either its result or an error, a variant of the enum E. In its body, `fail value;` returns the error, which must be of type E. `fail` in a function without `fails`: `type_mismatch` at `fail`.
-- **Every call to a function that fails must be handled where it is made**, by an `else_clause` on the statement that contains it, and it must be the whole initializer (`let x: T = call() else ee { ... }`) or the whole statement (`call() else ee { ... }`). A failing call anywhere else, or with no `else`: `unhandled_error` at the call's name.
-- In `else ee { ... }`, `ee` is the error value, of type E. Write `else _ { ... }` to not name it.
+- **Every call to a function that fails must be handled where it is made**, by an `else_clause` on the statement that contains it, and it must be the whole initializer (`let value: T = call() else failure { ... }`) or the whole statement (`call() else failure { ... }`). A failing call anywhere else, or with no `else`: `unhandled_error` at the call's name.
+- In `else failure { ... }`, `failure` is the error value, of type E. Write `else _ { ... }` to not name it.
 - An optional is unwrapped the same way: `let value: T = opt else { ... }`, with no binding. `opt` is any expression of type `?T`.
 - The `else` block **must end** (section 8.4): leave by `return`, `fail`, `break`, `continue` or `exit`. Otherwise `else_not_ending` at the block's `}`.
 - An `else_clause` on a value that neither fails nor is optional, or with a binding on an optional, or without one on a failing call: `bad_else` at `else`.
@@ -386,7 +418,7 @@ The runtime is the program's whole view of the OS. Each function below is a buil
 |---|---|
 | `file_open_read` | `(path: []u8): file fails file_error` |
 | `file_create` | `(path: []u8): file fails file_error` — fails with `already_exists` if the file exists |
-| `file_read` | `(inout handle: file, inout buf: []u8): u64 fails file_error` — count read; 0 at the end of the file |
+| `file_read` | `(inout handle: file, inout buffer: []u8): u64 fails file_error` — count read; 0 at the end of the file |
 | `file_write` | `(inout handle: file, bytes: []u8): u64 fails file_error` — count written |
 | `file_close` | `(sink handle: file) fails file_error` |
 
@@ -398,13 +430,13 @@ Paths are relative to the current directory or absolute. A path that is empty, l
 |---|---|
 | `tcp_listen` | `(address: [4]u8, port: u16, backlog: u32): listener fails net_error` — IPv4, with `SO_REUSEADDR` |
 | `tcp_accept` | `(inout server: listener): conn fails net_error` |
-| `conn_read` | `(inout peer: conn, inout buf: []u8, timeout_ms: u32): u64 fails net_error` — 0 when the peer closed |
+| `conn_read` | `(inout peer: conn, inout buffer: []u8, timeout_ms: u32): u64 fails net_error` — 0 when the peer closed |
 | `conn_write` | `(inout peer: conn, bytes: []u8, timeout_ms: u32): u64 fails net_error` |
 | `conn_close` | `(sink peer: conn) fails net_error` |
 | `listener_close` | `(sink server: listener) fails net_error` |
 | `clock_mono_ns` | `(): u64` — nanoseconds from a monotonic clock |
 | `sleep_ms` | `(ms: u32)` |
-| `format_u64` | `(inout buf: []u8, pos: u64, value: u64): u64 fails format_error` — writes the decimal digits at `pos`, returns the count |
+| `format_u64` | `(inout buffer: []u8, position: u64, value: u64): u64 fails format_error` — writes the decimal digits at `position`, returns the count |
 
 A timeout of 0 means wait without limit.
 
@@ -442,15 +474,15 @@ trap: expect_eq at src/parse.motl:12:5: got 4, expected 5
 
 The compiler stops at the first error, in this order:
 
-1. Package: `motl.toml` (section 12.1), then module names (section 12.2).
+1. Package: `motl.toml` (section 12.1), then `glossary.txt` (section 12.3), then the package name's words (`unknown_word`), then module names in module order (section 12.2), each with `bad_module_name` and then `unknown_word`.
 2. Each file, in module order (section 12.2): file checks, then lexing, then parsing. Within a file, the first error is the one with the smallest position.
 3. `use` declarations, for each module in module order, in source order: `unknown_module`, `duplicate_use`, `reserved_name`. Then `module_cycle`.
-4. Item names, for each module in module order, in source order: `reserved_name`, then `duplicate_function` / `duplicate_name`; then `duplicate_test` for tests, across the package in check order.
-5. Struct and enum declarations, each module in order, in source order: fields (`reserved_name` does not apply), `duplicate_field`, `duplicate_variant`, field types (`unknown_type`, `not_public`, `slice_position`, `handle_in_value`, `bad_array_size`). Then `recursive_type`.
+4. Item names, for each module in module order, in source order: `reserved_name`, then `unknown_word`, then `duplicate_function` / `duplicate_name`; then `duplicate_test` for tests, across the package in check order.
+5. Struct and enum declarations, each module in order, in source order: each field or variant in order, with `unknown_word` and then `duplicate_field` or `duplicate_variant` (`reserved_name` does not apply), then field types (`unknown_type`, `not_public`, `slice_position`, `handle_in_value`, `bad_array_size`). Then `recursive_type`.
 6. Constants, each module in order, in source order: the type (as in step 5), then the value (`not_constant`, then the value's type rules).
 7. Each function and test, in module order, in source order:
-    1. Its signature, left to right: each parameter's name (`reserved_name`, `shadowing`), mode and type (`unknown_type`, `not_public`, `bad_array_size`, `handle_in_value`, `mode_mismatch`), then the result type, then the `fails` type (must be an enum: `type_mismatch` at it).
-    2. Its body, one statement at a time in source order. For `if`, `while`, `for` and `match`, the statement is the keyword and its header (condition, range, value); the statements inside its blocks, and its arms, are checked afterwards in order. For a `let`, `var` or call statement with an `else_clause`, the statement is everything before the block, plus the `else` and its binding; the block's statements are checked afterwards, then `else_not_ending`. **Of all the errors in one statement, report the one at the smallest position.** When several share a position, report the first in this list: `unreachable_code`, `break_outside`, `unknown_name`, `unknown_module`, `not_public`, `unknown_field`, `unknown_variant`, `reserved_name`, `shadowing`, `unknown_type`, `bad_array_size`, `slice_position`, `handle_in_value`, `wrong_arity`, `not_callable`, `not_indexable`, `mode_mismatch`, `not_a_place`, `not_assignable`, `exclusive_access`, `handle_copy`, `unhandled_error`, `bad_else`, `void_value`, `unused_result`, `no_type_context`, `array_length`, `missing_field`, `duplicate_field`, `field_order`, `bad_conversion`, `literal_range`, `type_mismatch`.
+    1. Its signature, left to right: each parameter's name (`reserved_name`, `unknown_word`, `shadowing`), mode and type (`unknown_type`, `not_public`, `bad_array_size`, `handle_in_value`, `mode_mismatch`), then the result type, then the `fails` type (must be an enum: `type_mismatch` at it).
+    2. Its body, one statement at a time in source order. For `if`, `while`, `for` and `match`, the statement is the keyword and its header (condition, range, value); the statements inside its blocks, and its arms, are checked afterwards in order. For a `let`, `var` or call statement with an `else_clause`, the statement is everything before the block, plus the `else` and its binding; the block's statements are checked afterwards, then `else_not_ending`. **Of all the errors in one statement, report the one at the smallest position.** When several share a position, report the first in this list: `unreachable_code`, `break_outside`, `unknown_name`, `unknown_module`, `not_public`, `unknown_field`, `unknown_variant`, `reserved_name`, `unknown_word`, `shadowing`, `unknown_type`, `bad_array_size`, `slice_position`, `handle_in_value`, `wrong_arity`, `not_callable`, `not_indexable`, `mode_mismatch`, `not_a_place`, `not_assignable`, `exclusive_access`, `handle_copy`, `unhandled_error`, `bad_else`, `void_value`, `unused_result`, `no_type_context`, `array_length`, `missing_field`, `duplicate_field`, `field_order`, `bad_conversion`, `literal_range`, `type_mismatch`.
     3. `match` arm rules (`duplicate_arm`, `missing_arm`, `match_else`) are checked with the arms, after the arm's values and before its block.
     4. The handle walk (section 11.3).
     5. `unused_variable` and `var_never_assigned`, in declaration order (parameters first).
@@ -471,7 +503,7 @@ The compiler stops at the first error, in this order:
 | parsing | `syntax_error` `literal_overflow` |
 | modules | `unknown_module` `duplicate_use` `module_cycle` `unused_use` `not_public` |
 | declarations | `reserved_name` `duplicate_function` `duplicate_name` `duplicate_test` `duplicate_field` `duplicate_variant` `recursive_type` `not_constant` `bad_array_size` `slice_position` `handle_in_value` |
-| names | `unknown_type` `unknown_name` `unknown_field` `unknown_variant` `shadowing` `unused_variable` `var_never_assigned` `not_assignable` |
+| names | `unknown_word` `unknown_type` `unknown_name` `unknown_field` `unknown_variant` `shadowing` `unused_variable` `var_never_assigned` `not_assignable` |
 | values | `wrong_arity` `type_mismatch` `void_value` `unused_result` `literal_range` `no_type_context` `array_length` `missing_field` `field_order` `bad_conversion` `not_callable` `not_indexable` |
 | modes | `mode_mismatch` `not_a_place` `exclusive_access` |
 | errors | `unhandled_error` `bad_else` `else_not_ending` |
@@ -502,11 +534,13 @@ A package is a directory with a `motl.toml` file and a `src` directory. `motl.to
 name = "http_server"
 kind = "program"
 stack_budget = 262144
+lexicons = ["net"]
 ```
 
-- `name`: a string that matches the `ident` pattern.
+- `name`: a string that matches the `ident` pattern. Its words must be words (section 7.5): otherwise `unknown_word` at the name's first character, inside the quotes.
 - `kind`: `"program"` (has `main`) or `"library"` (no `main`; can be tested, not built).
 - `stack_budget`: the stack the program may use, in bytes, an integer from 4096 to 67108864 (section 15).
+- `lexicons`: the lexicons the package uses besides `core` (section 7.5), as `[]` or a list of names in quotes, separated by `, `: `["net"]`, `["audio", "time"]`. Each name is a lowercase letter followed by lowercase letters and digits. A value of any other shape: `bad_config` at the value. Then, left to right, a name that isn't a lexicon file other than `core`, or a name listed twice: `bad_config` at that name's opening quote.
 
 Anything else (a missing, repeated or extra key, a bad value, a missing file) is `bad_config` at the position of the problem in `motl.toml` (1:1 if the file is missing or empty). `motlc build` on a library is `bad_config` at the `kind` value.
 
@@ -514,13 +548,24 @@ The file follows the source file rules of section 2 (UTF-8, NFC, final newline, 
 
 ### 12.2 Modules
 
-Every file under `src/` whose name ends in `.motl` is a module; other files are ignored. The module's path is its path under `src/` without `.motl`, with `.` between directories: `src/net/http.motl` is the module `net.http`. Each part must match the `ident` pattern, and a part can't be a keyword: otherwise `bad_module_name` at `PATH:1:1`. **Module order** is the byte order of the module paths.
+Every file under `src/` whose name ends in `.motl` is a module; other files are ignored. The module's path is its path under `src/` without `.motl`, with `.` between directories: `src/net/http.motl` is the module `net.http`. Each part must match the `ident` pattern, and a part can't be a keyword: otherwise `bad_module_name` at `PATH:1:1`. Then each part must be made of words (section 7.5): otherwise `unknown_word` at `PATH:1:1`. **Module order** is the byte order of the module paths.
 
 A single file given to `motlc INPUT.motl` is the module `main`, with no other modules.
 
 - `use net.http;` makes the module `net.http` available as `http`. The module must exist (`unknown_module` at its first part) and not be the module itself (`unknown_module`). Two `use`s in one module ending in the same name: `duplicate_use` at the second's first part. The name may not be reserved (`reserved_name` at its last part).
 - The `use` graph must have no cycles: `module_cycle` at the first `use`, in module order and source order, that is part of a cycle.
 - Every `use` must be needed: `unused_use` at its first part if no item of that module is mentioned.
+
+### 12.3 glossary.txt
+
+A package may have a file `glossary.txt` next to `motl.toml`. It defines the package's own words, in the format of a lexicon file (section 7.5): blank lines, comments starting with `#`, and entries `word: what it means`. Unlike a lexicon file, it needn't be sorted. Its words apply only to this package.
+
+- The file follows the source file rules of section 2 before anything else, and has no tabs or carriage returns: `bad_whitespace` at the first one.
+- A line that isn't blank, a comment or an entry: `bad_config` at the line's first character.
+- A word that is in any lexicon file, whether the package uses that lexicon or not: `bad_config` at the line's first character. A word has one meaning in MotL, so a package can't give a lexicon's word a second one.
+- A word defined twice: `bad_config` at the second entry's first character.
+
+No `glossary.txt` means no words of the package's own.
 
 ## 13. Tests
 
@@ -560,7 +605,7 @@ A debug build uses `-O0 -g` in place of `-O2`. Nothing else changes, and since t
 - Every call is evaluated into its own temporary, in left-to-right order, before the statement that uses it. Each C statement has at most one call, so evaluation order is fixed.
 - Integer operations call the runtime: `motl_OP_T` for `OP` in `add sub mul neg div_trunc div_floor rem mod wrap_add wrap_sub wrap_mul bit_and bit_or bit_xor bit_not shl shr` and `T` in `i8 … u64` (where the operation exists for T). Conversions call `motl_as_FROM_TO`, `motl_truncate_FROM_TO` and `motl_bitcast_FROM_TO`. Bounds checks call `motl_check_index(index, length)` and `motl_check_slice(lo, hi, length)`. `fma` calls `motl_fma_f32` or `motl_fma_f64`. Float arithmetic and all comparisons are plain C operators on already-evaluated temporaries.
 - Inside function bodies, **every line of C** is preceded by its own `#line LINE "PATH"` directive naming the MotL line it comes from: the line of the statement's first token, and for the C lines that evaluate a loop's condition or range, the line of `while` or `for`. (A `#line N` numbers the line after it N, the next N+1, and so on, so one directive per statement would drift.) This is how a debugger stops on MotL lines. `PATH` is the input path as given (single file) or the package directory as given joined with the file's path under it.
-- `print("…")` passes a C string literal and its length: `motl_print("…", N)`. Bytes outside printable ASCII, `"`, `\` and `?` are written as octal escapes `\NNN` (three digits), never `\x`. Non-ASCII code points become their UTF-8 bytes. The same goes for `bytes_of` and for test descriptions.
+- `print("…")` passes a C string literal and its length: `motl_print("…", N)`. Bytes outside printable ASCII, `"`, `\` and `?` are written as octal escapes `\NNN` (three digits), never `\value`. Non-ASCII code points become their UTF-8 bytes. The same goes for `bytes_of` and for test descriptions.
 - A `while` condition is evaluated again before every iteration: `while (1) { /* condition */ if (!t_N) break; /* body */ }`.
 - The C must compile without warnings in every case. How to avoid them is up to the compiler.
 - A program defines `int main(void)` that calls `motl_start()`, then `m_main()`, then returns `motl_finish()`.
@@ -611,4 +656,5 @@ Clang writes each function's frame size to a `.su` file. The driver takes the ca
 - **Errors carry no payload.** `unexpected` doesn't carry the errno.
 - **Exits.** `exit` takes an `i64` (as in slice 1); `u8` values widen to it.
 - **`sleep_ms`** is added to the runtime so a game loop doesn't spin.
+- **Words.** The design doc asks for a language without ambiguous words. Section 7.5 carries that to names: every declared name is made of words from a lexicon, each with one meaning. Only spelling is checked, against one definition per word; the compiler can't check that a program uses a word in its defined sense.
 - **The stack budget** is declared in `motl.toml`, the package's source of truth, rather than in a `.motl` file.

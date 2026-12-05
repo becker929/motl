@@ -1,0 +1,2 @@
+error: reserved_name at 3:9: `elif` is reserved, so it can't name a variable.
+  help: MotL may use this word one day. Pick another name.

@@ -1,0 +1,2 @@
+error: unknown_word at src/main.motl:2:9: `request` is a word of the `net` lexicon, which this package doesn't use.
+  help: Add it to `lexicons` in `motl.toml`, like `lexicons = ["net"]`.

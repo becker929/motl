@@ -1,2 +1,2 @@
-error: syntax_error at 3:18: Expected `..` in the range of `for ii`, found `{`.
-  help: A range is `low..high`, and stops before `high`: `for ii in 0..len(items) { ... }`.
+error: syntax_error at 3:21: Expected `..` in the range of `for index`, found `{`.
+  help: A range is `low..high`, and stops before `high`: `for index in 0..len(items) { ... }`.

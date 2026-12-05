@@ -15,6 +15,7 @@ mod emitter;
 mod error;
 mod handles;
 mod lexer;
+mod lexicon_data;
 mod messages;
 mod nfc;
 mod nfc_data;
@@ -22,6 +23,7 @@ mod package;
 mod parser;
 mod source;
 mod types;
+mod words;
 
 use std::process::ExitCode;
 
@@ -41,6 +43,7 @@ impl From<error::CompileError> for Failure {
 
 fn single(input: &str, testing: bool) -> Result<String, Failure> {
     let bytes = std::fs::read(input).map_err(|e| Failure::Usage(format!("motlc: cannot read {input}: {e}")))?;
+    words::single_file();
     let module = package::module(&bytes, "main".to_string(), None, input.to_string())?;
     let program = check::check(vec![module], true, true, testing)?;
     Ok(emitter::emit(&program, testing))

@@ -1,20 +1,20 @@
 // expect: exit 0
-fn fib(count: i64): i64 {
-    var prev: i64 = 0;
-    var curr: i64 = 1;
+fn fibonacci(count: i64): i64 {
+    var previous: i64 = 0;
+    var current: i64 = 1;
     var step: i64 = 0;
     while lt(step, count) {
-        let next: i64 = add(prev, curr);
-        prev = curr;
-        curr = next;
+        let next: i64 = add(previous, current);
+        previous = current;
+        current = next;
         step = add(step, 1);
     }
-    return prev;
+    return previous;
 }
 
 fn main() {
-    print_i64(fib(30));
+    print_i64(fibonacci(30));
     print(" ");
-    print_i64(fib(90));
+    print_i64(fibonacci(90));
     print("\n");
 }

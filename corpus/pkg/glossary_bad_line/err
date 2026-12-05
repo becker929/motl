@@ -1,0 +1,2 @@
+error: bad_config at glossary.txt:2:1: This line isn't a glossary entry.
+  help: Each line is `word: what it means`. A word is a lowercase letter followed by lowercase letters and digits.

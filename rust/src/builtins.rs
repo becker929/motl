@@ -174,19 +174,19 @@ pub fn builtin(name: &str) -> Option<Builtin> {
 /// unless it is a phrase.
 pub fn signature(name: &str) -> String {
     let s = match name {
-        "add" | "sub" | "mul" => return format!("`{name}(aa, bb)`, where both are the same number type"),
+        "add" | "sub" | "mul" => return format!("`{name}(left, right)`, where both are the same number type"),
         "wrap_add" | "wrap_sub" | "wrap_mul" | "div_trunc" | "div_floor" | "rem" | "mod" => {
-            return format!("`{name}(aa, bb)`, where both are the same integer type")
+            return format!("`{name}(left, right)`, where both are the same integer type")
         }
-        "div" => return format!("`{name}(aa, bb)`, where both are the same float type"),
-        "neg" => return format!("`{name}(aa)`, where it is a signed integer or a float"),
+        "div" => return format!("`{name}(left, right)`, where both are the same float type"),
+        "neg" => return format!("`{name}(value)`, where it is a signed integer or a float"),
         "bit_and" | "bit_or" | "bit_xor" | "shl" | "shr" => {
-            return format!("`{name}(aa, bb)`, where both are the same unsigned type")
+            return format!("`{name}(left, right)`, where both are the same unsigned type")
         }
-        "bit_not" => return format!("`{name}(aa)`, where it is an unsigned type"),
-        "fma" => return format!("`{name}(aa, bb, cc)`, where all three are the same float type"),
-        "eq" | "ne" => return format!("`{name}(aa, bb)`, where both are the same number type, `bool`, or enum"),
-        "lt" | "le" | "gt" | "ge" => return format!("`{name}(aa, bb)`, where both are the same number type"),
+        "bit_not" => return format!("`{name}(value)`, where it is an unsigned type"),
+        "fma" => return format!("`{name}(first, second, third)`, where all three are the same float type"),
+        "eq" | "ne" => return format!("`{name}(left, right)`, where both are the same number type, `bool`, or enum"),
+        "lt" | "le" | "gt" | "ge" => return format!("`{name}(left, right)`, where both are the same number type"),
         "expect_eq" => return format!("`{name}(got, expected)`, where both are the same integer type or `bool`"),
         "and" | "or" => format!("{name}(bool, bool): bool"),
         "not" => "not(bool): bool".to_string(),
@@ -200,24 +200,24 @@ pub fn signature(name: &str) -> String {
         "len" => "len(array): u64".to_string(),
         "is_some" => "is_some(optional): bool".to_string(),
         "swap_elems" => "swap_elems(inout array, u64, u64)".to_string(),
-        "copy_bytes" => "copy_bytes(inout dst: []u8, pos: u64, src: []u8): u64 fails format_error".to_string(),
+        "copy_bytes" => "copy_bytes(inout destination: []u8, position: u64, source: []u8): u64 fails format_error".to_string(),
         "bytes_of" => "bytes_of(\"text\")".to_string(),
         "fill" => "fill(value)".to_string(),
         "write_stdout" => "write_stdout(bytes: []u8): u64 fails io_error".to_string(),
         "file_open_read" => "file_open_read(path: []u8): file fails file_error".to_string(),
         "file_create" => "file_create(path: []u8): file fails file_error".to_string(),
-        "file_read" => "file_read(inout handle: file, inout buf: []u8): u64 fails file_error".to_string(),
+        "file_read" => "file_read(inout handle: file, inout buffer: []u8): u64 fails file_error".to_string(),
         "file_write" => "file_write(inout handle: file, bytes: []u8): u64 fails file_error".to_string(),
         "file_close" => "file_close(sink handle: file) fails file_error".to_string(),
         "tcp_listen" => "tcp_listen(address: [4]u8, port: u16, backlog: u32): listener fails net_error".to_string(),
         "tcp_accept" => "tcp_accept(inout server: listener): conn fails net_error".to_string(),
-        "conn_read" => "conn_read(inout peer: conn, inout buf: []u8, timeout_ms: u32): u64 fails net_error".to_string(),
+        "conn_read" => "conn_read(inout peer: conn, inout buffer: []u8, timeout_ms: u32): u64 fails net_error".to_string(),
         "conn_write" => "conn_write(inout peer: conn, bytes: []u8, timeout_ms: u32): u64 fails net_error".to_string(),
         "conn_close" => "conn_close(sink peer: conn) fails net_error".to_string(),
         "listener_close" => "listener_close(sink server: listener) fails net_error".to_string(),
         "clock_mono_ns" => "clock_mono_ns(): u64".to_string(),
         "sleep_ms" => "sleep_ms(ms: u32)".to_string(),
-        "format_u64" => "format_u64(inout buf: []u8, pos: u64, value: u64): u64 fails format_error".to_string(),
+        "format_u64" => "format_u64(inout buffer: []u8, position: u64, value: u64): u64 fails format_error".to_string(),
         _ => name.to_string(),
     };
     format!("`{s}`")

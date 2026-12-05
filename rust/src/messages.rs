@@ -52,67 +52,67 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "ascii_operator.plus",
         message: r#"`+` is not an operator in MotL."#,
-        help: r#"Operations are written as calls: `add(aa, bb)`, not `aa + bb`."#,
+        help: r#"Operations are written as calls: `add(left, right)`, not `left + right`."#,
         names: false,
     },
     Template {
         key: "ascii_operator.minus",
         message: r#"`-` is not an operator in MotL."#,
-        help: r#"Write `sub(aa, bb)` to subtract. For a negative number, write `neg(5)`."#,
+        help: r#"Write `sub(left, right)` to subtract. For a negative number, write `neg(5)`."#,
         names: false,
     },
     Template {
         key: "ascii_operator.star",
         message: r#"`*` is not an operator in MotL."#,
-        help: r#"Write `mul(aa, bb)` to multiply."#,
+        help: r#"Write `mul(left, right)` to multiply."#,
         names: false,
     },
     Template {
         key: "ascii_operator.slash",
         message: r#"`/` is not an operator in MotL."#,
-        help: r#"Write `div_trunc(aa, bb)` to divide rounding toward zero, or `div_floor(aa, bb)` to round down. Comments start with `//`."#,
+        help: r#"Write `div_trunc(left, right)` to divide rounding toward zero, or `div_floor(left, right)` to round down. Comments start with `//`."#,
         names: false,
     },
     Template {
         key: "ascii_operator.percent",
         message: r#"`%` is not an operator in MotL."#,
-        help: r#"Write `rem(aa, bb)` for a remainder with the sign of `aa`, or `mod(aa, bb)` for one with the sign of `bb`."#,
+        help: r#"Write `rem(left, right)` for a remainder with the sign of `left`, or `mod(left, right)` for one with the sign of `right`."#,
         names: false,
     },
     Template {
         key: "ascii_operator.less",
         message: r#"`<` is not an operator in MotL."#,
-        help: r#"Write `lt(aa, bb)` for less than, or `le(aa, bb)` for less than or equal."#,
+        help: r#"Write `lt(left, right)` for less than, or `le(left, right)` for less than or equal."#,
         names: false,
     },
     Template {
         key: "ascii_operator.greater",
         message: r#"`>` is not an operator in MotL."#,
-        help: r#"Write `gt(aa, bb)` for greater than, or `ge(aa, bb)` for greater than or equal."#,
+        help: r#"Write `gt(left, right)` for greater than, or `ge(left, right)` for greater than or equal."#,
         names: false,
     },
     Template {
         key: "ascii_operator.equal_equal",
         message: r#"`==` is not an operator in MotL."#,
-        help: r#"Write `eq(aa, bb)` to compare. A single `=` gives a variable a value."#,
+        help: r#"Write `eq(left, right)` to compare. A single `=` gives a variable a value."#,
         names: false,
     },
     Template {
         key: "ascii_operator.bang",
         message: r#"`!` is not an operator in MotL."#,
-        help: r#"Write `not(flag)`, or `ne(aa, bb)` for not equal."#,
+        help: r#"Write `not(flag)`, or `ne(left, right)` for not equal."#,
         names: false,
     },
     Template {
         key: "ascii_operator.ampersand",
         message: r#"`&` is not an operator in MotL."#,
-        help: r#"Write `and(aa, bb)`. Both arguments are always evaluated."#,
+        help: r#"Write `and(left, right)`. Both arguments are always evaluated."#,
         names: false,
     },
     Template {
         key: "ascii_operator.bar",
         message: r#"`|` is not an operator in MotL."#,
-        help: r#"Write `or(aa, bb)`. Both arguments are always evaluated."#,
+        help: r#"Write `or(left, right)`. Both arguments are always evaluated."#,
         names: false,
     },
     Template {
@@ -220,7 +220,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "bad_identifier.too_short",
         message: r#"Names need at least 2 characters: `${run}`."#,
-        help: r#"A single letter is easy to misread. Use a word like `count`, or write `${run}${run}`."#,
+        help: r#"A single letter is easy to misread. Use a whole word that says what it holds, like `count` or `index`."#,
         names: false,
     },
     Template {
@@ -388,7 +388,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.fn_name",
         message: r#"Expected a function name after `fn`, found ${found}."#,
-        help: r#"Function names are lowercase words like `greet` or `add_tax`."#,
+        help: r#"Function names are lowercase words like `greet` or `add_total`."#,
         names: true,
     },
     Template {
@@ -412,7 +412,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.param_mode",
         message: r#"Expected a parameter name after `${kw}`, found ${found}."#,
-        help: r#"The mode comes first, then the parameter: `${kw} buf: [64]u8`."#,
+        help: r#"The mode comes first, then the parameter: `${kw} buffer: [64]u8`."#,
         names: true,
     },
     Template {
@@ -472,7 +472,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.struct_name",
         message: r#"Expected a struct name after `struct`, found ${found}."#,
-        help: r#"Write `struct point { xx: i64, yy: i64 }`."#,
+        help: r#"Write `struct point { east: i64, north: i64 }`."#,
         names: true,
     },
     Template {
@@ -634,13 +634,13 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.index_close",
         message: r#"Expected `]` to close the index, found ${found}."#,
-        help: r#"An index is one value in brackets: `items[ii]`. A slice, as an argument, is `items[lo..hi]`."#,
+        help: r#"An index is one value in brackets: `items[index]`. A slice, as an argument, is `items[low..high]`."#,
         names: false,
     },
     Template {
         key: "syntax.slice_close",
         message: r#"Expected `]` to close the slice, found ${found}."#,
-        help: r#"A slice is written `items[lo..hi]`."#,
+        help: r#"A slice is written `items[low..high]`."#,
         names: false,
     },
     Template {
@@ -664,7 +664,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.decl_end",
         message: r#"Expected `;` to end the declaration of `${name}`, found ${found}."#,
-        help: r#"A declaration ends with `;`. If the value can fail, handle it with `else`: `${kw} ${name}: ${type} = ... else err { ... }`."#,
+        help: r#"A declaration ends with `;`. If the value can fail, handle it with `else`: `${kw} ${name}: ${type} = ... else failure { ... }`."#,
         names: false,
     },
     Template {
@@ -676,7 +676,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.else_clause",
         message: r#"Expected `{` or a name after `else`, found ${found}."#,
-        help: r#"`else err { ... }` handles an error, and `err` holds it. `else { ... }` handles an empty optional."#,
+        help: r#"`else failure { ... }` handles an error, and `failure` holds it. `else { ... }` handles an empty optional."#,
         names: false,
     },
     Template {
@@ -694,7 +694,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.call_end",
         message: r#"Expected `;` after the call to `${name}`, found ${found}."#,
-        help: r#"A call statement ends with `;`. If the call can fail, handle it with `else`: `${name}(...) else err { ... }`."#,
+        help: r#"A call statement ends with `;`. If the call can fail, handle it with `else`: `${name}(...) else failure { ... }`."#,
         names: false,
     },
     Template {
@@ -778,7 +778,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.value_paren",
         message: r#"Expected a value, found `(`."#,
-        help: r#"Parentheses only follow a function's name. Conditions need none: `if lt(aa, bb) {`."#,
+        help: r#"Parentheses only follow a function's name. Conditions need none: `if lt(left, right) {`."#,
         names: false,
     },
     Template {
@@ -790,7 +790,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.mode_value",
         message: r#"Expected a variable after `${kw}`, found ${found}."#,
-        help: r#"Write `${kw}` before the variable you pass: `fill_buffer(${kw} buf);`."#,
+        help: r#"Write `${kw}` before the variable you pass: `fill_buffer(${kw} buffer);`."#,
         names: false,
     },
     Template {
@@ -838,13 +838,13 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.struct_field",
         message: r#"Expected a field name after `,`, found ${found}."#,
-        help: r#"A struct value lists each field as `name: value`: `point { xx: 1, yy: 2 }`."#,
+        help: r#"A struct value lists each field as `name: value`: `point { east: 1, north: 2 }`."#,
         names: true,
     },
     Template {
         key: "syntax.struct_colon",
         message: r#"Expected `:` after the field `${name}`, found ${found}."#,
-        help: r#"A struct value lists each field as `name: value`: `point { xx: 1, yy: 2 }`."#,
+        help: r#"A struct value lists each field as `name: value`: `point { east: 1, north: 2 }`."#,
         names: false,
     },
     Template {
@@ -860,9 +860,33 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "unknown_word.lexicon",
+        message: r#"`${word}` is a word of the `${lexicon}` lexicon, which this package doesn't use."#,
+        help: r#"Add it to `lexicons` in `motl.toml`, like `lexicons = ["${lexicon}"]`."#,
+        names: false,
+    },
+    Template {
+        key: "unknown_word.repeated",
+        message: r#"`${word}` is not a word."#,
+        help: r#"Names are made of whole words, joined by `_`. Say what it holds, like `index`, `count` or `total`."#,
+        names: false,
+    },
+    Template {
+        key: "unknown_word.file",
+        message: r#"`${word}` is not a word in MotL's lexicon."#,
+        help: r#"Names are made of words from the files in `lexicon/`, joined by `_`. For words of your own, make the program a package and define them in its `glossary.txt`."#,
+        names: false,
+    },
+    Template {
+        key: "unknown_word.package",
+        message: r#"`${word}` is not a word in MotL's lexicon or this package's glossary."#,
+        help: r#"Names are made of words from the files in `lexicon/`, joined by `_`. To add a word, define it in `glossary.txt`: `${word}: what it means`."#,
+        names: false,
+    },
+    Template {
         key: "reserved_name.builtin",
         message: r#"`${name}` is the name of a built-in operation, so it can't name a ${kind}."#,
-        help: r#"Pick another name, like `my_${name}`."#,
+        help: r#"Pick another name, made of words that say what this ${kind} is for."#,
         names: false,
     },
     Template {
@@ -976,7 +1000,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "unknown_name.call_variable",
         message: r#"`${name}` is a variable, so it can't be called."#,
-        help: r#"Only functions are called. Operations are functions too, like `add(aa, bb)`."#,
+        help: r#"Only functions are called. Operations are functions too, like `add(left, right)`."#,
         names: false,
     },
     Template {
@@ -1120,7 +1144,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "type_mismatch.fail_outside",
         message: r#"`${fn}` has no error type, so it can't `fail`."#,
-        help: r#"Declare what it fails with: `fn ${fn}(...) fails my_error {`."#,
+        help: r#"Declare what it fails with: `fn ${fn}(...) fails parse_error {`."#,
         names: false,
     },
     Template {
@@ -1150,7 +1174,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "type_mismatch.for_range",
         message: r#"The range of `for` must be two integers of the same type, but this is ${actual}."#,
-        help: r#"Write `for count in 0..10 { ... }`, or with a variable bound, `for ii in 0..len(items) { ... }`."#,
+        help: r#"Write `for count in 0..10 { ... }`, or with a variable bound, `for index in 0..len(items) { ... }`."#,
         names: false,
     },
     Template {
@@ -1228,7 +1252,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "no_type_context",
         message: r#"The type of ${what} isn't known here."#,
-        help: r#"Give it a declared type, like `let empty: ?i64 = none;` or `var buf: [64]u8 = fill(0);`."#,
+        help: r#"Give it a declared type, like `let empty: ?i64 = none;` or `var buffer: [64]u8 = fill(0);`."#,
         names: false,
     },
     Template {
@@ -1288,7 +1312,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "not_indexable",
         message: r#"Only arrays and slices can be indexed, and this is ${actual}."#,
-        help: r#"Indexing is written `items[ii]`."#,
+        help: r#"Indexing is written `items[index]`."#,
         names: false,
     },
     Template {
@@ -1324,7 +1348,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "not_a_place.inout",
         message: r#"An `inout` argument must be a variable you can change, and this is not."#,
-        help: r#"Pass a `var`, an `inout` parameter, or part of one: `inout buf`, `inout point.xx`, `inout buf[0..16]`."#,
+        help: r#"Pass a `var`, an `inout` parameter, or part of one: `inout buffer`, `inout point.xx`, `inout buffer[0..16]`."#,
         names: false,
     },
     Template {
@@ -1336,7 +1360,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "exclusive_access",
         message: r#"`${root}` is passed twice in this call, and one of them can change it."#,
-        help: r#"While a call may change a variable, nothing else in the call may see it. To swap two elements, use `swap_elems(inout ${root}, ii, jj)`."#,
+        help: r#"While a call may change a variable, nothing else in the call may see it. To swap two elements, use `swap_elems(inout ${root}, index, place)`."#,
         names: false,
     },
     Template {
@@ -1348,7 +1372,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "slice_position.value",
         message: r#"A slice can only be made as an argument of a call."#,
-        help: r#"Pass it straight to a function: `parse(buf[0..count])`. To keep the data, copy it into an array."#,
+        help: r#"Pass it straight to a function: `parse(buffer[0..count])`. To keep the data, copy it into an array."#,
         names: false,
     },
     Template {
@@ -1378,13 +1402,13 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "unhandled_error.nested",
         message: r#"`${name}` can fail, so it can't be used inside another expression."#,
-        help: r#"Call it on its own and handle the error: `let value: ${t} = ${name}(...) else err { ... }`."#,
+        help: r#"Call it on its own and handle the error: `let value: ${t} = ${name}(...) else failure { ... }`."#,
         names: false,
     },
     Template {
         key: "unhandled_error",
         message: r#"`${name}` can fail with ${type}, and this call doesn't handle it."#,
-        help: r#"Every error is handled where it happens: `${name}(...) else err { ... }`. The block must leave: `return`, `fail`, `break`, `continue` or `exit`."#,
+        help: r#"Every error is handled where it happens: `${name}(...) else failure { ... }`. The block must leave: `return`, `fail`, `break`, `continue` or `exit`."#,
         names: false,
     },
     Template {
@@ -1402,7 +1426,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "bad_else.missing_binding",
         message: r#"`${name}` fails with ${type}, so `else` needs a name for the error."#,
-        help: r#"Write `else err { ... }`, or `else _ { ... }` if you don't need it."#,
+        help: r#"Write `else failure { ... }`, or `else _ { ... }` if you don't need it."#,
         names: false,
     },
     Template {
@@ -1420,7 +1444,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "handle_copy.source",
         message: r#"A handle variable can only be set by the call that opens it."#,
-        help: r#"Open it in the declaration: `var ff: file = file_open_read(path) else err { ... }`."#,
+        help: r#"Open it in the declaration: `var document: file = file_open_read(path) else failure { ... }`."#,
         names: false,
     },
     Template {
@@ -1492,7 +1516,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "bad_config.missing",
         message: r#"This package has no `motl.toml`."#,
-        help: r#"Every package starts with a `motl.toml` file: `name = "my_app"`, `kind = "program"` and `stack_budget = 262144`, one per line."#,
+        help: r#"Every package starts with a `motl.toml` file: `name = "hello_world"`, `kind = "program"`, `stack_budget = 262144` and `lexicons = []`, one per line."#,
         names: false,
     },
     Template {
@@ -1504,25 +1528,25 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "bad_config.unknown_key",
         message: r#"`${key}` is not a setting."#,
-        help: r#"The settings are `name`, `kind` and `stack_budget`, in that order."#,
+        help: r#"The settings are `name`, `kind`, `stack_budget` and `lexicons`, in that order."#,
         names: false,
     },
     Template {
         key: "bad_config.order",
         message: r#"Expected `${expected_key}` here, found `${key}`."#,
-        help: r#"The settings are `name`, `kind` and `stack_budget`, in that order, each once."#,
+        help: r#"The settings are `name`, `kind`, `stack_budget` and `lexicons`, in that order, each once."#,
         names: false,
     },
     Template {
         key: "bad_config.missing_key",
         message: r#"`motl.toml` is missing `${expected_key}`."#,
-        help: r#"The settings are `name`, `kind` and `stack_budget`, in that order, each once."#,
+        help: r#"The settings are `name`, `kind`, `stack_budget` and `lexicons`, in that order, each once."#,
         names: false,
     },
     Template {
         key: "bad_config.name",
         message: r#"The package name must be in quotes and follow the rules for names."#,
-        help: r#"Write `name = "my_app"`: lowercase letters, digits and single underscores, 2 to 31 characters."#,
+        help: r#"Write `name = "hello_world"`: lowercase letters, digits and single underscores, 2 to 31 characters."#,
         names: false,
     },
     Template {
@@ -1535,6 +1559,42 @@ pub const TEMPLATES: &[Template] = &[
         key: "bad_config.budget",
         message: r#"`stack_budget` must be a whole number from 4096 to 67108864."#,
         help: r#"It is the most stack the program may use, in bytes. 262144 (256 KB) suits most programs."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.lexicons",
+        message: r#"`lexicons` must be a list of lexicon names in quotes."#,
+        help: r#"Write `lexicons = []` to use only the core words, or name lexicons from `lexicon/`, like `lexicons = ["net", "time"]`."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.unknown_lexicon",
+        message: r#"There is no lexicon named `${lexicon}` to add."#,
+        help: r#"The lexicons are the files in `lexicon/`. `core` is always used, so it isn't listed."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.duplicate_lexicon",
+        message: r#"`${lexicon}` is listed twice."#,
+        help: r#"List each lexicon once."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.glossary_line",
+        message: r#"This line isn't a glossary entry."#,
+        help: r#"Each line is `word: what it means`. A word is a lowercase letter followed by lowercase letters and digits."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.glossary_known",
+        message: r#"`${word}` is already a word of the `${lexicon}` lexicon."#,
+        help: r#"A word has one meaning in MotL. Use the lexicon's word, or pick another word for this meaning."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.glossary_duplicate",
+        message: r#"`${word}` is already defined on line ${line}."#,
+        help: r#"A word has one meaning. Keep one definition."#,
         names: false,
     },
     Template {

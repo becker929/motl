@@ -1,0 +1,15 @@
+pub fn square(number: i64): i64 {
+    return mul(number, number);
+}
+
+fn cube(number: i64): i64 {
+    return mul(number, square(number));
+}
+
+test "squares" {
+    expect_eq(square(4), 16);
+}
+
+test "cubes" {
+    expect_eq(cube(2), 9);
+}

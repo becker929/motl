@@ -1,2 +1,2 @@
-error: type_mismatch at 4:19: `u64` is expected here, but this is `i64`.
+error: type_mismatch at 4:24: `u64` is expected here, but this is `i64`.
   help: MotL only converts by itself when nothing can be lost, like `u8` to `u32`. Here write `as(u64, value)`, which traps if the value doesn't fit, or `truncate(u64, value)`.

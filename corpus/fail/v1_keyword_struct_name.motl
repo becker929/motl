@@ -1,6 +1,6 @@
 // expect: error syntax_error 2:8
 struct test {
-    xx: i64
+    east: i64
 }
 
 fn main() {

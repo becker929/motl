@@ -1,3 +1,4 @@
 name = "no_main_file"
 kind = "program"
 stack_budget = 262144
+lexicons = []

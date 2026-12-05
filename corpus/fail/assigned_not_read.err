@@ -1,2 +1,2 @@
-error: unused_variable at 3:9: `xx` is changed, but its value is never read.
-  help: Every variable must be read. Use it, remove it, or write `_ = xx;` to ignore it on purpose.
+error: unused_variable at 3:9: `amount` is changed, but its value is never read.
+  help: Every variable must be read. Use it, remove it, or write `_ = amount;` to ignore it on purpose.

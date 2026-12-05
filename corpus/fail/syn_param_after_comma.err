@@ -1,2 +1,2 @@
-error: syntax_error at 2:18: Expected a parameter name after `,`, found `)`.
+error: syntax_error at 2:20: Expected a parameter name after `,`, found `)`.
   help: Parameters are written `name: type` and separated by commas: `fn area(width: i64, height: i64): i64 {`.

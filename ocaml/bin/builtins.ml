@@ -56,7 +56,7 @@ let table : (string * kind) list =
       ("len", Len); ("fill", Fill); ("bytes_of", Bytes_of); ("is_some", Is_some);
       ("swap_elems", Swap_elems);
       ("copy_bytes",
-        Fixed ([ (M_inout, slice_u8, "dst"); (M_let, u64, "pos"); (M_let, slice_u8, "src") ], u64, fe "format_error"));
+        Fixed ([ (M_inout, slice_u8, "dst"); (M_let, u64, "position"); (M_let, slice_u8, "src") ], u64, fe "format_error"));
       ("print", Print);
       ("print_i64", Fixed ([ (M_let, Int I64, "") ], Void, None));
       ("print_u64", Fixed ([ (M_let, u64, "") ], Void, None));
@@ -69,7 +69,7 @@ let table : (string * kind) list =
       ("write_stdout", Fixed ([ (M_let, slice_u8, "bytes") ], u64, fe "io_error"));
       ("file_open_read", Fixed ([ (M_let, slice_u8, "path") ], Handle H_file, fe "file_error"));
       ("file_create", Fixed ([ (M_let, slice_u8, "path") ], Handle H_file, fe "file_error"));
-      ("file_read", Fixed ([ (M_inout, Handle H_file, "handle"); (M_inout, slice_u8, "buf") ], u64, fe "file_error"));
+      ("file_read", Fixed ([ (M_inout, Handle H_file, "handle"); (M_inout, slice_u8, "buffer") ], u64, fe "file_error"));
       ("file_write", Fixed ([ (M_inout, Handle H_file, "handle"); (M_let, slice_u8, "bytes") ], u64, fe "file_error"));
       ("file_close", Fixed ([ (M_sink, Handle H_file, "handle") ], Void, fe "file_error"));
       ("tcp_listen",
@@ -77,7 +77,7 @@ let table : (string * kind) list =
           Handle H_listener, fe "net_error"));
       ("tcp_accept", Fixed ([ (M_inout, Handle H_listener, "server") ], Handle H_conn, fe "net_error"));
       ("conn_read",
-        Fixed ([ (M_inout, Handle H_conn, "peer"); (M_inout, slice_u8, "buf"); (M_let, u32, "timeout_ms") ], u64,
+        Fixed ([ (M_inout, Handle H_conn, "peer"); (M_inout, slice_u8, "buffer"); (M_let, u32, "timeout_ms") ], u64,
           fe "net_error"));
       ("conn_write",
         Fixed ([ (M_inout, Handle H_conn, "peer"); (M_let, slice_u8, "bytes"); (M_let, u32, "timeout_ms") ], u64,
@@ -87,7 +87,7 @@ let table : (string * kind) list =
       ("clock_mono_ns", Fixed ([], u64, None));
       ("sleep_ms", Fixed ([ (M_let, u32, "ms") ], Void, None));
       ("format_u64",
-        Fixed ([ (M_inout, slice_u8, "buf"); (M_let, u64, "pos"); (M_let, u64, "value") ], u64, fe "format_error"));
+        Fixed ([ (M_inout, slice_u8, "buffer"); (M_let, u64, "position"); (M_let, u64, "value") ], u64, fe "format_error"));
     ]
 
 let names = List.map fst table
@@ -118,20 +118,20 @@ let signature name =
   | "len" -> "`len(array): u64`"
   | "is_some" -> "`is_some(optional): bool`"
   | "swap_elems" -> "`swap_elems(inout array, u64, u64)`"
-  | "copy_bytes" -> "`copy_bytes(inout dst: []u8, pos: u64, src: []u8): u64 fails format_error`"
+  | "copy_bytes" -> "`copy_bytes(inout destination: []u8, position: u64, source: []u8): u64 fails format_error`"
   | "bytes_of" -> "`bytes_of(\"text\")`"
   | "fill" -> "`fill(value)`"
-  | "add" | "sub" | "mul" -> Printf.sprintf "`%s(aa, bb)`, where both are the same number type" name
+  | "add" | "sub" | "mul" -> Printf.sprintf "`%s(left, right)`, where both are the same number type" name
   | "wrap_add" | "wrap_sub" | "wrap_mul" | "div_trunc" | "div_floor" | "rem" | "mod" ->
-    Printf.sprintf "`%s(aa, bb)`, where both are the same integer type" name
-  | "div" -> "`div(aa, bb)`, where both are the same float type"
-  | "neg" -> "`neg(aa)`, where it is a signed integer or a float"
+    Printf.sprintf "`%s(left, right)`, where both are the same integer type" name
+  | "div" -> "`div(left, right)`, where both are the same float type"
+  | "neg" -> "`neg(value)`, where it is a signed integer or a float"
   | "bit_and" | "bit_or" | "bit_xor" | "shl" | "shr" ->
-    Printf.sprintf "`%s(aa, bb)`, where both are the same unsigned type" name
-  | "bit_not" -> "`bit_not(aa)`, where it is an unsigned type"
-  | "fma" -> "`fma(aa, bb, cc)`, where all three are the same float type"
-  | "eq" | "ne" -> Printf.sprintf "`%s(aa, bb)`, where both are the same number type, `bool`, or enum" name
-  | "lt" | "le" | "gt" | "ge" -> Printf.sprintf "`%s(aa, bb)`, where both are the same number type" name
+    Printf.sprintf "`%s(left, right)`, where both are the same unsigned type" name
+  | "bit_not" -> "`bit_not(value)`, where it is an unsigned type"
+  | "fma" -> "`fma(first, second, third)`, where all three are the same float type"
+  | "eq" | "ne" -> Printf.sprintf "`%s(left, right)`, where both are the same number type, `bool`, or enum" name
+  | "lt" | "le" | "gt" | "ge" -> Printf.sprintf "`%s(left, right)`, where both are the same number type" name
   | "expect_eq" -> "`expect_eq(got, expected)`, where both are the same integer type or `bool`"
   | _ -> (
     match find name with

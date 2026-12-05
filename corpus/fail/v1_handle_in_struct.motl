@@ -1,6 +1,6 @@
-// expect: error handle_in_value 3:9
+// expect: error handle_in_value 3:15
 struct holder {
-    ff: file
+    document: file
 }
 
 fn main() {

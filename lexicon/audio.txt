@@ -1,0 +1,31 @@
+# Audio: decoding MP3 and writing WAV.
+alias: a false frequency made by sampling
+block: a group of samples transformed together
+channel: one stream of samples, such as the left speaker's
+channels: more than one channel
+cosine: the trigonometric cosine function
+decode: turn encoded data back into samples
+decoder: the state that decoding keeps
+frame: one unit of an MP3 stream, with its own header
+frames: more than one frame
+frequency: how many cycles happen each second
+granule: half of an MP3 frame
+huffman: the Huffman code that compresses MP3 values
+joint: coding two channels together
+layer: the part of the MPEG audio standard in use
+mid: the sum of two stereo channels
+mp3: the MPEG-1 Audio Layer III format
+mpeg: the Moving Picture Experts Group standards
+overlap: the part of a block that is added to the next
+pcm: pulse-code modulation, raw samples
+rate: how many samples are taken each second
+reservoir: bits saved from earlier frames for later ones
+riff: the Resource Interchange File Format container
+sample: one measured value of a sound
+samples: more than one sample
+scale: the amount that values are multiplied by
+side: the difference of two stereo channels
+stereo: having two channels
+synthesis: building output samples from frequency values
+wav: the Waveform Audio File Format
+window: weights applied across a block of samples

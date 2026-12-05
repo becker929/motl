@@ -7,22 +7,22 @@ fn main() {
     print(" ");
     print_bytes(greeting[1..3]);
     print("\n");
-    var buf: [16]u8 = fill(0);
-    var pos: u64 = 0;
-    let copied: u64 = copy_bytes(inout buf[0..16], pos, label[0..2]) else _ {
+    var buffer: [16]u8 = fill(0);
+    var position: u64 = 0;
+    let copied: u64 = copy_bytes(inout buffer[0..16], position, label[0..2]) else _ {
         return;
     }
-    pos = add(pos, copied);
-    let digits: u64 = format_u64(inout buf[0..16], pos, 42) else _ {
+    position = add(position, copied);
+    let digits: u64 = format_u64(inout buffer[0..16], position, 42) else _ {
         return;
     }
-    pos = add(pos, digits);
-    buf[pos] = 10;
-    print_bytes(buf[0..add(pos, 1)]);
+    position = add(position, digits);
+    buffer[position] = 10;
+    print_bytes(buffer[0..add(position, 1)]);
     let tiny: [2]u8 = [0, 0];
     var room: [2]u8 = tiny;
-    let wrote: u64 = format_u64(inout room[0..2], 0, 12345) else err {
-        print_bool(eq(err, format_error.no_room));
+    let wrote: u64 = format_u64(inout room[0..2], 0, 12345) else failure {
+        print_bool(eq(failure, format_error.no_room));
         print("\n");
         return;
     }

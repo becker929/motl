@@ -1,2 +1,2 @@
-error: syntax_error at 2:18: Expected `,` or `)` after the parameter `num`, found `flag`.
+error: syntax_error at 2:21: Expected `,` or `)` after the parameter `number`, found `flag`.
   help: Separate parameters with commas and close the list with `)`.

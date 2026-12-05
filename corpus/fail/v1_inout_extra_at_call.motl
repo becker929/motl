@@ -4,7 +4,7 @@ fn show(value: i64) {
 }
 
 fn main() {
-    var nn: i64 = 0;
-    show(inout nn);
-    nn = 1;
+    var number: i64 = 0;
+    show(inout number);
+    number = 1;
 }

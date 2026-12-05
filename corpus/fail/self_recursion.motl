@@ -1,6 +1,6 @@
 // expect: error recursion 3
-fn forever(num: i64): i64 {
-    return forever(num);
+fn forever(number: i64): i64 {
+    return forever(number);
 }
 
 fn main() {

@@ -3,6 +3,6 @@ fn main() {
     later(print("x"));
 }
 
-fn later(num: xyz) {
-    _ = num;
+fn later(number: xyz) {
+    _ = number;
 }

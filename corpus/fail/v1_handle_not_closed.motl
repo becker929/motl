@@ -2,15 +2,15 @@
 const path: [5]u8 = bytes_of("a.txt");
 
 fn main() {
-    var ff: file = file_open_read(path[0..5]) else _ {
+    var document: file = file_open_read(path[0..5]) else _ {
         return;
     }
-    var buf: [4]u8 = fill(0);
-    let got: u64 = file_read(inout ff, inout buf[0..4]) else _ {
+    var buffer: [4]u8 = fill(0);
+    let got: u64 = file_read(inout document, inout buffer[0..4]) else _ {
         return;
     }
     print_u64(got);
-    file_close(sink ff) else _ {
+    file_close(sink document) else _ {
         return;
     }
 }

@@ -1,3 +1,4 @@
 name = "not_public"
 kind = "program"
 stack_budget = 262144
+lexicons = []

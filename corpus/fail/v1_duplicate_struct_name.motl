@@ -1,6 +1,6 @@
 // expect: error duplicate_name 6:6
 struct point {
-    xx: i64
+    east: i64
 }
 
 enum point {

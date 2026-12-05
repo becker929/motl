@@ -1,5 +1,5 @@
 // expect: exit 0
-fn pow2(exponent: i64): i64 {
+fn power_of_two(exponent: i64): i64 {
     var result: i64 = 1;
     var done: i64 = 0;
     while lt(done, exponent) {
@@ -10,6 +10,6 @@ fn pow2(exponent: i64): i64 {
 }
 
 fn main() {
-    print_i64(pow2(62));
+    print_i64(power_of_two(62));
     print("\n");
 }

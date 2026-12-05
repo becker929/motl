@@ -1,0 +1,2 @@
+error: unknown_word at src/maze.motl:1:1: `maze` is a word of the `graph` lexicon, which this package doesn't use.
+  help: Add it to `lexicons` in `motl.toml`, like `lexicons = ["graph"]`.
