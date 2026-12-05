@@ -1589,7 +1589,7 @@ impl<'a> Fx<'a> {
 
     fn callee_text(e: &Expr) -> String {
         match &e.kind {
-            ExprKind::Call { callee, .. } => callee.text.clone(),
+            ExprKind::Call { callee, .. } | ExprKind::Struct { name: callee, .. } => callee.text.clone(),
             _ => e.text.clone(),
         }
     }
@@ -1675,11 +1675,16 @@ impl<'a> Fx<'a> {
                 Ok(false)
             }
             StatementKind::Call { call, otherwise } => {
-                self.expr(call, None, Ex { stmt: true, handled: otherwise.is_some(), ..top });
+                let t = self.expr(call, None, Ex { stmt: true, handled: otherwise.is_some(), ..top });
+                // a call on a struct's name is a struct literal (SPEC.md section 8.2)
+                let literal = matches!(call.kind, ExprKind::Struct { .. }) && !t.unknown();
+                if literal {
+                    self.report("unused_result", call.pos, &[("name", &Self::callee_text(call))]);
+                }
                 let mut binding = None;
                 if let Some(oc) = otherwise {
                     let fails = self.failing.get(&addr(call)).copied();
-                    let known = self.an.call.contains_key(&addr(call));
+                    let known = self.an.call.contains_key(&addr(call)) || literal;
                     if fails.is_some() {
                         self.an.else_kind.insert(addr(s), ElseKind::Fallible);
                         binding = self.else_binding(oc, fails, &Self::callee_text(call));

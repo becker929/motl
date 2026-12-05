@@ -367,7 +367,7 @@ let rec compat a b =
 
 let fits t target = widens t target || compat t target
 
-let call_name (e : expr) = match e.e with E_call (p, _, _) -> p.ptext | _ -> e.etext
+let call_name (e : expr) = match e.e with E_call (p, _, _) | E_struct (p, _, _, _) -> p.ptext | _ -> e.etext
 
 (* A value of type [t] meets [target] in [ctx]. *)
 let check_value env ctx (e : expr) (t : ty) (target : ty) =
@@ -1265,6 +1265,7 @@ and check_stmt env scope (s : stmt) : bool * local list =
         | Some (B.Fixed (_, r, _)) -> r <> Void
         | Some _ -> true
         | None -> false)
+      | E_struct _ -> t <> Poison
       | _ -> false
     in
     let unused () = if gives_value then report ("unused_result", c.epos, [ ("name", call_name c) ]) in

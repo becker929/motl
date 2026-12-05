@@ -481,7 +481,7 @@ static const Expr *untyped_base(const Expr *e) {
 }
 
 static char *lit_text(const Expr *e) {
-    if (is_neg_literal(e)) return strf("negate(value: %s)", e->args[0].expr->text);
+    if (is_neg_literal(e)) return strf("negate(%s: %s)", e->args[0].label, e->args[0].expr->text);
     return e->text;
 }
 

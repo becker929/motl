@@ -1114,13 +1114,7 @@ fn struct_literals(p: &mut Program) {
             }
             StatementKind::Discard(e) | StatementKind::Fail(e) | StatementKind::Return(Some(e)) => walk_expr(e, f),
             StatementKind::Call { call, otherwise } => {
-                // a call statement stays a call: only its parts are walked
-                if let ExprKind::Call { callee, args, .. } = &mut call.kind {
-                    walk_path(callee, f);
-                    for a in args {
-                        walk_expr(&mut a.expr, f);
-                    }
-                }
+                walk_expr(call, f);
                 walk_else(otherwise, f);
             }
             StatementKind::If { cond, then, otherwise } => {
