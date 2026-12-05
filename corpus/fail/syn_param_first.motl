@@ -1,6 +1,0 @@
-// expect: error syntax_error 2:15
-function show(5) {
-}
-
-function main() {
-}

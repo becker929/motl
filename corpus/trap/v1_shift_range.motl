@@ -1,7 +1,7 @@
 // expect: trap shift_range
-function main() {
+function main
     let one: u8 = 1;
     mutable distance: u8 = 7;
-    distance = add(distance, 1);
-    print_u64(shift_left(one, distance));
-}
+    set distance to add(left: distance, right: 1);
+    print_u64(value: shift_left(left: one, right: distance));
+end function

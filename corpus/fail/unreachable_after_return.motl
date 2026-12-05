@@ -1,5 +1,5 @@
 // expect: error unreachable_code 4
-function main() {
+function main
     return;
-    print("never\n");
-}
+    print(text: "never\n");
+end function

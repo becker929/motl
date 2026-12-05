@@ -1,5 +1,5 @@
-// expect: error bad_conversion 4:15
-function main() {
+// expect: error bad_conversion 4:22
+function main
     let left: i64 = 1;
-    print_i64(as(i64, left));
-}
+    print_i64(value: convert left to i64);
+end function

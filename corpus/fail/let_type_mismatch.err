@@ -1,2 +1,0 @@
-error: type_mismatch at 3:22: `flag` is declared `bool`, but its value is a whole number.
-  help: Change the type or the value so they match.

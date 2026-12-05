@@ -1,5 +1,5 @@
 // expect: trap conversion
-function main() {
+function main
     let big: i64 = 300;
-    print_u64(as(u8, big));
-}
+    print_u64(value: convert big to u8);
+end function

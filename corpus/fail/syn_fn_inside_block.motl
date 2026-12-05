@@ -1,6 +1,0 @@
-// expect: error syntax_error 5:1
-function main() {
-    print("x\n");
-
-function helper() {
-}

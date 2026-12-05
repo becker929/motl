@@ -1,2 +1,0 @@
-error: syntax_error at 3:8: Expected a value, found `(`.
-  help: Parentheses only follow a function's name. Conditions need none: `if less(left, right) {`.

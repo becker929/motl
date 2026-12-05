@@ -1,7 +1,7 @@
-// expect: error unknown_type 2:27
-function show(inout peer: conn) {
+// expect: error unknown_type 2:33
+function show takes inout peer: conn
     _ = peer;
-}
+end function
 
-function main() {
-}
+function main
+end function

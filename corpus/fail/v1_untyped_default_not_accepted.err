@@ -1,2 +1,0 @@
-error: type_mismatch at 3:48: Argument 1 of `fused_multiply_add` must be a float, but this is `i64`.
-  help: It is written `fused_multiply_add(first, second, third)`, where all three are the same float type.

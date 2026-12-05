@@ -1,4 +1,4 @@
-// expect: error type_mismatch 3:45
-function main() {
-    print_i64(truncate(i32, add(2, multiply(1.0, 4))));
-}
+// expect: error type_mismatch 3:66
+function main
+    print_i64(value: truncate add(left: 2, right: multiply(left: 1.0, right: 4)) to i32);
+end function

@@ -1,7 +1,8 @@
-// expect: error not_constant 3:23
+// expect: error not_constant 4:23
 constant base: i64 = 1;
+
 constant other: i64 = base;
 
-function main() {
-    print_i64(other);
-}
+function main
+    print_i64(value: other);
+end function

@@ -1,2 +1,0 @@
-error: type_mismatch at 4:26: Argument 1 of `shift_left` must be an unsigned integer, but this is `i64`.
-  help: It is written `shift_left(left, right)`, where both are the same unsigned type.

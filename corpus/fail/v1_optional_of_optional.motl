@@ -1,5 +1,5 @@
-// expect: error unknown_type 3:18
-function main() {
-    let maybe: ? ?i64 = some(1);
+// expect: error unknown_type 3:25
+function main
+    let maybe: optional optional i64 = some 1;
     _ = maybe;
-}
+end function

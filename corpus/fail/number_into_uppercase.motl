@@ -1,4 +1,4 @@
-// expect: error bad_number 3:15
-function main() {
-    print_i64(12AB);
-}
+// expect: error bad_number 3:22
+function main
+    print_i64(value: 12AB);
+end function

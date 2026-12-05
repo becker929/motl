@@ -1,2 +1,0 @@
-error: bad_identifier at 3:9: Names can be at most 31 characters long, and this one has 32.
-  help: Shorten it.

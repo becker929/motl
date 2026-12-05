@@ -1,5 +1,5 @@
 // expect: error bad_identifier 3
-function main() {
+function main
     let Count: i64 = 1;
-    print_i64(Count);
-}
+    print_i64(value: Count);
+end function

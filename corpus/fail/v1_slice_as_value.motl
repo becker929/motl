@@ -1,6 +1,6 @@
-// expect: error slice_position 4:31
-function main() {
-    let values: [4]u8 = [1, 2, 3, 4];
-    let part: [2]u8 = values[0..2];
-    print_u64(part[0]);
-}
+// expect: error slice_position 4:45
+function main
+    let values: array 4 of u8 = array(1, 2, 3, 4);
+    let part: array 2 of u8 = values from 0 to 2;
+    print_u64(value: part at 0);
+end function

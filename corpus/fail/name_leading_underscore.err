@@ -1,2 +1,0 @@
-error: bad_identifier at 3:9: Names can't start with `_`: `_count`.
-  help: Names start with a letter. Write `count`. A lone `_` is only for discarding a value.

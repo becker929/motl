@@ -1,2 +1,0 @@
-error: bad_identifier at 3:9: Names use lowercase letters only: `Count`.
-  help: Write `count`.

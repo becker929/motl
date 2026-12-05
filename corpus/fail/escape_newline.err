@@ -1,2 +1,0 @@
-error: bad_string at 3:11: Write a newline as `\n`, not as `\u{a}`.
-  help: Each character has exactly one spelling in a string.

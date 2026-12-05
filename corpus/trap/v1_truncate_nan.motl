@@ -1,5 +1,5 @@
 // expect: trap conversion
-function main() {
-    let nan: f64 = divide(0.0, 0.0);
-    print_i64(truncate(i64, nan));
-}
+function main
+    let nan: f64 = divide(left: 0.0, right: 0.0);
+    print_i64(value: truncate nan to i64);
+end function

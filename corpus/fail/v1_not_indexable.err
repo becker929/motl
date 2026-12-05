@@ -1,2 +1,0 @@
-error: not_indexable at 4:21: Only arrays and slices can be indexed, and this is `i64`.
-  help: Indexing is written `items[index]`.

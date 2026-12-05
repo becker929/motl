@@ -1,2 +1,0 @@
-error: bad_string at 3:11: This string contains an invisible control character, U+0001.
-  help: Write it as `\u{1}`.

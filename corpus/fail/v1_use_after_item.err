@@ -1,2 +1,0 @@
-error: syntax_error at 5:1: `use` must come before everything else in the file.
-  help: Move every `use` line to the top of the file.

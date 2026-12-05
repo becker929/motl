@@ -1,33 +1,33 @@
 // expect: exit 0
-struct point {
-    east: i64,
+struct point
+    east: i64
     north: i64
-}
+end struct
 
-struct shape {
-    corner: point,
-    sizes: [2]i64,
+struct shape
+    corner: point
+    sizes: array 2 of i64
     filled: bool
-}
+end struct
 
-function length_squared(location: point): i64 {
-    return add(multiply(location.east, location.east), multiply(location.north, location.north));
-}
+function length_squared takes location: point returns i64
+    return add(left: multiply(left: location.east, right: location.east), right: multiply(left: location.north, right: location.north));
+end function
 
-function main() {
-    let location: point = point { east: 3, north: 4 };
-    print_i64(length_squared(location));
-    print(" ");
-    mutable box: shape = shape { corner: location, sizes: [10, 20], filled: false };
-    box.corner.east = 7;
-    box.sizes[1] = 25;
-    box.filled = true;
-    print_i64(box.corner.east);
-    print(" ");
-    print_i64(location.east);
-    print(" ");
-    print_i64(box.sizes[1]);
-    print(" ");
-    print_bool(box.filled);
-    print("\n");
-}
+function main
+    let location: point = point(east: 3, north: 4);
+    print_i64(value: length_squared(location: location));
+    print(text: " ");
+    mutable box: shape = shape(corner: location, sizes: array(10, 20), filled: false);
+    set box.corner.east to 7;
+    set box.sizes at 1 to 25;
+    set box.filled to true;
+    print_i64(value: box.corner.east);
+    print(text: " ");
+    print_i64(value: location.east);
+    print(text: " ");
+    print_i64(value: box.sizes at 1);
+    print(text: " ");
+    print_bool(value: box.filled);
+    print(text: "\n");
+end function

@@ -1,5 +1,5 @@
 // expect: error void_value 3
-function main() {
-    let amount: i64 = print("x");
-    print_i64(amount);
-}
+function main
+    let amount: i64 = print(text: "x");
+    print_i64(value: amount);
+end function

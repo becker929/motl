@@ -1,2 +1,0 @@
-error: bad_string at 3:11: `\u` needs braces around its hex digits.
-  help: Write it like `\u{e9}`.

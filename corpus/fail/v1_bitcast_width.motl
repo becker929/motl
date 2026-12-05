@@ -1,5 +1,5 @@
-// expect: error bad_conversion 4:15
-function main() {
+// expect: error bad_conversion 4:22
+function main
     let left: f64 = 1.0;
-    print_u64(bitcast(u32, left));
-}
+    print_u64(value: bitcast left to u32);
+end function

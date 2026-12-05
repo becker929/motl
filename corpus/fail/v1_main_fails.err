@@ -1,2 +1,0 @@
-error: bad_main at 6:10: `main` can't fail.
-  help: Handle every error inside `main`. To end with a status code, call `exit(code);`.

@@ -1,2 +1,0 @@
-error: type_mismatch at 4:22: Argument 1 of `negate` must be a signed integer or float, but this is `u8`.
-  help: It is written `negate(value)`, where it is a signed integer or a float.

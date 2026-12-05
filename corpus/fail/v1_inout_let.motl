@@ -1,9 +1,9 @@
-// expect: error not_a_place 8:16
-function bump(inout count: i64) {
-    count = add(count, 1);
-}
+// expect: error not_a_place 8:23
+function bump takes inout count: i64
+    set count to add(left: count, right: 1);
+end function
 
-function main() {
+function main
     let number: i64 = 0;
-    bump(inout number);
-}
+    bump(count: inout number);
+end function

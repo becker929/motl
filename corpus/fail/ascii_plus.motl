@@ -1,4 +1,4 @@
 // expect: error ascii_operator 3
-function main() {
-    print_i64(1 + 2);
-}
+function main
+    print_i64(value: 1 + 2);
+end function

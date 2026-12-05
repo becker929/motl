@@ -1,2 +1,0 @@
-error: syntax_error at 2:8: Expected a struct name after `struct`, found `test`.
-  help: `test` is a keyword, so it can't be used as a name. Pick another name.

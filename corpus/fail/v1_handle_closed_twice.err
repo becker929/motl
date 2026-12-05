@@ -1,2 +1,0 @@
-error: handle_used_after_close at 11:21: `document` was already closed, on line 8.
-  help: After `sink document`, the handle is gone. Use it before you close it.

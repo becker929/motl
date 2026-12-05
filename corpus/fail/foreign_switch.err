@@ -1,2 +1,0 @@
-error: syntax_error at 3:5: MotL has no `switch` statement.
-  help: Use `match value { when 1 { ... } else { ... } }`, or `if`, `else if` and `else`.

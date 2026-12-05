@@ -1,2 +1,0 @@
-error: not_a_place at 7:16: An `inout` argument must be a variable you can change, and this is not.
-  help: Pass a `mutable`, an `inout` parameter, or part of one: `inout buffer`, `inout point.xx`, `inout buffer[0..16]`.

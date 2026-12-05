@@ -1,2 +1,0 @@
-error: unknown_variant at 9:30: `color` has no variant named `purple`.
-  help: Its variants are `red`, `green` and `blue`.

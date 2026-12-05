@@ -1,4 +1,4 @@
 // expect: error break_outside 3:5
-function main() {
+function main
     break;
-}
+end function

@@ -1,5 +1,5 @@
 use beta;
 
-public function one() {
+public function one
     beta.two();
-}
+end function

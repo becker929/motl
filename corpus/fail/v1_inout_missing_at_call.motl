@@ -1,10 +1,10 @@
-// expect: error mode_mismatch 8:10
-function bump(inout count: i64) {
-    count = add(count, 1);
-}
+// expect: error mode_mismatch 8:17
+function bump takes inout count: i64
+    set count to add(left: count, right: 1);
+end function
 
-function main() {
+function main
     mutable number: i64 = 0;
-    bump(number);
-    print_i64(number);
-}
+    bump(count: number);
+    print_i64(value: number);
+end function

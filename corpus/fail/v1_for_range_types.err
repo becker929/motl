@@ -1,2 +1,0 @@
-error: type_mismatch at 5:23: The range of `for` must be two integers of the same type, but this is `u16`.
-  help: Write `for count in 0..10 { ... }`, or with a variable bound, `for index in 0..length(items) { ... }`.

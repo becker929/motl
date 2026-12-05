@@ -1,8 +1,8 @@
-// expect: error type_mismatch 3:11
-function main() {
-    later("hi");
-}
+// expect: error type_mismatch 3:19
+function main
+    later(number: "hi");
+end function
 
-function later(number: xyz) {
+function later takes number: xyz
     _ = number;
-}
+end function

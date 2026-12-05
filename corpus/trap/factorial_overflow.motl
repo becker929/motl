@@ -1,11 +1,11 @@
 // expect: trap overflow
-function main() {
+function main
     mutable running: i64 = 1;
     mutable factor: i64 = 1;
-    while true {
-        running = multiply(running, factor);
-        print_i64(running);
-        print("\n");
-        factor = add(factor, 1);
-    }
-}
+    while true do
+        set running to multiply(left: running, right: factor);
+        print_i64(value: running);
+        print(text: "\n");
+        set factor to add(left: factor, right: 1);
+    end while
+end function

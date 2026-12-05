@@ -1,4 +1,4 @@
-// expect: error literal_range 3:15
-function main() {
-    print_i64(9223372036854775808);
-}
+// expect: error literal_range 3:22
+function main
+    print_i64(value: 9223372036854775808);
+end function

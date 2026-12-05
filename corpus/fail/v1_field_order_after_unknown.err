@@ -1,2 +1,0 @@
-error: unknown_field at 8:35: `point` has no field named `gizmo`.
-  help: Its fields are `east` and `north`.

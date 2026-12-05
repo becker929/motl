@@ -1,2 +1,0 @@
-error: recursion at 8:16: `ping` calls `pong`, which leads back to `ping`.
-  help: MotL has no recursion, so every program's stack use is known. Use a loop instead.

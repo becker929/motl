@@ -1,2 +1,0 @@
-error: reserved_name at 2:8: `file` is a type name, so it can't name a struct.
-  help: Pick another name.

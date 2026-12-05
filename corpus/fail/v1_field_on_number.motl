@@ -1,5 +1,5 @@
-// expect: error unknown_field 4:21
-function main() {
+// expect: error unknown_field 4:28
+function main
     let index: u64 = 1;
-    print_u64(index.size);
-}
+    print_u64(value: index.size);
+end function

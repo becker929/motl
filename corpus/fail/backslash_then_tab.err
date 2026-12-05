@@ -1,2 +1,0 @@
-error: bad_string at 3:11: A tab inside a string must be written as an escape.
-  help: Write `\t`.

@@ -1,2 +1,0 @@
-error: bad_whitespace at 4:1: The file doesn't end with a newline.
-  help: Add a newline after the last line.

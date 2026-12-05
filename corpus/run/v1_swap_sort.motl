@@ -1,17 +1,17 @@
 // expect: exit 0
-function main() {
-    mutable values: [5]i64 = [5, 2, 9, 1, 7];
-    for pass in 0..5 {
-        for index in 0..subtract(length(values), 1) {
-            if greater(values[index], values[add(index, 1)]) {
-                swap_elements(inout values, index, add(index, 1));
-            }
-        }
+function main
+    mutable values: array 5 of i64 = array(5, 2, 9, 1, 7);
+    for pass in 0 to 5 do
+        for index in 0 to subtract(left: length(values: values), right: 1) do
+            if greater(left: values at index, right: values at add(left: index, right: 1)) then
+                swap_elements(values: inout values, first: index, second: add(left: index, right: 1));
+            end if
+        end for
         _ = pass;
-    }
-    for place in 0..length(values) {
-        print_i64(values[place]);
-        print(" ");
-    }
-    print("\n");
-}
+    end for
+    for place in 0 to length(values: values) do
+        print_i64(value: values at place);
+        print(text: " ");
+    end for
+    print(text: "\n");
+end function

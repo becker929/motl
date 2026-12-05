@@ -1,2 +1,0 @@
-error: reserved_name at 3:9: `print` is the name of a built-in operation, so it can't name a variable.
-  help: Pick another name, made of words that say what this variable is for.

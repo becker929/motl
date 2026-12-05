@@ -1,2 +1,0 @@
-error: bad_whitespace at 3:1: Tabs aren't allowed in MotL source.
-  help: Indent with spaces, so the code looks the same in every editor.

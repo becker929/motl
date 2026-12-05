@@ -1,2 +1,0 @@
-error: type_mismatch at 7:10: Argument 1 of `show` must be `[]u8`, but this is `[1]i64`.
-  help: It is written `show(path: []u8)`.

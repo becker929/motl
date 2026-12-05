@@ -1,2 +1,0 @@
-error: type_mismatch at 3:45: Argument 1 of `file_open_read` must be `[]u8`, but this is `[1]i64`.
-  help: It is written `file_open_read(path: []u8): file fails file_error`.

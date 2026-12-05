@@ -1,4 +1,4 @@
 // expect: error wrong_arity 3
-function main() {
-    print_i64(add(1));
-}
+function main
+    print_i64(value: add(left: 1));
+end function

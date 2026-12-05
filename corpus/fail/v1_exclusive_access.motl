@@ -1,10 +1,10 @@
-// expect: error exclusive_access 8:24
-function pair(inout left: [2]i64, right: [2]i64) {
-    left[0] = right[1];
-}
+// expect: error exclusive_access 8:37
+function pair takes inout left: array 2 of i64, right: array 2 of i64
+    set left at 0 to right at 1;
+end function
 
-function main() {
-    mutable values: [2]i64 = [1, 2];
-    pair(inout values, values);
-    print_i64(values[0]);
-}
+function main
+    mutable values: array 2 of i64 = array(1, 2);
+    pair(left: inout values, right: values);
+    print_i64(value: values at 0);
+end function

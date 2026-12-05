@@ -1,7 +1,7 @@
 use geometry;
 
-function main() {
-    let location: geometry.point = geometry.point { east: 3, north: 4 };
-    print_i64(geometry.area(location));
-    print("\n");
-}
+function main
+    let location: geometry.point = geometry.point(east: 3, north: 4);
+    print_i64(value: geometry.area(location: location));
+    print(text: "\n");
+end function

@@ -1,5 +1,0 @@
-// expect: error syntax_error 4:12
-function main() {
-    if true {
-    } else print("x");
-}

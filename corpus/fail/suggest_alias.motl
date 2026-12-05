@@ -1,4 +1,4 @@
 // expect: error unknown_name 3:5
-function main() {
-    println("hi\n");
-}
+function main
+    println(first: "hi\n");
+end function

@@ -1,2 +1,0 @@
-error: type_mismatch at 5:22: An index must be `u64`, but this is `i64`.
-  help: Indexes count from 0 and are never negative. Convert with `as(u64, value)`.

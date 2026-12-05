@@ -1,8 +1,8 @@
 // expect: error duplicate_variant 4:5
-choice color {
-    red,
+choice color
     red
-}
+    red
+end choice
 
-function main() {
-}
+function main
+end function

@@ -1,15 +1,15 @@
-public function square(number: i64): i64 {
-    return multiply(number, number);
-}
+public function square takes number: i64 returns i64
+    return multiply(left: number, right: number);
+end function
 
-function cube(number: i64): i64 {
-    return multiply(number, square(number));
-}
+function cube takes number: i64 returns i64
+    return multiply(left: number, right: square(number: number));
+end function
 
-test "squares" {
-    expect_equal(square(4), 16);
-}
+test "squares"
+    expect_equal(got: square(number: 4), expected: 16);
+end test
 
-test "cubes" {
-    expect_equal(cube(2), 9);
-}
+test "cubes"
+    expect_equal(got: cube(number: 2), expected: 9);
+end test

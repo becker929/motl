@@ -1,9 +1,9 @@
 // expect: error unknown_type 7:24
-choice color {
+choice color
     red
-}
+end choice
 
-function main() {
-    let shade: color = color { red: 1 };
+function main
+    let shade: color = color(red: 1);
     _ = shade;
-}
+end function

@@ -1,2 +1,0 @@
-error: mode_mismatch at 2:20: Only handles can be `sink` parameters, and `i64` is not a handle.
-  help: Values are copied when passed. Use `inout` to change the caller's value.

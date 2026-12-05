@@ -1,18 +1,17 @@
 // expect: error type_mismatch 10:14
-choice color {
-    red,
-    green,
+choice color
+    red
+    green
     blue
-}
+end choice
 
-function show(shade: color) {
-    match shade {
-        when 1 {
-            print("one");
-        }
-    }
-}
+function show takes shade: color
+    match shade
+        when 1 then
+            print(text: "one");
+    end match
+end function
 
-function main() {
-    show(color.red);
-}
+function main
+    show(shade: color.red);
+end function

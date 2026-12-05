@@ -1,4 +1,0 @@
-// expect: error syntax_error 3:16
-function main() {
-    while true print("x");
-}

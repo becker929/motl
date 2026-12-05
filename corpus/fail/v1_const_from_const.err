@@ -1,2 +1,0 @@
-error: not_constant at 3:23: A constant's value must be written out, and this is computed.
-  help: Constants hold literals: numbers, `true`/`false`, choice variants, `bytes_of("...")`, and arrays and structs of these. Compute values inside a function instead.

@@ -1,2 +1,0 @@
-error: duplicate_field at 8:44: The field `east` is given twice.
-  help: Each field appears once.

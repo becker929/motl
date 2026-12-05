@@ -1,2 +1,0 @@
-error: not_callable at 4:32: Only functions can be called, and this is `i64`.
-  help: Call a function by its name: `name(...)` or `module.name(...)`.

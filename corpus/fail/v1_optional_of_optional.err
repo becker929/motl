@@ -1,2 +1,0 @@
-error: unknown_type at 3:18: An optional can't hold `?i64`, another optional.
-  help: Write `?i64`, with one `?`. To tell two kinds of nothing apart, declare a choice.

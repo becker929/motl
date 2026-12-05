@@ -1,2 +1,0 @@
-error: unknown_name at 3:5: Nothing named `total` exists here.
-  help: Declare it first with `mutable`: `mutable total: i64 = 0;`.

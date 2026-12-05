@@ -1,2 +1,0 @@
-error: mode_mismatch at 8:10: Argument 1 of `bump` is `inout`, so the call must say so.
-  help: Write `inout` before it: `bump(..., inout value, ...)`. Then everyone reading the call sees it can change.

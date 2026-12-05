@@ -1,2 +1,0 @@
-error: type_mismatch at 3:12: `value` returns `i64`, but this value is `bool`.
-  help: The returned value must match the function's result type.

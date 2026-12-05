@@ -1,2 +1,0 @@
-error: unused_variable at 3:13: `amount` is changed, but its value is never read.
-  help: Every variable must be read. Use it, remove it, or write `_ = amount;` to ignore it on purpose.

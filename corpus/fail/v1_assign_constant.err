@@ -1,2 +1,0 @@
-error: not_assignable at 5:5: `limit` is a constant, so it can't change.
-  help: Copy it into a variable first: `mutable current: i64 = limit;`.

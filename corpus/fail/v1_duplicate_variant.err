@@ -1,2 +1,0 @@
-error: duplicate_variant at 4:5: The variant `red` is listed twice.
-  help: Each variant of a choice appears once.

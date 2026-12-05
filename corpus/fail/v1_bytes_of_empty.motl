@@ -1,6 +1,6 @@
-// expect: error bad_array_size 2:34
-constant empty: [1]u8 = bytes_of("");
+// expect: error bad_array_size 2:48
+constant empty: array 1 of u8 = bytes_of(text: "");
 
-function main() {
-    print_u64(empty[0]);
-}
+function main
+    print_u64(value: empty at 0);
+end function

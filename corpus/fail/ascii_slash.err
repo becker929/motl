@@ -1,2 +1,0 @@
-error: ascii_operator at 3:17: `/` is not an operator in MotL.
-  help: Write `divide_truncate(left, right)` to divide rounding toward zero, or `divide_floor(left, right)` to round down. Comments start with `//`.

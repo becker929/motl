@@ -1,4 +1,4 @@
 use helpres;
 
-function main() {
-}
+function main
+end function

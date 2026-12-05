@@ -1,2 +1,0 @@
-error: syntax_error at 4:1: Expected `;` or a value after `return`, found `}`.
-  help: Write `return;` to leave a function, or `return value;` to give a value back.

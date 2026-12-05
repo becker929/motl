@@ -1,2 +1,0 @@
-error: ascii_operator at 3:17: `-` is not an operator in MotL.
-  help: Write `subtract(left, right)` to subtract. For a negative number, write `negate(5)`.

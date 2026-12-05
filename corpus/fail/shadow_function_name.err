@@ -1,2 +1,0 @@
-error: shadowing at 8:9: `helper` is already the name of a function, on line 2.
-  help: A name means one thing. Pick another name for this one.

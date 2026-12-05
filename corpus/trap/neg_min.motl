@@ -1,4 +1,4 @@
 // expect: trap overflow
-function main() {
-    print_i64(negate(subtract(negate(9223372036854775807), 1)));
-}
+function main
+    print_i64(value: negate(value: subtract(left: negate(value: 9223372036854775807), right: 1)));
+end function

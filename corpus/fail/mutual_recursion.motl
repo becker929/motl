@@ -1,15 +1,15 @@
 // expect: error recursion 8
-function main() {
-    print_i64(ping(3));
-}
+function main
+    print_i64(value: ping(number: 3));
+end function
 
-function ping(number: i64): i64 {
-    if greater(number, 0) {
-        return pong(subtract(number, 1));
-    }
+function ping takes number: i64 returns i64
+    if greater(left: number, right: 0) then
+        return pong(number: subtract(left: number, right: 1));
+    end if
     return 0;
-}
+end function
 
-function pong(number: i64): i64 {
-    return ping(number);
-}
+function pong takes number: i64 returns i64
+    return ping(number: number);
+end function

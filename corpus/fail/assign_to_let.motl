@@ -1,6 +1,6 @@
 // expect: error not_assignable 5
-function main() {
+function main
     let amount: i64 = 1;
-    print_i64(amount);
-    amount = 2;
-}
+    print_i64(value: amount);
+    set amount to 2;
+end function

@@ -1,18 +1,18 @@
-// expect: error bad_else 14:31
-choice parse_error {
+// expect: error bad_else 14:39
+choice parse_error
     bad
-}
+end choice
 
-function parse(number: i64): u64 fails parse_error {
-    if less(number, 0) {
+function parse takes number: i64 returns u64 fails parse_error
+    if less(left: number, right: 0) then
         fail parse_error.bad;
-    }
+    end if
     return 1;
-}
+end function
 
-function main() {
-    let value: u64 = parse(1) else {
+function main
+    let value: u64 = parse(number: 1) else
         return;
-    }
-    print_u64(value);
-}
+    end else
+    print_u64(value: value);
+end function

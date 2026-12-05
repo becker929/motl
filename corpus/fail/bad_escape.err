@@ -1,2 +1,0 @@
-error: bad_string at 3:11: `\q` is not an escape.
-  help: The escapes are `\n`, `\t`, `\\`, `\"` and `\u{...}`.

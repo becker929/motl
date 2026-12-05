@@ -1,55 +1,53 @@
 // expect: exit 0
-choice parse_error {
-    empty,
-    bad_digit,
+choice parse_error
+    empty
+    bad_digit
     too_big
-}
+end choice
 
-function parse_digits(text: []u8): u64 fails parse_error {
-    if equal(length(text), 0) {
+function parse_digits takes text: slice of u8 returns u64 fails parse_error
+    if equal(left: length(values: text), right: 0) then
         fail parse_error.empty;
-    }
+    end if
     mutable value: u64 = 0;
-    for index in 0..length(text) {
-        let character: u8 = text[index];
-        if or(less(character, 48), greater(character, 57)) {
+    for index in 0 to length(values: text) do
+        let character: u8 = text at index;
+        if or(left: less(left: character, right: 48), right: greater(left: character, right: 57)) then
             fail parse_error.bad_digit;
-        }
-        if greater(value, 1000000) {
+        end if
+        if greater(left: value, right: 1000000) then
             fail parse_error.too_big;
-        }
-        let digit: u64 = subtract(character, 48);
-        value = add(multiply(value, 10), digit);
-    }
+        end if
+        let digit: u64 = subtract(left: character, right: 48);
+        set value to add(left: multiply(left: value, right: 10), right: digit);
+    end for
     return value;
-}
+end function
 
-function show(text: []u8) {
-    let value: u64 = parse_digits(text) else failure {
-        match failure {
-            when parse_error.empty {
-                print("empty");
-            }
-            when parse_error.bad_digit {
-                print("bad digit");
-            }
-            when parse_error.too_big {
-                print("too big");
-            }
-        }
-        print("\n");
+function show takes text: slice of u8
+    let value: u64 = parse_digits(text: text) else as failure
+        match failure
+            when parse_error.empty then
+                print(text: "empty");
+            when parse_error.bad_digit then
+                print(text: "bad digit");
+            when parse_error.too_big then
+                print(text: "too big");
+        end match
+        print(text: "\n");
         return;
-    }
-    print_u64(value);
-    print("\n");
-}
+    end else
+    print_u64(value: value);
+    print(text: "\n");
+end function
 
-constant good: [4]u8 = bytes_of("1234");
-constant bad: [3]u8 = bytes_of("1x3");
+constant good: array 4 of u8 = bytes_of(text: "1234");
 
-function main() {
-    show(good[0..4]);
-    show(bad[0..3]);
-    show(good[0..0]);
-    show(good[1..3]);
-}
+constant bad: array 3 of u8 = bytes_of(text: "1x3");
+
+function main
+    show(text: good from 0 to 4);
+    show(text: bad from 0 to 3);
+    show(text: good from 0 to 0);
+    show(text: good from 1 to 3);
+end function

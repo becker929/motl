@@ -1,2 +1,0 @@
-error: illegal_character at 3:12: MotL code is plain ASCII, and this character is U+00E9.
-  help: Names and code use ASCII only. Inside a string, write this character as `\u{e9}`.

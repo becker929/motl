@@ -1,2 +1,0 @@
-error: type_mismatch at 3:30: `2` is a whole number, but `f64` is expected here.
-  help: Write a float with a point: `2.0`.

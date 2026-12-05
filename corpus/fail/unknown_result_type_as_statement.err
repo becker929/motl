@@ -1,2 +1,0 @@
-error: unused_result at 3:5: The result of `later` is thrown away.
-  help: Use it, or discard it on purpose with `_ = later(...);`.

@@ -1,2 +1,0 @@
-error: bad_main at 2:10: `main` can't return a value.
-  help: Write `function main() {`. To end with a status code, call `exit(code);`.

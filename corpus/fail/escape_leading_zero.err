@@ -1,2 +1,0 @@
-error: bad_string at 3:11: Escapes don't use leading zeros: `\u{0e9}`.
-  help: Write `\u{e9}`.

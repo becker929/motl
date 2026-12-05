@@ -1,2 +1,0 @@
-error: unreachable_code at 5:9: This statement can never run.
-  help: The code before it always leaves, by `return`, `fail`, `break`, `continue` or `exit`. Delete it or move it above.

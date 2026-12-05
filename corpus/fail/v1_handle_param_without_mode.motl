@@ -1,7 +1,7 @@
-// expect: error mode_mismatch 2:15
-function take(handle: file) {
+// expect: error mode_mismatch 2:21
+function take takes handle: file
     _ = handle;
-}
+end function
 
-function main() {
-}
+function main
+end function

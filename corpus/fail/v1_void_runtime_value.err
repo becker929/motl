@@ -1,2 +1,0 @@
-error: void_value at 3:24: `sleep_milliseconds` gives no value, so it can't be used here.
-  help: It only does something. Call it as its own statement: `sleep_milliseconds(...);`.

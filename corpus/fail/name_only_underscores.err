@@ -1,2 +1,0 @@
-error: bad_identifier at 3:5: `__` is not a name.
-  help: Write `_ = value;` to discard a value, or use a name that starts with a letter.

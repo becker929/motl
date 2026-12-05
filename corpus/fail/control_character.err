@@ -1,2 +1,0 @@
-error: illegal_character at 3:5: This file contains an invisible control character, U+0007.
-  help: Delete it. Only spaces and newlines may separate code.

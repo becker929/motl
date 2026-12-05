@@ -1,2 +1,0 @@
-error: reserved_name at 3:9: `bool` is a type name, so it can't name a variable.
-  help: Pick another name.
