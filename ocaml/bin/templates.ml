@@ -220,6 +220,7 @@ let table = [
   ({|field_order|}, (false, {|The field `${field}` is out of order.|}, {|Give the fields in the order they were declared: ${fields}.|}));
   ({|duplicate_field|}, (false, {|The field `${field}` is given twice.|}, {|Each field appears once.|}));
   ({|duplicate_variant|}, (false, {|The variant `${variant}` is listed twice.|}, {|Each variant of a choice appears once.|}));
+  ({|unknown_field.not_struct|}, (false, {|${type} has no fields, so it has no field named `${field}`.|}, {|Only a struct has fields. A choice's variants are written `color.red`, on the choice's name.|}));
   ({|unknown_field|}, (false, {|`${struct}` has no field named `${field}`.|}, {|Its fields are ${fields}.|}));
   ({|unknown_variant|}, (false, {|`${enum}` has no variant named `${variant}`.|}, {|Its variants are ${variants}.|}));
   ({|bad_conversion|}, (false, {|`${kw}` can't convert ${from} to ${to}.|}, {|${conversion_help}|}));

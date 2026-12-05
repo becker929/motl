@@ -1304,6 +1304,12 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "unknown_field.not_struct",
+        message: r#"${type} has no fields, so it has no field named `${field}`."#,
+        help: r#"Only a struct has fields. A choice's variants are written `color.red`, on the choice's name."#,
+        names: false,
+    },
+    Template {
         key: "unknown_field",
         message: r#"`${struct}` has no field named `${field}`."#,
         help: r#"Its fields are ${fields}."#,

@@ -1,0 +1,6 @@
+// expect: error type_mismatch 5:15
+function main() {
+    mutable values: [8]i64 = fill(0);
+    values[0] = 1;
+    print_i64(fill(values[5..6]));
+}
