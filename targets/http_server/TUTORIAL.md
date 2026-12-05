@@ -18,10 +18,10 @@ You'll meet most of MotL v0.1 on the way: handles, error unions, optionals, slic
 name = "http_server"
 kind = "program"
 stack_budget = 262144
-lexicons = ["net"]
+lexicons = ["net", "parse", "time"]
 ```
 
-`lexicons = ["net"]` lets your names use networking words like `request`, `response` and `server`. Every name in MotL is made of words from the files in `lexicon/`. If you need a word that isn't there, define it in a `glossary.txt` next to `motl.toml`, one `word: what it means` per line.
+`lexicons` lets your names use words beyond the core ones: `net` for words like `request`, `response` and `server`, `parse` for `parse`, and `time` for `deadline` in step 8. Every name in MotL is made of words from the files in `lexicon/`. If you need a word that isn't there, define it in a `glossary.txt` next to `motl.toml`, one `word: what it means` per line.
 
 Two buttons give you feedback:
 
@@ -31,11 +31,11 @@ Two buttons give you feedback:
 Run is less useful here. The server never exits, so the IDE stops it after 10 seconds, and nothing has connected to it in that time. To try it by hand on the Mac, copy the fixtures into the package and run it from a shell:
 
 ```bash
-cp -R ~/Desktop/motl/targets/http_server/fixtures/* ~/Desktop/motl/workspace/http_server/
+cp -R targets/http_server/fixtures/* workspace/http_server/
 ```
 
 ```bash
-cd ~/Desktop/motl/workspace/http_server && python3 -I ../../tools/motl.py run .
+cd workspace/http_server && python3 -I ../../tools/motl.py run .
 ```
 
 Then `curl -i http://127.0.0.1:8089/` from another shell.
@@ -84,7 +84,7 @@ Tap **Check targets**. Five cases pass, the ones whose answer is 404. Everything
 
 Here's what's going on.
 
-**Errors are handled where they happen.** `tcp_listen` returns a `listener` or fails with a `net_error`. The `else failure { ... }` clause runs on failure, with `failure` bound to the error. The block must leave: by `return`, `fail`, `break`, `continue` or `exit`. Leave off the `else` and you get:
+**Errors are handled where they happen.** `tcp_listen` returns a `listener` or fails with a `net_error`. The `else failure { ... }` clause runs on failure, with `failure` bound to the error. The block must leave: by `return`, `fail`, `break`, `continue` or `exit`. Leave off an `else`, like the one on `connection_read` in `answer`, and you get:
 
 ```
 error: unhandled_error at src/main.motl:25:20: `connection_read` can fail with `net_error`, and this call doesn't handle it.
@@ -109,7 +109,7 @@ Look at `answer`'s early `return`s too. `answer` borrows the connection `inout` 
 **Strings exist only inside `print` and `bytes_of`.** `bytes_of` makes a `[N]u8` constant, and N must be exactly right. You don't have to count: write any size and the error tells you the real one.
 
 ```
-error: type_mismatch at src/main.motl:2:23: `reply` is declared `[80]u8`, but its value is `[86]u8`.
+error: type_mismatch at src/main.motl:2:26: `reply` is declared `[80]u8`, but its value is `[86]u8`.
 ```
 
 There's no `\r` escape. The escapes are `\n`, `\t`, `\\`, `\"` and `\u{...}`, so a carriage return is `\u{d}`.
@@ -720,13 +720,7 @@ Replace the two lines from step 6 with an `if` on `got_reply`. Close the connect
 
 The compiler checks the shape. Each branch must consume `peer` exactly once, or you get `handle_maybe_closed` at the `if`.
 
-The checker can't tell the two apart, but the fuzzer can. It sends thousands of generated requests and compares every response with a model of the brief. That includes mutated request lines, paths near the length limits, links, FIFOs, wrong-case names, heads that end right at byte 4096, requests split into tiny pieces, bursts of connections, and clients that hang up or reset. `--slow` adds clients that trickle a byte every 1.2 seconds. Each must be dropped at 5 seconds, and dropped for good: the fuzzer keeps the dropped client's socket open and times the next request.
-
-```bash
-python3 -I targets/fuzz_http.py workspace/http_server -n 5000 --slow
-```
-
-Before your change, that next request waits 2 seconds. `connection_close` sent the end of data, but the dropped client ignored it, so the server sat out the whole linger time with nobody else served. After your change, it waits for nothing. Add `--compiler ocaml` or `--compiler rust` for the other builds. A failure prints the request and saves it to `fuzz-http-failure.bin`.
+The checker can't tell the two apart. The fuzzer can, once step 8 is done too.
 
 ## 8. Your turn: a real deadline
 
@@ -737,6 +731,14 @@ The brief says to read the request "for up to 5 seconds". `read_head` waits up t
 - `connection_read` takes the timeout as `u32`, so convert with `as(u32, ...)`. `as` traps if the value doesn't fit, and it always fits here. Round up, because a timeout of 0 means "wait forever".
 
 The checker's silent client still passes. To see the difference by hand, run the server and type a request slowly into `nc 127.0.0.1 8089`.
+
+The fuzzer checks steps 7 and 8 together. It sends thousands of generated requests and compares every response with a model of the brief. That includes mutated request lines, paths near the length limits, links, FIFOs, wrong-case names, heads that end right at byte 4096, requests split into tiny pieces, bursts of connections, and clients that hang up or reset. `--slow` adds clients that trickle a byte every 1.2 seconds. Each must be dropped at 5 seconds, and dropped for good: the fuzzer keeps the dropped client's socket open and times the next request.
+
+```bash
+python3 -I targets/fuzz_http.py workspace/http_server -n 5000 --slow
+```
+
+With step 8 done but not step 7, that next request waits 2 seconds. `connection_close` sent the end of data, but the dropped client ignored it, so the server sat out the whole linger time with nobody else served. With both, it waits for nothing. Without step 8, `--slow` fails sooner: a client trickling a byte every 1.2 seconds is never dropped, because each byte restarts the 5-second read. Add `--compiler ocaml` or `--compiler rust` for the other builds. A failure prints the request and saves it to `fuzz-http-failure.bin`.
 
 ## 9. Done
 
