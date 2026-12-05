@@ -10,9 +10,9 @@ enum level {
 }
 
 fn main() {
-    let ee: entry = entry { len: 3, match_count: 1 };
-    print_u64(ee.len);
-    print_u64(ee.match_count);
+    let record: entry = entry { len: 3, match_count: 1 };
+    print_u64(record.len);
+    print_u64(record.match_count);
     print_bool(eq(level.print, level.print));
     print("\n");
 }

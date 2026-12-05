@@ -1,6 +1,6 @@
 // expect: exit 0
-fn kind(nn: u8) {
-    match nn {
+fn kind(number: u8) {
+    match number {
         when 0 {
             print("zero");
         }
@@ -13,8 +13,8 @@ fn kind(nn: u8) {
     }
 }
 
-fn sign(nn: i32) {
-    match nn {
+fn sign(number: i32) {
+    match number {
         when neg(1) {
             print("minus one");
         }

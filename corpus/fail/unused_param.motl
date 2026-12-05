@@ -1,5 +1,5 @@
 // expect: error unused_variable 2
-fn helper(num: i64) {
+fn helper(number: i64) {
     print("x\n");
 }
 

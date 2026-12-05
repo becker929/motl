@@ -1,0 +1,7 @@
+// expect: error unknown_word 2:4
+fn frobnicate() {
+}
+
+fn main() {
+    frobnicate();
+}

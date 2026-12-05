@@ -1,24 +1,24 @@
 // expect: exit 0
-fn is_prime(num: i64): bool {
-    var dd: i64 = 2;
-    var prime: bool = ge(num, 2);
-    while and(prime, le(mul(dd, dd), num)) {
-        if eq(rem(num, dd), 0) {
+fn is_prime(number: i64): bool {
+    var divisor: i64 = 2;
+    var prime: bool = ge(number, 2);
+    while and(prime, le(mul(divisor, divisor), number)) {
+        if eq(rem(number, divisor), 0) {
             prime = false;
         }
-        dd = add(dd, 1);
+        divisor = add(divisor, 1);
     }
     return prime;
 }
 
 fn main() {
-    var nn: i64 = 2;
-    while lt(nn, 50) {
-        if is_prime(nn) {
-            print_i64(nn);
+    var number: i64 = 2;
+    while lt(number, 50) {
+        if is_prime(number) {
+            print_i64(number);
             print(" ");
         }
-        nn = add(nn, 1);
+        number = add(number, 1);
     }
     print("\n");
 }

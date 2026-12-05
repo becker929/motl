@@ -8,15 +8,15 @@ fn bump(inout count: i64) {
     count = add(count, 1);
 }
 
-fn zero_first(inout buf: []u8) {
-    buf[0] = 0;
+fn zero_first(inout buffer: []u8) {
+    buffer[0] = 0;
 }
 
 fn main() {
-    var nn: i64 = 0;
-    bump(inout nn);
-    bump(inout nn);
-    print_i64(nn);
+    var number: i64 = 0;
+    bump(inout number);
+    bump(inout number);
+    print_i64(number);
     print(" ");
     var stats: counter = counter { hits: 0, misses: 10 };
     bump(inout stats.misses);

@@ -1,10 +1,10 @@
-// expect: error field_order 8:29
+// expect: error field_order 8:35
 struct point {
-    xx: i64,
-    yy: i64
+    east: i64,
+    north: i64
 }
 
 fn main() {
-    let pp: point = point { yy: 2, xx: 1 };
-    print_i64(pp.xx);
+    let location: point = point { north: 2, east: 1 };
+    print_i64(location.east);
 }

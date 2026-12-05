@@ -1,5 +1,5 @@
-// expect: error syntax_error 3:18
+// expect: error syntax_error 3:21
 fn main() {
-    for ii in 10 {
+    for index in 10 {
     }
 }

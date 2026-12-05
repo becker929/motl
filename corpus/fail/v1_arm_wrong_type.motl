@@ -5,8 +5,8 @@ enum color {
     blue
 }
 
-fn show(cc: color) {
-    match cc {
+fn show(shade: color) {
+    match shade {
         when 1 {
             print("one");
         }

@@ -3,8 +3,8 @@ enum check_error {
     negative
 }
 
-fn require_positive(nn: i64) fails check_error {
-    if lt(nn, 0) {
+fn require_positive(number: i64) fails check_error {
+    if lt(number, 0) {
         fail check_error.negative;
     }
 }
@@ -15,8 +15,8 @@ fn main() {
         return;
     }
     print("five ok\n");
-    require_positive(neg(5)) else err {
-        print_bool(eq(err, check_error.negative));
+    require_positive(neg(5)) else failure {
+        print_bool(eq(failure, check_error.negative));
         print("\n");
         exit(3);
     }

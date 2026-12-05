@@ -1,5 +1,5 @@
 // expect: error var_never_assigned 3
 fn main() {
-    var xx: i64 = 1;
-    print_i64(xx);
+    var amount: i64 = 1;
+    print_i64(amount);
 }

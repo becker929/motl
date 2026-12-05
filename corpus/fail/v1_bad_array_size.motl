@@ -1,5 +1,5 @@
-// expect: error bad_array_size 3:14
+// expect: error bad_array_size 3:19
 fn main() {
-    let xs: [0]u8 = fill(0);
-    print_u64(len(xs));
+    let numbers: [0]u8 = fill(0);
+    print_u64(len(numbers));
 }

@@ -1,0 +1,2 @@
+error: bad_config at motl.toml:4:20: `net` is listed twice.
+  help: List each lexicon once.

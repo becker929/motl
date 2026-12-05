@@ -1,0 +1,2 @@
+gizmo: a small device
+Widget: a device

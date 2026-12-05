@@ -1,6 +1,6 @@
 // expect: test 0
-fn double(nn: i64): i64 {
-    return mul(nn, 2);
+fn double(number: i64): i64 {
+    return mul(number, 2);
 }
 
 test "doubles" {

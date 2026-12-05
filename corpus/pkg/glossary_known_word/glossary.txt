@@ -1,0 +1,2 @@
+gizmo: a small device
+request: what a client sends

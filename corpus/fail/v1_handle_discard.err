@@ -1,2 +1,2 @@
-error: handle_copy at 8:9: `ff` is a handle, so it can't be copied.
-  help: A handle is used only as `inout ff` and closed with `sink ff`. One variable holds it for its whole life.
+error: handle_copy at 8:9: `document` is a handle, so it can't be copied.
+  help: A handle is used only as `inout document` and closed with `sink document`. One variable holds it for its whole life.

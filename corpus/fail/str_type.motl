@@ -1,5 +1,5 @@
 // expect: error unknown_type 3
 fn main() {
-    let ss: str = "x";
-    print(ss);
+    let message: str = "x";
+    print(message);
 }

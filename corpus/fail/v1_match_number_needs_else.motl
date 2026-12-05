@@ -1,6 +1,6 @@
 // expect: error match_else 7:5
-fn show(nn: u8) {
-    match nn {
+fn show(number: u8) {
+    match number {
         when 1 {
             print("one");
         }

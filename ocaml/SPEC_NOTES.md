@@ -71,7 +71,7 @@ re-snapshotting:
     a brace list of byte values.
 14. **`${what}` in `no_type_context`**: settled by the lead (MESSAGES.md). It is
     `` `none` `` or `` `fill` `` with backticks, or the words "an array".
-15. **Field access on a value that isn't a struct** (`xx.bb` with `xx: i64`) has
+15. **Field access on a value that isn't a struct** (`east.right` with `east: i64`) has
     no entry of its own. **Chosen:** `unknown_field` with `${struct}` the type
     and an empty field list.
 16. **Mismatches for array elements, `fill` values and `some` values** have no

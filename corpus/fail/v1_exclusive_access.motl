@@ -1,6 +1,6 @@
 // expect: error exclusive_access 8:24
-fn pair(inout aa: [2]i64, bb: [2]i64) {
-    aa[0] = bb[1];
+fn pair(inout left: [2]i64, right: [2]i64) {
+    left[0] = right[1];
 }
 
 fn main() {

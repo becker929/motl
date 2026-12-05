@@ -1,0 +1,18 @@
+// expect: error unknown_word 14:37
+enum check_error {
+    bad
+}
+
+fn check(value: i64): i64 fails check_error {
+    if lt(value, 0) {
+        fail check_error.bad;
+    }
+    return value;
+}
+
+fn main() {
+    let result: i64 = check(1) else oops_err {
+        return;
+    }
+    print_i64(result);
+}

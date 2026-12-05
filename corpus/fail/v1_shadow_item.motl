@@ -1,7 +1,7 @@
 // expect: error shadowing 8:9
 struct point {
-    xx: i64,
-    yy: i64
+    east: i64,
+    north: i64
 }
 
 fn main() {

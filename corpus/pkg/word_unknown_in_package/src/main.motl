@@ -1,0 +1,4 @@
+fn main() {
+    let gizmo: i64 = 2;
+    print_i64(gizmo);
+}

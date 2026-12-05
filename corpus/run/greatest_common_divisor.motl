@@ -1,0 +1,16 @@
+// expect: exit 0
+fn greatest_common_divisor(first: i64, second: i64): i64 {
+    var left: i64 = first;
+    var right: i64 = second;
+    while ne(right, 0) {
+        let remainder: i64 = rem(left, right);
+        left = right;
+        right = remainder;
+    }
+    return left;
+}
+
+fn main() {
+    print_i64(greatest_common_divisor(1071, 462));
+    print("\n");
+}

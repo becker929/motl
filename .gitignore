@@ -10,3 +10,4 @@ workspace/
 .build/
 .ide-trash/
 fuzz-http-failure.bin
+__pycache__/

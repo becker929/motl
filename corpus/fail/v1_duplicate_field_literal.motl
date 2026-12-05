@@ -1,10 +1,10 @@
-// expect: error duplicate_field 8:36
+// expect: error duplicate_field 8:44
 struct point {
-    xx: i64,
-    yy: i64
+    east: i64,
+    north: i64
 }
 
 fn main() {
-    let pp: point = point { xx: 1, xx: 2 };
-    print_i64(pp.xx);
+    let location: point = point { east: 1, east: 2 };
+    print_i64(location.east);
 }

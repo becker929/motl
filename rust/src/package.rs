@@ -10,9 +10,12 @@ use crate::lexer::KEYWORDS;
 /// What `motl.toml` says.
 pub struct Config {
     pub program: bool,
+    /// The package name, and the position of its first character.
+    pub name: String,
+    pub name_pos: Pos,
 }
 
-const KEYS: [&str; 3] = ["name", "kind", "stack_budget"];
+const KEYS: [&str; 4] = ["name", "kind", "stack_budget", "lexicons"];
 
 fn at(pos: Pos, key: &str, vars: &[(&str, &str)]) -> CompileError {
     let mut e = CompileError::new(key, pos, vars);
@@ -44,6 +47,8 @@ fn config(dir: &Path, building: bool) -> Result<Config> {
     let text: String = source.chars.iter().collect();
     let mut seen = 0;
     let mut program = true;
+    let mut name = String::new();
+    let mut name_pos = Pos::START;
     for (n, line) in text.split('\n').enumerate() {
         let line_no = n as u32 + 1;
         if line.is_empty() || line.starts_with('#') {
@@ -75,7 +80,10 @@ fn config(dir: &Path, building: bool) -> Result<Config> {
                 if !ok {
                     return Err(at(value_pos, "bad_config.name", &[]));
                 }
+                name = value[1..value.len() - 1].to_string();
+                name_pos = Pos { line: line_no, col: value_pos.col + 1 };
             }
+            "lexicons" => lexicons(value, value_pos)?,
             "kind" => match value {
                 "\"program\"" => program = true,
                 "\"library\"" => {
@@ -101,7 +109,99 @@ fn config(dir: &Path, building: bool) -> Result<Config> {
     if seen < KEYS.len() {
         return Err(at(source.end_pos(), "bad_config.missing_key", &[("expected_key", KEYS[seen])]));
     }
-    Ok(Config { program })
+    Ok(Config { program, name, name_pos })
+}
+
+/// The `lexicons` value (SPEC.md section 12.1): `[]` or `["a", "b"]`.
+fn lexicons(value: &str, value_pos: Pos) -> Result<()> {
+    let bad = || Err(at(value_pos, "bad_config.lexicons", &[]));
+    let b = value.as_bytes();
+    let n = b.len();
+    if n < 2 || b[0] != b'[' || b[n - 1] != b']' {
+        return bad();
+    }
+    // (start, name) of each entry
+    let mut entries: Vec<(usize, &str)> = Vec::new();
+    if n > 2 {
+        let mut k = 1;
+        loop {
+            if b[k] != b'"' {
+                return bad();
+            }
+            let s = k + 1;
+            let mut e = s;
+            while e < n - 1 && (b[e].is_ascii_lowercase() || b[e].is_ascii_digit()) {
+                e += 1;
+            }
+            if e == s || !b[s].is_ascii_lowercase() || b[e] != b'"' {
+                return bad();
+            }
+            entries.push((s, &value[s..e]));
+            k = e + 1;
+            if k == n - 1 {
+                break;
+            }
+            if k + 1 >= n || b[k] != b',' || b[k + 1] != b' ' {
+                return bad();
+            }
+            k += 2;
+        }
+    }
+    let mut listed: Vec<&str> = Vec::new();
+    for (s, lexicon) in entries {
+        let pos = Pos { line: value_pos.line, col: value_pos.col + s as u32 - 1 };
+        let Some(index) = crate::words::lexicon_index(lexicon) else {
+            return Err(at(pos, "bad_config.unknown_lexicon", &[("lexicon", lexicon)]));
+        };
+        if listed.contains(&lexicon) {
+            return Err(at(pos, "bad_config.duplicate_lexicon", &[("lexicon", lexicon)]));
+        }
+        listed.push(lexicon);
+        crate::words::use_lexicon(index);
+    }
+    Ok(())
+}
+
+/// `glossary.txt` (SPEC.md section 12.3), if the package has one.
+fn glossary(dir: &Path) -> Result<()> {
+    let Ok(bytes) = std::fs::read(dir.join("glossary.txt")) else {
+        return Ok(());
+    };
+    let in_glossary = |mut e: CompileError| {
+        e.path = Some("glossary.txt".to_string());
+        e
+    };
+    let source = crate::source::load(&bytes).map_err(in_glossary)?;
+    if let Some(i) = source.chars.iter().position(|&c| c == '\t' || c == '\r') {
+        let key = if source.chars[i] == '\t' { "bad_whitespace.tab" } else { "bad_whitespace.carriage_return" };
+        return Err(in_glossary(CompileError::new(key, source.pos(i), &[])));
+    }
+    let text: String = source.chars.iter().collect();
+    let mut defined: Vec<(String, u32)> = Vec::new();
+    for (n, line) in text.split('\n').enumerate() {
+        let line_no = n as u32 + 1;
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let start = Pos { line: line_no, col: 1 };
+        let b = line.as_bytes();
+        let w = b.iter().take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit()).count();
+        if w == 0 || w > 31 || !b[0].is_ascii_lowercase() || w + 2 >= b.len() || b[w] != b':' || b[w + 1] != b' ' || b[w + 2] == b' ' {
+            return Err(in_glossary(CompileError::new("bad_config.glossary_line", start, &[])));
+        }
+        let word = &line[..w];
+        if let Some(l) = crate::words::lexicon_of(word) {
+            let lexicon = crate::lexicon_data::NAMES[l];
+            return Err(in_glossary(CompileError::new("bad_config.glossary_known", start, &[("word", word), ("lexicon", lexicon)])));
+        }
+        if let Some((_, first)) = defined.iter().find(|(d, _)| d == word) {
+            let first = first.to_string();
+            return Err(in_glossary(CompileError::new("bad_config.glossary_duplicate", start, &[("word", word), ("line", &first)])));
+        }
+        defined.push((word.to_string(), line_no));
+        crate::words::add_glossary_word(word);
+    }
+    Ok(())
 }
 
 fn collect(dir: &Path, rel: &str, out: &mut Vec<String>) {
@@ -145,6 +245,11 @@ pub fn module(bytes: &[u8], path: String, file: Option<String>, line_path: Strin
 pub fn load(dir_text: &str, building: bool) -> Result<(Config, Vec<ModInfo>)> {
     let dir = PathBuf::from(dir_text);
     let cfg = config(&dir, building)?;
+    glossary(&dir)?;
+    if let Some(mut e) = crate::words::check(&cfg.name, cfg.name_pos) {
+        e.path = Some("motl.toml".to_string());
+        return Err(e);
+    }
     let mut files = Vec::new();
     collect(&dir.join("src"), "", &mut files);
     let mut named: Vec<(String, String)> =
@@ -155,6 +260,12 @@ pub fn load(dir_text: &str, building: bool) -> Result<(Config, Vec<ModInfo>)> {
             let mut e = CompileError::new("bad_module_name", Pos::START, &[("part", part)]);
             e.path = Some(format!("src/{file}"));
             return Err(e);
+        }
+        for part in module.split('.') {
+            if let Some(mut e) = crate::words::check(part, Pos::START) {
+                e.path = Some(format!("src/{file}"));
+                return Err(e);
+            }
         }
     }
     let mut modules = Vec::new();

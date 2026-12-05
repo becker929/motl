@@ -102,7 +102,7 @@ the file, the spec section, the readings, and the choice.
 - Readings: (a) the first field that differs from the declaration order
   position by position; (b) the first field that has a field declared
   before it written after it.
-- Choice: (b). With (a), `point { yy: 2 }` (missing `xx`) would be
+- Choice: (b). With (a), `point { north: 2 }` (missing `east`) would be
   `field_order`; with (b) it is `missing_field`, which says what is wrong.
 
 ### 10. `motl.toml` after all three settings

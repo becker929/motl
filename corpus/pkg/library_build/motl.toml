@@ -1,3 +1,4 @@
 name = "library_build"
 kind = "library"
 stack_budget = 262144
+lexicons = []

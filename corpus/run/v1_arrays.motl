@@ -2,16 +2,16 @@
 fn main() {
     let digits: [4]i64 = [3, 1, 4, 1];
     var total: i64 = 0;
-    for ii in 0..len(digits) {
-        total = add(total, digits[ii]);
+    for index in 0..len(digits) {
+        total = add(total, digits[index]);
     }
     print_i64(total);
     print(" ");
-    var buf: [8]u8 = fill(0);
-    buf[2] = 7;
-    print_u64(buf[2]);
+    var buffer: [8]u8 = fill(0);
+    buffer[2] = 7;
+    print_u64(buffer[2]);
     print(" ");
-    print_u64(len(buf));
+    print_u64(len(buffer));
     print(" ");
     let first: [3]i64 = [1, 2, 3];
     var copy: [3]i64 = first;

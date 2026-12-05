@@ -1,4 +1,4 @@
-// expect: error syntax_error 3:13
+// expect: error syntax_error 3:17
 fn main() {
-    let xx: = 1;
+    let amount: = 1;
 }

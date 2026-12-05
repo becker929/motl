@@ -1,0 +1,5 @@
+// expect: error unknown_word 2:7
+const kk: i64 = 1;
+
+fn main() {
+}

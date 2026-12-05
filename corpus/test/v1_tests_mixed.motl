@@ -1,6 +1,6 @@
 // expect: test 1
-fn add_one(nn: i64): i64 {
-    return add(nn, 1);
+fn add_one(number: i64): i64 {
+    return add(number, 1);
 }
 
 test "first" {

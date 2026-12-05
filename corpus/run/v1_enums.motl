@@ -5,8 +5,8 @@ enum color {
     blue
 }
 
-fn describe(cc: color) {
-    match cc {
+fn describe(shade: color) {
+    match shade {
         when color.red {
             print("red");
         }

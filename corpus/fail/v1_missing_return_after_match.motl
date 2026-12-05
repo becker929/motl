@@ -5,8 +5,8 @@ enum color {
     blue
 }
 
-fn code(cc: color): u8 {
-    match cc {
+fn code(shade: color): u8 {
+    match shade {
         when color.red {
             return 1;
         }

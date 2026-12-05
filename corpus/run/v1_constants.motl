@@ -1,7 +1,7 @@
 // expect: exit 0
 struct point {
-    xx: i64,
-    yy: i64
+    east: i64,
+    north: i64
 }
 
 enum color {
@@ -10,7 +10,7 @@ enum color {
 }
 
 const powers: [5]u16 = [1, 2, 4, 8, 16];
-const origin: point = point { xx: 0, yy: neg(3) };
+const origin: point = point { east: 0, north: neg(3) };
 const favorite: color = color.green;
 const pi: f64 = 3.14159;
 const flags: [2]bool = [true, false];
@@ -18,7 +18,7 @@ const flags: [2]bool = [true, false];
 fn main() {
     print_u64(powers[4]);
     print(" ");
-    print_i64(origin.yy);
+    print_i64(origin.north);
     print(" ");
     print_bool(eq(favorite, color.green));
     print(" ");

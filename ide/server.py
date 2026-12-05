@@ -110,7 +110,10 @@ def read_text(full):
         return {'error': 'This file isn\'t UTF-8 text.'}
 
 
-TOML = 'name = "%s"\nkind = "%s"\nstack_budget = 262144\n'
+TOML = 'name = "%s"\nkind = "%s"\nstack_budget = 262144\nlexicons = [%s]\n'
+# A package named after a target program starts with that target's lexicons.
+TARGET_LEXICONS = {'http_server': ['net'], 'graph_search': ['graph'], 'game_loop': ['time'],
+                   'mp3_to_wav': ['audio'], 'parser': ['parse']}
 MAIN = 'fn main() {\n    print("hello\\n");\n}\n\ntest "hello runs" {\n    expect(true);\n}\n'
 LIB = 'pub fn double(value: i64): i64 {\n    return mul(value, 2);\n}\n\ntest "doubles" {\n    expect_eq(double(21), 42);\n}\n'
 
@@ -134,7 +137,8 @@ def new_item(root, path, kind):
         if not re.fullmatch(r'(?=[a-z0-9_]{2,31}$)[a-z][a-z0-9]*(?:_[a-z0-9]+)*', name):
             raise Bad('A package name follows the rules for names: lowercase letters, digits and single underscores, 2 to 31 characters.')
         os.makedirs(os.path.join(full, 'src'))
-        open(os.path.join(full, 'motl.toml'), 'w').write(TOML % (name, kind))
+        lexicons = ', '.join('"%s"' % n for n in TARGET_LEXICONS.get(name, []))
+        open(os.path.join(full, 'motl.toml'), 'w').write(TOML % (name, kind, lexicons))
         open(os.path.join(full, 'src', 'main.motl'), 'w').write(MAIN if kind == 'program' else LIB)
     else:
         raise Bad('unknown kind')

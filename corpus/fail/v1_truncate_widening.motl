@@ -1,5 +1,5 @@
 // expect: error bad_conversion 4:15
 fn main() {
-    let aa: u8 = 1;
-    print_u64(truncate(u64, aa));
+    let left: u8 = 1;
+    print_u64(truncate(u64, left));
 }

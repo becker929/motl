@@ -4,6 +4,6 @@ fn bump(inout count: i64) {
 }
 
 fn main() {
-    let nn: i64 = 0;
-    bump(inout nn);
+    let number: i64 = 0;
+    bump(inout number);
 }

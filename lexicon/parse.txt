@@ -1,0 +1,18 @@
+# Parsing: reading expressions.
+evaluate: compute the value of an expression
+expression: text that computes a value
+infix: written with the operator between its operands
+minus: the character -
+operand: a value that an operator acts on
+operator: a symbol that stands for an operation
+parenthesis: the character ( or )
+parse: read text into a structure
+parser: code that parses text
+plus: the character +
+pop: take the last item off a stack
+postfix: written with the operator after its operands
+precedence: which operator binds tighter
+push: put an item on top of a stack
+token: one unit of text, like a number or an operator
+tokens: more than one token
+unary: taking one operand

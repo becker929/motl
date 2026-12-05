@@ -2,8 +2,8 @@
 const path: [11]u8 = bytes_of("missing.txt");
 
 fn main() {
-    var input: file = file_open_read(path[0..11]) else err {
-        match err {
+    var input: file = file_open_read(path[0..11]) else failure {
+        match failure {
             when file_error.not_found {
                 print("not found\n");
             }

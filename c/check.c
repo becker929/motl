@@ -40,7 +40,7 @@ static Vec calls;       /* calls between user functions, in check order */
 
 static const char *const PRIORITY[] = {
     "unreachable_code", "break_outside", "unknown_name", "unknown_module", "not_public", "unknown_field",
-    "unknown_variant", "reserved_name", "shadowing", "unknown_type", "bad_array_size", "slice_position",
+    "unknown_variant", "reserved_name", "unknown_word", "shadowing", "unknown_type", "bad_array_size", "slice_position",
     "handle_in_value", "wrong_arity", "not_callable", "not_indexable", "mode_mismatch", "not_a_place",
     "not_assignable", "exclusive_access", "handle_copy", "unhandled_error", "bad_else", "void_value",
     "unused_result", "no_type_context", "array_length", "missing_field", "duplicate_field", "field_order",
@@ -120,6 +120,15 @@ static bool is_type_word(const char *name) {
         if (strcmp(words[k], name) == 0) return true;
     }
     return false;
+}
+
+/* unknown_word for a declaration (section 7.5). */
+static void check_words(const char *name, Pos pos) {
+    const char *key, *lexicon;
+    char *word = first_non_word(name, &key, &lexicon);
+    if (!word) return;
+    if (lexicon) note("unknown_word", pos, key, "word", word, "lexicon", lexicon, NULL);
+    else note("unknown_word", pos, key, "word", word, NULL);
 }
 
 /* reserved_name for a declaration; returns whether one was noted. */
@@ -1434,6 +1443,7 @@ static Expr *not_constant(Expr *e) {
 
 static Local *declare(char *name, Pos pos, LocalKind kind, Type *type, char *type_text) {
     check_reserved(name, pos, kind == L_PARAM ? "parameter" : "variable");
+    check_words(name, pos);
     Item *it = find_item(M, name);
     Use *u = find_use(M, name);
     Local *prev = find_local(name);
@@ -2004,6 +2014,7 @@ static void check_item_names(void) {
             Item *it = M->items[k];
             if (!it->name) continue;
             check_reserved(it->name, it->pos, item_kind(it));
+            check_words(it->name, it->pos);
             flush();
             for (int j = 0; j < M->nuses; j++) {
                 Use *u = M->uses[j];
@@ -2056,6 +2067,8 @@ static void check_types(void) {
             Item *it = M->items[k];
             if (it->kind == IT_STRUCT) {
                 for (int j = 0; j < it->nfields; j++) {
+                    check_words(it->fields[j].name, it->fields[j].pos);
+                    flush();
                     for (int q = 0; q < j; q++) {
                         if (strcmp(it->fields[q].name, it->fields[j].name) == 0)
                             fail("duplicate_field", it->fields[j].pos, "duplicate_field", "field", it->fields[j].name, NULL);
@@ -2067,6 +2080,8 @@ static void check_types(void) {
                 }
             } else if (it->kind == IT_ENUM) {
                 for (int j = 0; j < it->nvariants; j++) {
+                    check_words(it->variants[j], it->vpos[j]);
+                    flush();
                     for (int q = 0; q < j; q++) {
                         if (strcmp(it->variants[q], it->variants[j]) == 0)
                             fail("duplicate_variant", it->vpos[j], "duplicate_variant", "variant", it->variants[j], NULL);

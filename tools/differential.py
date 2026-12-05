@@ -24,7 +24,7 @@ WORDS = ['let', 'var', 'fn', 'if', 'else', 'while', 'for', 'in', 'match', 'when'
          'inout', 'sink', 'some', 'none', 'as', 'truncate', 'bitcast', 'pub', 'use', 'struct', 'enum', 'const', 'test',
          'u8', 'i8', 'u16', 'i32', 'u64', 'i64', 'f32', 'f64', 'bool', 'add', 'sub', 'mul', 'neg', 'eq', 'lt', 'len', 'fill',
          'print', 'print_i64', 'print_u64', 'expect', 'expect_eq', 'file', 'conn', 'true', 'false', '0', '1', '255', '256',
-         'neg(1)', '1.5', '"x"', '[', ']', '(', ')', '{', '}', ',', ';', ':', '.', '..', '=', '_', '?']
+         'neg(1)', '1.5', '"x"', 'xx', 'gizmo', 'request', 'value_2', '[', ']', '(', ')', '{', '}', ',', ';', ':', '.', '..', '=', '_', '?']
 
 
 def mutate(src, r):

@@ -1,0 +1,8 @@
+// expect: error unknown_word 3:5
+struct box {
+    zz: i64,
+    zz: i64
+}
+
+fn main() {
+}

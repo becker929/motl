@@ -1,2 +1,2 @@
 error: type_mismatch at 4:19: Argument 1 of `div` must be a float, but this is `i64`.
-  help: It is written `div(aa, bb)`, where both are the same float type.
+  help: It is written `div(left, right)`, where both are the same float type.

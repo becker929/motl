@@ -1,2 +1,2 @@
-error: handle_in_value at 3:9: A `file` handle can't be stored here.
-  help: A handle lives in one `var` and is closed exactly once, so it can't be copied into other values. Declare it `var ff: file = ...`.
+error: handle_in_value at 3:15: A `file` handle can't be stored here.
+  help: A handle lives in one `var` and is closed exactly once, so it can't be copied into other values. Declare it `var document: file = ...`.

@@ -1,8 +1,8 @@
 // expect: exit 0
-fn tag(num: i64): i64 {
-    print_i64(num);
+fn tag(number: i64): i64 {
+    print_i64(number);
     print(" ");
-    return num;
+    return number;
 }
 
 fn main() {

@@ -1,0 +1,5 @@
+// expect: error unknown_word 3:9
+fn main() {
+    let total_gizmo: i64 = 1;
+    print_i64(total_gizmo);
+}

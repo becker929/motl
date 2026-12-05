@@ -3,8 +3,8 @@ enum parse_error {
     bad
 }
 
-fn parse(nn: i64): u64 fails parse_error {
-    if lt(nn, 0) {
+fn parse(number: i64): u64 fails parse_error {
+    if lt(number, 0) {
         fail parse_error.bad;
     }
     return 1;

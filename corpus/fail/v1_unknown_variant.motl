@@ -1,4 +1,4 @@
-// expect: error unknown_variant 9:27
+// expect: error unknown_variant 9:30
 enum color {
     red,
     green,
@@ -6,6 +6,6 @@ enum color {
 }
 
 fn main() {
-    let cc: color = color.purple;
-    print_bool(eq(cc, color.red));
+    let shade: color = color.purple;
+    print_bool(eq(shade, color.red));
 }

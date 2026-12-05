@@ -1,7 +1,7 @@
 // expect: exit 0
 fn main() {
-    let num: i64 = 4;
-    print_bool(eq(num, num));
-    print_bool(lt(num, num));
+    let number: i64 = 4;
+    print_bool(eq(number, number));
+    print_bool(lt(number, number));
     print("\n");
 }

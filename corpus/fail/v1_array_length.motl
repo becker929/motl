@@ -1,5 +1,5 @@
-// expect: error array_length 3:22
+// expect: error array_length 3:27
 fn main() {
-    let xs: [3]i64 = [1, 2];
-    print_i64(xs[0]);
+    let numbers: [3]i64 = [1, 2];
+    print_i64(numbers[0]);
 }

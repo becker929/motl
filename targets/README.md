@@ -13,7 +13,7 @@ These are the five programs the design doc names as v0.1's proof. Each is yours 
 ## How to work on one
 
 1. In the IDE, make a new program package named after the target, like `http_server`.
-2. Copy the target's `fixtures` folder into the package folder, so Run finds the files. Run uses the package folder as the current directory.
+2. Copy the target's `fixtures` folder into the package folder, so Run finds the files. The IDE gives the package its target's lexicon in `motl.toml` (`net`, `graph`, `time`, `audio` or `parse`), so names can use that domain's words. Run uses the package folder as the current directory.
 3. Write it. Run and Test as you go; the error messages say what MotL wants.
 4. Check it:
 

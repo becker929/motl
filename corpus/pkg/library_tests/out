@@ -1,5 +1,5 @@
-ok   main: uses mathx
-ok   mathx: squares
-FAIL mathx: cubes
-     trap: expect_eq at src/mathx.motl:14:5: got 8, expected 9
+ok   arithmetic: squares
+FAIL arithmetic: cubes
+     trap: expect_eq at src/arithmetic.motl:14:5: got 8, expected 9
+ok   main: uses arithmetic
 3 tests: 2 passed, 1 failed

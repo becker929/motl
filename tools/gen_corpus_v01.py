@@ -56,7 +56,7 @@ def test(name, src, out, status):
     write(os.path.join(CORPUS, 'test', 'v1_' + name + '.out'), out)
 
 
-def pkg(name, files, expect, out=''):
+def pkg(name, files, expect, out='', err=None):
     """files: {relative path: text}. expect: 'exit 0', 'test 1', 'trap KIND', or
     'error CODE' (the position comes from the @@ marker)."""
     d = os.path.join(CORPUS, 'pkg', name)
@@ -73,13 +73,16 @@ def pkg(name, files, expect, out=''):
         expect = '%s %s' % (expect, where)
     write(os.path.join(d, 'expect'), expect + '\n')
     write(os.path.join(d, 'out'), out)
+    if err is not None:
+        write(os.path.join(d, 'err'), err)
 
 
 def main_fn(*lines):
     return 'fn main() {\n' + ''.join('    ' + l + '\n' for l in lines) + '}\n'
 
 
-TOML = 'name = "%s"\nkind = "%s"\nstack_budget = 262144\n'
+TOML = 'name = "%s"\nkind = "%s"\nstack_budget = 262144\nlexicons = []\n'
+TOML_WITH = 'name = "%s"\nkind = "%s"\nstack_budget = 262144\nlexicons = [%s]\n'
 
 # ---------------------------------------------------------------- run: numbers
 
@@ -131,32 +134,32 @@ run('unsigned_bits', main_fn(
 ), '6 183 73 73 108 11\n57005\n')
 
 run('wrapping_small', main_fn(
-    'let aa: u8 = 250;',
-    'print_u64(wrap_add(aa, 10));',
+    'let left: u8 = 250;',
+    'print_u64(wrap_add(left, 10));',
     'print(" ");',
     'print_u64(wrap_mul(as(u8, 16), 16));',
     'print(" ");',
     'print_u64(wrap_sub(as(u8, 0), 1));',
     'print(" ");',
-    'let bb: i8 = 127;',
-    'print_i64(wrap_add(bb, 1));',
+    'let right: i8 = 127;',
+    'print_i64(wrap_add(right, 1));',
     'print("\\n");',
 ), '4 0 255 -128\n')
 
 run('division_kinds', main_fn(
-    'let aa: i32 = neg(7);',
-    'print_i64(div_trunc(aa, 2));',
+    'let left: i32 = neg(7);',
+    'print_i64(div_trunc(left, 2));',
     'print(" ");',
-    'print_i64(div_floor(aa, 2));',
+    'print_i64(div_floor(left, 2));',
     'print(" ");',
-    'print_i64(rem(aa, 2));',
+    'print_i64(rem(left, 2));',
     'print(" ");',
-    'print_i64(mod(aa, 2));',
+    'print_i64(mod(left, 2));',
     'print(" ");',
-    'let bb: u16 = 17;',
-    'print_u64(div_floor(bb, 5));',
+    'let right: u16 = 17;',
+    'print_u64(div_floor(right, 5));',
     'print(" ");',
-    'print_u64(mod(bb, 5));',
+    'print_u64(mod(right, 5));',
     'print("\\n");',
 ), '-3 -4 -1 1 3 2\n')
 
@@ -210,32 +213,32 @@ run('floats', main_fn(
 ), '333333 false 5551 0 false 1036831949 true true\n')
 
 run('f32_math', main_fn(
-    'let aa: f32 = 1.5;',
-    'let bb: f32 = 2.25;',
-    'print_i64(truncate(i64, mul(add(aa, bb), 100.0)));',
+    'let left: f32 = 1.5;',
+    'let right: f32 = 2.25;',
+    'print_i64(truncate(i64, mul(add(left, right), 100.0)));',
     'print(" ");',
     'let narrowed: f32 = truncate(f32, 0.1);',
     'print_u64(bitcast(u32, narrowed));',
     'print(" ");',
-    'print_i64(as(i64, as(f64, aa)));',
+    'print_i64(as(i64, as(f64, left)));',
     'print("\\n");',
-).replace('print_i64(as(i64, as(f64, aa)));', 'print_i64(truncate(i64, as(f64, aa)));'), '375 1036831949 1\n')
+).replace('print_i64(as(i64, as(f64, left)));', 'print_i64(truncate(i64, as(f64, left)));'), '375 1036831949 1\n')
 
 # ---------------------------------------------------------------- run: arrays, structs, enums
 
 run('arrays', main_fn(
     'let digits: [4]i64 = [3, 1, 4, 1];',
     'var total: i64 = 0;',
-    'for ii in 0..len(digits) {',
-    '    total = add(total, digits[ii]);',
+    'for index in 0..len(digits) {',
+    '    total = add(total, digits[index]);',
     '}',
     'print_i64(total);',
     'print(" ");',
-    'var buf: [8]u8 = fill(0);',
-    'buf[2] = 7;',
-    'print_u64(buf[2]);',
+    'var buffer: [8]u8 = fill(0);',
+    'buffer[2] = 7;',
+    'print_u64(buffer[2]);',
     'print(" ");',
-    'print_u64(len(buf));',
+    'print_u64(len(buffer));',
     'print(" ");',
     'let first: [3]i64 = [1, 2, 3];',
     'var copy: [3]i64 = first;',
@@ -251,8 +254,8 @@ run('arrays', main_fn(
 ), '9 7 8 19 truefalse\n')
 
 STRUCTS = '''struct point {
-    xx: i64,
-    yy: i64
+    east: i64,
+    north: i64
 }
 
 struct shape {
@@ -261,21 +264,21 @@ struct shape {
     filled: bool
 }
 
-fn length_squared(pp: point): i64 {
-    return add(mul(pp.xx, pp.xx), mul(pp.yy, pp.yy));
+fn length_squared(location: point): i64 {
+    return add(mul(location.east, location.east), mul(location.north, location.north));
 }
 
 fn main() {
-    let pp: point = point { xx: 3, yy: 4 };
-    print_i64(length_squared(pp));
+    let location: point = point { east: 3, north: 4 };
+    print_i64(length_squared(location));
     print(" ");
-    var box: shape = shape { corner: pp, sizes: [10, 20], filled: false };
-    box.corner.xx = 7;
+    var box: shape = shape { corner: location, sizes: [10, 20], filled: false };
+    box.corner.east = 7;
     box.sizes[1] = 25;
     box.filled = true;
-    print_i64(box.corner.xx);
+    print_i64(box.corner.east);
     print(" ");
-    print_i64(pp.xx);
+    print_i64(location.east);
     print(" ");
     print_i64(box.sizes[1]);
     print(" ");
@@ -291,8 +294,8 @@ ENUMS = '''enum color {
     blue
 }
 
-fn describe(cc: color) {
-    match cc {
+fn describe(shade: color) {
+    match shade {
         when color.red {
             print("red");
         }
@@ -317,8 +320,8 @@ fn main() {
 '''
 run('enums', ENUMS, 'red cool 2 truetrue\n')
 
-run('match_numbers', '''fn kind(nn: u8) {
-    match nn {
+run('match_numbers', '''fn kind(number: u8) {
+    match number {
         when 0 {
             print("zero");
         }
@@ -331,8 +334,8 @@ run('match_numbers', '''fn kind(nn: u8) {
     }
 }
 
-fn sign(nn: i32) {
-    match nn {
+fn sign(number: i32) {
+    match number {
         when neg(1) {
             print("minus one");
         }
@@ -356,43 +359,43 @@ fn main() {
 
 run('for_loops', main_fn(
     'var total: u32 = 0;',
-    'for ii in 0..10 {',
-    '    total = add(total, ii);',
+    'for index in 0..10 {',
+    '    total = add(total, index);',
     '}',
     'print_u64(total);',
     'print(" ");',
-    'for jj in 5..5 {',
-    '    print_i64(jj);',
+    'for place in 5..5 {',
+    '    print_i64(place);',
     '}',
-    'for kk in 0..100 {',
-    '    if eq(kk, 3) {',
+    'for factor in 0..100 {',
+    '    if eq(factor, 3) {',
     '        break;',
     '    }',
-    '    if eq(rem(kk, 2), 1) {',
+    '    if eq(rem(factor, 2), 1) {',
     '        continue;',
     '    }',
-    '    print_i64(kk);',
+    '    print_i64(factor);',
     '}',
     'print(" ");',
     'let low: u8 = 250;',
-    'for nn in low..255 {',
-    '    print_u64(nn);',
+    'for number in low..255 {',
+    '    print_u64(number);',
     '    print(",");',
     '}',
     'print("\\n");',
-).replace('total = add(total, ii);', 'total = add(total, as(u32, ii));'), '45 02 250,251,252,253,254,\n')
+).replace('total = add(total, index);', 'total = add(total, as(u32, index));'), '45 02 250,251,252,253,254,\n')
 
 run('while_break_continue', main_fn(
-    'var nn: i64 = 0;',
+    'var number: i64 = 0;',
     'while true {',
-    '    nn = add(nn, 1);',
-    '    if lt(nn, 3) {',
+    '    number = add(number, 1);',
+    '    if lt(number, 3) {',
     '        continue;',
     '    }',
-    '    if gt(nn, 5) {',
+    '    if gt(number, 5) {',
     '        break;',
     '    }',
-    '    print_i64(nn);',
+    '    print_i64(number);',
     '}',
     'print("\\n");',
 ), '345\n')
@@ -400,9 +403,9 @@ run('while_break_continue', main_fn(
 # ---------------------------------------------------------------- run: optionals and errors
 
 run('optionals', '''fn find(items: []i64, target: i64): ?u64 {
-    for ii in 0..len(items) {
-        if eq(items[ii], target) {
-            return some(ii);
+    for index in 0..len(items) {
+        if eq(items[index], target) {
+            return some(index);
         }
     }
     return none;
@@ -410,11 +413,11 @@ run('optionals', '''fn find(items: []i64, target: i64): ?u64 {
 
 fn main() {
     let values: [5]i64 = [5, 3, 4, 1, 9];
-    let at: u64 = find(values[0..5], 4) else {
+    let spot: u64 = find(values[0..5], 4) else {
         print("missing\\n");
         return;
     };
-    print_u64(at);
+    print_u64(spot);
     print(" ");
     print_bool(is_some(find(values[0..5], 7)));
     print(" ");
@@ -430,9 +433,9 @@ fn main() {
 }
 '''.replace('''        return;
     };
-    print_u64(at);''', '''        return;
+    print_u64(spot);''', '''        return;
     }
-    print_u64(at);'''), '2 false false 5\n')
+    print_u64(spot);'''), '2 false false 5\n')
 
 PARSE = '''enum parse_error {
     empty,
@@ -445,23 +448,23 @@ fn parse_digits(text: []u8): u64 fails parse_error {
         fail parse_error.empty;
     }
     var value: u64 = 0;
-    for ii in 0..len(text) {
-        let ch: u8 = text[ii];
-        if or(lt(ch, 48), gt(ch, 57)) {
+    for index in 0..len(text) {
+        let character: u8 = text[index];
+        if or(lt(character, 48), gt(character, 57)) {
             fail parse_error.bad_digit;
         }
         if gt(value, 1000000) {
             fail parse_error.too_big;
         }
-        let digit: u64 = sub(ch, 48);
+        let digit: u64 = sub(character, 48);
         value = add(mul(value, 10), digit);
     }
     return value;
 }
 
 fn show(text: []u8) {
-    let value: u64 = parse_digits(text) else err {
-        match err {
+    let value: u64 = parse_digits(text) else failure {
+        match failure {
             when parse_error.empty {
                 print("empty");
             }
@@ -495,8 +498,8 @@ run('fails_without_value', '''enum check_error {
     negative
 }
 
-fn require_positive(nn: i64) fails check_error {
-    if lt(nn, 0) {
+fn require_positive(number: i64) fails check_error {
+    if lt(number, 0) {
         fail check_error.negative;
     }
 }
@@ -507,8 +510,8 @@ fn main() {
         return;
     }
     print("five ok\\n");
-    require_positive(neg(5)) else err {
-        print_bool(eq(err, check_error.negative));
+    require_positive(neg(5)) else failure {
+        print_bool(eq(failure, check_error.negative));
         print("\\n");
         exit(3);
     }
@@ -527,15 +530,15 @@ fn bump(inout count: i64) {
     count = add(count, 1);
 }
 
-fn zero_first(inout buf: []u8) {
-    buf[0] = 0;
+fn zero_first(inout buffer: []u8) {
+    buffer[0] = 0;
 }
 
 fn main() {
-    var nn: i64 = 0;
-    bump(inout nn);
-    bump(inout nn);
-    print_i64(nn);
+    var number: i64 = 0;
+    bump(inout number);
+    bump(inout number);
+    print_i64(number);
     print(" ");
     var stats: counter = counter { hits: 0, misses: 10 };
     bump(inout stats.misses);
@@ -553,15 +556,15 @@ fn main() {
 run('swap_sort', main_fn(
     'var values: [5]i64 = [5, 2, 9, 1, 7];',
     'for pass in 0..5 {',
-    '    for ii in 0..sub(len(values), 1) {',
-    '        if gt(values[ii], values[add(ii, 1)]) {',
-    '            swap_elems(inout values, ii, add(ii, 1));',
+    '    for index in 0..sub(len(values), 1) {',
+    '        if gt(values[index], values[add(index, 1)]) {',
+    '            swap_elems(inout values, index, add(index, 1));',
     '        }',
     '    }',
     '    _ = pass;',
     '}',
-    'for jj in 0..len(values) {',
-    '    print_i64(values[jj]);',
+    'for place in 0..len(values) {',
+    '    print_i64(values[place]);',
     '    print(" ");',
     '}',
     'print("\\n");',
@@ -569,8 +572,8 @@ run('swap_sort', main_fn(
 
 run('slices', '''fn sum(items: []i64): i64 {
     var total: i64 = 0;
-    for ii in 0..len(items) {
-        total = add(total, items[ii]);
+    for index in 0..len(items) {
+        total = add(total, items[index]);
     }
     return total;
 }
@@ -600,22 +603,22 @@ fn main() {
     print(" ");
     print_bytes(greeting[1..3]);
     print("\\n");
-    var buf: [16]u8 = fill(0);
-    var pos: u64 = 0;
-    let copied: u64 = copy_bytes(inout buf[0..16], pos, label[0..2]) else _ {
+    var buffer: [16]u8 = fill(0);
+    var position: u64 = 0;
+    let copied: u64 = copy_bytes(inout buffer[0..16], position, label[0..2]) else _ {
         return;
     }
-    pos = add(pos, copied);
-    let digits: u64 = format_u64(inout buf[0..16], pos, 42) else _ {
+    position = add(position, copied);
+    let digits: u64 = format_u64(inout buffer[0..16], position, 42) else _ {
         return;
     }
-    pos = add(pos, digits);
-    buf[pos] = 10;
-    print_bytes(buf[0..add(pos, 1)]);
+    position = add(position, digits);
+    buffer[position] = 10;
+    print_bytes(buffer[0..add(position, 1)]);
     let tiny: [2]u8 = [0, 0];
     var room: [2]u8 = tiny;
-    let wrote: u64 = format_u64(inout room[0..2], 0, 12345) else err {
-        print_bool(eq(err, format_error.no_room));
+    let wrote: u64 = format_u64(inout room[0..2], 0, 12345) else failure {
+        print_bool(eq(failure, format_error.no_room));
         print("\\n");
         return;
     }
@@ -624,8 +627,8 @@ fn main() {
 ''', 'hello el\nn=42\ntrue\n')
 
 run('constants', '''struct point {
-    xx: i64,
-    yy: i64
+    east: i64,
+    north: i64
 }
 
 enum color {
@@ -634,7 +637,7 @@ enum color {
 }
 
 const powers: [5]u16 = [1, 2, 4, 8, 16];
-const origin: point = point { xx: 0, yy: neg(3) };
+const origin: point = point { east: 0, north: neg(3) };
 const favorite: color = color.green;
 const pi: f64 = 3.14159;
 const flags: [2]bool = [true, false];
@@ -642,7 +645,7 @@ const flags: [2]bool = [true, false];
 fn main() {
     print_u64(powers[4]);
     print(" ");
-    print_i64(origin.yy);
+    print_i64(origin.north);
     print(" ");
     print_bool(eq(favorite, color.green));
     print(" ");
@@ -684,9 +687,9 @@ enum level {
 }
 
 fn main() {
-    let ee: entry = entry { len: 3, match_count: 1 };
-    print_u64(ee.len);
-    print_u64(ee.match_count);
+    let record: entry = entry { len: 3, match_count: 1 };
+    print_u64(record.len);
+    print_u64(record.match_count);
     print_bool(eq(level.print, level.print));
     print("\\n");
 }
@@ -712,7 +715,7 @@ run('files', '''const path: [9]u8 = bytes_of("notes.txt");
 const text: [6]u8 = bytes_of("hello\\n");
 
 fn main() {
-    var out: file = file_create(path[0..9]) else err {
+    var out: file = file_create(path[0..9]) else failure {
         print("create failed\\n");
         return;
     }
@@ -731,8 +734,8 @@ fn main() {
         print("open failed\\n");
         return;
     }
-    var buf: [64]u8 = fill(0);
-    let got: u64 = file_read(inout input, inout buf[0..64]) else _ {
+    var buffer: [64]u8 = fill(0);
+    let got: u64 = file_read(inout input, inout buffer[0..64]) else _ {
         file_close(sink input) else _ {
             return;
         }
@@ -741,9 +744,9 @@ fn main() {
     file_close(sink input) else _ {
         return;
     }
-    print_bytes(buf[0..got]);
-    var again: file = file_create(path[0..9]) else err {
-        print_bool(eq(err, file_error.already_exists));
+    print_bytes(buffer[0..got]);
+    var again: file = file_create(path[0..9]) else failure {
+        print_bool(eq(failure, file_error.already_exists));
         print("\\n");
         return;
     }
@@ -751,15 +754,15 @@ fn main() {
         return;
     }
 }
-'''.replace('''    var out: file = file_create(path[0..9]) else err {
+'''.replace('''    var out: file = file_create(path[0..9]) else failure {
         print("create failed\\n");''', '''    var out: file = file_create(path[0..9]) else _ {
         print("create failed\\n");'''), '6\nhello\ntrue\n')
 
 run('missing_file', '''const path: [11]u8 = bytes_of("missing.txt");
 
 fn main() {
-    var input: file = file_open_read(path[0..11]) else err {
-        match err {
+    var input: file = file_open_read(path[0..11]) else failure {
+        match failure {
             when file_error.not_found {
                 print("not found\\n");
             }
@@ -797,9 +800,9 @@ fn main() {
 
 # ---------------------------------------------------------------- trap
 
-trap('u8_overflow', 'overflow', main_fn('let aa: u8 = 200;', 'print_u64(add(aa, 100));'))
-trap('i8_neg', 'overflow', main_fn('let aa: i8 = neg(128);', 'print_i64(neg(aa));'))
-trap('index_bounds', 'bounds', main_fn('let values: [4]i64 = [1, 2, 3, 4];', 'var ii: u64 = 0;', 'while true {', '    print_i64(values[ii]);', '    ii = add(ii, 1);', '}'), out='1234')
+trap('u8_overflow', 'overflow', main_fn('let left: u8 = 200;', 'print_u64(add(left, 100));'))
+trap('i8_neg', 'overflow', main_fn('let left: i8 = neg(128);', 'print_i64(neg(left));'))
+trap('index_bounds', 'bounds', main_fn('let values: [4]i64 = [1, 2, 3, 4];', 'var index: u64 = 0;', 'while true {', '    print_i64(values[index]);', '    index = add(index, 1);', '}'), out='1234')
 trap('slice_bounds', 'bounds', '''fn total(items: []i64): i64 {
     return items[0];
 }
@@ -809,12 +812,12 @@ fn main() {
     print_i64(total(values[2..5]));
 }
 ''')
-trap('shift_range', 'shift_range', main_fn('let one: u8 = 1;', 'var by: u8 = 7;', 'by = add(by, 1);', 'print_u64(shl(one, by));'))
+trap('shift_range', 'shift_range', main_fn('let one: u8 = 1;', 'var distance: u8 = 7;', 'distance = add(distance, 1);', 'print_u64(shl(one, distance));'))
 trap('as_out_of_range', 'conversion', main_fn('let big: i64 = 300;', 'print_u64(as(u8, big));'))
 trap('as_fraction', 'conversion', main_fn('let half: f64 = 2.5;', 'print_i64(as(i64, half));'))
 trap('truncate_nan', 'conversion', main_fn('let nan: f64 = div(0.0, 0.0);', 'print_i64(truncate(i64, nan));'))
-trap('enum_from_int', 'conversion', 'enum color {\n    red,\n    green\n}\n\n' + main_fn('let code: u8 = 7;', 'let cc: color = as(color, code);', 'print_bool(eq(cc, color.red));'))
-trap('u32_divide_by_zero', 'divide_by_zero', main_fn('let aa: u32 = 10;', 'var bb: u32 = 1;', 'bb = sub(bb, 1);', 'print_u64(div_trunc(aa, bb));'))
+trap('enum_from_int', 'conversion', 'enum color {\n    red,\n    green\n}\n\n' + main_fn('let code: u8 = 7;', 'let shade: color = as(color, code);', 'print_bool(eq(shade, color.red));'))
+trap('u32_divide_by_zero', 'divide_by_zero', main_fn('let left: u32 = 10;', 'var right: u32 = 1;', 'right = sub(right, 1);', 'print_u64(div_trunc(left, right));'))
 trap('swap_bounds', 'bounds', main_fn('var values: [3]i64 = [1, 2, 3];', 'swap_elems(inout values, 0, 3);', 'print_i64(values[0]);'))
 trap('expect_false', 'expect', main_fn('print("before\\n");', 'expect(eq(1, 2));', 'print("after\\n");'), out='before\n', err='trap: expect at 4:5\n')
 trap('expect_eq_values', 'expect_eq', main_fn('let got: u32 = 4;', 'expect_eq(got, 5);'), err='trap: expect_eq at 4:5: got 4, expected 5\n')
@@ -822,8 +825,8 @@ trap('expect_eq_signed', 'expect_eq', main_fn('expect_eq(neg(3), 3);'), err='tra
 
 # ---------------------------------------------------------------- test builds
 
-test('tests_pass', '''fn double(nn: i64): i64 {
-    return mul(nn, 2);
+test('tests_pass', '''fn double(number: i64): i64 {
+    return mul(number, 2);
 }
 
 test "doubles" {
@@ -835,8 +838,8 @@ test "compares" {
 }
 ''', 'ok   main: doubles\nok   main: compares\n2 tests: 2 passed, 0 failed\n', 0)
 
-test('tests_mixed', '''fn add_one(nn: i64): i64 {
-    return add(nn, 1);
+test('tests_mixed', '''fn add_one(number: i64): i64 {
+    return add(number, 1);
 }
 
 test "first" {
@@ -863,78 +866,78 @@ test('no_tests', 'fn main() {\n    print("hi\\n");\n}\n', '0 tests: 0 passed, 0 
 
 # ---------------------------------------------------------------- fail: types and declarations
 
-fail('bad_array_size', 'bad_array_size', main_fn('let xs: [@@0]u8 = fill(0);', 'print_u64(len(xs));'))
-fail('slice_type_local', 'slice_position', main_fn('let xs: @@[]u8 = fill(0);', 'print_u64(len(xs));'))
-fail('handle_in_struct', 'handle_in_value', 'struct holder {\n    ff: @@file\n}\n\nfn main() {\n}\n')
-fail('handle_in_let', 'handle_in_value', 'const path: [1]u8 = bytes_of("x");\n\n' + main_fn('let ff: @@file = file_open_read(path[0..1]) else _ {', '    return;', '}', 'file_close(sink ff) else _ {', '    return;', '}'))
+fail('bad_array_size', 'bad_array_size', main_fn('let numbers: [@@0]u8 = fill(0);', 'print_u64(len(numbers));'))
+fail('slice_type_local', 'slice_position', main_fn('let numbers: @@[]u8 = fill(0);', 'print_u64(len(numbers));'))
+fail('handle_in_struct', 'handle_in_value', 'struct holder {\n    document: @@file\n}\n\nfn main() {\n}\n')
+fail('handle_in_let', 'handle_in_value', 'const path: [1]u8 = bytes_of("x");\n\n' + main_fn('let document: @@file = file_open_read(path[0..1]) else _ {', '    return;', '}', 'file_close(sink document) else _ {', '    return;', '}'))
 fail('recursive_struct', 'recursive_type', 'struct node {\n    value: i64,\n    next: @@node\n}\n\nfn main() {\n}\n')
 fail('recursive_through_array', 'recursive_type', 'struct outer {\n    inner: @@middle\n}\n\nstruct middle {\n    items: [2]outer\n}\n\nfn main() {\n}\n')
-fail('duplicate_field_decl', 'duplicate_field', 'struct point {\n    xx: i64,\n    @@xx: i64\n}\n\nfn main() {\n}\n')
+fail('duplicate_field_decl', 'duplicate_field', 'struct point {\n    east: i64,\n    @@east: i64\n}\n\nfn main() {\n}\n')
 fail('duplicate_variant', 'duplicate_variant', 'enum color {\n    red,\n    @@red\n}\n\nfn main() {\n}\n')
-fail('duplicate_struct_name', 'duplicate_name', 'struct point {\n    xx: i64\n}\n\nenum @@point {\n    one\n}\n\nfn main() {\n}\n')
-fail('function_named_like_struct', 'duplicate_name', 'struct point {\n    xx: i64\n}\n\nfn @@point() {\n}\n\nfn main() {\n}\n')
-fail('unknown_type_suggest', 'unknown_type', main_fn('let xx: @@u63 = 1;', 'print_u64(xx);'))
+fail('duplicate_struct_name', 'duplicate_name', 'struct point {\n    east: i64\n}\n\nenum @@point {\n    one\n}\n\nfn main() {\n}\n')
+fail('function_named_like_struct', 'duplicate_name', 'struct point {\n    east: i64\n}\n\nfn @@point() {\n}\n\nfn main() {\n}\n')
+fail('unknown_type_suggest', 'unknown_type', main_fn('let amount: @@u63 = 1;', 'print_u64(amount);'))
 fail('unknown_type_foreign', 'unknown_type', 'fn show(value: @@int) {\n    _ = value;\n}\n\nfn main() {\n}\n')
 fail('reserved_builtin_local', 'reserved_name', main_fn('let @@len: u64 = 1;', 'print_u64(len);'))
 fail('reserved_runtime_fn', 'reserved_name', 'fn @@file_read() {\n}\n\nfn main() {\n}\n')
-fail('reserved_type_struct', 'reserved_name', 'struct @@file {\n    xx: i64\n}\n\nfn main() {\n}\n')
+fail('reserved_type_struct', 'reserved_name', 'struct @@file {\n    east: i64\n}\n\nfn main() {\n}\n')
 fail('keyword_as_variable', 'syntax_error', main_fn('let @@in: i64 = 1;'))
-fail('keyword_struct_name', 'syntax_error', 'struct @@test {\n    xx: i64\n}\n\nfn main() {\n}\n')
+fail('keyword_struct_name', 'syntax_error', 'struct @@test {\n    east: i64\n}\n\nfn main() {\n}\n')
 
 # ---------------------------------------------------------------- fail: literals and numbers
 
-fail('literal_range_u8', 'literal_range', main_fn('let xx: u8 = @@256;', 'print_u64(xx);'))
-fail('literal_range_neg_unsigned', 'literal_range', main_fn('let xx: u8 = @@neg(1);', 'print_u64(xx);'))
-fail('literal_range_i8', 'literal_range', main_fn('let xx: i8 = @@neg(129);', 'print_i64(xx);'))
+fail('literal_range_u8', 'literal_range', main_fn('let amount: u8 = @@256;', 'print_u64(amount);'))
+fail('literal_range_neg_unsigned', 'literal_range', main_fn('let amount: u8 = @@neg(1);', 'print_u64(amount);'))
+fail('literal_range_i8', 'literal_range', main_fn('let amount: i8 = @@neg(129);', 'print_i64(amount);'))
 fail('literal_too_big_for_any', 'literal_overflow', main_fn('print_u64(@@18446744073709551616);'))
-fail('float_literal_range', 'literal_range', main_fn('let ff: f32 = @@1000000000000000000000000000000000000000.0;', '_ = ff;'))
-fail('int_for_float', 'type_mismatch', main_fn('let ff: f64 = @@1;', '_ = ff;'))
+fail('float_literal_range', 'literal_range', main_fn('let document: f32 = @@1000000000000000000000000000000000000000.0;', '_ = document;'))
+fail('int_for_float', 'type_mismatch', main_fn('let document: f64 = @@1;', '_ = document;'))
 fail('float_for_int_arg', 'type_mismatch', main_fn('print_i64(@@2.5);'))
-fail('operands_differ', 'type_mismatch', main_fn('let aa: u8 = 1;', 'let bb: u32 = 2;', 'print_u64(add(aa, @@bb));'))
+fail('operands_differ', 'type_mismatch', main_fn('let left: u8 = 1;', 'let right: u32 = 2;', 'print_u64(add(left, @@right));'))
 fail('narrowing_implicit', 'type_mismatch', main_fn('let big: u32 = 1;', 'let small: u8 = @@big;', 'print_u64(small);'))
-fail('signed_to_unsigned', 'type_mismatch', main_fn('let ii: i64 = 1;', 'let uu: u64 = @@ii;', 'print_u64(uu);'))
-fail('unsigned_to_same_signed', 'type_mismatch', main_fn('let uu: u32 = 1;', 'let ii: i32 = @@uu;', 'print_i64(ii);'))
-fail('signed_index', 'type_mismatch', main_fn('let values: [2]i64 = [1, 2];', 'let ii: i64 = 0;', 'print_i64(values[@@ii]);'))
-fail('compare_arrays', 'type_mismatch', main_fn('let aa: [2]i64 = [1, 2];', 'let bb: [2]i64 = [1, 2];', 'print_bool(eq(@@aa, bb));'))
-fail('bit_and_signed', 'type_mismatch', main_fn('let aa: i32 = 1;', 'print_i64(bit_and(@@aa, aa));'))
-fail('div_on_integers', 'type_mismatch', main_fn('let aa: i64 = 6;', 'print_i64(div(@@aa, 2));'))
-fail('neg_unsigned', 'type_mismatch', main_fn('let aa: u8 = 1;', 'print_u64(neg(@@aa));'))
-fail('shift_signed', 'type_mismatch', main_fn('let aa: i64 = 1;', 'print_i64(shl(@@aa, 2));'))
+fail('signed_to_unsigned', 'type_mismatch', main_fn('let index: i64 = 1;', 'let natural: u64 = @@index;', 'print_u64(natural);'))
+fail('unsigned_to_same_signed', 'type_mismatch', main_fn('let natural: u32 = 1;', 'let index: i32 = @@natural;', 'print_i64(index);'))
+fail('signed_index', 'type_mismatch', main_fn('let values: [2]i64 = [1, 2];', 'let index: i64 = 0;', 'print_i64(values[@@index]);'))
+fail('compare_arrays', 'type_mismatch', main_fn('let left: [2]i64 = [1, 2];', 'let right: [2]i64 = [1, 2];', 'print_bool(eq(@@left, right));'))
+fail('bit_and_signed', 'type_mismatch', main_fn('let left: i32 = 1;', 'print_i64(bit_and(@@left, left));'))
+fail('div_on_integers', 'type_mismatch', main_fn('let left: i64 = 6;', 'print_i64(div(@@left, 2));'))
+fail('neg_unsigned', 'type_mismatch', main_fn('let left: u8 = 1;', 'print_u64(neg(@@left));'))
+fail('shift_signed', 'type_mismatch', main_fn('let left: i64 = 1;', 'print_i64(shl(@@left, 2));'))
 
 # ---------------------------------------------------------------- fail: conversions
 
-fail('convert_same_type', 'bad_conversion', main_fn('let aa: i64 = 1;', 'print_i64(@@as(i64, aa));'))
-fail('truncate_widening', 'bad_conversion', main_fn('let aa: u8 = 1;', 'print_u64(@@truncate(u64, aa));'))
-fail('bitcast_width', 'bad_conversion', main_fn('let aa: f64 = 1.0;', 'print_u64(@@bitcast(u32, aa));'))
+fail('convert_same_type', 'bad_conversion', main_fn('let left: i64 = 1;', 'print_i64(@@as(i64, left));'))
+fail('truncate_widening', 'bad_conversion', main_fn('let left: u8 = 1;', 'print_u64(@@truncate(u64, left));'))
+fail('bitcast_width', 'bad_conversion', main_fn('let left: f64 = 1.0;', 'print_u64(@@bitcast(u32, left));'))
 fail('convert_bool', 'bad_conversion', main_fn('let flag: bool = true;', 'print_u64(@@as(u8, flag));'))
 fail('truncate_enum', 'bad_conversion', 'enum color {\n    red\n}\n\n' + main_fn('print_u64(@@truncate(u8, color.red));'))
 
 # ---------------------------------------------------------------- fail: struct and array literals
 
-POINT = 'struct point {\n    xx: i64,\n    yy: i64\n}\n\n'
-fail('missing_field', 'missing_field', POINT + main_fn('let pp: point = point { xx: 1 @@};', 'print_i64(pp.xx);'))
-fail('field_order', 'field_order', POINT + main_fn('let pp: point = point { @@yy: 2, xx: 1 };', 'print_i64(pp.xx);'))
-fail('unknown_field_literal', 'unknown_field', POINT + main_fn('let pp: point = point { xx: 1, @@zz: 2 };', 'print_i64(pp.xx);'))
-fail('duplicate_field_literal', 'duplicate_field', POINT + main_fn('let pp: point = point { xx: 1, @@xx: 2 };', 'print_i64(pp.xx);'))
-fail('unknown_field_access', 'unknown_field', POINT + main_fn('let pp: point = point { xx: 1, yy: 2 };', 'print_i64(pp.@@zz);'))
-fail('array_length', 'array_length', main_fn('let xs: [3]i64 = @@[1, 2];', 'print_i64(xs[0]);'))
+POINT = 'struct point {\n    east: i64,\n    north: i64\n}\n\n'
+fail('missing_field', 'missing_field', POINT + main_fn('let location: point = point { east: 1 @@};', 'print_i64(location.east);'))
+fail('field_order', 'field_order', POINT + main_fn('let location: point = point { @@north: 2, east: 1 };', 'print_i64(location.east);'))
+fail('unknown_field_literal', 'unknown_field', POINT + main_fn('let location: point = point { east: 1, @@altitude: 2 };', 'print_i64(location.east);'))
+fail('duplicate_field_literal', 'duplicate_field', POINT + main_fn('let location: point = point { east: 1, @@east: 2 };', 'print_i64(location.east);'))
+fail('unknown_field_access', 'unknown_field', POINT + main_fn('let location: point = point { east: 1, north: 2 };', 'print_i64(location.@@altitude);'))
+fail('array_length', 'array_length', main_fn('let numbers: [3]i64 = @@[1, 2];', 'print_i64(numbers[0]);'))
 fail('fill_without_type', 'no_type_context', main_fn('_ = @@fill(0);'))
 fail('none_without_type', 'no_type_context', main_fn('_ = @@none;'))
 fail('string_as_bytes', 'type_mismatch', main_fn('let word: [2]u8 = @@"hi";', 'print_u64(word[0]);'))
 fail('bytes_of_empty', 'bad_array_size', 'const empty: [1]u8 = bytes_of(@@"");\n\nfn main() {\n    print_u64(empty[0]);\n}\n')
-fail('not_indexable', 'not_indexable', main_fn('let xx: i64 = 5;', 'print_i64(xx@@[0]);'))
+fail('not_indexable', 'not_indexable', main_fn('let amount: i64 = 5;', 'print_i64(amount@@[0]);'))
 fail('not_callable', 'not_callable', main_fn('let values: [1]i64 = [1];', 'print_i64(values[0]@@(1));'))
 
 # ---------------------------------------------------------------- fail: enums and match
 
 COLOR = 'enum color {\n    red,\n    green,\n    blue\n}\n\n'
-fail('unknown_variant', 'unknown_variant', COLOR + main_fn('let cc: color = color.@@purple;', 'print_bool(eq(cc, color.red));'))
-fail('missing_arm', 'missing_arm', COLOR + 'fn show(cc: color) {\n    match cc {\n        when color.red {\n            print("r");\n        }\n        when color.green {\n            print("g");\n        }\n    @@}\n}\n\nfn main() {\n    show(color.red);\n}\n')
-fail('duplicate_arm', 'duplicate_arm', COLOR + 'fn show(cc: color) {\n    match cc {\n        when color.red, color.green {\n            print("rg");\n        }\n        when color.blue, @@color.red {\n            print("b");\n        }\n    }\n}\n\nfn main() {\n    show(color.red);\n}\n')
-fail('match_else_on_enum', 'match_else', COLOR + 'fn show(cc: color) {\n    match cc {\n        when color.red {\n            print("r");\n        }\n        @@else {\n            print("other");\n        }\n    }\n}\n\nfn main() {\n    show(color.red);\n}\n')
-fail('match_number_needs_else', 'match_else', 'fn show(nn: u8) {\n    match nn {\n        when 1 {\n            print("one");\n        }\n    @@}\n}\n\nfn main() {\n    show(1);\n}\n')
+fail('unknown_variant', 'unknown_variant', COLOR + main_fn('let shade: color = color.@@purple;', 'print_bool(eq(shade, color.red));'))
+fail('missing_arm', 'missing_arm', COLOR + 'fn show(shade: color) {\n    match shade {\n        when color.red {\n            print("r");\n        }\n        when color.green {\n            print("g");\n        }\n    @@}\n}\n\nfn main() {\n    show(color.red);\n}\n')
+fail('duplicate_arm', 'duplicate_arm', COLOR + 'fn show(shade: color) {\n    match shade {\n        when color.red, color.green {\n            print("rg");\n        }\n        when color.blue, @@color.red {\n            print("b");\n        }\n    }\n}\n\nfn main() {\n    show(color.red);\n}\n')
+fail('match_else_on_enum', 'match_else', COLOR + 'fn show(shade: color) {\n    match shade {\n        when color.red {\n            print("r");\n        }\n        @@else {\n            print("other");\n        }\n    }\n}\n\nfn main() {\n    show(color.red);\n}\n')
+fail('match_number_needs_else', 'match_else', 'fn show(number: u8) {\n    match number {\n        when 1 {\n            print("one");\n        }\n    @@}\n}\n\nfn main() {\n    show(1);\n}\n')
 fail('match_bool', 'type_mismatch', 'fn show(flag: bool) {\n    match @@flag {\n        when true {\n            print("yes");\n        }\n    }\n}\n\nfn main() {\n    show(true);\n}\n')
-fail('arm_wrong_type', 'type_mismatch', COLOR + 'fn show(cc: color) {\n    match cc {\n        when @@1 {\n            print("one");\n        }\n    }\n}\n\nfn main() {\n    show(color.red);\n}\n')
+fail('arm_wrong_type', 'type_mismatch', COLOR + 'fn show(shade: color) {\n    match shade {\n        when @@1 {\n            print("one");\n        }\n    }\n}\n\nfn main() {\n    show(color.red);\n}\n')
 
 # ---------------------------------------------------------------- fail: flow
 
@@ -942,37 +945,37 @@ fail('break_outside', 'break_outside', main_fn('@@break;'))
 fail('continue_outside', 'break_outside', 'fn helper() {\n    @@continue;\n}\n\nfn main() {\n    helper();\n}\n')
 fail('after_break', 'unreachable_code', main_fn('while true {', '    break;', '    @@print("x");', '}'))
 fail('after_exit', 'unreachable_code', main_fn('exit(0);', '@@print("x");'))
-fail('for_range_types', 'type_mismatch', main_fn('let low: u8 = 0;', 'let high: u16 = 3;', 'for ii in low..@@high {', '    print_u64(ii);', '}'))
-fail('assign_for_variable', 'not_assignable', main_fn('for ii in 0..3 {', '    @@ii = 5;', '}'))
+fail('for_range_types', 'type_mismatch', main_fn('let low: u8 = 0;', 'let high: u16 = 3;', 'for index in low..@@high {', '    print_u64(index);', '}'))
+fail('assign_for_variable', 'not_assignable', main_fn('for index in 0..3 {', '    @@index = 5;', '}'))
 fail('assign_constant', 'not_assignable', 'const limit: i64 = 3;\n\n' + main_fn('@@limit = 4;'))
-fail('assign_let_field', 'not_assignable', POINT + main_fn('let pp: point = point { xx: 1, yy: 2 };', '@@pp.xx = 3;', 'print_i64(pp.xx);'))
+fail('assign_let_field', 'not_assignable', POINT + main_fn('let location: point = point { east: 1, north: 2 };', '@@location.east = 3;', 'print_i64(location.east);'))
 fail('assign_let_element', 'not_assignable', main_fn('let values: [2]i64 = [1, 2];', '@@values[0] = 3;', 'print_i64(values[0]);'))
-fail('shadow_for_variable', 'shadowing', main_fn('let ii: u64 = 0;', 'for @@ii in 0..3 {', '    print_u64(ii);', '}'))
+fail('shadow_for_variable', 'shadowing', main_fn('let index: u64 = 0;', 'for @@index in 0..3 {', '    print_u64(index);', '}'))
 fail('shadow_item', 'shadowing', POINT + main_fn('let @@point: i64 = 1;', 'print_i64(point);'))
-fail('missing_return_after_match', 'missing_return', COLOR + 'fn code(cc: color): u8 {\n    match cc {\n        when color.red {\n            return 1;\n        }\n        when color.green {\n            return 2;\n        }\n        when color.blue {\n            print("b");\n        }\n    }\n@@}\n\nfn main() {\n    print_u64(code(color.red));\n}\n')
+fail('missing_return_after_match', 'missing_return', COLOR + 'fn code(shade: color): u8 {\n    match shade {\n        when color.red {\n            return 1;\n        }\n        when color.green {\n            return 2;\n        }\n        when color.blue {\n            print("b");\n        }\n    }\n@@}\n\nfn main() {\n    print_u64(code(color.red));\n}\n')
 
 # ---------------------------------------------------------------- fail: modes
 
 BUMP = 'fn bump(inout count: i64) {\n    count = add(count, 1);\n}\n\n'
 SHOW = 'fn show(value: i64) {\n    print_i64(value);\n}\n\n'
-fail('inout_missing_at_call', 'mode_mismatch', BUMP + main_fn('var nn: i64 = 0;', 'bump(@@nn);', 'print_i64(nn);'))
-fail('inout_extra_at_call', 'mode_mismatch', SHOW + main_fn('var nn: i64 = 0;', 'show(@@inout nn);', 'nn = 1;'))
+fail('inout_missing_at_call', 'mode_mismatch', BUMP + main_fn('var number: i64 = 0;', 'bump(@@number);', 'print_i64(number);'))
+fail('inout_extra_at_call', 'mode_mismatch', SHOW + main_fn('var number: i64 = 0;', 'show(@@inout number);', 'number = 1;'))
 fail('inout_literal', 'not_a_place', BUMP + main_fn('bump(inout @@5);'))
-fail('inout_let', 'not_a_place', BUMP + main_fn('let nn: i64 = 0;', 'bump(inout @@nn);'))
+fail('inout_let', 'not_a_place', BUMP + main_fn('let number: i64 = 0;', 'bump(inout @@number);'))
 fail('sink_non_handle_param', 'mode_mismatch', 'fn take(sink @@value: i64) {\n    _ = value;\n}\n\nfn main() {\n}\n')
 fail('handle_param_without_mode', 'mode_mismatch', 'fn take(@@handle: file) {\n    _ = handle;\n}\n\nfn main() {\n}\n')
-fail('exclusive_access', 'exclusive_access', 'fn pair(inout aa: [2]i64, bb: [2]i64) {\n    aa[0] = bb[1];\n}\n\n' + main_fn('var values: [2]i64 = [1, 2];', 'pair(inout values, @@values);', 'print_i64(values[0]);'))
+fail('exclusive_access', 'exclusive_access', 'fn pair(inout left: [2]i64, right: [2]i64) {\n    left[0] = right[1];\n}\n\n' + main_fn('var values: [2]i64 = [1, 2];', 'pair(inout values, @@values);', 'print_i64(values[0]);'))
 fail('slice_as_value', 'slice_position', main_fn('let values: [4]u8 = [1, 2, 3, 4];', 'let part: [2]u8 = values[0@@..2];', 'print_u64(part[0]);'))
 
 # ---------------------------------------------------------------- fail: errors and optionals
 
-PARSE_ERR = 'enum parse_error {\n    bad\n}\n\nfn parse(nn: i64): u64 fails parse_error {\n    if lt(nn, 0) {\n        fail parse_error.bad;\n    }\n    return 1;\n}\n\n'
+PARSE_ERR = 'enum parse_error {\n    bad\n}\n\nfn parse(number: i64): u64 fails parse_error {\n    if lt(number, 0) {\n        fail parse_error.bad;\n    }\n    return 1;\n}\n\n'
 fail('unhandled_error', 'unhandled_error', PARSE_ERR + main_fn('let value: u64 = @@parse(1);', 'print_u64(value);'))
 fail('unhandled_nested', 'unhandled_error', PARSE_ERR + main_fn('print_u64(@@parse(1));'))
 fail('unhandled_discard', 'unhandled_error', PARSE_ERR + main_fn('_ = @@parse(1);'))
 fail('else_not_ending', 'else_not_ending', PARSE_ERR + main_fn('let value: u64 = parse(1) else _ {', '    print("failed\\n");', '@@}', 'print_u64(value);'))
 fail('else_on_plain_value', 'bad_else', main_fn('let value: i64 = add(1, 2) @@else _ {', '    return;', '}', 'print_i64(value);'))
-fail('else_binding_on_optional', 'bad_else', main_fn('let maybe: ?i64 = some(1);', 'let value: i64 = maybe @@else err {', '    return;', '}', 'print_i64(value);'))
+fail('else_binding_on_optional', 'bad_else', main_fn('let maybe: ?i64 = some(1);', 'let value: i64 = maybe @@else failure {', '    return;', '}', 'print_i64(value);'))
 fail('else_missing_binding', 'bad_else', PARSE_ERR + main_fn('let value: u64 = parse(1) @@else {', '    return;', '}', 'print_u64(value);'))
 fail('fail_outside', 'type_mismatch', 'enum oops {\n    bad\n}\n\nfn helper() {\n    @@fail oops.bad;\n}\n\nfn main() {\n    helper();\n}\n')
 fail('fail_wrong_type', 'type_mismatch', 'enum oops {\n    bad\n}\n\nenum other {\n    worse\n}\n\nfn helper() fails oops {\n    fail @@other.worse;\n}\n\nfn main() {\n    helper() else _ {\n        return;\n    }\n}\n')
@@ -981,13 +984,13 @@ fail('fails_not_enum', 'type_mismatch', 'fn helper() fails @@i64 {\n}\n\nfn main
 # ---------------------------------------------------------------- fail: handles
 
 PATH = 'const path: [5]u8 = bytes_of("a.txt");\n\n'
-fail('handle_not_closed', 'handle_not_closed', PATH + main_fn('var ff: file = file_open_read(path[0..5]) else _ {', '    return;', '}', 'var buf: [4]u8 = fill(0);', 'let got: u64 = file_read(inout ff, inout buf[0..4]) else _ {', '    @@return;', '}', 'print_u64(got);', 'file_close(sink ff) else _ {', '    return;', '}'))
-fail('handle_never_closed', 'handle_not_closed', PATH + 'fn main() {\n    var ff: file = file_open_read(path[0..5]) else _ {\n        return;\n    }\n    var buf: [4]u8 = fill(0);\n    let got: u64 = file_read(inout ff, inout buf[0..4]) else _ {\n        exit(1);\n    }\n    print_u64(got);\n@@}\n')
-fail('handle_closed_twice', 'handle_used_after_close', PATH + main_fn('var ff: file = file_open_read(path[0..5]) else _ {', '    return;', '}', 'file_close(sink ff) else _ {', '    return;', '}', 'file_close(sink @@ff) else _ {', '    return;', '}'))
-fail('handle_maybe_closed', 'handle_maybe_closed', PATH + main_fn('var ff: file = file_open_read(path[0..5]) else _ {', '    return;', '}', '@@if true {', '    file_close(sink ff) else _ {', '        return;', '    }', '}'))
-fail('handle_closed_in_loop', 'handle_closed_in_loop', PATH + main_fn('var ff: file = file_open_read(path[0..5]) else _ {', '    return;', '}', 'for ii in 0..2 {', '    _ = ii;', '    file_close(sink ff) else _ {', '        return;', '    }', '@@}'))
-fail('handle_copy_var', 'handle_copy', PATH + main_fn('var ff: file = file_open_read(path[0..5]) else _ {', '    return;', '}', 'var gg: file = @@ff;', 'file_close(sink gg) else _ {', '    return;', '}'))
-fail('handle_discard', 'handle_copy', PATH + main_fn('var ff: file = file_open_read(path[0..5]) else _ {', '    return;', '}', '_ = @@ff;', 'file_close(sink ff) else _ {', '    return;', '}'))
+fail('handle_not_closed', 'handle_not_closed', PATH + main_fn('var document: file = file_open_read(path[0..5]) else _ {', '    return;', '}', 'var buffer: [4]u8 = fill(0);', 'let got: u64 = file_read(inout document, inout buffer[0..4]) else _ {', '    @@return;', '}', 'print_u64(got);', 'file_close(sink document) else _ {', '    return;', '}'))
+fail('handle_never_closed', 'handle_not_closed', PATH + 'fn main() {\n    var document: file = file_open_read(path[0..5]) else _ {\n        return;\n    }\n    var buffer: [4]u8 = fill(0);\n    let got: u64 = file_read(inout document, inout buffer[0..4]) else _ {\n        exit(1);\n    }\n    print_u64(got);\n@@}\n')
+fail('handle_closed_twice', 'handle_used_after_close', PATH + main_fn('var document: file = file_open_read(path[0..5]) else _ {', '    return;', '}', 'file_close(sink document) else _ {', '    return;', '}', 'file_close(sink @@document) else _ {', '    return;', '}'))
+fail('handle_maybe_closed', 'handle_maybe_closed', PATH + main_fn('var document: file = file_open_read(path[0..5]) else _ {', '    return;', '}', '@@if true {', '    file_close(sink document) else _ {', '        return;', '    }', '}'))
+fail('handle_closed_in_loop', 'handle_closed_in_loop', PATH + main_fn('var document: file = file_open_read(path[0..5]) else _ {', '    return;', '}', 'for index in 0..2 {', '    _ = index;', '    file_close(sink document) else _ {', '        return;', '    }', '@@}'))
+fail('handle_copy_var', 'handle_copy', PATH + main_fn('var document: file = file_open_read(path[0..5]) else _ {', '    return;', '}', 'var duplicate: file = @@document;', 'file_close(sink duplicate) else _ {', '    return;', '}'))
+fail('handle_discard', 'handle_copy', PATH + main_fn('var document: file = file_open_read(path[0..5]) else _ {', '    return;', '}', '_ = @@document;', 'file_close(sink document) else _ {', '    return;', '}'))
 
 # ---------------------------------------------------------------- fail: constants, modules, misc
 
@@ -1003,28 +1006,28 @@ fail('main_fails', 'bad_main', 'enum oops {\n    bad\n}\n\nfn @@main() fails oop
 
 # ---------------------------------------------------------------- packages
 
-pkg('hello_pkg', {
-    'motl.toml': TOML % ('hello_pkg', 'program'),
+pkg('hello_package', {
+    'motl.toml': TOML % ('hello_package', 'program'),
     'src/main.motl': 'fn main() {\n    print("hello from a package\\n");\n}\n',
 }, 'exit 0', 'hello from a package\n')
 
 pkg('two_modules', {
-    'motl.toml': TOML % ('two_modules', 'program'),
-    'src/main.motl': 'use geometry;\n\nfn main() {\n    let pp: geometry.point = geometry.point { xx: 3, yy: 4 };\n    print_i64(geometry.area(pp));\n    print("\\n");\n}\n',
-    'src/geometry.motl': 'pub struct point {\n    xx: i64,\n    yy: i64\n}\n\nfn product(aa: i64, bb: i64): i64 {\n    return mul(aa, bb);\n}\n\npub fn area(pp: point): i64 {\n    return product(pp.xx, pp.yy);\n}\n',
+    'motl.toml': TOML_WITH % ('two_modules', 'program', '"math"'),
+    'src/main.motl': 'use geometry;\n\nfn main() {\n    let location: geometry.point = geometry.point { east: 3, north: 4 };\n    print_i64(geometry.area(location));\n    print("\\n");\n}\n',
+    'src/geometry.motl': 'pub struct point {\n    east: i64,\n    north: i64\n}\n\nfn product(left: i64, right: i64): i64 {\n    return mul(left, right);\n}\n\npub fn area(location: point): i64 {\n    return product(location.east, location.north);\n}\n',
 }, 'exit 0', '12\n')
 
 pkg('nested_module', {
-    'motl.toml': TOML % ('nested_module', 'program'),
+    'motl.toml': TOML_WITH % ('nested_module', 'program', '"net"'),
     'src/main.motl': 'use net.http;\n\nfn main() {\n    match http.status_class(404) {\n        when http.class.ok {\n            print("ok\\n");\n        }\n        when http.class.client_error {\n            print("client error\\n");\n        }\n        when http.class.other {\n            print("other\\n");\n        }\n    }\n}\n',
     'src/net/http.motl': 'pub enum class {\n    ok,\n    client_error,\n    other\n}\n\npub fn status_class(code: u16): class {\n    if and(ge(code, 200), lt(code, 300)) {\n        return class.ok;\n    }\n    if and(ge(code, 400), lt(code, 500)) {\n        return class.client_error;\n    }\n    return class.other;\n}\n',
 }, 'exit 0', 'client error\n')
 
 pkg('library_tests', {
-    'motl.toml': TOML % ('library_tests', 'library'),
-    'src/main.motl': 'use mathx;\n\ntest "uses mathx" {\n    expect_eq(mathx.square(3), 9);\n}\n',
-    'src/mathx.motl': 'pub fn square(nn: i64): i64 {\n    return mul(nn, nn);\n}\n\nfn cube(nn: i64): i64 {\n    return mul(nn, square(nn));\n}\n\ntest "squares" {\n    expect_eq(square(4), 16);\n}\n\ntest "cubes" {\n    expect_eq(cube(2), 9);\n}\n',
-}, 'test 1', 'ok   main: uses mathx\nok   mathx: squares\nFAIL mathx: cubes\n     trap: expect_eq at src/mathx.motl:14:5: got 8, expected 9\n3 tests: 2 passed, 1 failed\n')
+    'motl.toml': TOML_WITH % ('library_tests', 'library', '"math"'),
+    'src/main.motl': 'use arithmetic;\n\ntest "uses arithmetic" {\n    expect_eq(arithmetic.square(3), 9);\n}\n',
+    'src/arithmetic.motl': 'pub fn square(number: i64): i64 {\n    return mul(number, number);\n}\n\nfn cube(number: i64): i64 {\n    return mul(number, square(number));\n}\n\ntest "squares" {\n    expect_eq(square(4), 16);\n}\n\ntest "cubes" {\n    expect_eq(cube(2), 9);\n}\n',
+}, 'test 1', 'ok   arithmetic: squares\nFAIL arithmetic: cubes\n     trap: expect_eq at src/arithmetic.motl:14:5: got 8, expected 9\nok   main: uses arithmetic\n3 tests: 2 passed, 1 failed\n')
 
 pkg('error_in_module', {
     'motl.toml': TOML % ('error_in_module', 'program'),
@@ -1058,7 +1061,7 @@ pkg('unused_use', {
 }, 'error unused_use')
 
 pkg('duplicate_use', {
-    'motl.toml': TOML % ('duplicate_use', 'program'),
+    'motl.toml': TOML_WITH % ('duplicate_use', 'program', '"net"'),
     'src/main.motl': 'use net.http;\nuse @@web.http;\n\nfn main() {\n    http.one();\n}\n',
     'src/net/http.motl': 'pub fn one() {\n}\n',
     'src/web/http.motl': 'pub fn one() {\n}\n',
@@ -1076,7 +1079,7 @@ pkg('no_main_file', {
 }, 'error missing_main')
 
 pkg('bad_kind', {
-    'motl.toml': 'name = "bad_kind"\nkind = @@"app"\nstack_budget = 262144\n',
+    'motl.toml': 'name = "bad_kind"\nkind = @@"app"\nstack_budget = 262144\nlexicons = []\n',
     'src/main.motl': 'fn main() {\n}\n',
 }, 'error bad_config')
 
@@ -1086,8 +1089,107 @@ pkg('missing_key', {
 }, 'error bad_config')
 
 pkg('library_build', {
-    'motl.toml': 'name = "library_build"\nkind = @@"library"\nstack_budget = 262144\n',
+    'motl.toml': 'name = "library_build"\nkind = @@"library"\nstack_budget = 262144\nlexicons = []\n',
     'src/main.motl': 'fn helper() {\n}\n',
+}, 'error bad_config')
+
+
+# ---- words (SPEC.md section 7.5) ------------------------------------------
+
+run('number_parts', main_fn('let http_10: i64 = 10;', 'let version_2: i64 = 2;', 'print_i64(add(http_10, version_2));', 'print("\\n");'), '12\n')
+run('domain_words_in_single_file', main_fn('let sample_rate: u32 = 44100;', 'let maze_width: u32 = 41;', 'print_u64(add(sample_rate, maze_width));', 'print("\\n");'), '44141\n')
+fail('word_repeated', 'unknown_word', main_fn('let @@xx: i64 = 1;', 'print_i64(xx);'))
+fail('word_unknown', 'unknown_word', main_fn('let @@gizmo_count: i64 = 1;', 'print_i64(gizmo_count);'))
+fail('word_unknown_later_part', 'unknown_word', main_fn('let @@total_gizmo: i64 = 1;', 'print_i64(total_gizmo);'))
+fail('word_function', 'unknown_word', 'fn @@frobnicate() {\n}\n\nfn main() {\n    frobnicate();\n}\n')
+fail('word_parameter', 'unknown_word', 'fn show(@@qq: i64) {\n    print_i64(qq);\n}\n\nfn main() {\n    show(1);\n}\n')
+fail('word_struct', 'unknown_word', 'struct @@gadget {\n    count: i64\n}\n\nfn main() {\n}\n')
+fail('word_field', 'unknown_word', 'struct box {\n    count: i64,\n    @@zz: i64\n}\n\nfn main() {\n}\n')
+fail('word_field_before_duplicate', 'unknown_word', 'struct box {\n    @@zz: i64,\n    zz: i64\n}\n\nfn main() {\n}\n')
+fail('word_enum', 'unknown_word', 'enum @@hue {\n    red\n}\n\nfn main() {\n}\n')
+fail('word_variant', 'unknown_word', 'enum color {\n    red,\n    @@teal\n}\n\nfn main() {\n}\n')
+fail('word_constant', 'unknown_word', 'const @@kk: i64 = 1;\n\nfn main() {\n}\n')
+fail('word_for_variable', 'unknown_word', main_fn('for @@ii in 0..3 {', '    print_i64(ii);', '}'))
+fail('word_else_binding', 'unknown_word', 'enum check_error {\n    bad\n}\n\nfn check(value: i64): i64 fails check_error {\n    if lt(value, 0) {\n        fail check_error.bad;\n    }\n    return value;\n}\n\nfn main() {\n    let result: i64 = check(1) else @@oops_err {\n        return;\n    }\n    print_i64(result);\n}\n')
+fail('reserved_before_word', 'reserved_name', main_fn('let @@elif: i64 = 1;', 'print_i64(elif);'))
+fail('word_before_unused', 'unknown_word', main_fn('let @@gizmo: i64 = 1;'))
+
+HELLO = 'fn main() {\n    print("hello\\n");\n}\n'
+pkg('lexicon_listed', {
+    'motl.toml': TOML_WITH % ('hello_world', 'program', '"net", "time"'),
+    'src/main.motl': main_fn('let request_count: i64 = 2;', 'let tick: i64 = 3;', 'print_i64(add(request_count, tick));', 'print("\\n");'),
+}, 'exit 0', '5\n')
+pkg('lexicon_not_listed', {
+    'motl.toml': TOML % ('hello_world', 'program'),
+    'src/main.motl': main_fn('let @@request_count: i64 = 2;', 'print_i64(request_count);'),
+}, 'error unknown_word', err='error: unknown_word at src/main.motl:2:9: `request` is a word of the `net` lexicon, which this package doesn\'t use.\n  help: Add it to `lexicons` in `motl.toml`, like `lexicons = ["net"]`.\n')
+pkg('word_unknown_in_package', {
+    'motl.toml': TOML % ('hello_world', 'program'),
+    'src/main.motl': main_fn('let @@gizmo: i64 = 2;', 'print_i64(gizmo);'),
+}, 'error unknown_word', err='error: unknown_word at src/main.motl:2:9: `gizmo` is not a word in MotL\'s lexicon or this package\'s glossary.\n  help: Names are made of words from the files in `lexicon/`, joined by `_`. To add a word, define it in `glossary.txt`: `gizmo: what it means`.\n')
+pkg('glossary', {
+    'motl.toml': TOML % ('hello_world', 'program'),
+    'glossary.txt': '# words of this package\n\ngizmo: a small device in this test\nwidget: another device\n',
+    'src/main.motl': main_fn('let gizmo_count: i64 = 2;', 'let widget: i64 = 3;', 'print_i64(add(gizmo_count, widget));', 'print("\\n");'),
+}, 'exit 0', '5\n')
+pkg('glossary_known_word', {
+    'motl.toml': TOML % ('hello_world', 'program'),
+    'glossary.txt': 'gizmo: a small device\n@@request: what a client sends\n',
+    'src/main.motl': HELLO,
+}, 'error bad_config', err='error: bad_config at glossary.txt:2:1: `request` is already a word of the `net` lexicon.\n  help: A word has one meaning in MotL. Use the lexicon\'s word, or pick another word for this meaning.\n')
+pkg('glossary_duplicate', {
+    'motl.toml': TOML % ('hello_world', 'program'),
+    'glossary.txt': 'gizmo: a small device\n@@gizmo: a large device\n',
+    'src/main.motl': HELLO,
+}, 'error bad_config', err='error: bad_config at glossary.txt:2:1: `gizmo` is already defined on line 1.\n  help: A word has one meaning. Keep one definition.\n')
+pkg('glossary_bad_line', {
+    'motl.toml': TOML % ('hello_world', 'program'),
+    'glossary.txt': 'gizmo: a small device\n@@Widget: a device\n',
+    'src/main.motl': HELLO,
+}, 'error bad_config', err='error: bad_config at glossary.txt:2:1: This line isn\'t a glossary entry.\n  help: Each line is `word: what it means`. A word is a lowercase letter followed by lowercase letters and digits.\n')
+pkg('glossary_tab', {
+    'motl.toml': TOML % ('hello_world', 'program'),
+    'glossary.txt': 'gizmo:@@\ta small device\n',
+    'src/main.motl': HELLO,
+}, 'error bad_whitespace')
+pkg('lexicons_bad_shape', {
+    'motl.toml': 'name = "hello_world"\nkind = "program"\nstack_budget = 262144\nlexicons = @@["net","time"]\n',
+    'src/main.motl': HELLO,
+}, 'error bad_config', err='error: bad_config at motl.toml:4:12: `lexicons` must be a list of lexicon names in quotes.\n  help: Write `lexicons = []` to use only the core words, or name lexicons from `lexicon/`, like `lexicons = ["net", "time"]`.\n')
+pkg('lexicons_unknown', {
+    'motl.toml': 'name = "hello_world"\nkind = "program"\nstack_budget = 262144\nlexicons = ["net", @@"sound"]\n',
+    'src/main.motl': HELLO,
+}, 'error bad_config', err='error: bad_config at motl.toml:4:20: There is no lexicon named `sound` to add.\n  help: The lexicons are the files in `lexicon/`. `core` is always used, so it isn\'t listed.\n')
+pkg('lexicons_core', {
+    'motl.toml': 'name = "hello_world"\nkind = "program"\nstack_budget = 262144\nlexicons = [@@"core"]\n',
+    'src/main.motl': HELLO,
+}, 'error bad_config')
+pkg('lexicons_duplicate', {
+    'motl.toml': 'name = "hello_world"\nkind = "program"\nstack_budget = 262144\nlexicons = ["net", @@"net"]\n',
+    'src/main.motl': HELLO,
+}, 'error bad_config', err='error: bad_config at motl.toml:4:20: `net` is listed twice.\n  help: List each lexicon once.\n')
+pkg('lexicons_missing', {
+    'motl.toml': 'name = "hello_world"\nkind = "program"\nstack_budget = 262144@@\n',
+    'src/main.motl': HELLO,
+}, 'error bad_config')
+pkg('package_name_word', {
+    'motl.toml': 'name = "@@gizmo_app"\nkind = "program"\nstack_budget = 262144\nlexicons = []\n',
+    'src/main.motl': HELLO,
+}, 'error unknown_word')
+pkg('module_name_word', {
+    'motl.toml': TOML % ('hello_world', 'program'),
+    'src/main.motl': HELLO,
+    'src/gizmo.motl': '@@pub fn helper() {\n}\n',
+}, 'error unknown_word')
+pkg('module_name_lexicon', {
+    'motl.toml': TOML % ('hello_world', 'program'),
+    'src/main.motl': HELLO,
+    'src/maze.motl': '@@pub fn helper() {\n}\n',
+}, 'error unknown_word', err='error: unknown_word at src/maze.motl:1:1: `maze` is a word of the `graph` lexicon, which this package doesn\'t use.\n  help: Add it to `lexicons` in `motl.toml`, like `lexicons = ["graph"]`.\n')
+pkg('glossary_before_names', {
+    'motl.toml': 'name = "gizmo_app"\nkind = "program"\nstack_budget = 262144\nlexicons = []\n',
+    'glossary.txt': '@@bad line\n',
+    'src/main.motl': HELLO,
 }, 'error bad_config')
 
 print('wrote the v0.1 corpus')
