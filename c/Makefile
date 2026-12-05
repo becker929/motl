@@ -1,4 +1,4 @@
-# MotL v0.1 compiler, C implementation.
+# MotL v0.2 compiler, C implementation.
 #   make         build ./motlc
 #   make check   build with UBSan and ASan, run the corpus with it, then
 #                rebuild the normal ./motlc

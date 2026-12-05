@@ -1,4 +1,4 @@
-/* MotL runtime, v0.1. Trusted C: every function here is fully defined for
+/* MotL runtime, v0.2. Trusted C: every function here is fully defined for
  * every input. Checked arithmetic uses plain comparisons, no compiler
  * builtins, so it also compiles under CompCert.
  *

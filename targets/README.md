@@ -27,6 +27,6 @@ For the HTTP server there's also a fuzzer, [fuzz_http.py](fuzz_http.py), which s
 
 The checker builds the package with the driver (checker, stack bound and all), copies the fixtures into a fresh directory, runs the program there, and compares. Add `--compiler ocaml` or `--compiler rust` to check the build from another compiler; all three should pass.
 
-Programs get no command-line arguments in v0.1, so each one reads and writes fixed file names in the current directory.
+Programs get no command-line arguments in v0.2, so each one reads and writes fixed file names in the current directory.
 
 `python3 -I targets/make_fixtures.py` regenerates the fixtures for the first, second, third and fifth programs from reference implementations written in Python. The MP3 fixtures are made with ffmpeg (see that README).

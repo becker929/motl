@@ -1,4 +1,4 @@
-/* MotL runtime, v0.1: buffered stdout, traps, exit, files, sockets, time,
+/* MotL runtime, v0.2: buffered stdout, traps, exit, files, sockets, time,
  * formatting and the test harness. Trusted C. */
 #include "motl_rt.h"
 

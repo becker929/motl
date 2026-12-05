@@ -671,10 +671,10 @@ end function
 - `buffer from line.path_low to line.path_high` is where the index pairs become a slice again.
 - Folders need no special case. Opening one fails with `file_error.is_directory`, which becomes a 404 like any failed open.
 
-The header needs `Content-Length` before the body is sent. v0.1 has no `stat`, so `file_size` counts by reading the file once:
+The header needs `Content-Length` before the body is sent. MotL has no `stat`, so `file_size` counts by reading the file once:
 
 ```motl
-// Counts a file's bytes by reading it to the end. MotL v0.1 has no stat.
+// Counts a file's bytes by reading it to the end. MotL has no stat.
 function file_size takes path: slice of u8 returns u64 fails file_error
     mutable input: file = file_open_read(path: path) else as open_failure
         fail open_failure;

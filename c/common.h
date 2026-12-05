@@ -1,4 +1,4 @@
-/* Shared declarations for the MotL v0.1 compiler (C implementation). */
+/* Shared declarations for the MotL v0.2 compiler (C implementation). */
 #ifndef MOTLC_COMMON_H
 #define MOTLC_COMMON_H
 
