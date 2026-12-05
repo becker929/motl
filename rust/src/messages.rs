@@ -1448,6 +1448,12 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "unhandled_error.nested_void",
+        message: r#"`${name}` can fail, so it can't be used inside another expression."#,
+        help: r#"It gives no value. Call it as a statement of its own and handle the error: `${name}(...) else failure { ... }`."#,
+        names: false,
+    },
+    Template {
         key: "unhandled_error",
         message: r#"`${name}` can fail with ${type}, and this call doesn't handle it."#,
         help: r#"Every error is handled where it happens: `${name}(...) else failure { ... }`. The block must leave: `return`, `fail`, `break`, `continue` or `exit`."#,

@@ -1,0 +1,9 @@
+// expect: error unhandled_error 8:15
+constant name: [5]u8 = bytes_of("x.txt");
+
+function main() {
+    mutable document: file = file_create(name[0..5]) else _ {
+        return;
+    }
+    print_u64(file_close(sink document));
+}

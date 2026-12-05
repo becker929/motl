@@ -1059,6 +1059,8 @@ impl<'a> Fx<'a> {
                 if ex.top {
                     let shown = self.show(&Type::Enum(err_enum));
                     self.report("unhandled_error", callee.root_pos, &[n, ("type", &shown)]);
+                } else if result == Type::Void {
+                    self.report("unhandled_error.nested_void", callee.root_pos, &[n]);
                 } else {
                     let t = self.bare(&result);
                     self.report("unhandled_error.nested", callee.root_pos, &[n, ("t", &t)]);

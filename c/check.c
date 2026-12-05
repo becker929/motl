@@ -1278,9 +1278,10 @@ static Type *chk_call(Expr *e, Type *expected, int flags) {
         }
     }
     if (fails && !(flags & F_FAIL_OK)) {
-        if (flags & F_NESTED)
-            note("unhandled_error", e->pos, "unhandled_error.nested", "name", name, "t",
-                 result->k == TK_VOID ? "i64" : bare(result), NULL);
+        if (flags & F_NESTED && result->k == TK_VOID)
+            note("unhandled_error", e->pos, "unhandled_error.nested_void", "name", name, NULL);
+        else if (flags & F_NESTED)
+            note("unhandled_error", e->pos, "unhandled_error.nested", "name", name, "t", bare(result), NULL);
         else
             note("unhandled_error", e->pos, "unhandled_error", "name", name, "type", show(mk_named(fails)), NULL);
     }

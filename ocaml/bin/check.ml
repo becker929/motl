@@ -730,6 +730,7 @@ and fallible fctx name fails ret name_pos =
     match fctx with
     | Top_else -> ()
     | Top_no_else -> report ("unhandled_error", name_pos, [ ("name", name); ("type", show et) ])
+    | Nested when ret = Void -> report ("unhandled_error.nested_void", name_pos, [ ("name", name) ])
     | Nested -> report ("unhandled_error.nested", name_pos, [ ("name", name); ("t", bare ret) ]))
 
 and mode_check name i (pmode : mode) (a : arg) =

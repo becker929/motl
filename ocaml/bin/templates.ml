@@ -244,6 +244,7 @@ let table = [
   ({|recursive_type|}, (false, {|The struct `${struct}` contains itself, through the field `${field}`.|}, {|A struct value can't contain itself, or it would be infinitely big. Store an index into an array instead.|}));
   ({|not_constant|}, (false, {|A constant's value must be written out, and this is computed.|}, {|Constants hold literals: numbers, `true`/`false`, choice variants, `bytes_of("...")`, and arrays and structs of these. Compute values inside a function instead.|}));
   ({|unhandled_error.nested|}, (false, {|`${name}` can fail, so it can't be used inside another expression.|}, {|Call it on its own and handle the error: `let value: ${t} = ${name}(...) else failure { ... }`.|}));
+  ({|unhandled_error.nested_void|}, (false, {|`${name}` can fail, so it can't be used inside another expression.|}, {|It gives no value. Call it as a statement of its own and handle the error: `${name}(...) else failure { ... }`.|}));
   ({|unhandled_error|}, (false, {|`${name}` can fail with ${type}, and this call doesn't handle it.|}, {|Every error is handled where it happens: `${name}(...) else failure { ... }`. The block must leave: `return`, `fail`, `break`, `continue` or `exit`.|}));
   ({|bad_else.not_fallible|}, (false, {|This value can't fail and isn't optional, so it has nothing for `else` to handle.|}, {|Remove the `else` block.|}));
   ({|bad_else.binding_on_optional|}, (false, {|An optional has no error to name, so `else` takes no name here.|}, {|Write `else { ... }` with no name.|}));

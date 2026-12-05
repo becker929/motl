@@ -1413,6 +1413,11 @@ H: Constants hold literals: numbers, `true`/`false`, choice variants, `bytes_of(
 M: `${name}` can fail, so it can't be used inside another expression.
 H: Call it on its own and handle the error: `let value: ${t} = ${name}(...) else failure { ... }`.
 
+[unhandled_error.nested_void]
+# A failing call with no result, used inside another expression.
+M: `${name}` can fail, so it can't be used inside another expression.
+H: It gives no value. Call it as a statement of its own and handle the error: `${name}(...) else failure { ... }`.
+
 [unhandled_error]
 # A failing call with no else clause.
 M: `${name}` can fail with ${type}, and this call doesn't handle it.

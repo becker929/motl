@@ -1442,5 +1442,6 @@ run('unused_result_fallible_followed', CHECK_FN + main_fn('let value: i64 = chec
 fail('unused_result_builtin_fallible', 'unused_result', 'constant name: [5]u8 = bytes_of("x.txt");\n\n' + main_fn('mutable document: file = file_create(name[0..5]) else _ {', '    return;', '}', '@@file_size(inout document) else _ {', '    file_close(sink document) else _ {', '        return;', '    }', '    return;', '}', 'file_close(sink document) else _ {', '    return;', '}'))
 fail('unused_result_handle', 'unused_result', 'constant localhost: [4]u8 = [127, 0, 0, 1];\n\n' + main_fn('mutable server: listener = tcp_listen(localhost, 8090, 4) else _ {', '    return;', '}', '@@tcp_accept(inout server) else _ {', '    listener_close(sink server) else _ {', '        return;', '    }', '    return;', '}', 'listener_close(sink server) else _ {', '    return;', '}'))
 fail('unused_handle_parameter', 'unused_variable', 'function show(inout @@document: file) {\n}\n\nfunction main() {\n}\n')
+fail('nested_failing_void_call', 'unhandled_error', 'constant name: [5]u8 = bytes_of("x.txt");\n\n' + main_fn('mutable document: file = file_create(name[0..5]) else _ {', '    return;', '}', 'print_u64(@@file_close(sink document));'))
 
 print('wrote the v0.1 corpus')
