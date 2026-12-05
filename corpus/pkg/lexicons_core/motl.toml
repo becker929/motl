@@ -1,0 +1,4 @@
+name = "hello_world"
+kind = "program"
+stack_budget = 262144
+lexicons = ["core"]

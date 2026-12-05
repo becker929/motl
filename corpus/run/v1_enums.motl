@@ -1,12 +1,12 @@
 // expect: exit 0
-enum color {
+choice color {
     red,
     green,
     blue
 }
 
-fn describe(cc: color) {
-    match cc {
+function describe(shade: color) {
+    match shade {
         when color.red {
             print("red");
         }
@@ -16,7 +16,7 @@ fn describe(cc: color) {
     }
 }
 
-fn main() {
+function main() {
     describe(color.red);
     print(" ");
     describe(color.blue);
@@ -24,7 +24,7 @@ fn main() {
     print_u64(as(u8, color.blue));
     print(" ");
     let picked: color = as(color, 1);
-    print_bool(eq(picked, color.green));
-    print_bool(ne(picked, color.red));
+    print_bool(equal(picked, color.green));
+    print_bool(not_equal(picked, color.red));
     print("\n");
 }

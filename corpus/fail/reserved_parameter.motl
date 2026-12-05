@@ -1,8 +1,8 @@
-// expect: error reserved_name 2:9
-fn show(print: i64) {
+// expect: error reserved_name 2:15
+function show(print: i64) {
     print_i64(print);
 }
 
-fn main() {
+function main() {
     show(1);
 }

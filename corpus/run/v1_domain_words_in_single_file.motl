@@ -1,0 +1,7 @@
+// expect: exit 0
+function main() {
+    let sample_rate: u32 = 44100;
+    let maze_width: u32 = 41;
+    print_u64(add(sample_rate, maze_width));
+    print("\n");
+}

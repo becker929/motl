@@ -1,12 +1,12 @@
 // expect: error duplicate_function 6
-fn helper() {
+function helper() {
     print("a\n");
 }
 
-fn helper() {
+function helper() {
     print("b\n");
 }
 
-fn main() {
+function main() {
     helper();
 }

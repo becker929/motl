@@ -1,0 +1,6 @@
+// expect: error not_callable 4:32
+function main() {
+    let values: [2]i64 = [1, 2];
+    let total: i64 = values[0] { red: 1 };
+    _ = total;
+}

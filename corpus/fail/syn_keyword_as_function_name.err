@@ -1,2 +1,2 @@
-error: syntax_error at 2:4: Expected a function name after `fn`, found `while`.
+error: syntax_error at 2:10: Expected a function name after `function`, found `while`.
   help: `while` is a keyword, so it can't be used as a name. Pick another name.

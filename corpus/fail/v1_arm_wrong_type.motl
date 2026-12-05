@@ -1,18 +1,18 @@
 // expect: error type_mismatch 10:14
-enum color {
+choice color {
     red,
     green,
     blue
 }
 
-fn show(cc: color) {
-    match cc {
+function show(shade: color) {
+    match shade {
         when 1 {
             print("one");
         }
     }
 }
 
-fn main() {
+function main() {
     show(color.red);
 }

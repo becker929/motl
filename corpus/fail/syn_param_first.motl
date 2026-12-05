@@ -1,6 +1,6 @@
-// expect: error syntax_error 2:9
-fn show(5) {
+// expect: error syntax_error 2:15
+function show(5) {
 }
 
-fn main() {
+function main() {
 }

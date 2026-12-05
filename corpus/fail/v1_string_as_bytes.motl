@@ -1,5 +1,5 @@
 // expect: error type_mismatch 3:23
-fn main() {
+function main() {
     let word: [2]u8 = "hi";
     print_u64(word[0]);
 }

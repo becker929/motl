@@ -34,7 +34,7 @@ Choice: 3:26, `Argument 1 of `add` must be a number, but this is `bool`.`
 
 SPEC.md section 7.1 now says assigning an `inout` parameter (as a whole or in part) counts as a use. The compiler exempts an `inout` parameter that is assigned; passing it on as `inout` or `sink` already counts as a read.
 
-### 6. A handle `var` that is only returned (resolved)
+### 6. A handle `mutable` that is only returned (resolved)
 
 SPEC.md section 7.1 now lists "(a handle) returned" as a change. Implemented as such.
 
@@ -88,7 +88,7 @@ SPEC.md section 5.2 now rules: `no_type_context` only with no expected type at a
 
 Section 7.2 and 7.4 don't say whether an `inout` handle parameter may be passed on as `sink` (it would close the caller's handle behind its back), or whether a `sink` parameter may be used as an `inout` place.
 
-Choice: `sink` needs a handle `var` or a `sink` parameter (`not_a_place.sink` otherwise); a `sink` parameter may also be passed as `inout`.
+Choice: `sink` needs a handle `mutable` or a `sink` parameter (`not_a_place.sink` otherwise); a `sink` parameter may also be passed as `inout`.
 
 ### 17. Extra keys in `motl.toml`
 
@@ -98,7 +98,7 @@ Choice: a known key after all three is `bad_config.line`; an unknown key is `bad
 
 ### 18. A struct literal whose name isn't a struct
 
-`pointt { xx: 1 }`: no entry is specified.
+`pointt { east: 1 }`: no entry is specified.
 
 Choice: `unknown_type` (with suggestions) at the name when nothing has that name; `not_callable` at the `{` when the name is a variable or another kind of item.
 
@@ -112,7 +112,7 @@ Choice: the place's indexes (and their bounds checks) first, then the value, the
 
 Section 11.1 step 7.3: arm rules are checked "with the arms, after the arm's values and before its block". `missing_arm` and a missing `else` concern the closing `}`.
 
-Choice: `duplicate_arm` after each arm's values; `match_else.enum` before the `else` block; `missing_arm` and `match_else.missing` after the last arm's block, at the `}`.
+Choice: `duplicate_arm` after each arm's values; `match_else.choice` before the `else` block; `missing_arm` and `match_else.missing` after the last arm's block, at the `}`.
 
 ### 21. `${name}` and `${signature}` for another module's function
 

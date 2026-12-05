@@ -1,5 +1,5 @@
 // expect: error unknown_name 7
-fn main() {
+function main() {
     if true {
         let inner: i64 = 1;
         print_i64(inner);

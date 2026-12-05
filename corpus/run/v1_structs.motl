@@ -1,7 +1,7 @@
 // expect: exit 0
 struct point {
-    xx: i64,
-    yy: i64
+    east: i64,
+    north: i64
 }
 
 struct shape {
@@ -10,21 +10,21 @@ struct shape {
     filled: bool
 }
 
-fn length_squared(pp: point): i64 {
-    return add(mul(pp.xx, pp.xx), mul(pp.yy, pp.yy));
+function length_squared(location: point): i64 {
+    return add(multiply(location.east, location.east), multiply(location.north, location.north));
 }
 
-fn main() {
-    let pp: point = point { xx: 3, yy: 4 };
-    print_i64(length_squared(pp));
+function main() {
+    let location: point = point { east: 3, north: 4 };
+    print_i64(length_squared(location));
     print(" ");
-    var box: shape = shape { corner: pp, sizes: [10, 20], filled: false };
-    box.corner.xx = 7;
+    mutable box: shape = shape { corner: location, sizes: [10, 20], filled: false };
+    box.corner.east = 7;
     box.sizes[1] = 25;
     box.filled = true;
-    print_i64(box.corner.xx);
+    print_i64(box.corner.east);
     print(" ");
-    print_i64(pp.xx);
+    print_i64(location.east);
     print(" ");
     print_i64(box.sizes[1]);
     print(" ");

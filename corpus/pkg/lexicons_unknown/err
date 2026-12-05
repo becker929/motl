@@ -1,0 +1,2 @@
+error: bad_config at motl.toml:4:20: There is no lexicon named `sound` to add.
+  help: The lexicons are the files in `lexicon/`. `core` is always used, so it isn't listed.

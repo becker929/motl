@@ -1,2 +1,2 @@
-// expect: error syntax_error 2:17
-fn value(): i64 return 1;
+// expect: error syntax_error 2:23
+function value(): i64 return 1;

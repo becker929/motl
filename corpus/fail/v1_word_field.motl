@@ -1,0 +1,8 @@
+// expect: error unknown_word 4:5
+struct box {
+    count: i64,
+    zz: i64
+}
+
+function main() {
+}

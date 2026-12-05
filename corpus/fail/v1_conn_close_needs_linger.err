@@ -1,2 +1,0 @@
-error: wrong_arity at 14:5: `conn_close` takes 2 arguments, but this call gives 1 argument.
-  help: It is written `conn_close(sink peer: conn, linger_ms: u32) fails net_error`.

@@ -1,2 +1,0 @@
-error: handle_not_closed at 15:9: `peer` is still open here, where it goes out of reach.
-  help: Close every handle on every path: `conn_close(sink peer, 1000) ...`. Even when leaving early on an error.

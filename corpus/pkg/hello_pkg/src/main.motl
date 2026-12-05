@@ -1,3 +1,0 @@
-fn main() {
-    print("hello from a package\n");
-}

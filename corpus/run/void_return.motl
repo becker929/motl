@@ -1,5 +1,5 @@
 // expect: exit 0
-fn maybe(flag: bool) {
+function maybe(flag: bool) {
     if flag {
         print("early\n");
         return;
@@ -7,7 +7,7 @@ fn maybe(flag: bool) {
     print("late\n");
 }
 
-fn main() {
+function main() {
     maybe(true);
     maybe(false);
 }

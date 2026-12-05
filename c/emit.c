@@ -399,8 +399,8 @@ static char *emit_shared(Em *em, Expr *e) {
         return v;
     }
     v = tmp(em);
-    if (b->nparams == 1) line(em, "%s %s = motl_%s_%s(%s);", ct, v, b->name, suffix(T), atoms[0]);
-    else line(em, "%s %s = motl_%s_%s(%s, %s);", ct, v, b->name, suffix(T), atoms[0], atoms[1]);
+    if (b->nparams == 1) line(em, "%s %s = motl_%s_%s(%s);", ct, v, b->cname, suffix(T), atoms[0]);
+    else line(em, "%s %s = motl_%s_%s(%s, %s);", ct, v, b->cname, suffix(T), atoms[0], atoms[1]);
     return v;
 }
 
@@ -551,7 +551,7 @@ static char *emit_call(Em *em, Expr *e) {
     case B_PRINT_U64:
     case B_PRINT_BOOL: {
         char *a0 = emit_expr(em, e->args[0].expr);
-        line(em, "motl_%s(%s);", b->name, a0);
+        line(em, "motl_%s(%s);", b->cname, a0);
         return NULL;
     }
     case B_PRINT_BYTES: {
@@ -600,7 +600,7 @@ static char *emit_call(Em *em, Expr *e) {
         arg_add(&args, strf("&%s", out));
     }
     char *r = tmp(em);
-    line(em, "uint32_t %s = motl_%s(%s);", r, b->name, buf_str(&args.text));
+    line(em, "uint32_t %s = motl_%s(%s);", r, b->cname, buf_str(&args.text));
     em->err = r;
     return out;
 }

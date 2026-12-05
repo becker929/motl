@@ -1,0 +1,8 @@
+// expect: error unknown_word 4:5
+choice color {
+    red,
+    teal
+}
+
+function main() {
+}

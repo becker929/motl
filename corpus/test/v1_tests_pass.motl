@@ -1,12 +1,12 @@
 // expect: test 0
-fn double(nn: i64): i64 {
-    return mul(nn, 2);
+function double(number: i64): i64 {
+    return multiply(number, 2);
 }
 
 test "doubles" {
-    expect_eq(double(4), 8);
+    expect_equal(double(4), 8);
 }
 
 test "compares" {
-    expect(lt(double(1), double(2)));
+    expect(less(double(1), double(2)));
 }

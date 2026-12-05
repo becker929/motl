@@ -1,7 +1,7 @@
 output from first
 ok   main: first
 FAIL main: second
-     trap: expect_eq at 12:5: got 3, expected 4
+     trap: expect_equal at 12:5: got 3, expected 4
 FAIL main: third
      trap: overflow
 3 tests: 1 passed, 2 failed

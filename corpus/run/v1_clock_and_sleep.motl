@@ -1,8 +1,8 @@
 // expect: exit 0
-fn main() {
-    let start: u64 = clock_mono_ns();
-    sleep_ms(20);
-    let elapsed: u64 = sub(clock_mono_ns(), start);
-    print_bool(ge(elapsed, 20000000));
+function main() {
+    let start: u64 = clock_monotonic_nanoseconds();
+    sleep_milliseconds(20);
+    let elapsed: u64 = subtract(clock_monotonic_nanoseconds(), start);
+    print_bool(greater_or_equal(elapsed, 20000000));
     print("\n");
 }

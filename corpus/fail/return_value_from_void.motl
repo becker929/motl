@@ -1,8 +1,8 @@
 // expect: error type_mismatch 3:5
-fn helper() {
+function helper() {
     return 1;
 }
 
-fn main() {
+function main() {
     helper();
 }

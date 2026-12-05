@@ -1,2 +1,2 @@
-error: unknown_type at 2:14: `numeric` is not a type.
-  help: The built-in types are `i8`-`i64`, `u8`-`u64`, `f32`, `f64` and `bool`. Declare your own with `struct` or `enum`.
+error: unknown_type at 2:20: `numeric` is not a type.
+  help: The built-in types are `i8`-`i64`, `u8`-`u64`, `f32`, `f64` and `bool`. Declare your own with `struct` or `choice`.

@@ -1,0 +1,2 @@
+error: unknown_word at src/main.motl:2:9: `gizmo` is not a word in MotL's lexicon or this package's glossary.
+  help: Names are made of words from the files in `lexicon/`, joined by `_`. To add a word, define it in `glossary.txt`: `gizmo: what it means`.

@@ -1,0 +1,2 @@
+error: handle_used_after_close at 15:27: `peer` was already closed, on line 14.
+  help: After `sink peer`, the handle is gone. Use it before you close it.

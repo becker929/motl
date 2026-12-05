@@ -1,9 +1,9 @@
 // expect: error not_a_place 8:16
-fn bump(inout count: i64) {
+function bump(inout count: i64) {
     count = add(count, 1);
 }
 
-fn main() {
-    let nn: i64 = 0;
-    bump(inout nn);
+function main() {
+    let number: i64 = 0;
+    bump(inout number);
 }

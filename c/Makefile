@@ -7,7 +7,7 @@ CC      ?= cc
 CFLAGS  ?= -std=c11 -O2 -Wall -Wextra -Werror
 SAN     := -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=undefined,address -fno-sanitize-recover=all -fno-omit-frame-pointer
 
-SRCS := main.c util.c messages.c messages_table.c nfc.c nfc_table.c source.c lexer.c parser.c types.c \
+SRCS := main.c util.c messages.c messages_table.c nfc.c nfc_table.c lexicon_table.c words.c source.c lexer.c parser.c types.c \
         builtins.c check.c handles.c emit.c
 OBJS := $(SRCS:.c=.o)
 HDRS := common.h messages.h builtins.h
@@ -31,16 +31,20 @@ check: $(SANBIN)
 	cp $(SANBIN) motlc
 	cd .. && python3 -I tools/run_corpus.py c; status=$$?; rm -f c/motlc; $(MAKE) -C c motlc >/dev/null; exit $$status
 
-# Regenerate the message templates from MESSAGES.md, and the NFC tables
-# from ../unicode (needs python3).
+# Regenerate the message templates from MESSAGES.md, the NFC tables
+# from ../unicode, and the lexicon from ../lexicon (needs python3).
 messages: messages_table.c
 nfc: nfc_table.c
+lexicon: lexicon_table.c
 
 messages_table.c: ../MESSAGES.md gen_messages.py
 	python3 -I gen_messages.py ../MESSAGES.md messages_table.c
 
 nfc_table.c: ../unicode/decompositions.txt ../unicode/ccc.txt ../unicode/compositions.txt gen_nfc.py
 	python3 -I gen_nfc.py ../unicode nfc_table.c
+
+lexicon_table.c: $(wildcard ../lexicon/*.txt) ../tools/lexicon.py gen_lexicon.py
+	python3 -I gen_lexicon.py lexicon_table.c
 
 # The NFC tables against every line of unicode/nfc_tests.txt.
 nfc-test: nfc_test.c nfc.c nfc_table.c util.c common.h
@@ -50,4 +54,4 @@ nfc-test: nfc_test.c nfc.c nfc_table.c util.c common.h
 clean:
 	rm -rf motlc $(OBJS) $(dir $(SANBIN))
 
-.PHONY: check clean messages nfc nfc-test
+.PHONY: check clean messages nfc lexicon nfc-test

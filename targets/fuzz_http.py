@@ -431,7 +431,7 @@ def main(argv):
                              'dropped at about 5 s with no reply' % (len(got), took), data)
                     if next_reply not in model(work, b'GET / HTTP/1.0\r\n\r\n', True) or waited > 1.0:
                         fail(proc, 'after dropping a trickling client that keeps its socket open, the next client '
-                             'waited %.1f s; the server should drop it at once (conn_abort), not linger' % waited, data)
+                             'waited %.1f s; the server should drop it at once (connection_abort), not linger' % waited, data)
                     print('  a trickling client was dropped after %.1f s, and the next client waited %.2f s' % (took, waited))
             print('PASS: %d cases (%s), no mismatches, the server is still up.' % (
                 n, ', '.join('%s %d' % kv for kv in sorted(counts.items()))))

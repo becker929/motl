@@ -1,0 +1,16 @@
+// expect: exit 0
+function greatest_common_divisor(first: i64, second: i64): i64 {
+    mutable left: i64 = first;
+    mutable right: i64 = second;
+    while not_equal(right, 0) {
+        let rest: i64 = remainder(left, right);
+        left = right;
+        right = rest;
+    }
+    return left;
+}
+
+function main() {
+    print_i64(greatest_common_divisor(1071, 462));
+    print("\n");
+}

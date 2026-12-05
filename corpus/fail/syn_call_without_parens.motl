@@ -1,4 +1,4 @@
 // expect: error syntax_error 3:11
-fn main() {
+function main() {
     print "hi\n";
 }

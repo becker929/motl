@@ -1,0 +1,7 @@
+// expect: error unknown_word 2:10
+function frobnicate() {
+}
+
+function main() {
+    frobnicate();
+}

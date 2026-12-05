@@ -1,0 +1,15 @@
+public function square(number: i64): i64 {
+    return multiply(number, number);
+}
+
+function cube(number: i64): i64 {
+    return multiply(number, square(number));
+}
+
+test "squares" {
+    expect_equal(square(4), 16);
+}
+
+test "cubes" {
+    expect_equal(cube(2), 9);
+}

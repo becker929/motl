@@ -1,11 +1,11 @@
 // expect: error not_assignable 9:5
 struct point {
-    xx: i64,
-    yy: i64
+    east: i64,
+    north: i64
 }
 
-fn main() {
-    let pp: point = point { xx: 1, yy: 2 };
-    pp.xx = 3;
-    print_i64(pp.xx);
+function main() {
+    let location: point = point { east: 1, north: 2 };
+    location.east = 3;
+    print_i64(location.east);
 }

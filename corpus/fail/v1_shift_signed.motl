@@ -1,5 +1,5 @@
-// expect: error type_mismatch 4:19
-fn main() {
-    let aa: i64 = 1;
-    print_i64(shl(aa, 2));
+// expect: error type_mismatch 4:26
+function main() {
+    let left: i64 = 1;
+    print_i64(shift_left(left, 2));
 }

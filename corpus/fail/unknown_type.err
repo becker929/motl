@@ -1,2 +1,2 @@
-error: unknown_type at 3:13: `whole` is not a type.
-  help: The built-in types are `i8`-`i64`, `u8`-`u64`, `f32`, `f64` and `bool`. Declare your own with `struct` or `enum`.
+error: unknown_type at 3:17: `whole` is not a type.
+  help: The built-in types are `i8`-`i64`, `u8`-`u64`, `f32`, `f64` and `bool`. Declare your own with `struct` or `choice`.

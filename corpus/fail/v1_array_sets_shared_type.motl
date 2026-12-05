@@ -1,0 +1,4 @@
+// expect: error type_mismatch 3:21
+function main() {
+    print_bool(less([1, 2], 3));
+}

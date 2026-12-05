@@ -1,4 +1,4 @@
 // expect: error unknown_name 3
-fn main() {
+function main() {
     print_i64(missing);
 }

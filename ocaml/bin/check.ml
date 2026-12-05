@@ -12,7 +12,7 @@ type err = string * pos * (string * string) list
 (* SPEC section 11.1 step 7.2: the tie-break for errors at one position. *)
 let priority =
   [ "unreachable_code"; "break_outside"; "unknown_name"; "unknown_module"; "not_public"; "unknown_field";
-    "unknown_variant"; "reserved_name"; "shadowing"; "unknown_type"; "bad_array_size"; "slice_position";
+    "unknown_variant"; "reserved_name"; "unknown_word"; "shadowing"; "unknown_type"; "bad_array_size"; "slice_position";
     "handle_in_value"; "wrong_arity"; "not_callable"; "not_indexable"; "mode_mismatch"; "not_a_place";
     "not_assignable"; "exclusive_access"; "handle_copy"; "unhandled_error"; "bad_else"; "void_value";
     "unused_result"; "no_type_context"; "array_length"; "missing_field"; "duplicate_field"; "field_order";
@@ -84,7 +84,7 @@ let foreign_types =
     "uint"; "int64"; "uint64"; "boolean" ]
 
 let suggest_types =
-  [ "i8"; "i16"; "i32"; "i64"; "u8"; "u16"; "u32"; "u64"; "f32"; "f64"; "bool"; "file"; "listener"; "conn";
+  [ "i8"; "i16"; "i32"; "i64"; "u8"; "u16"; "u32"; "u64"; "f32"; "f64"; "bool"; "file"; "listener"; "connection";
     "io_error"; "file_error"; "net_error"; "format_error" ]
 
 let unknown_type_err name p : err =
@@ -142,7 +142,7 @@ let rec resolve_type (report : err -> unit) ?(slice_ok = false) ?(example = "nam
   | T_opt inner -> (
     let it = resolve_type report ~example inner in
     match it with
-    | Opt _ -> report (unknown_type_err te.ttext inner.tpos); Poison
+    | Opt _ -> report ("unknown_type.nested_optional", inner.tpos, [ ("type", show it) ]); Poison
     | Handle _ -> report (handle_err inner it example); Poison
     | Poison | Slice _ -> Poison
     | _ -> Opt it)
@@ -164,9 +164,9 @@ let lit_of (e : expr) : literal option =
   match e.e with
   | E_int t -> Some (L_int (false, t))
   | E_float t -> Some (L_float (false, t))
-  | E_call ({ root = "neg"; parts = []; _ }, _, [ { mode = M_let; value = { e = E_int t; _ }; _ } ]) ->
+  | E_call ({ root = "negate"; parts = []; _ }, _, [ { mode = M_let; value = { e = E_int t; _ }; _ } ]) ->
     Some (L_int (true, t))
-  | E_call ({ root = "neg"; parts = []; _ }, _, [ { mode = M_let; value = { e = E_float t; _ }; _ } ]) ->
+  | E_call ({ root = "negate"; parts = []; _ }, _, [ { mode = M_let; value = { e = E_float t; _ }; _ } ]) ->
     Some (L_float (true, t))
   | _ -> None
 
@@ -254,6 +254,7 @@ let kind_word = function L_param _ -> "parameter" | _ -> "variable"
 let declare env ~report name (p : pos) kind lty ltext : local =
   let nv = [ ("name", name); ("kind", kind_word kind) ] in
   (match B.reserved_key name with Some k -> report (k, p, nv) | None -> ());
+  (match Words.check name with Some (k, vars) -> report (k, p, vars) | None -> ());
   (match local_item name with
    | Some it ->
      report
@@ -289,13 +290,17 @@ let aliases =
   [ ([ "println"; "printf"; "puts"; "echo"; "write"; "console_log" ], "print");
     ([ "print_int"; "print_num"; "print_number"; "print_integer" ], "print_i64");
     ([ "print_uint"; "print_unsigned" ], "print_u64");
-    ([ "length"; "size"; "count" ], "len");
+    ([ "len"; "size"; "count" ], "length");
     ([ "assert"; "check" ], "expect");
-    ([ "assert_eq"; "assert_equal"; "check_eq" ], "expect_eq");
-    ([ "plus" ], "add"); ([ "minus"; "subtract" ], "sub"); ([ "times"; "multiply" ], "mul");
-    ([ "div"; "divide" ], "div_trunc"); ([ "modulo" ], "mod");
-    ([ "equals"; "equal"; "is_equal" ], "eq"); ([ "less"; "less_than" ], "lt");
-    ([ "greater"; "greater_than" ], "gt"); ([ "negate" ], "neg"); ([ "quit" ], "exit") ]
+    ([ "assert_eq"; "assert_equal"; "check_eq"; "expect_eq" ], "expect_equal");
+    ([ "plus" ], "add"); ([ "minus"; "sub" ], "subtract"); ([ "times"; "mul" ], "multiply");
+    ([ "div"; "div_trunc" ], "divide_truncate"); ([ "div_floor" ], "divide_floor");
+    ([ "rem" ], "remainder"); ([ "mod" ], "modulo");
+    ([ "equals"; "eq"; "is_equal" ], "equal"); ([ "ne" ], "not_equal");
+    ([ "lt"; "less_than" ], "less"); ([ "le" ], "less_or_equal");
+    ([ "gt"; "greater_than" ], "greater"); ([ "ge" ], "greater_or_equal");
+    ([ "neg" ], "negate"); ([ "shl" ], "shift_left"); ([ "shr" ], "shift_right");
+    ([ "fma" ], "fused_multiply_add"); ([ "swap_elems" ], "swap_elements"); ([ "quit" ], "exit") ]
 
 let unknown_call env name (p : pos) =
   let nv = [ ("name", name) ] in
@@ -416,6 +421,13 @@ let callee_fails scope (e : expr) : ty option =
     | _ -> None)
   | _ -> None
 
+(* none, fill(...) and array literals take their type from the context (SPEC 5.2) *)
+let needs_context (e : expr) =
+  match e.e with
+  | E_none | E_array _ -> true
+  | E_call ({ root = "fill"; parts = []; _ }, _, _) -> true
+  | _ -> false
+
 let rec infer env scope ?(fctx = Nested) ?(pctx = P_value) (e : expr) (expected : ty option) : ty =
   let t = infer_ env scope fctx pctx e expected in
   let t = match t with Unknown _ -> Poison | t -> t in
@@ -460,11 +472,13 @@ and infer_ env scope fctx pctx (e : expr) expected : ty =
       | Some Poison -> List.iter (fun x -> ignore (infer env scope x None)) elems; Poison
       | Some _ -> (
         let ts = List.map (fun x -> infer env scope x None) elems in
-        match ts with t :: _ -> Array (Int64.of_int (List.length elems), t) | [] -> Poison)
+        match ts with
+        | Poison :: _ | [] -> Poison
+        | t :: _ -> Array (Int64.of_int (List.length elems), t))
       | None -> report ("no_type_context", e.epos, [ ("what", "an array") ]); Poison)
     | E_path p -> path_type env scope p pctx
     | E_call (p, lp, args) -> call env scope fctx e p lp args expected
-    | E_struct (p, _, inits, rb) -> struct_lit env scope p inits rb)
+    | E_struct (p, lb, inits, rb) -> struct_lit env scope p lb inits rb)
 
 (* An array element or the value inside fill. *)
 and elem_value env scope (x : expr) el =
@@ -504,7 +518,7 @@ and walk_parts env scope (t : ty) parts pctx : ty =
         report ("unknown_field", fp, [ ("struct", ref_text r); ("field", f); ("fields", fields_text r) ]);
         Poison)
     | _ ->
-      report ("unknown_field", fp, [ ("struct", bare t); ("field", f); ("fields", "") ]);
+      report ("unknown_field.not_struct", fp, [ ("type", show t); ("field", f) ]);
       Poison)
   | P_index (bp, ie) :: rest -> (
     index_value env scope ie;
@@ -576,19 +590,29 @@ and path_type env scope (p : path) pctx : ty =
   end
   else walk_parts env scope t (drop skip p.parts) pctx
 
-and struct_lit env scope (p : path) (inits : field_init list) (rb : pos) : ty =
+and struct_lit env scope (p : path) (lb : pos) (inits : field_init list) (rb : pos) : ty =
   let r =
     match p.parts with
     | [] -> (
-      match local_item p.root with
+      (* SPEC 8.2: the name names a struct; a built-in type or a choice is
+         not_struct, and any other name an unknown type *)
+      match (if lookup scope p.root = None then local_item p.root else None) with
       | Some (Prog.St _) -> Some { tmod = (m ()).mpath; tname = p.root }
+      | Some (Prog.En _) -> report ("unknown_type.not_struct", p.rpos, [ ("name", p.root) ]); None
+      | None when lookup scope p.root = None && List.mem p.root suggest_types ->
+        report ("unknown_type.not_struct", p.rpos, [ ("name", p.root) ]); None
       | _ -> report (unknown_type_err p.root p.rpos); None)
     | [ P_field (n, np) ] when use_target p.root <> None && lookup scope p.root = None -> (
       match module_item p.root n np with
       | Some (path, Prog.St _) -> Some { tmod = path; tname = n }
+      | Some (_, Prog.En _) -> report ("unknown_type.not_struct", p.rpos, [ ("name", p.ptext) ]); None
       | Some _ -> report (unknown_type_err p.ptext p.rpos); None
       | None -> None)
-    | _ -> report (unknown_type_err p.ptext p.rpos); None
+    | _ ->
+      (* a path that isn't a name: not_callable at the { (SPEC 8.1) *)
+      let t = path_type env scope p P_value in
+      if t <> Poison then report ("not_callable", lb, [ ("actual", show t) ]);
+      None
   in
   match r with
   | None -> List.iter (fun fi -> ignore (infer env scope fi.fvalue None)) inits; Poison
@@ -798,7 +822,7 @@ and check_args env scope name sigtext (params : (mode * ty * string) list) (args
         | M_let -> (
           match (pty, a.value.e) with
           | Slice _, _ ->
-            let t = infer env scope ~pctx:P_arg a.value None in
+            let t = infer env scope ~pctx:P_arg a.value (if needs_context a.value then Some pty else None) in
             if not (compat t pty) then check_value env ctx a.value t pty
           | _ -> coerce env scope ~pctx:P_arg ctx a.value pty))
       (List.combine params args);
@@ -848,7 +872,11 @@ and builtin env scope fctx (e : expr) name (k : B.kind) (args : arg list) name_p
       (match arg1.value.e with
        | E_str _ -> arg1.value.ety <- Str_lit
        | _ ->
-         let t = untyped arg1 in
+         (* an operation's argument always has a context (SPEC section 6) *)
+         let t =
+           if needs_context arg1.value then infer env scope ~pctx:P_arg arg1.value (Some (Group "a string"))
+           else untyped arg1
+         in
          (match t with
           | Poison -> ()
           | Void -> report ("void_value", arg1.value.epos, [ ("name", call_name arg1.value) ])
@@ -865,7 +893,10 @@ and builtin env scope fctx (e : expr) name (k : B.kind) (args : arg list) name_p
         if len = 0 then (report ("bad_array_size", arg1.value.epos, [ ("text", "0") ]); Poison)
         else Array (Int64.of_int len, Int U8)
       | _ ->
-        let t = untyped arg1 in
+        let t =
+          if needs_context arg1.value then infer env scope ~pctx:P_arg arg1.value (Some (Group "a string"))
+          else untyped arg1
+        in
         if t <> Poison then wrong 1 arg1 "a string" t;
         Poison)
     | B.Len -> (
@@ -890,7 +921,11 @@ and builtin env scope fctx (e : expr) name (k : B.kind) (args : arg list) name_p
       match expected with
       | Some (Array (_, el) as t) -> elem_value env scope arg1.value el; t
       | Some Poison -> ignore (infer env scope arg1.value None); Poison
-      | _ ->
+      | Some _ ->
+        (* SPEC 5.2: an expected type of the wrong kind; the context reports it *)
+        ignore (infer env scope arg1.value None);
+        Group "an array"
+      | None ->
         report ("no_type_context", e.epos, [ ("what", "`fill`") ]);
         ignore (infer env scope arg1.value None);
         Poison)
@@ -914,14 +949,32 @@ and builtin env scope fctx (e : expr) name (k : B.kind) (args : arg list) name_p
       extra_modes ();
       let lits = List.map (fun (a : arg) -> untyped_lit a.value) args in
       let strings = ref [] in
+      (* SPEC 5.2: the first argument that is not untyped is checked with no
+         expected type; every later one is checked against the shared type,
+         so a later `none` takes it *)
+      let first_plain =
+        let rec go i = function
+          | [] -> -1
+          | ((a : arg), None) :: _ when (match a.value.e with E_str _ -> false | _ -> true) -> i
+          | _ :: rest -> go (i + 1) rest
+        in
+        go 0 (List.combine args lits)
+      in
+      let deferred i (a : arg) l =
+        l = None && i <> first_plain && first_plain >= 0 && (match a.value.e with E_str _ -> false | _ -> true)
+      in
       (* the types of the arguments that are not literals *)
       let types =
         List.mapi
           (fun i ((a : arg), l) ->
             match l with
             | Some _ -> None
+            | None when deferred i a l -> None
             | None ->
-              let t = infer env scope ~pctx:P_arg a.value None in
+              (* SPEC 6: an operation's argument always has a context, so
+                 none, fill and array literals are type_mismatch here *)
+              let hint = if needs_context a.value then Some (Group (B.group_phrase group)) else None in
+              let t = infer env scope ~pctx:P_arg a.value hint in
               let t =
                 match t with
                 | Void -> report ("void_value", a.value.epos, [ ("name", call_name a.value) ]); Poison
@@ -961,11 +1014,19 @@ and builtin env scope fctx (e : expr) name (k : B.kind) (args : arg list) name_p
       in
       let result () = match res with B.R_same -> g | B.R_bool -> Bool | B.R_void -> Void in
       report_strings g;
+      (* the deferred arguments, when there is no shared type to check them against *)
+      let infer_deferred () =
+        List.iteri (fun i ((a : arg), l) -> if deferred i a l then ignore (infer env scope ~pctx:P_arg a.value (Some Poison)))
+          (List.combine args lits)
+      in
       if g = Poison then begin
-        List.iter2 (fun (a : arg) l -> if l <> None then ignore (infer env scope a.value None)) args lits;
+        infer_deferred ();
+        (* no shared type, so the literals have nothing to be checked against *)
+        List.iter2 (fun (a : arg) l -> if l <> None then ignore (infer env scope a.value (Some Poison))) args lits;
         match res with B.R_same -> Poison | _ -> result ()
       end
       else if not (B.group_accepts group g) then begin
+        infer_deferred ();
         (* SPEC section 6: an argument of a type the operation doesn't
            accept; the call then has no type *)
         (match from_literal with
@@ -975,15 +1036,26 @@ and builtin env scope fctx (e : expr) name (k : B.kind) (args : arg list) name_p
              report ("type_mismatch.not_comparable", a.value.epos, [ ("name", name); ("actual", show g) ])
            else wrong i a (B.group_phrase group) g
          | None ->
-           let lt = match List.hd lits with Some (L_float _) -> Lit_float | _ -> Lit_int in
-           wrong 1 arg1 (B.group_phrase group) lt);
+           (* the untyped arguments' shared type, from the expected type or
+              the first literal's default (SPEC section 5.2); the literal
+              takes it first, so literal_range comes before this *)
+           (match lit_of arg1.value with Some l -> ignore (type_literal arg1.value l (Some g)) | None -> ());
+           wrong 1 arg1 (B.group_phrase group) g);
         Poison
       end
       else begin
         List.iteri
           (fun i ((a : arg), (l, t)) ->
+            let d = deferred i a l in
             let i = i + 1 in
             match (l, t) with
+            | None, None when d ->
+              let t = infer env scope ~pctx:P_arg a.value (Some g) in
+              if t <> Poison && not (compat t g) then
+                report
+                  ( "type_mismatch.operands", a.value.epos,
+                    [ ("i", string_of_int i); ("name", name); ("actual", show t); ("expected", show g);
+                      ("expected_bare", bare g) ] )
             | Some _, _ ->
               let lt = infer env scope a.value (Some g) in
               if lt <> Poison && lt <> g then
@@ -1169,7 +1241,10 @@ and check_stmt env scope (s : stmt) : bool * local list =
             unused ();
             None
           | Poison -> None
-          | _ -> report ("bad_else.not_fallible", ec.else_pos, []); None))
+          | _ ->
+            unused ();
+            report ("bad_else.not_fallible", ec.else_pos, []);
+            None))
     in
     flush ();
     (match els with Some ec -> else_block env scope ec binding | None -> ());
@@ -1197,6 +1272,7 @@ and check_stmt env scope (s : stmt) : bool * local list =
     (match t with
      | Int _ | Enum _ | Poison -> ()
      | Void -> report ("void_value", v.epos, [ ("name", call_name v) ])
+     | Str_lit -> report ("type_mismatch.string", v.epos, [])
      | _ -> report ("type_mismatch.match_value", v.epos, [ ("actual", show t) ]));
     flush ();
     let seen = Hashtbl.create 8 in
@@ -1330,8 +1406,8 @@ type loop_ctx = { start : (local * hstate) list; mutable inner : local list }
 
 let close_text (l : local) =
   match l.lty with
-  | Handle H_file -> Printf.sprintf "`file_close(sink %s) else err { ... }`" l.lname
-  | Handle H_conn -> Printf.sprintf "`conn_close(sink %s, 1000) ...`" l.lname
+  | Handle H_file -> Printf.sprintf "`file_close(sink %s) else failure { ... }`" l.lname
+  | Handle H_conn -> Printf.sprintf "`connection_close(sink %s, 1000) ...`" l.lname
   | _ -> Printf.sprintf "`listener_close(sink %s) ...`" l.lname
 
 let not_closed (l : local) p = fail "handle_not_closed" p [ ("name", l.lname); ("close", close_text l) ]
@@ -1670,6 +1746,7 @@ let check_program (p : Prog.t) ~(mode : mode) ~(program : bool) =
             (match B.reserved_key name with
              | Some k -> fail k pos [ ("name", name); ("kind", Prog.item_kind info) ]
              | None -> ());
+            (match Words.check name with Some (k, vars) -> fail k pos vars | None -> ());
             (match List.find_opt (fun (n, _, _) -> n = name) mi.use_names with
              | Some (_, _, q) ->
                fail "duplicate_name" pos [ ("name", name); ("kind", "module name"); ("line", string_of_int q.line) ]
@@ -1731,6 +1808,7 @@ let check_program (p : Prog.t) ~(mode : mode) ~(program : bool) =
             let seen = Hashtbl.create 8 in
             List.iter
               (fun (n, np, _) ->
+                (match Words.check n with Some (k, vars) -> fail k np vars | None -> ());
                 if Hashtbl.mem seen n then fail "duplicate_field" np [ ("field", n) ];
                 Hashtbl.replace seen n ())
               s.sfields;
@@ -1742,6 +1820,7 @@ let check_program (p : Prog.t) ~(mode : mode) ~(program : bool) =
             let seen = Hashtbl.create 8 in
             List.iter
               (fun (n, np) ->
+                (match Words.check n with Some (k, vars) -> fail k np vars | None -> ());
                 if Hashtbl.mem seen n then fail "duplicate_variant" np [ ("variant", n) ];
                 Hashtbl.replace seen n ())
               e.variants

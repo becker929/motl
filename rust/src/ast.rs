@@ -46,7 +46,7 @@ impl Item {
         match self {
             Item::Function(_) => "function",
             Item::Struct(_) => "struct",
-            Item::Enum(_) => "enum",
+            Item::Enum(_) => "choice",
             Item::Const(_) => "constant",
             Item::Test(_) => "test",
         }

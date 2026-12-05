@@ -78,6 +78,32 @@ typedef struct {
 bool load_source(int file, Source *src, bool missing_ok);
 void put_utf8(Buf *b, uint32_t cp);
 
+/* ---- words (section 7.5) ------------------------------------------------- */
+
+typedef struct {
+    const char *word;
+    int lexicon; /* index into LEXICON_NAMES; 0 is core */
+} LexWord;
+
+/* lexicon_table.c, generated from ../lexicon */
+extern const char *const LEXICON_NAMES[];
+extern const int NLEXICONS;
+extern const LexWord LEXICON_WORDS[]; /* sorted by strcmp */
+extern const int NLEXWORDS;
+
+/* The lexicon a word is in, or -1. */
+int lexicon_of(const char *word);
+/* Use every lexicon (a single file), or only core (a package, before
+ * use_lexicon adds the ones motl.toml lists). */
+void words_single_file(void);
+void use_lexicon(int lexicon);
+/* A glossary word (section 12.3). */
+void add_glossary_word(const char *word);
+/* If `name` is made of words, return NULL. Otherwise return its first part
+ * that isn't a word, and set *key to the unknown_word message key and
+ * *lexicon to the lexicon to name (for unknown_word.lexicon). */
+char *first_non_word(const char *name, const char **key, const char **lexicon);
+
 /* ---- tokens (section 3) -------------------------------------------------- */
 
 typedef enum {

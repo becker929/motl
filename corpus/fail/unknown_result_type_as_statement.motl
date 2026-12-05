@@ -1,8 +1,8 @@
 // expect: error unused_result 3:5
-fn main() {
+function main() {
     later();
 }
 
-fn later(): xyz {
+function later(): xyz {
     return 1;
 }

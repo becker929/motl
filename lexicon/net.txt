@@ -1,0 +1,31 @@
+# Networking: TCP servers and HTTP.
+binary: bytes that are not text
+chunk: one part of data read at a time
+client: the program that connects to a server
+content: the data that a response carries
+crlf: a carriage return then a line feed, ending an HTTP line
+drain: read and drop the bytes that are waiting
+get: the HTTP method that asks for a resource
+head: the request or response lines before the body
+host: the machine that serves a request
+html: HyperText Markup Language
+http: the Hypertext Transfer Protocol
+localhost: the address of this machine, 127.0.0.1
+method: the verb at the start of an HTTP request line
+ping: a message sent to check that the other end answers
+png: the Portable Network Graphics image format
+pong: the answer to a ping
+posted: sent with the HTTP POST method
+reply: the bytes sent back for a request
+request: what a client sends to ask for something
+respond: send a response
+response: what a server sends back
+root: the folder that served paths start from
+send: write bytes to a connection
+sent: written to a connection
+serve: answer requests
+server: a program that answers requests
+slash: the character /
+socket: an endpoint of a network connection
+version: the protocol version named in a request or response
+web: the World Wide Web

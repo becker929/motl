@@ -1,6 +1,6 @@
-// expect: error syntax_error 2:18
-fn show(num: i64 flag: bool) {
+// expect: error syntax_error 2:27
+function show(number: i64 flag: bool) {
 }
 
-fn main() {
+function main() {
 }

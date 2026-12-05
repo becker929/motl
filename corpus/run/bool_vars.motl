@@ -1,7 +1,7 @@
 // expect: exit 0
-fn main() {
-    let bigger: bool = gt(3, 2);
-    var flipped: bool = bigger;
+function main() {
+    let bigger: bool = greater(3, 2);
+    mutable flipped: bool = bigger;
     flipped = not(flipped);
     if bigger {
         print("bigger ");

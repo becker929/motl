@@ -89,7 +89,7 @@ impl HandleK {
         match self {
             HandleK::File => "file",
             HandleK::Listener => "listener",
-            HandleK::Conn => "conn",
+            HandleK::Conn => "connection",
         }
     }
     pub fn c_name(self) -> &'static str {
@@ -209,7 +209,7 @@ pub fn builtin_type(name: &str) -> Option<Type> {
         "bool" => Type::Bool,
         "file" => Type::Handle(HandleK::File),
         "listener" => Type::Handle(HandleK::Listener),
-        "conn" => Type::Handle(HandleK::Conn),
+        "connection" => Type::Handle(HandleK::Conn),
         "io_error" => Type::Enum(0),
         "file_error" => Type::Enum(1),
         "net_error" => Type::Enum(2),
@@ -220,7 +220,7 @@ pub fn builtin_type(name: &str) -> Option<Type> {
 
 /// The built-in type names (SPEC.md section 7.1), reserved.
 pub const BUILTIN_TYPE_NAMES: &[&str] = &[
-    "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64", "bool", "str", "file", "listener", "conn",
+    "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64", "bool", "str", "file", "listener", "connection",
     "io_error", "file_error", "net_error", "format_error",
 ];
 

@@ -36,8 +36,8 @@ struct Walk<'a> {
 
 fn close_text(name: &str, kind: &str) -> String {
     match kind {
-        "file" => format!("`file_close(sink {name}) else err {{ ... }}`"),
-        "conn" => format!("`conn_close(sink {name}, 1000) ...`"),
+        "file" => format!("`file_close(sink {name}) else failure {{ ... }}`"),
+        "connection" => format!("`connection_close(sink {name}, 1000) ...`"),
         _ => format!("`listener_close(sink {name}) ...`"),
     }
 }

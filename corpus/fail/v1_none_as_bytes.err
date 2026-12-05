@@ -1,0 +1,2 @@
+error: type_mismatch at 3:33: Argument 1 of `bytes_of` must be a string, but this is `none`.
+  help: It is written `bytes_of("text")`.

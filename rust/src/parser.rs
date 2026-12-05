@@ -144,28 +144,31 @@ impl Parser<'_> {
     }
 
     fn item(&mut self) -> Result<Item> {
-        let public = self.is_kw("pub");
+        let public = self.is_kw("public");
         if public {
             self.advance();
             return match &self.peek().kind {
-                TokenKind::Keyword("fn") => Ok(Item::Function(self.function(true)?)),
+                TokenKind::Keyword("function") => Ok(Item::Function(self.function(true)?)),
                 TokenKind::Keyword("struct") => Ok(Item::Struct(self.struct_decl(true)?)),
-                TokenKind::Keyword("enum") => Ok(Item::Enum(self.enum_decl(true)?)),
-                TokenKind::Keyword("const") => Ok(Item::Const(self.const_decl(true)?)),
+                TokenKind::Keyword("choice") => Ok(Item::Enum(self.enum_decl(true)?)),
+                TokenKind::Keyword("constant") => Ok(Item::Const(self.const_decl(true)?)),
                 _ => self.error("syntax.pub_item", &[]),
             };
         }
         match self.peek().kind.clone() {
-            TokenKind::Keyword("fn") => Ok(Item::Function(self.function(false)?)),
+            TokenKind::Keyword("function") => Ok(Item::Function(self.function(false)?)),
             TokenKind::Keyword("struct") => Ok(Item::Struct(self.struct_decl(false)?)),
-            TokenKind::Keyword("enum") => Ok(Item::Enum(self.enum_decl(false)?)),
-            TokenKind::Keyword("const") => Ok(Item::Const(self.const_decl(false)?)),
+            TokenKind::Keyword("choice") => Ok(Item::Enum(self.enum_decl(false)?)),
+            TokenKind::Keyword("constant") => Ok(Item::Const(self.const_decl(false)?)),
             TokenKind::Keyword("test") => Ok(Item::Test(self.test_decl()?)),
             TokenKind::Keyword("use") => self.error("syntax.program_use_late", &[]),
+            TokenKind::Ident(name) if old_keyword(&name).is_some() => {
+                self.error("syntax.old_keyword", &[("name", &name), ("keyword", old_keyword(&name).unwrap_or(""))])
+            }
             TokenKind::Ident(name)
                 if matches!(
                     name.as_str(),
-                    "def" | "func" | "function" | "fun" | "proc" | "sub" | "int" | "void"
+                    "def" | "func" | "fun" | "proc" | "sub" | "int" | "void"
                 ) =>
             {
                 self.error("syntax.program_foreign", &[("name", &name)])
@@ -373,7 +376,7 @@ impl Parser<'_> {
     fn statement(&mut self) -> Result<Statement> {
         let pos = self.peek().pos;
         let kind = match self.peek().kind.clone() {
-            TokenKind::Keyword(kw @ ("let" | "var")) => self.declaration(kw == "var")?,
+            TokenKind::Keyword(kw @ ("let" | "mutable")) => self.declaration(kw == "mutable")?,
             TokenKind::Keyword("if") => return self.if_statement(),
             TokenKind::Keyword("while") => {
                 self.advance();
@@ -427,15 +430,15 @@ impl Parser<'_> {
                 let line = self.open_line();
                 return self.error("syntax.block_eof", &[("line", &line)]);
             }
-            TokenKind::Keyword("fn") => {
+            TokenKind::Keyword("function") => {
                 let line = self.open_line();
                 return self.error("syntax.block_fn", &[("line", &line)]);
             }
-            TokenKind::Keyword("struct" | "enum" | "use" | "pub" | "test") => {
+            TokenKind::Keyword("struct" | "choice" | "use" | "public" | "test") => {
                 let line = self.open_line();
                 return self.error("syntax.block_item", &[("line", &line)]);
             }
-            TokenKind::Keyword("const") => return self.error("syntax.local_const", &[]),
+            TokenKind::Keyword("constant") => return self.error("syntax.local_const", &[]),
             _ => return self.error("syntax.statement", &[]),
         };
         Ok(Statement { pos, kind })
@@ -484,6 +487,9 @@ impl Parser<'_> {
     /// or another language's keyword.
     fn name_statement(&mut self, name: String, pos: Pos) -> Result<Statement> {
         let n: &[(&str, &str)] = &[("name", &name)];
+        if let Some(keyword) = old_keyword(&name) {
+            return self.error("syntax.old_keyword", &[("name", &name), ("keyword", keyword)]);
+        }
         let foreign = match name.as_str() {
             "loop" | "do" | "until" | "repeat" | "foreach" => Some("syntax.foreign_loop"),
             "switch" | "case" | "select" => Some("syntax.foreign_switch"),
@@ -818,4 +824,16 @@ fn kw_static(k: &str) -> &'static str {
 
 pub fn parse(tokens: Vec<Token>, chars: &[char], lex_error: Option<CompileError>) -> Result<Module> {
     Parser { tokens, chars, lex_error, next: 0, open_blocks: Vec::new() }.module()
+}
+
+/// MotL's keywords before they became whole words, and what they are now.
+fn old_keyword(word: &str) -> Option<&'static str> {
+    match word {
+        "fn" => Some("function"),
+        "pub" => Some("public"),
+        "const" => Some("constant"),
+        "enum" => Some("choice"),
+        "var" => Some("mutable"),
+        _ => None,
+    }
 }

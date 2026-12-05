@@ -1,0 +1,9 @@
+// expect: error type_mismatch 3:45
+function main() {
+    mutable document: file = file_open_read([255]) else _ {
+        return;
+    }
+    file_close(sink document) else _ {
+        return;
+    }
+}

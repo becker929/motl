@@ -1,11 +1,11 @@
 // expect: trap conversion
-enum color {
+choice color {
     red,
     green
 }
 
-fn main() {
+function main() {
     let code: u8 = 7;
-    let cc: color = as(color, code);
-    print_bool(eq(cc, color.red));
+    let shade: color = as(color, code);
+    print_bool(equal(shade, color.red));
 }

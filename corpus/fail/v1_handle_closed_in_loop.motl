@@ -1,13 +1,13 @@
 // expect: error handle_closed_in_loop 13:5
-const path: [5]u8 = bytes_of("a.txt");
+constant path: [5]u8 = bytes_of("a.txt");
 
-fn main() {
-    var ff: file = file_open_read(path[0..5]) else _ {
+function main() {
+    mutable document: file = file_open_read(path[0..5]) else _ {
         return;
     }
-    for ii in 0..2 {
-        _ = ii;
-        file_close(sink ff) else _ {
+    for index in 0..2 {
+        _ = index;
+        file_close(sink document) else _ {
             return;
         }
     }

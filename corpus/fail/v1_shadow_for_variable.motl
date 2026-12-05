@@ -1,7 +1,7 @@
 // expect: error shadowing 4:9
-fn main() {
-    let ii: u64 = 0;
-    for ii in 0..3 {
-        print_u64(ii);
+function main() {
+    let index: u64 = 0;
+    for index in 0..3 {
+        print_u64(index);
     }
 }

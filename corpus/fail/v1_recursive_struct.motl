@@ -4,5 +4,5 @@ struct node {
     next: node
 }
 
-fn main() {
+function main() {
 }

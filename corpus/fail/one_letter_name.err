@@ -1,2 +1,2 @@
 error: bad_identifier at 4:9: Names need at least 2 characters: `b`.
-  help: A single letter is easy to misread. Use a word like `count`, or write `bb`.
+  help: A single letter is easy to misread. Use a whole word that says what it holds, like `count` or `index`.

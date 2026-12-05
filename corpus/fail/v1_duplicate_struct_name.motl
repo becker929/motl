@@ -1,11 +1,11 @@
-// expect: error duplicate_name 6:6
+// expect: error duplicate_name 6:8
 struct point {
-    xx: i64
+    east: i64
 }
 
-enum point {
+choice point {
     one
 }
 
-fn main() {
+function main() {
 }

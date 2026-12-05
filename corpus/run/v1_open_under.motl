@@ -1,15 +1,15 @@
 // expect: exit 0
-const root: [1]u8 = bytes_of(".");
-const name: [9]u8 = bytes_of("notes.txt");
-const upper: [9]u8 = bytes_of("NOTES.TXT");
-const dotted: [11]u8 = bytes_of("./notes.txt");
-const rooted: [10]u8 = bytes_of("/notes.txt");
-const trailing: [10]u8 = bytes_of("notes.txt/");
-const missing: [7]u8 = bytes_of("missing");
-const text: [6]u8 = bytes_of("hello\n");
+constant root: [1]u8 = bytes_of(".");
+constant name: [9]u8 = bytes_of("notes.txt");
+constant loud_name: [9]u8 = bytes_of("NOTES.TXT");
+constant dot_first: [11]u8 = bytes_of("./notes.txt");
+constant slash_first: [10]u8 = bytes_of("/notes.txt");
+constant slash_last: [10]u8 = bytes_of("notes.txt/");
+constant missing: [7]u8 = bytes_of("missing");
+constant text: [6]u8 = bytes_of("hello\n");
 
-fn show(err: file_error) {
-    match err {
+function show(failure: file_error) {
+    match failure {
         when file_error.not_found {
             print("not_found\n");
         }
@@ -25,9 +25,9 @@ fn show(err: file_error) {
     }
 }
 
-fn try_open(dir: []u8, path: []u8) {
-    var input: file = file_open_under(dir, path) else err {
-        show(err);
+function open_file(folder: []u8, path: []u8) {
+    mutable input: file = file_open_under(folder, path) else failure {
+        show(failure);
         return;
     }
     let size: u64 = file_size(inout input) else _ {
@@ -43,25 +43,25 @@ fn try_open(dir: []u8, path: []u8) {
     }
 }
 
-fn main() {
-    var out: file = file_create(name[0..9]) else _ {
+function main() {
+    mutable output: file = file_create(name[0..9]) else _ {
         return;
     }
-    let wrote: u64 = file_write(inout out, text[0..6]) else _ {
-        file_close(sink out) else _ {
+    let wrote: u64 = file_write(inout output, text[0..6]) else _ {
+        file_close(sink output) else _ {
             return;
         }
         return;
     }
     _ = wrote;
-    file_close(sink out) else _ {
+    file_close(sink output) else _ {
         return;
     }
-    try_open(root[0..1], name[0..9]);
-    try_open(root[0..1], upper[0..9]);
-    try_open(root[0..1], dotted[0..11]);
-    try_open(root[0..1], rooted[0..10]);
-    try_open(root[0..1], trailing[0..10]);
-    try_open(root[0..1], missing[0..7]);
-    try_open(name[0..9], name[0..9]);
+    open_file(root[0..1], name[0..9]);
+    open_file(root[0..1], loud_name[0..9]);
+    open_file(root[0..1], dot_first[0..11]);
+    open_file(root[0..1], slash_first[0..10]);
+    open_file(root[0..1], slash_last[0..10]);
+    open_file(root[0..1], missing[0..7]);
+    open_file(name[0..9], name[0..9]);
 }

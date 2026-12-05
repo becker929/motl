@@ -1,8 +1,8 @@
 // expect: error void_value 3:11
-fn main() {
+function main() {
     later(print("x"));
 }
 
-fn later(num: xyz) {
-    _ = num;
+function later(number: xyz) {
+    _ = number;
 }

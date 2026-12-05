@@ -1,0 +1,25 @@
+# Mathematics: numbers, arithmetic and geometry.
+altitude: the height of a point above a plane
+area: the size of a flat surface
+arithmetic: computing with numbers
+base: the number that is raised to a power
+common: shared by both
+cube: a number times itself, three times over
+diagonal: a line between opposite corners
+divisor: the number that another is divided by
+exponent: the power that a base is raised to
+factorial: the product of all positive integers up to a number
+fibonacci: the sequence where each number is the sum of the two before
+geometry: the mathematics of points, lines and shapes
+greatest: largest of all
+natural: a whole number zero or above
+origin: the point where all coordinates are zero
+pi: the ratio of a circle's circumference to its diameter
+point: a position in a plane
+power: a number multiplied by itself a given number of times
+powers: more than one power
+prime: a number above 1 divisible only by 1 and itself
+product: the result of multiplying
+shape: a figure in a plane
+square: a number times itself
+squared: multiplied by itself

@@ -229,11 +229,11 @@ static const struct {
     const char *word;
     TokKind kind;
 } KEYWORDS[] = {
-    {"fn", T_FN}, {"let", T_LET}, {"var", T_VAR}, {"if", T_IF}, {"else", T_ELSE},
+    {"function", T_FN}, {"let", T_LET}, {"mutable", T_VAR}, {"if", T_IF}, {"else", T_ELSE},
     {"while", T_WHILE}, {"for", T_FOR}, {"in", T_IN}, {"match", T_MATCH}, {"when", T_WHEN},
     {"break", T_BREAK}, {"continue", T_CONTINUE}, {"return", T_RETURN}, {"fail", T_FAIL},
     {"fails", T_FAILS}, {"true", T_TRUE}, {"false", T_FALSE}, {"none", T_NONE}, {"some", T_SOME},
-    {"pub", T_PUB}, {"use", T_USE}, {"struct", T_STRUCT}, {"enum", T_ENUM}, {"const", T_CONST},
+    {"public", T_PUB}, {"use", T_USE}, {"struct", T_STRUCT}, {"choice", T_ENUM}, {"constant", T_CONST},
     {"inout", T_INOUT}, {"sink", T_SINK}, {"test", T_TEST}, {"as", T_AS}, {"truncate", T_TRUNCATE},
     {"bitcast", T_BITCAST},
 };

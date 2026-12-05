@@ -1,6 +1,6 @@
-// expect: error type_mismatch 5:19
-fn main() {
-    let aa: [2]i64 = [1, 2];
-    let bb: [2]i64 = [1, 2];
-    print_bool(eq(aa, bb));
+// expect: error type_mismatch 5:22
+function main() {
+    let left: [2]i64 = [1, 2];
+    let right: [2]i64 = [1, 2];
+    print_bool(equal(left, right));
 }

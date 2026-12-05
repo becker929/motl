@@ -1,5 +1,5 @@
-use mathx;
+use arithmetic;
 
-test "uses mathx" {
-    expect_eq(mathx.square(3), 9);
+test "uses arithmetic" {
+    expect_equal(arithmetic.square(3), 9);
 }

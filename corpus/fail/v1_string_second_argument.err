@@ -1,0 +1,2 @@
+error: type_mismatch at 4:29: Argument 2 of `bit_or` must be `u8`, but this is a string.
+  help: Only `print` takes a string. To pass text as bytes, make a constant: `constant word: [5]u8 = bytes_of("hello");`.

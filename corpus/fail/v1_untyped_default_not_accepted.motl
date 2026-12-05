@@ -1,0 +1,4 @@
+// expect: error type_mismatch 3:48
+function main() {
+    print_i64(truncate(i64, fused_multiply_add(2, 1.0, 1.0)));
+}

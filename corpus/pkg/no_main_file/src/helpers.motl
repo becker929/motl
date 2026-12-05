@@ -1,2 +1,2 @@
-pub fn greet() {
+public function greet() {
 }

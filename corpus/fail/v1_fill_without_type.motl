@@ -1,4 +1,4 @@
 // expect: error no_type_context 3:9
-fn main() {
+function main() {
     _ = fill(0);
 }

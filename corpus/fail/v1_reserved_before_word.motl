@@ -1,0 +1,5 @@
+// expect: error reserved_name 3:9
+function main() {
+    let elif: i64 = 1;
+    print_i64(elif);
+}

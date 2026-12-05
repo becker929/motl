@@ -1,12 +1,12 @@
 // expect: error handle_not_closed 13:1
-const path: [5]u8 = bytes_of("a.txt");
+constant path: [5]u8 = bytes_of("a.txt");
 
-fn main() {
-    var ff: file = file_open_read(path[0..5]) else _ {
+function main() {
+    mutable document: file = file_open_read(path[0..5]) else _ {
         return;
     }
-    var buf: [4]u8 = fill(0);
-    let got: u64 = file_read(inout ff, inout buf[0..4]) else _ {
+    mutable buffer: [4]u8 = fill(0);
+    let got: u64 = file_read(inout document, inout buffer[0..4]) else _ {
         exit(1);
     }
     print_u64(got);

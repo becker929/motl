@@ -40,7 +40,7 @@ static Vec calls;       /* calls between user functions, in check order */
 
 static const char *const PRIORITY[] = {
     "unreachable_code", "break_outside", "unknown_name", "unknown_module", "not_public", "unknown_field",
-    "unknown_variant", "reserved_name", "shadowing", "unknown_type", "bad_array_size", "slice_position",
+    "unknown_variant", "reserved_name", "unknown_word", "shadowing", "unknown_type", "bad_array_size", "slice_position",
     "handle_in_value", "wrong_arity", "not_callable", "not_indexable", "mode_mismatch", "not_a_place",
     "not_assignable", "exclusive_access", "handle_copy", "unhandled_error", "bad_else", "void_value",
     "unused_result", "no_type_context", "array_length", "missing_field", "duplicate_field", "field_order",
@@ -114,12 +114,21 @@ static bool is_future_word(const char *name) {
 
 static bool is_type_word(const char *name) {
     static const char *const words[] = {"i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64",
-                                        "bool", "str", "file", "listener", "conn", "io_error", "file_error",
+                                        "bool", "str", "file", "listener", "connection", "io_error", "file_error",
                                         "net_error", "format_error"};
     for (size_t k = 0; k < sizeof words / sizeof words[0]; k++) {
         if (strcmp(words[k], name) == 0) return true;
     }
     return false;
+}
+
+/* unknown_word for a declaration (section 7.5). */
+static void check_words(const char *name, Pos pos) {
+    const char *key, *lexicon;
+    char *word = first_non_word(name, &key, &lexicon);
+    if (!word) return;
+    if (lexicon) note("unknown_word", pos, key, "word", word, "lexicon", lexicon, NULL);
+    else note("unknown_word", pos, key, "word", word, NULL);
 }
 
 /* reserved_name for a declaration; returns whether one was noted. */
@@ -143,7 +152,7 @@ static const char *item_kind(const Item *it) {
     switch (it->kind) {
     case IT_FN: return "function";
     case IT_STRUCT: return "struct";
-    case IT_ENUM: return "enum";
+    case IT_ENUM: return "choice";
     case IT_CONST: return "constant";
     default: return "test";
     }
@@ -225,14 +234,18 @@ static const struct {
     {"write", "print"}, {"console_log", "print"},
     {"print_int", "print_i64"}, {"print_num", "print_i64"}, {"print_number", "print_i64"},
     {"print_integer", "print_i64"}, {"print_uint", "print_u64"}, {"print_unsigned", "print_u64"},
-    {"length", "len"}, {"size", "len"}, {"count", "len"},
+    {"len", "length"}, {"size", "length"}, {"count", "length"},
     {"assert", "expect"}, {"check", "expect"},
-    {"assert_eq", "expect_eq"}, {"assert_equal", "expect_eq"}, {"check_eq", "expect_eq"},
-    {"plus", "add"}, {"minus", "sub"}, {"subtract", "sub"}, {"times", "mul"}, {"multiply", "mul"},
-    {"div", "div_trunc"}, {"divide", "div_trunc"}, {"modulo", "mod"},
-    {"equals", "eq"}, {"equal", "eq"}, {"is_equal", "eq"},
-    {"less", "lt"}, {"less_than", "lt"}, {"greater", "gt"}, {"greater_than", "gt"},
-    {"negate", "neg"}, {"quit", "exit"},
+    {"assert_eq", "expect_equal"}, {"assert_equal", "expect_equal"}, {"check_eq", "expect_equal"},
+    {"expect_eq", "expect_equal"},
+    {"plus", "add"}, {"minus", "subtract"}, {"sub", "subtract"}, {"times", "multiply"}, {"mul", "multiply"},
+    {"div", "divide_truncate"}, {"div_trunc", "divide_truncate"}, {"div_floor", "divide_floor"},
+    {"rem", "remainder"}, {"mod", "modulo"},
+    {"equals", "equal"}, {"eq", "equal"}, {"is_equal", "equal"}, {"ne", "not_equal"},
+    {"lt", "less"}, {"less_than", "less"}, {"le", "less_or_equal"},
+    {"gt", "greater"}, {"greater_than", "greater"}, {"ge", "greater_or_equal"},
+    {"neg", "negate"}, {"shl", "shift_left"}, {"shr", "shift_right"}, {"fma", "fused_multiply_add"},
+    {"swap_elems", "swap_elements"}, {"quit", "exit"},
 };
 
 static const char *suggest_call(const char *name) {
@@ -323,7 +336,7 @@ static Type *prim_by_name(const char *n) {
     } prims[] = {
         {"i8", &T_I8}, {"i16", &T_I16}, {"i32", &T_I32}, {"i64", &T_I64}, {"u8", &T_U8}, {"u16", &T_U16},
         {"u32", &T_U32}, {"u64", &T_U64}, {"f32", &T_F32}, {"f64", &T_F64}, {"bool", &T_BOOL},
-        {"file", &T_FILE}, {"listener", &T_LISTENER}, {"conn", &T_CONN},
+        {"file", &T_FILE}, {"listener", &T_LISTENER}, {"connection", &T_CONN},
     };
     for (size_t k = 0; k < sizeof prims / sizeof prims[0]; k++) {
         if (strcmp(prims[k].name, n) == 0) return prims[k].t;
@@ -337,7 +350,7 @@ static void unknown_type(const char *name, Pos pos) {
                                           "str", "usize", "isize", "size_t", "uint", "int64", "uint64",
                                           "boolean", NULL};
     static const char *const builtin_types[] = {"i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32",
-                                                "f64", "bool", "file", "listener", "conn", "io_error",
+                                                "f64", "bool", "file", "listener", "connection", "io_error",
                                                 "file_error", "net_error", "format_error", NULL};
     const char *best = NULL;
     int best_d = 0;
@@ -381,6 +394,10 @@ static Type *resolve(TypeExpr *tx, TypeCtx ctx, int depth, const char *example) 
     case TX_OPT: {
         Type *elem = resolve(tx->elem, ctx, depth + 1, example);
         if (elem->k == TK_ANY) return &T_ANY;
+        if (elem->k == TK_OPT) {
+            note("unknown_type", tx->elem->pos, "unknown_type.nested_optional", "type", show(elem), NULL);
+            return &T_ANY;
+        }
         return mk_opt(elem);
     }
     case TX_NAME: break;
@@ -436,7 +453,7 @@ static Type *resolve_quiet(TypeExpr *tx, TypeCtx ctx) {
 /* ---- literals ------------------------------------------------------------ */
 
 static bool is_neg_literal(const Expr *e) {
-    return e->kind == E_CALL && e->nsegs == 0 && strcmp(e->name, "neg") == 0 && e->nargs == 1 &&
+    return e->kind == E_CALL && e->nsegs == 0 && strcmp(e->name, "negate") == 0 && e->nargs == 1 &&
            e->args[0].mode == MODE_LET && (e->args[0].expr->kind == E_INT || e->args[0].expr->kind == E_FLOAT);
 }
 
@@ -444,8 +461,27 @@ static bool is_literal(const Expr *e) { return e->kind == E_INT || e->kind == E_
 
 static const Expr *lit_base(const Expr *e) { return is_neg_literal(e) ? e->args[0].expr : e; }
 
+/* SPEC.md section 5.2: a literal, or an operation over one shared type whose
+ * arguments are all such untyped expressions, is untyped. */
+static bool is_untyped(const Expr *e) {
+    if (is_literal(e)) return true;
+    if (e->kind != E_CALL || e->nsegs != 0 || e->nargs == 0) return false;
+    const Builtin *b = find_builtin(e->name);
+    if (!b || b->bk != BK_SHARED || b->res != RES_SAME) return false;
+    for (int k = 0; k < e->nargs; k++) {
+        if (e->args[k].mode != MODE_LET || !is_untyped(e->args[k].expr)) return false;
+    }
+    return true;
+}
+
+/* The leftmost literal of an untyped expression: it gives the default type. */
+static const Expr *untyped_base(const Expr *e) {
+    while (!is_literal(e)) e = e->args[0].expr;
+    return lit_base(e);
+}
+
 static char *lit_text(const Expr *e) {
-    if (is_neg_literal(e)) return strf("neg(%s)", e->args[0].expr->text);
+    if (is_neg_literal(e)) return strf("negate(%s)", e->args[0].expr->text);
     return e->text;
 }
 
@@ -707,8 +743,7 @@ static Type *walk_path(Expr *e, int upto, bool target) {
                 continue;
             }
             if (t->k != TK_STRUCT) {
-                note("unknown_field", s->pos, "unknown_field", "struct", bare(t), "field", s->name, "fields", "none",
-                     NULL);
+                note("unknown_field", s->pos, "unknown_field.not_struct", "type", show(t), "field", s->name, NULL);
                 t = &T_ANY;
             } else {
                 Item *st = t->decl;
@@ -771,18 +806,24 @@ static Type *chk_shared(Expr *e, const Builtin *b, Type *expected) {
     if (b->res == RES_SAME && expected && group_accepts(b->group, expected)) op_expected = expected;
     int first = -1;
     for (int k = 0; k < n; k++) {
-        if (!is_literal(e->args[k].expr)) {
+        /* a string says nothing about the shared type (MESSAGES.md section 3) */
+        if (!is_untyped(e->args[k].expr) && e->args[k].expr->kind != E_STR) {
             first = k;
             break;
         }
     }
     Type *T;
+    bool rejected = false; /* an argument has a type the operation doesn't accept */
     Ctx actx = {C_ARG, name, 0, b->sig, NULL, NULL};
     if (first >= 0) {
         Expr *x = e->args[first].expr;
         actx.index = first + 1;
         actx.expected = group_name(b->group);
-        T = chk(x, op_expected, F_NESTED | F_ARG);
+        /* an operation's argument always has a context, so none, fill and
+         * array literals are a type_mismatch here (SPEC.md section 6) */
+        bool needs_context = x->kind == E_NONE || x->kind == E_ARRAY ||
+                             (x->kind == E_CALL && x->nsegs == 0 && strcmp(x->name, "fill") == 0);
+        T = chk(x, op_expected ? op_expected : needs_context ? &T_I64 : NULL, F_NESTED | F_ARG);
         if (T->k == TK_VOID) {
             note("void_value", x->pos, "void_value", "name", callee_name(x), NULL);
             T = &T_ANY;
@@ -793,22 +834,31 @@ static Type *chk_shared(Expr *e, const Builtin *b, Type *expected) {
                    (T->k == TK_ARRAY || T->k == TK_STRUCT || T->k == TK_OPT)) {
             note("type_mismatch", x->pos, "type_mismatch.not_comparable", "name", name, "actual", show(T), NULL);
             T = &T_ANY;
+            rejected = true;
         } else if (T->k != TK_ANY && !group_accepts(b->group, T)) {
             note("type_mismatch", x->pos, "type_mismatch.argument", "i", num(first + 1), "name", name, "expected",
                  group_name(b->group), "actual", show(T), "signature", b->sig, NULL);
             T = &T_ANY;
+            rejected = true;
         }
     } else {
         T = op_expected;
-        if (!T && n > 0) T = lit_base(e->args[0].expr)->kind == E_INT ? &T_I64 : &T_F64;
+        if (!T && n > 0) {
+            /* the first argument's default type; a string has none, so i64 */
+            const Expr *a0 = e->args[0].expr;
+            T = is_untyped(a0) && untyped_base(a0)->kind == E_FLOAT ? &T_F64 : &T_I64;
+        }
         if (!T) T = &T_ANY;
         if (n > 0 && !group_accepts(b->group, T)) {
             Expr *x = e->args[0].expr;
-            type_literal(x, T);
-            x->type = T;
+            if (is_literal(x)) {
+                type_literal(x, T);
+                x->type = T;
+            }
             note("type_mismatch", x->pos, "type_mismatch.argument", "i", "1", "name", name, "expected",
                  group_name(b->group), "actual", show(T), "signature", b->sig, NULL);
             T = &T_ANY;
+            rejected = true;
         }
     }
     for (int k = 0; k < n; k++) {
@@ -828,6 +878,8 @@ static Type *chk_shared(Expr *e, const Builtin *b, Type *expected) {
         }
     }
     e->op_type = T;
+    /* SPEC.md section 6: the call then has no type, so it causes no second error */
+    if (rejected) return &T_ANY;
     if (b->res == RES_BOOL) return &T_BOOL;
     if (b->res == RES_VOID) return &T_VOID;
     return T;
@@ -1236,15 +1288,15 @@ static Type *chk_call(Expr *e, Type *expected, int flags) {
 }
 
 static Item *find_struct_for_literal(Expr *e) {
+    /* SPEC.md section 8.2: the name names a struct; a built-in type or a
+     * choice is not_struct, and any other name an unknown type */
     if (e->nsegs == 0) {
-        Item *it = find_item(M, e->name);
+        Item *it = find_visible(e->name) ? NULL : find_item(M, e->name);
         if (it && it->kind == IT_STRUCT) return it;
-        if (find_visible(e->name) || (it && it->kind != IT_STRUCT)) {
-            Type *t = walk_path(e, 0, false);
-            note("not_callable", e->paren, "not_callable", "actual", show(t), NULL);
-            return NULL;
-        }
-        unknown_type(e->name, e->pos);
+        if ((it && it->kind == IT_ENUM) || (!find_visible(e->name) && is_type_word(e->name) && strcmp(e->name, "str") != 0))
+            note("unknown_type", e->pos, "unknown_type.not_struct", "name", e->name, NULL);
+        else
+            unknown_type(e->name, e->pos);
         return NULL;
     }
     Use *u = find_use(M, e->name);
@@ -1252,7 +1304,8 @@ static Item *find_struct_for_literal(Expr *e) {
         Item *it = module_item(u, e->segs[0].name, e->segs[0].pos);
         if (!it) return NULL;
         if (it->kind == IT_STRUCT) return it;
-        unknown_type(path_name(e), e->pos);
+        if (it->kind == IT_ENUM) note("unknown_type", e->pos, "unknown_type.not_struct", "name", path_name(e), NULL);
+        else unknown_type(path_name(e), e->pos);
         return NULL;
     }
     Type *t = walk_path(e, e->nsegs, false);
@@ -1268,8 +1321,11 @@ static Type *chk_struct(Expr *e) {
     }
     e->item = st;
     bool *given = xalloc(sizeof(bool) * (size_t)(st->nfields + 1));
-    int next = 0;
-    bool order_noted = false;
+    /* the declared index of each field given, in source order (unknown and
+     * repeated fields left out), for field_order */
+    int *order = xalloc(sizeof(int) * (size_t)(e->nfields + 1));
+    FieldInit **order_fi = xalloc(sizeof(FieldInit *) * (size_t)(e->nfields + 1));
+    int norder = 0;
     for (int k = 0; k < e->nfields; k++) {
         FieldInit *fi = &e->fields[k];
         int j = -1;
@@ -1284,15 +1340,23 @@ static Type *chk_struct(Expr *e) {
             note("duplicate_field", fi->pos, "duplicate_field", "field", fi->name, NULL);
         } else {
             given[j] = true;
-            if (j == next) {
-                next++;
-            } else if (!order_noted) {
-                note("field_order", fi->pos, "field_order", "field", fi->name, "fields", field_list(st), NULL);
-                order_noted = true;
-            }
+            order[norder] = j;
+            order_fi[norder++] = fi;
         }
         Ctx c = {C_FIELD, fi->name, 0, NULL, NULL, NULL};
         want(fi->value, ft, &c, F_NESTED);
+    }
+    /* SPEC.md section 8.2: the first field that a later field is declared before */
+    for (int k = 0; k < norder; k++) {
+        bool out_of_place = false;
+        for (int q = k + 1; q < norder; q++) {
+            if (order[q] < order[k]) out_of_place = true;
+        }
+        if (out_of_place) {
+            note("field_order", order_fi[k]->pos, "field_order", "field", order_fi[k]->name, "fields", field_list(st),
+                 NULL);
+            break;
+        }
     }
     for (int q = 0; q < st->nfields; q++) {
         if (!given[q]) {
@@ -1434,6 +1498,7 @@ static Expr *not_constant(Expr *e) {
 
 static Local *declare(char *name, Pos pos, LocalKind kind, Type *type, char *type_text) {
     check_reserved(name, pos, kind == L_PARAM ? "parameter" : "variable");
+    check_words(name, pos);
     Item *it = find_item(M, name);
     Use *u = find_use(M, name);
     Local *prev = find_local(name);
@@ -1577,7 +1642,7 @@ static void check_assign(Stmt *s) {
     Expr *tg = s->target;
     Local *l = find_visible(tg->name);
     Type *t;
-    Ctx ctx = {C_ASSIGN, path_name(tg), 0, NULL, NULL, NULL};
+    Ctx ctx = {C_ASSIGN, tg->text, 0, NULL, NULL, NULL}; /* the target as written, like `values[0]` */
     if (!l) {
         Item *it = find_item(M, tg->name);
         if (it && it->kind == IT_CONST) {
@@ -2004,6 +2069,7 @@ static void check_item_names(void) {
             Item *it = M->items[k];
             if (!it->name) continue;
             check_reserved(it->name, it->pos, item_kind(it));
+            check_words(it->name, it->pos);
             flush();
             for (int j = 0; j < M->nuses; j++) {
                 Use *u = M->uses[j];
@@ -2056,6 +2122,8 @@ static void check_types(void) {
             Item *it = M->items[k];
             if (it->kind == IT_STRUCT) {
                 for (int j = 0; j < it->nfields; j++) {
+                    check_words(it->fields[j].name, it->fields[j].pos);
+                    flush();
                     for (int q = 0; q < j; q++) {
                         if (strcmp(it->fields[q].name, it->fields[j].name) == 0)
                             fail("duplicate_field", it->fields[j].pos, "duplicate_field", "field", it->fields[j].name, NULL);
@@ -2067,6 +2135,8 @@ static void check_types(void) {
                 }
             } else if (it->kind == IT_ENUM) {
                 for (int j = 0; j < it->nvariants; j++) {
+                    check_words(it->variants[j], it->vpos[j]);
+                    flush();
                     for (int q = 0; q < j; q++) {
                         if (strcmp(it->variants[q], it->variants[j]) == 0)
                             fail("duplicate_variant", it->vpos[j], "duplicate_variant", "variant", it->variants[j], NULL);

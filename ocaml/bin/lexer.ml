@@ -17,9 +17,9 @@ type kind =
 type token = { kind : kind; pos : pos; text : string (* source text; "" for strings *); off : int; stop : int }
 
 let keywords =
-  [ "fn"; "let"; "var"; "if"; "else"; "while"; "for"; "in"; "match"; "when"; "break"; "continue";
-    "return"; "fail"; "fails"; "true"; "false"; "none"; "some"; "pub"; "use"; "struct"; "enum";
-    "const"; "inout"; "sink"; "test"; "as"; "truncate"; "bitcast" ]
+  [ "function"; "let"; "mutable"; "if"; "else"; "while"; "for"; "in"; "match"; "when"; "break"; "continue";
+    "return"; "fail"; "fails"; "true"; "false"; "none"; "some"; "public"; "use"; "struct"; "choice";
+    "constant"; "inout"; "sink"; "test"; "as"; "truncate"; "bitcast" ]
 
 let is_lower c = c >= Char.code 'a' && c <= Char.code 'z'
 let is_upper c = c >= Char.code 'A' && c <= Char.code 'Z'

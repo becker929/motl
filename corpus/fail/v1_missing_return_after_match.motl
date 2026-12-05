@@ -1,12 +1,12 @@
 // expect: error missing_return 20:1
-enum color {
+choice color {
     red,
     green,
     blue
 }
 
-fn code(cc: color): u8 {
-    match cc {
+function code(shade: color): u8 {
+    match shade {
         when color.red {
             return 1;
         }
@@ -19,6 +19,6 @@ fn code(cc: color): u8 {
     }
 }
 
-fn main() {
+function main() {
     print_u64(code(color.red));
 }

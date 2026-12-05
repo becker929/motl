@@ -1,0 +1,5 @@
+// expect: error unknown_word 3:9
+function main() {
+    let gizmo_count: i64 = 1;
+    print_i64(gizmo_count);
+}

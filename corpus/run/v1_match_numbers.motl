@@ -1,6 +1,6 @@
 // expect: exit 0
-fn kind(nn: u8) {
-    match nn {
+function kind(number: u8) {
+    match number {
         when 0 {
             print("zero");
         }
@@ -13,9 +13,9 @@ fn kind(nn: u8) {
     }
 }
 
-fn sign(nn: i32) {
-    match nn {
-        when neg(1) {
+function sign(number: i32) {
+    match number {
+        when negate(1) {
             print("minus one");
         }
         else {
@@ -24,13 +24,13 @@ fn sign(nn: i32) {
     }
 }
 
-fn main() {
+function main() {
     kind(0);
     print(" ");
     kind(2);
     print(" ");
     kind(200);
     print(" ");
-    sign(neg(1));
+    sign(negate(1));
     print("\n");
 }

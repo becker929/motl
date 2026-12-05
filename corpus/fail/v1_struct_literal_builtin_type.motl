@@ -1,0 +1,5 @@
+// expect: error unknown_type 3:22
+function main() {
+    let flag: bool = bool { east: 1 };
+    _ = flag;
+}

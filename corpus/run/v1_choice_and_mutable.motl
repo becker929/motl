@@ -1,0 +1,29 @@
+// expect: exit 0
+choice color {
+    red,
+    green
+}
+
+constant start: i64 = 2;
+
+public function next(current: color): color {
+    match current {
+        when color.red {
+            return color.green;
+        }
+        when color.green {
+            return color.red;
+        }
+    }
+}
+
+function main() {
+    mutable count: i64 = start;
+    mutable shade: color = color.red;
+    while greater(count, 0) {
+        shade = next(shade);
+        count = subtract(count, 1);
+    }
+    print_bool(equal(shade, color.red));
+    print("\n");
+}

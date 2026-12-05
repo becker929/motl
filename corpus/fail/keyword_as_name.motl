@@ -1,4 +1,4 @@
 // expect: error syntax_error 3
-fn main() {
+function main() {
     let while: i64 = 1;
 }

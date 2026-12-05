@@ -1,3 +1,4 @@
 name = "bad_kind"
 kind = "app"
 stack_budget = 262144
+lexicons = []

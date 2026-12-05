@@ -1,12 +1,12 @@
 // expect: error match_else 7:5
-fn show(nn: u8) {
-    match nn {
+function show(number: u8) {
+    match number {
         when 1 {
             print("one");
         }
     }
 }
 
-fn main() {
+function main() {
     show(1);
 }

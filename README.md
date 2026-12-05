@@ -1,6 +1,6 @@
 # MotL v0.1
 
-MotL is a language with no ambiguous words: every symbol has one meaning and every program has one behavior. It compiles to a narrow, checked subset of C99. This repo holds:
+MotL is a language with no ambiguous words: every symbol has one meaning and every program has one behavior. Every name a program declares is made of words from a lexicon, and each word in the lexicon has one meaning. It compiles to a narrow, checked subset of C99. This repo holds:
 - three co-equal prototype compilers, in C, OCaml and Rust
 - one shared test corpus
 - the trusted runtime and the build driver
@@ -25,7 +25,8 @@ To learn the language, start with an empty file and follow the errors. Each one 
 
 ```bash
 make          # build all three compilers
-make test     # run the corpus against all three and list any disagreements
+make test     # check the lexicon, run the corpus against all three and list any disagreements
+make lexicon  # regenerate the compilers' word tables after editing lexicon/
 make play     # start the IDE in tmux session motl-ide
 make stop     # stop it
 ```
@@ -45,6 +46,7 @@ python3 -I targets/check.py http_server workspace/http_server
 | `MESSAGES.md` | the exact text of every error and its help line; all three compilers print it byte for byte |
 | `c/` `ocaml/` `rust/` | the three compilers; each reads `.motl` and writes C99 |
 | `runtime/` | the trusted C runtime: checked arithmetic and conversions (generated, with 2.1 million generated tests), output, files, sockets, time, the test harness |
+| `lexicon/` | the words names are made of: `core.txt` for every program, plus one file per domain (`net`, `audio`, `graph`, `parse`, `time`, `math`). Each word appears once, with what it means |
 | `unicode/` | Unicode 13.0.0 data for the NFC check |
 | `corpus/` | programs that must run, trap, fail with a named error, or pass and fail tests, plus packages (see `corpus/README.md`) |
 | `tools/` | the driver (`motl.py`), the emitted-C checker (`check_c.py`), the corpus runner, generators and snapshot tool |
@@ -58,8 +60,17 @@ Each compiler is written from SPEC.md alone, without reading the other two. When
 
 Every program is built with the spec's fixed flags, including `-Werror` and UBSan plus ASan with recovery off. Before clang sees the C, the emitted-C checker rejects anything outside the allowed subset. After clang, the driver adds up the measured stack frames along the deepest call path and fails the build if they exceed the package's `stack_budget`.
 
+## Words
+
+**The rule is that no word is ambiguous. The norm is that a name says what it is.** The compilers enforce the rule. The norm guides MotL's own vocabulary: keywords and built-ins are whole words (`function`, `choice`, `mutable`, `length`, `shift_left`), and so are the names in this repo's programs.
+
+A name is split at `_`, and each part must be a number or a word (SPEC.md section 7.5). `core` words work everywhere. A package lists the domains it uses in `motl.toml` (`lexicons = ["net"]`), and can define its own words in `glossary.txt`, one `word: what it means` per line. A glossary can't redefine a lexicon's word, so a word keeps one meaning across MotL. A single file can use every lexicon.
+
+To add a word to MotL, add a line to the right file in `lexicon/` (keep it sorted), then `make lexicon` and `make test`. `tools/lexicon.py` rejects a word that is already in another file.
+
 ## Known gaps
 
+- The lexicon checks spelling, not sense: it can't tell whether a program uses `frame` the way its definition says.
 - Recursion, references, generics, allocators, the `set` parameter mode and float printing are absent in v0.1, by design. SPEC.md section 16 lists where the spec narrows the design doc.
 - CompCert is checked (see `docs/compcert.md`), but the driver builds with clang only.
 - A value of the wrong kind inside an array or struct literal (`none` in a `[4]i64`) gets the numeric-conversion help line, which doesn't fit. It needs its own MESSAGES.md entry.

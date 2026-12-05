@@ -9,7 +9,7 @@ choice.
 1. **`inout` parameter that is only assigned** (SPEC 7.1; `run/v1_inout`,
    `run/v1_var_changed_by_inout_only`, `fail/v1_exclusive_access`). Assigning
    an `inout` parameter counts as a use. Implemented.
-2. **A handle `var` that is only returned** (SPEC 7.1). Counts as changed, so
+2. **A handle `mutable` that is only returned** (SPEC 7.1). Counts as changed, so
    it is not `var_never_assigned`. Implemented.
 3. **`unknown_type.foreign` before `.suggest`** (MESSAGES.md). Implemented
    (otherwise `int` would suggest `i16`, and `str` would suggest itself).
@@ -38,7 +38,7 @@ re-snapshotting:
   `if 1 {` / `let flag: bool = 5;`. The old text calls the literal `` `i64` ``.
   Settled by the lead (MESSAGES.md section 3): a literal where the expected
   type isn't a number is always "a whole number". That includes the argument
-  of `print`, `bytes_of`, `len` and `is_some` (so `print_a_number` is stale
+  of `print`, `bytes_of`, `length` and `is_some` (so `print_a_number` is stale
   too).
 - `initializer_type_before_argument_type`: settled by the lead (SPEC 6). An
   argument of a type the operation doesn't accept is `type_mismatch` there,
@@ -61,8 +61,8 @@ re-snapshotting:
     `?`, with `${name}` the whole type's text.
 11. **Expected result type for an all-literal operation** (SPEC 5.2). Used
     only for operations whose result has the operands' type (`add` …
-    `fma`). It is not used for `eq` … `ge` or `expect_eq`: otherwise
-    `expect(eq(1, 2))` would make both literals `bool`.
+    `fused_multiply_add`). It is not used for `equal` … `greater_or_equal` or `expect_equal`: otherwise
+    `expect(equal(1, 2))` would make both literals `bool`.
 12. **Operands that are not literals** are checked with no expected type.
     Only literals take the shared type.
 13. **`bytes_of` in the C** (SPEC 14.2 says it is written like `print`'s
@@ -71,7 +71,7 @@ re-snapshotting:
     a brace list of byte values.
 14. **`${what}` in `no_type_context`**: settled by the lead (MESSAGES.md). It is
     `` `none` `` or `` `fill` `` with backticks, or the words "an array".
-15. **Field access on a value that isn't a struct** (`xx.bb` with `xx: i64`) has
+15. **Field access on a value that isn't a struct** (`east.right` with `east: i64`) has
     no entry of its own. **Chosen:** `unknown_field` with `${struct}` the type
     and an empty field list.
 16. **Mismatches for array elements, `fill` values and `some` values** have no
@@ -88,14 +88,14 @@ re-snapshotting:
     `bad_config.line`, since no key belongs there for `bad_config.order`.
     `stack_budget` must be decimal, with no leading zeros.
 20. **"Declared in this function"** (MESSAGES `unknown_name`): parameters,
-    `let`s and `var`s only, as written. `for` variables and `else` bindings
+    `let`s and `mutable`s only, as written. `for` variables and `else` bindings
     don't count. Suggestions draw on every visible name.
 21. **`unused_use` `${module}`**: the module's full path as written in the `use`.
 22. **Check order inside steps 4 and 5:** one item at a time, in source order
     (step 4: `reserved_name` then the duplicate check; step 5: a declaration's
     duplicate fields or variants, then its field types).
-23. **`sink` parameters** (SPEC 11.3 tracks only `var`s). A `sink` handle
-    parameter is tracked like a `var`: live at entry, and it must be consumed.
+23. **`sink` parameters** (SPEC 11.3 tracks only `mutable`s). A `sink` handle
+    parameter is tracked like a `mutable`: live at entry, and it must be consumed.
     Passing an `inout` handle parameter as `sink` is `not_a_place.sink`, since
     the caller still owns it.
 24. **Field order in struct literals** (SPEC 8.2, "the first field out of

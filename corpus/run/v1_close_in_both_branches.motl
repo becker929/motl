@@ -1,19 +1,19 @@
 // expect: exit 0
-const path: [9]u8 = bytes_of("notes.txt");
+constant path: [9]u8 = bytes_of("notes.txt");
 
-fn main() {
-    var out: file = file_create(path[0..9]) else _ {
+function main() {
+    mutable output: file = file_create(path[0..9]) else _ {
         return;
     }
-    let flag: bool = eq(len(path), 9);
+    let flag: bool = equal(length(path), 9);
     if flag {
-        file_close(sink out) else _ {
+        file_close(sink output) else _ {
             return;
         }
         print("then\n");
     } else {
         print("else\n");
-        file_close(sink out) else _ {
+        file_close(sink output) else _ {
             return;
         }
     }

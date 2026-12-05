@@ -1,7 +1,7 @@
-// expect: error bad_main 6:4
-enum oops {
+// expect: error bad_main 6:10
+choice oops {
     bad
 }
 
-fn main() fails oops {
+function main() fails oops {
 }

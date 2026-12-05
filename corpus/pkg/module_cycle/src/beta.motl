@@ -1,5 +1,5 @@
 use alpha;
 
-pub fn two() {
+public function two() {
     alpha.three();
 }

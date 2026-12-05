@@ -1,6 +1,6 @@
-// expect: error syntax_error 2:18
-fn show(aa: i64, ) {
+// expect: error syntax_error 2:26
+function show(left: i64, ) {
 }
 
-fn main() {
+function main() {
 }

@@ -1,0 +1,5 @@
+// expect: error type_mismatch 3:26
+function main() {
+    let flag: i64 = less(true, 1);
+    _ = flag;
+}

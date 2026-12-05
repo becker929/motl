@@ -1,2 +1,2 @@
-error: syntax_error at 2:9: Expected `(` after `fn main`, found `{`.
-  help: Every function has parentheses for its parameters, even when there are none: `fn main() {`.
+error: syntax_error at 2:15: Expected `(` after `function main`, found `{`.
+  help: Every function has parentheses for its parameters, even when there are none: `function main() {`.

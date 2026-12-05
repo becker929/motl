@@ -1,0 +1,19 @@
+// expect: error handle_used_after_close 15:27
+constant localhost: [4]u8 = [127, 0, 0, 1];
+
+function main() {
+    mutable server: listener = tcp_listen(localhost, 8090, 4) else _ {
+        return;
+    }
+    mutable peer: connection = tcp_accept(inout server) else _ {
+        listener_close(sink server) else _ {
+            return;
+        }
+        return;
+    }
+    connection_abort(sink peer);
+    connection_abort(sink peer);
+    listener_close(sink server) else _ {
+        return;
+    }
+}

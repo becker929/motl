@@ -1,12 +1,12 @@
-// expect: error handle_copy 8:20
-const path: [5]u8 = bytes_of("a.txt");
+// expect: error handle_copy 8:31
+constant path: [5]u8 = bytes_of("a.txt");
 
-fn main() {
-    var ff: file = file_open_read(path[0..5]) else _ {
+function main() {
+    mutable document: file = file_open_read(path[0..5]) else _ {
         return;
     }
-    var gg: file = ff;
-    file_close(sink gg) else _ {
+    mutable duplicate: file = document;
+    file_close(sink duplicate) else _ {
         return;
     }
 }

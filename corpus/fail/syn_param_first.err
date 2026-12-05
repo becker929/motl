@@ -1,2 +1,2 @@
-error: syntax_error at 2:9: Expected a parameter name or `)`, found `5`.
-  help: Parameters are written `name: type` and separated by commas: `fn area(width: i64, height: i64): i64 {`. Put `inout` or `sink` first to change the mode.
+error: syntax_error at 2:15: Expected a parameter name or `)`, found `5`.
+  help: Parameters are written `name: type` and separated by commas: `function area(width: i64, height: i64): i64 {`. Put `inout` or `sink` first to change the mode.

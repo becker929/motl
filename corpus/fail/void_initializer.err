@@ -1,2 +1,2 @@
-error: void_value at 3:19: `print` gives no value, so it can't be used here.
+error: void_value at 3:23: `print` gives no value, so it can't be used here.
   help: It only does something. Call it as its own statement: `print(...);`.

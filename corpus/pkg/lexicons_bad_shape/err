@@ -1,0 +1,2 @@
+error: bad_config at motl.toml:4:12: `lexicons` must be a list of lexicon names in quotes.
+  help: Write `lexicons = []` to use only the core words, or name lexicons from `lexicon/`, like `lexicons = ["net", "time"]`.

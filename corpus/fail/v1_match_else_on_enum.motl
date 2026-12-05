@@ -1,12 +1,12 @@
 // expect: error match_else 13:9
-enum color {
+choice color {
     red,
     green,
     blue
 }
 
-fn show(cc: color) {
-    match cc {
+function show(shade: color) {
+    match shade {
         when color.red {
             print("r");
         }
@@ -16,6 +16,6 @@ fn show(cc: color) {
     }
 }
 
-fn main() {
+function main() {
     show(color.red);
 }

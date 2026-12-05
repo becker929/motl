@@ -1,15 +1,15 @@
 // expect: exit 0
-fn main() {
-    var outer: i64 = 0;
-    var row: i64 = 0;
-    while lt(row, 3) {
-        var col: i64 = 0;
-        while lt(col, 3) {
-            if eq(row, col) {
-                let diag: i64 = mul(row, 10);
-                outer = add(outer, diag);
+function main() {
+    mutable outer: i64 = 0;
+    mutable row: i64 = 0;
+    while less(row, 3) {
+        mutable column: i64 = 0;
+        while less(column, 3) {
+            if equal(row, column) {
+                let diagonal: i64 = multiply(row, 10);
+                outer = add(outer, diagonal);
             }
-            col = add(col, 1);
+            column = add(column, 1);
         }
         row = add(row, 1);
     }

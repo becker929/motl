@@ -1,0 +1,7 @@
+// expect: error unknown_type 2:27
+function show(inout peer: conn) {
+    _ = peer;
+}
+
+function main() {
+}

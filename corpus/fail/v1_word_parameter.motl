@@ -1,0 +1,8 @@
+// expect: error unknown_word 2:15
+function show(qq: i64) {
+    print_i64(qq);
+}
+
+function main() {
+    show(1);
+}

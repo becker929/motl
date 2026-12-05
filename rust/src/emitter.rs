@@ -494,26 +494,26 @@ impl<'a> Em<'a> {
         let operand = self.an().operand.get(&addr(e)).cloned().unwrap_or(Type::Unknown);
         let op = |sym: &str| sym.to_string();
         match name {
-            "add" | "sub" | "mul" | "neg" | "div" | "div_trunc" | "div_floor" | "rem" | "mod" | "wrap_add"
-            | "wrap_sub" | "wrap_mul" | "bit_and" | "bit_or" | "bit_xor" | "bit_not" | "shl" | "shr" | "fma" => {
+            "add" | "subtract" | "multiply" | "negate" | "divide" | "divide_truncate" | "divide_floor" | "remainder" | "modulo" | "wrap_add"
+            | "wrap_subtract" | "wrap_multiply" | "bit_and" | "bit_or" | "bit_exclusive_or" | "bit_not" | "shift_left" | "shift_right" | "fused_multiply_add" => {
                 let vals = self.arg_values(args);
                 let c = self.cty(t);
                 if operand.is_int() {
-                    let call = format!("motl_{name}_{}({})", operand.suffix(), vals.join(", "));
+                    let call = format!("motl_{}_{}({})", crate::builtins::runtime_name(name), operand.suffix(), vals.join(", "));
                     return (self.temp(&c, &call), None);
                 }
-                if name == "fma" {
+                if name == "fused_multiply_add" {
                     let call = format!("motl_fma_{}({})", operand.suffix(), vals.join(", "));
                     return (self.temp(&c, &call), None);
                 }
                 let vals: Vec<String> = vals.into_iter().map(|v| self.as_temp(&operand, v)).collect();
                 let text = match name {
-                    "neg" => format!("-{}", vals[0]),
+                    "negate" => format!("-{}", vals[0]),
                     _ => {
                         let sym = match name {
                             "add" => op("+"),
-                            "sub" => op("-"),
-                            "mul" => op("*"),
+                            "subtract" => op("-"),
+                            "multiply" => op("*"),
                             _ => op("/"),
                         };
                         format!("{} {sym} {}", vals[0], vals[1])
@@ -521,17 +521,17 @@ impl<'a> Em<'a> {
                 };
                 (self.temp(&c, &text), None)
             }
-            "eq" | "ne" | "lt" | "le" | "gt" | "ge" | "and" | "or" => {
+            "equal" | "not_equal" | "less" | "less_or_equal" | "greater" | "greater_or_equal" | "and" | "or" => {
                 let vals = self.arg_values(args);
                 let ot = if matches!(name, "and" | "or") { Type::Bool } else { operand };
                 let vals: Vec<String> = vals.into_iter().map(|v| self.as_temp(&ot, v)).collect();
                 let sym = match name {
-                    "eq" => "==",
-                    "ne" => "!=",
-                    "lt" => "<",
-                    "le" => "<=",
-                    "gt" => ">",
-                    "ge" => ">=",
+                    "equal" => "==",
+                    "not_equal" => "!=",
+                    "less" => "<",
+                    "less_or_equal" => "<=",
+                    "greater" => ">",
+                    "greater_or_equal" => ">=",
                     "and" => "&&",
                     _ => "||",
                 };
@@ -542,7 +542,7 @@ impl<'a> Em<'a> {
                 let v = self.as_temp(&Type::Bool, v);
                 (self.temp("bool", &format!("!{v}")), None)
             }
-            "expect_eq" => {
+            "expect_equal" => {
                 let vals = self.arg_values(args);
                 let suffix = match operand {
                     Type::Bool => "bool",
@@ -564,18 +564,18 @@ impl<'a> Em<'a> {
                 self.line(&format!("motl_print({}, {});", c_string(text), text.len()));
                 (String::new(), None)
             }
-            "print_i64" | "print_u64" | "print_bool" | "exit" | "sleep_ms" => {
+            "print_i64" | "print_u64" | "print_bool" | "exit" | "sleep_milliseconds" => {
                 let v = self.expr(&args[0].expr);
-                self.line(&format!("motl_{name}({v});"));
+                self.line(&format!("motl_{}({v});", crate::builtins::runtime_name(name)));
                 (String::new(), None)
             }
-            "conn_abort" => {
+            "connection_abort" => {
                 // The one runtime function that takes a handle and can't fail.
                 let v = self.expr(&args[0].expr);
                 self.line(&format!("motl_conn_abort({v});"));
                 (String::new(), None)
             }
-            "clock_mono_ns" => (self.temp("uint64_t", "motl_clock_mono_ns()"), None),
+            "clock_monotonic_nanoseconds" => (self.temp("uint64_t", "motl_clock_mono_ns()"), None),
             "print_bytes" => {
                 let (ptr, n) = self.slice_parts(&args[0].expr);
                 self.line(&format!("motl_print_bytes({ptr}, {n});"));
@@ -587,7 +587,7 @@ impl<'a> Em<'a> {
                 let c = self.cty(t);
                 (self.temp(&c, &format!("{{{{ {} }}}}", bytes.join(", "))), None)
             }
-            "len" => {
+            "length" => {
                 let a = &args[0].expr;
                 let at = self.ty_of(a);
                 let is_slice_expr =
@@ -613,7 +613,7 @@ impl<'a> Em<'a> {
                 (self.temp("bool", &format!("{v}.has")), None)
             }
             "fill" => (self.fill(&args[0].expr, t), None),
-            "swap_elems" => {
+            "swap_elements" => {
                 self.swap(args);
                 (String::new(), None)
             }
@@ -704,7 +704,7 @@ impl<'a> Em<'a> {
             }
         }
         let result = if fx.fails.is_some() { fx.result.clone() } else { t.clone() };
-        self.finish_call(&format!("motl_{name}"), cargs, &result, fx.fails.is_some())
+        self.finish_call(&format!("motl_{}", crate::builtins::runtime_name(name)), cargs, &result, fx.fails.is_some())
     }
 
     // ----- statements -----

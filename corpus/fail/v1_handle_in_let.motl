@@ -1,11 +1,11 @@
-// expect: error handle_in_value 5:13
-const path: [1]u8 = bytes_of("x");
+// expect: error handle_in_value 5:19
+constant path: [1]u8 = bytes_of("x");
 
-fn main() {
-    let ff: file = file_open_read(path[0..1]) else _ {
+function main() {
+    let document: file = file_open_read(path[0..1]) else _ {
         return;
     }
-    file_close(sink ff) else _ {
+    file_close(sink document) else _ {
         return;
     }
 }

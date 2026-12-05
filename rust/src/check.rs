@@ -140,7 +140,7 @@ pub struct Program {
 /// position, the lowest rank is reported.
 const RANKS: &[&str] = &[
     "unreachable_code", "break_outside", "unknown_name", "unknown_module", "not_public", "unknown_field",
-    "unknown_variant", "reserved_name", "shadowing", "unknown_type", "bad_array_size", "slice_position",
+    "unknown_variant", "reserved_name", "unknown_word", "shadowing", "unknown_type", "bad_array_size", "slice_position",
     "handle_in_value", "wrong_arity", "not_callable", "not_indexable", "mode_mismatch", "not_a_place",
     "not_assignable", "exclusive_access", "handle_copy", "unhandled_error", "bad_else", "void_value",
     "unused_result", "no_type_context", "array_length", "missing_field", "duplicate_field", "field_order",
@@ -350,6 +350,11 @@ impl Program {
             TypeExprKind::Optional(inner) => {
                 let e = self.resolve(inner, m, place, false, owner, errs);
                 if e.unknown() {
+                    return Type::Unknown;
+                }
+                if let Type::Optional(_) = e {
+                    let shown = self.show(&e, m);
+                    errs.push(CompileError::new("unknown_type.nested_optional", inner.pos, &[("type", &shown)]));
                     return Type::Unknown;
                 }
                 Type::Optional(std::rc::Rc::new(e))
@@ -729,6 +734,9 @@ fn item_names(p: &mut Program, m: usize) -> Result<()> {
         if let Some(e) = reserved(name, pos, kind) {
             return Err(e);
         }
+        if let Some(e) = crate::words::check(name, pos) {
+            return Err(e);
+        }
         if let Some((first_kind, first_pos)) = names.get(name) {
             let line = first_pos.line.to_string();
             if kind == "function" && *first_kind == "function" {
@@ -804,6 +812,9 @@ fn declarations(p: &mut Program, m: usize) -> Result<()> {
             Item::Struct(s) => {
                 let mut seen: HashSet<&str> = HashSet::new();
                 for (name, pos, _) in &s.fields {
+                    if let Some(e) = crate::words::check(name, *pos) {
+                        return Err(e);
+                    }
                     if !seen.insert(name) {
                         return err("duplicate_field", *pos, &[("field", name)]);
                     }
@@ -821,6 +832,9 @@ fn declarations(p: &mut Program, m: usize) -> Result<()> {
             Item::Enum(e) => {
                 let mut seen: HashSet<&str> = HashSet::new();
                 for (name, pos) in &e.variants {
+                    if let Some(e) = crate::words::check(name, *pos) {
+                        return Err(e);
+                    }
                     if !seen.insert(name) {
                         return err("duplicate_variant", *pos, &[("variant", name), ("field", name)]);
                     }

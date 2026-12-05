@@ -1,10 +1,10 @@
 // expect: exit 0
-fn noisy(value: i64): i64 {
+function noisy(value: i64): i64 {
     print("noisy ");
     return value;
 }
 
-fn main() {
+function main() {
     _ = noisy(1);
     _ = add(1, 2);
     print("\n");

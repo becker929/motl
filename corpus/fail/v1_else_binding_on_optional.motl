@@ -1,7 +1,7 @@
 // expect: error bad_else 4:28
-fn main() {
+function main() {
     let maybe: ?i64 = some(1);
-    let value: i64 = maybe else err {
+    let value: i64 = maybe else failure {
         return;
     }
     print_i64(value);

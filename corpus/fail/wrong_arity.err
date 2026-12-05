@@ -1,2 +1,2 @@
 error: wrong_arity at 3:15: `add` takes 2 arguments, but this call gives 1 argument.
-  help: It is written `add(aa, bb)`, where both are the same number type.
+  help: It is written `add(left, right)`, where both are the same number type.

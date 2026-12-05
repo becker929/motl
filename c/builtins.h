@@ -12,6 +12,7 @@ typedef enum { RES_SAME, RES_BOOL, RES_VOID } ResKind;
 typedef struct {
     BuiltinId id;
     const char *name;
+    const char *cname; /* the name in the runtime's C functions: motl_CNAME... */
     BKind bk;
     int nparams;
     Group group;     /* BK_SHARED */
