@@ -174,53 +174,92 @@ pub fn builtin(name: &str) -> Option<Builtin> {
 /// unless it is a phrase.
 pub fn signature(name: &str) -> String {
     let s = match name {
-        "add" | "subtract" | "multiply" => return format!("`{name}(left, right)`, where both are the same number type"),
+        "add" | "subtract" | "multiply" => {
+            return format!("`{name}(left: ..., right: ...)`, where both are the same number type")
+        }
         "wrap_add" | "wrap_subtract" | "wrap_multiply" | "divide_truncate" | "divide_floor" | "remainder" | "modulo" => {
-            return format!("`{name}(left, right)`, where both are the same integer type")
+            return format!("`{name}(left: ..., right: ...)`, where both are the same integer type")
         }
-        "divide" => return format!("`{name}(left, right)`, where both are the same float type"),
-        "negate" => return format!("`{name}(value)`, where it is a signed integer or a float"),
+        "divide" => return format!("`{name}(left: ..., right: ...)`, where both are the same float type"),
+        "negate" => return format!("`{name}(value: ...)`, where it is a signed integer or a float"),
         "bit_and" | "bit_or" | "bit_exclusive_or" | "shift_left" | "shift_right" => {
-            return format!("`{name}(left, right)`, where both are the same unsigned type")
+            return format!("`{name}(left: ..., right: ...)`, where both are the same unsigned type")
         }
-        "bit_not" => return format!("`{name}(value)`, where it is an unsigned type"),
-        "fused_multiply_add" => return format!("`{name}(first, second, third)`, where all three are the same float type"),
-        "equal" | "not_equal" => return format!("`{name}(left, right)`, where both are the same number type, `bool`, or choice"),
-        "less" | "less_or_equal" | "greater" | "greater_or_equal" => return format!("`{name}(left, right)`, where both are the same number type"),
-        "expect_equal" => return format!("`{name}(got, expected)`, where both are the same integer type or `bool`"),
-        "and" | "or" => format!("{name}(bool, bool): bool"),
-        "not" => "not(bool): bool".to_string(),
-        "print" => "print(string)".to_string(),
-        "print_i64" => "print_i64(i64)".to_string(),
-        "print_u64" => "print_u64(u64)".to_string(),
-        "print_bool" => "print_bool(bool)".to_string(),
-        "print_bytes" => "print_bytes([]u8)".to_string(),
-        "exit" => "exit(i64)".to_string(),
-        "expect" => "expect(bool)".to_string(),
-        "length" => "length(array): u64".to_string(),
-        "is_some" => "is_some(optional): bool".to_string(),
-        "swap_elements" => "swap_elements(inout array, u64, u64)".to_string(),
-        "copy_bytes" => "copy_bytes(inout destination: []u8, position: u64, source: []u8): u64 fails format_error".to_string(),
-        "bytes_of" => "bytes_of(\"text\")".to_string(),
-        "fill" => "fill(value)".to_string(),
-        "write_standard_output" => "write_standard_output(bytes: []u8): u64 fails io_error".to_string(),
-        "file_open_read" => "file_open_read(path: []u8): file fails file_error".to_string(),
-        "file_create" => "file_create(path: []u8): file fails file_error".to_string(),
-        "file_read" => "file_read(inout handle: file, inout buffer: []u8): u64 fails file_error".to_string(),
-        "file_write" => "file_write(inout handle: file, bytes: []u8): u64 fails file_error".to_string(),
-        "file_close" => "file_close(sink handle: file) fails file_error".to_string(),
-        "tcp_listen" => "tcp_listen(address: [4]u8, port: u16, backlog: u32): listener fails net_error".to_string(),
-        "tcp_accept" => "tcp_accept(inout server: listener): conn fails net_error".to_string(),
-        "connection_read" => "connection_read(inout peer: connection, inout buffer: []u8, timeout_milliseconds: u32): u64 fails net_error".to_string(),
-        "connection_write" => "connection_write(inout peer: connection, bytes: []u8, timeout_milliseconds: u32): u64 fails net_error".to_string(),
-        "connection_close" => "connection_close(sink peer: connection) fails net_error".to_string(),
-        "listener_close" => "listener_close(sink server: listener) fails net_error".to_string(),
-        "clock_monotonic_nanoseconds" => "clock_monotonic_nanoseconds(): u64".to_string(),
-        "sleep_milliseconds" => "sleep_milliseconds(milliseconds: u32)".to_string(),
-        "format_u64" => "format_u64(inout buffer: []u8, position: u64, value: u64): u64 fails format_error".to_string(),
+        "bit_not" => return format!("`{name}(value: ...)`, where it is an unsigned type"),
+        "fused_multiply_add" => {
+            return format!("`{name}(first: ..., second: ..., third: ...)`, where all three are the same float type")
+        }
+        "equal" | "not_equal" => {
+            return format!("`{name}(left: ..., right: ...)`, where both are the same number type, `bool`, or choice")
+        }
+        "less" | "less_or_equal" | "greater" | "greater_or_equal" => {
+            return format!("`{name}(left: ..., right: ...)`, where both are the same number type")
+        }
+        "expect_equal" => return format!("`{name}(got: ..., expected: ...)`, where both are the same integer type or `bool`"),
+        "and" | "or" => format!("{name} takes left: bool, right: bool returns bool"),
+        "not" => "not takes value: bool returns bool".to_string(),
+        "print" => "print takes text: string".to_string(),
+        "print_i64" => "print_i64 takes value: i64".to_string(),
+        "print_u64" => "print_u64 takes value: u64".to_string(),
+        "print_bool" => "print_bool takes value: bool".to_string(),
+        "print_bytes" => "print_bytes takes bytes: slice of u8".to_string(),
+        "exit" => "exit takes code: i64".to_string(),
+        "expect" => "expect takes condition: bool".to_string(),
+        "length" => "length takes values: array returns u64".to_string(),
+        "is_some" => "is_some takes value: optional returns bool".to_string(),
+        "swap_elements" => "swap_elements takes inout values: array, first: u64, second: u64".to_string(),
+        "copy_bytes" => "copy_bytes takes inout destination: slice of u8, position: u64, source: slice of u8 returns u64 fails format_error".to_string(),
+        "bytes_of" => "bytes_of takes text: string".to_string(),
+        "fill" => "fill takes value".to_string(),
+        "write_standard_output" => "write_standard_output takes bytes: slice of u8 returns u64 fails io_error".to_string(),
+        "file_open_read" => "file_open_read takes path: slice of u8 returns file fails file_error".to_string(),
+        "file_create" => "file_create takes path: slice of u8 returns file fails file_error".to_string(),
+        "file_read" => "file_read takes inout handle: file, inout buffer: slice of u8 returns u64 fails file_error".to_string(),
+        "file_write" => "file_write takes inout handle: file, bytes: slice of u8 returns u64 fails file_error".to_string(),
+        "file_close" => "file_close takes sink handle: file fails file_error".to_string(),
+        "tcp_listen" => "tcp_listen takes address: array 4 of u8, port: u16, backlog: u32 returns listener fails net_error".to_string(),
+        "tcp_accept" => "tcp_accept takes inout server: listener returns connection fails net_error".to_string(),
+        "connection_read" => "connection_read takes inout peer: connection, inout buffer: slice of u8, timeout_milliseconds: u32 returns u64 fails net_error".to_string(),
+        "connection_write" => "connection_write takes inout peer: connection, bytes: slice of u8, timeout_milliseconds: u32 returns u64 fails net_error".to_string(),
+        "connection_close" => "connection_close takes sink peer: connection fails net_error".to_string(),
+        "listener_close" => "listener_close takes sink server: listener fails net_error".to_string(),
+        "clock_monotonic_nanoseconds" => "clock_monotonic_nanoseconds returns u64".to_string(),
+        "sleep_milliseconds" => "sleep_milliseconds takes milliseconds: u32".to_string(),
+        "format_u64" => "format_u64 takes inout buffer: slice of u8, position: u64, value: u64 returns u64 fails format_error".to_string(),
         _ => name.to_string(),
     };
     format!("`{s}`")
+}
+
+/// The labels of a built-in's arguments: its parameters' names (SPEC.md
+/// sections 6 and 9).
+pub fn labels(name: &str) -> Vec<String> {
+    let l: &[&str] = match name {
+        "negate" | "bit_not" | "not" | "fill" | "is_some" | "print_i64" | "print_u64" | "print_bool" => &["value"],
+        "fused_multiply_add" => &["first", "second", "third"],
+        "expect_equal" => &["got", "expected"],
+        "print" | "bytes_of" => &["text"],
+        "print_bytes" | "write_standard_output" => &["bytes"],
+        "exit" => &["code"],
+        "expect" => &["condition"],
+        "length" => &["values"],
+        "swap_elements" => &["values", "first", "second"],
+        "copy_bytes" => &["destination", "position", "source"],
+        "file_open_read" | "file_create" => &["path"],
+        "file_read" => &["handle", "buffer"],
+        "file_write" => &["handle", "bytes"],
+        "file_close" => &["handle"],
+        "tcp_listen" => &["address", "port", "backlog"],
+        "tcp_accept" | "listener_close" => &["server"],
+        "connection_read" => &["peer", "buffer", "timeout_milliseconds"],
+        "connection_write" => &["peer", "bytes", "timeout_milliseconds"],
+        "connection_close" => &["peer"],
+        "clock_monotonic_nanoseconds" => &[],
+        "sleep_milliseconds" => &["milliseconds"],
+        "format_u64" => &["buffer", "position", "value"],
+        _ => &["left", "right"],
+    };
+    l.iter().map(|s| s.to_string()).collect()
 }
 
 /// The number of parameters of a special built-in.
@@ -235,7 +274,7 @@ pub fn special_arity(s: Special) -> usize {
 pub fn is_future_word(name: &str) -> bool {
     matches!(
         name,
-        "loop" | "do" | "until" | "repeat" | "foreach" | "switch" | "case" | "select" | "elif" | "elsif" | "elseif"
+        "loop" | "until" | "repeat" | "foreach" | "switch" | "case" | "select" | "elif" | "elsif" | "elseif"
     )
 }
 

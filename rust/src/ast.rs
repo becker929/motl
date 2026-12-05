@@ -134,7 +134,8 @@ pub enum TypeExprKind {
 pub struct Block {
     pub statements: Vec<Statement>,
     pub open: Pos,
-    /// The position of the closing `}`.
+    /// The position of the token that ends it: its `end`, or the next
+    /// `else if`, `else` or `when`.
     pub close: Pos,
 }
 
@@ -145,7 +146,7 @@ pub struct Statement {
 
 pub enum Binding {
     None,
-    Underscore,
+    /// `else as NAME`
     Name(String, Pos),
 }
 
@@ -204,9 +205,18 @@ pub enum Conversion {
 }
 
 impl Conversion {
-    pub fn word(self) -> &'static str {
+    /// The name the runtime's C functions use: `motl_as_FROM_TO`.
+    pub fn runtime_word(self) -> &'static str {
         match self {
             Conversion::As => "as",
+            Conversion::Truncate => "truncate",
+            Conversion::Bitcast => "bitcast",
+        }
+    }
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Conversion::As => "convert",
             Conversion::Truncate => "truncate",
             Conversion::Bitcast => "bitcast",
         }
@@ -223,8 +233,11 @@ pub enum ExprKind {
     Convert { kind: Conversion, ty: TypeExpr, value: Box<Expr> },
     Array(Vec<Expr>),
     Path(Path),
-    Call { callee: Path, open: Pos, args: Vec<Arg> },
-    Struct { name: Path, open: Pos, fields: Vec<(String, Pos, Expr)>, close: Pos },
+    /// `close` is the position of the `)`.
+    Call { callee: Path, open: Pos, args: Vec<Arg>, close: Pos },
+    /// A call on a struct's name (SPEC.md section 8.2). `modes` gives, for
+    /// each field, the mode it was written with and that keyword's position.
+    Struct { name: Path, open: Pos, fields: Vec<(String, Pos, Expr)>, close: Pos, modes: Vec<(Mode, Pos)> },
 }
 
 pub struct Path {
@@ -242,7 +255,9 @@ pub enum PathPart {
 
 pub struct Arg {
     pub mode: Mode,
-    /// The position of the argument: its mode keyword, if any.
+    /// The position of the argument's value: its mode keyword, if any.
     pub pos: Pos,
     pub expr: Expr,
+    pub label: String,
+    pub label_pos: Pos,
 }
