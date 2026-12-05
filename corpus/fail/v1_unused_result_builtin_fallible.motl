@@ -1,0 +1,17 @@
+// expect: error unused_result 8:5
+constant name: [5]u8 = bytes_of("x.txt");
+
+function main() {
+    mutable document: file = file_create(name[0..5]) else _ {
+        return;
+    }
+    file_size(inout document) else _ {
+        file_close(sink document) else _ {
+            return;
+        }
+        return;
+    }
+    file_close(sink document) else _ {
+        return;
+    }
+}

@@ -1059,6 +1059,8 @@ impl<'a> Fx<'a> {
                 if ex.top {
                     let shown = self.show(&Type::Enum(err_enum));
                     self.report("unhandled_error", callee.root_pos, &[n, ("type", &shown)]);
+                } else if result == Type::Void {
+                    self.report("unhandled_error.nested_void", callee.root_pos, &[n]);
                 } else {
                     let t = self.bare(&result);
                     self.report("unhandled_error.nested", callee.root_pos, &[n, ("t", &t)]);
@@ -1075,7 +1077,16 @@ impl<'a> Fx<'a> {
             return Type::Unknown;
         }
         if ex.stmt {
-            self.report("unused_result", callee.root_pos, &[n]);
+            if result.is_handle() {
+                let t = self.bare(&result);
+                self.report("unused_result.handle", callee.root_pos, &[n, ("t", &t)]);
+            } else if fails.is_some() {
+                // `_ =` can't take a call that can fail, so the help shows the way that works.
+                let t = self.bare(&result);
+                self.report("unused_result.fallible", callee.root_pos, &[n, ("t", &t)]);
+            } else {
+                self.report("unused_result", callee.root_pos, &[n]);
+            }
         }
         if ex.discard && result.is_handle() {
             self.report("handle_copy", callee.root_pos, &[n]);
@@ -1913,6 +1924,7 @@ impl<'a> Fx<'a> {
             let n = ("name", local.name.as_str());
             if !local.read {
                 let key = match local.kind {
+                    LocalKind::Param(_) if local.ty.is_handle() => "unused_variable.handle_parameter",
                     LocalKind::Param(_) => "unused_variable.parameter",
                     _ if local.changed => "unused_variable.write_only",
                     _ => "unused_variable.local",

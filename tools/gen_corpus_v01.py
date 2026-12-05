@@ -1434,4 +1434,14 @@ fail('arity_file_open_under', 'wrong_arity', main_fn('@@file_open_under();'))
 fail('arity_file_size', 'wrong_arity', main_fn('@@file_size();'))
 fail('arity_connection_abort', 'wrong_arity', main_fn('@@connection_abort();'))
 
+# unused_result's help shows a way that compiles (SPEC.md section 6).
+CHECK_FN = 'choice check_error {\n    bad\n}\n\nfunction check(value: i64): i64 fails check_error {\n    if less(value, 0) {\n        fail check_error.bad;\n    }\n    return value;\n}\n\n'
+fail('unused_result_fallible', 'unused_result', CHECK_FN + main_fn('@@check(1) else _ {', '    return;', '}'))
+fail('unused_result_fallible_bad_argument', 'unused_result', CHECK_FN + main_fn('@@check(true) else _ {', '    return;', '}'))
+run('unused_result_fallible_followed', CHECK_FN + main_fn('let value: i64 = check(1) else _ {', '    return;', '}', '_ = value;', 'print("kept\\n");'), 'kept\n')
+fail('unused_result_builtin_fallible', 'unused_result', 'constant name: [5]u8 = bytes_of("x.txt");\n\n' + main_fn('mutable document: file = file_create(name[0..5]) else _ {', '    return;', '}', '@@file_size(inout document) else _ {', '    file_close(sink document) else _ {', '        return;', '    }', '    return;', '}', 'file_close(sink document) else _ {', '    return;', '}'))
+fail('unused_result_handle', 'unused_result', 'constant localhost: [4]u8 = [127, 0, 0, 1];\n\n' + main_fn('mutable server: listener = tcp_listen(localhost, 8090, 4) else _ {', '    return;', '}', '@@tcp_accept(inout server) else _ {', '    listener_close(sink server) else _ {', '        return;', '    }', '    return;', '}', 'listener_close(sink server) else _ {', '    return;', '}'))
+fail('unused_handle_parameter', 'unused_variable', 'function show(inout @@document: file) {\n}\n\nfunction main() {\n}\n')
+fail('nested_failing_void_call', 'unhandled_error', 'constant name: [5]u8 = bytes_of("x.txt");\n\n' + main_fn('mutable document: file = file_create(name[0..5]) else _ {', '    return;', '}', 'print_u64(@@file_close(sink document));'))
+
 print('wrote the v0.1 corpus')

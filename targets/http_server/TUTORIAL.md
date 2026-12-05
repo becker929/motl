@@ -104,7 +104,7 @@ Look at `answer`'s early `return`s too. `answer` borrows the connection `inout` 
 
 **A failed accept or close doesn't end the server.** `continue` goes back to the top of the loop. The `listener` was only borrowed by `tcp_accept`, so it's in the same state at every `continue`, and the compiler checks that too (`handle_closed_in_loop`).
 
-**Values that come back must be used.** `connection_read` and `connection_write` return a byte count. A call statement must return nothing (`unused_result`), and a failing call must be the whole initializer of a `let` with an `else`. So you name the count and then discard it with `_ = sent;`. (The `unused_result` help suggests `_ = connection_write(...);`. That doesn't work for a call that can fail, because `_ = ...` takes no `else`. The `let` form is the one that does.)
+**Values that come back must be used.** `connection_read` and `connection_write` return a byte count. A call statement must return nothing (`unused_result`), and a failing call must be the whole initializer of a `let` with an `else`. So you name the count and then discard it with `_ = sent;`. `_ = connection_write(...);` wouldn't work, because `_ = ...` takes no `else`, and the `unused_result` help says so and shows the `let` form.
 
 **Strings exist only inside `print` and `bytes_of`.** `bytes_of` makes a `[N]u8` constant, and N must be exactly right. You don't have to count: write any size and the error tells you the real one.
 
