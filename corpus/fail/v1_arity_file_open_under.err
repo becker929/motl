@@ -1,0 +1,2 @@
+error: wrong_arity at 3:5: `file_open_under` takes 2 arguments, but this call gives no arguments.
+  help: It is written `file_open_under(root: []u8, path: []u8): file fails file_error`.

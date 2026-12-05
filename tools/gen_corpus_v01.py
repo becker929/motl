@@ -1427,4 +1427,11 @@ fail('connection_not_closed_help', 'handle_not_closed', ACCEPT + '''    listener
 ''')
 
 
+# Each built-in's signature, as the wrong_arity help writes it. Rust once
+# wrote `conn` for tcp_accept's result, and lost file_open_under's text.
+fail('arity_tcp_accept', 'wrong_arity', main_fn('@@tcp_accept();'))
+fail('arity_file_open_under', 'wrong_arity', main_fn('@@file_open_under();'))
+fail('arity_file_size', 'wrong_arity', main_fn('@@file_size();'))
+fail('arity_connection_abort', 'wrong_arity', main_fn('@@connection_abort();'))
+
 print('wrote the v0.1 corpus')
