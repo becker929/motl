@@ -1,0 +1,2 @@
+error: syntax_error at 4:1: Expected `;` after the call to `print`, found `end`.
+  help: A call statement ends with `;`. If the call can fail, handle it with `else`: `print(...) else as failure`.

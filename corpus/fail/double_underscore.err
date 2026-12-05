@@ -1,0 +1,2 @@
+error: bad_identifier at 3:9: Names can't contain `__`: `aa__bb`.
+  help: Use single underscores between words: `aa_bb`.

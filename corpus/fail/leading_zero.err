@@ -1,0 +1,2 @@
+error: bad_number at 3:22: Numbers don't start with `0`: `010`.
+  help: Write `10`. For an octal number, write `0o10`.

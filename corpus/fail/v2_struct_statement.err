@@ -1,0 +1,2 @@
+error: unused_result at 7:5: The result of `point` is thrown away.
+  help: Use it, or discard it on purpose with `_ = point(...);`.

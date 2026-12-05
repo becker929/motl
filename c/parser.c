@@ -221,8 +221,10 @@ static Expr *parse_index(Parser *p) {
     return e;
 }
 
-/* path = IDENT { "." IDENT | "at" index } [ "from" expr "to" expr ] ; the IDENT is current */
-static Expr *parse_path(Parser *p) {
+/* place = IDENT { "." IDENT } place_rest ;
+ * place_rest = { "at" index { "." IDENT } } [ "from" expr "to" expr ] ;
+ * the IDENT is current. With names_only, only IDENT { "." IDENT }. */
+static Expr *parse_path(Parser *p, bool names_only) {
     int from = p->i;
     Token *t = advance(p);
     Expr *e = new_expr(E_PATH, t->pos);
@@ -238,7 +240,7 @@ static Expr *parse_path(Parser *p) {
             s->pos = n->pos;
             s->name = n->text;
             vec_push(&segs, s);
-        } else if (kind(p) == T_AT) {
+        } else if (kind(p) == T_AT && !names_only) {
             Seg *s = xalloc(sizeof *s);
             s->kind = SEG_INDEX;
             s->pos = advance(p)->pos;
@@ -248,7 +250,7 @@ static Expr *parse_path(Parser *p) {
             break;
         }
     }
-    if (kind(p) == T_FROM) {
+    if (kind(p) == T_FROM && !names_only) {
         Seg *s = xalloc(sizeof *s);
         s->kind = SEG_SLICE;
         s->pos = advance(p)->pos;
@@ -381,8 +383,14 @@ static Expr *parse_expr(Parser *p, ECtx ctx, const char *aux) {
         return e;
     }
     case T_IDENT:
-        e = parse_path(p);
-        if (kind(p) == T_LPAREN) return parse_args(p, e);
+        /* IDENT { "." IDENT } ( args | place_rest ) */
+        e = parse_path(p, false);
+        if (kind(p) == T_LPAREN && e->nsegs == 0) return parse_args(p, e);
+        if (kind(p) == T_LPAREN) {
+            bool names = true;
+            for (int k = 0; k < e->nsegs; k++) names = names && e->segs[k].kind == SEG_FIELD;
+            if (names) return parse_args(p, e);
+        }
         return e;
     default:
         no_value(p, ctx, aux);
@@ -638,7 +646,7 @@ static Stmt *parse_name_stmt(Parser *p, int depth) {
         }
     }
     starter(p, depth);
-    Expr *path = parse_path(p);
+    Expr *path = parse_path(p, true);
     if (kind(p) == T_ASSIGN) SYN1(peek(p), "syntax.old_assign", "name", last_name(path));
     if (kind(p) != T_LPAREN) SYN1(peek(p), "syntax.after_name", "name", last_name(path));
     Stmt *s = new_stmt(S_CALL, t->pos);
@@ -652,7 +660,7 @@ static Stmt *parse_name_stmt(Parser *p, int depth) {
 static Stmt *parse_set(Parser *p) {
     Stmt *s = new_stmt(S_ASSIGN, advance(p)->pos);
     if (kind(p) != T_IDENT) NSYN0(peek(p), "syntax.set_target");
-    s->target = parse_path(p);
+    s->target = parse_path(p, false);
     if (kind(p) != T_TO) SYN1(peek(p), "syntax.set_to", "name", s->target->text);
     s->eq_pos = advance(p)->pos;
     s->expr = parse_expr(p, EC_VALUE, NULL);

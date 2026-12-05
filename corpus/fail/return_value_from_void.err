@@ -1,0 +1,2 @@
+error: type_mismatch at 3:5: `helper` has no result type, so `return` can't carry a value.
+  help: To return a value, declare its type: `function helper returns i64`. Otherwise write `return;`.

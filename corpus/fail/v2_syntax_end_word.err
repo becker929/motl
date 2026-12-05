@@ -1,0 +1,2 @@
+error: syntax_error at 5:9: Expected `if` after `end`, to close the `if` on line 3; found `while`.
+  help: Each block closes with `end` and the word that opened it: `end if`.

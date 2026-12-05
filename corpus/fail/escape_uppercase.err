@@ -1,0 +1,2 @@
+error: bad_string at 3:17: Escapes use lowercase hex digits: `\u{E9}`.
+  help: Write `\u{e9}`.

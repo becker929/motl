@@ -1,0 +1,2 @@
+error: type_mismatch at 4:34: Argument 2 of `less` is `none`, but argument 1 is `i64`.
+  help: Both sides of an operation must have the same type. Convert one with `convert value to i64`.

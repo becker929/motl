@@ -1,0 +1,2 @@
+error: syntax_error at 4:20: Expected `:` after `count`, found `)`.
+  help: Each argument starts with its parameter's name and `:`, like `print_i64(value: count)`.

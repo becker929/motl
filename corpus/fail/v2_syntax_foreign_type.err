@@ -1,0 +1,2 @@
+error: syntax_error at 3:5: In MotL the type comes after the name, not before it.
+  help: Write `let count: i64 = 0;`. Use `mutable` instead of `let` if it will change.

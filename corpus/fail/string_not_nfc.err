@@ -1,0 +1,2 @@
+error: bad_string at 3:17: This string isn't in NFC form: U+0301 combines with what comes before it.
+  help: Write the combined character as one code point instead: for é, `\u{e9}`, not `e\u{301}`.

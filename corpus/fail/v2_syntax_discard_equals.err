@@ -1,0 +1,2 @@
+error: syntax_error at 3:7: Expected `=` after `_`, found `1`.
+  help: `_ = value;` discards a value you don't need.

@@ -1,0 +1,2 @@
+error: ascii_operator at 2:15: `{` has no meaning in MotL.
+  help: Blocks are written with words: `if ready then`, the statements on the lines after it, then `end if`. A struct value is a call: `point(east: 1, north: 2)`.

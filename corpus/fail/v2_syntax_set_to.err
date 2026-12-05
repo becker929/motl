@@ -1,0 +1,2 @@
+error: syntax_error at 4:15: Expected `to` after `set count`, found `=`.
+  help: Write `set count to value;`.

@@ -1,0 +1,2 @@
+error: bad_layout at 4:5: `when` is at column 5, but it belongs at column 9.
+  help: Each block is indented 4 spaces deeper than the line that opens it, and its `end` lines up with that line.

@@ -192,9 +192,11 @@ let parse (src : Source.t) (toks : token array) : file =
       let elems = more [] in
       mk (E_array elems)
     | Ident _ -> (
+      (* {|IDENT { "." IDENT } ( args | place_rest )|} *)
       let p = path () in
+      let names = List.for_all (function P_field _ -> true | _ -> false) p.parts in
       match (peek ()).kind with
-      | Punct "(" -> call k t.pos p
+      | Punct "(" when names -> call k t.pos p
       | _ -> mk (E_path p))
     | Punct "(" when (match ctx with Mode_value _ -> false | _ -> true) -> error "value_paren"
     | _ -> (
@@ -225,8 +227,10 @@ let parse (src : Source.t) (toks : token array) : file =
       | Punct "(" -> call k t.pos p
       | _ -> mk_expr (E_path p) t.pos n)
     | _ -> error "index"
-  (* {|path = IDENT { "." IDENT | "at" index } [ "from" expr "to" expr ]|} *)
-  and path () : path =
+  (* {|place = IDENT { "." IDENT } place_rest|};
+     {|place_rest = { "at" index { "." IDENT } } [ "from" expr "to" expr ]|}.
+     With [names_only], only {|IDENT { "." IDENT }|}. *)
+  and path ?(names_only = false) () : path =
     let k = !i in
     let root, rpos = ident "value" in
     let rec parts acc =
@@ -236,11 +240,11 @@ let parse (src : Source.t) (toks : token array) : file =
         advance ();
         let n, np = ident "after_dot" in
         parts (P_field (n, np) :: acc)
-      | Keyword "at" ->
+      | Keyword "at" when not names_only ->
         advance ();
         let e = index () in
         parts (P_index (t.pos, e) :: acc)
-      | Keyword "from" ->
+      | Keyword "from" when not names_only ->
         advance ();
         let lo = expr Value in
         if not (is_kw "to" (peek ())) then error "slice_to";
@@ -454,7 +458,7 @@ let parse (src : Source.t) (toks : token array) : file =
       end;
       starter depth;
       let k = !i in
-      let p = path () in
+      let p = path ~names_only:true () in
       let last = last_name p in
       match (peek ()).kind with
       | Punct "=" -> error ~vars:[ ("name", last) ] "old_assign"

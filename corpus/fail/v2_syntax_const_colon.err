@@ -1,0 +1,2 @@
+error: syntax_error at 2:16: Expected `:` and a type after `constant limit`, found `=`.
+  help: Every constant has a type: `constant limit: u32 = 100;`.

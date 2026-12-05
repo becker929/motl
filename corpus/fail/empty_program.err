@@ -1,0 +1,2 @@
+error: missing_main at 1:32: This program has no `main` function.
+  help: Every program starts in `main`. Add `function main`, then `print(text: "hello\n");`, then `end function`.

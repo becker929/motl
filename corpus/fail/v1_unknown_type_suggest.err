@@ -1,0 +1,2 @@
+error: unknown_type at 3:17: `u63` is not a type.
+  help: Did you mean `u64`?

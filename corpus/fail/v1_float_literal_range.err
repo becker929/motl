@@ -1,0 +1,2 @@
+error: literal_range at 3:25: `1000000000000000000000000000000000000000.0` doesn't fit in `f32`.
+  help: `f32` holds finite values up to about 3.4e38.

@@ -1,0 +1,2 @@
+error: not_assignable at 4:9: `values` was declared with `let` on line 3, so it can't change.
+  help: To change it, declare it with `mutable`: `mutable values: array 2 of i64 = ...;`.

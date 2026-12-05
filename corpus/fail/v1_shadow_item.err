@@ -1,0 +1,2 @@
+error: shadowing at 8:9: `point` is already the name of a struct, on line 2.
+  help: A name means one thing. Pick another name for this one.

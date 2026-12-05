@@ -1,0 +1,2 @@
+error: syntax_error at 2:1: MotL functions start with `function`, not `def`.
+  help: Write `function main` to start the main function, and `end function` to end it.

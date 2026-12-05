@@ -1,0 +1,2 @@
+error: bad_number at 3:22: `0b12` is not a valid binary number.
+  help: After `0b`, use only the digits `0` and `1`.

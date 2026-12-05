@@ -1,0 +1,2 @@
+error: syntax_error at 4:5: Expected `when` after the value of `match`, found `else`.
+  help: Each case is `when value then`, on its own line, followed by its statements. For numbers, end with `else`. Close the match with `end match`.

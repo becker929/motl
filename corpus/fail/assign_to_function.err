@@ -1,0 +1,2 @@
+error: not_assignable at 3:9: `helper` is a function, so it can't be assigned.
+  help: Only variables declared with `mutable` can change.

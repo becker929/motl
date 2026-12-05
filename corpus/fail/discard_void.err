@@ -1,0 +1,2 @@
+error: void_value at 3:9: `_ =` discards a value, but `print` gives none.
+  help: Call it on its own instead: `print(...);`.

@@ -1,0 +1,2 @@
+error: bad_else at 3:45: This value can't fail and isn't optional, so it has nothing for `else` to handle.
+  help: Remove the `else` block.

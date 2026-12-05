@@ -1,0 +1,2 @@
+error: type_mismatch at 10:14: Each `when` value must be `color`, but this is a whole number.
+  help: A `when` lists fixed values: choice variants like `color.red`, or numbers like `1`.

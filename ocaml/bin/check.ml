@@ -1449,9 +1449,9 @@ type loop_ctx = { start : (local * hstate) list; mutable inner : local list }
 
 let close_text (l : local) =
   match l.lty with
-  | Handle H_file -> Printf.sprintf "`file_close(sink %s) else failure { ... }`" l.lname
-  | Handle H_conn -> Printf.sprintf "`connection_close(sink %s) ...`" l.lname
-  | _ -> Printf.sprintf "`listener_close(sink %s) ...`" l.lname
+  | Handle H_file -> Printf.sprintf "`file_close(handle: sink %s) else as failure`" l.lname
+  | Handle H_conn -> Printf.sprintf "`connection_close(peer: sink %s) ...`" l.lname
+  | _ -> Printf.sprintf "`listener_close(server: sink %s) ...`" l.lname
 
 let not_closed (l : local) p = fail "handle_not_closed" p [ ("name", l.lname); ("close", close_text l) ]
 

@@ -1,0 +1,2 @@
+error: unknown_name at 3:23: `amount` can't be used in its own declaration.
+  help: A variable exists only after its declaration. Start it with a different value.

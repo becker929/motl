@@ -1,0 +1,2 @@
+error: ascii_operator at 3:24: `$` has no meaning in MotL.
+  help: Delete it. MotL code uses letters, digits and a few punctuation marks.

@@ -1,0 +1,2 @@
+error: syntax_error at 4:16: Expected `,` or `then` after the value in `when`, found `do`.
+  help: List values with commas, then `then`: `when 1, 2 then`.

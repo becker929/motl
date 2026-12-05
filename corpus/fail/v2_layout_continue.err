@@ -1,0 +1,2 @@
+error: bad_layout at 4:5: This line goes on from the line above, so it belongs at column 9, not 5.
+  help: When a statement goes on to another line, the rest is indented 4 spaces deeper than its first line.

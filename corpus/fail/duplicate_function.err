@@ -1,0 +1,2 @@
+error: duplicate_function at 6:10: A function named `helper` already exists, on line 2.
+  help: Each function needs its own name.

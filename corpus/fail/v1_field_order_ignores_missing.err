@@ -1,0 +1,2 @@
+error: unknown_field at 8:43: `point` has no field named `print`.
+  help: Its fields are `east` and `north`.

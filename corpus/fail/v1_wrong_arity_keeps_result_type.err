@@ -1,0 +1,2 @@
+error: wrong_arity at 3:17: `less` takes 2 arguments, but this call gives 1 argument.
+  help: It is written `less(left: ..., right: ...)`, where both are the same number type.

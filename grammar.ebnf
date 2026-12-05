@@ -20,9 +20,9 @@ statement     = let_stmt | mutable_stmt | set_stmt | discard | if_stmt | while_s
 let_stmt      = "let" IDENT ":" type "=" expr ( ";" | else_clause ) ;
 mutable_stmt  = "mutable" IDENT ":" type "=" expr ( ";" | else_clause ) ;
 else_clause   = "else" [ "as" IDENT ] { statement } "end" "else" ;
-set_stmt      = "set" path "to" expr ";" ;
+set_stmt      = "set" place "to" expr ";" ;
 discard       = "_" "=" expr ";" ;
-call_stmt     = path args ( ";" | else_clause ) ;
+call_stmt     = IDENT { "." IDENT } args ( ";" | else_clause ) ;
 if_stmt       = "if" expr "then" { statement } { "else if" expr "then" { statement } }
                 [ "else" { statement } ] "end" "if" ;
 while_stmt    = "while" expr "do" { statement } "end" "while" ;
@@ -38,8 +38,9 @@ expr          = INT | FLOAT | STRING | "true" | "false" | "none"
               | "some" expr
               | ( "convert" | "truncate" | "bitcast" ) expr "to" type
               | "array" "(" expr { "," expr } ")"
-              | path [ args ] ;
-path          = IDENT { "." IDENT | "at" index } [ "from" expr "to" expr ] ;
+              | IDENT { "." IDENT } ( args | place_rest ) ;
+place         = IDENT { "." IDENT } place_rest ;
+place_rest    = { "at" index { "." IDENT } } [ "from" expr "to" expr ] ;
 index         = INT | IDENT [ args ] ;
 args          = "(" [ arg { "," arg } ] ")" ;
 arg           = IDENT ":" [ "inout" | "sink" ] expr ;

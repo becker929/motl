@@ -1,0 +1,2 @@
+error: syntax_error at 4:34: Expected `,` or `)` in the call to `print_i64`, found `(`.
+  help: Separate arguments with commas and close the call with `)`.

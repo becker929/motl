@@ -1,0 +1,2 @@
+error: type_mismatch at 4:24: `values at 0` is `i64`, but the new value is `bool`.
+  help: A variable keeps the type it was declared with.

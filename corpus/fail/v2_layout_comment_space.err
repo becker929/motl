@@ -1,0 +1,2 @@
+error: bad_layout at 3:24: Expected one space before `//`.
+  help: Words and values on a line are separated by exactly one space.

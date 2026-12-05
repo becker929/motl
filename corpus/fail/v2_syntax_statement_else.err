@@ -1,0 +1,2 @@
+error: syntax_error at 5:5: Expected a statement or `end`, found `else`.
+  help: A statement is a `let`, `mutable`, `set`, `if`, `while`, `for`, `match`, `return`, `break`, `continue` or call, such as `print(text: "hi\n");`. A block closes with `end`.

@@ -1,0 +1,2 @@
+error: mode_mismatch at 2:21: The handle parameter `handle` must be `inout` or `sink`.
+  help: Use `inout handle: file` to use the handle, or `sink handle: file` to take it over and close it.

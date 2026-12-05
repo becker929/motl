@@ -1,0 +1,2 @@
+error: bad_conversion at 3:22: `truncate` can't convert `i64` to `i64`.
+  help: It is already `i64`. Remove the conversion.

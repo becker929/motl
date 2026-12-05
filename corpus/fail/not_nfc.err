@@ -1,0 +1,2 @@
+error: not_nfc at 1:1: This file isn't in Unicode NFC form.
+  help: Save it normalized to NFC (most editors can). MotL source is plain ASCII text, so it is always NFC.

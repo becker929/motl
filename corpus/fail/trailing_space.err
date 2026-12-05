@@ -1,0 +1,2 @@
+error: bad_whitespace at 3:24: This line ends with a space.
+  help: Delete the trailing spaces. Many editors can trim them when you save.

@@ -443,7 +443,7 @@ impl Parser<'_> {
                 if !matches!(self.peek().kind, TokenKind::Ident(_)) {
                     return self.error("syntax.set_target", &[]);
                 }
-                let target = self.path()?;
+                let target = self.path(false)?;
                 if !self.is_kw("to") {
                     return self.error("syntax.set_to", &[("name", &target.text)]);
                 }
@@ -578,7 +578,7 @@ impl Parser<'_> {
         }
         self.starter(depth)?;
         let start = self.peek().start;
-        let path = self.path()?;
+        let path = self.path(true)?;
         let last = path_last_name(&path);
         if self.is_punct(Punct::Assign) {
             return self.error("syntax.old_assign", &[("name", &last)]);
@@ -764,8 +764,10 @@ impl Parser<'_> {
                 ExprKind::Array(elems)
             }
             TokenKind::Ident(_) => {
-                let path = self.path()?;
-                if self.is_punct(Punct::LParen) {
+                // IDENT { "." IDENT } ( args | place_rest )
+                let path = self.path(false)?;
+                let names = path.parts.iter().all(|p| matches!(p, PathPart::Field { .. }));
+                if names && self.is_punct(Punct::LParen) {
                     return self.call_rest(path, start, pos);
                 }
                 ExprKind::Path(path)
@@ -792,8 +794,10 @@ impl Parser<'_> {
         }
     }
 
-    /// path = IDENT { "." IDENT | "at" index } [ "from" expr "to" expr ]
-    fn path(&mut self) -> Result<Path> {
+    /// place = IDENT { "." IDENT } place_rest ;
+    /// place_rest = { "at" index { "." IDENT } } [ "from" expr "to" expr ] ;
+    /// With `names_only`, only IDENT { "." IDENT }.
+    fn path(&mut self, names_only: bool) -> Result<Path> {
         let start = self.peek().start;
         let (root, root_pos) = self.expect_ident("syntax.value", &[])?;
         let mut parts = Vec::new();
@@ -802,7 +806,7 @@ impl Parser<'_> {
                 self.advance()?;
                 let (name, pos) = self.expect_ident("syntax.after_dot", &[])?;
                 parts.push(PathPart::Field { name, pos });
-            } else if self.is_kw("at") {
+            } else if self.is_kw("at") && !names_only {
                 let open = self.advance()?.pos;
                 let index = self.index()?;
                 parts.push(PathPart::Index { index: Box::new(index), open });
@@ -810,7 +814,7 @@ impl Parser<'_> {
                 break;
             }
         }
-        if self.is_kw("from") {
+        if self.is_kw("from") && !names_only {
             let open = self.advance()?.pos;
             let lo = self.expr(Ctx::Other)?;
             if !self.is_kw("to") {

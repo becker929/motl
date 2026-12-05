@@ -1,0 +1,18 @@
+// expect: exit 0
+struct point
+    east: i64
+    north: i64
+end struct
+
+function multiply_point takes origin: point, factor: i64 returns point
+    mutable numbers: array 2 of i64 = array(origin.east, origin.north);
+    for index in 0 to length(values: numbers) do
+        set numbers at index to multiply(left: numbers at index, right: factor);
+    end for
+    return point(east: numbers at 0, north: numbers at 1);
+end function
+
+function main
+    let place: point = multiply_point(origin: point(east: 1, north: 2), factor: 3);
+    print_i64(value: place.north);
+end function

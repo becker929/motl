@@ -1,0 +1,2 @@
+error: unknown_type at 2:28: `int` is not a MotL type.
+  help: MotL's types say their size: `i8` to `i64` and `u8` to `u64` for integers, `f32` and `f64` for floats, and `bool`. Text is bytes: `slice of u8`.

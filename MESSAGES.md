@@ -663,12 +663,12 @@ M: MotL has no `${name}` statement.
 H: Use `match value`, with `when 1 then` for each case, or `if`, `else if` and `else`.
 
 [syntax.foreign_const]
-# A statement starts with the identifier ${name}, the next token is neither ( nor at nor ., and ${name} is one of: final static val.
+# A statement starts with the identifier ${name}, the next token is none of (, =, . and at, and ${name} is one of: final static val.
 M: MotL has no `${name}`.
 H: Use `let` for a value that never changes: `let limit: i64 = 10;`.
 
 [syntax.foreign_type]
-# A statement starts with the identifier ${name}, the next token is neither ( nor at nor ., and ${name} is one of: int long short float double string char auto mut integer number boolean.
+# A statement starts with the identifier ${name}, the next token is none of (, =, . and at, and ${name} is one of: int long short float double string char auto mut integer number boolean.
 M: In MotL the type comes after the name, not before it.
 H: Write `let count: i64 = 0;`. Use `mutable` instead of `let` if it will change.
 
@@ -678,7 +678,7 @@ M: MotL writes `${name}` as `else if`.
 H: Write `else if condition then` on its own line, inside the `if`.
 
 [syntax.old_assign]
-# A statement starts with a path whose last part is ${name}, and the next token is =.
+# A statement starts with names joined by . whose last part is ${name}, and the next token is =.
 M: MotL changes a variable with `set`, not `=`.
 H: Write `set ${name} to value;`. A single `=` only gives a new name its first value.
 
@@ -688,7 +688,7 @@ M: Expected `(` after `${name}`, found ${found}.
 H: Calls always have parentheses around their arguments, even `print`: `${name}(...);`.
 
 [syntax.after_name]
-# A statement starts with a path whose last part is ${name}, and the next token is not (, and no entry above applies.
+# A statement starts with names joined by . whose last part is ${name}, and the next token is not (, and no entry above applies.
 M: Expected `(` after `${name}`, found ${found}.
 H: To call a function, put its arguments in parentheses: `${name}(...);`. To change a variable, write `set ${name} to value;`.
 
@@ -1082,7 +1082,7 @@ H: Every variable must be read. Use it, remove it, or write `_ = ${name};` to ig
 [var_never_assigned]
 # Changing means being assigned, having an element or field assigned, or being passed as inout or sink.
 M: `${name}` is a `mutable`, but it never changes.
-H: If it should change, assign it somewhere, like `${name} = ...;`. If it shouldn't, declare it with `let`: `let ${name}: ${t} = ...;`.
+H: If it should change, change it somewhere, like `set ${name} to ...;`. If it shouldn't, declare it with `let`: `let ${name}: ${t} = ...;`.
 
 [not_assignable.let]
 M: `${name}` was declared with `let` on line ${line}, so it can't change.
@@ -1167,7 +1167,7 @@ H: MotL only converts by itself when nothing can be lost, like `u8` to `u32`. He
 [type_mismatch.fail_outside]
 # fail in a function without fails.
 M: `${fn}` has no error type, so it can't `fail`.
-H: Declare what it fails with: `function ${fn}(...) fails parse_error {`.
+H: Declare what it fails with: `function ${fn} ... fails parse_error`, after its parameters and result.
 
 [type_mismatch.fail_value]
 M: `${fn}` fails with ${type}, but this is ${actual}.

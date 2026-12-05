@@ -42,9 +42,9 @@ static State copy(State s) {
 }
 
 static const char *close_text(const Local *l) {
-    const char *fn = l->type->k == TK_FILE ? "file_close" : l->type->k == TK_CONN ? "connection_close" : "listener_close";
-    if (l->type->k == TK_FILE) return strf("`%s(sink %s) else failure { ... }`", fn, l->name);
-    return strf("`%s(sink %s) ...`", fn, l->name);
+    if (l->type->k == TK_FILE) return strf("`file_close(handle: sink %s) else as failure`", l->name);
+    if (l->type->k == TK_CONN) return strf("`connection_close(peer: sink %s) ...`", l->name);
+    return strf("`listener_close(server: sink %s) ...`", l->name);
 }
 
 static _Noreturn void not_closed(const Local *l, Pos pos) {

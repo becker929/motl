@@ -178,7 +178,7 @@ let table = [
   ({|unused_variable.parameter|}, (false, {|The parameter `${name}` is never used.|}, {|Every parameter must be read. Use it, remove it, or write `_ = ${name};` to ignore it on purpose.|}));
   ({|unused_variable.write_only|}, (false, {|`${name}` is changed, but its value is never read.|}, {|Every variable must be read. Use it, remove it, or write `_ = ${name};` to ignore it on purpose.|}));
   ({|unused_variable.local|}, (false, {|`${name}` is never used.|}, {|Every variable must be read. Use it, remove it, or write `_ = ${name};` to ignore it on purpose.|}));
-  ({|var_never_assigned|}, (false, {|`${name}` is a `mutable`, but it never changes.|}, {|If it should change, assign it somewhere, like `${name} = ...;`. If it shouldn't, declare it with `let`: `let ${name}: ${t} = ...;`.|}));
+  ({|var_never_assigned|}, (false, {|`${name}` is a `mutable`, but it never changes.|}, {|If it should change, change it somewhere, like `set ${name} to ...;`. If it shouldn't, declare it with `let`: `let ${name}: ${t} = ...;`.|}));
   ({|not_assignable.let|}, (false, {|`${name}` was declared with `let` on line ${line}, so it can't change.|}, {|To change it, declare it with `mutable`: `mutable ${name}: ${t} = ...;`.|}));
   ({|not_assignable.parameter|}, (false, {|`${name}` is a parameter, and parameters can't change unless they are `inout`.|}, {|Copy it into a variable first: `mutable current: ${t} = ${name};`. To change the caller's value, declare it `inout ${name}: ${t}`.|}));
   ({|not_assignable.function|}, (false, {|`${name}` is a function, so it can't be assigned.|}, {|Only variables declared with `mutable` can change.|}));
@@ -195,7 +195,7 @@ let table = [
   ({|type_mismatch.index|}, (false, {|An index must be `u64`, but this is ${actual}.|}, {|Indexes count from 0 and are never negative. Convert with `convert value to u64`.|}));
   ({|type_mismatch.not_comparable|}, (false, {|`${name}` can't compare ${actual} values.|}, {|`equal` and `not_equal` compare numbers, bools and choices. Compare arrays and structs part by part.|}));
   ({|type_mismatch.widening|}, (false, {|${expected} is expected here, but this is ${actual}.|}, {|MotL only converts by itself when nothing can be lost, like `u8` to `u32`. Here write `convert value to ${expected_bare}`, which traps if the value doesn't fit, or `truncate value to ${expected_bare}`.|}));
-  ({|type_mismatch.fail_outside|}, (false, {|`${fn}` has no error type, so it can't `fail`.|}, {|Declare what it fails with: `function ${fn}(...) fails parse_error {`.|}));
+  ({|type_mismatch.fail_outside|}, (false, {|`${fn}` has no error type, so it can't `fail`.|}, {|Declare what it fails with: `function ${fn} ... fails parse_error`, after its parameters and result.|}));
   ({|type_mismatch.fail_value|}, (false, {|`${fn}` fails with ${type}, but this is ${actual}.|}, {|`fail` takes a variant of the error type: `fail ${type_bare}.something;`.|}));
   ({|type_mismatch.fails_type|}, (false, {|The error type after `fails` must be a choice, but ${type} is not.|}, {|Declare the errors as a choice: `choice parse_error`, then `too_long` and `bad_digit` on their own lines, then `end choice`.|}));
   ({|type_mismatch.arm_value|}, (false, {|Each `when` value must be ${expected}, but this is ${actual}.|}, {|A `when` lists fixed values: choice variants like `color.red`, or numbers like `1`.|}));

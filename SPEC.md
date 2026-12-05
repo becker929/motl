@@ -155,9 +155,9 @@ statement     = let_stmt | mutable_stmt | set_stmt | discard | if_stmt | while_s
 let_stmt      = "let" IDENT ":" type "=" expr ( ";" | else_clause ) ;
 mutable_stmt  = "mutable" IDENT ":" type "=" expr ( ";" | else_clause ) ;
 else_clause   = "else" [ "as" IDENT ] { statement } "end" "else" ;
-set_stmt      = "set" path "to" expr ";" ;
+set_stmt      = "set" place "to" expr ";" ;
 discard       = "_" "=" expr ";" ;
-call_stmt     = path args ( ";" | else_clause ) ;
+call_stmt     = IDENT { "." IDENT } args ( ";" | else_clause ) ;
 if_stmt       = "if" expr "then" { statement } { "else if" expr "then" { statement } }
                 [ "else" { statement } ] "end" "if" ;
 while_stmt    = "while" expr "do" { statement } "end" "while" ;
@@ -173,8 +173,9 @@ expr          = INT | FLOAT | STRING | "true" | "false" | "none"
               | "some" expr
               | ( "convert" | "truncate" | "bitcast" ) expr "to" type
               | "array" "(" expr { "," expr } ")"
-              | path [ args ] ;
-path          = IDENT { "." IDENT | "at" index } [ "from" expr "to" expr ] ;
+              | IDENT { "." IDENT } ( args | place_rest ) ;
+place         = IDENT { "." IDENT } place_rest ;
+place_rest    = { "at" index { "." IDENT } } [ "from" expr "to" expr ] ;
 index         = INT | IDENT [ args ] ;
 args          = "(" [ arg { "," arg } ] ")" ;
 arg           = IDENT ":" [ "inout" | "sink" ] expr ;
@@ -182,14 +183,15 @@ arg           = IDENT ":" [ "inout" | "sink" ] expr ;
 
 The grammar is LL(1): one token always decides which rule applies. The parser never looks at names, types or the layout to decide.
 
-- `at` takes one index: an integer, a name, or a call on a name. Anything after it continues the path being indexed, so `points at index.east` is the field `east` of `points at index`. To index by anything else, name it first with `let`.
-- A path ends at `from` only as an argument (section 7.3 says what a slice is); the grammar accepts it anywhere, and the checker rejects it elsewhere.
+- Only a name, or names joined by `.`, can be called: `print(...)`, `http.parse(...)`. A call's result can't be indexed, and an indexed value can't be called.
+- `at` takes one index: an integer, a name, or a call on a name. Anything after it continues the place being indexed, so `points at index.east` is the field `east` of `points at index`. To index by anything else, name it first with `let`.
+- A slice, `from` … `to`, is legal only as an argument (section 7.3); the grammar accepts it in any place, and the checker rejects it elsewhere.
 - A call on a name that is a struct is a struct literal (section 8.2). The grammar doesn't tell them apart.
 - In `else_clause`, `as` names the error of a failing call (section 8.3).
 
 Any token that does not fit the grammar is `syntax_error` at that token. Reaching the end of the file where a token is required is `syntax_error` at the end position. Which syntax message applies is in MESSAGES.md.
 
-The grammar accepts some shapes the checker then rejects with a named error: a call on a path that isn't a name (`values at 0(value: 1)`), a slice outside an argument, a string outside `print` and `bytes_of`, and so on. Section 8 lists them.
+The grammar accepts some shapes the checker then rejects with a named error: a call on names that aren't a function (`point.east(value: 1)`), a slice outside an argument, a string outside `print` and `bytes_of`, and so on. Section 8 lists them.
 
 ### 4.1 Layout
 
@@ -208,15 +210,12 @@ Each block-forming rule has a **depth**. Items and `use` declarations are at dep
 A token's layout is checked when the parser accepts it, so a token that doesn't fit the grammar is `syntax_error` first.
 
 ```
-function scaled takes origin: point, factor: i64 returns point
-    mutable values: array 4 of i64 = array(1, 2, 3, 4);
-    for index in 0 to 4 do
-        set values at index to multiply(left: values at index, right: factor);
+function multiply_point takes origin: point, factor: i64 returns point
+    mutable numbers: array 2 of i64 = array(origin.east, origin.north);
+    for index in 0 to length(values: numbers) do
+        set numbers at index to multiply(left: numbers at index, right: factor);
     end for
-    if less(left: factor, right: 0) then
-        return point(east: 0, north: 0);
-    end if
-    return point(east: values at 0, north: values at 1);
+    return point(east: numbers at 0, north: numbers at 1);
 end function
 ```
 
@@ -361,7 +360,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 | inout | `inout name: T` | `name: inout place` | the callee may change the caller's place; exclusive for the call |
 | sink | `sink name: T` | `name: sink variable` | the value moves to the callee. Handles only |
 
-- The mode written at the call must match the parameter's: otherwise `mode_mismatch` at the argument's `inout` or `sink` keyword if it has one, or at the start of the argument if it has none.
+- The mode written at the call must match the parameter's: otherwise `mode_mismatch` at the argument's `inout` or `sink` keyword if it has one, or at the start of its value if it has none.
 - An `inout` argument must be a **place**: a `mutable`, an `inout` parameter, or an element or field of one, or (for a slice parameter) a slice of one. Otherwise `not_a_place` at the start of the expression after `inout`.
 - A `sink` argument must be a plain variable name of a handle type. Otherwise `not_a_place` at the start of the expression after `sink`. `sink` parameters must have a handle type: otherwise `mode_mismatch` at the parameter's name.
 - **Exclusive access.** In one call, if two arguments have the same root variable (the first name of the path) and at least one of them is `inout` or `sink`, the error is `exclusive_access` at the later argument. `swap_elements(values: inout numbers, first: index, second: place)` swaps two elements of one array.
@@ -430,7 +429,7 @@ The compilers take the lexicons from these files when they are built, the way th
 - `let` and `mutable` initializers, `set` values and `return` values must have the declared type (with widening): `type_mismatch` at the expression.
 - `if` and `while` conditions must be `bool`: `type_mismatch` at the condition.
 - `return;` in a function with a result type, or `return expr;` in one without: `type_mismatch` at `return`.
-- A call on a path that is not a name (`name`, `module.name`), like `values at 0(value: 1)`: `not_callable` at the `(`.
+- A call on names that aren't a function or a module's function, like `point.east(value: 1)` for a local `point`: `not_callable` at the `(`.
 - A path's first name is resolved as: a local or parameter; else a constant of this module; else a `use` name (then `.item` names an item of that module, which may be followed by `.variant` for a choice); else a choice of this module (then `.variant`). Then each `.field` must name a field of the struct value (`unknown_field`), each `at` must index an array or slice (`not_indexable`), and a choice's `.variant` must exist (`unknown_variant`).
 - A choice value is written `color.red` (or `module.color.red`).
 

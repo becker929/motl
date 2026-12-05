@@ -1,0 +1,2 @@
+error: type_mismatch at 3:34: Argument 1 of `less` must be a number, but this is `array 2 of i64`.
+  help: It is written `less(left: ..., right: ...)`, where both are the same number type.

@@ -1,0 +1,2 @@
+error: not_utf8 at 1:1: This file isn't valid UTF-8 text.
+  help: Save it as UTF-8. MotL source is plain ASCII text.

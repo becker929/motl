@@ -1,0 +1,2 @@
+error: syntax_error at 2:4: Expected a module name, found `;`.
+  help: Name a module by its path under `src`, with dots: `use net.http;` for `src/net/http.motl`.

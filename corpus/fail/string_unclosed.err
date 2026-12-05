@@ -1,0 +1,2 @@
+error: bad_string at 3:17: This string has no closing `"` on its line.
+  help: A string ends on the line it starts. Add `"` at its end. For a line break in the text, write `\n`.

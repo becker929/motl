@@ -1,0 +1,2 @@
+error: bad_number at 3:22: `0xg` is not a valid hex number.
+  help: After `0x`, use the digits `0` to `9` and the lowercase letters `a` to `f`.

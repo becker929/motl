@@ -1054,7 +1054,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "var_never_assigned",
         message: r#"`${name}` is a `mutable`, but it never changes."#,
-        help: r#"If it should change, assign it somewhere, like `${name} = ...;`. If it shouldn't, declare it with `let`: `let ${name}: ${t} = ...;`."#,
+        help: r#"If it should change, change it somewhere, like `set ${name} to ...;`. If it shouldn't, declare it with `let`: `let ${name}: ${t} = ...;`."#,
         names: false,
     },
     Template {
@@ -1156,7 +1156,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "type_mismatch.fail_outside",
         message: r#"`${fn}` has no error type, so it can't `fail`."#,
-        help: r#"Declare what it fails with: `function ${fn}(...) fails parse_error {`."#,
+        help: r#"Declare what it fails with: `function ${fn} ... fails parse_error`, after its parameters and result."#,
         names: false,
     },
     Template {

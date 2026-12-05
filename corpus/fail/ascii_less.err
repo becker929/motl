@@ -1,0 +1,2 @@
+error: ascii_operator at 3:24: `<` is not an operator in MotL.
+  help: Write `less(left: count, right: 10)` for less than, or `less_or_equal(left: count, right: 10)` for less than or equal.

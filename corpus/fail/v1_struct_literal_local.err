@@ -1,0 +1,2 @@
+error: unknown_name at 4:22: `count` is a variable, so it can't be called.
+  help: Only functions are called. Operations are functions too, like `add(left: count, right: 1)`.

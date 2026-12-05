@@ -1,0 +1,2 @@
+error: ascii_operator at 3:16: `?` has no meaning in MotL.
+  help: An optional type is written `optional i64`, and a value in it `some count`.

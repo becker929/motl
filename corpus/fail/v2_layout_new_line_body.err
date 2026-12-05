@@ -1,0 +1,2 @@
+error: bad_layout at 3:18: `print` must start a new line.
+  help: Each declaration, statement and `end` begins its own line, and so do `else`, `else if` and `when`.

@@ -1,0 +1,2 @@
+error: unknown_type at 3:22: `bool` is not a struct, so it has no fields to fill in.
+  help: A struct value is written like a call, with a label for each field: `point(east: 1, north: 2)`.

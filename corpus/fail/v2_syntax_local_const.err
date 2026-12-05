@@ -1,0 +1,2 @@
+error: syntax_error at 3:5: `constant` declares constants at the top level, outside functions.
+  help: Inside a function, use `let` for a value that never changes: `let limit: i64 = 10;`.

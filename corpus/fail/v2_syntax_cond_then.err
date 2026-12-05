@@ -1,0 +1,2 @@
+error: syntax_error at 3:13: Expected `then` after the condition of `if`, found `do`.
+  help: Write `if done then`, with the statements on the lines after it.

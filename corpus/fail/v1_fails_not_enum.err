@@ -1,0 +1,2 @@
+error: type_mismatch at 2:23: The error type after `fails` must be a choice, but `i64` is not.
+  help: Declare the errors as a choice: `choice parse_error`, then `too_long` and `bad_digit` on their own lines, then `end choice`.

@@ -1,0 +1,2 @@
+error: bad_whitespace at 2:14: This line ends with a carriage return, as Windows files do.
+  help: Save the file with plain newline line endings.

@@ -1,0 +1,2 @@
+error: break_outside at 3:5: `break` can only be used inside a loop.
+  help: `break` leaves the innermost `while` or `for`, and `continue` starts its next pass.

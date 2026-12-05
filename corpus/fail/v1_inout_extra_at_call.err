@@ -1,0 +1,2 @@
+error: mode_mismatch at 8:17: Argument 1 of `show` is read-only, so it can't be passed as `inout`.
+  help: Remove `inout`.

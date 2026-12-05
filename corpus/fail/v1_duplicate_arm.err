@@ -1,0 +1,2 @@
+error: duplicate_arm at 12:26: `color.red` is already handled, on line 10.
+  help: Each value appears in one `when`.

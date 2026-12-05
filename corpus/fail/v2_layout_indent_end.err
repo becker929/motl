@@ -1,0 +1,2 @@
+error: bad_layout at 5:9: `end` is at column 9, but it belongs at column 5.
+  help: Each block is indented 4 spaces deeper than the line that opens it, and its `end` lines up with that line.

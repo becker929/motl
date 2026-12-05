@@ -1,0 +1,2 @@
+error: bad_number at 3:22: `0o9` is not a valid octal number.
+  help: After `0o`, use only the digits `0` to `7`.

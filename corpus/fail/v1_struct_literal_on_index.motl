@@ -1,4 +1,4 @@
-// expect: error not_callable 4:34
+// expect: error syntax_error 4:34
 function main
     let values: array 2 of i64 = array(1, 2);
     let total: i64 = values at 0 (red: 1);

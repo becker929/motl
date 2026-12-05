@@ -1,0 +1,2 @@
+error: syntax_error at 4:26: The file ended inside the `if` that starts on line 3.
+  help: Close it with `end if`. Every block closes with `end` and its word.

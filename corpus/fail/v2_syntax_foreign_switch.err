@@ -1,0 +1,2 @@
+error: syntax_error at 3:5: MotL has no `switch` statement.
+  help: Use `match value`, with `when 1 then` for each case, or `if`, `else if` and `else`.

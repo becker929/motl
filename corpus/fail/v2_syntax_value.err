@@ -1,0 +1,2 @@
+error: syntax_error at 3:21: Expected a value, found `;`.
+  help: A value is a number like `42` or `1.5`, `true` or `false`, a variable name, a call like `add(left: 1, right: 2)`, or an array like `array(1, 2, 3)`.
