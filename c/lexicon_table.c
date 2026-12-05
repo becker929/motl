@@ -5,6 +5,7 @@ const char *const LEXICON_NAMES[] = {"core", "audio", "graph", "math", "net", "p
 const int NLEXICONS = 7;
 
 const LexWord LEXICON_WORDS[] = {
+    {"abort", 0},
     {"accept", 0},
     {"add", 0},
     {"address", 0},
@@ -209,6 +210,7 @@ const LexWord LEXICON_WORDS[] = {
     {"life", 6},
     {"limit", 0},
     {"line", 0},
+    {"linger", 0},
     {"listen", 0},
     {"listener", 0},
     {"localhost", 4},
@@ -423,6 +425,7 @@ const LexWord LEXICON_WORDS[] = {
     {"u8", 0},
     {"unary", 5},
     {"unavailable", 0},
+    {"under", 0},
     {"unexpected", 0},
     {"unknown", 0},
     {"unused", 0},
@@ -451,4 +454,4 @@ const LexWord LEXICON_WORDS[] = {
     {"wrote", 0},
     {"zero", 0},
 };
-const int NLEXWORDS = 445;
+const int NLEXWORDS = 448;

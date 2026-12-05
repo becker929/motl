@@ -1451,7 +1451,7 @@ M: `${name}` is opened outside this loop, and closed inside it.
 H: The loop could run again and use it after it's closed. Close it after the loop, or open it inside.
 ```
 
-`${close}` is `` `file_close(sink ${name}) else failure { ... }` `` for a `file`, `` `connection_close(sink ${name}) ...` `` for a `connection`, and `` `listener_close(sink ${name}) ...` `` for a `listener`.
+`${close}` is `` `file_close(sink ${name}) else failure { ... }` `` for a `file`, `` `connection_close(sink ${name}, 1000) ...` `` for a `connection`, and `` `listener_close(sink ${name}) ...` `` for a `listener`.
 
 ### Modules
 

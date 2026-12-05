@@ -7,7 +7,7 @@ function main() {
             when file_error.not_found {
                 print("not found\n");
             }
-            when file_error.permission_denied, file_error.already_exists, file_error.is_directory, file_error.not_directory, file_error.no_space, file_error.too_many_open, file_error.bad_path, file_error.io, file_error.unexpected {
+            when file_error.permission_denied, file_error.already_exists, file_error.is_directory, file_error.not_directory, file_error.no_space, file_error.too_many_open, file_error.bad_path, file_error.is_link, file_error.not_regular, file_error.io, file_error.unexpected {
                 print("other\n");
             }
         }

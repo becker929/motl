@@ -90,8 +90,10 @@ typedef struct { int32_t fd; } motl_conn;
 #define MOTL_FILE_NO_SPACE 5
 #define MOTL_FILE_TOO_MANY_OPEN 6
 #define MOTL_FILE_BAD_PATH 7
-#define MOTL_FILE_IO 8
-#define MOTL_FILE_UNEXPECTED 9
+#define MOTL_FILE_IS_LINK 8
+#define MOTL_FILE_NOT_REGULAR 9
+#define MOTL_FILE_IO 10
+#define MOTL_FILE_UNEXPECTED 11
 /* net_error ordinals */
 #define MOTL_NET_ADDRESS_IN_USE 0
 #define MOTL_NET_ADDRESS_UNAVAILABLE 1
@@ -113,6 +115,11 @@ uint32_t motl_file_create(const uint8_t *path, uint64_t path_len, motl_file *out
 uint32_t motl_file_read(motl_file *handle, uint8_t *buf, uint64_t len, uint64_t *count);
 /* Writes every byte; count is len. */
 uint32_t motl_file_write(motl_file *handle, const uint8_t *bytes, uint64_t len, uint64_t *count);
+/* SPEC.md section 9.2: a regular file inside root, every name matched
+ * byte for byte, no symbolic links. */
+uint32_t motl_file_open_under(const uint8_t *root, uint64_t root_len, const uint8_t *path, uint64_t path_len,
+                              motl_file *out);
+uint32_t motl_file_size(motl_file *handle, uint64_t *size);
 uint32_t motl_file_close(motl_file handle);
 
 /* address is a.b.c.d. SO_REUSEADDR and SO_NOSIGPIPE are set. */
@@ -122,7 +129,11 @@ uint32_t motl_tcp_accept(motl_listener *server, motl_conn *out);
 uint32_t motl_conn_read(motl_conn *peer, uint8_t *buf, uint64_t len, uint32_t timeout_ms, uint64_t *count);
 /* Writes every byte, each wait at most timeout_ms; count is len. */
 uint32_t motl_conn_write(motl_conn *peer, const uint8_t *bytes, uint64_t len, uint32_t timeout_ms, uint64_t *count);
-uint32_t motl_conn_close(motl_conn peer);
+/* SPEC.md section 9.3: end of data, read and drop until the peer closes,
+ * at most linger_ms (0: no limit), then close. Never resets. */
+uint32_t motl_conn_close(motl_conn peer, uint32_t linger_ms);
+/* Resets the connection now. */
+void motl_conn_abort(motl_conn peer);
 uint32_t motl_listener_close(motl_listener server);
 
 uint64_t motl_clock_mono_ns(void);

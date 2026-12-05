@@ -1,6 +1,6 @@
 # MotL v0.1: three prototype compilers, one corpus, the runtime, the IDE.
 
-.PHONY: all c ocaml rust test play stop corpus lexicon
+.PHONY: all c ocaml rust test kernel play stop corpus lexicon
 
 all: c ocaml rust
 
@@ -24,6 +24,13 @@ lexicon:
 	python3 -I c/gen_lexicon.py c/lexicon_table.c
 	python3 -I ocaml/gen_lexicon.py ocaml/bin/lexicon_data.ml
 	python3 -I rust/tools/gen_lexicon.py rust/src/lexicon_data.rs
+
+# The runtime's kernel contracts against the real OS (runtime/test/test_kernel.c).
+kernel:
+	mkdir -p build
+	clang -std=c99 -O1 -g -Wall -Wextra -Werror -fsanitize=undefined,address -fno-sanitize-recover=all \
+		-I runtime runtime/test/test_kernel.c runtime/motl_rt.c -o build/test_kernel
+	build/test_kernel
 
 # The IDE runs in tmux session motl-ide on 127.0.0.1:8850.
 play: all

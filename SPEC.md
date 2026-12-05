@@ -421,9 +421,19 @@ The runtime is the program's whole view of the OS. Each function below is a buil
 | `file_create` | `(path: []u8): file fails file_error` — fails with `already_exists` if the file exists |
 | `file_read` | `(inout handle: file, inout buffer: []u8): u64 fails file_error` — count read; 0 at the end of the file |
 | `file_write` | `(inout handle: file, bytes: []u8): u64 fails file_error` — count written |
+| `file_open_under` | `(root: []u8, path: []u8): file fails file_error` — opens a regular file inside the directory `root`, by the rules below |
+| `file_size` | `(inout handle: file): u64 fails file_error` — the file's size in bytes at the time of the call |
 | `file_close` | `(sink handle: file) fails file_error` |
 
 Paths are relative to the current directory or absolute. A path that is empty, longer than 1023 bytes, or contains a zero byte fails with `bad_path`.
+
+`file_open_under(root, path)` never leaves `root`, and what it opens doesn't depend on the volume:
+
+- `root` is opened as a directory by the path rules above. A `root` that isn't a directory fails with `not_directory`.
+- `path` is one or more names joined by single `/`. It is relative: no leading or trailing `/`, no empty name, and no name `.` or `..`. Otherwise `bad_path`. Each name is 1 to 255 bytes.
+- Each name must equal an entry of its directory **byte for byte**. On a volume that ignores case or Unicode normalization, `INDEX.HTML` does not open `index.html`. No exact match: `not_found`.
+- No name may be a symbolic link: `is_link`. Every name but the last must be a directory: `not_directory`.
+- The last name must be a regular file. A directory fails with `is_directory`; anything else (a FIFO, socket or device) fails with `not_regular`, without being opened.
 
 ### 9.3 Sockets and time
 
@@ -433,13 +443,16 @@ Paths are relative to the current directory or absolute. A path that is empty, l
 | `tcp_accept` | `(inout server: listener): connection fails net_error` |
 | `connection_read` | `(inout peer: connection, inout buffer: []u8, timeout_milliseconds: u32): u64 fails net_error` — 0 when the peer closed |
 | `connection_write` | `(inout peer: connection, bytes: []u8, timeout_milliseconds: u32): u64 fails net_error` |
-| `connection_close` | `(sink peer: connection) fails net_error` |
+| `connection_close` | `(sink peer: connection, linger_milliseconds: u32) fails net_error` — ends the connection without a reset, as below |
+| `connection_abort` | `(sink peer: connection)` — resets the connection now; anything unsent or unread is dropped |
 | `listener_close` | `(sink server: listener) fails net_error` |
 | `clock_monotonic_nanoseconds` | `(): u64` — nanoseconds from a monotonic clock |
 | `sleep_milliseconds` | `(milliseconds: u32)` |
 | `format_u64` | `(inout buffer: []u8, position: u64, value: u64): u64 fails format_error` — writes the decimal digits at `position`, returns the count |
 
 A timeout of 0 means wait without limit.
+
+`connection_close(sink peer, linger_milliseconds)` sends the end of data after everything already written, then reads and drops what the peer sends until the peer closes its side, waiting at most `linger_milliseconds` in all. Then it closes the socket. Because nothing the peer sent is left unread, the close never turns into a reset that could destroy the reply. If the peer hasn't closed by the time limit, it fails with `timed_out`; if the peer reset the connection, `connection_reset`. The socket is closed in every case. Use `connection_abort` for a peer you are giving up on, such as one that timed out: it doesn't wait.
 
 ### 9.4 Error choices
 
@@ -448,7 +461,7 @@ The variants, in ordinal order, and the errno values each maps from. Any other e
 | Choice | Variants |
 |---|---|
 | `io_error` | `broken_pipe` (EPIPE), `no_space` (ENOSPC, EDQUOT), `io` (EIO), `unexpected` |
-| `file_error` | `not_found` (ENOENT), `permission_denied` (EACCES, EPERM), `already_exists` (EEXIST), `is_directory` (EISDIR), `not_directory` (ENOTDIR), `no_space` (ENOSPC, EDQUOT), `too_many_open` (EMFILE, ENFILE), `bad_path` (ENAMETOOLONG, and the checks above), `io` (EIO), `unexpected` |
+| `file_error` | `not_found` (ENOENT), `permission_denied` (EACCES, EPERM), `already_exists` (EEXIST), `is_directory` (EISDIR), `not_directory` (ENOTDIR), `no_space` (ENOSPC, EDQUOT), `too_many_open` (EMFILE, ENFILE), `bad_path` (ENAMETOOLONG, and the checks above), `is_link` (`file_open_under` only), `not_regular` (`file_open_under` only), `io` (EIO), `unexpected` |
 | `net_error` | `address_in_use` (EADDRINUSE), `address_unavailable` (EADDRNOTAVAIL), `permission_denied` (EACCES, EPERM), `connection_reset` (ECONNRESET, EPIPE, ECONNABORTED), `timed_out` (a timeout, ETIMEDOUT, EAGAIN, EWOULDBLOCK), `too_many_open` (EMFILE, ENFILE), `unexpected` |
 | `format_error` | `no_room` |
 
@@ -659,3 +672,4 @@ Clang writes each function's frame size to a `.su` file. The driver takes the ca
 - **`sleep_milliseconds`** is added to the runtime so a game loop doesn't spin.
 - **Words.** The design doc asks for a language without ambiguous words. Section 7.5 carries that to names: every declared name is made of words from a lexicon, each with one meaning. That is the rule. The norm, which the rule can't check, is that a name says what it is: MotL's keywords and built-ins are whole words for that reason. Only spelling is checked, against one definition per word; the compiler can't check that a program uses a word in its defined sense.
 - **The stack budget** is declared in `motl.toml`, the package's source of truth, rather than in a `.motl` file.
+- **Kernel contracts.** `connection_close` takes a linger time and never resets; `connection_abort` resets on purpose; `file_open_under` and `file_size` are added, with two `file_error` variants (`is_link`, `not_regular`). Each runtime function promises an effect on the world, not a system call: a plain `close` on a socket with unread input, or `open` through a link or on a case-insensitive volume, does something the call doesn't say. `runtime/test/test_kernel.c` checks each promise against the real OS (`make kernel`).

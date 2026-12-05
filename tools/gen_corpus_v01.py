@@ -766,7 +766,7 @@ function main() {
             when file_error.not_found {
                 print("not found\\n");
             }
-            when file_error.permission_denied, file_error.already_exists, file_error.is_directory, file_error.not_directory, file_error.no_space, file_error.too_many_open, file_error.bad_path, file_error.io, file_error.unexpected {
+            when file_error.permission_denied, file_error.already_exists, file_error.is_directory, file_error.not_directory, file_error.no_space, file_error.too_many_open, file_error.bad_path, file_error.is_link, file_error.not_regular, file_error.io, file_error.unexpected {
                 print("other\\n");
             }
         }
@@ -1286,5 +1286,152 @@ fail('broken_element_keeps_result', 'type_mismatch', main_fn('print(@@less([prin
 
 fail('no_shared_type_no_literal_check', 'unknown_name', main_fn('print_i64(truncate(i64, fused_multiply_add(9223372036854775808, @@fill, 0x10)));'))
 fail('assignment_names_target_as_written', 'type_mismatch', main_fn('mutable values: [2]i64 = [1, 2];', 'values[0] = @@true;'))
+
+# ---- kernel contracts (SPEC.md sections 9.2 and 9.3) ------------------------
+# Symbolic links, FIFOs and sockets need a prepared directory or a peer, so
+# runtime/test/test_kernel.c covers those; here are the parts a program can set
+# up for itself.
+
+run('close_in_both_branches', '''constant path: [9]u8 = bytes_of("notes.txt");
+
+function main() {
+    mutable output: file = file_create(path[0..9]) else _ {
+        return;
+    }
+    let flag: bool = equal(length(path), 9);
+    if flag {
+        file_close(sink output) else _ {
+            return;
+        }
+        print("then\\n");
+    } else {
+        print("else\\n");
+        file_close(sink output) else _ {
+            return;
+        }
+    }
+}
+''', 'then\n')
+
+run('open_under', '''constant root: [1]u8 = bytes_of(".");
+constant name: [9]u8 = bytes_of("notes.txt");
+constant loud_name: [9]u8 = bytes_of("NOTES.TXT");
+constant dot_first: [11]u8 = bytes_of("./notes.txt");
+constant slash_first: [10]u8 = bytes_of("/notes.txt");
+constant slash_last: [10]u8 = bytes_of("notes.txt/");
+constant missing: [7]u8 = bytes_of("missing");
+constant text: [6]u8 = bytes_of("hello\\n");
+
+function show(failure: file_error) {
+    match failure {
+        when file_error.not_found {
+            print("not_found\\n");
+        }
+        when file_error.bad_path {
+            print("bad_path\\n");
+        }
+        when file_error.not_directory {
+            print("not_directory\\n");
+        }
+        when file_error.permission_denied, file_error.already_exists, file_error.is_directory, file_error.no_space, file_error.too_many_open, file_error.is_link, file_error.not_regular, file_error.io, file_error.unexpected {
+            print("other\\n");
+        }
+    }
+}
+
+function open_file(folder: []u8, path: []u8) {
+    mutable input: file = file_open_under(folder, path) else failure {
+        show(failure);
+        return;
+    }
+    let size: u64 = file_size(inout input) else _ {
+        file_close(sink input) else _ {
+            return;
+        }
+        return;
+    }
+    print_u64(size);
+    print("\\n");
+    file_close(sink input) else _ {
+        return;
+    }
+}
+
+function main() {
+    mutable output: file = file_create(name[0..9]) else _ {
+        return;
+    }
+    let wrote: u64 = file_write(inout output, text[0..6]) else _ {
+        file_close(sink output) else _ {
+            return;
+        }
+        return;
+    }
+    _ = wrote;
+    file_close(sink output) else _ {
+        return;
+    }
+    open_file(root[0..1], name[0..9]);
+    open_file(root[0..1], loud_name[0..9]);
+    open_file(root[0..1], dot_first[0..11]);
+    open_file(root[0..1], slash_first[0..10]);
+    open_file(root[0..1], slash_last[0..10]);
+    open_file(root[0..1], missing[0..7]);
+    open_file(name[0..9], name[0..9]);
+}
+''', '6\nnot_found\nbad_path\nbad_path\nbad_path\nnot_found\nnot_directory\n')
+
+ACCEPT = '''constant localhost: [4]u8 = [127, 0, 0, 1];
+
+function main() {
+    mutable server: listener = tcp_listen(localhost, 8090, 4) else _ {
+        return;
+    }
+    mutable peer: connection = tcp_accept(inout server) else _ {
+        listener_close(sink server) else _ {
+            return;
+        }
+        return;
+    }
+'''
+LISTENER_END = '''    listener_close(sink server) else _ {
+        return;
+    }
+}
+'''
+
+fail('connection_close_needs_linger', 'wrong_arity', ACCEPT + '''    @@connection_close(sink peer) else _ {
+        listener_close(sink server) else _ {
+            return;
+        }
+        return;
+    }
+''' + LISTENER_END)
+
+fail('connection_abort_cannot_fail', 'bad_else', ACCEPT + '''    connection_abort(sink peer) @@else _ {
+        listener_close(sink server) else _ {
+            return;
+        }
+        return;
+    }
+''' + LISTENER_END)
+
+fail('connection_abort_consumes', 'handle_used_after_close', ACCEPT + '''    connection_abort(sink peer);
+    connection_abort(sink @@peer);
+''' + LISTENER_END)
+
+fail('connection_not_closed_help', 'handle_not_closed', ACCEPT + '''    listener_close(sink server) else _ {
+        @@return;
+    }
+}
+''')
+
+
+# Each built-in's signature, as the wrong_arity help writes it. Rust once
+# wrote `conn` for tcp_accept's result, and lost file_open_under's text.
+fail('arity_tcp_accept', 'wrong_arity', main_fn('@@tcp_accept();'))
+fail('arity_file_open_under', 'wrong_arity', main_fn('@@file_open_under();'))
+fail('arity_file_size', 'wrong_arity', main_fn('@@file_size();'))
+fail('arity_connection_abort', 'wrong_arity', main_fn('@@connection_abort();'))
 
 print('wrote the v0.1 corpus')

@@ -3,6 +3,7 @@
 let names = [| "core"; "audio"; "graph"; "math"; "net"; "parse"; "time" |]
 
 let words = [|
+  ("abort", 0);
   ("accept", 0);
   ("add", 0);
   ("address", 0);
@@ -207,6 +208,7 @@ let words = [|
   ("life", 6);
   ("limit", 0);
   ("line", 0);
+  ("linger", 0);
   ("listen", 0);
   ("listener", 0);
   ("localhost", 4);
@@ -421,6 +423,7 @@ let words = [|
   ("u8", 0);
   ("unary", 5);
   ("unavailable", 0);
+  ("under", 0);
   ("unexpected", 0);
   ("unknown", 0);
   ("unused", 0);

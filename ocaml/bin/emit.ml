@@ -415,6 +415,9 @@ and builtin (e : expr) name (args : arg list) : string =
   | "print_i64" | "print_u64" | "print_bool" | "exit" | "sleep_milliseconds" ->
     runtime_call ("motl_" ^ Builtins.runtime_name name) (operands args)
   | "print_bytes" -> runtime_call "motl_print_bytes" (let s = slice_arg ~writable:false (arg 0) in [ s ^ ".t_0"; s ^ ".t_1" ])
+  | "connection_abort" ->
+    (* the one runtime function that takes a handle and can't fail *)
+    runtime_call "motl_conn_abort" (args_c [ (M_sink, Handle H_conn) ] args ~runtime:true)
   | "clock_monotonic_nanoseconds" -> runtime_call ~ret:(Int U64) "motl_clock_mono_ns" []
   | "expect" -> runtime_call "motl_expect" (operands args @ [ c_string (where e.epos) ])
   | "expect_equal" ->

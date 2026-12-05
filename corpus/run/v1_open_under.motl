@@ -1,0 +1,67 @@
+// expect: exit 0
+constant root: [1]u8 = bytes_of(".");
+constant name: [9]u8 = bytes_of("notes.txt");
+constant loud_name: [9]u8 = bytes_of("NOTES.TXT");
+constant dot_first: [11]u8 = bytes_of("./notes.txt");
+constant slash_first: [10]u8 = bytes_of("/notes.txt");
+constant slash_last: [10]u8 = bytes_of("notes.txt/");
+constant missing: [7]u8 = bytes_of("missing");
+constant text: [6]u8 = bytes_of("hello\n");
+
+function show(failure: file_error) {
+    match failure {
+        when file_error.not_found {
+            print("not_found\n");
+        }
+        when file_error.bad_path {
+            print("bad_path\n");
+        }
+        when file_error.not_directory {
+            print("not_directory\n");
+        }
+        when file_error.permission_denied, file_error.already_exists, file_error.is_directory, file_error.no_space, file_error.too_many_open, file_error.is_link, file_error.not_regular, file_error.io, file_error.unexpected {
+            print("other\n");
+        }
+    }
+}
+
+function open_file(folder: []u8, path: []u8) {
+    mutable input: file = file_open_under(folder, path) else failure {
+        show(failure);
+        return;
+    }
+    let size: u64 = file_size(inout input) else _ {
+        file_close(sink input) else _ {
+            return;
+        }
+        return;
+    }
+    print_u64(size);
+    print("\n");
+    file_close(sink input) else _ {
+        return;
+    }
+}
+
+function main() {
+    mutable output: file = file_create(name[0..9]) else _ {
+        return;
+    }
+    let wrote: u64 = file_write(inout output, text[0..6]) else _ {
+        file_close(sink output) else _ {
+            return;
+        }
+        return;
+    }
+    _ = wrote;
+    file_close(sink output) else _ {
+        return;
+    }
+    open_file(root[0..1], name[0..9]);
+    open_file(root[0..1], loud_name[0..9]);
+    open_file(root[0..1], dot_first[0..11]);
+    open_file(root[0..1], slash_first[0..10]);
+    open_file(root[0..1], slash_last[0..10]);
+    open_file(root[0..1], missing[0..7]);
+    open_file(name[0..9], name[0..9]);
+}

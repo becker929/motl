@@ -4,6 +4,7 @@
 #
 # Format: one entry per line, `word: what it means`, sorted by word.
 # Blank lines and lines starting with # are ignored.
+abort: end a connection at once with a reset, dropping what is unsent or unread
 accept: take the next waiting connection
 add: put numbers together into their sum
 address: a number that names a machine on a network
@@ -155,6 +156,7 @@ level: a step in a series of increasing values
 library: a package with no main, used by tests or other code
 limit: the largest allowed value
 line: a sequence of characters ending at a newline
+linger: keep reading and dropping what the other end sends, until it closes or time runs out
 listen: wait for connections on a port
 listener: a handle that accepts connections
 location: a point given by its coordinates
@@ -304,6 +306,7 @@ u32: the 32-bit unsigned integer type
 u64: the 64-bit unsigned integer type
 u8: the 8-bit unsigned integer type
 unavailable: not able to be used
+under: inside a directory, and never leaving it
 unexpected: not one of the cases planned for
 unknown: not known
 unused: never used

@@ -1,0 +1,20 @@
+// expect: exit 0
+constant path: [9]u8 = bytes_of("notes.txt");
+
+function main() {
+    mutable output: file = file_create(path[0..9]) else _ {
+        return;
+    }
+    let flag: bool = equal(length(path), 9);
+    if flag {
+        file_close(sink output) else _ {
+            return;
+        }
+        print("then\n");
+    } else {
+        print("else\n");
+        file_close(sink output) else _ {
+            return;
+        }
+    }
+}
