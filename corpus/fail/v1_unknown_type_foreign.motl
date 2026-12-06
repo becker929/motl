@@ -1,6 +1,6 @@
 // expect: error unknown_type 2:28
 function show takes value: int
-    _ = value;
+ _ = value;
 end function
 
 function main

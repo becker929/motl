@@ -1,15 +1,15 @@
-// expect: error unhandled_error 14:22
+// expect: error unhandled_error 14:19
 choice parse_error
-    bad
+ bad
 end choice
 
 function parse takes number: i64 returns u64 fails parse_error
-    if less(left: number, right: 0) then
-        fail parse_error.bad;
-    end if
-    return 1;
+ if less(number, 0) then
+  fail parse_error.bad;
+ end if
+ return 1;
 end function
 
 function main
-    print_u64(value: parse(number: 1));
+ print_u64(value: parse(number: 1));
 end function

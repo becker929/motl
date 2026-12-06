@@ -813,6 +813,13 @@ def convert_file(path, modules=None, module=None, write=True):
         new = posmap[old]
         lines[0] = '// expect: error %s %d:%d' % (m.group(1), new[0], new[1])
         text = '\n'.join(lines)
+    # then the stored form (SPEC.md section 4.1), when the result parses
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import format as motl_format
+    try:
+        text = motl_format.format_text(text)
+    except motl_format.Unparsed:
+        pass
     if write:
         with open(path, 'w', encoding='utf-8') as f:
             f.write(text)

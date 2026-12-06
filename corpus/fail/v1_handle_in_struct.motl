@@ -1,6 +1,6 @@
-// expect: error handle_in_value 3:15
+// expect: error handle_in_value 3:12
 struct holder
-    document: file
+ document: file
 end struct
 
 function main

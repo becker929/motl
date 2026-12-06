@@ -52,67 +52,67 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "ascii_operator.plus",
         message: r#"`+` is not an operator in MotL."#,
-        help: r#"Operations are written as calls: `add(left: count, right: 1)`, not `count + 1`."#,
+        help: r#"Operations are written as calls: `add(count, 1)`, not `count + 1`."#,
         names: false,
     },
     Template {
         key: "ascii_operator.minus",
         message: r#"`-` is not an operator in MotL."#,
-        help: r#"Write `subtract(left: total, right: 1)` to subtract. For a negative number, write `negate(value: 5)`."#,
+        help: r#"Write `subtract(total, 1)` to subtract. For a negative number, write `negate(5)`."#,
         names: false,
     },
     Template {
         key: "ascii_operator.star",
         message: r#"`*` is not an operator in MotL."#,
-        help: r#"Write `multiply(left: width, right: height)` to multiply."#,
+        help: r#"Write `multiply(width, height)` to multiply."#,
         names: false,
     },
     Template {
         key: "ascii_operator.slash",
         message: r#"`/` is not an operator in MotL."#,
-        help: r#"Write `divide_truncate(left: total, right: count)` to divide rounding toward zero, or `divide_floor(left: total, right: count)` to round down. Comments start with `//`."#,
+        help: r#"Write `divide_truncate(total, count)` to divide rounding toward zero, or `divide_floor(total, count)` to round down. Comments start with `//`."#,
         names: false,
     },
     Template {
         key: "ascii_operator.percent",
         message: r#"`%` is not an operator in MotL."#,
-        help: r#"Write `remainder(left: total, right: count)` for a remainder with the sign of `left`, or `modulo(left: total, right: count)` for one with the sign of `right`."#,
+        help: r#"Write `remainder(total, count)` for a remainder with the sign of `left`, or `modulo(total, count)` for one with the sign of `right`."#,
         names: false,
     },
     Template {
         key: "ascii_operator.less",
         message: r#"`<` is not an operator in MotL."#,
-        help: r#"Write `less(left: count, right: 10)` for less than, or `less_or_equal(left: count, right: 10)` for less than or equal."#,
+        help: r#"Write `less(count, 10)` for less than, or `less_or_equal(count, 10)` for less than or equal."#,
         names: false,
     },
     Template {
         key: "ascii_operator.greater",
         message: r#"`>` is not an operator in MotL."#,
-        help: r#"Write `greater(left: count, right: 10)` for greater than, or `greater_or_equal(left: count, right: 10)` for greater than or equal."#,
+        help: r#"Write `greater(count, 10)` for greater than, or `greater_or_equal(count, 10)` for greater than or equal."#,
         names: false,
     },
     Template {
         key: "ascii_operator.equal_equal",
         message: r#"`==` is not an operator in MotL."#,
-        help: r#"Write `equal(left: count, right: 10)` to compare. A single `=` gives a new name its first value."#,
+        help: r#"Write `equal(count, 10)` to compare. A single `=` gives a new name its first value."#,
         names: false,
     },
     Template {
         key: "ascii_operator.bang",
         message: r#"`!` is not an operator in MotL."#,
-        help: r#"Write `not(value: ready)`, or `not_equal(left: count, right: 10)` for not equal."#,
+        help: r#"Write `not(ready)`, or `not_equal(count, 10)` for not equal."#,
         names: false,
     },
     Template {
         key: "ascii_operator.ampersand",
         message: r#"`&` is not an operator in MotL."#,
-        help: r#"Write `and(left: ready, right: open)`. Both arguments are always evaluated."#,
+        help: r#"Write `and(ready, open)`. Both arguments are always evaluated."#,
         names: false,
     },
     Template {
         key: "ascii_operator.bar",
         message: r#"`|` is not an operator in MotL."#,
-        help: r#"Write `or(left: ready, right: open)`. Both arguments are always evaluated."#,
+        help: r#"Write `or(ready, open)`. Both arguments are always evaluated."#,
         names: false,
     },
     Template {
@@ -374,36 +374,6 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
-        key: "bad_layout.no_space",
-        message: r#"There is a space before ${found}."#,
-        help: r#"MotL puts no space before `,`, `;`, `:`, `)` and `.`, none after `(` and `.`, and none between a name and its `(`."#,
-        names: false,
-    },
-    Template {
-        key: "bad_layout.one_space",
-        message: r#"Expected one space before ${found}."#,
-        help: r#"Words and values on a line are separated by exactly one space."#,
-        names: false,
-    },
-    Template {
-        key: "bad_layout.new_line",
-        message: r#"${found} must start a new line."#,
-        help: r#"Each declaration, statement and `end` begins its own line, and so do `else`, `else if` and `when`."#,
-        names: false,
-    },
-    Template {
-        key: "bad_layout.indent",
-        message: r#"${found} is at column ${col}, but it belongs at column ${expected}."#,
-        help: r#"Each block is indented 4 spaces deeper than the line that opens it, and its `end` lines up with that line."#,
-        names: false,
-    },
-    Template {
-        key: "bad_layout.continue",
-        message: r#"This line goes on from the line above, so it belongs at column ${expected}, not ${col}."#,
-        help: r#"When a statement goes on to another line, the rest is indented 4 spaces deeper than its first line."#,
-        names: false,
-    },
-    Template {
         key: "syntax.program_foreign",
         message: r#"MotL functions start with `function`, not `${name}`."#,
         help: r#"Write `function main` to start the main function, and `end function` to end it."#,
@@ -640,7 +610,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.foreign_elif",
         message: r#"MotL writes `${name}` as `else if`."#,
-        help: r#"Write `else if condition then` on its own line, inside the `if`."#,
+        help: r#"Write `else if condition then`, inside the `if`."#,
         names: false,
     },
     Template {
@@ -802,19 +772,13 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.value_paren",
         message: r#"Expected a value, found `(`."#,
-        help: r#"Parentheses only hold a call's arguments. Conditions need none: `if less(left: count, right: 10) then`."#,
+        help: r#"Parentheses only hold a call's arguments. Conditions need none: `if less(count, 10) then`."#,
         names: false,
     },
     Template {
-        key: "syntax.label",
-        message: r#"Expected an argument's label in the call to `${name}`, found ${found}."#,
-        help: r#"Each argument is labeled with its parameter's name: `add(left: 1, right: 2)`."#,
-        names: false,
-    },
-    Template {
-        key: "syntax.label_colon",
-        message: r#"Expected `:` after `${label}`, found ${found}."#,
-        help: r#"Each argument starts with its parameter's name and `:`, like `print_i64(value: count)`."#,
+        key: "syntax.argument",
+        message: r#"Expected an argument in the call to `${name}`, found ${found}."#,
+        help: r#"An argument is a value, or a parameter's name and a value: `add(count, 1)`, `area(width: 3, height: 4)`. Pass a variable to be changed with `inout`: `swap_elements(inout values, first: 0, second: 1)`."#,
         names: false,
     },
     Template {
@@ -850,7 +814,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.value",
         message: r#"Expected a value, found ${found}."#,
-        help: r#"A value is a number like `42` or `1.5`, `true` or `false`, a variable name, a call like `add(left: 1, right: 2)`, or an array like `array(1, 2, 3)`."#,
+        help: r#"A value is a number like `42` or `1.5`, `true` or `false`, a variable name, a call like `add(1, 2)`, or an array like `array(1, 2, 3)`."#,
         names: false,
     },
     Template {
@@ -1006,7 +970,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "unknown_name.call_variable",
         message: r#"`${name}` is a variable, so it can't be called."#,
-        help: r#"Only functions are called. Operations are functions too, like `add(left: count, right: 1)`."#,
+        help: r#"Only functions are called. Operations are functions too, like `add(count, 1)`."#,
         names: false,
     },
     Template {
@@ -1103,6 +1067,24 @@ pub const TEMPLATES: &[Template] = &[
         key: "wrong_label",
         message: r#"Expected the label `${expected}` here, found `${label}`."#,
         help: r#"Each argument is labeled with its parameter's name, in order: ${signature}."#,
+        names: false,
+    },
+    Template {
+        key: "wrong_label.missing",
+        message: r#"This argument needs the label `${expected}`."#,
+        help: r#"Write `${expected}: value`. A label is left out only when the value is a variable named `${expected}`. The call is ${signature}."#,
+        names: false,
+    },
+    Template {
+        key: "wrong_label.operation",
+        message: r#"`${name}` takes its arguments without labels."#,
+        help: r#"Write the values in order: ${signature}."#,
+        names: false,
+    },
+    Template {
+        key: "wrong_label.field",
+        message: r#"This value needs the name of its field in `${struct}`."#,
+        help: r#"Write `field: value`. The name is left out only when the value is a variable named like its field."#,
         names: false,
     },
     Template {
@@ -1204,7 +1186,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "type_mismatch.condition",
         message: r#"The condition of `${kw}` must be `bool`, but this is ${actual}."#,
-        help: r#"MotL doesn't treat numbers as true or false. Compare instead, as in `not_equal(left: count, right: 0)`."#,
+        help: r#"MotL doesn't treat numbers as true or false. Compare instead, as in `not_equal(count, 0)`."#,
         names: false,
     },
     Template {
@@ -1336,7 +1318,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "mode_mismatch.missing",
         message: r#"Argument ${i} of `${name}` is `${mode}`, so the call must say so."#,
-        help: r#"Write `${mode}` after the argument's label, like `buffer: ${mode} bytes`. Then everyone reading the call sees it can change."#,
+        help: r#"Write `${mode}` before the value, like `${mode} buffer`. Then everyone reading the call sees it can change."#,
         names: false,
     },
     Template {

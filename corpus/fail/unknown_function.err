@@ -1,2 +1,2 @@
-error: unknown_name at 3:5: There is no function named `missing`.
+error: unknown_name at 3:2: There is no function named `missing`.
   help: Define it with `function missing`, or check the list of operations.

@@ -1,4 +1,4 @@
-// expect: error wrong_arity 3:17
+// expect: error wrong_arity 3:14
 function main
-    print(text: less(left: 3));
+ print(text: less(3));
 end function

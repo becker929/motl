@@ -1,5 +1,5 @@
 // expect: trap overflow
 function main
-    print(text: "before\n");
-    print_i64(value: add(left: 9223372036854775807, right: 1));
+ print(text: "before\n");
+ print_i64(value: add(9223372036854775807, 1));
 end function

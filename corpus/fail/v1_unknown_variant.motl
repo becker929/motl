@@ -1,11 +1,11 @@
-// expect: error unknown_variant 9:30
+// expect: error unknown_variant 9:27
 choice color
-    red
-    green
-    blue
+ red
+ green
+ blue
 end choice
 
 function main
-    let shade: color = color.purple;
-    print_bool(value: equal(left: shade, right: color.red));
+ let shade: color = color.purple;
+ print_bool(value: equal(shade, color.red));
 end function

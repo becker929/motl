@@ -1,5 +1,5 @@
-// expect: error type_mismatch 3:32
+// expect: error type_mismatch 3:23
 function main
-    let flag: bool = add(left: true, right: 1);
-    print_bool(value: flag);
+ let flag: bool = add(true, 1);
+ print_bool(value: flag);
 end function

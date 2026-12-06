@@ -1,7 +1,7 @@
 // expect: exit 0
 // A program with comments everywhere.
 function main
-    // print a number
-    print_i64(value: 7); // trailing comment
-    print(text: "\n");
+ // print a number
+ print_i64(value: 7); // trailing comment
+ print(text: "\n");
 end function

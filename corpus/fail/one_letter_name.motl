@@ -1,6 +1,6 @@
 // expect: error bad_identifier 4
 function main
-    let left: i64 = 1;
-    let b: i64 = left;
-    print_i64(value: b);
+ let left: i64 = 1;
+ let b: i64 = left;
+ print_i64(value: b);
 end function

@@ -26,9 +26,6 @@ struct Parser<'a> {
     chars: &'a [char],
     lex_error: Option<CompileError>,
     next: usize,
-    /// The depth of the last line starter, and the index of that token.
-    line_depth: u32,
-    started: usize,
 }
 
 /// `${found}`: how a token is shown in a message (MESSAGES.md section 3).
@@ -50,46 +47,28 @@ impl Parser<'_> {
         &self.tokens[i].kind
     }
 
-    fn layout<T>(&self, token: &Token, key: &str, expected: u32) -> Result<T> {
-        let col = token.pos.col.to_string();
-        let expected = expected.to_string();
-        Err(CompileError::new(key, token.pos, &[("found", &found(token)), ("col", &col), ("expected", &expected)]))
-    }
-
     fn lex_error<T>(&self) -> Result<T> {
         Err(self.lex_error.clone().expect("an error token has an error"))
     }
 
-    /// Accept the current token: SPEC.md section 4.1, rule 3.
+    /// Accept the current token. Whitespace means nothing: SPEC.md section 4.1.
     fn advance(&mut self) -> Result<Token> {
         let token = self.tokens[self.next].clone();
         if token.kind == TokenKind::Error {
             return self.lex_error();
         }
         if self.next + 1 < self.tokens.len() {
-            let want = 1 + 4 * (self.line_depth + 1);
-            if token.first && self.started != self.next && token.pos.col != want {
-                return self.layout(&token, "bad_layout.continue", want);
-            }
             self.next += 1;
         }
         Ok(token)
     }
 
-    /// The current token is a line starter at `depth`: rules 1 and 2.
-    fn starter(&mut self, depth: u32) -> Result<()> {
-        let token = self.peek().clone();
-        if token.kind == TokenKind::Error {
+    /// The current token begins a statement or item: only a lexing error
+    /// here is reported.
+    fn starter(&mut self, _depth: u32) -> Result<()> {
+        if self.peek().kind == TokenKind::Error {
             return self.lex_error();
         }
-        if !token.first {
-            return self.layout(&token, "bad_layout.new_line", 0);
-        }
-        if token.pos.col != 1 + 4 * depth {
-            return self.layout(&token, "bad_layout.indent", 1 + 4 * depth);
-        }
-        self.line_depth = depth;
-        self.started = self.next;
         Ok(())
     }
 
@@ -602,7 +581,8 @@ impl Parser<'_> {
         Ok(Statement { pos, kind: StatementKind::Call { call, otherwise } })
     }
 
-    /// if_stmt = "if" expr "then" { statement } { "else if" ... } [ "else" ... ] "end" "if"
+    /// if_stmt = "if" expr "then" { statement } [ "else" else_tail ] "end" "if";
+    /// `else` then `if` always continues the chain.
     fn if_statement(&mut self, depth: u32) -> Result<Statement> {
         let pos = self.advance()?.pos;
         let line = pos.line;
@@ -616,10 +596,11 @@ impl Parser<'_> {
     fn if_branch(&mut self, depth: u32, line: u32, pos: Pos, kw: &str) -> Result<Statement> {
         let cond = self.expr(Ctx::Other)?;
         self.expect_kw("then", "syntax.cond_then", &[("kw", kw)])?;
-        let then = self.body(depth + 1, "if", line, &["else", "else if"], pos)?;
-        let otherwise = if self.is_kw("else if") {
+        let then = self.body(depth + 1, "if", line, &["else"], pos)?;
+        let otherwise = if self.is_kw("else") && *self.kind_at(1) == TokenKind::Keyword("if") {
             self.starter(depth)?;
             let at = self.advance()?.pos;
+            self.advance()?;
             Some(Else::If(Box::new(self.if_branch(depth, line, at, "else if")?)))
         } else if self.is_kw("else") {
             self.starter(depth)?;
@@ -827,7 +808,9 @@ impl Parser<'_> {
         Ok(Path { root, root_pos, parts, text: self.text_from(start) })
     }
 
-    /// args = "(" [ arg { "," arg } ] ")" ; arg = IDENT ":" [ "inout" | "sink" ] expr
+    /// args = "(" [ arg { "," arg } ] ")" ;
+    /// arg = IDENT ( ":" [ mode ] expr | name_tail ) | mode expr | value ;
+    /// a label not written is "".
     fn call_rest(&mut self, callee: Path, start: usize, pos: Pos) -> Result<Expr> {
         let open = self.advance()?.pos;
         let name = callee.text.clone();
@@ -837,8 +820,22 @@ impl Parser<'_> {
             close = self.advance()?.pos;
         } else {
             loop {
-                let (label, label_pos) = self.expect_ident("syntax.label", &[("name", &name)])?;
-                self.expect_punct(Punct::Colon, "syntax.label_colon", &[("label", &label)])?;
+                let (label, label_pos) = match (self.peek().kind.clone(), self.kind_at(1)) {
+                    (TokenKind::Ident(l), TokenKind::Punct(Punct::Colon)) => {
+                        let at = self.advance()?.pos;
+                        self.advance()?;
+                        (l, at)
+                    }
+                    (
+                        TokenKind::Ident(_) | TokenKind::Int(_) | TokenKind::Float | TokenKind::Str(_)
+                        | TokenKind::Keyword(
+                            "true" | "false" | "none" | "some" | "convert" | "truncate" | "bitcast" | "array"
+                            | "inout" | "sink",
+                        ),
+                        _,
+                    ) => (String::new(), self.peek().pos),
+                    _ => return self.error("syntax.argument", &[("name", &name)]),
+                };
                 let arg_pos = self.peek().pos;
                 let mode = if self.is_kw("inout") {
                     Mode::Inout
@@ -885,7 +882,7 @@ fn kw_static(k: &str) -> &'static str {
 }
 
 pub fn parse(tokens: Vec<Token>, chars: &[char], lex_error: Option<CompileError>) -> Result<Module> {
-    Parser { tokens, chars, lex_error, next: 0, line_depth: 0, started: usize::MAX }.module()
+    Parser { tokens, chars, lex_error, next: 0 }.module()
 }
 
 /// MotL's keywords before they became whole words, and what they are now.

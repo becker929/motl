@@ -1,4 +1,4 @@
 // expect: error bad_string 3
 function main
-    print(text: "e\u{301}");
+ print(text: "e\u{301}");
 end function

@@ -1,8 +1,8 @@
-// expect: error type_mismatch 5:25
+// expect: error type_mismatch 5:22
 function main
-    let low: u8 = 0;
-    let high: u16 = 3;
-    for index in low to high do
-        print_u64(value: index);
-    end for
+ let low: u8 = 0;
+ let high: u16 = 3;
+ for index in low to high do
+  print_u64(value: index);
+ end for
 end function

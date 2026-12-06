@@ -1,4 +1,4 @@
-// expect: error type_mismatch 3:24
+// expect: error type_mismatch 3:21
 function main
-    let message: i64 = "x";
+ let message: i64 = "x";
 end function

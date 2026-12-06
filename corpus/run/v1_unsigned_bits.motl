@@ -1,19 +1,19 @@
 // expect: exit 0
 function main
-    let bits: u8 = 0b10110110;
-    print_u64(value: bit_and(left: bits, right: 0x0f));
-    print(text: " ");
-    print_u64(value: bit_or(left: bits, right: 1));
-    print(text: " ");
-    print_u64(value: bit_exclusive_or(left: bits, right: 0xff));
-    print(text: " ");
-    print_u64(value: bit_not(value: bits));
-    print(text: " ");
-    print_u64(value: shift_left(left: bits, right: 1));
-    print(text: " ");
-    print_u64(value: shift_right(left: bits, right: 4));
-    print(text: "\n");
-    let word: u32 = 0xdeadbeef;
-    print_u64(value: shift_right(left: word, right: 16));
-    print(text: "\n");
+ let bits: u8 = 0b10110110;
+ print_u64(value: bit_and(bits, 0x0f));
+ print(text: " ");
+ print_u64(value: bit_or(bits, 1));
+ print(text: " ");
+ print_u64(value: bit_exclusive_or(bits, 0xff));
+ print(text: " ");
+ print_u64(value: bit_not(bits));
+ print(text: " ");
+ print_u64(value: shift_left(bits, 1));
+ print(text: " ");
+ print_u64(value: shift_right(bits, 4));
+ print(text: "\n");
+ let word: u32 = 0xdeadbeef;
+ print_u64(value: shift_right(word, 16));
+ print(text: "\n");
 end function

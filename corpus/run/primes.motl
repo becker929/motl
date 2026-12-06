@@ -1,24 +1,24 @@
 // expect: exit 0
 function is_prime takes number: i64 returns bool
-    mutable divisor: i64 = 2;
-    mutable prime: bool = greater_or_equal(left: number, right: 2);
-    while and(left: prime, right: less_or_equal(left: multiply(left: divisor, right: divisor), right: number)) do
-        if equal(left: remainder(left: number, right: divisor), right: 0) then
-            set prime to false;
-        end if
-        set divisor to add(left: divisor, right: 1);
-    end while
-    return prime;
+ mutable divisor: i64 = 2;
+ mutable prime: bool = greater_or_equal(number, 2);
+ while and(prime, less_or_equal(multiply(divisor, divisor), number)) do
+  if equal(remainder(number, divisor), 0) then
+   set prime to false;
+  end if
+  set divisor to add(divisor, 1);
+ end while
+ return prime;
 end function
 
 function main
-    mutable number: i64 = 2;
-    while less(left: number, right: 50) do
-        if is_prime(number: number) then
-            print_i64(value: number);
-            print(text: " ");
-        end if
-        set number to add(left: number, right: 1);
-    end while
-    print(text: "\n");
+ mutable number: i64 = 2;
+ while less(number, 50) do
+  if is_prime(number) then
+   print_i64(value: number);
+   print(text: " ");
+  end if
+  set number to add(number, 1);
+ end while
+ print(text: "\n");
 end function

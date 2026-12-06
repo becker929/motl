@@ -1,9 +1,8 @@
 /* The parser: SPEC.md section 4. Recursive descent. Each place where
  * parsing can fail reports its own MESSAGES.md entry (section 6), with the
  * token found. A lexing error is a T_ERROR token: it is reported when the
- * parser reaches it, so an earlier syntax error wins. The layout (section
- * 4.1) is checked as tokens are accepted: line starters by starter(), every
- * other token that begins a line by advance(). */
+ * parser reaches it, so an earlier syntax error wins. Whitespace means
+ * nothing (section 4.1). */
 #include "messages.h"
 
 #include <string.h>
@@ -20,8 +19,6 @@ typedef struct {
     Open *open;       /* the blocks open now (innermost last), for messages */
     int nopen;
     int cap;
-    int line_depth;   /* the depth of the last line starter */
-    int started;      /* the index of the token starter() last checked */
     Module *mod;
 } Parser;
 
@@ -43,32 +40,20 @@ static const char *found(const Token *t) {
     return ticked(t->text);
 }
 
-static _Noreturn void layout(const Token *t, const char *key, int expected) {
-    report(diag("bad_layout", t->pos, key, "found", found(t), "col", strf("%d", t->pos.col), "expected",
-                strf("%d", expected), NULL));
-}
-
-/* Accept the current token. If it begins a line and is not a line starter,
- * it continues the last line starter: SPEC.md section 4.1, rule 3. */
+/* Accept the current token. */
 static Token *advance(Parser *p) {
     Token *t = &p->toks[p->i];
     if (t->kind == T_ERROR) report(*t->err);
-    if (t->kind != T_EOF) {
-        int want = 1 + 4 * (p->line_depth + 1);
-        if (t->first && p->started != p->i && t->pos.col != want) layout(t, "bad_layout.continue", want);
-        p->i++;
-    }
+    if (t->kind != T_EOF) p->i++;
     return t;
 }
 
-/* The current token is a line starter at `depth`: rules 1 and 2. */
+/* The current token begins a statement or item. Whitespace means nothing
+ * (SPEC.md section 4.1), so this only reports a lexing error found here. */
 static void starter(Parser *p, int depth) {
+    (void)depth;
     Token *t = peek(p);
     if (t->kind == T_ERROR) report(*t->err);
-    if (!t->first) layout(t, "bad_layout.new_line", 0);
-    if (t->pos.col != 1 + 4 * depth) layout(t, "bad_layout.indent", 1 + 4 * depth);
-    p->line_depth = depth;
-    p->started = p->i;
 }
 
 /* A syntax_error with template `key`; ${found} is filled in, plus up to
@@ -267,8 +252,12 @@ static Expr *parse_path(Parser *p, bool names_only) {
     return e;
 }
 
-/* args = "(" [ arg { "," arg } ] ")" ; arg = IDENT ":" [ "inout" | "sink" ] expr ;
- * e is the callee path, ( is current */
+static bool value_start(TokKind k);
+
+/* args = "(" [ arg { "," arg } ] ")" ;
+ * arg = IDENT ( ":" [ mode ] expr | name_tail ) | mode expr | value ;
+ * e is the callee path, ( is current. An argument's label is NULL when it
+ * isn't written. */
 static Expr *parse_args(Parser *p, Expr *e) {
     e->kind = E_CALL;
     e->paren = advance(p)->pos;
@@ -278,13 +267,15 @@ static Expr *parse_args(Parser *p, Expr *e) {
         e->close = advance(p)->pos;
     } else {
         for (;;) {
-            if (kind(p) != T_IDENT) SYN1(peek(p), "syntax.label", "name", name);
-            Token *l = advance(p);
-            if (kind(p) != T_COLON) SYN1(peek(p), "syntax.label_colon", "label", l->text);
-            advance(p);
             Arg *a = xalloc(sizeof *a);
-            a->label = l->text;
-            a->label_pos = l->pos;
+            if (kind(p) == T_IDENT && peek_n(p, 1)->kind == T_COLON) {
+                Token *l = advance(p);
+                advance(p);
+                a->label = l->text;
+                a->label_pos = l->pos;
+            } else if (!value_start(kind(p)) && kind(p) != T_INOUT && kind(p) != T_SINK) {
+                SYN1(peek(p), "syntax.argument", "name", name);
+            }
             a->pos = peek(p)->pos;
             if (kind(p) == T_INOUT || kind(p) == T_SINK) {
                 Token *m = advance(p);
@@ -306,6 +297,17 @@ static Expr *parse_args(Parser *p, Expr *e) {
     e->args = xalloc(sizeof(Arg) * (size_t)(args.len + 1));
     for (int k = 0; k < args.len; k++) e->args[k] = *(Arg *)args.items[k];
     return e;
+}
+
+/* The tokens an expression can begin with. */
+static bool value_start(TokKind k) {
+    switch (k) {
+    case T_IDENT: case T_INT: case T_FLOAT: case T_STRING: case T_TRUE: case T_FALSE: case T_NONE: case T_SOME:
+    case T_CONVERT: case T_TRUNCATE: case T_BITCAST: case T_ARRAY:
+        return true;
+    default:
+        return false;
+    }
 }
 
 static _Noreturn void no_value(Parser *p, ECtx ctx, const char *aux) {
@@ -432,7 +434,7 @@ static Block *parse_body(Parser *p, int depth, const char *word, int line, int t
         Token *t = peek(p);
         TokKind k = t->kind;
         if (k == T_END) break;
-        if ((terms & TERM_ELSE) && (k == T_ELSE || k == T_ELSEIF)) break;
+        if ((terms & TERM_ELSE) && k == T_ELSE) break;
         if ((terms & TERM_WHEN) && (k == T_WHEN || k == T_ELSE)) break;
         const char *ln = strf("%d", line);
         switch (k) {
@@ -503,8 +505,9 @@ static Stmt *parse_decl(Parser *p, StmtKind k, int depth) {
     return s;
 }
 
-/* if_stmt = "if" expr "then" { statement } { "else if" expr "then" { statement } }
- *           [ "else" { statement } ] "end" "if" */
+/* if_stmt = "if" expr "then" { statement } [ "else" else_tail ] "end" "if" ;
+ * else_tail = "if" expr "then" { statement } [ "else" else_tail ] | { statement } ;
+ * `else` then `if` always continues the chain. */
 static Stmt *parse_if(Parser *p, int depth) {
     Token *kw = advance(p);
     int line = kw->pos.line;
@@ -515,9 +518,10 @@ static Stmt *parse_if(Parser *p, int depth) {
         advance(p);
         cur->then = parse_body(p, depth + 1, "if", line, TERM_ELSE);
         cur->then->open = cur->pos;
-        if (kind(p) != T_ELSEIF) break;
+        if (kind(p) != T_ELSE || peek_n(p, 1)->kind != T_IF) break;
         starter(p, depth);
         Stmt *next = new_stmt(S_IF, advance(p)->pos);
+        advance(p);
         cur->elif = next;
         cur = next;
     }
@@ -909,7 +913,6 @@ void parse_module(Module *m, Token *toks, int count) {
     p->toks = toks;
     p->count = count;
     p->mod = m;
-    p->started = -1;
     Vec uses = {0}, items = {0};
     while (kind(p) == T_USE) vec_push(&uses, parse_use(p));
     static const char *const foreign[] = {"def", "func", "fun", "proc", "sub", "int", "void", NULL};

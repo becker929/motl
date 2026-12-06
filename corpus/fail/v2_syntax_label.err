@@ -1,2 +1,0 @@
-error: syntax_error at 3:15: Expected an argument's label in the call to `print_i64`, found `1`.
-  help: Each argument is labeled with its parameter's name: `add(left: 1, right: 2)`.

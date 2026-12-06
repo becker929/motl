@@ -869,6 +869,12 @@ impl<'a> Fx<'a> {
     // ----- struct literals and conversions -----
 
     fn struct_lit(&mut self, name: &Path, open: Pos, fields: &[(String, Pos, Expr)], close: Pos, modes: &[(Mode, Pos)]) -> Type {
+        // SPEC.md section 8.2: a value with no label that isn't a variable named like its field
+        for (fname, fpos, _) in fields {
+            if fname.is_empty() {
+                self.report("wrong_label.field", *fpos, &[("struct", &name.text)]);
+            }
+        }
         let id = self.struct_name(name, open);
         let Some(id) = id else {
             for (_, _, v) in fields {
@@ -882,6 +888,10 @@ impl<'a> Fx<'a> {
         let sname = self.bare(&Type::Struct(id));
         let mut given: Vec<(usize, Pos, &str)> = Vec::new();
         for ((fname, fpos, value), (mode, mode_pos)) in fields.iter().zip(modes) {
+            if fname.is_empty() {
+                self.expr(value, None, Ex::default());
+                continue;
+            }
             match decl.iter().position(|f| &f.0 == fname) {
                 None => {
                     self.report("unknown_field", *fpos, &[("struct", &sname), ("field", fname), ("fields", &all)]);
@@ -1110,10 +1120,26 @@ impl<'a> Fx<'a> {
         }
     }
 
-    /// SPEC.md section 8.1: after the count, the labels, left to right.
-    fn check_labels(&mut self, args: &[Arg], labels: &[String], sig: &str) {
-        if let Some((a, l)) = args.iter().zip(labels).find(|(a, l)| &a.label != *l) {
-            self.report("wrong_label", a.label_pos, &[("label", &a.label), ("expected", l), ("signature", sig)]);
+    /// SPEC.md section 8.1: after the count, the labels, left to right. An
+    /// operation takes none; on any other call a label not written is the
+    /// argument's own name when the argument is just a variable.
+    fn check_labels(&mut self, args: &[Arg], labels: &[String], sig: &str, name: &str) {
+        let operation = crate::builtins::is_operation(name);
+        for (a, l) in args.iter().zip(labels) {
+            if operation {
+                if !a.label.is_empty() {
+                    self.report("wrong_label.operation", a.label_pos, &[("name", name), ("signature", sig)]);
+                    return;
+                }
+            } else if !a.label.is_empty() {
+                if &a.label != l {
+                    self.report("wrong_label", a.label_pos, &[("label", &a.label), ("expected", l), ("signature", sig)]);
+                    return;
+                }
+            } else if bare_name(&a.expr) != Some(l.as_str()) {
+                self.report("wrong_label.missing", a.label_pos, &[("expected", l), ("signature", sig)]);
+                return;
+            }
         }
     }
 
@@ -1137,7 +1163,7 @@ impl<'a> Fx<'a> {
             }
             return;
         }
-        self.check_labels(args, labels, sig);
+        self.check_labels(args, labels, sig, name);
         for (k, (arg, (pmode, pty))) in args.iter().zip(params).enumerate() {
             self.mode_check(arg, *pmode, k + 1, name);
             let text = texts.get(k).map_or("", String::as_str);
@@ -1265,7 +1291,7 @@ impl<'a> Fx<'a> {
             }
             return failed(op);
         }
-        self.check_labels(args, &crate::builtins::labels(name), &sig);
+        self.check_labels(args, &crate::builtins::labels(name), &sig, name);
         self.no_modes(args, name);
         let mut types: Vec<Option<Type>> = vec![None; args.len()];
         let mut strings: Vec<usize> = Vec::new();
@@ -1401,7 +1427,7 @@ impl<'a> Fx<'a> {
                 _ => Type::Unknown,
             };
         }
-        self.check_labels(args, &crate::builtins::labels(name), &sig);
+        self.check_labels(args, &crate::builtins::labels(name), &sig, name);
         let arg = &args[0];
         if !matches!(s, Special::Print | Special::BytesOf) {
             for (k, a) in args.iter().enumerate() {
@@ -2107,4 +2133,12 @@ fn check_function_in(p: &Program, an: &mut Annot, m: usize, item: usize, calls: 
     fx.finish(body, ends)?;
     calls.extend(fx.calls.iter().copied());
     Ok(())
+}
+
+/// SPEC.md section 8.1: an argument that is just a variable's name.
+pub fn bare_name(e: &Expr) -> Option<&str> {
+    match &e.kind {
+        ExprKind::Path(p) if p.parts.is_empty() => Some(p.root.as_str()),
+        _ => None,
+    }
 }

@@ -1,0 +1,2 @@
+error: syntax_error at 3:12: Expected an argument in the call to `print_i64`, found `:`.
+  help: An argument is a value, or a parameter's name and a value: `add(count, 1)`, `area(width: 3, height: 4)`. Pass a variable to be changed with `inout`: `swap_elements(inout values, first: 0, second: 1)`.

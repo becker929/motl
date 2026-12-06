@@ -1,2 +1,2 @@
-error: shadowing at 4:9: `index` is already declared in this function, on line 3.
+error: shadowing at 4:6: `index` is already declared in this function, on line 3.
   help: A name means one thing within a function, even in separate blocks. Pick another name.

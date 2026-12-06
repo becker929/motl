@@ -1,2 +1,2 @@
-error: unused_variable at 3:9: `amount` is never used.
+error: unused_variable at 3:6: `amount` is never used.
   help: Every variable must be read. Use it, remove it, or write `_ = amount;` to ignore it on purpose.

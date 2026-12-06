@@ -1,8 +1,8 @@
-// expect: error unused_result 3:5
+// expect: error unused_result 3:2
 function main
-    later();
+ later();
 end function
 
 function later returns xyz
-    return 1;
+ return 1;
 end function

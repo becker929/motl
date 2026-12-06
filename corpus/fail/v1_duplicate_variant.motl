@@ -1,7 +1,7 @@
-// expect: error duplicate_variant 4:5
+// expect: error duplicate_variant 4:2
 choice color
-    red
-    red
+ red
+ red
 end choice
 
 function main

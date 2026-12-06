@@ -1,19 +1,19 @@
-// expect: error missing_arm 14:5
+// expect: error missing_arm 14:2
 choice color
-    red
-    green
-    blue
+ red
+ green
+ blue
 end choice
 
 function show takes shade: color
-    match shade
-        when color.red then
-            print(text: "r");
-        when color.green then
-            print(text: "g");
-    end match
+ match shade
+  when color.red then
+   print(text: "r");
+  when color.green then
+   print(text: "g");
+ end match
 end function
 
 function main
-    show(shade: color.red);
+ show(shade: color.red);
 end function

@@ -1,18 +1,18 @@
 // expect: exit 0
 struct entry
-    length: u64
-    match_count: u8
+ length: u64
+ match_count: u8
 end struct
 
 choice level
-    low
-    print
+ low
+ print
 end choice
 
 function main
-    let record: entry = entry(length: 3, match_count: 1);
-    print_u64(value: record.length);
-    print_u64(value: record.match_count);
-    print_bool(value: equal(left: level.print, right: level.print));
-    print(text: "\n");
+ let record: entry = entry(length: 3, match_count: 1);
+ print_u64(value: record.length);
+ print_u64(value: record.match_count);
+ print_bool(value: equal(level.print, level.print));
+ print(text: "\n");
 end function

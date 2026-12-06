@@ -1,10 +1,10 @@
 // expect: exit 0
 function main
-    let smallest: i64 = subtract(left: negate(value: 9223372036854775807), right: 1);
-    print_i64(value: smallest);
-    print(text: " ");
-    print_i64(value: remainder(left: smallest, right: negate(value: 1)));
-    print(text: " ");
-    print_i64(value: modulo(left: smallest, right: negate(value: 1)));
-    print(text: "\n");
+ let smallest: i64 = subtract(negate(9223372036854775807), 1);
+ print_i64(value: smallest);
+ print(text: " ");
+ print_i64(value: remainder(smallest, negate(1)));
+ print(text: " ");
+ print_i64(value: modulo(smallest, negate(1)));
+ print(text: "\n");
 end function

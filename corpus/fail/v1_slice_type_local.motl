@@ -1,5 +1,5 @@
-// expect: error slice_position 3:18
+// expect: error slice_position 3:15
 function main
-    let numbers: slice of u8 = fill(value: 0);
-    print_u64(value: length(values: numbers));
+ let numbers: slice of u8 = fill(value: 0);
+ print_u64(value: length(values: numbers));
 end function

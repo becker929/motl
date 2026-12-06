@@ -1,8 +1,8 @@
-// expect: error type_mismatch 3:5
+// expect: error type_mismatch 3:2
 function helper
-    return 1;
+ return 1;
 end function
 
 function main
-    helper();
+ helper();
 end function

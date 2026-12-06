@@ -1,4 +1,0 @@
-// expect: error bad_layout 3:11
-function main
-    print (text: "x");
-end function

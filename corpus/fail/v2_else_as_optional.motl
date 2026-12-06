@@ -1,8 +1,8 @@
-// expect: error bad_else 4:28
+// expect: error bad_else 4:25
 function main
-    let maybe: optional i64 = some 3;
-    let value: i64 = maybe else as nothing
-        return;
-    end else
-    print_i64(value: value);
+ let maybe: optional i64 = some 3;
+ let value: i64 = maybe else as nothing
+  return;
+ end else
+ print_i64(value);
 end function

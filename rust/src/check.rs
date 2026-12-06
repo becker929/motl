@@ -1188,7 +1188,18 @@ fn struct_literals(p: &mut Program) {
             unreachable!("a call")
         };
         let modes = args.iter().map(|a| (a.mode, a.pos)).collect();
-        let fields = args.into_iter().map(|a| (a.label, a.label_pos, a.expr)).collect();
+        // a value that is just a variable named like its field needs no label
+        let fields = args
+            .into_iter()
+            .map(|a| {
+                let label = if a.label.is_empty() {
+                    crate::body::bare_name(&a.expr).unwrap_or("").to_string()
+                } else {
+                    a.label
+                };
+                (label, a.label_pos, a.expr)
+            })
+            .collect();
         e.kind = ExprKind::Struct { name: callee, open, fields, close, modes };
     }
 }

@@ -224,15 +224,6 @@ static size_t match_punct(const Text *t, size_t i, TokKind *kind) {
     }
 }
 
-/* elseif  else if(?![A-Za-z0-9_]) */
-static size_t match_elseif(const Text *t, size_t i) {
-    static const char word[] = "else if";
-    for (size_t k = 0; k < 7; k++) {
-        if (at(t, i + k) != (uint32_t)word[k]) return 0;
-    }
-    return is_word(at(t, i + 7)) ? 0 : 7;
-}
-
 static const struct {
     const char *word;
     TokKind kind;
@@ -434,18 +425,11 @@ bool no_space_between(TokKind a, TokKind b) {
 }
 
 /* ${found} for a token, MESSAGES.md section 3 */
-static const char *token_found(const Token *t) {
-    if (t->kind == T_STRING) return "a string";
-    return ticked(t->text);
-}
-
 Token *lex(const Source *src, int file, int *count) {
     (void)file;
     Text t = {src->cps, src->len};
     Vec *toks = xalloc(sizeof(Vec)); /* not a local: setjmp */
     size_t i = 0;
-    Token *volatile prev = NULL; /* only read before a jump */
-    volatile int prev_end = 0;   /* the column just after prev */
     jmp_buf jb;
     if (setjmp(jb)) {
         /* A lexing error: it becomes a token, so a syntax error at an
@@ -469,9 +453,6 @@ Token *lex(const Source *src, int file, int *count) {
             continue;
         }
         if ((n = match_comment(&t, i))) {
-            /* a comment after a token on its line: exactly one space before it */
-            if (prev && prev->pos.line == pos.line && pos.col - prev_end != 1)
-                fail("bad_layout", pos, "bad_layout.one_space", "found", "`//`", NULL);
             i += n;
             continue;
         }
@@ -486,9 +467,6 @@ Token *lex(const Source *src, int file, int *count) {
         } else if ((n = match_int(&t, i))) {
             tok->kind = T_INT;
             tok->text = ascii_text(&t, i, n);
-        } else if ((n = match_elseif(&t, i))) {
-            tok->kind = T_ELSEIF;
-            tok->text = "else if";
         } else if ((n = match_ident(&t, i))) {
             tok->kind = T_IDENT;
             tok->text = ascii_text(&t, i, n);
@@ -508,17 +486,7 @@ Token *lex(const Source *src, int file, int *count) {
         } else {
             no_match(&t, i, pos);
         }
-        /* SPEC.md section 3, spacing */
-        if (prev && prev->pos.line == pos.line) {
-            int gap = pos.col - prev_end;
-            bool none = no_space_between(prev->kind, tok->kind);
-            if (none && gap != 0) fail("bad_layout", pos, "bad_layout.no_space", "found", token_found(tok), NULL);
-            if (!none && gap != 1) fail("bad_layout", pos, "bad_layout.one_space", "found", token_found(tok), NULL);
-        }
-        tok->first = !prev || prev->pos.line != pos.line;
         vec_push(toks, tok);
-        prev = tok;
-        prev_end = pos.col + (int)n;
         i += n;
     }
     g_catch = NULL;

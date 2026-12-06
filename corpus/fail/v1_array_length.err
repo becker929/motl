@@ -1,2 +1,2 @@
-error: array_length at 3:35: This array has 2 elements, but `array 3 of i64` needs 3.
+error: array_length at 3:32: This array has 2 elements, but `array 3 of i64` needs 3.
   help: Give exactly 3 values, or use `fill(value: ...)` to repeat one.

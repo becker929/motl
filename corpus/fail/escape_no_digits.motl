@@ -1,4 +1,4 @@
-// expect: error bad_string 3:17
+// expect: error bad_string 3:14
 function main
-    print(text: "x\u{}");
+ print(text: "x\u{}");
 end function

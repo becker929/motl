@@ -1,17 +1,17 @@
 // expect: exit 0
 struct point
-    east: i64
-    north: i64
+ east: i64
+ north: i64
 end struct
 
 choice color
-    red
-    green
+ red
+ green
 end choice
 
 constant powers: array 5 of u16 = array(1, 2, 4, 8, 16);
 
-constant origin: point = point(east: 0, north: negate(value: 3));
+constant origin: point = point(east: 0, north: negate(3));
 
 constant favorite: color = color.green;
 
@@ -20,14 +20,14 @@ constant pi: f64 = 3.14159;
 constant flags: array 2 of bool = array(true, false);
 
 function main
-    print_u64(value: powers at 4);
-    print(text: " ");
-    print_i64(value: origin.north);
-    print(text: " ");
-    print_bool(value: equal(left: favorite, right: color.green));
-    print(text: " ");
-    print_i64(value: truncate multiply(left: pi, right: 100.0) to i64);
-    print(text: " ");
-    print_bool(value: flags at 1);
-    print(text: "\n");
+ print_u64(value: powers at 4);
+ print(text: " ");
+ print_i64(value: origin.north);
+ print(text: " ");
+ print_bool(value: equal(favorite, color.green));
+ print(text: " ");
+ print_i64(value: truncate multiply(pi, 100.0) to i64);
+ print(text: " ");
+ print_bool(value: flags at 1);
+ print(text: "\n");
 end function

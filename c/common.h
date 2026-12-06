@@ -118,12 +118,11 @@ typedef enum {
     T_FOR, T_IN, T_MATCH, T_WHEN, T_END, T_BREAK, T_CONTINUE, T_RETURN, T_FAIL, T_TRUE, T_FALSE,
     T_NONE, T_SOME, T_PUB, T_USE, T_STRUCT, T_ENUM, T_CONST, T_INOUT, T_SINK, T_TEST, T_CONVERT,
     T_TRUNCATE, T_BITCAST, T_AS, T_ARRAY, T_SLICE, T_OPTIONAL, T_OF, T_AT, T_FROM,
-    T_ELSEIF, /* "else if", one token */
     /* punctuation */
     T_UNDERSCORE, T_ASSIGN, T_LPAREN, T_RPAREN, T_COMMA, T_COLON, T_SEMI, T_DOT
 } TokKind;
 
-#define IS_KEYWORD(k) ((k) >= T_FN && (k) <= T_ELSEIF)
+#define IS_KEYWORD(k) ((k) >= T_FN && (k) <= T_FROM)
 
 /* SPEC.md section 3, spacing: no space between A and B. */
 bool no_space_between(TokKind a, TokKind b);
@@ -137,7 +136,6 @@ typedef struct {
     char *bytes;    /* T_STRING: decoded value as UTF-8 */
     size_t nbytes;
     struct Diag *err; /* T_ERROR */
-    bool first;       /* the first token on its line */
 } Token;
 
 Token *lex(const Source *src, int file, int *count);

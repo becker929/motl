@@ -1,2 +1,2 @@
-error: not_assignable at 4:13: `index` is the counter of a `for` loop, so it can't change.
+error: not_assignable at 4:7: `index` is the counter of a `for` loop, so it can't change.
   help: `for` sets it on every pass. To count by hand, use `mutable` and `while`.

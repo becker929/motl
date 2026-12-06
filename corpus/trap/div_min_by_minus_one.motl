@@ -1,4 +1,4 @@
 // expect: trap overflow
 function main
-    print_i64(value: divide_floor(left: subtract(left: negate(value: 9223372036854775807), right: 1), right: negate(value: 1)));
+ print_i64(value: divide_floor(subtract(negate(9223372036854775807), 1), negate(1)));
 end function

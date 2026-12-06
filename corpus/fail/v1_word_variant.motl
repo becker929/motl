@@ -1,7 +1,7 @@
-// expect: error unknown_word 4:5
+// expect: error unknown_word 4:2
 choice color
-    red
-    teal
+ red
+ teal
 end choice
 
 function main

@@ -13,9 +13,9 @@ built-in or a word of any lexicon, so a listener can't take it for a name:
     ;  stop       =  equals     _  discard  .  's  (point's east)
 
 Blocks need no marks: every block already ends with `end` and the word it
-closes. `else if` on one line, which continues an `if`, is said as one
-compound, `else-if`, so it can't be heard as an `else` whose block starts
-with an `if`. Comments are left out; strings are said as written.
+closes. `else if` always continues an `if` (an `else` block never starts
+with `if`), so it is said as the two words. Comments are left out; strings
+are said as written.
 
 The test checks two things: that no mark's word can be a name, and that
 every program in the corpus comes back token for token from its spoken form.
@@ -35,7 +35,6 @@ TOKEN = re.compile(r'''
   | (?P<comment>//[^\n]*)
   | (?P<string>"(?:[^"\\\n]|\\.)*")
   | (?P<number>[0-9][0-9a-z.]*)
-  | (?P<elseif>else\ if(?![A-Za-z0-9_]))
   | (?P<word>[a-z][a-z0-9_]*)
   | (?P<mark>[(),:;=._])
 ''', re.X)
@@ -63,8 +62,6 @@ def speak(tokens):
             words[-1] += POSSESSIVE
         elif t in SPOKEN:
             words.append(SPOKEN[t])
-        elif t == 'else if':
-            words.append('else-if')
         else:
             words.append(t.replace('_', '-'))
     return ' '.join(words)
@@ -80,8 +77,6 @@ def hear(spoken):
             dots += 1
         if w in HEARD:
             tokens.append(HEARD[w])
-        elif w == 'else-if':
-            tokens.append('else if')
         else:
             tokens.append(w.replace('-', '_'))
         tokens.extend(['.'] * dots)

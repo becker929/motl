@@ -1,2 +1,2 @@
-error: unknown_name at 3:5: There is no function named `launch_rocket`.
+error: unknown_name at 3:2: There is no function named `launch_rocket`.
   help: Define it with `function launch_rocket`, or check the list of operations.

@@ -1,5 +1,5 @@
 use beta;
 
 public function one
-    beta.two();
+ beta.two();
 end function

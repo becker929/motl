@@ -1,22 +1,22 @@
 // expect: test 1
 function add_one takes number: i64 returns i64
-    return add(left: number, right: 1);
+ return add(number, 1);
 end function
 
 test "first"
-    print(text: "output from first\n");
-    expect_equal(got: add_one(number: 1), expected: 2);
+ print(text: "output from first\n");
+ expect_equal(got: add_one(number: 1), expected: 2);
 end test
 
 test "second"
-    expect_equal(got: add_one(number: 2), expected: 4);
+ expect_equal(got: add_one(number: 2), expected: 4);
 end test
 
 test "third"
-    let big: u8 = 255;
-    _ = add(left: big, right: 1);
+ let big: u8 = 255;
+ _ = add(big, 1);
 end test
 
 function main
-    print(text: "main does not run in a test build\n");
+ print(text: "main does not run in a test build\n");
 end function

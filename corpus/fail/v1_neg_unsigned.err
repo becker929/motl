@@ -1,2 +1,2 @@
-error: type_mismatch at 4:36: Argument 1 of `negate` must be a signed integer or float, but this is `u8`.
-  help: It is written `negate(value: ...)`, where it is a signed integer or a float.
+error: type_mismatch at 4:26: Argument 1 of `negate` must be a signed integer or float, but this is `u8`.
+  help: It is written `negate(...)`, where it is a signed integer or a float.

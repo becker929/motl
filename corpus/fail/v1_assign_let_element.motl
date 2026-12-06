@@ -1,6 +1,6 @@
-// expect: error not_assignable 4:9
+// expect: error not_assignable 4:6
 function main
-    let values: array 2 of i64 = array(1, 2);
-    set values at 0 to 3;
-    print_i64(value: values at 0);
+ let values: array 2 of i64 = array(1, 2);
+ set values at 0 to 3;
+ print_i64(value: values at 0);
 end function

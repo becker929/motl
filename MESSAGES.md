@@ -53,17 +53,17 @@ When a built-in operation accepts several types (SPEC.md section 6), `${expected
 
 - a user function: `` `name takes param: type, inout param: type returns type fails error` ``. Leave out ` takes ...` when it has no parameters, ` returns type` when it returns nothing, and ` fails error` when it can't fail: with none of them, `` `name` ``. Types are written as above.
 - runtime functions: as for user functions, from their signatures in SPEC.md section 9, like `` `file_read takes inout handle: file, inout buffer: slice of u8 returns u64 fails file_error` ``.
-- built-ins with fixed types: `` `and takes left: bool, right: bool returns bool` `` (and `or`), `` `not takes value: bool returns bool` ``, `` `print takes text: string` ``, `` `print_i64 takes value: i64` ``, `` `print_u64 takes value: u64` ``, `` `print_bool takes value: bool` ``, `` `print_bytes takes bytes: slice of u8` ``, `` `exit takes code: i64` ``, `` `expect takes condition: bool` ``, `` `length takes values: array returns u64` ``, `` `is_some takes value: optional returns bool` ``, `` `swap_elements takes inout values: array, first: u64, second: u64` ``, `` `copy_bytes takes inout destination: slice of u8, position: u64, source: slice of u8 returns u64 fails format_error` ``, `` `bytes_of takes text: string` ``, `` `fill takes value` ``.
+- built-ins with fixed types: `` `and(bool, bool)`, which returns `bool` `` (and `or`), `` `not(bool)`, which returns `bool` ``, `` `print takes text: string` ``, `` `print_i64 takes value: i64` ``, `` `print_u64 takes value: u64` ``, `` `print_bool takes value: bool` ``, `` `print_bytes takes bytes: slice of u8` ``, `` `exit takes code: i64` ``, `` `expect takes condition: bool` ``, `` `length takes values: array returns u64` ``, `` `is_some takes value: optional returns bool` ``, `` `swap_elements takes inout values: array, first: u64, second: u64` ``, `` `copy_bytes takes inout destination: slice of u8, position: u64, source: slice of u8 returns u64 fails format_error` ``, `` `bytes_of takes text: string` ``, `` `fill takes value` ``.
 - built-ins over several types, as a phrase:
-  - `add subtract multiply`: `` `add(left: ..., right: ...)`, where both are the same number type ``
-  - `wrap_add wrap_subtract wrap_multiply divide_truncate divide_floor remainder modulo`: `` `divide_truncate(left: ..., right: ...)`, where both are the same integer type ``
-  - `divide`: `` `divide(left: ..., right: ...)`, where both are the same float type ``
-  - `negate`: `` `negate(value: ...)`, where it is a signed integer or a float ``
-  - `bit_and bit_or bit_exclusive_or shift_left shift_right`: `` `shift_left(left: ..., right: ...)`, where both are the same unsigned type ``
-  - `bit_not`: `` `bit_not(value: ...)`, where it is an unsigned type ``
-  - `fused_multiply_add`: `` `fused_multiply_add(first: ..., second: ..., third: ...)`, where all three are the same float type ``
-  - `equal not_equal`: `` `equal(left: ..., right: ...)`, where both are the same number type, `bool`, or choice ``
-  - `less less_or_equal greater greater_or_equal`: `` `less(left: ..., right: ...)`, where both are the same number type ``
+  - `add subtract multiply`: `` `add(..., ...)`, where both are the same number type ``
+  - `wrap_add wrap_subtract wrap_multiply divide_truncate divide_floor remainder modulo`: `` `divide_truncate(..., ...)`, where both are the same integer type ``
+  - `divide`: `` `divide(..., ...)`, where both are the same float type ``
+  - `negate`: `` `negate(...)`, where it is a signed integer or a float ``
+  - `bit_and bit_or bit_exclusive_or shift_left shift_right`: `` `shift_left(..., ...)`, where both are the same unsigned type ``
+  - `bit_not`: `` `bit_not(...)`, where it is an unsigned type ``
+  - `fused_multiply_add`: `` `fused_multiply_add(..., ..., ...)`, where all three are the same float type ``
+  - `equal not_equal`: `` `equal(..., ...)`, where both are the same number type, `bool`, or choice ``
+  - `less less_or_equal greater greater_or_equal`: `` `less(..., ...)`, where both are the same number type ``
   - `expect_equal`: `` `expect_equal(got: ..., expected: ...)`, where both are the same integer type or `bool` ``
 
   Each with its own name, of course.
@@ -117,57 +117,57 @@ An empty file is not an error here: it has no functions, so it reports `missing_
 [ascii_operator.plus]
 # +
 M: `+` is not an operator in MotL.
-H: Operations are written as calls: `add(left: count, right: 1)`, not `count + 1`.
+H: Operations are written as calls: `add(count, 1)`, not `count + 1`.
 
 [ascii_operator.minus]
 # -
 M: `-` is not an operator in MotL.
-H: Write `subtract(left: total, right: 1)` to subtract. For a negative number, write `negate(value: 5)`.
+H: Write `subtract(total, 1)` to subtract. For a negative number, write `negate(5)`.
 
 [ascii_operator.star]
 # *
 M: `*` is not an operator in MotL.
-H: Write `multiply(left: width, right: height)` to multiply.
+H: Write `multiply(width, height)` to multiply.
 
 [ascii_operator.slash]
 # /  (a single slash: two slashes start a comment)
 M: `/` is not an operator in MotL.
-H: Write `divide_truncate(left: total, right: count)` to divide rounding toward zero, or `divide_floor(left: total, right: count)` to round down. Comments start with `//`.
+H: Write `divide_truncate(total, count)` to divide rounding toward zero, or `divide_floor(total, count)` to round down. Comments start with `//`.
 
 [ascii_operator.percent]
 # %
 M: `%` is not an operator in MotL.
-H: Write `remainder(left: total, right: count)` for a remainder with the sign of `left`, or `modulo(left: total, right: count)` for one with the sign of `right`.
+H: Write `remainder(total, count)` for a remainder with the sign of `left`, or `modulo(total, count)` for one with the sign of `right`.
 
 [ascii_operator.less]
 # <
 M: `<` is not an operator in MotL.
-H: Write `less(left: count, right: 10)` for less than, or `less_or_equal(left: count, right: 10)` for less than or equal.
+H: Write `less(count, 10)` for less than, or `less_or_equal(count, 10)` for less than or equal.
 
 [ascii_operator.greater]
 # >
 M: `>` is not an operator in MotL.
-H: Write `greater(left: count, right: 10)` for greater than, or `greater_or_equal(left: count, right: 10)` for greater than or equal.
+H: Write `greater(count, 10)` for greater than, or `greater_or_equal(count, 10)` for greater than or equal.
 
 [ascii_operator.equal_equal]
 # = followed by =
 M: `==` is not an operator in MotL.
-H: Write `equal(left: count, right: 10)` to compare. A single `=` gives a new name its first value.
+H: Write `equal(count, 10)` to compare. A single `=` gives a new name its first value.
 
 [ascii_operator.bang]
 # !
 M: `!` is not an operator in MotL.
-H: Write `not(value: ready)`, or `not_equal(left: count, right: 10)` for not equal.
+H: Write `not(ready)`, or `not_equal(count, 10)` for not equal.
 
 [ascii_operator.ampersand]
 # &
 M: `&` is not an operator in MotL.
-H: Write `and(left: ready, right: open)`. Both arguments are always evaluated.
+H: Write `and(ready, open)`. Both arguments are always evaluated.
 
 [ascii_operator.bar]
 # |
 M: `|` is not an operator in MotL.
-H: Write `or(left: ready, right: open)`. Both arguments are always evaluated.
+H: Write `or(ready, open)`. Both arguments are always evaluated.
 
 [ascii_operator.bits]
 # ^ or ~
@@ -419,40 +419,9 @@ M: The number `${text}` is too big for any integer type.
 H: The largest integer type is `u64`, up to 18446744073709551615.
 ```
 
-### bad_layout
-
-SPEC.md section 3 (spacing) and section 4.1 (lines and indentation) give the rules. `${col}` is the column where the token is, and `${expected}` the column where it belongs.
-
-```
-[bad_layout.no_space]
-# There is a space between two tokens that take none.
-M: There is a space before ${found}.
-H: MotL puts no space before `,`, `;`, `:`, `)` and `.`, none after `(` and `.`, and none between a name and its `(`.
-
-[bad_layout.one_space]
-# Two tokens on a line take one space, and there is none or more than one. ${found} is `//` for a comment.
-M: Expected one space before ${found}.
-H: Words and values on a line are separated by exactly one space.
-
-[bad_layout.new_line]
-# A line starter that isn't the first token on its line.
-M: ${found} must start a new line.
-H: Each declaration, statement and `end` begins its own line, and so do `else`, `else if` and `when`.
-
-[bad_layout.indent]
-# A line starter at the wrong column.
-M: ${found} is at column ${col}, but it belongs at column ${expected}.
-H: Each block is indented 4 spaces deeper than the line that opens it, and its `end` lines up with that line.
-
-[bad_layout.continue]
-# A token that continues a line starter on a later line, at the wrong column.
-M: This line goes on from the line above, so it belongs at column ${expected}, not ${col}.
-H: When a statement goes on to another line, the rest is indented 4 spaces deeper than its first line.
-```
-
 ### syntax_error
 
-Each place in the grammar where parsing can fail has its own entry. `${found}` is the token found (section 3). Where an entry names the function being called (`${name}` in `syntax.label`, `syntax.call_after` and `syntax.call_end`), it is the callee's path as written: `print`, `http.parse`, `values at 0`. Where an entry names a block (`${word}` and `${line}`), it is the innermost block still open: its word (`function`, `test`, `if`, `while`, `for`, `match` or `else`) and the line of the token that opened it.
+Each place in the grammar where parsing can fail has its own entry. `${found}` is the token found (section 3). Where an entry names the function being called (`${name}` in `syntax.argument`, `syntax.call_after` and `syntax.call_end`), it is the callee's path as written: `print`, `http.parse`, `values at 0`. Where an entry names a block (`${word}` and `${line}`), it is the innermost block still open: its word (`function`, `test`, `if`, `while`, `for`, `match` or `else`) and the line of the token that opened it.
 
 **Keyword rule.** For the entries marked `(name)`, if `${found}` is a keyword, the help line is instead:
 
@@ -675,7 +644,7 @@ H: Write `let count: i64 = 0;`. Use `mutable` instead of `let` if it will change
 [syntax.foreign_elif]
 # A statement starts with the identifier ${name}, and ${name} is one of: elif elsif elseif. This applies whatever token comes next.
 M: MotL writes `${name}` as `else if`.
-H: Write `else if condition then` on its own line, inside the `if`.
+H: Write `else if condition then`, inside the `if`.
 
 [syntax.old_assign]
 # A statement starts with names joined by . whose last part is ${name}, and the next token is =.
@@ -814,17 +783,12 @@ H: Write `fail` and a variant of the function's error type: `fail parse_error.to
 [syntax.value_paren]
 # A value was expected, and ${found} is (.
 M: Expected a value, found `(`.
-H: Parentheses only hold a call's arguments. Conditions need none: `if less(left: count, right: 10) then`.
+H: Parentheses only hold a call's arguments. Conditions need none: `if less(count, 10) then`.
 
-[syntax.label]
-# After the ( or a , of a call to ${name}, an argument's label was expected (after ( a ) is also accepted).
-M: Expected an argument's label in the call to `${name}`, found ${found}.
-H: Each argument is labeled with its parameter's name: `add(left: 1, right: 2)`.
-
-[syntax.label_colon]
-# After the label ${label} in a call.
-M: Expected `:` after `${label}`, found ${found}.
-H: Each argument starts with its parameter's name and `:`, like `print_i64(value: count)`.
+[syntax.argument]
+# After the ( or a , of a call to ${name}, an argument was expected (after ( a ) is also accepted).
+M: Expected an argument in the call to `${name}`, found ${found}.
+H: An argument is a value, or a parameter's name and a value: `add(count, 1)`, `area(width: 3, height: 4)`. Pass a variable to be changed with `inout`: `swap_elements(inout values, first: 0, second: 1)`.
 
 [syntax.mode_value]
 # After inout or sink in an argument; ${kw} is that keyword.
@@ -854,7 +818,7 @@ H: Separate elements with commas and close the array with `)`: `array(1, 2, 3)`.
 [syntax.value]
 # A value was expected anywhere else.
 M: Expected a value, found ${found}.
-H: A value is a number like `42` or `1.5`, `true` or `false`, a variable name, a call like `add(left: 1, right: 2)`, or an array like `array(1, 2, 3)`.
+H: A value is a number like `42` or `1.5`, `true` or `false`, a variable name, a call like `add(1, 2)`, or an array like `array(1, 2, 3)`.
 ```
 
 `syntax.value_paren` takes priority over `syntax.value`, `syntax.return` and `syntax.fail`.
@@ -1004,7 +968,7 @@ A name being called. Take the first that applies.
 [unknown_name.call_variable]
 # The name is declared in this function.
 M: `${name}` is a variable, so it can't be called.
-H: Only functions are called. Operations are functions too, like `add(left: count, right: 1)`.
+H: Only functions are called. Operations are functions too, like `add(count, 1)`.
 
 [unknown_name.call_suggest]
 # There is a suggestion ${s}.
@@ -1124,6 +1088,21 @@ H: It is written ${signature}.
 M: Expected the label `${expected}` here, found `${label}`.
 H: Each argument is labeled with its parameter's name, in order: ${signature}.
 
+[wrong_label.missing]
+# An argument with no label that isn't a variable named ${expected}, the parameter in its place.
+M: This argument needs the label `${expected}`.
+H: Write `${expected}: value`. A label is left out only when the value is a variable named `${expected}`. The call is ${signature}.
+
+[wrong_label.operation]
+# A label on an argument of the operation ${name}.
+M: `${name}` takes its arguments without labels.
+H: Write the values in order: ${signature}.
+
+[wrong_label.field]
+# A value in a struct literal of ${struct} with no label that isn't a variable named like a field.
+M: This value needs the name of its field in `${struct}`.
+H: Write `field: value`. The name is left out only when the value is a variable named like its field.
+
 [type_mismatch.print_argument]
 # The argument of print is not a string.
 M: Argument 1 of `print` must be a string, but this is ${actual}.
@@ -1204,7 +1183,7 @@ H: Text as data is bytes: `let word: array 5 of u8 = bytes_of(text: "hello");`.
 
 [type_mismatch.condition]
 M: The condition of `${kw}` must be `bool`, but this is ${actual}.
-H: MotL doesn't treat numbers as true or false. Compare instead, as in `not_equal(left: count, right: 0)`.
+H: MotL doesn't treat numbers as true or false. Compare instead, as in `not_equal(count, 0)`.
 
 [type_mismatch.declaration]
 # The value of a let or mutable.
@@ -1247,7 +1226,7 @@ H: Use it, or discard it on purpose with `_ = ${name}(...);`.
 # as, truncate or bitcast with other than a type and one value cannot happen: the grammar requires both. This entry is unused.
 
 [literal_range]
-# ${text} is the literal's source text (with negate when it was negate of a literal, written `negate(value: 5)`); ${type} its type.
+# ${text} is the literal's source text (with negate when it was negate of a literal, written `negate(5)`); ${type} its type.
 M: `${text}` doesn't fit in ${type}.
 H: ${type} holds ${range}.
 
@@ -1325,7 +1304,7 @@ H: Indexing is written `items at index`.
 [mode_mismatch.missing]
 # The parameter is inout or sink (${mode}), and the argument has no mode.
 M: Argument ${i} of `${name}` is `${mode}`, so the call must say so.
-H: Write `${mode}` after the argument's label, like `buffer: ${mode} bytes`. Then everyone reading the call sees it can change.
+H: Write `${mode}` before the value, like `${mode} buffer`. Then everyone reading the call sees it can change.
 
 [mode_mismatch.extra]
 # The argument has a mode ${mode}, and the parameter has none.

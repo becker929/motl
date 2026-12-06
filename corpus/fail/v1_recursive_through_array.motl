@@ -1,10 +1,10 @@
-// expect: error recursive_type 3:12
+// expect: error recursive_type 3:9
 struct outer
-    inner: middle
+ inner: middle
 end struct
 
 struct middle
-    items: array 2 of outer
+ items: array 2 of outer
 end struct
 
 function main

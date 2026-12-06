@@ -1,14 +1,14 @@
-// expect: error handle_used_after_close 11:29
+// expect: error handle_used_after_close 11:26
 constant path: array 5 of u8 = bytes_of(text: "a.txt");
 
 function main
-    mutable document: file = file_open_read(path: path from 0 to 5) else
-        return;
-    end else
-    file_close(handle: sink document) else
-        return;
-    end else
-    file_close(handle: sink document) else
-        return;
-    end else
+ mutable document: file = file_open_read(path: path from 0 to 5) else
+  return;
+ end else
+ file_close(handle: sink document) else
+  return;
+ end else
+ file_close(handle: sink document) else
+  return;
+ end else
 end function

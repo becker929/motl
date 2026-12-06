@@ -14,7 +14,6 @@
       ['com', /\/\/[^\n]*/y],
       ['str', /"(?:[^"\\\n]|\\.)*"?/y],
       ['num', /\b[0-9][A-Za-z0-9_.]*/y],
-      ['kw', /\belse if\b/y],
       ['kw', words('function takes returns fails let mutable set to if then else while do for in match when end break continue return fail true false none some public use struct choice constant inout sink test convert truncate bitcast as array slice optional of at from')],
       ['ty', words('i8 i16 i32 i64 u8 u16 u32 u64 f32 f64 bool str file listener connection io_error file_error net_error format_error')],
       ['op', words(MOTL_OPS)],
@@ -135,12 +134,13 @@
     '=': 'the first value of a new name', '_': 'a value that is not kept',
   };
 
-  // SPEC.md section 4.1: every 4 spaces of indentation is one depth. Each is
-  // drawn as a rail, and hovering it shows the depth.
-  function rails(spaces) {
+  // In a view of MotL code (SPEC.md section 4.1), every `step` spaces of
+  // indentation is one depth. Each is drawn as a rail, and hovering it shows
+  // the depth.
+  function rails(spaces, step) {
     let html = '';
     let k = 0;
-    for (; k + 4 <= spaces.length; k += 4) html += '<span class="rail" title="depth ' + (k / 4 + 1) + '">    </span>';
+    for (; k + step <= spaces.length; k += step) html += '<span class="rail" title="depth ' + (k / step + 1) + '">' + ' '.repeat(step) + '</span>';
     return html + spaces.slice(k);
   }
 
@@ -149,7 +149,8 @@
     return text.split(/(\\u\{[^}"]*\}?|\\.)/).map((part, i) => i % 2 ? '<span class="esc">' + esc(part) + '</span>' : esc(part)).join('');
   }
 
-  function highlight(text, lang) {
+  function highlight(text, lang, indent) {
+    const step = indent || 4;
     const rules = LANGS[lang] || [];
     if (!rules.length || text.length > 400000) return esc(text);
     let html = '';
@@ -162,7 +163,7 @@
         let end = pos;
         while (text[end] === ' ') end++;
         if (plain) { html += esc(plain); plain = ''; }
-        html += rails(text.slice(pos, end));
+        html += rails(text.slice(pos, end), step);
         pos = end;
         continue;
       }

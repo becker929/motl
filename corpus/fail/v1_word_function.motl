@@ -3,5 +3,5 @@ function frobnicate
 end function
 
 function main
-    frobnicate();
+ frobnicate();
 end function

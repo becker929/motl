@@ -1,2 +1,2 @@
-error: bad_string at 3:17: `\u{110000}` is past the last Unicode character, U+10FFFF.
+error: bad_string at 3:14: `\u{110000}` is past the last Unicode character, U+10FFFF.
   help: Check the code point.

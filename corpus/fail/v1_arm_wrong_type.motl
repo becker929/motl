@@ -1,17 +1,17 @@
-// expect: error type_mismatch 10:14
+// expect: error type_mismatch 10:8
 choice color
-    red
-    green
-    blue
+ red
+ green
+ blue
 end choice
 
 function show takes shade: color
-    match shade
-        when 1 then
-            print(text: "one");
-    end match
+ match shade
+  when 1 then
+   print(text: "one");
+ end match
 end function
 
 function main
-    show(shade: color.red);
+ show(shade: color.red);
 end function

@@ -1,4 +1,4 @@
 // expect: trap exit_range
 function main
-    exit(code: negate(value: 1));
+ exit(code: negate(1));
 end function

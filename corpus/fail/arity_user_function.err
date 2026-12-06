@@ -1,2 +1,2 @@
-error: wrong_arity at 7:22: `area` takes 2 arguments, but this call gives 1 argument.
+error: wrong_arity at 7:19: `area` takes 2 arguments, but this call gives 1 argument.
   help: It is written `area takes width: i64, height: i64 returns i64`.

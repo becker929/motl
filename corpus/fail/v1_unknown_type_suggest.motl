@@ -1,5 +1,5 @@
-// expect: error unknown_type 3:17
+// expect: error unknown_type 3:14
 function main
-    let amount: u63 = 1;
-    print_u64(value: amount);
+ let amount: u63 = 1;
+ print_u64(value: amount);
 end function

@@ -1,44 +1,44 @@
 // expect: exit 0
 choice parse_error
-    empty
-    bad_digit
-    too_big
+ empty
+ bad_digit
+ too_big
 end choice
 
 function parse_digits takes text: slice of u8 returns u64 fails parse_error
-    if equal(left: length(values: text), right: 0) then
-        fail parse_error.empty;
-    end if
-    mutable value: u64 = 0;
-    for index in 0 to length(values: text) do
-        let character: u8 = text at index;
-        if or(left: less(left: character, right: 48), right: greater(left: character, right: 57)) then
-            fail parse_error.bad_digit;
-        end if
-        if greater(left: value, right: 1000000) then
-            fail parse_error.too_big;
-        end if
-        let digit: u64 = subtract(left: character, right: 48);
-        set value to add(left: multiply(left: value, right: 10), right: digit);
-    end for
-    return value;
+ if equal(length(values: text), 0) then
+  fail parse_error.empty;
+ end if
+ mutable value: u64 = 0;
+ for index in 0 to length(values: text) do
+  let character: u8 = text at index;
+  if or(less(character, 48), greater(character, 57)) then
+   fail parse_error.bad_digit;
+  end if
+  if greater(value, 1000000) then
+   fail parse_error.too_big;
+  end if
+  let digit: u64 = subtract(character, 48);
+  set value to add(multiply(value, 10), digit);
+ end for
+ return value;
 end function
 
 function show takes text: slice of u8
-    let value: u64 = parse_digits(text: text) else as failure
-        match failure
-            when parse_error.empty then
-                print(text: "empty");
-            when parse_error.bad_digit then
-                print(text: "bad digit");
-            when parse_error.too_big then
-                print(text: "too big");
-        end match
-        print(text: "\n");
-        return;
-    end else
-    print_u64(value: value);
-    print(text: "\n");
+ let value: u64 = parse_digits(text) else as failure
+  match failure
+   when parse_error.empty then
+    print(text: "empty");
+   when parse_error.bad_digit then
+    print(text: "bad digit");
+   when parse_error.too_big then
+    print(text: "too big");
+  end match
+  print(text: "\n");
+  return;
+ end else
+ print_u64(value);
+ print(text: "\n");
 end function
 
 constant good: array 4 of u8 = bytes_of(text: "1234");
@@ -46,8 +46,8 @@ constant good: array 4 of u8 = bytes_of(text: "1234");
 constant bad: array 3 of u8 = bytes_of(text: "1x3");
 
 function main
-    show(text: good from 0 to 4);
-    show(text: bad from 0 to 3);
-    show(text: good from 0 to 0);
-    show(text: good from 1 to 3);
+ show(text: good from 0 to 4);
+ show(text: bad from 0 to 3);
+ show(text: good from 0 to 0);
+ show(text: good from 1 to 3);
 end function

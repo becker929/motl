@@ -1,19 +1,19 @@
 // expect: exit 0
 function sign takes value: i64 returns i64
-    if less(left: value, right: 0) then
-        return negate(value: 1);
-    else if equal(left: value, right: 0) then
-        return 0;
-    else
-        return 1;
-    end if
+ if less(value, 0) then
+  return negate(1);
+ else if equal(value, 0) then
+  return 0;
+ else
+  return 1;
+ end if
 end function
 
 function main
-    print_i64(value: sign(value: negate(value: 4)));
-    print(text: " ");
-    print_i64(value: sign(value: 0));
-    print(text: " ");
-    print_i64(value: sign(value: 9));
-    print(text: "\n");
+ print_i64(value: sign(value: negate(4)));
+ print(text: " ");
+ print_i64(value: sign(value: 0));
+ print(text: " ");
+ print_i64(value: sign(value: 9));
+ print(text: "\n");
 end function

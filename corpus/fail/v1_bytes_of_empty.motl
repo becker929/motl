@@ -2,5 +2,5 @@
 constant empty: array 1 of u8 = bytes_of(text: "");
 
 function main
-    print_u64(value: empty at 0);
+ print_u64(value: empty at 0);
 end function

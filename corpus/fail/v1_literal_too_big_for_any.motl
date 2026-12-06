@@ -1,4 +1,4 @@
-// expect: error literal_overflow 3:22
+// expect: error literal_overflow 3:19
 function main
-    print_u64(value: 18446744073709551616);
+ print_u64(value: 18446744073709551616);
 end function

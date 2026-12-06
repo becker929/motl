@@ -1,2 +1,2 @@
-error: type_mismatch at 4:21: `u8` is expected here, but this is `u32`.
+error: type_mismatch at 4:18: `u8` is expected here, but this is `u32`.
   help: MotL only converts by itself when nothing can be lost, like `u8` to `u32`. Here write `convert value to u8`, which traps if the value doesn't fit, or `truncate value to u8`.

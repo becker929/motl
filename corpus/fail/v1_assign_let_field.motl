@@ -1,11 +1,11 @@
-// expect: error not_assignable 9:9
+// expect: error not_assignable 9:6
 struct point
-    east: i64
-    north: i64
+ east: i64
+ north: i64
 end struct
 
 function main
-    let location: point = point(east: 1, north: 2);
-    set location.east to 3;
-    print_i64(value: location.east);
+ let location: point = point(east: 1, north: 2);
+ set location.east to 3;
+ print_i64(value: location.east);
 end function

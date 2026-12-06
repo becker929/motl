@@ -1,4 +1,4 @@
-// expect: error unknown_name 3:5
+// expect: error unknown_name 3:2
 function main
-    launch_rocket();
+ launch_rocket();
 end function

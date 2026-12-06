@@ -1,5 +1,5 @@
 use helpers;
 
 function main
-    helpers.secret();
+ helpers.secret();
 end function

@@ -1,2 +1,2 @@
-error: bad_conversion at 4:22: `bitcast` can't convert `f64` to `u32`.
+error: bad_conversion at 4:19: `bitcast` can't convert `f64` to `u32`.
   help: Bit casts keep the bits, so both types must have the same width.

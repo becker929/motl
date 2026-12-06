@@ -1,2 +1,2 @@
-error: type_mismatch at 3:25: `1` is a whole number, but `f64` is expected here.
+error: type_mismatch at 3:22: `1` is a whole number, but `f64` is expected here.
   help: Write a float with a point: `1.0`.

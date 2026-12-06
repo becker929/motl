@@ -1,4 +1,4 @@
-// expect: error type_mismatch 3:17
+// expect: error type_mismatch 3:14
 function main
-    print(text: none);
+ print(text: none);
 end function

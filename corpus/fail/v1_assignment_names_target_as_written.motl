@@ -1,5 +1,5 @@
-// expect: error type_mismatch 4:24
+// expect: error type_mismatch 4:21
 function main
-    mutable values: array 2 of i64 = array(1, 2);
-    set values at 0 to true;
+ mutable values: array 2 of i64 = array(1, 2);
+ set values at 0 to true;
 end function

@@ -1,4 +1,4 @@
-// expect: error no_type_context 3:9
+// expect: error no_type_context 3:6
 function main
-    _ = fill(value: 0);
+ _ = fill(value: 0);
 end function

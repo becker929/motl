@@ -1,4 +1,4 @@
 // expect: exit 0
 function main
-    print(text: "hello, world\n");
+ print(text: "hello, world\n");
 end function

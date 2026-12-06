@@ -1,6 +1,6 @@
 function main
-    let request_count: i64 = 2;
-    let tick: i64 = 3;
-    print_i64(value: add(left: request_count, right: tick));
-    print(text: "\n");
+ let request_count: i64 = 2;
+ let tick: i64 = 3;
+ print_i64(value: add(request_count, tick));
+ print(text: "\n");
 end function

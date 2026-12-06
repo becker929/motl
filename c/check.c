@@ -481,7 +481,7 @@ static const Expr *untyped_base(const Expr *e) {
 }
 
 static char *lit_text(const Expr *e) {
-    if (is_neg_literal(e)) return strf("negate(%s: %s)", e->args[0].label, e->args[0].expr->text);
+    if (is_neg_literal(e)) return strf("negate(%s)", e->args[0].expr->text);
     return e->text;
 }
 
@@ -789,6 +789,25 @@ static void plain_modes(Expr *e, const char *name) {
     }
 }
 
+/* SPEC.md section 6: the operations, which take no labels. */
+static bool is_operation(const char *name) {
+    static const char *const OPS[] = {
+        "add", "subtract", "multiply", "divide", "divide_truncate", "divide_floor", "remainder", "modulo",
+        "wrap_add", "wrap_subtract", "wrap_multiply", "negate", "bit_and", "bit_or", "bit_exclusive_or", "bit_not",
+        "shift_left", "shift_right", "fused_multiply_add", "equal", "not_equal", "less", "less_or_equal", "greater",
+        "greater_or_equal", "and", "or", "not",
+    };
+    for (size_t k = 0; k < sizeof OPS / sizeof OPS[0]; k++) {
+        if (strcmp(OPS[k], name) == 0) return true;
+    }
+    return false;
+}
+
+/* An argument that is just a variable's name: that name (SPEC.md section 8.1). */
+static const char *bare_name(const Expr *e) {
+    return e->kind == E_PATH && e->nsegs == 0 ? e->name : NULL;
+}
+
 /* The count, then the labels (SPEC.md section 8.1). `labels` are the
  * parameters' names. */
 static void wrong_arity(Expr *e, const char *name, int nparams, const char *sig, const char *const *labels) {
@@ -797,11 +816,26 @@ static void wrong_arity(Expr *e, const char *name, int nparams, const char *sig,
              count_args(e->nargs), "signature", sig, NULL);
         return;
     }
+    bool operation = e->nsegs == 0 && is_operation(name);
     for (int k = 0; k < e->nargs; k++) {
-        if (strcmp(e->args[k].label, labels[k]) != 0) {
-            note("wrong_label", e->args[k].label_pos, "wrong_label", "label", e->args[k].label, "expected", labels[k],
-                 "signature", sig, NULL);
-            return;
+        Arg *a = &e->args[k];
+        if (operation) {
+            if (a->label) {
+                note("wrong_label", a->label_pos, "wrong_label.operation", "name", name, "signature", sig, NULL);
+                return;
+            }
+        } else if (a->label) {
+            if (strcmp(a->label, labels[k]) != 0) {
+                note("wrong_label", a->label_pos, "wrong_label", "label", a->label, "expected", labels[k],
+                     "signature", sig, NULL);
+                return;
+            }
+        } else {
+            const char *bare = bare_name(a->expr);
+            if (!bare || strcmp(bare, labels[k]) != 0) {
+                note("wrong_label", a->pos, "wrong_label.missing", "expected", labels[k], "signature", sig, NULL);
+                return;
+            }
         }
     }
 }
@@ -1320,8 +1354,11 @@ static void struct_literal(Expr *e) {
     e->fields = xalloc(sizeof(FieldInit) * (size_t)(e->nargs + 1));
     for (int k = 0; k < e->nargs; k++) {
         FieldInit *f = &e->fields[k];
-        f->name = e->args[k].label;
-        f->pos = e->args[k].label_pos;
+        /* a value that is just a variable named like its field needs no label */
+        f->name = e->args[k].label ? e->args[k].label : (char *)bare_name(e->args[k].expr);
+        f->pos = e->args[k].label ? e->args[k].label_pos : e->args[k].pos;
+        if (!f->name) note("wrong_label", e->args[k].pos, "wrong_label.field", "struct",
+                           e->nsegs ? strf("%s.%s", e->name, e->segs[0].name) : e->name, NULL);
         f->value = e->args[k].expr;
         f->mode = e->args[k].mode;
         f->mode_pos = e->args[k].pos;
@@ -1369,6 +1406,10 @@ static Type *chk_struct(Expr *e) {
     int norder = 0;
     for (int k = 0; k < e->nfields; k++) {
         FieldInit *fi = &e->fields[k];
+        if (!fi->name) { /* wrong_label.field */
+            chk(fi->value, NULL, F_NESTED);
+            continue;
+        }
         int j = -1;
         for (int q = 0; q < st->nfields; q++) {
             if (strcmp(st->fields[q].name, fi->name) == 0) j = q;

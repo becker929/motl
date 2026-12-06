@@ -1,2 +1,2 @@
-error: unused_result at 3:5: The result of `add` is thrown away.
+error: unused_result at 3:2: The result of `add` is thrown away.
   help: Use it, or discard it on purpose with `_ = add(...);`.

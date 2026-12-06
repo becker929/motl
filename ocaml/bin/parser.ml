@@ -1,9 +1,8 @@
 (* SPEC section 4: recursive-descent parser over the token array. Every
    place where parsing can fail reports its own MESSAGES.md entry. A
    lexing error is a token of its own, reported when the parser reaches it,
-   so the error with the smallest position wins (SPEC section 11.1). The
-   layout (section 4.1) is checked as tokens are accepted: line starters by
-   [starter], every other token that begins a line by [advance]. *)
+   so the error with the smallest position wins (SPEC section 11.1).
+   Whitespace means nothing (section 4.1). *)
 
 open Diag
 open Lexer
@@ -69,30 +68,17 @@ let parse (src : Source.t) (toks : token array) : file =
   let at k = toks.(min last k) in
   let peek () = toks.(!i) in
   let peek2 () = at (!i + 1) in
-  let line_depth = ref 0 in
-  let started = ref (-1) in
-  let layout t key expected =
-    fail ("bad_layout." ^ key) t.pos
-      [ ("found", found t); ("col", string_of_int t.pos.col); ("expected", string_of_int expected) ]
-  in
-  (* Accept the current token: SPEC section 4.1, rule 3. *)
+  (* Accept the current token. Whitespace means nothing: SPEC section 4.1. *)
   let advance () =
     let t = peek () in
     (match t.kind with Lex_error e -> raise e | _ -> ());
-    if !i < last then begin
-      let want = 1 + (4 * (!line_depth + 1)) in
-      if t.first && !started <> !i && t.pos.col <> want then layout t "continue" want;
-      incr i
-    end
+    if !i < last then incr i
   in
-  (* The current token is a line starter at [depth]: rules 1 and 2. *)
-  let starter depth =
+  (* The current token begins a statement or item: only a lexing error here
+     is reported. *)
+  let starter _depth =
     let t = peek () in
-    (match t.kind with Lex_error e -> raise e | _ -> ());
-    if not t.first then layout t "new_line" 0;
-    if t.pos.col <> 1 + (4 * depth) then layout t "indent" (1 + (4 * depth));
-    line_depth := depth;
-    started := !i
+    match t.kind with Lex_error e -> raise e | _ -> ()
   in
   let is_punct s t = t.kind = Punct s in
   let is_kw s t = t.kind = Keyword s in
@@ -261,8 +247,18 @@ let parse (src : Source.t) (toks : token array) : file =
     advance ();
     let vars = [ ("name", name) ] in
     let arg () =
-      let label, lpos = ident ~vars "label" in
-      expect_punct ~vars:[ ("label", label) ] ":" "label_colon";
+      (* {|arg = IDENT ( ":" [ mode ] expr | name_tail ) | mode expr | value|};
+         a label not written is "" *)
+      let label, lpos =
+        match (peek ()).kind, (peek2 ()).kind with
+        | Ident l, Punct ":" ->
+          let p = (peek ()).pos in
+          advance (); advance (); (l, p)
+        | (Ident _ | Int _ | Float | Str _
+          | Keyword ("true" | "false" | "none" | "some" | "convert" | "truncate" | "bitcast" | "array"
+                    | "inout" | "sink")), _ -> ("", (peek ()).pos)
+        | _ -> error ~vars "argument"
+      in
       let t = peek () in
       match t.kind with
       | Keyword ("inout" | "sink" as kw) ->
@@ -469,7 +465,8 @@ let parse (src : Source.t) (toks : token array) : file =
         else error ~vars:[ ("name", p.ptext) ] "call_end"
       | _ -> error ~vars:[ ("name", last) ] "after_name")
     | _ -> error "statement"
-  (* {|if_stmt = "if" expr "then" { statement } { "else if" ... } [ "else" ... ] "end" "if"|} *)
+  (* {|if_stmt = "if" expr "then" { statement } [ "else" else_tail ] "end" "if"|}; [else] then [if]
+     always continues the chain *)
   and if_stmt depth : if_stmt =
     let ifpos = (peek ()).pos in
     let line = ifpos.line in
@@ -477,20 +474,21 @@ let parse (src : Source.t) (toks : token array) : file =
     let rec branch kw open_ =
       let cond = expr Value in
       expect_kw ~vars:[ ("kw", kw) ] "then" "cond_then";
-      let then_ = body (depth + 1) "if" line [ "else"; "else if" ] open_ in
+      let then_ = body (depth + 1) "if" line [ "else" ] open_ in
       let else_ =
-        match (peek ()).kind with
-        | Keyword "else if" ->
+        match (peek ()).kind, (peek2 ()).kind with
+        | Keyword "else", Keyword "if" ->
           starter depth;
           let ep = (peek ()).pos in
           advance ();
+          advance ();
           Some (Else_if (ep, branch "else if" ep))
-        | Keyword "else" ->
+        | Keyword "else", _ ->
           starter depth;
           let ep = (peek ()).pos in
           advance ();
           Some (Else_block (body (depth + 1) "if" line [] ep))
-        | _ -> None
+        | _, _ -> None
       in
       { cond; then_; else_ }
     in

@@ -1,0 +1,2 @@
+error: syntax_error at 10:6: Expected `function` after `end`, to close the `function` on line 2; found `if`.
+  help: Each block closes with `end` and the word that opened it: `end function`.

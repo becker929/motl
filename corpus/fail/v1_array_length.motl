@@ -1,5 +1,5 @@
-// expect: error array_length 3:35
+// expect: error array_length 3:32
 function main
-    let numbers: array 3 of i64 = array(1, 2);
-    print_i64(value: numbers at 0);
+ let numbers: array 3 of i64 = array(1, 2);
+ print_i64(value: numbers at 0);
 end function

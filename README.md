@@ -25,22 +25,22 @@ To learn the language, start with an empty file and follow the errors. Each one 
 
 ```motl
 struct point
-    east: i64
-    north: i64
+ east: i64
+ north: i64
 end struct
 
 function multiply_point takes origin: point, factor: i64 returns point
-    mutable numbers: array 2 of i64 = array(origin.east, origin.north);
-    for index in 0 to length(values: numbers) do
-        set numbers at index to multiply(left: numbers at index, right: factor);
-    end for
-    return point(east: numbers at 0, north: numbers at 1);
+ mutable numbers: array 2 of i64 = array(origin.east, origin.north);
+ for index in 0 to length(values: numbers) do
+  set numbers at index to multiply(numbers at index, factor);
+ end for
+ return point(east: numbers at 0, north: numbers at 1);
 end function
 ```
 
-**Every mark has one job, and everything else is a word.** Parentheses hold a call's arguments, and nothing else: an array is `array(1, 2)`, a struct value is `point(east: 1, north: 2)`, and every argument is labeled with its parameter's name. Indexing is `values at index`, a slice is `buffer from 0 to count`, a type is `array 4 of u8`, `slice of u8` or `optional i64`, a conversion is `convert count to u8`, and a change is `set count to 1;`. Blocks open with a word (`then`, `do`, or the header itself) and close with `end` and the word they close: `end if`, `end while`, `end function`.
+**Every mark has one job, and everything else is a word.** Parentheses hold a call's arguments, and nothing else: an array is `array(1, 2)`, a struct value is `point(east: 1, north: 2)`. An operation takes its arguments in order, `add(count, 1)`; every other call labels each argument with its parameter's name, `area(width: 3, height: 4)`, unless the argument is a variable of that name, `area(width, height: 4)`. Indexing is `values at index`, a slice is `buffer from 0 to count`, a type is `array 4 of u8`, `slice of u8` or `optional i64`, a conversion is `convert count to u8`, and a change is `set count to 1;`. Blocks open with a word (`then`, `do`, or the header itself) and close with `end` and the word they close: `end if`, `end while`, `end function`.
 
-**There is one way to write a program.** Indentation is 4 spaces per block, and the compilers reject any other: the `end` words carry the structure, and the indentation must agree with them. Spacing within a line is fixed too. A statement may be broken across lines; its later lines go 4 spaces deeper.
+**A program is stored one way and shown any way.** Whitespace means nothing to the compilers: the words and marks carry the structure. A file holds the stored form, which `tools/format.py` prints from the syntax tree: 1 space of indentation a block, one statement a line, never wrapped, fixed spacing. `make test` fails on a program not in that form. The IDE shows code at the indent and width you pick (`1 space, fit` suits a phone) and saves the stored form, numbering the lines as the file does.
 
 **Nothing is guessed.** The grammar is LL(1), and `tools/grammar.py` proves it from `grammar.ebnf` on every `make test`. `tools/read_aloud.py` says a program in words and checks that each program has one spoken form. `tools/upgrade.py` converts v0.1 programs to v0.2.
 
@@ -48,7 +48,7 @@ end function
 
 ```bash
 make          # build all three compilers
-make test     # check the lexicon and the grammar, run the corpus against all three, and fuzz for disagreements
+make test     # check the lexicon, the grammar and the stored form, run the corpus against all three, and fuzz for disagreements
 make fuzz     # a longer differential run: make fuzz SEED=7 N=5000
 make lexicon  # regenerate the compilers' word tables after editing lexicon/
 make play     # start the IDE in tmux session motl-ide
@@ -66,7 +66,7 @@ python3 -I targets/check.py http_server workspace/http_server
 
 | Path | What it is |
 |---|---|
-| `SPEC.md` | the language: grammar, layout, types, rules, check order, error codes, runtime API, packages, tests, the emitted-C contract, the driver |
+| `SPEC.md` | the language: grammar, stored form, types, rules, check order, error codes, runtime API, packages, tests, the emitted-C contract, the driver |
 | `grammar.ebnf` | the grammar alone, as data, which `tools/grammar.py` checks is LL(1) and the same as SPEC.md's |
 | `MESSAGES.md` | the exact text of every error and its help line; all three compilers print it byte for byte |
 | `c/` `ocaml/` `rust/` | the three compilers; each reads `.motl` and writes C99 |
@@ -74,8 +74,8 @@ python3 -I targets/check.py http_server workspace/http_server
 | `lexicon/` | the words names are made of: `core.txt` for every program, plus one file per domain (`net`, `audio`, `graph`, `parse`, `time`, `math`). Each word appears once, with what it means |
 | `unicode/` | Unicode 13.0.0 data for the NFC check |
 | `corpus/` | programs that must run, trap, fail with a named error, or pass and fail tests, plus packages (see `corpus/README.md`) |
-| `tools/` | the driver (`motl.py`), the emitted-C checker (`check_c.py`), the corpus runner, the differential fuzzer, the snapshot tool, the grammar checker, the reading-aloud test and the v0.1 converter (`upgrade.py`) |
-| `ide/` | the IDE: `server.py`, the lldb helper `debugger.py`, and the page. Its MotL view names each mark's job on hover and draws each level of indentation as a rail |
+| `tools/` | the driver (`motl.py`), the emitted-C checker (`check_c.py`), the corpus runner, the differential fuzzer, the snapshot tool, the grammar checker, the formatter (`format.py`), the reading-aloud test and the v0.1 converter (`upgrade.py`) |
+| `ide/` | the IDE: `server.py`, the lldb helper `debugger.py`, and the page. It shows MotL at the indent and width you pick, names each mark's job on hover and draws each level of indentation as a rail |
 | `targets/` | the five target programs: briefs, fixtures and a checker, no solutions |
 | `docs/` | notes, such as `compcert.md`, which records that CompCert 3.18 compiles MotL's C on this Mac |
 
@@ -87,7 +87,7 @@ Every program is built with the spec's fixed flags, including `-Werror` and UBSa
 
 ## Words
 
-**The rule is that no word is ambiguous. The norm is that a name says what it is.** The compilers enforce the rule. The norm guides MotL's own vocabulary: keywords and built-ins are whole words (`function`, `choice`, `mutable`, `length`, `shift_left`), and so are the names in this repo's programs. A third idea follows from both: one meaning, one form. Each mark does one job, and a program has one layout.
+**The rule is that no word is ambiguous. The norm is that a name says what it is.** The compilers enforce the rule. The norm guides MotL's own vocabulary: keywords and built-ins are whole words (`function`, `choice`, `mutable`, `length`, `shift_left`), and so are the names in this repo's programs. A third idea follows from both: one meaning, one form. Each mark does one job, and a program has one stored form.
 
 A name is split at `_`, and each part must be a number or a word (SPEC.md section 7.5). `core` words work everywhere. A package lists the domains it uses in `motl.toml` (`lexicons = ["net"]`), and can define its own words in `glossary.txt`, one `word: what it means` per line. A glossary can't redefine a lexicon's word, so a word keeps one meaning across MotL. A single file can use every lexicon.
 
@@ -99,5 +99,6 @@ To add a word to MotL, add a line to the right file in `lexicon/` (keep it sorte
 - Recursion, references, generics, allocators, the design doc's `set` parameter mode and float printing are absent in v0.2, by design. (`set` is the word for assignment instead.) SPEC.md section 16 lists where the spec narrows the design doc.
 - CompCert is checked (see `docs/compcert.md`), but the driver builds with clang only.
 - A value of the wrong kind inside an array or struct literal (`none` in an `array 4 of i64`) gets the numeric-conversion help line, which doesn't fit. It needs its own MESSAGES.md entry.
-- Comments are not checked for layout, and a statement may be broken across lines anywhere, so the one-layout rule holds up to line breaks inside a statement.
+- `else` followed by `if` always continues the chain, so an `else` block can't begin with an `if`. Writing one leaves an extra `end if`, and the error is about the `end` after it, not the `else`. It needs its own MESSAGES.md entry.
+- `tools/format.py` keeps each comment where it was, except inside a statement: a comment after a token there moves to the end of the statement's line, and one on a line of its own moves below the statement.
 - Each compiler's `SPEC_NOTES.md` lists the readings it chose where the spec is silent and no corpus program tests the case. `tools/differential.py` finds such cases; `make test` runs 1,000 mutants, and the v0.2 release ran 18,000 with no disagreements.

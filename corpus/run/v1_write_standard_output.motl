@@ -2,10 +2,10 @@
 constant tail: array 2 of u8 = bytes_of(text: "b\n");
 
 function main
-    print(text: "a");
-    let wrote: u64 = write_standard_output(bytes: tail from 0 to 2) else
-        return;
-    end else
-    print_u64(value: wrote);
-    print(text: "\n");
+ print(text: "a");
+ let wrote: u64 = write_standard_output(bytes: tail from 0 to 2) else
+  return;
+ end else
+ print_u64(value: wrote);
+ print(text: "\n");
 end function

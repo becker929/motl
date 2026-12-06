@@ -1,6 +1,6 @@
 // expect: error unknown_word 2:8
 choice hue
-    red
+ red
 end choice
 
 function main

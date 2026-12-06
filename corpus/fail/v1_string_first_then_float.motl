@@ -1,4 +1,4 @@
-// expect: error type_mismatch 3:23
+// expect: error type_mismatch 3:20
 function main
-    expect_equal(got: "x", expected: 1.5);
+ expect_equal(got: "x", expected: 1.5);
 end function

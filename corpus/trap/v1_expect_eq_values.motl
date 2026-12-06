@@ -1,5 +1,5 @@
 // expect: trap expect_equal
 function main
-    let got: u32 = 4;
-    expect_equal(got: got, expected: 5);
+ let got: u32 = 4;
+ expect_equal(got, expected: 5);
 end function

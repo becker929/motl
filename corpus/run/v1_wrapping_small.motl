@@ -1,13 +1,13 @@
 // expect: exit 0
 function main
-    let left: u8 = 250;
-    print_u64(value: wrap_add(left: left, right: 10));
-    print(text: " ");
-    print_u64(value: wrap_multiply(left: convert 16 to u8, right: 16));
-    print(text: " ");
-    print_u64(value: wrap_subtract(left: convert 0 to u8, right: 1));
-    print(text: " ");
-    let right: i8 = 127;
-    print_i64(value: wrap_add(left: right, right: 1));
-    print(text: "\n");
+ let left: u8 = 250;
+ print_u64(value: wrap_add(left, 10));
+ print(text: " ");
+ print_u64(value: wrap_multiply(convert 16 to u8, 16));
+ print(text: " ");
+ print_u64(value: wrap_subtract(convert 0 to u8, 1));
+ print(text: " ");
+ let right: i8 = 127;
+ print_i64(value: wrap_add(right, 1));
+ print(text: "\n");
 end function

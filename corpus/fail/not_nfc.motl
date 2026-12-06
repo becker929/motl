@@ -1,4 +1,4 @@
 // expect: error not_nfc 1
 function main
-    // é
+// é
 end function

@@ -16,7 +16,8 @@
 
   const state = {
     trees: { workspace: [], motl: [] },
-    tabs: [],            // {root, path, text, saved, lang}
+    tabs: [],            // {root, path, text, saved, lang, stored, lines}
+    display: load('display', { indent: 1, width: 0, choice: '1/0' }), // how MotL code is shown
     active: -1,
     collapsed: new Set(),
     breakpoints: {},     // "root:path" -> [lines]
@@ -74,7 +75,9 @@
       let data;
       try { data = await api('GET', '/api/file?root=' + root + '&path=' + encodeURIComponent(path)); } catch (e) { return toast(e.message); }
       if (data.error) return toast(data.error);
-      state.tabs.push({ root, path, text: data.text, saved: data.text, lang: H.languageOf(path) });
+      const t = { root, path, text: data.text, saved: data.text, lang: H.languageOf(path) };
+      await present(t, data.text);
+      state.tabs.push(t);
       i = state.tabs.length - 1;
     }
     activate(i);
@@ -126,17 +129,73 @@
     return trimmed ? trimmed + '\n' : '';
   }
 
+  // ---------------------------------------------------------------- views
+  // A MotL file holds its stored form (SPEC.md section 4.1). The editor shows
+  // a view of it, at the indent and width chosen here, and saving turns the
+  // view back into the stored form. t.lines gives, for each line of the
+  // view, the file's line it begins (0 for a blank or continued line), so
+  // messages, breakpoints and the debugger keep the file's line numbers.
+
+  const isMotl = (t) => t.path.endsWith('.motl');
+
+  async function present(t, stored) {
+    t.stored = stored;
+    t.lines = null;
+    if (!isMotl(t)) return;
+    let v;
+    try { v = await api('POST', '/api/format', { text: stored, indent: state.display.indent, width: state.display.width }); } catch (e) { return; }
+    if (!v.parsed) return;
+    t.text = t.saved = v.text;
+    t.lines = v.lines;
+  }
+
+  // The row of the view where file line `line` begins.
+  function viewRow(t, line) {
+    if (!t || !t.lines || !line) return line;
+    const i = t.lines.findIndex((l) => l >= line);
+    return i < 0 ? t.lines.length : i + 1;
+  }
+
+  // How many characters fit across the editor: for the "fit" choices.
+  function fitWidth() {
+    const probe = document.createElement('span');
+    probe.textContent = 'x'.repeat(40);
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font:' + getComputedStyle(src).font;
+    document.body.appendChild(probe);
+    const ch = probe.getBoundingClientRect().width / 40 || 8;
+    probe.remove();
+    const box = $('editor').hidden ? $('main') : document.querySelector('#editor .code');
+    return Math.max(20, Math.floor((box.clientWidth - 12) / ch));
+  }
+
+  async function setView(choice) {
+    const [indent, w] = choice.split('/');
+    state.display = { indent: +indent, width: w === 'fit' ? fitWidth() : +w, choice };
+    store('display', state.display);
+    if (tab()) tab().text = $('source').value;
+    for (const t of state.tabs) {
+      if (isMotl(t) && t.text === t.saved) await present(t, t.stored);
+    }
+    if (tab()) $('source').value = tab().text;
+    renderEditor();
+  }
+
   async function save(t) {
     t = t || tab();
     if (!t) return;
     if (t === tab()) t.text = $('source').value;
-    const text = tidy(t);
+    let text = tidy(t);
+    if (isMotl(t)) {
+      const r = await api('POST', '/api/format', { text: t.text, stored: true });
+      if (r.parsed) text = r.text;
+    }
     await api('PUT', '/api/file', { root: t.root, path: t.path, text });
     t.text = t.saved = text;
-    if (t === tab() && $('source').value !== text) {
+    await present(t, text);
+    if (t === tab() && $('source').value !== t.text) {
       const pos = $('source').selectionStart;
-      $('source').value = text;
-      $('source').setSelectionRange(Math.min(pos, text.length), Math.min(pos, text.length));
+      $('source').value = t.text;
+      $('source').setSelectionRange(Math.min(pos, t.text.length), Math.min(pos, t.text.length));
     }
     renderTabs();
     renderEditor();
@@ -161,15 +220,18 @@
     const n = text.split('\n').length;
     const k = key(t.root, t.path);
     const bps = new Set(state.breakpoints[k] || []);
-    const err = state.errorAt && key(state.errorAt.root, state.errorAt.path) === k ? state.errorAt.line : 0;
-    const cur = state.debugAt && key(state.debugAt.root, state.debugAt.path) === k ? state.debugAt.line : 0;
+    // a view's line numbers are the file's, once the view is edited its own
+    if (t.lines && t.lines.length !== n - (text.endsWith('\n') ? 1 : 0)) t.lines = null;
+    const err = viewRow(t, state.errorAt && key(state.errorAt.root, state.errorAt.path) === k ? state.errorAt.line : 0);
+    const cur = viewRow(t, state.debugAt && key(state.debugAt.root, state.debugAt.path) === k ? state.debugAt.line : 0);
     let g = '';
     for (let i = 1; i <= n; i++) {
-      const cls = bps.has(i) ? 'bp' : i === err ? 'err' : i === cur ? 'cur' : '';
-      g += '<span' + (cls ? ' class="' + cls + '"' : '') + ' data-line="' + i + '">' + i + '</span>';
+      const line = t.lines ? t.lines[i - 1] : i;
+      const cls = line && bps.has(line) ? 'bp' : i === err ? 'err' : i === cur ? 'cur' : '';
+      g += '<span' + (cls ? ' class="' + cls + '"' : '') + (line ? ' data-line="' + line + '">' + line : '>&nbsp;') + '</span>';
     }
     $('gutter').innerHTML = g;
-    $('hl').innerHTML = H.highlight(text, t.lang) + ' ';
+    $('hl').innerHTML = H.highlight(text, t.lang, isMotl(t) ? state.display.indent : 4) + ' ';
     src.rows = Math.max(n + 1, 6);
     const lh = lineHeight();
     for (const [id, line] of [['errMarker', err], ['curMarker', cur]]) {
@@ -192,7 +254,8 @@
     const t = tab();
     if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
-      document.execCommand('insertText', false, t && t.lang === 'makefile' ? '\t' : '    ');
+      const motl = t && isMotl(t);
+      document.execCommand('insertText', false, t && t.lang === 'makefile' ? '\t' : ' '.repeat(motl ? state.display.indent : 4));
     }
   });
   document.addEventListener('keydown', (e) => {
@@ -200,7 +263,9 @@
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); run(); }
   });
 
+  // Select the view row where file line `line` begins.
   function goToLine(line) {
+    line = viewRow(tab(), line);
     const lines = src.value.split('\n');
     let pos = 0;
     for (let i = 0; i < line - 1 && i < lines.length; i++) pos += lines[i].length + 1;
@@ -620,6 +685,8 @@
   $('menuBtn').addEventListener('click', () => document.body.classList.toggle('drawer'));
   $('scrim').addEventListener('click', () => document.body.classList.remove('drawer'));
   $('saveBtn').addEventListener('click', () => save().catch((x) => toast(x.message)));
+  $('display').value = state.display.choice || '1/0';
+  $('display').addEventListener('change', () => setView($('display').value).catch((x) => toast(x.message)));
   $('dockToggle').addEventListener('click', () => setDock(!$('dock').classList.contains('open')));
   $('runBtn').addEventListener('click', run);
   $('testBtn').addEventListener('click', test);
@@ -637,12 +704,16 @@
     $('compiler').value = load('compiler', 'all');
     setDock(load('dock', false));
     showPanel('output');
+    if ((state.display.choice || '').endsWith('/fit')) state.display.width = fitWidth();
     await Promise.all([loadTree('workspace'), loadTree('motl')]).catch((e) => toast(e.message));
     const tabs = load('tabs', []);
     for (const [root, path] of tabs) {
       try {
         const data = await api('GET', '/api/file?root=' + root + '&path=' + encodeURIComponent(path));
-        if (!data.error) state.tabs.push({ root, path, text: data.text, saved: data.text, lang: H.languageOf(path) });
+        if (data.error) continue;
+        const t = { root, path, text: data.text, saved: data.text, lang: H.languageOf(path) };
+        await present(t, data.text);
+        state.tabs.push(t);
       } catch (e) { /* the file is gone */ }
     }
     const a = Math.min(load('active', 0), state.tabs.length - 1);

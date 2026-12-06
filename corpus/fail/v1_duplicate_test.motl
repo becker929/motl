@@ -1,8 +1,8 @@
 // expect: error duplicate_test 6:6
 test "same"
-    expect(condition: true);
+ expect(condition: true);
 end test
 
 test "same"
-    expect(condition: true);
+ expect(condition: true);
 end test

@@ -1,2 +1,2 @@
-error: not_assignable at 3:9: `number` is a parameter, and parameters can't change unless they are `inout`.
+error: not_assignable at 3:6: `number` is a parameter, and parameters can't change unless they are `inout`.
   help: Copy it into a variable first: `mutable current: i64 = number;`. To change the caller's value, declare it `inout number: i64`.

@@ -1,4 +1,4 @@
-// expect: error unknown_name 3:5
+// expect: error unknown_name 3:2
 function main
-    print_i46(first: 1);
+ print_i46(first: 1);
 end function

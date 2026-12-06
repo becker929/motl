@@ -1,4 +1,4 @@
-// expect: error unused_result 3:5
+// expect: error unused_result 3:2
 function main
-    add(left: missing, right: 1);
+ add(missing, 1);
 end function

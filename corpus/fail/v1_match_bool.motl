@@ -1,11 +1,11 @@
-// expect: error type_mismatch 3:11
+// expect: error type_mismatch 3:8
 function show takes flag: bool
-    match flag
-        when true then
-            print(text: "yes");
-    end match
+ match flag
+  when true then
+   print(text: "yes");
+ end match
 end function
 
 function main
-    show(flag: true);
+ show(flag: true);
 end function

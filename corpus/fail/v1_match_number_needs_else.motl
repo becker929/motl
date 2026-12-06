@@ -1,11 +1,11 @@
-// expect: error match_else 6:5
+// expect: error match_else 6:2
 function show takes number: u8
-    match number
-        when 1 then
-            print(text: "one");
-    end match
+ match number
+  when 1 then
+   print(text: "one");
+ end match
 end function
 
 function main
-    show(number: 1);
+ show(number: 1);
 end function

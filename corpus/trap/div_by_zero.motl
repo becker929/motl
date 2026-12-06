@@ -1,4 +1,4 @@
 // expect: trap divide_by_zero
 function main
-    print_i64(value: divide_truncate(left: 1, right: 0));
+ print_i64(value: divide_truncate(1, 0));
 end function

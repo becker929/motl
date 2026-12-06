@@ -4,28 +4,28 @@ constant greeting: array 5 of u8 = bytes_of(text: "hello");
 constant label: array 2 of u8 = bytes_of(text: "n=");
 
 function main
-    print_bytes(bytes: greeting from 0 to 5);
-    print(text: " ");
-    print_bytes(bytes: greeting from 1 to 3);
-    print(text: "\n");
-    mutable buffer: array 16 of u8 = fill(value: 0);
-    mutable position: u64 = 0;
-    let copied: u64 = copy_bytes(destination: inout buffer from 0 to 16, position: position, source: label from 0 to 2) else
-        return;
-    end else
-    set position to add(left: position, right: copied);
-    let digits: u64 = format_u64(buffer: inout buffer from 0 to 16, position: position, value: 42) else
-        return;
-    end else
-    set position to add(left: position, right: digits);
-    set buffer at position to 10;
-    print_bytes(bytes: buffer from 0 to add(left: position, right: 1));
-    let tiny: array 2 of u8 = array(0, 0);
-    mutable room: array 2 of u8 = tiny;
-    let wrote: u64 = format_u64(buffer: inout room from 0 to 2, position: 0, value: 12345) else as failure
-        print_bool(value: equal(left: failure, right: format_error.no_room));
-        print(text: "\n");
-        return;
-    end else
-    print_u64(value: wrote);
+ print_bytes(bytes: greeting from 0 to 5);
+ print(text: " ");
+ print_bytes(bytes: greeting from 1 to 3);
+ print(text: "\n");
+ mutable buffer: array 16 of u8 = fill(value: 0);
+ mutable position: u64 = 0;
+ let copied: u64 = copy_bytes(destination: inout buffer from 0 to 16, position, source: label from 0 to 2) else
+  return;
+ end else
+ set position to add(position, copied);
+ let digits: u64 = format_u64(buffer: inout buffer from 0 to 16, position, value: 42) else
+  return;
+ end else
+ set position to add(position, digits);
+ set buffer at position to 10;
+ print_bytes(bytes: buffer from 0 to add(position, 1));
+ let tiny: array 2 of u8 = array(0, 0);
+ mutable room: array 2 of u8 = tiny;
+ let wrote: u64 = format_u64(buffer: inout room from 0 to 2, position: 0, value: 12345) else as failure
+  print_bool(value: equal(failure, format_error.no_room));
+  print(text: "\n");
+  return;
+ end else
+ print_u64(value: wrote);
 end function

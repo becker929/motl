@@ -1,19 +1,19 @@
-// expect: error match_else 12:9
+// expect: error match_else 12:3
 choice color
-    red
-    green
-    blue
+ red
+ green
+ blue
 end choice
 
 function show takes shade: color
-    match shade
-        when color.red then
-            print(text: "r");
-        else
-            print(text: "other");
-    end match
+ match shade
+  when color.red then
+   print(text: "r");
+  else
+   print(text: "other");
+ end match
 end function
 
 function main
-    show(shade: color.red);
+ show(shade: color.red);
 end function

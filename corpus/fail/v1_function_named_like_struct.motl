@@ -1,6 +1,6 @@
 // expect: error duplicate_name 6:10
 struct point
-    east: i64
+ east: i64
 end struct
 
 function point

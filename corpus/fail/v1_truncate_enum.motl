@@ -1,8 +1,8 @@
-// expect: error bad_conversion 7:22
+// expect: error bad_conversion 7:19
 choice color
-    red
+ red
 end choice
 
 function main
-    print_u64(value: truncate color.red to u8);
+ print_u64(value: truncate color.red to u8);
 end function

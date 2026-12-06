@@ -1,6 +1,6 @@
 // expect: error reserved_name 2
 function add takes first: i64, second: i64 returns i64
-    return subtract(left: first, right: negate(value: second));
+ return subtract(first, negate(second));
 end function
 
 function main

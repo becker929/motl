@@ -1,31 +1,31 @@
 // expect: exit 0
 function kind takes number: u8
-    match number
-        when 0 then
-            print(text: "zero");
-        when 1, 2, 3 then
-            print(text: "small");
-        else
-            print(text: "big");
-    end match
+ match number
+  when 0 then
+   print(text: "zero");
+  when 1, 2, 3 then
+   print(text: "small");
+  else
+   print(text: "big");
+ end match
 end function
 
 function sign takes number: i32
-    match number
-        when negate(value: 1) then
-            print(text: "minus one");
-        else
-            print(text: "other");
-    end match
+ match number
+  when negate(1) then
+   print(text: "minus one");
+  else
+   print(text: "other");
+ end match
 end function
 
 function main
-    kind(number: 0);
-    print(text: " ");
-    kind(number: 2);
-    print(text: " ");
-    kind(number: 200);
-    print(text: " ");
-    sign(number: negate(value: 1));
-    print(text: "\n");
+ kind(number: 0);
+ print(text: " ");
+ kind(number: 2);
+ print(text: " ");
+ kind(number: 200);
+ print(text: " ");
+ sign(number: negate(1));
+ print(text: "\n");
 end function

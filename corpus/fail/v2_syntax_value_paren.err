@@ -1,2 +1,2 @@
 error: syntax_error at 3:22: Expected a value, found `(`.
-  help: Parentheses only hold a call's arguments. Conditions need none: `if less(left: count, right: 10) then`.
+  help: Parentheses only hold a call's arguments. Conditions need none: `if less(count, 10) then`.

@@ -1,12 +1,12 @@
 // expect: error duplicate_function 6
 function helper
-    print(text: "a\n");
+ print(text: "a\n");
 end function
 
 function helper
-    print(text: "b\n");
+ print(text: "b\n");
 end function
 
 function main
-    helper();
+ helper();
 end function

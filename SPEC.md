@@ -67,7 +67,6 @@ space    [ \n]+
 comment  //[\x20-\x7e]*
 float    (?:0|[1-9][0-9]*)\.[0-9]+(?![A-Za-z0-9_.])
 int      (?:0x[0-9a-f]+|0o[0-7]+|0b[01]+|0|[1-9][0-9]*)(?![A-Za-z0-9_])(?!\.(?!\.))
-elseif   else if(?![A-Za-z0-9_])
 ident    (?=[A-Za-z0-9_]{2,31}(?![A-Za-z0-9_]))[a-z][a-z0-9]*(?:_[a-z0-9]+)*(?![A-Za-z0-9_])
 string   "(?:[\x20\x21\x23-\x5b\x5d-\x7e]|\\[nt\\"]|\\u\{UHEX\})*"
 UHEX     [0-8b-f]|1[0-9a-f]|7f|[89a-f][0-9a-f]|[1-9a-f][0-9a-f]{2}|[1-9a-ce-f][0-9a-f]{3}|d[0-7][0-9a-f]{2}|[1-9a-f][0-9a-f]{4}|10[0-9a-f]{4}
@@ -76,17 +75,15 @@ punct    _(?![A-Za-z0-9_])|=(?!=)|\.(?!\.)|[(),:;]
 
 `space` and `comment` produce no token. The lookaheads include uppercase letters on purpose: `abC`, `12AB` and `0X1f` must fail as one piece, so the error points at the start of the whole word, not at its uppercase letter. A comment runs to the end of the line, so the `\n` after it is `space`.
 
-`elseif` is one token, the words `else` and `if` with exactly one space between them on one line. It continues an `if` (section 4). `else` followed by anything else, including `if` on the next line, is the keyword `else`.
-
 After a `string` matches, its value is decoded (`\n` newline, `\t` tab, `\\` backslash, `\"` quote, `\u{H}` code point H). If the decoded value is not in NFC (section 2.1), the error is `bad_string` at the string's opening quote.
 
 The marks are `( ) , : ; . = _`. Each has one job:
 
 | Mark | Job |
 |---|---|
-| `( )` | hold the arguments of a call: `add(left: 1, right: 2)` |
+| `( )` | hold the arguments of a call: `add(1, 2)`, `area(width: 3, height: 4)` |
 | `,` | separate arguments, parameters, elements and `when` values |
-| `:` | follow a name with its type or its value: `count: i64`, `left: 1` |
+| `:` | follow a name with its type or its value: `count: i64`, `width: 3` |
 | `;` | end a statement that has no block |
 | `.` | name a part: a field, a choice variant, a module's item, a module path |
 | `=` | give a declared name its first value: `let count: i64 = 0;` |
@@ -108,15 +105,6 @@ If no pattern matches at the current position, the error depends on the characte
 
 The error position is the current position. MESSAGES.md gives the message for each case; for `ascii_operator` it names the operation or the word to use instead. `[ ] { } ?` and `..` were MotL v0.1 marks, so their messages name the v0.2 words.
 
-### Spacing
-
-Spacing between tokens on one line is fixed, so a program has one way to be written (section 4.1 gives the rest of the layout). For two tokens A and B, where B directly follows A on the same line:
-
-- There is no space between them if B is one of `, ; : ) .`, or A is `(` or `.`, or B is `(` and A is an identifier or the keyword `array`.
-- Otherwise there is exactly one space.
-
-A comment after a token on the same line has exactly one space before it. When the space between A and B is wrong, the error is `bad_layout` at B (`bad_layout.no_space` when there must be none, `bad_layout.one_space` otherwise). For a comment, it is `bad_layout.one_space` at its `//`. The lexer finds these as it matches tokens, so they are reported like any lexing error: when the parser reaches that token.
-
 ### Keywords
 
 These match `ident` but are keyword tokens, not identifiers:
@@ -133,7 +121,7 @@ An `int` token's value is its number in base 10, 16 (`0x`), 8 (`0o`) or 2 (`0b`)
 
 ## 4. Syntax
 
-EBNF. `{ value }` is zero or more, `[ value ]` is optional. Quoted strings are tokens; `IDENT`, `INT`, `FLOAT` and `STRING` are token classes, and `"else if"` is the `elseif` token. The same grammar is in [grammar.ebnf](grammar.ebnf), where `tools/grammar.py` checks that it is LL(1).
+EBNF. `{ value }` is zero or more, `[ value ]` is optional. Quoted strings are tokens; `IDENT`, `INT`, `FLOAT` and `STRING` are token classes. The same grammar is in [grammar.ebnf](grammar.ebnf), where `tools/grammar.py` checks that it is LL(1).
 
 ```
 file          = { use_decl } { item } ;
@@ -141,7 +129,8 @@ use_decl      = "use" IDENT { "." IDENT } ";" ;
 item          = [ "public" ] ( function | struct_decl | choice_decl | constant_decl ) | test_decl ;
 function      = "function" IDENT [ "takes" param { "," param } ] [ "returns" type ] [ "fails" type ]
                 { statement } "end" "function" ;
-param         = [ "inout" | "sink" ] IDENT ":" type ;
+param         = [ mode ] IDENT ":" type ;
+mode          = "inout" | "sink" ;
 struct_decl   = "struct" IDENT field { field } "end" "struct" ;
 field         = IDENT ":" type ;
 choice_decl   = "choice" IDENT IDENT { IDENT } "end" "choice" ;
@@ -150,16 +139,17 @@ test_decl     = "test" STRING { statement } "end" "test" ;
 
 type          = "array" INT "of" type | "slice" "of" type | "optional" type | IDENT [ "." IDENT ] ;
 
-statement     = let_stmt | mutable_stmt | set_stmt | discard | if_stmt | while_stmt | for_stmt
-              | match_stmt | return_stmt | fail_stmt | break_stmt | continue_stmt | call_stmt ;
+statement     = if_stmt | other_stmt ;
+other_stmt    = let_stmt | mutable_stmt | set_stmt | discard | while_stmt | for_stmt | match_stmt
+              | return_stmt | fail_stmt | break_stmt | continue_stmt | call_stmt ;
 let_stmt      = "let" IDENT ":" type "=" expr ( ";" | else_clause ) ;
 mutable_stmt  = "mutable" IDENT ":" type "=" expr ( ";" | else_clause ) ;
 else_clause   = "else" [ "as" IDENT ] { statement } "end" "else" ;
 set_stmt      = "set" place "to" expr ";" ;
 discard       = "_" "=" expr ";" ;
 call_stmt     = IDENT { "." IDENT } args ( ";" | else_clause ) ;
-if_stmt       = "if" expr "then" { statement } { "else if" expr "then" { statement } }
-                [ "else" { statement } ] "end" "if" ;
+if_stmt       = "if" expr "then" { statement } [ "else" else_tail ] "end" "if" ;
+else_tail     = "if" expr "then" { statement } [ "else" else_tail ] | [ other_stmt { statement } ] ;
 while_stmt    = "while" expr "do" { statement } "end" "while" ;
 for_stmt      = "for" IDENT "in" expr "to" expr "do" { statement } "end" "for" ;
 match_stmt    = "match" expr arm { arm } [ "else" { statement } ] "end" "match" ;
@@ -169,59 +159,59 @@ fail_stmt     = "fail" expr ";" ;
 break_stmt    = "break" ";" ;
 continue_stmt = "continue" ";" ;
 
-expr          = INT | FLOAT | STRING | "true" | "false" | "none"
+expr          = IDENT name_tail | value ;
+value         = INT | FLOAT | STRING | "true" | "false" | "none"
               | "some" expr
               | ( "convert" | "truncate" | "bitcast" ) expr "to" type
-              | "array" "(" expr { "," expr } ")"
-              | IDENT { "." IDENT } ( args | place_rest ) ;
+              | "array" "(" expr { "," expr } ")" ;
+name_tail     = { "." IDENT } ( args | place_rest ) ;
 place         = IDENT { "." IDENT } place_rest ;
 place_rest    = { "at" index { "." IDENT } } [ "from" expr "to" expr ] ;
 index         = INT | IDENT [ args ] ;
 args          = "(" [ arg { "," arg } ] ")" ;
-arg           = IDENT ":" [ "inout" | "sink" ] expr ;
+arg           = IDENT ( ":" [ mode ] expr | name_tail ) | mode expr | value ;
 ```
 
-The grammar is LL(1): one token always decides which rule applies. The parser never looks at names, types or the layout to decide.
+The grammar is LL(1): one token always decides which rule applies. The parser never looks at names, types or whitespace to decide.
 
 - Only a name, or names joined by `.`, can be called: `print(...)`, `http.parse(...)`. A call's result can't be indexed, and an indexed value can't be called.
 - `at` takes one index: an integer, a name, or a call on a name. Anything after it continues the place being indexed, so `points at index.east` is the field `east` of `points at index`. To index by anything else, name it first with `let`.
 - A slice, `from` … `to`, is legal only as an argument (section 7.3); the grammar accepts it in any place, and the checker rejects it elsewhere.
+- An argument is a value, or a label and a value: `add(count, 1)`, `area(width: 3, height: 4)`. Section 8.1 says which calls take labels.
 - A call on a name that is a struct is a struct literal (section 8.2). The grammar doesn't tell them apart.
+- `else` followed by `if` always continues an `if`: `if ... then ... else if ... then ... end if`, with one `end if`. So the statements after an `else` can't begin with an `if`. To write one there, put another statement first, or reorder the branches.
 - In `else_clause`, `as` names the error of a failing call (section 8.3).
 
 Any token that does not fit the grammar is `syntax_error` at that token. Reaching the end of the file where a token is required is `syntax_error` at the end position. Which syntax message applies is in MESSAGES.md.
 
 The grammar accepts some shapes the checker then rejects with a named error: a call on names that aren't a function (`point.east(value: 1)`), a slice outside an argument, a string outside `print` and `bytes_of`, and so on. Section 8 lists them.
 
-### 4.1 Layout
+### 4.1 Whitespace and the stored form
 
-Indentation shows the structure, and the words that close each block must agree with it. The parser checks this as it reads. A program has exactly one layout, except that a statement may be broken across lines anywhere between two tokens.
+Spaces and newlines only separate tokens; where they are and how many there are means nothing. The words that close each block carry the structure, so the compilers never look at indentation.
 
-Each block-forming rule has a **depth**. Items and `use` declarations are at depth 0. The statements of a function or test body, and the fields and variants of a struct or choice, are at depth 1. The statements inside an `if`, `else if`, `else`, `while`, `for` or `else_clause` are one deeper than the statement that holds them. In a `match` at depth d, each `when` and the `else` are at d + 1 and their statements at d + 2.
+A program still has one stored form: the text `tools/format.py` prints from its syntax tree. That text is what a program's files hold, and `make test` fails on a corpus file that differs from it. The stored form is:
 
-**Line starters** are the tokens that begin a line of their own: a `use`, an item's first token (`public`, `function`, `struct`, `choice`, `constant`, `test`), a field's name, a variant, a statement's first token, the `else if` and `else` of an `if`, the `when` and `else` of a `match`, and every `end`. The `else` of an `else_clause` is not a line starter: it follows the value it handles.
+- one space of indentation for each block: a function's or test's statements, a struct's fields and a choice's variants are one space in; the statements inside an `if`, `else`, `while`, `for` or `else_clause` are one space deeper than the statement that holds them; in a `match`, each `when` and the `else` are one space deeper than the `match`, and their statements one more;
+- one statement, field, variant, `when`, `else` or `end` per line, never wrapped;
+- spacing within a line as section 4.2 writes it: no space before `, ; : ) .`, none after `( .`, none between a name or `array` and its `(`, and one space between other tokens;
+- one blank line between items and after the `use` lines, comments where they were, and no labels that section 8.1 leaves out.
 
-1. A line starter must be the first token on its line. Otherwise: `bad_layout.new_line` at it.
-2. A line starter at depth d must be at column 1 + 4d. Otherwise: `bad_layout.indent` at it.
-3. Any other token that is the first on its line continues the line starter before it. If that line starter is at depth d, the token must be at column 1 + 4(d + 1). Otherwise: `bad_layout.continue` at it.
-
-`end` is at the depth of the header it closes (`end function` at 0, `end if` at the `if`'s depth), and the word after it names what it closes. Comments may stand on any line and are not checked. Blank lines are free.
-
-A token's layout is checked when the parser accepts it, so a token that doesn't fit the grammar is `syntax_error` first.
+An editor may show the same program another way, with any indentation and wrapped to the width of the screen: `tools/format.py --indent N --width W` prints that view. Saving goes back through the formatter, so the files always hold the stored form.
 
 ```
 function multiply_point takes origin: point, factor: i64 returns point
-    mutable numbers: array 2 of i64 = array(origin.east, origin.north);
-    for index in 0 to length(values: numbers) do
-        set numbers at index to multiply(left: numbers at index, right: factor);
-    end for
-    return point(east: numbers at 0, north: numbers at 1);
+ mutable numbers: array 2 of i64 = array(origin.east, origin.north);
+ for index in 0 to length(values: numbers) do
+  set numbers at index to multiply(numbers at index, factor);
+ end for
+ return point(east: numbers at 0, north: numbers at 1);
 end function
 ```
 
 ### 4.2 Written forms
 
-Messages show types, signatures and paths as MotL writes them, with the spacing of section 3: `array 4 of u8`, `slice of u8`, `optional i64`, `http.request`, `values at 0`. A function's signature is written `name takes first: i64, inout second: slice of u8 returns u64 fails file_error`, leaving out `takes ...`, `returns ...` and `fails ...` when there is nothing to say.
+Messages show types, signatures and paths as MotL writes them, with the spacing of the stored form: `array 4 of u8`, `slice of u8`, `optional i64`, `http.request`, `values at 0`. A function's signature is written `name takes first: i64, inout second: slice of u8 returns u64 fails file_error`, leaving out `takes ...`, `returns ...` and `fails ...` when there is nothing to say.
 
 ## 5. Types
 
@@ -277,10 +267,10 @@ Any other pair, including converting a type to itself, is `bad_conversion` at th
 
 ### 5.2 Literal types
 
-An integer literal has no type of its own. It takes the type **expected** where it appears: the declared type it meets (as in section 5.1), or, as an argument of a built-in operation whose arguments must share one type (section 6), the type of the first argument that is not a literal. If every argument of such an operation is a literal, they take the type expected for the operation's result, when that is a type the operation accepts (so `let small: u8 = add(left: 1, right: 2);` is legal). Otherwise the first argument's own default type (`i64` for an integer literal, `f64` for a float literal) is the shared type, and the other literals are checked against it: in `multiply(left: 0.1, right: 255)` the shared type is `f64`, so `255` is `type_mismatch` ("write `255.0`"). When nothing gives a type at all, an integer literal is `i64`. **An operation whose arguments are all literals, or such operations, is itself untyped in the same way**: it takes the type expected where it appears and passes it down to its arguments. So in `print_i64(value: add(left: 2, right: multiply(left: 1.0, right: 4)))`, `multiply(left: 1.0, right: 4)` is expected to be `i64`, and the error is at `1.0`. A float literal works the same way, defaulting to `f64`. The same goes for the two bounds of a `for` range, except that both literals there are always `i64`. An argument counts as untyped when it is a literal, `negate` of a literal, or such an operation itself, however deeply nested, and the first argument's default type is that of its leftmost literal: in `less(left: 2.5, right: add(left: 2, right: 3))` the shared type is `f64`, so `add` is expected to be `f64` and the error is at `2`. When that default type is one the operation doesn't accept (`fused_multiply_add(first: 2, second: 1.0, third: 1.0)`), argument 1 has that type, and the message names it: "must be a float, but this is `i64`".
+An integer literal has no type of its own. It takes the type **expected** where it appears: the declared type it meets (as in section 5.1), or, as an argument of a built-in operation whose arguments must share one type (section 6), the type of the first argument that is not a literal. If every argument of such an operation is a literal, they take the type expected for the operation's result, when that is a type the operation accepts (so `let small: u8 = add(1, 2);` is legal). Otherwise the first argument's own default type (`i64` for an integer literal, `f64` for a float literal) is the shared type, and the other literals are checked against it: in `multiply(0.1, 255)` the shared type is `f64`, so `255` is `type_mismatch` ("write `255.0`"). When nothing gives a type at all, an integer literal is `i64`. **An operation whose arguments are all literals, or such operations, is itself untyped in the same way**: it takes the type expected where it appears and passes it down to its arguments. So in `print_i64(value: add(2, multiply(1.0, 4)))`, `multiply(1.0, 4)` is expected to be `i64`, and the error is at `1.0`. A float literal works the same way, defaulting to `f64`. The same goes for the two bounds of a `for` range, except that both literals there are always `i64`. An argument counts as untyped when it is a literal, `negate` of a literal, or such an operation itself, however deeply nested, and the first argument's default type is that of its leftmost literal: in `less(2.5, add(2, 3))` the shared type is `f64`, so `add` is expected to be `f64` and the error is at `2`. When that default type is one the operation doesn't accept (`fused_multiply_add(2, 1.0, 1.0)`), argument 1 has that type, and the message names it: "must be a float, but this is `i64`".
 
 - An integer literal expected as a float type, or a float literal expected as an integer type: `type_mismatch` at the literal. (`1.0` is a float; `1` is an integer.)
-- An integer literal whose value doesn't fit its type: `literal_range` at the literal. Negative numbers are written `negate(value: 5)`. **`negate` applied directly to an integer or float literal is itself a literal**, with the negative value: it takes its type like any literal, and its position is that of `negate`. So `let low: i8 = negate(value: 128);` is legal, `let low: u8 = negate(value: 1);` is `literal_range` at `negate`, and `negate(value: 0)` is 0.
+- An integer literal whose value doesn't fit its type: `literal_range` at the literal. Negative numbers are written `negate(5)`. **`negate` applied directly to an integer or float literal is itself a literal**, with the negative value: it takes its type like any literal, and its position is that of `negate`. So `let low: i8 = negate(128);` is legal, `let low: u8 = negate(1);` is `literal_range` at `negate`, and `negate(0)` is 0.
 - A float literal is rounded to the nearest value of its type. If that is infinite: `literal_range`. The compilers write float literals into the C as their source text with a suffix (`f` for `f32`), so the C compiler does the rounding.
 
 `none`, `fill(...)` and array literals also take their type from the expected type. A parameter's declared type is an expected type, so `file_open_read(path: array(255))` is a `type_mismatch`; so is an operation's argument (section 6). With no expected type at all: `no_type_context` at `none`, `fill` or `array`. With an expected type of the wrong kind (`none` where no optional is expected, `fill` or `array(1, 2)` where no array is expected): `type_mismatch` at it, saying what was expected.
@@ -289,11 +279,11 @@ An integer literal has no type of its own. It takes the type **expected** where 
 
 Every operation is a call. Arguments are evaluated left to right, every one of them, always. There is no short-circuit evaluation.
 
-Like every call, an operation labels its arguments with its parameters' names (section 8.1). The labels are `left` and `right` for every operation of two arguments; `value` for `negate`, `bit_not`, `not`, `fill`, `is_some`, `print_i64`, `print_u64` and `print_bool`; `first`, `second` and `third` for `fused_multiply_add`; `got` and `expected` for `expect_equal`; `values` for `length`; `values`, `first` and `second` for `swap_elements`; `text` for `print` and `bytes_of`; `bytes` for `print_bytes`; `code` for `exit`; `condition` for `expect`; and `destination`, `position` and `source` for `copy_bytes`. Runtime functions use the parameter names of section 9.
+The **operations** are `add`, `subtract`, `multiply`, `divide`, `divide_truncate`, `divide_floor`, `remainder`, `modulo`, `wrap_add`, `wrap_subtract`, `wrap_multiply`, `negate`, `bit_and`, `bit_or`, `bit_exclusive_or`, `bit_not`, `shift_left`, `shift_right`, `fused_multiply_add`, `equal`, `not_equal`, `less`, `less_or_equal`, `greater`, `greater_or_equal`, `and`, `or` and `not`. An operation takes its arguments in order, with no labels: `add(count, 1)`. Every other built-in labels its arguments (section 8.1), with these names: `got` and `expected` for `expect_equal`; `value` for `fill`, `is_some`, `print_i64`, `print_u64` and `print_bool`; `values` for `length`; `values`, `first` and `second` for `swap_elements`; `text` for `print` and `bytes_of`; `bytes` for `print_bytes`; `code` for `exit`; `condition` for `expect`; and `destination`, `position` and `source` for `copy_bytes`. Runtime functions use the parameter names of section 9.
 
-If an argument has a type the operation doesn't accept (`add(left: true, right: 1)`), the error is `type_mismatch` at that argument, and the call itself then has no type: it is accepted wherever it appears, so it causes no second error. That holds whatever the operation's result, so `print(text: less(left: array(1, 2), right: 3))` reports only the array, not a `bool` given to `print`. The same holds for a call to a function whose result type is unknown. (A wrong argument count is different: the call keeps its declared result type, section 8.1.) **Only that call loses its type.** An argument that merely differs from the shared type (`add(left: small, right: big)` with `small: u8` and `big: u32`, or a float literal where the shared type is `i64`) is a `type_mismatch` at that argument, but the call keeps the shared type. So does an operation whose arguments are all untyped (section 5.2) when one of them fails: in `truncate multiply(left: fused_multiply_add(first: 2, second: 1.0, third: 1.0), right: 3) to i64`, `fused_multiply_add` has no type, `multiply` is still `i64`, and the error reported is the `bad_conversion` at `truncate`, the smallest position.
+If an argument has a type the operation doesn't accept (`add(true, 1)`), the error is `type_mismatch` at that argument, and the call itself then has no type: it is accepted wherever it appears, so it causes no second error. That holds whatever the operation's result, so `print(text: less(array(1, 2), 3))` reports only the array, not a `bool` given to `print`. The same holds for a call to a function whose result type is unknown. (A wrong argument count is different: the call keeps its declared result type, section 8.1.) **Only that call loses its type.** An argument that merely differs from the shared type (`add(small, big)` with `small: u8` and `big: u32`, or a float literal where the shared type is `i64`) is a `type_mismatch` at that argument, but the call keeps the shared type. So does an operation whose arguments are all untyped (section 5.2) when one of them fails: in `truncate multiply(fused_multiply_add(2, 1.0, 1.0), 3) to i64`, `fused_multiply_add` has no type, `multiply` is still `i64`, and the error reported is the `bad_conversion` at `truncate`, the smallest position.
 
-In the table, `int` is any integer type, `sint` any signed integer type, `uint` any unsigned integer type, `float` `f32` or `f64`, and `num` any integer or float type. **All arguments of one call share one type** (after literals take it, section 5.2); widening does not apply between them. The shared type comes from the first argument that is not untyped and not a string. That argument is checked with the operation's expected type, when there is one the operation accepts; every other argument is then checked against the shared type. **An operation's argument is never without a context**: `none`, `fill(...)` or an array literal there is a `type_mismatch`, never `no_type_context`. As the argument that sets the shared type, its message names the operation's group (`less(left: none, right: count)`: "must be a number, but this is `none`"); as a later argument, it names the shared type (`less(left: count, right: none)`). If the argument that sets the shared type has no type, because of an error of its own, there is no shared type and the literals are not checked against anything. If it has a type the operation doesn't accept, the error is at that argument, whatever its position: in `divide(left: 2, right: count)` with `count: i64`, it is argument 2. A mismatch is `type_mismatch` at the first argument whose type differs from the first argument's.
+In the table, `int` is any integer type, `sint` any signed integer type, `uint` any unsigned integer type, `float` `f32` or `f64`, and `num` any integer or float type. **All arguments of one call share one type** (after literals take it, section 5.2); widening does not apply between them. The shared type comes from the first argument that is not untyped and not a string. That argument is checked with the operation's expected type, when there is one the operation accepts; every other argument is then checked against the shared type. **An operation's argument is never without a context**: `none`, `fill(...)` or an array literal there is a `type_mismatch`, never `no_type_context`. As the argument that sets the shared type, its message names the operation's group (`less(none, count)`: "must be a number, but this is `none`"); as a later argument, it names the shared type (`less(count, none)`). If the argument that sets the shared type has no type, because of an error of its own, there is no shared type and the literals are not checked against anything. If it has a type the operation doesn't accept, the error is at that argument, whatever its position: in `divide(2, count)` with `count: i64`, it is argument 2. A mismatch is `type_mismatch` at the first argument whose type differs from the first argument's.
 
 | Name | Arguments | Result | Traps |
 |---|---|---|---|
@@ -325,7 +315,7 @@ In the table, `int` is any integer type, `sint` any signed integer type, `uint` 
 | `expect` | bool | void | `expect` if false |
 | `expect_equal` | int, int; or bool, bool (shared type) | void | `expect_equal` if they differ |
 
-`remainder` gives the remainder with the sign of the dividend (`a − b × divide_truncate(left: a, right: b)`); `modulo` with the sign of the divisor (`a − b × divide_floor(left: a, right: b)`). For unsigned types `divide_truncate` and `divide_floor` agree, as do `remainder` and `modulo`. The minimum signed value `remainder` or `modulo` −1 is 0, with no trap.
+`remainder` gives the remainder with the sign of the dividend (`a − b × divide_truncate(a, b)`); `modulo` with the sign of the divisor (`a − b × divide_floor(a, b)`). For unsigned types `divide_truncate` and `divide_floor` agree, as do `remainder` and `modulo`. The minimum signed value `remainder` or `modulo` −1 is 0, with no trap.
 
 `print_i64` and `print_u64` write decimal: an optional `-`, then digits, no leading zeros. `print_bool` writes `true` or `false`. No print operation adds a newline.
 
@@ -422,8 +412,9 @@ The compilers take the lexicons from these files when they are built, the way th
 
 ### 8.1 Values and calls
 
-- Each argument is labeled with the name of its parameter, and the arguments come in the parameters' order: `area(width: 3, height: 4)` for `function area takes width: i64, height: i64`. A built-in's labels are in sections 6 and 9.
-- The count must match: otherwise `wrong_arity` at the call's name, and the call still has its declared result type. Then, left to right, a label that isn't the name of the parameter in its place: `wrong_label` at the label. Then each argument must have the parameter's type (with widening): otherwise `type_mismatch` at that argument.
+- The arguments come in the parameters' order. An operation (section 6) takes them with no labels: `add(count, 1)`. Every other call labels each argument with the name of its parameter: `area(width: 3, height: 4)` for `function area takes width: i64, height: i64`. A built-in's labels are in sections 6 and 9.
+- An argument that is just a variable's name, with or without `inout` or `sink`, needs no label when the name is the parameter's: `area(width, height: 4)`, `swap_elements(inout values, first: 0, second: 1)`. That is the stored form: `tools/format.py` leaves such labels out.
+- The count must match: otherwise `wrong_arity` at the call's name, and the call still has its declared result type. Then, left to right, the labels. On an operation, any label is `wrong_label` at it (`wrong_label.operation`). On any other call, a label that isn't the name of the parameter in its place is `wrong_label` at the label, and an argument with no label that isn't the parameter's name is `wrong_label` at the argument (`wrong_label.missing`). Then each argument must have the parameter's type (with widening): otherwise `type_mismatch` at that argument.
 - A `void` call used where a value is needed: `void_value` at the call's name.
 - An expression statement that is a call must have a `void` result: `unused_result` at the call's name. Use `_ = call(...);` to discard a value.
 - `let` and `mutable` initializers, `set` values and `return` values must have the declared type (with widening): `type_mismatch` at the expression.
@@ -435,7 +426,7 @@ The compilers take the lexicons from these files when they are built, the way th
 
 ### 8.2 Struct and array literals
 
-- A call whose name (`point` or `module.point`) names a struct is a **struct literal**: its labels are field names. A call whose name is a built-in type or a choice (`bool(value: 1)`, `color(red: 1)`): `unknown_type` at the name, as `unknown_type.not_struct`. Any other name is a call (section 8.1).
+- A call whose name (`point` or `module.point`) names a struct is a **struct literal**: its labels are field names. As for a call, a value that is just a variable named like its field needs no label: `point(east, north: 2)`. Any other value with no label: `wrong_label` at it (`wrong_label.field`). A call whose name is a built-in type or a choice (`bool(value: 1)`, `color(red: 1)`): `unknown_type` at the name, as `unknown_type.not_struct`. Any other name is a call (section 8.1).
 - A struct literal gives every field exactly once, in declaration order: `point(east: 1, north: 2)`. A field the struct doesn't have: `unknown_field`. A field given twice: `duplicate_field`. A field written with `inout` or `sink`: `mode_mismatch` at that keyword. A missing field: `missing_field` at the `)`. Fields out of order: `field_order` at the first field that a later field in the literal is declared before. Only the struct's own fields count, each at its first appearance: an unknown or repeated field is ignored for the order, and a missing field is `missing_field`, not `field_order` (`point(north: 2)` is missing `east`; it is not out of order).
 - An array literal `array(first, second, third)` has the expected array type, which must exist (`no_type_context` at `array`), and exactly N elements (`array_length` at `array`). Its elements are values, not arguments, so they have no labels.
 - Equality (`equal`, `not_equal`) is not defined on arrays, structs or optionals: `type_mismatch` at the argument.
@@ -525,8 +516,8 @@ The variants, in ordinal order, and the errno values each maps from. Any other e
 - A trap flushes stdout, writes `trap: KIND\n` to stderr, and exits with status 101. `KIND` is `overflow`, `divide_by_zero`, `exit_range`, `bounds`, `shift_range`, `conversion` or `io`. For `expect` and `expect_equal` the line has a location and, for `expect_equal`, the values:
 
 ```
-trap: expect at 12:5
-trap: expect_equal at src/parse.motl:12:5: got 4, expected 5
+trap: expect at 12:2
+trap: expect_equal at src/parse.motl:12:2: got 4, expected 5
 ```
 
   The location is that of the call's name, written as in error messages (section 1). `got` is the first argument, `expected` the second, printed as `print_i64`, `print_u64` or `print_bool` would.
@@ -539,7 +530,7 @@ trap: expect_equal at src/parse.motl:12:5: got 4, expected 5
 The compiler stops at the first error, in this order:
 
 1. Package: `motl.toml` (section 12.1), then `glossary.txt` (section 12.3), then the package name's words (`unknown_word`), then module names in module order (section 12.2), each with `bad_module_name` and then `unknown_word`.
-2. Each file, in module order (section 12.2): file checks, then lexing, then parsing, with the layout checked as the parser reads (section 4.1). Within a file, the first error is the one with the smallest position.
+2. Each file, in module order (section 12.2): file checks, then lexing, then parsing. Within a file, the first error is the one with the smallest position.
 3. `use` declarations, for each module in module order, in source order: `unknown_module`, `duplicate_use`, `reserved_name`. Then `module_cycle`.
 4. Item names, for each module in module order, in source order: `reserved_name`, then `unknown_word`, then `duplicate_function` / `duplicate_name`; then `duplicate_test` for tests, across the package in check order.
 5. Struct and choice declarations, each module in order, in source order: each field or variant in order, with `unknown_word` and then `duplicate_field` or `duplicate_variant` (`reserved_name` does not apply), then field types (`unknown_type`, `not_public`, `slice_position`, `handle_in_value`, `bad_array_size`). Then `recursive_type`.
@@ -563,8 +554,8 @@ The compiler stops at the first error, in this order:
 |---|---|
 | package | `bad_config` `bad_module_name` |
 | file | `not_utf8` `not_nfc` `bad_whitespace` |
-| lexing | `bad_whitespace` `illegal_character` `ascii_operator` `bad_number` `bad_identifier` `bad_string` `bad_layout` |
-| parsing | `syntax_error` `bad_layout` `literal_overflow` |
+| lexing | `bad_whitespace` `illegal_character` `ascii_operator` `bad_number` `bad_identifier` `bad_string` |
+| parsing | `syntax_error` `literal_overflow` |
 | modules | `unknown_module` `duplicate_use` `module_cycle` `unused_use` `not_public` |
 | declarations | `reserved_name` `duplicate_function` `duplicate_name` `duplicate_test` `duplicate_field` `duplicate_variant` `recursive_type` `not_constant` `bad_array_size` `slice_position` `handle_in_value` |
 | names | `unknown_word` `unknown_type` `unknown_name` `unknown_field` `unknown_variant` `shadowing` `unused_variable` `var_never_assigned` `not_assignable` |
@@ -580,7 +571,7 @@ The compiler stops at the first error, in this order:
 For each function and test, walk the body in source order, keeping a state (live or consumed) for each handle variable in scope:
 
 - A `mutable` holding a handle starts live after its statement.
-- An argument `label: sink name`, or `return name;`: if `name` is consumed, `handle_used_after_close`; otherwise it becomes consumed. An argument `label: inout name` when consumed: `handle_used_after_close`.
+- An argument `sink name`, labeled or not, or `return name;`: if `name` is consumed, `handle_used_after_close`; otherwise it becomes consumed. An argument `inout name` when consumed: `handle_used_after_close`.
 - `if`: walk the then-block, then the else-block (if any), each from the state before the `if`. Then merge the branches that don't end: if they disagree on any handle, `handle_maybe_closed` at `if`. If all branches end, the code after is unreachable anyway. `match` works the same over its arms, in order.
 - `while` and `for`: walk the body from the state before the loop. A handle declared outside the loop must have its starting state at the body's end and at each `break` and `continue` inside it (not inside a nested loop): otherwise `handle_closed_in_loop` there.
 - At `return`, `fail`, `break` and `continue`: every handle that is live and declared in a scope this statement leaves (for `return` and `fail`: all of them) is `handle_not_closed` at the keyword. The handle returned by `return name;` is consumed first.
@@ -642,7 +633,7 @@ The test program's output:
 ```
 ok   main: adds two numbers
 FAIL parse: reads the method
-     trap: expect_equal at src/parse.motl:12:5: got 4, expected 5
+     trap: expect_equal at src/parse.motl:12:2: got 4, expected 5
 2 tests: 1 passed, 1 failed
 ```
 
@@ -722,4 +713,4 @@ Clang writes each function's frame size to a `.su` file. The driver takes the ca
 - **`sleep_milliseconds`** is added to the runtime so a game loop doesn't spin.
 - **Words.** The design doc asks for a language without ambiguous words. Section 7.5 carries that to names: every declared name is made of words from a lexicon, each with one meaning. That is the rule. The norm, which the rule can't check, is that a name says what it is: MotL's keywords and built-ins are whole words for that reason. Only spelling is checked, against one definition per word; the compiler can't check that a program uses a word in its defined sense.
 - **The stack budget** is declared in `motl.toml`, the package's source of truth, rather than in a `.motl` file.
-- **v0.2 syntax.** Every mark has one job (section 3), and everything else is a word: blocks close with `end` and the word they close, arrays are `array 4 of u8` and `array(1, 2)`, indexing is `values at index`, slices are `buffer from 0 to count`, assignment is `set`, optionals are `optional T` and `some value`, conversions are `convert value to T`, and every argument is labeled. The layout is fixed and checked (section 4.1), so a program has one way to be written, and a reader can say every program aloud in one way (`tools/read_aloud.py`).
+- **v0.2 syntax.** Every mark has one job (section 3), and everything else is a word: blocks close with `end` and the word they close, arrays are `array 4 of u8` and `array(1, 2)`, indexing is `values at index`, slices are `buffer from 0 to count`, assignment is `set`, optionals are `optional T` and `some value`, conversions are `convert value to T`, and every argument of a function is labeled, unless it is a variable named like its parameter. Whitespace means nothing to the compilers. A program's files hold the one stored form that `tools/format.py` prints, and an editor may show it at any indent and width (section 4.1). A reader can say every program aloud in one way (`tools/read_aloud.py`).

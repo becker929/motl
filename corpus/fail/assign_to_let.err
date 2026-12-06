@@ -1,2 +1,2 @@
-error: not_assignable at 5:9: `amount` was declared with `let` on line 3, so it can't change.
+error: not_assignable at 5:6: `amount` was declared with `let` on line 3, so it can't change.
   help: To change it, declare it with `mutable`: `mutable amount: i64 = ...;`.

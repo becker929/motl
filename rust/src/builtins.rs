@@ -175,29 +175,29 @@ pub fn builtin(name: &str) -> Option<Builtin> {
 pub fn signature(name: &str) -> String {
     let s = match name {
         "add" | "subtract" | "multiply" => {
-            return format!("`{name}(left: ..., right: ...)`, where both are the same number type")
+            return format!("`{name}(..., ...)`, where both are the same number type")
         }
         "wrap_add" | "wrap_subtract" | "wrap_multiply" | "divide_truncate" | "divide_floor" | "remainder" | "modulo" => {
-            return format!("`{name}(left: ..., right: ...)`, where both are the same integer type")
+            return format!("`{name}(..., ...)`, where both are the same integer type")
         }
-        "divide" => return format!("`{name}(left: ..., right: ...)`, where both are the same float type"),
-        "negate" => return format!("`{name}(value: ...)`, where it is a signed integer or a float"),
+        "divide" => return format!("`{name}(..., ...)`, where both are the same float type"),
+        "negate" => return format!("`{name}(...)`, where it is a signed integer or a float"),
         "bit_and" | "bit_or" | "bit_exclusive_or" | "shift_left" | "shift_right" => {
-            return format!("`{name}(left: ..., right: ...)`, where both are the same unsigned type")
+            return format!("`{name}(..., ...)`, where both are the same unsigned type")
         }
-        "bit_not" => return format!("`{name}(value: ...)`, where it is an unsigned type"),
+        "bit_not" => return format!("`{name}(...)`, where it is an unsigned type"),
         "fused_multiply_add" => {
-            return format!("`{name}(first: ..., second: ..., third: ...)`, where all three are the same float type")
+            return format!("`{name}(..., ..., ...)`, where all three are the same float type")
         }
         "equal" | "not_equal" => {
-            return format!("`{name}(left: ..., right: ...)`, where both are the same number type, `bool`, or choice")
+            return format!("`{name}(..., ...)`, where both are the same number type, `bool`, or choice")
         }
         "less" | "less_or_equal" | "greater" | "greater_or_equal" => {
-            return format!("`{name}(left: ..., right: ...)`, where both are the same number type")
+            return format!("`{name}(..., ...)`, where both are the same number type")
         }
         "expect_equal" => return format!("`{name}(got: ..., expected: ...)`, where both are the same integer type or `bool`"),
-        "and" | "or" => format!("{name} takes left: bool, right: bool returns bool"),
-        "not" => "not takes value: bool returns bool".to_string(),
+        "and" | "or" => format!("{name}(bool, bool)`, which returns `bool"),
+        "not" => "not(bool)`, which returns `bool".to_string(),
         "print" => "print takes text: string".to_string(),
         "print_i64" => "print_i64 takes value: i64".to_string(),
         "print_u64" => "print_u64 takes value: u64".to_string(),
@@ -312,4 +312,15 @@ pub fn runtime_name(name: &str) -> &str {
         "sleep_milliseconds" => "sleep_ms",
         _ => name,
     }
+}
+
+/// SPEC.md section 6: the operations, which take no labels.
+pub fn is_operation(name: &str) -> bool {
+    matches!(
+        name,
+        "add" | "subtract" | "multiply" | "divide" | "divide_truncate" | "divide_floor" | "remainder" | "modulo"
+            | "wrap_add" | "wrap_subtract" | "wrap_multiply" | "negate" | "bit_and" | "bit_or" | "bit_exclusive_or"
+            | "bit_not" | "shift_left" | "shift_right" | "fused_multiply_add" | "equal" | "not_equal" | "less"
+            | "less_or_equal" | "greater" | "greater_or_equal" | "and" | "or" | "not"
+    )
 }

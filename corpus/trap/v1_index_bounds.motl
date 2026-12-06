@@ -1,9 +1,9 @@
 // expect: trap bounds
 function main
-    let values: array 4 of i64 = array(1, 2, 3, 4);
-    mutable index: u64 = 0;
-    while true do
-        print_i64(value: values at index);
-        set index to add(left: index, right: 1);
-    end while
+ let values: array 4 of i64 = array(1, 2, 3, 4);
+ mutable index: u64 = 0;
+ while true do
+  print_i64(value: values at index);
+  set index to add(index, 1);
+ end while
 end function

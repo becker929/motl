@@ -1,2 +1,2 @@
-error: slice_position at 4:45: A slice can only be made as an argument of a call.
+error: slice_position at 4:42: A slice can only be made as an argument of a call.
   help: Pass it straight to a function: `parse(text: buffer from 0 to count)`. To keep the data, copy it into an array.

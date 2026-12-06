@@ -1,4 +1,4 @@
-// expect: error break_outside 3:5
+// expect: error break_outside 3:2
 function main
-    break;
+ break;
 end function

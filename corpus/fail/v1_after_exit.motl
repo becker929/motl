@@ -1,5 +1,5 @@
-// expect: error unreachable_code 4:5
+// expect: error unreachable_code 4:2
 function main
-    exit(code: 0);
-    print(text: "x");
+ exit(code: 0);
+ print(text: "x");
 end function

@@ -1,2 +1,2 @@
-error: type_mismatch at 7:16: Argument 1 of `show` must be `slice of u8`, but this is `array 1 of i64`.
+error: type_mismatch at 7:13: Argument 1 of `show` must be `slice of u8`, but this is `array 1 of i64`.
   help: It is written `show takes path: slice of u8`.

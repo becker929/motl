@@ -1,2 +1,2 @@
-error: bad_string at 3:17: `\q` is not an escape.
+error: bad_string at 3:14: `\q` is not an escape.
   help: The escapes are `\n`, `\t`, `\\`, `\"` and `\u{...}`.

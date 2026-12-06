@@ -1,4 +1,4 @@
-// expect: error unknown_name 3:23
+// expect: error unknown_name 3:20
 function main
-    let amount: i64 = amount;
+ let amount: i64 = amount;
 end function

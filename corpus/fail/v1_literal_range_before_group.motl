@@ -1,4 +1,4 @@
-// expect: error literal_range 3:57
+// expect: error literal_range 3:47
 function main
-    print_i64(value: truncate fused_multiply_add(first: 9223372036854775808, second: 1.0, third: 0x10) to i64);
+ print_i64(value: truncate fused_multiply_add(9223372036854775808, 1.0, 0x10) to i64);
 end function

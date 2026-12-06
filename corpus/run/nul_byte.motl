@@ -1,4 +1,4 @@
 // expect: exit 0
 function main
-    print(text: "a\u{0}b\u{7f}\n");
+ print(text: "a\u{0}b\u{7f}\n");
 end function

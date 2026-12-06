@@ -1,4 +1,4 @@
-// expect: error bad_conversion 3:22
+// expect: error bad_conversion 3:19
 function main
-    print_i64(value: truncate multiply(left: fused_multiply_add(first: 2, second: 1.0, third: 1.0), right: 3) to i64);
+ print_i64(value: truncate multiply(fused_multiply_add(2, 1.0, 1.0), 3) to i64);
 end function

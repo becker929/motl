@@ -1,2 +1,2 @@
 error: ascii_operator at 3:24: `-` is not an operator in MotL.
-  help: Write `subtract(left: total, right: 1)` to subtract. For a negative number, write `negate(value: 5)`.
+  help: Write `subtract(total, 1)` to subtract. For a negative number, write `negate(5)`.

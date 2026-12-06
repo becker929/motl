@@ -1,11 +1,11 @@
 // expect: exit 0
 function main
-    let top: u16 = 65535;
-    print_u64(value: add(left: top, right: 0));
-    print(text: "\n");
-    let tiny: i16 = subtract(left: negate(value: 32767), right: 1);
-    print_i64(value: tiny);
-    print(text: "\n");
-    print_i64(value: add(left: 2, right: 3));
-    print(text: "\n");
+ let top: u16 = 65535;
+ print_u64(value: add(top, 0));
+ print(text: "\n");
+ let tiny: i16 = subtract(negate(32767), 1);
+ print_i64(value: tiny);
+ print(text: "\n");
+ print_i64(value: add(2, 3));
+ print(text: "\n");
 end function

@@ -1,5 +1,5 @@
-// expect: error type_mismatch 4:39
+// expect: error type_mismatch 4:30
 function main
-    let left: i64 = 1;
-    print_i64(value: shift_left(left: left, right: 2));
+ let left: i64 = 1;
+ print_i64(value: shift_left(left, 2));
 end function

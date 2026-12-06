@@ -1,18 +1,18 @@
 // expect: exit 0
 function main
-    mutable outer: i64 = 0;
-    mutable row: i64 = 0;
-    while less(left: row, right: 3) do
-        mutable column: i64 = 0;
-        while less(left: column, right: 3) do
-            if equal(left: row, right: column) then
-                let diagonal: i64 = multiply(left: row, right: 10);
-                set outer to add(left: outer, right: diagonal);
-            end if
-            set column to add(left: column, right: 1);
-        end while
-        set row to add(left: row, right: 1);
-    end while
-    print_i64(value: outer);
-    print(text: "\n");
+ mutable outer: i64 = 0;
+ mutable row: i64 = 0;
+ while less(row, 3) do
+  mutable column: i64 = 0;
+  while less(column, 3) do
+   if equal(row, column) then
+    let diagonal: i64 = multiply(row, 10);
+    set outer to add(outer, diagonal);
+   end if
+   set column to add(column, 1);
+  end while
+  set row to add(row, 1);
+ end while
+ print_i64(value: outer);
+ print(text: "\n");
 end function

@@ -1,4 +1,4 @@
-// expect: error type_mismatch 3:34
+// expect: error type_mismatch 3:25
 function main
-    print_bool(value: less(left: array(1, 2), right: 3));
+ print_bool(value: less(array(1, 2), 3));
 end function

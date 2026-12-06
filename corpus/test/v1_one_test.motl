@@ -1,4 +1,4 @@
 // expect: test 0
 test "alone"
-    expect(condition: true);
+ expect(condition: true);
 end test

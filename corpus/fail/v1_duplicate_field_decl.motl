@@ -1,7 +1,7 @@
-// expect: error duplicate_field 4:5
+// expect: error duplicate_field 4:2
 struct point
-    east: i64
-    east: i64
+ east: i64
+ east: i64
 end struct
 
 function main

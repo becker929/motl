@@ -26,7 +26,7 @@ WORDS = ['let', 'mutable', 'set', 'to', 'function', 'takes', 'returns', 'if', 't
          'struct', 'choice', 'constant', 'test', 'fn', 'var', 'u8', 'i8', 'u16', 'i32', 'u64', 'i64', 'f32', 'f64',
          'bool', 'add', 'subtract', 'multiply', 'negate', 'equal', 'less', 'length', 'fill', 'print', 'print_i64',
          'print_u64', 'expect', 'expect_equal', 'file', 'connection', 'true', 'false', '0', '1', '255', '256',
-         'negate(value: 1)', '1.5', '"x"', 'xx', 'gizmo', 'request', 'value_2', 'left:', 'right:', 'value:', 'text:',
+         'negate(1)', 'negate(value: 1)', '1.5', '"x"', 'xx', 'gizmo', 'request', 'value_2', 'left:', 'right:', 'value:', 'text:', 'first:', 'got:', 'east:',
          'array(1, 2)', '[', ']', '(', ')', '{', '}', ',', ';', ':', '.', '..', '=', '_', '?', '\n', '\n    ', '    ']
 
 

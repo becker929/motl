@@ -1,5 +1,5 @@
-// expect: error bad_array_size 3:24
+// expect: error bad_array_size 3:21
 function main
-    let numbers: array 0 of u8 = fill(value: 0);
-    print_u64(value: length(values: numbers));
+ let numbers: array 0 of u8 = fill(value: 0);
+ print_u64(value: length(values: numbers));
 end function

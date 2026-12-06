@@ -1,8 +1,8 @@
 // expect: error unknown_word 2:21
 function show takes qq: i64
-    print_i64(value: qq);
+ print_i64(value: qq);
 end function
 
 function main
-    show(qq: 1);
+ show(qq: 1);
 end function

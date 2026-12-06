@@ -1,6 +1,6 @@
 // expect: exit 3
 function main
-    print(text: "bye\n");
-    let code: u8 = 3;
-    exit(code: code);
+ print(text: "bye\n");
+ let code: u8 = 3;
+ exit(code);
 end function

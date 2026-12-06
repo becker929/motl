@@ -1,6 +1,6 @@
 // expect: error mode_mismatch 2:21
 function take takes handle: file
-    _ = handle;
+ _ = handle;
 end function
 
 function main

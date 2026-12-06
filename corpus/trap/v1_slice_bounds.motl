@@ -1,9 +1,9 @@
 // expect: trap bounds
 function total takes items: slice of i64 returns i64
-    return items at 0;
+ return items at 0;
 end function
 
 function main
-    let values: array 4 of i64 = array(1, 2, 3, 4);
-    print_i64(value: total(items: values from 2 to 5));
+ let values: array 4 of i64 = array(1, 2, 3, 4);
+ print_i64(value: total(items: values from 2 to 5));
 end function

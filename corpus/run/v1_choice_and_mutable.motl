@@ -1,27 +1,27 @@
 // expect: exit 0
 choice color
-    red
-    green
+ red
+ green
 end choice
 
 constant start: i64 = 2;
 
 public function next takes current: color returns color
-    match current
-        when color.red then
-            return color.green;
-        when color.green then
-            return color.red;
-    end match
+ match current
+  when color.red then
+   return color.green;
+  when color.green then
+   return color.red;
+ end match
 end function
 
 function main
-    mutable count: i64 = start;
-    mutable shade: color = color.red;
-    while greater(left: count, right: 0) do
-        set shade to next(current: shade);
-        set count to subtract(left: count, right: 1);
-    end while
-    print_bool(value: equal(left: shade, right: color.red));
-    print(text: "\n");
+ mutable count: i64 = start;
+ mutable shade: color = color.red;
+ while greater(count, 0) do
+  set shade to next(current: shade);
+  set count to subtract(count, 1);
+ end while
+ print_bool(value: equal(shade, color.red));
+ print(text: "\n");
 end function

@@ -1,8 +1,8 @@
 // expect: error reserved_name 2:21
 function show takes print: i64
-    print_i64(value: print);
+ print_i64(value: print);
 end function
 
 function main
-    show(print: 1);
+ show(print: 1);
 end function

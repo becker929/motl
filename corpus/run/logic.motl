@@ -1,9 +1,9 @@
 // expect: exit 0
 function main
-    print_bool(value: and(left: true, right: false));
-    print(text: " ");
-    print_bool(value: or(left: true, right: false));
-    print(text: " ");
-    print_bool(value: not(value: false));
-    print(text: "\n");
+ print_bool(value: and(true, false));
+ print(text: " ");
+ print_bool(value: or(true, false));
+ print(text: " ");
+ print_bool(value: not(false));
+ print(text: "\n");
 end function

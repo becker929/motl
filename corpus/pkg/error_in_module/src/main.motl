@@ -1,5 +1,5 @@
 use helpers;
 
 function main
-    helpers.greet();
+ helpers.greet();
 end function

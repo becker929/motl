@@ -1,6 +1,6 @@
 // expect: error mode_mismatch 2:26
 function take takes sink value: i64
-    _ = value;
+ _ = value;
 end function
 
 function main

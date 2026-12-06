@@ -1,2 +1,2 @@
-error: type_mismatch at 3:31: A string can only be the argument of `print` or `bytes_of`.
+error: type_mismatch at 3:28: A string can only be the argument of `print` or `bytes_of`.
   help: Text as data is bytes: `let word: array 5 of u8 = bytes_of(text: "hello");`.

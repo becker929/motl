@@ -20,7 +20,6 @@ type token = {
   text : string; (* source text; "" for strings *)
   off : int;
   stop : int;
-  first : bool; (* the first token on its line *)
 }
 
 let keywords =
@@ -161,13 +160,6 @@ let tokenize (src : Source.t) : token array =
     else None
   in
 
-  (* elseif: {|else if(?![A-Za-z0-9_])|} *)
-  let match_elseif i =
-    let w = "else if" in
-    let rec ok k = k = 7 || (at (i + k) = Char.code w.[k] && ok (k + 1)) in
-    if ok 0 && not (is_any_word (at (i + 7))) then Some (i + 7) else None
-  in
-
   (* MESSAGES.md: which bad_string problem a failed string has. The scan
      runs from the opening quote at [i]. *)
   let string_problem i =
@@ -305,24 +297,9 @@ let tokenize (src : Source.t) : token array =
   in
 
   let toks = ref [] in
-  (* the last token: its kind, line, and the column just after it *)
-  let prev = ref None in
-  let found_of kind i j = match kind with Str _ -> "a string" | _ -> "`" ^ text i j ^ "`" in
-  let spacing kind i j =
-    let p = src.pos.(i) in
-    match !prev with
-    | Some (pk, line, stop) when line = p.line ->
-      let gap = p.col - stop in
-      if no_space pk kind then (if gap <> 0 then fail "bad_layout.no_space" p [ ("found", found_of kind i j) ])
-      else if gap <> 1 then fail "bad_layout.one_space" p [ ("found", found_of kind i j) ]
-    | _ -> ()
-  in
   let emit kind i j =
-    spacing kind i j;
     let p = src.pos.(i) in
-    let first = match !prev with Some (_, line, _) -> line <> p.line | None -> true in
-    toks := { kind; pos = p; text = (match kind with Str _ -> "" | _ -> text i j); off = i; stop = j; first } :: !toks;
-    prev := Some (kind, p.line, p.col + (j - i))
+    toks := { kind; pos = p; text = (match kind with Str _ -> "" | _ -> text i j); off = i; stop = j } :: !toks
   in
   let rec loop i =
     if i >= n then ()
@@ -330,11 +307,6 @@ let tokenize (src : Source.t) : token array =
       let c = cps.(i) in
       if c = 0x20 || c = 0x0a then loop (i + 1)
       else if c = ch '/' && at (i + 1) = ch '/' then begin
-        let p = src.pos.(i) in
-        (match !prev with
-         | Some (_, line, stop) when line = p.line && p.col - stop <> 1 ->
-           fail "bad_layout.one_space" p [ ("found", "`//`") ]
-         | _ -> ());
         loop (run (fun c -> c >= 0x20 && c <= 0x7e) (i + 2))
       end
       else
@@ -344,9 +316,6 @@ let tokenize (src : Source.t) : token array =
           match match_int i with
           | Some j -> emit (Int (text i j)) i j; loop j
           | None -> (
-            match match_elseif i with
-            | Some j -> emit (Keyword "else if") i j; loop j
-            | None -> (
             match match_ident i with
             | Some j ->
               let s = text i j in
@@ -364,11 +333,11 @@ let tokenize (src : Source.t) : token array =
               | None -> (
                 match match_punct i with
                 | Some j -> emit (Punct (text i j)) i j; loop j
-                | None -> no_match i)))))
+                | None -> no_match i))))
   in
   let last =
     match loop 0 with
-    | () -> { kind = Eof; pos = src.end_pos; text = ""; off = n; stop = n; first = true }
-    | exception (Diag.Error (_, _, p, _, _) as e) -> { kind = Lex_error e; pos = p; text = ""; off = n; stop = n; first = true }
+    | () -> { kind = Eof; pos = src.end_pos; text = ""; off = n; stop = n }
+    | exception (Diag.Error (_, _, p, _, _) as e) -> { kind = Lex_error e; pos = p; text = ""; off = n; stop = n }
   in
   Array.of_list (List.rev (last :: !toks))

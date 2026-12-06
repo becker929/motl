@@ -1,12 +1,12 @@
 // expect: exit 0
 function main
-    let left: f32 = 1.5;
-    let right: f32 = 2.25;
-    print_i64(value: truncate multiply(left: add(left: left, right: right), right: 100.0) to i64);
-    print(text: " ");
-    let narrowed: f32 = truncate 0.1 to f32;
-    print_u64(value: bitcast narrowed to u32);
-    print(text: " ");
-    print_i64(value: truncate convert left to f64 to i64);
-    print(text: "\n");
+ let left: f32 = 1.5;
+ let right: f32 = 2.25;
+ print_i64(value: truncate multiply(add(left, right), 100.0) to i64);
+ print(text: " ");
+ let narrowed: f32 = truncate 0.1 to f32;
+ print_u64(value: bitcast narrowed to u32);
+ print(text: " ");
+ print_i64(value: truncate convert left to f64 to i64);
+ print(text: "\n");
 end function

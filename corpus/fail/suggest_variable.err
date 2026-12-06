@@ -1,2 +1,2 @@
-error: unknown_name at 4:22: Nothing named `cout` exists here.
+error: unknown_name at 4:19: Nothing named `cout` exists here.
   help: Did you mean `count`?

@@ -1,8 +1,8 @@
 // expect: exit 0
 function main
-    print(text: "??= ??/ ??(\n");
+ print(text: "??= ??/ ??(\n");
 end function
 
 function never_called
-    print(text: "x\n");
+ print(text: "x\n");
 end function

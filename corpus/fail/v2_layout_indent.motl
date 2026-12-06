@@ -1,5 +1,0 @@
-// expect: error bad_layout 4:1
-function main
-    print(text: "a");
-print(text: "b");
-end function

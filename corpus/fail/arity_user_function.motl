@@ -1,8 +1,8 @@
-// expect: error wrong_arity 7:22
+// expect: error wrong_arity 7:19
 function area takes width: i64, height: i64 returns i64
-    return multiply(left: width, right: height);
+ return multiply(width, height);
 end function
 
 function main
-    print_i64(value: area(width: 3));
+ print_i64(value: area(width: 3));
 end function

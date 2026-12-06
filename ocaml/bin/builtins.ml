@@ -140,8 +140,8 @@ let signature_text name (params : (mode * ty * string) list) ret fails =
 (* ${signature} of a built-in. *)
 let signature name =
   match name with
-  | "and" | "or" -> "`" ^ name ^ " takes left: bool, right: bool returns bool`"
-  | "not" -> "`not takes value: bool returns bool`"
+  | "and" | "or" -> "`" ^ name ^ "(bool, bool)`, which returns `bool`"
+  | "not" -> "`not(bool)`, which returns `bool`"
   | "print" -> "`print takes text: string`"
   | "print_i64" -> "`print_i64 takes value: i64`"
   | "print_u64" -> "`print_u64 takes value: u64`"
@@ -155,17 +155,17 @@ let signature name =
   | "copy_bytes" -> "`copy_bytes takes inout destination: slice of u8, position: u64, source: slice of u8 returns u64 fails format_error`"
   | "bytes_of" -> "`bytes_of takes text: string`"
   | "fill" -> "`fill takes value`"
-  | "add" | "subtract" | "multiply" -> Printf.sprintf "`%s(left: ..., right: ...)`, where both are the same number type" name
+  | "add" | "subtract" | "multiply" -> Printf.sprintf "`%s(..., ...)`, where both are the same number type" name
   | "wrap_add" | "wrap_subtract" | "wrap_multiply" | "divide_truncate" | "divide_floor" | "remainder" | "modulo" ->
-    Printf.sprintf "`%s(left: ..., right: ...)`, where both are the same integer type" name
-  | "divide" -> "`divide(left: ..., right: ...)`, where both are the same float type"
-  | "negate" -> "`negate(value: ...)`, where it is a signed integer or a float"
+    Printf.sprintf "`%s(..., ...)`, where both are the same integer type" name
+  | "divide" -> "`divide(..., ...)`, where both are the same float type"
+  | "negate" -> "`negate(...)`, where it is a signed integer or a float"
   | "bit_and" | "bit_or" | "bit_exclusive_or" | "shift_left" | "shift_right" ->
-    Printf.sprintf "`%s(left: ..., right: ...)`, where both are the same unsigned type" name
-  | "bit_not" -> "`bit_not(value: ...)`, where it is an unsigned type"
-  | "fused_multiply_add" -> "`fused_multiply_add(first: ..., second: ..., third: ...)`, where all three are the same float type"
-  | "equal" | "not_equal" -> Printf.sprintf "`%s(left: ..., right: ...)`, where both are the same number type, `bool`, or choice" name
-  | "less" | "less_or_equal" | "greater" | "greater_or_equal" -> Printf.sprintf "`%s(left: ..., right: ...)`, where both are the same number type" name
+    Printf.sprintf "`%s(..., ...)`, where both are the same unsigned type" name
+  | "bit_not" -> "`bit_not(...)`, where it is an unsigned type"
+  | "fused_multiply_add" -> "`fused_multiply_add(..., ..., ...)`, where all three are the same float type"
+  | "equal" | "not_equal" -> Printf.sprintf "`%s(..., ...)`, where both are the same number type, `bool`, or choice" name
+  | "less" | "less_or_equal" | "greater" | "greater_or_equal" -> Printf.sprintf "`%s(..., ...)`, where both are the same number type" name
   | "expect_equal" -> "`expect_equal(got: ..., expected: ...)`, where both are the same integer type or `bool`"
   | _ -> (
     match find name with

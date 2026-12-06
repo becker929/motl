@@ -1,2 +1,0 @@
-error: bad_layout at 3:11: There is a space before `(`.
-  help: MotL puts no space before `,`, `;`, `:`, `)` and `.`, none after `(` and `.`, and none between a name and its `(`.

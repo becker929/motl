@@ -1,8 +1,8 @@
 // expect: exit 0
 function main
-    let start: u64 = clock_monotonic_nanoseconds();
-    sleep_milliseconds(milliseconds: 20);
-    let elapsed: u64 = subtract(left: clock_monotonic_nanoseconds(), right: start);
-    print_bool(value: greater_or_equal(left: elapsed, right: 20000000));
-    print(text: "\n");
+ let start: u64 = clock_monotonic_nanoseconds();
+ sleep_milliseconds(milliseconds: 20);
+ let elapsed: u64 = subtract(clock_monotonic_nanoseconds(), start);
+ print_bool(value: greater_or_equal(elapsed, 20000000));
+ print(text: "\n");
 end function

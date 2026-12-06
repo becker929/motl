@@ -1,10 +1,10 @@
-// expect: error mode_mismatch 8:17
+// expect: error mode_mismatch 8:14
 function show takes value: i64
-    print_i64(value: value);
+ print_i64(value);
 end function
 
 function main
-    mutable number: i64 = 0;
-    show(value: inout number);
-    set number to 1;
+ mutable number: i64 = 0;
+ show(value: inout number);
+ set number to 1;
 end function

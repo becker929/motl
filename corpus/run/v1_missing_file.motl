@@ -2,16 +2,16 @@
 constant path: array 11 of u8 = bytes_of(text: "missing.txt");
 
 function main
-    mutable input: file = file_open_read(path: path from 0 to 11) else as failure
-        match failure
-            when file_error.not_found then
-                print(text: "not found\n");
-            when file_error.permission_denied, file_error.already_exists, file_error.is_directory, file_error.not_directory, file_error.no_space, file_error.too_many_open, file_error.bad_path, file_error.io, file_error.unexpected then
-                print(text: "other\n");
-        end match
-        return;
-    end else
-    file_close(handle: sink input) else
-        return;
-    end else
+ mutable input: file = file_open_read(path: path from 0 to 11) else as failure
+  match failure
+   when file_error.not_found then
+    print(text: "not found\n");
+   when file_error.permission_denied, file_error.already_exists, file_error.is_directory, file_error.not_directory, file_error.no_space, file_error.too_many_open, file_error.bad_path, file_error.io, file_error.unexpected then
+    print(text: "other\n");
+  end match
+  return;
+ end else
+ file_close(handle: sink input) else
+  return;
+ end else
 end function

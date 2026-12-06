@@ -1,15 +1,15 @@
 // expect: exit 0
 function power_of_two takes exponent: i64 returns i64
-    mutable result: i64 = 1;
-    mutable done: i64 = 0;
-    while less(left: done, right: exponent) do
-        set result to multiply(left: result, right: 2);
-        set done to add(left: done, right: 1);
-    end while
-    return result;
+ mutable result: i64 = 1;
+ mutable done: i64 = 0;
+ while less(done, exponent) do
+  set result to multiply(result, 2);
+  set done to add(done, 1);
+ end while
+ return result;
 end function
 
 function main
-    print_i64(value: power_of_two(exponent: 62));
-    print(text: "\n");
+ print_i64(value: power_of_two(exponent: 62));
+ print(text: "\n");
 end function

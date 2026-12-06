@@ -1,6 +1,6 @@
 // expect: error bad_main 6:10
 choice oops
-    bad
+ bad
 end choice
 
 function main fails oops

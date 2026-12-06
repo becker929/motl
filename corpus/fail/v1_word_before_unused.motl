@@ -1,4 +1,4 @@
-// expect: error unknown_word 3:9
+// expect: error unknown_word 3:6
 function main
-    let gizmo: i64 = 1;
+ let gizmo: i64 = 1;
 end function

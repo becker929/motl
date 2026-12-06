@@ -1,5 +1,5 @@
 // expect: error void_value 3
 function main
-    let code: i64 = exit(code: 0);
-    print_i64(value: code);
+ let code: i64 = exit(code: 0);
+ print_i64(value: code);
 end function

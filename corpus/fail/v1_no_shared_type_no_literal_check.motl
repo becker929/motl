@@ -1,4 +1,4 @@
-// expect: error unknown_name 3:86
+// expect: error unknown_name 3:68
 function main
-    print_i64(value: truncate fused_multiply_add(first: 9223372036854775808, second: fill, third: 0x10) to i64);
+ print_i64(value: truncate fused_multiply_add(9223372036854775808, fill, 0x10) to i64);
 end function

@@ -1,19 +1,19 @@
-// expect: error duplicate_arm 12:26
+// expect: error duplicate_arm 12:20
 choice color
-    red
-    green
-    blue
+ red
+ green
+ blue
 end choice
 
 function show takes shade: color
-    match shade
-        when color.red, color.green then
-            print(text: "rg");
-        when color.blue, color.red then
-            print(text: "b");
-    end match
+ match shade
+  when color.red, color.green then
+   print(text: "rg");
+  when color.blue, color.red then
+   print(text: "b");
+ end match
 end function
 
 function main
-    show(shade: color.red);
+ show(shade: color.red);
 end function

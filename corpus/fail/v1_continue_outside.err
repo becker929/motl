@@ -1,2 +1,2 @@
-error: break_outside at 3:5: `continue` can only be used inside a loop.
+error: break_outside at 3:2: `continue` can only be used inside a loop.
   help: `break` leaves the innermost `while` or `for`, and `continue` starts its next pass.

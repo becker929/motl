@@ -1,7 +1,7 @@
-// expect: error shadowing 4:9
+// expect: error shadowing 4:6
 function main
-    let index: u64 = 0;
-    for index in 0 to 3 do
-        print_u64(value: index);
-    end for
+ let index: u64 = 0;
+ for index in 0 to 3 do
+  print_u64(value: index);
+ end for
 end function

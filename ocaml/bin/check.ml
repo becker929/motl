@@ -431,6 +431,16 @@ let needs_context (e : expr) =
 (* SPEC 8.2: a call whose name names a struct is a struct literal, and so,
    for its not_struct error, is one whose name is a built-in type or a
    choice. Such a call becomes an E_struct, its labels the field names. *)
+(* SPEC section 6: the operations, which take no labels *)
+let operations =
+  [ "add"; "subtract"; "multiply"; "divide"; "divide_truncate"; "divide_floor"; "remainder"; "modulo"; "wrap_add";
+    "wrap_subtract"; "wrap_multiply"; "negate"; "bit_and"; "bit_or"; "bit_exclusive_or"; "bit_not"; "shift_left";
+    "shift_right"; "fused_multiply_add"; "equal"; "not_equal"; "less"; "less_or_equal"; "greater";
+    "greater_or_equal"; "and"; "or"; "not" ]
+
+(* SPEC 8.1: an argument that is just a variable's name *)
+let bare_name (e : expr) = match e.e with E_path { root; parts = []; _ } -> Some root | _ -> None
+
 let struct_call scope (e : expr) =
   match e.e with
   | E_call (p, lp, args) ->
@@ -452,7 +462,18 @@ let struct_call scope (e : expr) =
         E_struct
           ( p, lp,
             List.map
-              (fun (a : arg) -> { fname = a.label; fpos = a.label_pos; fvalue = a.value; fmode = a.mode; fmpos = a.mpos })
+              (fun (a : arg) ->
+                (* a value that is just a variable named like its field needs no label *)
+                let fname =
+                  if a.label <> "" then a.label
+                  else
+                    match bare_name a.value with
+                    | Some n -> n
+                    | None ->
+                      report ("wrong_label.field", a.label_pos, [ ("struct", p.ptext) ]);
+                      ""
+                in
+                { fname; fpos = a.label_pos; fvalue = a.value; fmode = a.mode; fmpos = a.mpos })
               args,
             e.eclose );
     is_struct
@@ -656,6 +677,7 @@ and struct_lit env scope (p : path) (lb : pos) (inits : field_init list) (rb : p
     List.iter
       (fun fi ->
         match List.assoc_opt fi.fname fields with
+        | _ when fi.fname = "" -> ignore (infer env scope fi.fvalue None) (* wrong_label.field *)
         | None ->
           report ("unknown_field", fi.fpos, [ ("struct", ref_text r); ("field", fi.fname); ("fields", fields_text r) ]);
           ignore (infer env scope fi.fvalue None)
@@ -836,9 +858,20 @@ and exclusive (args : arg list) =
   in
   go [] args
 
-(* SPEC 8.1: after the count, the labels, left to right *)
-and check_labels sigtext (names : string list) (args : arg list) =
-  match List.find_opt (fun ((a : arg), n) -> a.label <> n) (List.combine args names) with
+(* SPEC 8.1: after the count, the labels, left to right. An operation takes
+   none; on any other call a label not written is the argument's own name
+   when the argument is just a variable. *)
+and check_labels ?(operation = false) ?(name = "") sigtext (names : string list) (args : arg list) =
+  let bad ((a : arg), n) =
+    if operation then a.label <> ""
+    else if a.label <> "" then a.label <> n
+    else bare_name a.value <> Some n
+  in
+  match List.find_opt bad (List.combine args names) with
+  | Some (a, _) when operation ->
+    report ("wrong_label.operation", a.label_pos, [ ("name", name); ("signature", sigtext) ])
+  | Some (a, n) when a.label = "" ->
+    report ("wrong_label.missing", a.label_pos, [ ("expected", n); ("signature", sigtext) ])
   | Some (a, n) -> report ("wrong_label", a.label_pos, [ ("label", a.label); ("expected", n); ("signature", sigtext) ])
   | None -> ()
 
@@ -849,7 +882,7 @@ and check_args env scope name sigtext (params : (mode * ty * string) list) (args
       ( "wrong_arity", name_pos,
         [ ("name", name); ("args_n", count n); ("args_m", count k); ("signature", sigtext) ] )
   else begin
-    check_labels sigtext (List.map (fun (_, _, n) -> n) params) args;
+    check_labels ~operation:(List.mem name operations) ~name sigtext (List.map (fun (_, _, n) -> n) params) args;
     List.iteri
       (fun i ((pmode, pty, _), (a : arg)) ->
         mode_check name (i + 1) pmode a;
@@ -889,7 +922,7 @@ and builtin env scope fctx (e : expr) name (k : B.kind) (args : arg list) name_p
     | B.Shared (_, _, B.R_same) | B.Fill | B.Bytes_of -> Poison
   end
   else
-    let () = check_labels sg (B.labels name) args in
+    let () = check_labels ~operation:(List.mem name operations) ~name sg (B.labels name) args in
     let extra_modes () = List.iteri (fun i a -> mode_check name (i + 1) M_let a) args in
     let arg1 =
       match args with a :: _ -> a | [] -> { mode = M_let; mpos = name_pos; value = e; label = ""; label_pos = name_pos }

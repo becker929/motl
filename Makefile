@@ -14,11 +14,14 @@ rust:
 	cargo build --release --quiet --manifest-path rust/Cargo.toml
 
 # The lexicons and the tables built from them, the grammar (LL(1), and the
-# same as SPEC.md's), the reading-aloud test, every compiler against the
-# corpus, and the differential fuzzer: where any two compilers disagree.
+# same as SPEC.md's), the stored form of every program and document, the
+# reading-aloud test, every compiler against the corpus, and the
+# differential fuzzer: where any two compilers disagree.
 test: all
 	python3 -I tools/lexicon.py
 	python3 -I tools/grammar.py
+	python3 -I tools/format.py --check corpus
+	python3 -I tools/format.py --check --markdown README.md SPEC.md targets/http_server/TUTORIAL.md
 	python3 -I tools/read_aloud.py --check
 	python3 -I tools/run_corpus.py
 	python3 -I tools/differential.py -n 1000 --seed 1

@@ -1,5 +1,5 @@
 use alpha;
 
 function main
-    alpha.one();
+ alpha.one();
 end function

@@ -1,0 +1,2 @@
+error: wrong_label at 3:23: `add` takes its arguments without labels.
+  help: Write the values in order: `add(..., ...)`, where both are the same number type.

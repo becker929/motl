@@ -1,8 +1,8 @@
-// expect: error unused_result 7:5
+// expect: error unused_result 7:2
 struct point
-    east: i64
+ east: i64
 end struct
 
 function main
-    point(east: 1);
+ point(east: 1);
 end function

@@ -11,8 +11,6 @@ pub const KEYWORDS: &[&str] = &[
     "for", "in", "match", "when", "end", "break", "continue", "return", "fail", "true", "false", "none", "some",
     "public", "use", "struct", "choice", "constant", "inout", "sink", "test", "convert", "truncate", "bitcast",
     "as", "array", "slice", "optional", "of", "at", "from",
-    // the `elseif` token: never an identifier's spelling
-    "else if",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,8 +57,6 @@ pub struct Token {
     /// Code point offsets of the token in the source.
     pub start: usize,
     pub end: usize,
-    /// The first token on its line.
-    pub first: bool,
 }
 
 /// `[A-Za-z0-9_]`, the class every lookahead uses.
@@ -256,12 +252,6 @@ impl Lexer<'_> {
         fail(key, &[("hex", hex), ("c", &c)])
     }
 
-    /// `elseif`: `else if(?![A-Za-z0-9_])`.
-    fn else_if(&self, i: usize) -> Option<usize> {
-        let ok = "else if".chars().enumerate().all(|(k, c)| self.at(i + k) == Some(c));
-        (ok && !self.at(i + 7).is_some_and(is_word)).then_some(i + 7)
-    }
-
     fn punct(&self, i: usize) -> Option<(usize, Punct)> {
         let c = self.at(i)?;
         let next = self.at(i + 1);
@@ -405,7 +395,7 @@ pub fn lex(source: &Source) -> (Vec<Token>, Option<CompileError>) {
     let mut tokens: Vec<Token> = Vec::new();
     let mut i = 0;
     let error = |tokens: &mut Vec<Token>, pos: Pos, i: usize, e: CompileError| {
-        tokens.push(Token { kind: TokenKind::Error, pos, text: String::new(), start: i, end: i, first: true });
+        tokens.push(Token { kind: TokenKind::Error, pos, text: String::new(), start: i, end: i });
         (std::mem::take(tokens), Some(e))
     };
     while i < source.chars.len() {
@@ -415,18 +405,7 @@ pub fn lex(source: &Source) -> (Vec<Token>, Option<CompileError>) {
             i += 1;
             continue;
         }
-        // the last token on this line, and the column just after it
-        let prev = tokens
-            .last()
-            .filter(|t| t.pos.line == pos.line)
-            .map(|t| (t.kind.clone(), t.pos.col as usize + (t.end - t.start)));
         if c == '/' && lexer.at(i + 1) == Some('/') {
-            if let Some((_, stop)) = &prev {
-                if pos.col as usize != stop + 1 {
-                    let e = CompileError::new("bad_layout.one_space", pos, &[("found", "`//`")]);
-                    return error(&mut tokens, pos, i, e);
-                }
-            }
             i = lexer.run(i + 2, |c| ('\x20'..='\x7e').contains(&c));
             continue;
         }
@@ -434,8 +413,6 @@ pub fn lex(source: &Source) -> (Vec<Token>, Option<CompileError>) {
             Ok((end, TokenKind::Float))
         } else if let Some((end, value)) = lexer.int(i) {
             Ok((end, TokenKind::Int(value)))
-        } else if let Some(end) = lexer.else_if(i) {
-            Ok((end, TokenKind::Keyword("else if")))
         } else if let Some(end) = lexer.ident(i) {
             let word = lexer.text(i, end);
             let kind = match keyword(&word) {
@@ -452,26 +429,13 @@ pub fn lex(source: &Source) -> (Vec<Token>, Option<CompileError>) {
         };
         match result {
             Ok((end, kind)) => {
-                if let Some((pk, stop)) = &prev {
-                    let found = if matches!(kind, TokenKind::Str(_)) { "a string".to_string() } else { format!("`{}`", lexer.text(i, end)) };
-                    let gap = pos.col as usize - stop;
-                    let key = if no_space(pk, &kind) {
-                        (gap != 0).then_some("bad_layout.no_space")
-                    } else {
-                        (gap != 1).then_some("bad_layout.one_space")
-                    };
-                    if let Some(key) = key {
-                        let e = CompileError::new(key, pos, &[("found", &found)]);
-                        return error(&mut tokens, pos, i, e);
-                    }
-                }
-                tokens.push(Token { kind, pos, text: lexer.text(i, end), start: i, end, first: prev.is_none() });
+                tokens.push(Token { kind, pos, text: lexer.text(i, end), start: i, end });
                 i = end;
             }
             Err(e) => return error(&mut tokens, pos, i, e),
         }
     }
     let n = source.chars.len();
-    tokens.push(Token { kind: TokenKind::Eof, pos: source.end_pos(), text: String::new(), start: n, end: n, first: true });
+    tokens.push(Token { kind: TokenKind::Eof, pos: source.end_pos(), text: String::new(), start: n, end: n });
     (tokens, None)
 }

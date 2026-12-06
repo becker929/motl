@@ -1,0 +1,2 @@
+error: wrong_label at 8:27: This value needs the name of its field in `point`.
+  help: Write `field: value`. The name is left out only when the value is a variable named like its field.

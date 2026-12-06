@@ -1,2 +1,2 @@
-error: type_mismatch at 3:51: Argument 1 of `file_open_read` must be `slice of u8`, but this is `array 1 of i64`.
+error: type_mismatch at 3:48: Argument 1 of `file_open_read` must be `slice of u8`, but this is `array 1 of i64`.
   help: It is written `file_open_read takes path: slice of u8 returns file fails file_error`.

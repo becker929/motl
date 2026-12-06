@@ -1,18 +1,18 @@
-// expect: error else_not_ending 16:5
+// expect: error else_not_ending 16:2
 choice parse_error
-    bad
+ bad
 end choice
 
 function parse takes number: i64 returns u64 fails parse_error
-    if less(left: number, right: 0) then
-        fail parse_error.bad;
-    end if
-    return 1;
+ if less(number, 0) then
+  fail parse_error.bad;
+ end if
+ return 1;
 end function
 
 function main
-    let value: u64 = parse(number: 1) else
-        print(text: "failed\n");
-    end else
-    print_u64(value: value);
+ let value: u64 = parse(number: 1) else
+  print(text: "failed\n");
+ end else
+ print_u64(value);
 end function

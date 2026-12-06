@@ -1,4 +1,4 @@
 // expect: exit 0
 function main
-    print(text: "tab\there \"quoted\" back\\slash \u{e9}\n");
+ print(text: "tab\there \"quoted\" back\\slash \u{e9}\n");
 end function

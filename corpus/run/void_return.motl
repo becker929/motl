@@ -1,13 +1,13 @@
 // expect: exit 0
 function maybe takes flag: bool
-    if flag then
-        print(text: "early\n");
-        return;
-    end if
-    print(text: "late\n");
+ if flag then
+  print(text: "early\n");
+  return;
+ end if
+ print(text: "late\n");
 end function
 
 function main
-    maybe(flag: true);
-    maybe(flag: false);
+ maybe(flag: true);
+ maybe(flag: false);
 end function

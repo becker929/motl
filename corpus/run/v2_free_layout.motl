@@ -1,0 +1,9 @@
+// expect: exit 0
+// format: off
+function main
+        let count: i64 =
+  add(1,
+2) ;
+    if   equal( count , 3 )   then print( text :"three\n" ) ;
+  end   if
+            end function

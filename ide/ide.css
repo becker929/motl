@@ -48,6 +48,7 @@ code { font: 13px var(--mono); }
 #top h1 { font-size: 15px; padding: 0 4px; }
 #tabs { display: flex; gap: 2px; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: none; }
 #tabs::-webkit-scrollbar { display: none; }
+#display { min-height: 32px; max-width: 112px; font-size: 13px; }
 .ftab { border: 0; background: transparent; border-radius: 6px; padding: 0 4px 0 10px; min-height: 30px; font-size: 13px; color: var(--muted); gap: 2px; }
 .ftab[aria-selected="true"] { background: var(--sel); color: var(--ink); }
 .ftab .x { width: 22px; height: 22px; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; }

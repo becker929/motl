@@ -39,6 +39,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import motl  # noqa: E402
 import motlkit  # noqa: E402
+import format as motl_format  # noqa: E402
 
 ROOTS = {'workspace': os.path.join(ROOT, 'workspace'), 'motl': ROOT}
 HIDDEN = {'.git', '.build', '_build', 'target', 'build', '__pycache__', '.DS_Store', 'workspace', 'node_modules'}
@@ -114,10 +115,10 @@ TOML = 'name = "%s"\nkind = "%s"\nstack_budget = 262144\nlexicons = [%s]\n'
 # A package named after a target program starts with that target's lexicons.
 TARGET_LEXICONS = {'http_server': ['net'], 'graph_search': ['graph'], 'game_loop': ['time'],
                    'mp3_to_wav': ['audio'], 'parser': ['parse']}
-MAIN = ('function main\n    print(text: "hello\\n");\nend function\n\n'
-        'test "hello runs"\n    expect(condition: true);\nend test\n')
-LIB = ('public function double takes value: i64 returns i64\n    return multiply(left: value, right: 2);\nend function\n\n'
-       'test "doubles"\n    expect_equal(got: double(value: 21), expected: 42);\nend test\n')
+MAIN = ('function main\n print(text: "hello\\n");\nend function\n\n'
+        'test "hello runs"\n expect(condition: true);\nend test\n')
+LIB = ('public function double takes value: i64 returns i64\n return multiply(value, 2);\nend function\n\n'
+       'test "doubles"\n expect_equal(got: double(value: 21), expected: 42);\nend test\n')
 
 
 def new_item(root, path, kind):
@@ -130,7 +131,7 @@ def new_item(root, path, kind):
         os.makedirs(os.path.dirname(full), exist_ok=True)
         text = ''
         if full.endswith('.motl'):
-            text = 'public function hello\n    print(text: "hello\\n");\nend function\n'
+            text = 'public function hello\n print(text: "hello\\n");\nend function\n'
         open(full, 'w').write(text)
     elif kind in ('program', 'library'):
         if root != 'workspace':
@@ -444,6 +445,32 @@ def start_job(kind):
     return jid
 
 
+# ---------------------------------------------------------------- format
+
+def format_text(req):
+    """SPEC.md section 4.1. With `stored`, the stored form of `text`, which
+    is what a file holds. Otherwise a view of it: `indent` spaces a block,
+    lines wrapped at `width` (0 for none), and `lines`, for each line of the
+    view the line of `text` it begins (0 for a blank or continued line).
+    A text that doesn't parse comes back as it is, with `parsed` false."""
+    text = req.get('text')
+    if not isinstance(text, str) or len(text) > MAX_FILE:
+        raise Bad('expected text')
+    if '\n// format: off\n' in text:
+        return {'parsed': False, 'text': text}
+    try:
+        if req.get('stored'):
+            return {'parsed': True, 'text': motl_format.stored(text)[0]}
+        indent = min(max(int(req.get('indent') or 1), 1), 8)
+        width = int(req.get('width') or 0)
+        out, lines = motl_format.view(text, indent, width if width >= 20 else None)
+        return {'parsed': True, 'text': out, 'lines': lines}
+    except motl_format.Unparsed:
+        return {'parsed': False, 'text': text}
+    except (TypeError, ValueError):
+        raise Bad('expected numbers for indent and width')
+
+
 # ---------------------------------------------------------------- HTTP
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -490,6 +517,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             with open(full, 'w', encoding='utf-8', newline='') as f:
                 f.write(text)
             return {'saved': True}
+        if method == 'POST' and p == '/api/format':
+            return format_text(req)
         if method == 'POST' and p == '/api/new':
             new_item(req.get('root'), req.get('path'), req.get('kind'))
             return {'tree': tree(req.get('root'))}

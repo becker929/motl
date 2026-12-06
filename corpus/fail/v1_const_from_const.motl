@@ -4,5 +4,5 @@ constant base: i64 = 1;
 constant other: i64 = base;
 
 function main
-    print_i64(value: other);
+ print_i64(value: other);
 end function

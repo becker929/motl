@@ -1,6 +1,6 @@
-// expect: error unknown_name 4:22
+// expect: error unknown_name 4:19
 function main
-    let count: i64 = 1;
-    let total: i64 = count(red: 1);
-    _ = total;
+ let count: i64 = 1;
+ let total: i64 = count(red: 1);
+ _ = total;
 end function

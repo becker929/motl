@@ -1,6 +1,6 @@
 // expect: error unknown_type 2:33
 function show takes inout peer: conn
-    _ = peer;
+ _ = peer;
 end function
 
 function main

@@ -1,7 +1,7 @@
-// expect: error recursive_type 4:11
+// expect: error recursive_type 4:8
 struct node
-    value: i64
-    next: node
+ value: i64
+ next: node
 end struct
 
 function main

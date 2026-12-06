@@ -1,4 +1,4 @@
 // expect: error bad_string 3
 function main
-    print(text: "bad \q");
+ print(text: "bad \q");
 end function

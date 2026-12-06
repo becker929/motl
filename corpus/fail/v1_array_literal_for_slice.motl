@@ -1,8 +1,8 @@
-// expect: error type_mismatch 7:16
+// expect: error type_mismatch 7:13
 function show takes path: slice of u8
-    print_bytes(bytes: path);
+ print_bytes(bytes: path);
 end function
 
 function main
-    show(path: array(255));
+ show(path: array(255));
 end function

@@ -1,11 +1,11 @@
 // expect: error missing_return 7
 function pick takes flag: bool returns i64
-    if flag then
-        return 1;
-    end if
-    print(text: "none\n");
+ if flag then
+  return 1;
+ end if
+ print(text: "none\n");
 end function
 
 function main
-    print_i64(value: pick(flag: true));
+ print_i64(value: pick(flag: true));
 end function
