@@ -1,0 +1,19 @@
+// expect: error handle_used_after_close 15:24
+constant localhost: array 4 of u8 = array(127, 0, 0, 1);
+
+function main
+ mutable server: listener = tcp_listen(address: localhost, port: 8090, backlog: 4) else
+  return;
+ end else
+ mutable peer: connection = tcp_accept(inout server) else
+  listener_close(sink server) else
+   return;
+  end else
+  return;
+ end else
+ connection_abort(sink peer);
+ connection_abort(sink peer);
+ listener_close(sink server) else
+  return;
+ end else
+end function

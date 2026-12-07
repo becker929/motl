@@ -1,0 +1,4 @@
+// expect: error wrong_arity 3:2
+function main
+ file_open_under();
+end function

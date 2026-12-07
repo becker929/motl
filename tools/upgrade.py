@@ -399,10 +399,11 @@ BUILTIN_LABELS.update({
     'print_bytes': ['bytes'], 'exit': ['code'], 'expect': ['condition'],
     'write_standard_output': ['bytes'], 'file_open_read': ['path'], 'file_create': ['path'],
     'file_read': ['handle', 'buffer'], 'file_write': ['handle', 'bytes'], 'file_close': ['handle'],
+    'file_open_under': ['root', 'path'], 'file_size': ['handle'],
     'tcp_listen': ['address', 'port', 'backlog'], 'tcp_accept': ['server'],
     'connection_read': ['peer', 'buffer', 'timeout_milliseconds'],
     'connection_write': ['peer', 'bytes', 'timeout_milliseconds'],
-    'connection_close': ['peer'], 'listener_close': ['server'],
+    'connection_close': ['peer', 'linger_milliseconds'], 'connection_abort': ['peer'], 'listener_close': ['server'],
     'clock_monotonic_nanoseconds': [], 'sleep_milliseconds': ['milliseconds'],
     'format_u64': ['buffer', 'position', 'value'],
 })

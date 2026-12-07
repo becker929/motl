@@ -170,6 +170,7 @@ let table = [
   ({|unknown_name.in_module_suggest|}, (false, {|The module `${module}` has nothing named `${name}`.|}, {|Did you mean `${module}.${s}`?|}));
   ({|unknown_name.in_module|}, (false, {|The module `${module}` has nothing named `${name}`.|}, {|Check the module's file. Only its `public` declarations can be used from here.|}));
   ({|unused_variable.parameter|}, (false, {|The parameter `${name}` is never used.|}, {|Every parameter must be read. Use it, remove it, or write `_ = ${name};` to ignore it on purpose.|}));
+  ({|unused_variable.handle_parameter|}, (false, {|The parameter `${name}` is never used.|}, {|Every parameter must be read. `${name}` is a handle, so `_ =` can't take it: use it, or remove the parameter.|}));
   ({|unused_variable.write_only|}, (false, {|`${name}` is changed, but its value is never read.|}, {|Every variable must be read. Use it, remove it, or write `_ = ${name};` to ignore it on purpose.|}));
   ({|unused_variable.local|}, (false, {|`${name}` is never used.|}, {|Every variable must be read. Use it, remove it, or write `_ = ${name};` to ignore it on purpose.|}));
   ({|var_never_assigned|}, (false, {|`${name}` is a `mutable`, but it never changes.|}, {|If it should change, change it somewhere, like `set ${name} to ...;`. If it shouldn't, declare it with `let`: `let ${name}: ${t} = ...;`.|}));
@@ -209,6 +210,8 @@ let table = [
   ({|void_value.discard|}, (false, {|`_ =` discards a value, but `${name}` gives none.|}, {|Call it on its own instead: `${name}(...);`.|}));
   ({|void_value|}, (false, {|`${name}` gives no value, so it can't be used here.|}, {|It only does something. Call it as its own statement: `${name}(...);`.|}));
   ({|unused_result|}, (false, {|The result of `${name}` is thrown away.|}, {|Use it, or discard it on purpose with `_ = ${name}(...);`.|}));
+  ({|unused_result.fallible|}, (false, {|The result of `${name}` is thrown away.|}, {|`${name}` can fail, so `_ =` can't take it. Keep it and handle the error, then discard it: `let value: ${t} = ${name}(...) else as failure` and `_ = value;`.|}));
+  ({|unused_result.handle|}, (false, {|The `${t}` that `${name}` gives is thrown away.|}, {|A handle is kept until it's closed. Keep it in a `mutable`, like `mutable value: ${t} = ${name}(...) else as failure`, and close it on every path.|}));
   ({|literal_range|}, (false, {|`${text}` doesn't fit in ${type}.|}, {|${type} holds ${range}.|}));
   ({|no_type_context|}, (false, {|The type of ${what} isn't known here.|}, {|Give it a declared type, like `let empty: optional i64 = none;` or `mutable buffer: array 64 of u8 = fill(value: 0);`.|}));
   ({|array_length|}, (false, {|This array has ${n} elements, but ${type} needs ${m}.|}, {|Give exactly ${m} values, or use `fill(value: ...)` to repeat one.|}));
@@ -238,6 +241,7 @@ let table = [
   ({|recursive_type|}, (false, {|The struct `${struct}` contains itself, through the field `${field}`.|}, {|A struct value can't contain itself, or it would be infinitely big. Store an index into an array instead.|}));
   ({|not_constant|}, (false, {|A constant's value must be written out, and this is computed.|}, {|Constants hold literals: numbers, `true`/`false`, choice variants, `bytes_of(text: "...")`, and arrays and structs of these. Compute values inside a function instead.|}));
   ({|unhandled_error.nested|}, (false, {|`${name}` can fail, so it can't be used inside another expression.|}, {|Call it on its own and handle the error: `let value: ${t} = ${name}(...) else as failure`.|}));
+  ({|unhandled_error.nested_void|}, (false, {|`${name}` can fail, so it can't be used inside another expression.|}, {|It gives no value. Call it as a statement of its own and handle the error: `${name}(...) else as failure`.|}));
   ({|unhandled_error|}, (false, {|`${name}` can fail with ${type}, and this call doesn't handle it.|}, {|Every error is handled where it happens: `${name}(...) else as failure`. The handler must leave: `return`, `fail`, `break`, `continue` or `exit`.|}));
   ({|bad_else.not_fallible|}, (false, {|This value can't fail and isn't optional, so it has nothing for `else` to handle.|}, {|Remove the `else` block.|}));
   ({|bad_else.binding_on_optional|}, (false, {|An optional has no error to name, so `else` takes no name here.|}, {|Write `else` with no name.|}));

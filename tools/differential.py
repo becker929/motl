@@ -27,7 +27,7 @@ WORDS = ['let', 'mutable', 'set', 'to', 'function', 'takes', 'returns', 'if', 't
          'bool', 'add', 'subtract', 'multiply', 'negate', 'equal', 'less', 'length', 'fill', 'print', 'print_i64',
          'print_u64', 'expect', 'expect_equal', 'file', 'connection', 'true', 'false', '0', '1', '255', '256',
          'negate(1)', 'negate(value: 1)', '1.5', '"x"', 'xx', 'gizmo', 'request', 'value_2', 'left:', 'right:', 'value:', 'text:', 'first:', 'got:', 'east:',
-         'array(1, 2)', '[', ']', '(', ')', '{', '}', ',', ';', ':', '.', '..', '=', '_', '?', '\n', '\n    ', '    ']
+         'array(1, 2)', 'connection_close', 'connection_abort', 'file_open_under', 'file_size', 'listener', '[', ']', '(', ')', '{', '}', ',', ';', ':', '.', '..', '=', '_', '?', '\n', '\n    ', '    ']
 
 
 def mutate(src, r):
@@ -75,7 +75,11 @@ def observe(compiler, path, work, run):
     built, log = motlkit.build_c(stem + '.c', stem)
     if not built:
         return 'clang_failed', log[:2000]
-    status, out, errtext = motlkit.run_exe(stem, timeout=5, cwd=work)
+    # Each build runs in a directory of its own, so files one creates
+    # don't change what the next one sees.
+    rundir = os.path.join(work, compiler + '_run')
+    os.makedirs(rundir)
+    status, out, errtext = motlkit.run_exe(stem, timeout=5, cwd=rundir)
     return 'ran', '%s\n%r\n%s' % (status, out[:4000], errtext[:2000])
 
 

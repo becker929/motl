@@ -42,9 +42,12 @@ static State copy(State s) {
 }
 
 static const char *close_text(const Local *l) {
-    if (l->type->k == TK_FILE) return strf("`file_close(handle: sink %s) else as failure`", l->name);
-    if (l->type->k == TK_CONN) return strf("`connection_close(peer: sink %s) ...`", l->name);
-    return strf("`listener_close(server: sink %s) ...`", l->name);
+    /* the label is left out when the handle is named like the parameter (SPEC.md section 8.1) */
+    const char *label = l->type->k == TK_FILE ? "handle" : l->type->k == TK_CONN ? "peer" : "server";
+    char *arg = strcmp(l->name, label) == 0 ? strf("sink %s", l->name) : strf("%s: sink %s", label, l->name);
+    if (l->type->k == TK_FILE) return strf("`file_close(%s) else as failure`", arg);
+    if (l->type->k == TK_CONN) return strf("`connection_close(%s, linger_milliseconds: 1000) ...`", arg);
+    return strf("`listener_close(%s) ...`", arg);
 }
 
 static _Noreturn void not_closed(const Local *l, Pos pos) {

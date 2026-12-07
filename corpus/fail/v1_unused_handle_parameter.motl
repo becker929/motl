@@ -1,0 +1,6 @@
+// expect: error unused_variable 2:27
+function show takes inout document: file
+end function
+
+function main
+end function

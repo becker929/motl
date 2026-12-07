@@ -787,6 +787,7 @@ and fallible fctx name fails ret name_pos =
     match fctx with
     | Top_else -> ()
     | Top_no_else -> report ("unhandled_error", name_pos, [ ("name", name); ("type", show et) ])
+    | Nested when ret = Void -> report ("unhandled_error.nested_void", name_pos, [ ("name", name) ])
     | Nested -> report ("unhandled_error.nested", name_pos, [ ("name", name); ("t", bare ret) ]))
 
 and mode_check name i (pmode : mode) (a : arg) =
@@ -1301,7 +1302,22 @@ and check_stmt env scope (s : stmt) : bool * local list =
       | E_struct _ -> t <> Poison
       | _ -> false
     in
-    let unused () = if gives_value then report ("unused_result", c.epos, [ ("name", call_name c) ]) in
+    let unused () =
+      if gives_value then begin
+        (* `_ =` can't take a call that can fail, so the help shows the way that works *)
+        let result =
+          match c.e with
+          | E_call ({ res = R_fn sg; _ }, _, _) -> Some sg.sret
+          | E_call ({ res = R_builtin n; _ }, _, _) -> (
+            match B.find n with Some (B.Fixed (_, r, _)) -> Some r | _ -> None)
+          | _ -> None
+        in
+        match (callee_fails scope c, result) with
+        | _, Some (Handle _ as r) -> report ("unused_result.handle", c.epos, [ ("name", call_name c); ("t", bare r) ])
+        | Some _, Some r -> report ("unused_result.fallible", c.epos, [ ("name", call_name c); ("t", bare r) ])
+        | _ -> report ("unused_result", c.epos, [ ("name", call_name c) ])
+      end
+    in
     let binding =
       match els with
       | None -> unused (); None
@@ -1480,11 +1496,14 @@ type hstate = Live | Consumed of int
 
 type loop_ctx = { start : (local * hstate) list; mutable inner : local list }
 
+let close_arg label name = if name = label then "sink " ^ name else label ^ ": sink " ^ name
+
 let close_text (l : local) =
   match l.lty with
-  | Handle H_file -> Printf.sprintf "`file_close(handle: sink %s) else as failure`" l.lname
-  | Handle H_conn -> Printf.sprintf "`connection_close(peer: sink %s) ...`" l.lname
-  | _ -> Printf.sprintf "`listener_close(server: sink %s) ...`" l.lname
+  (* the label is left out when the handle is named like the parameter (SPEC 8.1) *)
+  | Handle H_file -> Printf.sprintf "`file_close(%s) else as failure`" (close_arg "handle" l.lname)
+  | Handle H_conn -> Printf.sprintf "`connection_close(%s, linger_milliseconds: 1000) ...`" (close_arg "peer" l.lname)
+  | _ -> Printf.sprintf "`listener_close(%s) ...`" (close_arg "server" l.lname)
 
 let not_closed (l : local) p = fail "handle_not_closed" p [ ("name", l.lname); ("close", close_text l) ]
 
@@ -1494,6 +1513,12 @@ let handle_local (e : expr) =
   | _ -> None
 
 let state_of st l = List.assq_opt l st
+
+(* Live or consumed; the line a handle was consumed on is only for messages. *)
+let same_state a b =
+  match (a, b) with
+  | Some Live, Some Live | Some (Consumed _), Some (Consumed _) | None, None -> true
+  | _ -> false
 
 let set st l v = List.map (fun (x, s) -> if x == l then (x, v) else (x, s)) st
 
@@ -1558,7 +1583,7 @@ and merge (p : pos) (st : (local * hstate) list) (results : (local * hstate) lis
     List.iter
       (fun (l, _) ->
         let v = state_of first l in
-        if List.exists (fun r -> state_of r l <> v) rest then fail "handle_maybe_closed" p [ ("name", l.lname) ])
+        if List.exists (fun r -> not (same_state (state_of r l) v)) rest then fail "handle_maybe_closed" p [ ("name", l.lname) ])
       st;
     Some first
 
@@ -1568,7 +1593,7 @@ and loop_body st body (p_end : pos) =
   (match walk_block st body decls (Some ctx) with
    | Some st' ->
      List.iter
-       (fun (l, v) -> if state_of st' l <> Some v then fail "handle_closed_in_loop" p_end [ ("name", l.lname) ])
+       (fun (l, v) -> if not (same_state (state_of st' l) (Some v)) then fail "handle_closed_in_loop" p_end [ ("name", l.lname) ])
        st
    | None -> ());
   Some st
@@ -1625,7 +1650,7 @@ and walk_stmt st (s : stmt) decls loop =
     | Some c ->
       (match live_in st (List.rev c.inner) with l :: _ -> not_closed l s.spos | [] -> ());
       List.iter
-        (fun (l, v) -> if state_of st l <> Some v then fail "handle_closed_in_loop" s.spos [ ("name", l.lname) ])
+        (fun (l, v) -> if not (same_state (state_of st l) (Some v)) then fail "handle_closed_in_loop" s.spos [ ("name", l.lname) ])
         c.start;
       None)
 
@@ -1725,7 +1750,7 @@ let check_body (mi : Prog.modinfo) ~fn_name ~fkey ~(params : param list) ~ret ~f
       if not (l.read || (l.lkind = L_param M_inout && l.assigned)) then
         fail
           (match l.lkind with
-           | L_param _ -> "unused_variable.parameter"
+           | L_param _ -> (match l.lty with Handle _ -> "unused_variable.handle_parameter" | _ -> "unused_variable.parameter")
            | _ -> if l.assigned then "unused_variable.write_only" else "unused_variable.local")
           l.lpos nv;
       if l.lkind = L_var && not l.assigned then fail "var_never_assigned" l.lpos (("t", l.ltext) :: nv))

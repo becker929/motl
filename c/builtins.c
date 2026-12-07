@@ -39,6 +39,7 @@ static const char *runtime_name(const char *name) {
         {"connection_read", "conn_read"},
         {"connection_write", "conn_write"},
         {"connection_close", "conn_close"},
+        {"connection_abort", "conn_abort"},
         {"clock_monotonic_nanoseconds", "clock_mono_ns"},
         {"sleep_milliseconds", "sleep_ms"},
     };
@@ -178,6 +179,11 @@ void init_builtins(void) {
     param(b, MODE_LET, "path", slice_u8);
     b = rt(B_FILE_CREATE, "file_create", &T_FILE, fe);
     param(b, MODE_LET, "path", slice_u8);
+    b = rt(B_FILE_OPEN_UNDER, "file_open_under", &T_FILE, fe);
+    param(b, MODE_LET, "root", slice_u8);
+    param(b, MODE_LET, "path", slice_u8);
+    b = rt(B_FILE_SIZE, "file_size", &T_U64, fe);
+    param(b, MODE_INOUT, "handle", &T_FILE);
     b = rt(B_FILE_READ, "file_read", &T_U64, fe);
     param(b, MODE_INOUT, "handle", &T_FILE);
     param(b, MODE_INOUT, "buffer", slice_u8);
@@ -201,6 +207,9 @@ void init_builtins(void) {
     param(b, MODE_LET, "bytes", slice_u8);
     param(b, MODE_LET, "timeout_milliseconds", &T_U32);
     b = rt(B_CONN_CLOSE, "connection_close", &T_VOID, ne);
+    param(b, MODE_SINK, "peer", &T_CONN);
+    param(b, MODE_LET, "linger_milliseconds", &T_U32);
+    b = rt(B_CONN_ABORT, "connection_abort", &T_VOID, NULL);
     param(b, MODE_SINK, "peer", &T_CONN);
     b = rt(B_LISTENER_CLOSE, "listener_close", &T_VOID, ne);
     param(b, MODE_SINK, "server", &T_LISTENER);

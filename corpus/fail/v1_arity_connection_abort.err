@@ -1,0 +1,2 @@
+error: wrong_arity at 3:2: `connection_abort` takes 1 argument, but this call gives no arguments.
+  help: It is written `connection_abort takes sink peer: connection`.

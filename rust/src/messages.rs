@@ -1004,6 +1004,12 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "unused_variable.handle_parameter",
+        message: r#"The parameter `${name}` is never used."#,
+        help: r#"Every parameter must be read. `${name}` is a handle, so `_ =` can't take it: use it, or remove the parameter."#,
+        names: false,
+    },
+    Template {
         key: "unused_variable.write_only",
         message: r#"`${name}` is changed, but its value is never read."#,
         help: r#"Every variable must be read. Use it, remove it, or write `_ = ${name};` to ignore it on purpose."#,
@@ -1238,6 +1244,18 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "unused_result.fallible",
+        message: r#"The result of `${name}` is thrown away."#,
+        help: r#"`${name}` can fail, so `_ =` can't take it. Keep it and handle the error, then discard it: `let value: ${t} = ${name}(...) else as failure` and `_ = value;`."#,
+        names: false,
+    },
+    Template {
+        key: "unused_result.handle",
+        message: r#"The `${t}` that `${name}` gives is thrown away."#,
+        help: r#"A handle is kept until it's closed. Keep it in a `mutable`, like `mutable value: ${t} = ${name}(...) else as failure`, and close it on every path."#,
+        names: false,
+    },
+    Template {
         key: "literal_range",
         message: r#"`${text}` doesn't fit in ${type}."#,
         help: r#"${type} holds ${range}."#,
@@ -1409,6 +1427,12 @@ pub const TEMPLATES: &[Template] = &[
         key: "unhandled_error.nested",
         message: r#"`${name}` can fail, so it can't be used inside another expression."#,
         help: r#"Call it on its own and handle the error: `let value: ${t} = ${name}(...) else as failure`."#,
+        names: false,
+    },
+    Template {
+        key: "unhandled_error.nested_void",
+        message: r#"`${name}` can fail, so it can't be used inside another expression."#,
+        help: r#"It gives no value. Call it as a statement of its own and handle the error: `${name}(...) else as failure`."#,
         names: false,
     },
     Template {

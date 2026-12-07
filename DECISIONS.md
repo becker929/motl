@@ -10,7 +10,7 @@ These are small and low-risk. Each fixes something the critique showed is wrong 
 
 | Decision | Options | Lean | Status |
 | --- | --- | --- | --- |
-| Fix outdated docs | Fix now, or batch with v0.3 | Fix now: MESSAGES says bit operations are missing; it still shows `?T` and `}`; the tutorial shows `[80]u8` and `{ file, net }` | Leaning |
+| Fix outdated docs | Fix now, or batch with v0.3 | Fix now: MESSAGES says bit operations are missing, and still shows `?T` and `}`. (The tutorial's `[80]u8` and `{ file, net }` are fixed.) | Leaning |
 | Handlers on `_ =` and `return` | Allow `_ = call(...) otherwise` and `return call(...) otherwise`, or keep temporaries | Allow. It removes throwaway names like `ok_length`. Fix the `unused_result` help too | Leaning |
 | `at` with a dotted index | Make `buffer at line.path_low` index by the field, or keep "name it first" | Index by the field. Today it parses as `(buffer at line).path_low` | Leaning |
 | Word for "up to, not including" | `until` for loops and slices, keep `to` | `until`: `0 until count`. `to` stays for `set` and `convert` | Leaning |

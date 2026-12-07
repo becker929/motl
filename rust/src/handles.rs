@@ -36,9 +36,10 @@ struct Walk<'a> {
 
 fn close_text(name: &str, kind: &str) -> String {
     match kind {
-        "file" => format!("`file_close(handle: sink {name}) else as failure`"),
-        "connection" => format!("`connection_close(peer: sink {name}) ...`"),
-        _ => format!("`listener_close(server: sink {name}) ...`"),
+        // the label is left out when the handle is named like the parameter (SPEC.md section 8.1)
+        "file" => format!("`file_close({}) else as failure`", close_arg("handle", name)),
+        "connection" => format!("`connection_close({}, linger_milliseconds: 1000) ...`", close_arg("peer", name)),
+        _ => format!("`listener_close({}) ...`", close_arg("server", name)),
     }
 }
 
@@ -325,4 +326,8 @@ pub fn walk(fx: &Fx, body: &Block) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn close_arg(label: &str, name: &str) -> String {
+    if name == label { format!("sink {name}") } else { format!("{label}: sink {name}") }
 }

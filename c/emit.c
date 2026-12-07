@@ -580,6 +580,13 @@ static char *emit_call(Em *em, Expr *e) {
         line(em, "motl_sleep_ms(%s);", a0);
         return NULL;
     }
+    case B_CONN_ABORT: {
+        /* the one runtime function that takes a handle and can't fail */
+        ArgList args = {{0}, 0};
+        emit_arg(em, e, 0, b->modes[0], b->params[0], &args, true, false);
+        line(em, "motl_conn_abort(%s);", buf_str(&args.text));
+        return NULL;
+    }
     default:
         break;
     }

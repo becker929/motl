@@ -149,6 +149,8 @@ def http_request(raw, timeout=5):
 
 
 def check_http(exe, work):
+    # Made here, not stored: a copied fixture would follow the link.
+    os.symlink('../secret.txt', os.path.join(work, 'www', 'escape.txt'))
     proc = subprocess.Popen([exe], cwd=work, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
         for _ in range(50):
@@ -179,6 +181,9 @@ def check_http(exe, work):
             ('HTTP/1.1 is answered as 1.0', b'GET /docs/notes.txt HTTP/1.1\r\nHost: x\r\n\r\n', ok(b'text/plain', notes)),
             ('a missing file', b'GET /nope.html HTTP/1.0\r\n\r\n', err(404, 'Not Found')),
             ('a folder', b'GET /docs HTTP/1.0\r\n\r\n', err(404, 'Not Found')),
+            ('a path in the wrong case', b'GET /INDEX.HTML HTTP/1.0\r\n\r\n', err(404, 'Not Found')),
+            ('an empty name in a path', b'GET /docs//notes.txt HTTP/1.0\r\n\r\n', err(404, 'Not Found')),
+            ('a symbolic link out of www', b'GET /escape.txt HTTP/1.0\r\n\r\n', err(404, 'Not Found')),
             ('escaping the folder', b'GET /../secret.txt HTTP/1.0\r\n\r\n', err(400, 'Bad Request')),
             ('.. hidden in a path', b'GET /docs/../../secret.txt HTTP/1.0\r\n\r\n', err(400, 'Bad Request')),
             ('another method', b'POST / HTTP/1.0\r\n\r\n', err(405, 'Method Not Allowed')),

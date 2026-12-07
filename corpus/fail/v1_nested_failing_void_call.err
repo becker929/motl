@@ -1,0 +1,2 @@
+error: unhandled_error at 8:19: `file_close` can fail, so it can't be used inside another expression.
+  help: It gives no value. Call it as a statement of its own and handle the error: `file_close(...) else as failure`.

@@ -1,0 +1,2 @@
+error: unused_result at 8:2: The `connection` that `tcp_accept` gives is thrown away.
+  help: A handle is kept until it's closed. Keep it in a `mutable`, like `mutable value: connection = tcp_accept(...) else as failure`, and close it on every path.

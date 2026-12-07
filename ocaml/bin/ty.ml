@@ -46,7 +46,7 @@ let error_enums =
   [ ("io_error", [ "broken_pipe"; "no_space"; "io"; "unexpected" ]);
     ("file_error",
       [ "not_found"; "permission_denied"; "already_exists"; "is_directory"; "not_directory"; "no_space";
-        "too_many_open"; "bad_path"; "io"; "unexpected" ]);
+        "too_many_open"; "bad_path"; "is_link"; "not_regular"; "io"; "unexpected" ]);
     ("net_error",
       [ "address_in_use"; "address_unavailable"; "permission_denied"; "connection_reset"; "timed_out";
         "too_many_open"; "unexpected" ]);

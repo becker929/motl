@@ -152,8 +152,8 @@ static Item *make_enum(const char *name, const char *const *vars) {
 void init_types(void) {
     static const char *const io[] = {"broken_pipe", "no_space", "io", "unexpected", NULL};
     static const char *const file[] = {"not_found", "permission_denied", "already_exists", "is_directory",
-                                       "not_directory", "no_space", "too_many_open", "bad_path", "io",
-                                       "unexpected", NULL};
+                                       "not_directory", "no_space", "too_many_open", "bad_path", "is_link",
+                                       "not_regular", "io", "unexpected", NULL};
     static const char *const net[] = {"address_in_use", "address_unavailable", "permission_denied",
                                       "connection_reset", "timed_out", "too_many_open", "unexpected", NULL};
     static const char *const fmt[] = {"no_room", NULL};

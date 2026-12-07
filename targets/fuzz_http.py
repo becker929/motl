@@ -10,7 +10,9 @@ delivered whole, split into small timed pieces, in bursts of several
 connections, and by clients that hang up or reset mid-request.
 
 --slow adds clients that trickle a request one byte at a time; the server
-must drop them about 5 seconds after they connect, with no response.
+must drop them about 5 seconds after they connect, with no response, and
+at once: a dropped client that keeps its socket open must not delay the
+next one.
 
 On a mismatch it prints the case, writes the request to
 fuzz-http-failure.bin in the current directory, and exits 1.
@@ -20,6 +22,7 @@ import random
 import select
 import shutil
 import socket
+import stat
 import struct
 import subprocess
 import sys
@@ -73,16 +76,39 @@ def model(work, data, closed):
         return {error(400)}
     if line[:first] != b'GET':
         return {error(405)}
-    fs = b'www' + (b'/index.html' if path == b'/' else path)
-    if len(fs) > 1023 or b'\0' in fs:
+    name = b'index.html' if path == b'/' else path[1:]
+    body = resolve(os.path.join(work.encode(), b'www'), name)
+    if body is None:
         return {error(404)}
-    try:
-        with open(os.path.join(work.encode(), fs), 'rb') as f:
-            body = f.read()
-    except (OSError, ValueError):
-        return {error(404)}
-    return {b'HTTP/1.0 200 OK\r\nContent-Type: ' + content_type(fs) + b'\r\nContent-Length: ' +
+    return {b'HTTP/1.0 200 OK\r\nContent-Type: ' + content_type(name) + b'\r\nContent-Length: ' +
             str(len(body)).encode() + b'\r\n\r\n' + body}
+
+
+def resolve(root, name):
+    """The file's bytes if name names a regular file under root by the rules
+    of the README: names joined by single slashes, each matching an entry on
+    disk byte for byte, none a symbolic link. Otherwise None."""
+    if not name or len(name) > 1023 or b'\0' in name:
+        return None
+    parts = name.split(b'/')
+    if any(p in (b'', b'.', b'..') or len(p) > 255 for p in parts):
+        return None
+    d = root
+    for i, p in enumerate(parts):
+        if p not in os.listdir(d):
+            return None
+        full = os.path.join(d, p)
+        st = os.lstat(full)
+        if stat.S_ISLNK(st.st_mode):
+            return None
+        if i < len(parts) - 1:
+            if not stat.S_ISDIR(st.st_mode):
+                return None
+            d = full
+        elif not stat.S_ISREG(st.st_mode):
+            return None
+    with open(full, 'rb') as f:
+        return f.read()
 
 
 # ---------------------------------------------------------------- requests
@@ -109,19 +135,29 @@ def extra_files(work, rnd):
         with open(p, 'wb') as f:
             f.write(body)
     os.makedirs(os.path.join(www, 'emptydir'), exist_ok=True)
-    paths = []
+    os.symlink('index.html', os.path.join(www, 'link.html'))
+    os.symlink('../secret.txt', os.path.join(www, 'escape.txt'))
+    os.symlink('docs', os.path.join(www, 'linkdir'))
+    os.mkfifo(os.path.join(www, 'pipe.txt'))
+    paths = [b'/link.html', b'/escape.txt', b'/linkdir/notes.txt', b'/pipe.txt', b'/INDEX.HTML', b'/Index.html',
+             b'/docs/./notes.txt', b'/docs//notes.txt', b'/docs/notes.txt/', b'/cafe\xcc\x81.txt', b'/upper.html']
     for root, dirs, names in os.walk(www):
         rel = root[len(www):]
         paths.append((rel or '') + '/')
         paths.append(rel)
         paths.extend(rel + '/' + n for n in names)
-    return [p.encode() for p in paths if p]
+    return [p if isinstance(p, bytes) else p.encode() for p in paths if p]
 
 
 def gen_path(rnd, known):
     r = rnd.random()
     if r < 0.45:
         p = rnd.choice(known)
+        if rnd.random() < 0.1:
+            # Flip one letter's case: on a volume that ignores case, the
+            # same file, which the README says must not be served.
+            k = rnd.randrange(len(p))
+            p = p[:k] + p[k:k + 1].swapcase() + p[k + 1:]
     elif r < 0.55:
         p = b'/' + rnd.choice([b'', b'nope', b'nope.html', b'index.htm', b'INDEX.HTML', b'docs/', b'docs//notes.txt',
                                b'/', b'index.html/', b'index.html?x=1', b'%2e%2e/secret.txt', b'caf\xc3\xa9.txt',
@@ -275,8 +311,13 @@ def send_slow(data):
     except OSError:
         pass
     took = time.monotonic() - start
+    # Hold the socket open, ignoring the server's end of data, and time the
+    # next client. A server still lingering on this one makes it wait.
+    start = time.monotonic()
+    next_reply = send_whole(b'GET / HTTP/1.0\r\n\r\n')
+    waited = time.monotonic() - start
     s.close()
-    return got, took
+    return got, took, next_reply, waited
 
 
 # ---------------------------------------------------------------- main
@@ -316,6 +357,12 @@ def main(argv):
         elif a == '--slow':
             opts['slow'] = True
             i += 1
+        elif a in ('-h', '--help'):
+            sys.stdout.write(__doc__)
+            return 0
+        elif a.startswith('-'):
+            sys.stderr.write('fuzz_http.py: unknown option %s\n%s' % (a, __doc__))
+            return 2
         else:
             args.append(a)
             i += 1
@@ -384,11 +431,14 @@ def main(argv):
                     sys.stdout.flush()
             if opts['slow']:
                 for data in (b'GET / HTTP/1.0\r\n\r\n', b'GET /big.bin HTTP/1.1\r\nHost: x\r\n\r\n'):
-                    got, took = send_slow(data)
+                    got, took, next_reply, waited = send_slow(data)
                     if got != NO_REPLY or not 4.5 <= took <= 6.5:
                         fail(proc, 'a client sending a byte every 1.2 s got %d bytes after %.1f s; it should be '
                              'dropped at about 5 s with no reply' % (len(got), took), data)
-                    print('  a trickling client was dropped after %.1f s' % took)
+                    if next_reply not in model(work, b'GET / HTTP/1.0\r\n\r\n', True) or waited > 1.0:
+                        fail(proc, 'after dropping a trickling client that keeps its socket open, the next client '
+                             'waited %.1f s; the server should drop it at once (connection_abort), not linger' % waited, data)
+                    print('  a trickling client was dropped after %.1f s, and the next client waited %.2f s' % (took, waited))
             print('PASS: %d cases (%s), no mismatches, the server is still up.' % (
                 n, ', '.join('%s %d' % kv for kv in sorted(counts.items()))))
             print('  responses checked: %s' % ', '.join('%s %d' % kv for kv in sorted(stats.items())))

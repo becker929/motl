@@ -1,0 +1,2 @@
+error: wrong_arity at 3:2: `file_size` takes 1 argument, but this call gives no arguments.
+  help: It is written `file_size takes inout handle: file returns u64 fails file_error`.

@@ -3,6 +3,7 @@
 pub const NAMES: &[&str] = &["core", "audio", "graph", "math", "net", "parse", "time"];
 
 pub const WORDS: &[(&str, usize)] = &[
+    ("abort", 0),
     ("accept", 0),
     ("add", 0),
     ("address", 0),
@@ -212,6 +213,7 @@ pub const WORDS: &[(&str, usize)] = &[
     ("life", 6),
     ("limit", 0),
     ("line", 0),
+    ("linger", 0),
     ("listen", 0),
     ("listener", 0),
     ("localhost", 4),
@@ -432,6 +434,7 @@ pub const WORDS: &[(&str, usize)] = &[
     ("u8", 0),
     ("unary", 5),
     ("unavailable", 0),
+    ("under", 0),
     ("unexpected", 0),
     ("unknown", 0),
     ("unused", 0),

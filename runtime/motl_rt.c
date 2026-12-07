@@ -3,6 +3,7 @@
 #include "motl_rt.h"
 
 #include <arpa/inet.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -322,6 +323,137 @@ uint32_t motl_file_write(motl_file *handle, const uint8_t *bytes, uint64_t len, 
     return 0;
 }
 
+/* True if dir has an entry whose name is exactly name[0..len], byte for
+ * byte. On a volume that folds case or Unicode normalization, open() would
+ * also find other spellings; readdir returns the names as stored. */
+static bool exact_entry(int dir, const char *name, size_t len, uint32_t *err) {
+    DIR *d;
+    struct dirent *e;
+    bool found = false;
+    int copy = dup(dir);
+    if (copy < 0) {
+        *err = file_err(errno);
+        return false;
+    }
+    d = fdopendir(copy);
+    if (d == NULL) {
+        *err = file_err(errno);
+        close(copy);
+        return false;
+    }
+    errno = 0;
+    while ((e = readdir(d)) != NULL) {
+        if (strlen(e->d_name) == len && memcmp(e->d_name, name, len) == 0) {
+            found = true;
+            break;
+        }
+    }
+    *err = found ? 0 : (errno != 0 ? file_err(errno) : MOTL_FILE_NOT_FOUND + 1);
+    closedir(d);
+    return found;
+}
+
+/* The rules for path in SPEC.md section 9.2: names joined by single '/',
+ * no '.', '..' or empty name, each 1 to 255 bytes. */
+static bool under_path_ok(const uint8_t *path, uint64_t len) {
+    uint64_t i = 0;
+    if (len == 0 || len > 1023) return false;
+    while (i <= len) {
+        uint64_t j = i;
+        while (j < len && path[j] != '/') {
+            if (path[j] == 0) return false;
+            j++;
+        }
+        if (j == i || j - i > 255) return false;
+        if (path[i] == '.' && (j - i == 1 || (j - i == 2 && path[i + 1] == '.'))) return false;
+        if (j == len) return true;
+        i = j + 1;
+        if (i == len) return false; /* a trailing '/' */
+    }
+    return false;
+}
+
+uint32_t motl_file_open_under(const uint8_t *root, uint64_t root_len, const uint8_t *path, uint64_t path_len,
+                              motl_file *out) {
+    char croot[1024];
+    char name[256];
+    int dir;
+    uint64_t i = 0;
+    if (!c_path(root, root_len, croot) || !under_path_ok(path, path_len)) return MOTL_FILE_BAD_PATH + 1;
+    do {
+        dir = open(croot, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    } while (dir < 0 && errno == EINTR);
+    if (dir < 0) return file_err(errno);
+    for (;;) {
+        struct stat st;
+        uint32_t err = 0;
+        uint64_t j = i;
+        bool last;
+        int fd;
+        while (j < path_len && path[j] != '/') j++;
+        memcpy(name, path + i, (size_t)(j - i));
+        name[j - i] = 0;
+        last = j == path_len;
+        if (!exact_entry(dir, name, (size_t)(j - i), &err)) {
+            close(dir);
+            return err;
+        }
+        if (fstatat(dir, name, &st, AT_SYMLINK_NOFOLLOW) != 0) {
+            err = file_err(errno);
+            close(dir);
+            return err;
+        }
+        if (S_ISLNK(st.st_mode)) {
+            close(dir);
+            return MOTL_FILE_IS_LINK + 1;
+        }
+        if (!last) {
+            if (!S_ISDIR(st.st_mode)) {
+                close(dir);
+                return MOTL_FILE_NOT_DIRECTORY + 1;
+            }
+            do {
+                fd = openat(dir, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+            } while (fd < 0 && errno == EINTR);
+            err = fd < 0 ? (errno == ELOOP ? MOTL_FILE_IS_LINK + 1 : file_err(errno)) : 0;
+            close(dir);
+            if (fd < 0) return err;
+            dir = fd;
+            i = j + 1;
+            continue;
+        }
+        if (S_ISDIR(st.st_mode)) {
+            close(dir);
+            return MOTL_FILE_IS_DIRECTORY + 1;
+        }
+        if (!S_ISREG(st.st_mode)) {
+            close(dir);
+            return MOTL_FILE_NOT_REGULAR + 1;
+        }
+        /* O_NONBLOCK so a FIFO swapped in since the fstatat can't block the open. */
+        do {
+            fd = openat(dir, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+        } while (fd < 0 && errno == EINTR);
+        err = fd < 0 ? (errno == ELOOP ? MOTL_FILE_IS_LINK + 1 : file_err(errno)) : 0;
+        close(dir);
+        if (fd < 0) return err;
+        if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+            close(fd);
+            return MOTL_FILE_NOT_REGULAR + 1;
+        }
+        (void)fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK);
+        out->fd = fd;
+        return 0;
+    }
+}
+
+uint32_t motl_file_size(motl_file *handle, uint64_t *size) {
+    struct stat st;
+    if (fstat(handle->fd, &st) != 0) return file_err(errno);
+    *size = st.st_size < 0 ? 0 : (uint64_t)st.st_size;
+    return 0;
+}
+
 uint32_t motl_file_close(motl_file handle) {
     /* close is not retried on EINTR: on macOS the descriptor is gone either way. */
     if (close(handle.fd) != 0 && errno != EINTR) return file_err(errno);
@@ -414,9 +546,47 @@ uint32_t motl_conn_write(motl_conn *peer, const uint8_t *bytes, uint64_t len, ui
     return 0;
 }
 
-uint32_t motl_conn_close(motl_conn peer) {
-    if (close(peer.fd) != 0 && errno != EINTR) return net_err(errno);
-    return 0;
+static uint64_t mono_ms(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) trap_named("internal");
+    return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
+}
+
+/* SPEC.md section 9.3: end of data, then read and drop until the peer
+ * closes, at most linger_ms in all, then close. Nothing is left unread, so
+ * the close can't become a reset. */
+uint32_t motl_conn_close(motl_conn peer, uint32_t linger_ms) {
+    uint32_t err = 0;
+    uint64_t deadline = mono_ms() + linger_ms;
+    uint8_t scrap[4096];
+    if (shutdown(peer.fd, SHUT_WR) != 0 && errno != ENOTCONN) err = net_err(errno);
+    while (err == 0) {
+        ssize_t n;
+        uint32_t wait = 0;
+        if (linger_ms != 0) {
+            uint64_t now = mono_ms();
+            if (now >= deadline) {
+                err = MOTL_NET_TIMED_OUT + 1;
+                break;
+            }
+            wait = (uint32_t)(deadline - now);
+        }
+        err = wait_fd(peer.fd, POLLIN, wait);
+        if (err != 0) break;
+        do {
+            n = recv(peer.fd, scrap, sizeof scrap, 0);
+        } while (n < 0 && errno == EINTR);
+        if (n == 0) break;
+        if (n < 0) err = net_err(errno);
+    }
+    if (close(peer.fd) != 0 && errno != EINTR && err == 0) err = net_err(errno);
+    return err;
+}
+
+void motl_conn_abort(motl_conn peer) {
+    struct linger now = {1, 0};
+    (void)setsockopt(peer.fd, SOL_SOCKET, SO_LINGER, &now, sizeof now);
+    (void)close(peer.fd);
 }
 
 uint32_t motl_listener_close(motl_listener server) {
