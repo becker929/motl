@@ -70,6 +70,7 @@ python3 -I targets/check.py http_server workspace/http_server
 | `grammar.ebnf` | the grammar alone, as data, which `tools/grammar.py` checks is LL(1) and the same as SPEC.md's |
 | `MESSAGES.md` | the exact text of every error and its help line; all three compilers print it byte for byte |
 | `DECISIONS.md` | design decisions still open, each with its options and current lean, to settle by v0.3 |
+| `ROADMAP.md` | the plan from v0.2 to a ZPKT audio engine: one Rust compiler, a ladder of audio targets, then self-hosting |
 | `c/` `ocaml/` `rust/` | the three compilers; each reads `.motl` and writes C99 |
 | `runtime/` | the trusted C runtime: checked arithmetic and conversions (generated, with 2.1 million generated tests), output, files, sockets, time, the test harness |
 | `lexicon/` | the words names are made of: `core.txt` for every program, plus one file per domain (`net`, `audio`, `graph`, `parse`, `time`, `math`). Each word appears once, with what it means |
