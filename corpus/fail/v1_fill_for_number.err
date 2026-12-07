@@ -1,2 +1,2 @@
-error: type_mismatch at 5:15: Argument 1 of `print_i64` must be `i64`, but this is an array.
-  help: It is written `print_i64(i64)`.
+error: type_mismatch at 5:22: Argument 1 of `print_i64` must be `i64`, but this is an array.
+  help: It is written `print_i64 takes value: i64`.

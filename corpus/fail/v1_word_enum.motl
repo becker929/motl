@@ -1,7 +1,7 @@
 // expect: error unknown_word 2:8
-choice hue {
+choice hue
     red
-}
+end choice
 
-function main() {
-}
+function main
+end function

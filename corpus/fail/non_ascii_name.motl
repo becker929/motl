@@ -1,5 +1,5 @@
 // expect: error illegal_character 3
-function main() {
+function main
     let café: i64 = 1;
-    print_i64(café);
-}
+    print_i64(value: café);
+end function

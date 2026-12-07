@@ -1,2 +1,0 @@
-// expect: error syntax_error 2:23
-function value(): i64 return 1;

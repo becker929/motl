@@ -1,2 +1,2 @@
-error: missing_field at 8:43: The value of `point` is missing the field `north`.
+error: missing_field at 8:40: The value of `point` is missing the field `north`.
   help: A struct value gives every field, in order: `east` and `north`.

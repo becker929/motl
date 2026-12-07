@@ -1,8 +1,0 @@
-// expect: error syntax_error 5:1
-function helper() {
-}
-
-use other;
-
-function main() {
-}

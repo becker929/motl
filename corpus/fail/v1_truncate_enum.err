@@ -1,2 +1,2 @@
-error: bad_conversion at 7:15: `truncate` can't convert `color` to `u8`.
-  help: Use `as`.
+error: bad_conversion at 7:22: `truncate` can't convert `color` to `u8`.
+  help: Use `convert`.

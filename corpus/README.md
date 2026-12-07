@@ -1,6 +1,6 @@
 # The corpus
 
-Programs every compiler must handle identically. `make test` runs them all against every built compiler. `make corpus` regenerates them from `tools/gen_corpus.py` (slice 1) and `tools/gen_corpus_v01.py` (everything newer, whose files start with `v1_`).
+Programs every compiler must handle identically. `make test` runs them all against every built compiler. The files themselves are the source: edit them directly. Files starting with `v1_` began in MotL v0.1, and `v2_` in v0.2; `tools/upgrade.py` converted the v0.1 programs to v0.2 syntax, and moved each expected error position to where the same token now stands.
 
 | Directory | Built with | First line | Also |
 |---|---|---|---|

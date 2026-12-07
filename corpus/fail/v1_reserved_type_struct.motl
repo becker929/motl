@@ -1,7 +1,7 @@
 // expect: error reserved_name 2:8
-struct file {
+struct file
     east: i64
-}
+end struct
 
-function main() {
-}
+function main
+end function

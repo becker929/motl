@@ -1,0 +1,2 @@
+error: syntax_error at 2:6: Expected a description in quotes after `test`, found `adds`.
+  help: Write `test "adds two numbers"`, then the test's statements, then `end test`.

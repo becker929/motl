@@ -1,0 +1,2 @@
+error: syntax_error at 3:16: Expected `do` after the condition of `while`, found `then`.
+  help: Write `while running do`, with the statements on the lines after it, and close it with `end while`.

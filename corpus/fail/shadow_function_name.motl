@@ -1,10 +1,10 @@
 // expect: error shadowing 8
-function helper(): i64 {
+function helper returns i64
     return 1;
-}
+end function
 
-function main() {
-    print_i64(helper());
+function main
+    print_i64(value: helper());
     let helper: i64 = 2;
-    print_i64(helper);
-}
+    print_i64(value: helper);
+end function

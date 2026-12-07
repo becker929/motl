@@ -1,2 +1,2 @@
 error: no_type_context at 3:9: The type of `fill` isn't known here.
-  help: Give it a declared type, like `let empty: ?i64 = none;` or `mutable buffer: [64]u8 = fill(0);`.
+  help: Give it a declared type, like `let empty: optional i64 = none;` or `mutable buffer: array 64 of u8 = fill(value: 0);`.

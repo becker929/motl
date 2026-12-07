@@ -1,2 +1,0 @@
-error: syntax_error at 3:5: MotL writes `const` as `constant`.
-  help: Keywords are whole words: `function`, `public`, `constant`, `choice` and `mutable`.

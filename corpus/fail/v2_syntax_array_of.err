@@ -1,0 +1,2 @@
+error: syntax_error at 3:24: Expected `of` after the array's length, found `u8`.
+  help: Write the length, then `of` and the element type: `array 16 of u8`.

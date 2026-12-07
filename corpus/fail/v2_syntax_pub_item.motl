@@ -1,0 +1,3 @@
+// expect: error syntax_error 2:8
+public test "x"
+end test

@@ -1,2 +1,0 @@
-error: syntax_error at 3:19: Expected `=` and a starting value after `let count: i64`, found `;`.
-  help: Every variable starts with a value: `let count: i64 = ...;`.

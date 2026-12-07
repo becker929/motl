@@ -1,0 +1,3 @@
+// expect: error syntax_error 2:27
+function area takes width i64
+end function

@@ -1,0 +1,4 @@
+// expect: error syntax_error 3:23
+function main
+    let request: http.5 = 1;
+end function

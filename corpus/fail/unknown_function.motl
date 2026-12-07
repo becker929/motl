@@ -1,4 +1,4 @@
 // expect: error unknown_name 3
-function main() {
+function main
     missing();
-}
+end function

@@ -1,5 +1,5 @@
-// expect: error type_mismatch 4:29
-function main() {
+// expect: error type_mismatch 4:49
+function main
     let small: u8 = 1;
-    print_u64(bit_or(small, "x"));
-}
+    print_u64(value: bit_or(left: small, right: "x"));
+end function

@@ -1,30 +1,31 @@
 // expect: exit 0
-constant greeting: [5]u8 = bytes_of("hello");
-constant label: [2]u8 = bytes_of("n=");
+constant greeting: array 5 of u8 = bytes_of(text: "hello");
 
-function main() {
-    print_bytes(greeting[0..5]);
-    print(" ");
-    print_bytes(greeting[1..3]);
-    print("\n");
-    mutable buffer: [16]u8 = fill(0);
+constant label: array 2 of u8 = bytes_of(text: "n=");
+
+function main
+    print_bytes(bytes: greeting from 0 to 5);
+    print(text: " ");
+    print_bytes(bytes: greeting from 1 to 3);
+    print(text: "\n");
+    mutable buffer: array 16 of u8 = fill(value: 0);
     mutable position: u64 = 0;
-    let copied: u64 = copy_bytes(inout buffer[0..16], position, label[0..2]) else _ {
+    let copied: u64 = copy_bytes(destination: inout buffer from 0 to 16, position: position, source: label from 0 to 2) else
         return;
-    }
-    position = add(position, copied);
-    let digits: u64 = format_u64(inout buffer[0..16], position, 42) else _ {
+    end else
+    set position to add(left: position, right: copied);
+    let digits: u64 = format_u64(buffer: inout buffer from 0 to 16, position: position, value: 42) else
         return;
-    }
-    position = add(position, digits);
-    buffer[position] = 10;
-    print_bytes(buffer[0..add(position, 1)]);
-    let tiny: [2]u8 = [0, 0];
-    mutable room: [2]u8 = tiny;
-    let wrote: u64 = format_u64(inout room[0..2], 0, 12345) else failure {
-        print_bool(equal(failure, format_error.no_room));
-        print("\n");
+    end else
+    set position to add(left: position, right: digits);
+    set buffer at position to 10;
+    print_bytes(bytes: buffer from 0 to add(left: position, right: 1));
+    let tiny: array 2 of u8 = array(0, 0);
+    mutable room: array 2 of u8 = tiny;
+    let wrote: u64 = format_u64(buffer: inout room from 0 to 2, position: 0, value: 12345) else as failure
+        print_bool(value: equal(left: failure, right: format_error.no_room));
+        print(text: "\n");
         return;
-    }
-    print_u64(wrote);
-}
+    end else
+    print_u64(value: wrote);
+end function

@@ -1,6 +1,6 @@
-# MotL v0.1: three prototype compilers, one corpus, the runtime, the IDE.
+# MotL v0.2: three prototype compilers, one corpus, the runtime, the IDE.
 
-.PHONY: all c ocaml rust test play stop corpus lexicon
+.PHONY: all c ocaml rust test fuzz play stop lexicon
 
 all: c ocaml rust
 
@@ -13,11 +13,21 @@ ocaml:
 rust:
 	cargo build --release --quiet --manifest-path rust/Cargo.toml
 
-# The lexicons and the tables built from them, then every compiler against
-# the corpus, plus where they disagree.
+# The lexicons and the tables built from them, the grammar (LL(1), and the
+# same as SPEC.md's), the reading-aloud test, every compiler against the
+# corpus, and the differential fuzzer: where any two compilers disagree.
 test: all
 	python3 -I tools/lexicon.py
+	python3 -I tools/grammar.py
+	python3 -I tools/read_aloud.py --check
 	python3 -I tools/run_corpus.py
+	python3 -I tools/differential.py -n 1000 --seed 1
+
+# A longer fuzzing run: make fuzz SEED=7 N=5000
+SEED ?= 1
+N ?= 3000
+fuzz: all
+	python3 -I tools/differential.py -n $(N) --seed $(SEED)
 
 # Regenerate each compiler's word table from lexicon/ (SPEC.md section 7.5).
 lexicon:
@@ -32,8 +42,3 @@ play: all
 
 stop:
 	tmux kill-session -t motl-ide
-
-# Regenerate the corpus from tools/gen_corpus.py (overwrites corpus files).
-corpus:
-	python3 -I tools/gen_corpus.py .
-	python3 -I tools/gen_corpus_v01.py

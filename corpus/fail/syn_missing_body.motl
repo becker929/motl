@@ -1,2 +1,0 @@
-// expect: error syntax_error 2:17
-function main() print("x");

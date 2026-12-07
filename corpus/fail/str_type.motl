@@ -1,5 +1,5 @@
 // expect: error unknown_type 3
-function main() {
+function main
     let message: str = "x";
-    print(message);
-}
+    print(text: message);
+end function

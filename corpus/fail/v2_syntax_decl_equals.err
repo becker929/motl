@@ -1,0 +1,2 @@
+error: syntax_error at 3:31: Expected `=` and a starting value after `let count: array 2 of i64`, found `array`.
+  help: Every variable starts with a value: `let count: array 2 of i64 = ...;`.

@@ -1,0 +1,2 @@
+error: syntax_error at 3:10: Expected `(` after `count`, found `;`.
+  help: To call a function, put its arguments in parentheses: `count(...);`. To change a variable, write `set count to value;`.

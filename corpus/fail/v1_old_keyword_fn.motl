@@ -1,3 +1,0 @@
-// expect: error syntax_error 2:1
-fn main() {
-}

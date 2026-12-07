@@ -1,0 +1,2 @@
+error: syntax_error at 3:10: Expected `:` after the field `east`, found `i64`.
+  help: Each field has a type: `east: i64`.

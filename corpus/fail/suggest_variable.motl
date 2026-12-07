@@ -1,5 +1,5 @@
-// expect: error unknown_name 4:15
-function main() {
+// expect: error unknown_name 4:22
+function main
     let count: i64 = 1;
-    print_i64(cout);
-}
+    print_i64(value: cout);
+end function

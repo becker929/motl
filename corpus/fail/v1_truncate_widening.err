@@ -1,2 +1,2 @@
-error: bad_conversion at 4:15: `truncate` can't convert `u8` to `u64`.
-  help: Use `as`, which converts any value that fits.
+error: bad_conversion at 4:22: `truncate` can't convert `u8` to `u64`.
+  help: Use `convert`, which converts any value that fits.

@@ -1,0 +1,4 @@
+// expect: error syntax_error 3:24
+function main
+    print_i64(value: 1 2);
+end function

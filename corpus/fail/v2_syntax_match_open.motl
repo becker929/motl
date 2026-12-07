@@ -1,0 +1,6 @@
+// expect: error syntax_error 4:5
+function main
+    match 1
+    else
+    end match
+end function

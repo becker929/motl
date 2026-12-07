@@ -1,0 +1,2 @@
+error: syntax_error at 4:1: Found `struct` inside the `function` that starts on line 2.
+  help: Declarations like this go at the top level of the file, outside every function.

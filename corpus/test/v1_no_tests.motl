@@ -1,4 +1,4 @@
 // expect: test 0
-function main() {
-    print("hi\n");
-}
+function main
+    print(text: "hi\n");
+end function

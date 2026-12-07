@@ -1,2 +1,2 @@
-error: type_mismatch at 4:23: Argument 1 of `bit_and` must be an unsigned integer, but this is `i32`.
-  help: It is written `bit_and(left, right)`, where both are the same unsigned type.
+error: type_mismatch at 4:36: Argument 1 of `bit_and` must be an unsigned integer, but this is `i32`.
+  help: It is written `bit_and(left: ..., right: ...)`, where both are the same unsigned type.

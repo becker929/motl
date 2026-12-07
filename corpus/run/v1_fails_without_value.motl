@@ -1,24 +1,24 @@
 // expect: exit 3
-choice check_error {
+choice check_error
     negative
-}
+end choice
 
-function require_positive(number: i64) fails check_error {
-    if less(number, 0) {
+function require_positive takes number: i64 fails check_error
+    if less(left: number, right: 0) then
         fail check_error.negative;
-    }
-}
+    end if
+end function
 
-function main() {
-    require_positive(5) else _ {
-        print("five failed\n");
+function main
+    require_positive(number: 5) else
+        print(text: "five failed\n");
         return;
-    }
-    print("five ok\n");
-    require_positive(negate(5)) else failure {
-        print_bool(equal(failure, check_error.negative));
-        print("\n");
-        exit(3);
-    }
-    print("not reached\n");
-}
+    end else
+    print(text: "five ok\n");
+    require_positive(number: negate(value: 5)) else as failure
+        print_bool(value: equal(left: failure, right: check_error.negative));
+        print(text: "\n");
+        exit(code: 3);
+    end else
+    print(text: "not reached\n");
+end function

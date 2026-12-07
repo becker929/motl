@@ -1,5 +1,5 @@
 // expect: error void_value 3:24
-function main() {
-    let nothing: i64 = sleep_milliseconds(1);
+function main
+    let nothing: i64 = sleep_milliseconds(milliseconds: 1);
     _ = nothing;
-}
+end function

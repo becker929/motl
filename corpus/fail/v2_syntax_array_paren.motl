@@ -1,0 +1,4 @@
+// expect: error syntax_error 3:40
+function main
+    let values: array 2 of i64 = array 1, 2;
+end function

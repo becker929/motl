@@ -1,0 +1,2 @@
+error: syntax_error at 2:34: Expected `of` after `slice`, found `u8`.
+  help: A slice type names its element type: `slice of u8`.

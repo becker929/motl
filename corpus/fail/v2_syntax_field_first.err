@@ -1,0 +1,2 @@
+error: syntax_error at 3:1: Expected a field name after `struct point`, found `end`.
+  help: `end` is a keyword, so it can't be used as a name. Pick another name.

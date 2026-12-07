@@ -318,10 +318,10 @@ and ex (e : expr) : string =
       tmp (cty e.ety) (Printf.sprintf "{ true, %s }" a)
     | E_conv (kw, _, v) -> conversion kw v e.ety
     | E_array es ->
-      let atoms = operands (List.map (fun x -> { mode = M_let; mpos = x.epos; value = x }) es) in
+      let atoms = operands (List.map (fun x -> { mode = M_let; mpos = x.epos; value = x; label = ""; label_pos = x.epos }) es) in
       tmp (cty e.ety) ("{ { " ^ String.concat ", " atoms ^ " } }")
     | E_struct (_, _, fs, _) ->
-      let atoms = operands (List.map (fun f -> { mode = M_let; mpos = f.fpos; value = f.fvalue }) fs) in
+      let atoms = operands (List.map (fun f -> { mode = M_let; mpos = f.fpos; value = f.fvalue; label = ""; label_pos = f.fpos }) fs) in
       tmp (cty e.ety) ("{ " ^ String.concat ", " atoms ^ " }")
     | E_path p -> fst (place p)
     | E_call (p, _, args) -> (
@@ -345,7 +345,9 @@ and conversion kw (v : expr) (target : ty) : string =
     let ok = tmp "bool" (Printf.sprintf "%s < %du" u n) in
     line (Printf.sprintf "if (!%s) motl_trap(MOTL_TRAP_CONVERSION);" ok);
     u
-  | from, _ -> tmp (cty target) (Printf.sprintf "motl_%s_%s_%s(%s)" kw (tn from) (tn target) a)
+  | from, _ ->
+    let kw = if kw = "convert" then "as" else kw in
+    tmp (cty target) (Printf.sprintf "motl_%s_%s_%s(%s)" kw (tn from) (tn target) a)
 
 and builtin (e : expr) name (args : arg list) : string =
   let arg i = (List.nth args i).value in

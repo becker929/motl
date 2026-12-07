@@ -1,10 +1,10 @@
-// expect: error mode_mismatch 8:10
-function show(value: i64) {
-    print_i64(value);
-}
+// expect: error mode_mismatch 8:17
+function show takes value: i64
+    print_i64(value: value);
+end function
 
-function main() {
+function main
     mutable number: i64 = 0;
-    show(inout number);
-    number = 1;
-}
+    show(value: inout number);
+    set number to 1;
+end function

@@ -1,4 +1,4 @@
-// expect: error bad_string 3:11
-function main() {
-    print("x\u{110000}");
-}
+// expect: error bad_string 3:17
+function main
+    print(text: "x\u{110000}");
+end function

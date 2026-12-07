@@ -1,5 +1,5 @@
 use alpha;
 
-public function two() {
+public function two
     alpha.three();
-}
+end function

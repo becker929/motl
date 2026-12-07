@@ -1,11 +1,11 @@
 // expect: exit 0
-function fill_in(inout slot: i64) {
-    slot = 42;
-}
+function fill_in takes inout slot: i64
+    set slot to 42;
+end function
 
-function main() {
+function main
     mutable answer: i64 = 0;
-    fill_in(inout answer);
-    print_i64(answer);
-    print("\n");
-}
+    fill_in(slot: inout answer);
+    print_i64(value: answer);
+    print(text: "\n");
+end function

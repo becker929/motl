@@ -1,4 +1,4 @@
-// expect: error type_mismatch 3:16
-function main() {
-    print(less([1, 2], 3));
-}
+// expect: error type_mismatch 3:28
+function main
+    print(text: less(left: array(1, 2), right: 3));
+end function

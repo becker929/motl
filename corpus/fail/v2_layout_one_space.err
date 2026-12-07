@@ -1,0 +1,2 @@
+error: bad_layout at 3:10: Expected one space before `count`.
+  help: Words and values on a line are separated by exactly one space.

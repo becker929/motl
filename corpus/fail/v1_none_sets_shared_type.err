@@ -1,2 +1,2 @@
-error: type_mismatch at 3:22: Argument 2 of `add` must be a number, but this is `none`.
-  help: It is written `add(left, right)`, where both are the same number type.
+error: type_mismatch at 3:42: Argument 2 of `add` must be a number, but this is `none`.
+  help: It is written `add(left: ..., right: ...)`, where both are the same number type.

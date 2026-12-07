@@ -1,9 +1,9 @@
 // expect: error var_never_assigned 4:13
-function main() {
+function main
     mutable total: i64 = 0;
     mutable index: i64 = 1;
-    while less_or_equal(index, 10) {
-        total = add(total, index);
-    }
-    print_i64(total);
-}
+    while less_or_equal(left: index, right: 10) do
+        set total to add(left: total, right: index);
+    end while
+    print_i64(value: total);
+end function

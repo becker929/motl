@@ -1,12 +1,11 @@
 // expect: error type_mismatch 3:11
-function show(flag: bool) {
-    match flag {
-        when true {
-            print("yes");
-        }
-    }
-}
+function show takes flag: bool
+    match flag
+        when true then
+            print(text: "yes");
+    end match
+end function
 
-function main() {
-    show(true);
-}
+function main
+    show(flag: true);
+end function

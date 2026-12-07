@@ -1,11 +1,11 @@
 // expect: error recursive_type 3:12
-struct outer {
+struct outer
     inner: middle
-}
+end struct
 
-struct middle {
-    items: [2]outer
-}
+struct middle
+    items: array 2 of outer
+end struct
 
-function main() {
-}
+function main
+end function

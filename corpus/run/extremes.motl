@@ -1,9 +1,9 @@
 // expect: exit 0
-function main() {
-    print_i64(9223372036854775807);
-    print(" ");
-    print_i64(0x7fffffffffffffff);
-    print(" ");
-    print_i64(subtract(negate(9223372036854775807), 1));
-    print("\n");
-}
+function main
+    print_i64(value: 9223372036854775807);
+    print(text: " ");
+    print_i64(value: 0x7fffffffffffffff);
+    print(text: " ");
+    print_i64(value: subtract(left: negate(value: 9223372036854775807), right: 1));
+    print(text: "\n");
+end function

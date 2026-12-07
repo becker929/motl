@@ -1,0 +1,6 @@
+// expect: error bad_layout 3:1
+struct point
+east: i64
+end struct
+function main
+end function

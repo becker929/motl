@@ -1,11 +1,11 @@
 // expect: exit 0
-function main() {
+function main
     mutable index: i64 = 1;
     mutable total: i64 = 0;
-    while less_or_equal(index, 10) {
-        total = add(total, index);
-        index = add(index, 1);
-    }
-    print_i64(total);
-    print("\n");
-}
+    while less_or_equal(left: index, right: 10) do
+        set total to add(left: total, right: index);
+        set index to add(left: index, right: 1);
+    end while
+    print_i64(value: total);
+    print(text: "\n");
+end function

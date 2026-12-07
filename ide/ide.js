@@ -318,11 +318,11 @@
 
   function testsHtml() {
     const d = state.tests;
-    if (!d) return '<p class="hint">Test builds the package\'s tests (every <code>test "..." { }</code> block) and runs each one in its own process. A test passes if it returns, and fails if it traps, as <code>expect</code> and <code>expect_eq</code> do.</p>';
+    if (!d) return '<p class="hint">Test builds the package\'s tests (every <code>test "..."</code> block, closed by <code>end test</code>) and runs each one in its own process. A test passes if it returns, and fails if it traps, as <code>expect</code> and <code>expect_equal</code> do.</p>';
     if (d.outcome === 'error') return errorCard(d);
     if (d.outcome === 'build_failed') return outcomeHtml(d);
     let html = '';
-    if (!d.tests.length) html += '<p class="hint">No tests yet. Add one: <code>test "adds" { expect_eq(add(1, 2), 3); }</code></p>';
+    if (!d.tests.length) html += '<p class="hint">No tests yet. Add one: <code>test "adds"</code>, then <code>expect_equal(got: add(left: 1, right: 2), expected: 3);</code>, then <code>end test</code></p>';
     else {
       const failed = d.tests.filter((t) => !t.ok).length;
       html += '<div class="strip ' + (failed ? 'bad' : 'ok') + '">' + (failed ? failed + ' of ' + d.tests.length + ' failed.' : 'All ' + d.tests.length + ' passed.') + '</div>';

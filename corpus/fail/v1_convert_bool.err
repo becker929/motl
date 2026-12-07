@@ -1,2 +1,2 @@
-error: bad_conversion at 4:15: `as` can't convert `bool` to `u8`.
-  help: Only numbers and enums convert.
+error: bad_conversion at 4:22: `convert` can't convert `bool` to `u8`.
+  help: Only numbers and choices convert.

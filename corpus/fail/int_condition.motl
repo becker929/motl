@@ -1,6 +1,6 @@
 // expect: error type_mismatch 3
-function main() {
-    if 1 {
-        print("x\n");
-    }
-}
+function main
+    if 1 then
+        print(text: "x\n");
+    end if
+end function

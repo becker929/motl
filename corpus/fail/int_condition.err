@@ -1,2 +1,2 @@
 error: type_mismatch at 3:8: The condition of `if` must be `bool`, but this is a whole number.
-  help: MotL doesn't treat numbers as true or false. Compare instead: `if not_equal(count, 0) {`.
+  help: MotL doesn't treat numbers as true or false. Compare instead, as in `not_equal(left: count, right: 0)`.

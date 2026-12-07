@@ -1,0 +1,4 @@
+// expect: error syntax_error 3:22
+function main
+    let bytes: array of u8 = fill(value: 0);
+end function

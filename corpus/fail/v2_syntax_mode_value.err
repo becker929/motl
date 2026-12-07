@@ -1,0 +1,2 @@
+error: syntax_error at 3:27: Expected a variable after `inout`, found `)`.
+  help: Write `inout` before the variable you pass: `fill_buffer(buffer: inout bytes);`.

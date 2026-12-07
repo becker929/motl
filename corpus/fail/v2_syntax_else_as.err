@@ -1,0 +1,2 @@
+error: syntax_error at 3:80: Expected a name after `else as`, found `5`.
+  help: `else as failure` handles an error, and `failure` holds it. Write `else` alone to handle it without a name.

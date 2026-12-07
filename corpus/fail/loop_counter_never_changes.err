@@ -1,2 +1,2 @@
 error: var_never_assigned at 4:13: `index` is a `mutable`, but it never changes.
-  help: If it should change, assign it somewhere, like `index = ...;`. If it shouldn't, declare it with `let`: `let index: i64 = ...;`.
+  help: If it should change, change it somewhere, like `set index to ...;`. If it shouldn't, declare it with `let`: `let index: i64 = ...;`.

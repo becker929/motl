@@ -1,9 +1,9 @@
 // expect: exit 0
-function main() {
-    print_i64(wrap_add(9223372036854775807, 1));
-    print(" ");
-    print_i64(wrap_multiply(4611686018427387904, 2));
-    print(" ");
-    print_i64(wrap_subtract(negate(9223372036854775807), 2));
-    print("\n");
-}
+function main
+    print_i64(value: wrap_add(left: 9223372036854775807, right: 1));
+    print(text: " ");
+    print_i64(value: wrap_multiply(left: 4611686018427387904, right: 2));
+    print(text: " ");
+    print_i64(value: wrap_subtract(left: negate(value: 9223372036854775807), right: 2));
+    print(text: "\n");
+end function

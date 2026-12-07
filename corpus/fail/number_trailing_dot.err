@@ -1,2 +1,2 @@
-error: bad_number at 3:15: `1.` is not a valid number.
+error: bad_number at 3:22: `1.` is not a valid number.
   help: A float has digits on both sides of its point and no exponent, like `1.0` or `0.25`. A whole number has no point: `1`.

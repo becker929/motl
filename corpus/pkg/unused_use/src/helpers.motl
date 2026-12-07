@@ -1,2 +1,2 @@
-public function greet() {
-}
+public function greet
+end function

@@ -1,0 +1,2 @@
+error: syntax_error at 2:21: Expected `=` and a value after `constant limit: i64`, found `1`.
+  help: Every constant has a value: `constant limit: i64 = ...;`.

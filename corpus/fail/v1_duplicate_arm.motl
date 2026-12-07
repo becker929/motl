@@ -1,21 +1,19 @@
-// expect: error duplicate_arm 13:26
-choice color {
-    red,
-    green,
+// expect: error duplicate_arm 12:26
+choice color
+    red
+    green
     blue
-}
+end choice
 
-function show(shade: color) {
-    match shade {
-        when color.red, color.green {
-            print("rg");
-        }
-        when color.blue, color.red {
-            print("b");
-        }
-    }
-}
+function show takes shade: color
+    match shade
+        when color.red, color.green then
+            print(text: "rg");
+        when color.blue, color.red then
+            print(text: "b");
+    end match
+end function
 
-function main() {
-    show(color.red);
-}
+function main
+    show(shade: color.red);
+end function

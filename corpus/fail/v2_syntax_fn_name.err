@@ -1,0 +1,2 @@
+error: syntax_error at 2:10: Expected a function name after `function`, found `42`.
+  help: Function names are lowercase words like `greet` or `add_total`.

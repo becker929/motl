@@ -1,18 +1,27 @@
 /* The parser: SPEC.md section 4. Recursive descent. Each place where
  * parsing can fail reports its own MESSAGES.md entry (section 6), with the
  * token found. A lexing error is a T_ERROR token: it is reported when the
- * parser reaches it, so an earlier syntax error wins. */
+ * parser reaches it, so an earlier syntax error wins. The layout (section
+ * 4.1) is checked as tokens are accepted: line starters by starter(), every
+ * other token that begins a line by advance(). */
 #include "messages.h"
 
 #include <string.h>
 
 typedef struct {
+    const char *word; /* function, test, if, while, for, match, else */
+    int line;         /* the line of the token that opened it */
+} Open;
+
+typedef struct {
     Token *toks;
     int count;
     int i;
-    int *braces; /* lines of the open { of blocks (innermost last) */
-    int depth;
+    Open *open;       /* the blocks open now (innermost last), for messages */
+    int nopen;
     int cap;
+    int line_depth;   /* the depth of the last line starter */
+    int started;      /* the index of the token starter() last checked */
     Module *mod;
 } Parser;
 
@@ -27,18 +36,39 @@ static Token *peek_n(Parser *p, int n) {
 }
 static TokKind kind(Parser *p) { return p->toks[p->i].kind; }
 
-static Token *advance(Parser *p) {
-    Token *t = &p->toks[p->i];
-    if (t->kind == T_ERROR) report(*t->err);
-    if (t->kind != T_EOF) p->i++;
-    return t;
-}
-
 /* ${found}, MESSAGES.md section 3 */
 static const char *found(const Token *t) {
     if (t->kind == T_EOF) return "the end of the file";
     if (t->kind == T_STRING) return "a string";
     return ticked(t->text);
+}
+
+static _Noreturn void layout(const Token *t, const char *key, int expected) {
+    report(diag("bad_layout", t->pos, key, "found", found(t), "col", strf("%d", t->pos.col), "expected",
+                strf("%d", expected), NULL));
+}
+
+/* Accept the current token. If it begins a line and is not a line starter,
+ * it continues the last line starter: SPEC.md section 4.1, rule 3. */
+static Token *advance(Parser *p) {
+    Token *t = &p->toks[p->i];
+    if (t->kind == T_ERROR) report(*t->err);
+    if (t->kind != T_EOF) {
+        int want = 1 + 4 * (p->line_depth + 1);
+        if (t->first && p->started != p->i && t->pos.col != want) layout(t, "bad_layout.continue", want);
+        p->i++;
+    }
+    return t;
+}
+
+/* The current token is a line starter at `depth`: rules 1 and 2. */
+static void starter(Parser *p, int depth) {
+    Token *t = peek(p);
+    if (t->kind == T_ERROR) report(*t->err);
+    if (!t->first) layout(t, "bad_layout.new_line", 0);
+    if (t->pos.col != 1 + 4 * depth) layout(t, "bad_layout.indent", 1 + 4 * depth);
+    p->line_depth = depth;
+    p->started = p->i;
 }
 
 /* A syntax_error with template `key`; ${found} is filled in, plus up to
@@ -58,6 +88,7 @@ static _Noreturn void syntax(const Token *t, const char *key, bool name_rule, co
 #define SYN2(t, key, n1, v1, n2, v2) syntax((t), (key), false, (n1), (v1), (n2), (v2), NULL, NULL)
 #define NSYN0(t, key) syntax((t), (key), true, NULL, NULL, NULL, NULL, NULL, NULL)
 #define NSYN1(t, key, n1, v1) syntax((t), (key), true, (n1), (v1), NULL, NULL, NULL, NULL)
+#define NSYN2(t, key, n1, v1, n2, v2) syntax((t), (key), true, (n1), (v1), (n2), (v2), NULL, NULL)
 
 /* INT token value; literal_overflow above the largest u64. */
 static uint64_t int_value(const Token *t) {
@@ -85,36 +116,39 @@ static Expr *new_expr(ExprKind k, Pos pos) {
 
 /* ---- types --------------------------------------------------------------- */
 
+/* type = "array" INT "of" type | "slice" "of" type | "optional" type | IDENT [ "." IDENT ] */
 static TypeExpr *parse_type(Parser *p) {
     Token *t = peek(p);
     TypeExpr *ty = xalloc(sizeof *ty);
     ty->pos = t->pos;
-    if (t->kind == T_LBRACKET) {
+    if (t->kind == T_ARRAY) {
         advance(p);
-        if (kind(p) == T_RBRACKET) {
-            advance(p);
-            ty->kind = TX_SLICE;
-            ty->elem = parse_type(p);
-            ty->text = strf("[]%s", ty->elem->text);
-            return ty;
-        }
         if (kind(p) != T_INT) SYN0(peek(p), "syntax.array_size");
         Token *n = advance(p);
         ty->kind = TX_ARRAY;
         ty->size = int_value(n);
         ty->size_text = n->text;
         ty->size_pos = n->pos;
-        if (kind(p) != T_RBRACKET) SYN0(peek(p), "syntax.array_close");
+        if (kind(p) != T_OF) SYN0(peek(p), "syntax.array_of");
         advance(p);
         ty->elem = parse_type(p);
-        ty->text = strf("[%s]%s", n->text, ty->elem->text);
+        ty->text = strf("array %s of %s", n->text, ty->elem->text);
         return ty;
     }
-    if (t->kind == T_QUESTION) {
+    if (t->kind == T_SLICE) {
+        advance(p);
+        if (kind(p) != T_OF) SYN0(peek(p), "syntax.slice_of");
+        advance(p);
+        ty->kind = TX_SLICE;
+        ty->elem = parse_type(p);
+        ty->text = strf("slice of %s", ty->elem->text);
+        return ty;
+    }
+    if (t->kind == T_OPTIONAL) {
         advance(p);
         ty->kind = TX_OPT;
         ty->elem = parse_type(p);
-        ty->text = strf("?%s", ty->elem->text);
+        ty->text = strf("optional %s", ty->elem->text);
         return ty;
     }
     if (t->kind != T_IDENT) SYN0(t, "syntax.type");
@@ -136,7 +170,7 @@ static TypeExpr *parse_type(Parser *p) {
 
 /* ---- expressions --------------------------------------------------------- */
 
-typedef enum { EC_VALUE, EC_ARG, EC_RETURN, EC_FAIL, EC_MODE } ECtx;
+typedef enum { EC_VALUE, EC_RETURN, EC_FAIL, EC_MODE } ECtx;
 
 static Expr *parse_expr(Parser *p, ECtx ctx, const char *aux);
 
@@ -159,15 +193,38 @@ static char *last_name(const Expr *e) {
     return n;
 }
 
-/* path = IDENT { "." IDENT | "[" expr [ ".." expr ] "]" } ; the IDENT is current */
-/* The source text of tokens from..p->i, with no spaces: a callee as written. */
+/* The source text of tokens from..p->i, spaced as SPEC.md section 3 says:
+ * a callee or assignment target as written. */
 static char *written(Parser *p, int from) {
     Buf b = {0};
-    for (int k = from; k < p->i; k++) buf_puts(&b, p->toks[k].text);
+    buf_puts(&b, "");
+    for (int k = from; k < p->i; k++) {
+        if (k > from && !no_space_between(p->toks[k - 1].kind, p->toks[k].kind)) buf_putc(&b, ' ');
+        buf_puts(&b, p->toks[k].text);
+    }
     return buf_str(&b);
 }
 
-static Expr *parse_path(Parser *p) {
+static Expr *parse_args(Parser *p, Expr *e);
+
+/* index = INT | IDENT [ args ] */
+static Expr *parse_index(Parser *p) {
+    Token *t = peek(p);
+    if (t->kind == T_INT) return parse_expr(p, EC_VALUE, NULL);
+    if (t->kind != T_IDENT) SYN0(t, "syntax.index");
+    advance(p);
+    Expr *e = new_expr(E_PATH, t->pos);
+    e->name = t->text;
+    e->text = t->text;
+    e->segs = xalloc(sizeof(Seg));
+    if (kind(p) == T_LPAREN) return parse_args(p, e);
+    return e;
+}
+
+/* place = IDENT { "." IDENT } place_rest ;
+ * place_rest = { "at" index { "." IDENT } } [ "from" expr "to" expr ] ;
+ * the IDENT is current. With names_only, only IDENT { "." IDENT }. */
+static Expr *parse_path(Parser *p, bool names_only) {
     int from = p->i;
     Token *t = advance(p);
     Expr *e = new_expr(E_PATH, t->pos);
@@ -183,25 +240,25 @@ static Expr *parse_path(Parser *p) {
             s->pos = n->pos;
             s->name = n->text;
             vec_push(&segs, s);
-        } else if (kind(p) == T_LBRACKET) {
-            Token *open = advance(p);
+        } else if (kind(p) == T_AT && !names_only) {
             Seg *s = xalloc(sizeof *s);
             s->kind = SEG_INDEX;
-            s->pos = open->pos;
-            s->index = parse_expr(p, EC_VALUE, NULL);
-            if (kind(p) == T_DOTDOT) {
-                s->dotdot = advance(p)->pos;
-                s->kind = SEG_SLICE;
-                s->hi = parse_expr(p, EC_VALUE, NULL);
-                if (kind(p) != T_RBRACKET) SYN0(peek(p), "syntax.slice_close");
-            } else if (kind(p) != T_RBRACKET) {
-                SYN0(peek(p), "syntax.index_close");
-            }
-            advance(p);
+            s->pos = advance(p)->pos;
+            s->index = parse_index(p);
             vec_push(&segs, s);
         } else {
             break;
         }
+    }
+    if (kind(p) == T_FROM && !names_only) {
+        Seg *s = xalloc(sizeof *s);
+        s->kind = SEG_SLICE;
+        s->pos = advance(p)->pos;
+        s->index = parse_expr(p, EC_VALUE, NULL);
+        if (kind(p) != T_TO) SYN0(peek(p), "syntax.slice_to");
+        s->dotdot = advance(p)->pos;
+        s->hi = parse_expr(p, EC_VALUE, NULL);
+        vec_push(&segs, s);
     }
     e->nsegs = segs.len;
     e->segs = xalloc(sizeof(Seg) * (size_t)(segs.len + 1));
@@ -210,28 +267,35 @@ static Expr *parse_path(Parser *p) {
     return e;
 }
 
-/* args = "(" [ arg { "," arg } ] ")" ; e is the callee path, ( is current */
+/* args = "(" [ arg { "," arg } ] ")" ; arg = IDENT ":" [ "inout" | "sink" ] expr ;
+ * e is the callee path, ( is current */
 static Expr *parse_args(Parser *p, Expr *e) {
     e->kind = E_CALL;
     e->paren = advance(p)->pos;
     char *name = e->text; /* the callee as written */
     Vec args = {0};
     if (kind(p) == T_RPAREN) {
-        advance(p);
+        e->close = advance(p)->pos;
     } else {
         for (;;) {
+            if (kind(p) != T_IDENT) SYN1(peek(p), "syntax.label", "name", name);
+            Token *l = advance(p);
+            if (kind(p) != T_COLON) SYN1(peek(p), "syntax.label_colon", "label", l->text);
+            advance(p);
             Arg *a = xalloc(sizeof *a);
+            a->label = l->text;
+            a->label_pos = l->pos;
             a->pos = peek(p)->pos;
             if (kind(p) == T_INOUT || kind(p) == T_SINK) {
                 Token *m = advance(p);
                 a->mode = m->kind == T_INOUT ? MODE_INOUT : MODE_SINK;
                 a->expr = parse_expr(p, EC_MODE, m->text);
             } else {
-                a->expr = parse_expr(p, EC_ARG, name);
+                a->expr = parse_expr(p, EC_VALUE, NULL);
             }
             vec_push(&args, a);
             if (kind(p) == T_RPAREN) {
-                advance(p);
+                e->close = advance(p)->pos;
                 break;
             }
             if (kind(p) != T_COMMA) SYN1(peek(p), "syntax.call_after", "name", name);
@@ -244,39 +308,10 @@ static Expr *parse_args(Parser *p, Expr *e) {
     return e;
 }
 
-/* struct_body = "{" IDENT ":" expr { "," IDENT ":" expr } "}" */
-static Expr *parse_struct_body(Parser *p, Expr *e) {
-    e->kind = E_STRUCT;
-    e->paren = advance(p)->pos; /* { */
-    Vec fields = {0};
-    for (;;) {
-        Token *n = advance(p); /* IDENT, checked by the caller or below */
-        FieldInit *f = xalloc(sizeof *f);
-        f->name = n->text;
-        f->pos = n->pos;
-        if (kind(p) != T_COLON) SYN1(peek(p), "syntax.struct_colon", "name", n->text);
-        advance(p);
-        f->value = parse_expr(p, EC_VALUE, NULL);
-        vec_push(&fields, f);
-        if (kind(p) == T_RBRACE) {
-            e->close = advance(p)->pos;
-            break;
-        }
-        if (kind(p) != T_COMMA) SYN1(peek(p), "syntax.struct_after", "name", n->text);
-        advance(p);
-        if (kind(p) != T_IDENT) NSYN0(peek(p), "syntax.struct_field");
-    }
-    e->nfields = fields.len;
-    e->fields = xalloc(sizeof(FieldInit) * (size_t)(fields.len + 1));
-    for (int k = 0; k < fields.len; k++) e->fields[k] = *(FieldInit *)fields.items[k];
-    return e;
-}
-
 static _Noreturn void no_value(Parser *p, ECtx ctx, const char *aux) {
     Token *t = peek(p);
     if (ctx == EC_MODE) SYN1(t, "syntax.mode_value", "kw", aux);
     if (t->kind == T_LPAREN) SYN0(t, "syntax.value_paren");
-    if (ctx == EC_ARG) SYN1(t, "syntax.argument", "name", aux);
     if (ctx == EC_RETURN) SYN0(t, "syntax.return");
     if (ctx == EC_FAIL) SYN0(t, "syntax.fail");
     SYN0(t, "syntax.value");
@@ -315,34 +350,28 @@ static Expr *parse_expr(Parser *p, ECtx ctx, const char *aux) {
     case T_SOME:
         advance(p);
         e = new_expr(E_SOME, t->pos);
-        if (kind(p) != T_LPAREN) SYN0(peek(p), "syntax.some_paren");
-        advance(p);
         e->inner = parse_expr(p, EC_VALUE, NULL);
-        if (kind(p) != T_RPAREN) SYN0(peek(p), "syntax.close_paren");
-        advance(p);
         return e;
-    case T_AS:
+    case T_CONVERT:
     case T_TRUNCATE:
     case T_BITCAST:
         advance(p);
         e = new_expr(E_CONV, t->pos);
-        e->conv = t->kind == T_AS ? CONV_AS : t->kind == T_TRUNCATE ? CONV_TRUNCATE : CONV_BITCAST;
-        if (kind(p) != T_LPAREN) SYN1(peek(p), "syntax.convert_paren", "kw", t->text);
+        e->conv = t->kind == T_CONVERT ? CONV_AS : t->kind == T_TRUNCATE ? CONV_TRUNCATE : CONV_BITCAST;
+        e->inner = parse_expr(p, EC_VALUE, NULL);
+        if (kind(p) != T_TO) SYN1(peek(p), "syntax.convert_to", "kw", t->text);
         advance(p);
         e->conv_type = parse_type(p);
-        if (kind(p) != T_COMMA) SYN1(peek(p), "syntax.convert_comma", "kw", t->text);
-        advance(p);
-        e->inner = parse_expr(p, EC_VALUE, NULL);
-        if (kind(p) != T_RPAREN) SYN1(peek(p), "syntax.convert_close", "kw", t->text);
-        advance(p);
         return e;
-    case T_LBRACKET: {
+    case T_ARRAY: {
         advance(p);
         e = new_expr(E_ARRAY, t->pos);
+        if (kind(p) != T_LPAREN) SYN0(peek(p), "syntax.array_paren");
+        advance(p);
         Vec elems = {0};
         for (;;) {
             vec_push(&elems, parse_expr(p, EC_VALUE, NULL));
-            if (kind(p) == T_RBRACKET) {
+            if (kind(p) == T_RPAREN) {
                 e->close = advance(p)->pos;
                 break;
             }
@@ -354,10 +383,14 @@ static Expr *parse_expr(Parser *p, ECtx ctx, const char *aux) {
         return e;
     }
     case T_IDENT:
-        e = parse_path(p);
-        if (kind(p) == T_LPAREN) return parse_args(p, e);
-        if (kind(p) == T_LBRACE && peek_n(p, 1)->kind == T_IDENT && peek_n(p, 2)->kind == T_COLON)
-            return parse_struct_body(p, e);
+        /* IDENT { "." IDENT } ( args | place_rest ) */
+        e = parse_path(p, false);
+        if (kind(p) == T_LPAREN && e->nsegs == 0) return parse_args(p, e);
+        if (kind(p) == T_LPAREN) {
+            bool names = true;
+            for (int k = 0; k < e->nsegs; k++) names = names && e->segs[k].kind == SEG_FIELD;
+            if (names) return parse_args(p, e);
+        }
         return e;
     default:
         no_value(p, ctx, aux);
@@ -366,7 +399,9 @@ static Expr *parse_expr(Parser *p, ECtx ctx, const char *aux) {
 
 /* ---- statements ---------------------------------------------------------- */
 
-static Block *parse_block(Parser *p);
+enum { TERM_ELSE = 1, TERM_WHEN = 2 };
+
+static Stmt *parse_stmt(Parser *p, int depth);
 
 static Stmt *new_stmt(StmtKind k, Pos pos) {
     Stmt *s = xalloc(sizeof *s);
@@ -380,24 +415,71 @@ static void expect_semicolon(Parser *p) {
     advance(p);
 }
 
-/* else_clause = "else" [ IDENT | "_" ] block ; else is current */
-static ElseClause *parse_else_clause(Parser *p) {
+/* { statement }, at depth, until `end` or one of `terms`. The block is the
+ * `word` that opens on `line`. */
+static Block *parse_body(Parser *p, int depth, const char *word, int line, int terms) {
+    if (p->nopen == p->cap) {
+        int cap = p->cap ? p->cap * 2 : 64;
+        Open *open = xalloc(sizeof(Open) * (size_t)cap);
+        for (int k = 0; k < p->nopen; k++) open[k] = p->open[k];
+        p->open = open;
+        p->cap = cap;
+    }
+    p->open[p->nopen].word = word;
+    p->open[p->nopen++].line = line;
+    Vec stmts = {0};
+    for (;;) {
+        Token *t = peek(p);
+        TokKind k = t->kind;
+        if (k == T_END) break;
+        if ((terms & TERM_ELSE) && (k == T_ELSE || k == T_ELSEIF)) break;
+        if ((terms & TERM_WHEN) && (k == T_WHEN || k == T_ELSE)) break;
+        const char *ln = strf("%d", line);
+        switch (k) {
+        case T_EOF: SYN2(t, "syntax.block_eof", "word", word, "line", ln);
+        case T_FN: SYN2(t, "syntax.block_fn", "word", word, "line", ln);
+        case T_STRUCT: case T_ENUM: case T_USE: case T_PUB: case T_TEST:
+            SYN2(t, "syntax.block_item", "word", word, "line", ln);
+        default: break;
+        }
+        vec_push(&stmts, parse_stmt(p, depth));
+    }
+    p->nopen--;
+    Block *b = xalloc(sizeof *b);
+    b->stmts = (Stmt **)stmts.items;
+    b->n = stmts.len;
+    b->close = peek(p)->pos;
+    return b;
+}
+
+/* "end" WORD, closing the `word` that opened on `line`; end is current. */
+static Pos parse_end(Parser *p, int depth, TokKind word_kind, const char *word, int line) {
+    starter(p, depth);
+    Pos pos = advance(p)->pos;
+    if (kind(p) != word_kind) SYN2(peek(p), "syntax.end_word", "word", word, "line", strf("%d", line));
+    advance(p);
+    return pos;
+}
+
+/* else_clause = "else" [ "as" IDENT ] { statement } "end" "else" ; else is current */
+static ElseClause *parse_else_clause(Parser *p, int depth) {
     ElseClause *ec = xalloc(sizeof *ec);
     ec->pos = advance(p)->pos;
-    if (kind(p) == T_IDENT || kind(p) == T_UNDERSCORE) {
+    if (kind(p) == T_AS) {
+        advance(p);
+        if (kind(p) != T_IDENT) NSYN0(peek(p), "syntax.else_as");
         Token *b = advance(p);
         ec->has_binding = true;
-        ec->binding = b->kind == T_IDENT ? b->text : NULL;
+        ec->binding = b->text;
         ec->binding_pos = b->pos;
-        if (kind(p) != T_LBRACE) SYN1(peek(p), "syntax.else_block", "name", b->text);
-    } else if (kind(p) != T_LBRACE) {
-        SYN0(peek(p), "syntax.else_clause");
     }
-    ec->block = parse_block(p);
+    ec->block = parse_body(p, depth + 1, "else", ec->pos.line, 0);
+    ec->block->open = ec->pos;
+    ec->block->close = parse_end(p, depth, T_ELSE, "else", ec->pos.line);
     return ec;
 }
 
-static Stmt *parse_decl(Parser *p, StmtKind k) {
+static Stmt *parse_decl(Parser *p, StmtKind k, int depth) {
     const char *kw = k == S_LET ? "let" : "mutable";
     Stmt *s = new_stmt(k, advance(p)->pos);
     if (kind(p) != T_IDENT) NSYN1(peek(p), "syntax.decl_name", "kw", kw);
@@ -412,7 +494,7 @@ static Stmt *parse_decl(Parser *p, StmtKind k) {
     advance(p);
     s->expr = parse_expr(p, EC_VALUE, NULL);
     if (kind(p) == T_ELSE) {
-        s->ec = parse_else_clause(p);
+        s->ec = parse_else_clause(p, depth);
     } else if (kind(p) == T_SEMI) {
         advance(p);
     } else {
@@ -421,26 +503,49 @@ static Stmt *parse_decl(Parser *p, StmtKind k) {
     return s;
 }
 
-static void cond_block(Parser *p, Stmt *s, const char *kw) {
-    s->expr = parse_expr(p, EC_VALUE, NULL);
-    if (kind(p) != T_LBRACE) SYN1(peek(p), "syntax.cond_block", "kw", kw);
-    s->then = parse_block(p);
-}
-
-static Stmt *parse_if(Parser *p) {
-    Stmt *s = new_stmt(S_IF, advance(p)->pos);
-    cond_block(p, s, "if");
-    if (kind(p) == T_ELSE) {
+/* if_stmt = "if" expr "then" { statement } { "else if" expr "then" { statement } }
+ *           [ "else" { statement } ] "end" "if" */
+static Stmt *parse_if(Parser *p, int depth) {
+    Token *kw = advance(p);
+    int line = kw->pos.line;
+    Stmt *s = new_stmt(S_IF, kw->pos), *cur = s;
+    for (;;) {
+        cur->expr = parse_expr(p, EC_VALUE, NULL);
+        if (kind(p) != T_THEN) SYN1(peek(p), "syntax.cond_then", "kw", cur == s ? "if" : "else if");
         advance(p);
-        if (kind(p) == T_IF) s->elif = parse_if(p);
-        else if (kind(p) == T_LBRACE) s->els = parse_block(p);
-        else SYN0(peek(p), "syntax.else");
+        cur->then = parse_body(p, depth + 1, "if", line, TERM_ELSE);
+        cur->then->open = cur->pos;
+        if (kind(p) != T_ELSEIF) break;
+        starter(p, depth);
+        Stmt *next = new_stmt(S_IF, advance(p)->pos);
+        cur->elif = next;
+        cur = next;
     }
+    if (kind(p) == T_ELSE) {
+        starter(p, depth);
+        Pos at = advance(p)->pos;
+        cur->els = parse_body(p, depth + 1, "if", line, 0);
+        cur->els->open = at;
+    }
+    parse_end(p, depth, T_IF, "if", line);
     return s;
 }
 
-static Stmt *parse_for(Parser *p) {
-    Stmt *s = new_stmt(S_FOR, advance(p)->pos);
+static Stmt *parse_while(Parser *p, int depth) {
+    Token *kw = advance(p);
+    Stmt *s = new_stmt(S_WHILE, kw->pos);
+    s->expr = parse_expr(p, EC_VALUE, NULL);
+    if (kind(p) != T_DO) SYN0(peek(p), "syntax.cond_do");
+    advance(p);
+    s->then = parse_body(p, depth + 1, "while", kw->pos.line, 0);
+    s->then->open = kw->pos;
+    s->then->close = parse_end(p, depth, T_WHILE, "while", kw->pos.line);
+    return s;
+}
+
+static Stmt *parse_for(Parser *p, int depth) {
+    Token *kw = advance(p);
+    Stmt *s = new_stmt(S_FOR, kw->pos);
     if (kind(p) != T_IDENT) NSYN0(peek(p), "syntax.for_name");
     Token *n = advance(p);
     s->name = n->text;
@@ -448,52 +553,50 @@ static Stmt *parse_for(Parser *p) {
     if (kind(p) != T_IN) SYN1(peek(p), "syntax.for_in", "name", n->text);
     advance(p);
     s->expr = parse_expr(p, EC_VALUE, NULL);
-    if (kind(p) != T_DOTDOT) SYN1(peek(p), "syntax.for_range", "name", n->text);
+    if (kind(p) != T_TO) SYN1(peek(p), "syntax.for_range", "name", n->text);
     advance(p);
     s->hi = parse_expr(p, EC_VALUE, NULL);
-    if (kind(p) != T_LBRACE) SYN1(peek(p), "syntax.for_block", "name", n->text);
-    s->then = parse_block(p);
+    if (kind(p) != T_DO) SYN1(peek(p), "syntax.for_do", "name", n->text);
+    advance(p);
+    s->then = parse_body(p, depth + 1, "for", kw->pos.line, 0);
+    s->then->open = kw->pos;
+    s->then->close = parse_end(p, depth, T_FOR, "for", kw->pos.line);
     return s;
 }
 
-static Stmt *parse_match(Parser *p) {
-    Stmt *s = new_stmt(S_MATCH, advance(p)->pos);
+/* match_stmt = "match" expr arm { arm } [ "else" { statement } ] "end" "match" */
+static Stmt *parse_match(Parser *p, int depth) {
+    Token *kw = advance(p);
+    int line = kw->pos.line;
+    Stmt *s = new_stmt(S_MATCH, kw->pos);
     s->expr = parse_expr(p, EC_VALUE, NULL);
-    if (kind(p) != T_LBRACE) SYN0(peek(p), "syntax.match_open");
-    advance(p);
+    if (kind(p) != T_WHEN) SYN0(peek(p), "syntax.match_open");
     Vec arms = {0};
-    for (;;) {
-        TokKind k = kind(p);
-        if (k == T_WHEN) {
-            Arm *a = xalloc(sizeof *a);
-            a->pos = advance(p)->pos;
-            Vec vals = {0};
-            for (;;) {
-                vec_push(&vals, parse_expr(p, EC_VALUE, NULL));
-                if (kind(p) == T_LBRACE) break;
-                if (kind(p) != T_COMMA) SYN0(peek(p), "syntax.arm_after");
-                advance(p);
-            }
-            a->values = (Expr **)vals.items;
-            a->nvalues = vals.len;
-            a->block = parse_block(p);
-            vec_push(&arms, a);
-            continue;
+    while (kind(p) == T_WHEN) {
+        starter(p, depth + 1);
+        Arm *a = xalloc(sizeof *a);
+        a->pos = advance(p)->pos;
+        Vec vals = {0};
+        for (;;) {
+            vec_push(&vals, parse_expr(p, EC_VALUE, NULL));
+            if (kind(p) == T_THEN) break;
+            if (kind(p) != T_COMMA) SYN0(peek(p), "syntax.arm_after");
+            advance(p);
         }
-        if (arms.len > 0 && k == T_ELSE) {
-            s->else_pos = advance(p)->pos;
-            if (kind(p) != T_LBRACE) SYN0(peek(p), "syntax.match_else");
-            s->else_arm = parse_block(p);
-            if (kind(p) != T_RBRACE) SYN0(peek(p), "syntax.match_end");
-            s->close = advance(p)->pos;
-            break;
-        }
-        if (arms.len > 0 && k == T_RBRACE) {
-            s->close = advance(p)->pos;
-            break;
-        }
-        SYN0(peek(p), "syntax.match_arm");
+        advance(p);
+        a->values = (Expr **)vals.items;
+        a->nvalues = vals.len;
+        a->block = parse_body(p, depth + 2, "match", line, TERM_WHEN);
+        a->block->open = a->pos;
+        vec_push(&arms, a);
     }
+    if (kind(p) == T_ELSE) {
+        starter(p, depth + 1);
+        s->else_pos = advance(p)->pos;
+        s->else_arm = parse_body(p, depth + 2, "match", line, 0);
+        s->else_arm->open = s->else_pos;
+    }
+    s->close = parse_end(p, depth, T_MATCH, "match", line);
     s->narms = arms.len;
     s->arms = xalloc(sizeof(Arm) * (size_t)(arms.len + 1));
     for (int k = 0; k < arms.len; k++) s->arms[k] = *(Arm *)arms.items[k];
@@ -520,8 +623,8 @@ static const char *old_keyword(const char *word) {
     return NULL;
 }
 
-static Stmt *parse_name_stmt(Parser *p) {
-    static const char *const loops[] = {"loop", "do", "until", "repeat", "foreach", NULL};
+static Stmt *parse_name_stmt(Parser *p, int depth) {
+    static const char *const loops[] = {"loop", "until", "repeat", "foreach", NULL};
     static const char *const switches[] = {"switch", "case", "select", NULL};
     static const char *const elifs[] = {"elif", "elsif", "elseif", NULL};
     static const char *const consts[] = {"final", "static", "val", NULL};
@@ -533,53 +636,68 @@ static Stmt *parse_name_stmt(Parser *p) {
     if (word_in(t->text, switches)) SYN1(t, "syntax.foreign_switch", "name", t->text);
     if (word_in(t->text, elifs)) SYN1(t, "syntax.foreign_elif", "name", t->text);
     Token *next = peek_n(p, 1);
-    if (next->kind != T_LPAREN && next->kind != T_ASSIGN) {
+    TokKind nk = next->kind;
+    if (nk != T_LPAREN && nk != T_ASSIGN && nk != T_DOT && nk != T_AT) {
         if (word_in(t->text, consts)) SYN1(t, "syntax.foreign_const", "name", t->text);
         if (word_in(t->text, types)) SYN1(t, "syntax.foreign_type", "name", t->text);
-        if (next->kind != T_DOT && next->kind != T_LBRACKET && is_builtin_name(t->text)) {
-            if (next->kind == T_ERROR) report(*next->err);
+        if (is_builtin_name(t->text)) {
+            if (nk == T_ERROR) report(*next->err);
             SYN1(next, "syntax.after_builtin", "name", t->text);
         }
     }
-    Expr *path = parse_path(p);
-    Stmt *s;
-    if (kind(p) == T_ASSIGN) {
-        s = new_stmt(S_ASSIGN, t->pos);
-        s->target = path;
-        s->eq_pos = advance(p)->pos;
-        s->expr = parse_expr(p, EC_VALUE, NULL);
-        expect_semicolon(p);
-        return s;
-    }
-    if (kind(p) == T_LPAREN) {
-        s = new_stmt(S_CALL, t->pos);
-        s->expr = parse_args(p, path);
-        if (kind(p) == T_ELSE) s->ec = parse_else_clause(p);
-        else if (kind(p) == T_SEMI) advance(p);
-        else SYN1(peek(p), "syntax.call_end", "name", path->text);
-        return s;
-    }
-    SYN1(peek(p), "syntax.after_name", "name", last_name(path));
+    starter(p, depth);
+    Expr *path = parse_path(p, true);
+    if (kind(p) == T_ASSIGN) SYN1(peek(p), "syntax.old_assign", "name", last_name(path));
+    if (kind(p) != T_LPAREN) SYN1(peek(p), "syntax.after_name", "name", last_name(path));
+    Stmt *s = new_stmt(S_CALL, t->pos);
+    s->expr = parse_args(p, path);
+    if (kind(p) == T_ELSE) s->ec = parse_else_clause(p, depth);
+    else if (kind(p) == T_SEMI) advance(p);
+    else SYN1(peek(p), "syntax.call_end", "name", path->text);
+    return s;
 }
 
-static Stmt *parse_stmt(Parser *p) {
+static Stmt *parse_set(Parser *p) {
+    Stmt *s = new_stmt(S_ASSIGN, advance(p)->pos);
+    if (kind(p) != T_IDENT) NSYN0(peek(p), "syntax.set_target");
+    s->target = parse_path(p, false);
+    if (kind(p) != T_TO) SYN1(peek(p), "syntax.set_to", "name", s->target->text);
+    s->eq_pos = advance(p)->pos;
+    s->expr = parse_expr(p, EC_VALUE, NULL);
+    expect_semicolon(p);
+    return s;
+}
+
+static Stmt *parse_stmt(Parser *p, int depth) {
     Token *t = peek(p);
     Stmt *s;
     switch (t->kind) {
+    case T_IDENT:
+        return parse_name_stmt(p, depth);
+    case T_CONST:
+        SYN0(t, "syntax.local_const");
+    case T_LET: case T_VAR: case T_SET: case T_IF: case T_WHILE: case T_FOR: case T_MATCH:
+    case T_RETURN: case T_FAIL: case T_BREAK: case T_CONTINUE: case T_UNDERSCORE:
+        break;
+    default:
+        SYN0(t, "syntax.statement");
+    }
+    starter(p, depth);
+    switch (t->kind) {
     case T_LET:
-        return parse_decl(p, S_LET);
+        return parse_decl(p, S_LET, depth);
     case T_VAR:
-        return parse_decl(p, S_VAR);
+        return parse_decl(p, S_VAR, depth);
+    case T_SET:
+        return parse_set(p);
     case T_IF:
-        return parse_if(p);
+        return parse_if(p, depth);
     case T_WHILE:
-        s = new_stmt(S_WHILE, advance(p)->pos);
-        cond_block(p, s, "while");
-        return s;
+        return parse_while(p, depth);
     case T_FOR:
-        return parse_for(p);
+        return parse_for(p, depth);
     case T_MATCH:
-        return parse_match(p);
+        return parse_match(p, depth);
     case T_RETURN:
         s = new_stmt(S_RETURN, advance(p)->pos);
         if (kind(p) != T_SEMI) s->expr = parse_expr(p, EC_RETURN, NULL);
@@ -595,54 +713,14 @@ static Stmt *parse_stmt(Parser *p) {
         s = new_stmt(t->kind == T_BREAK ? S_BREAK : S_CONTINUE, advance(p)->pos);
         expect_semicolon(p);
         return s;
-    case T_UNDERSCORE:
+    default: /* T_UNDERSCORE */
         s = new_stmt(S_DISCARD, advance(p)->pos);
         if (kind(p) != T_ASSIGN) SYN0(peek(p), "syntax.discard_equals");
         advance(p);
         s->expr = parse_expr(p, EC_VALUE, NULL);
         expect_semicolon(p);
         return s;
-    case T_IDENT:
-        return parse_name_stmt(p);
-    case T_CONST:
-        SYN0(t, "syntax.local_const");
-    default:
-        SYN0(t, "syntax.statement");
     }
-}
-
-/* block = "{" { statement } "}" ; { is current */
-static Block *parse_block(Parser *p) {
-    Token *open = advance(p);
-    if (p->depth == p->cap) {
-        int cap = p->cap ? p->cap * 2 : 64;
-        int *braces = xalloc(sizeof(int) * (size_t)cap);
-        for (int k = 0; k < p->depth; k++) braces[k] = p->braces[k];
-        p->braces = braces;
-        p->cap = cap;
-    }
-    p->braces[p->depth++] = open->pos.line;
-    Vec stmts = {0};
-    for (;;) {
-        Token *t = peek(p);
-        if (t->kind == T_RBRACE) break;
-        const char *line = strf("%d", p->braces[p->depth - 1]);
-        switch (t->kind) {
-        case T_EOF: SYN1(t, "syntax.block_eof", "line", line);
-        case T_FN: SYN1(t, "syntax.block_fn", "line", line);
-        case T_STRUCT: case T_ENUM: case T_USE: case T_PUB: case T_TEST:
-            SYN1(t, "syntax.block_item", "line", line);
-        default: break;
-        }
-        vec_push(&stmts, parse_stmt(p));
-    }
-    Block *b = xalloc(sizeof *b);
-    b->open = open->pos;
-    b->close = advance(p)->pos;
-    p->depth--;
-    b->stmts = (Stmt **)stmts.items;
-    b->n = stmts.len;
-    return b;
 }
 
 /* ---- items --------------------------------------------------------------- */
@@ -657,19 +735,19 @@ static Item *new_item(Parser *p, ItemKind k, bool pub) {
 
 static bool param_start(TokKind k) { return k == T_IDENT || k == T_INOUT || k == T_SINK; }
 
+/* function = "function" IDENT [ "takes" param { "," param } ] [ "returns" type ] [ "fails" type ]
+ *            { statement } "end" "function" */
 static Item *parse_function(Parser *p, bool pub) {
-    advance(p); /* fn */
+    int line = advance(p)->pos.line; /* function */
     Item *f = new_item(p, IT_FN, pub);
     if (kind(p) != T_IDENT) NSYN0(peek(p), "syntax.fn_name");
     Token *name = advance(p);
     f->name = name->text;
     f->pos = name->pos;
-    if (kind(p) != T_LPAREN) SYN1(peek(p), "syntax.fn_paren", "name", name->text);
-    advance(p);
+    if (kind(p) == T_LPAREN) SYN1(peek(p), "syntax.fn_paren", "name", name->text);
     Vec params = {0};
-    if (kind(p) == T_RPAREN) {
+    if (kind(p) == T_TAKES) {
         advance(p);
-    } else {
         if (!param_start(kind(p))) NSYN0(peek(p), "syntax.param_first");
         for (;;) {
             Param *prm = xalloc(sizeof *prm);
@@ -686,11 +764,7 @@ static Item *parse_function(Parser *p, bool pub) {
             advance(p);
             prm->type = parse_type(p);
             vec_push(&params, prm);
-            if (kind(p) == T_RPAREN) {
-                advance(p);
-                break;
-            }
-            if (kind(p) != T_COMMA) SYN1(peek(p), "syntax.param_after", "name", pn->text);
+            if (kind(p) != T_COMMA) break;
             advance(p);
             if (!param_start(kind(p))) NSYN0(peek(p), "syntax.param_next");
         }
@@ -698,33 +772,31 @@ static Item *parse_function(Parser *p, bool pub) {
     f->nparams = params.len;
     f->params = xalloc(sizeof(Param) * (size_t)(params.len + 1));
     for (int k = 0; k < params.len; k++) f->params[k] = *(Param *)params.items[k];
-    if (kind(p) == T_COLON) {
+    if (kind(p) == T_RETURNS) {
         advance(p);
         f->ret = parse_type(p);
-        if (kind(p) != T_LBRACE && kind(p) != T_FAILS) SYN1(peek(p), "syntax.fn_body_after_type", "name", name->text);
     }
     if (kind(p) == T_FAILS) {
         advance(p);
         f->fails = parse_type(p);
-        if (kind(p) != T_LBRACE) SYN1(peek(p), "syntax.fn_body_after_fails", "name", name->text);
     }
-    if (kind(p) != T_LBRACE) SYN1(peek(p), "syntax.fn_body", "name", name->text);
-    f->body = parse_block(p);
+    f->body = parse_body(p, 1, "function", line, 0);
+    f->body->close = parse_end(p, 0, T_FN, "function", line);
     return f;
 }
 
+/* struct_decl = "struct" IDENT field { field } "end" "struct" */
 static Item *parse_struct(Parser *p, bool pub) {
-    advance(p);
+    int line = advance(p)->pos.line;
     Item *s = new_item(p, IT_STRUCT, pub);
     if (kind(p) != T_IDENT) NSYN0(peek(p), "syntax.struct_name");
     Token *name = advance(p);
     s->name = name->text;
     s->pos = name->pos;
-    if (kind(p) != T_LBRACE) SYN1(peek(p), "syntax.struct_open", "name", name->text);
-    advance(p);
+    if (kind(p) != T_IDENT) NSYN1(peek(p), "syntax.field_first", "name", name->text);
     Vec fields = {0};
     for (;;) {
-        if (kind(p) != T_IDENT) NSYN0(peek(p), "syntax.field_name");
+        starter(p, 1);
         Token *fn = advance(p);
         Field *f = xalloc(sizeof *f);
         f->name = fn->text;
@@ -733,43 +805,37 @@ static Item *parse_struct(Parser *p, bool pub) {
         advance(p);
         f->type = parse_type(p);
         vec_push(&fields, f);
-        if (kind(p) == T_RBRACE) {
-            advance(p);
-            break;
-        }
-        if (kind(p) != T_COMMA) SYN1(peek(p), "syntax.field_after", "name", fn->text);
-        advance(p);
+        if (kind(p) == T_END) break;
+        if (kind(p) != T_IDENT) NSYN0(peek(p), "syntax.field_next");
     }
+    parse_end(p, 0, T_STRUCT, "struct", line);
     s->nfields = fields.len;
     s->fields = xalloc(sizeof(Field) * (size_t)(fields.len + 1));
     for (int k = 0; k < fields.len; k++) s->fields[k] = *(Field *)fields.items[k];
     return s;
 }
 
+/* choice_decl = "choice" IDENT IDENT { IDENT } "end" "choice" */
 static Item *parse_enum(Parser *p, bool pub) {
-    advance(p);
+    int line = advance(p)->pos.line;
     Item *e = new_item(p, IT_ENUM, pub);
     if (kind(p) != T_IDENT) NSYN0(peek(p), "syntax.enum_name");
     Token *name = advance(p);
     e->name = name->text;
     e->pos = name->pos;
-    if (kind(p) != T_LBRACE) SYN1(peek(p), "syntax.enum_open", "name", name->text);
-    advance(p);
+    if (kind(p) != T_IDENT) NSYN1(peek(p), "syntax.variant_first", "name", name->text);
     Vec names = {0}, poss = {0};
     for (;;) {
-        if (kind(p) != T_IDENT) NSYN0(peek(p), "syntax.variant_name");
+        starter(p, 1);
         Token *v = advance(p);
         vec_push(&names, v->text);
         Pos *vp = xalloc(sizeof *vp);
         *vp = v->pos;
         vec_push(&poss, vp);
-        if (kind(p) == T_RBRACE) {
-            advance(p);
-            break;
-        }
-        if (kind(p) != T_COMMA) SYN1(peek(p), "syntax.variant_after", "name", v->text);
-        advance(p);
+        if (kind(p) == T_END) break;
+        if (kind(p) != T_IDENT) NSYN0(peek(p), "syntax.variant_next");
     }
+    parse_end(p, 0, T_ENUM, "choice", line);
     e->nvariants = names.len;
     e->variants = (char **)names.items;
     e->vpos = xalloc(sizeof(Pos) * (size_t)names.len);
@@ -795,19 +861,20 @@ static Item *parse_const(Parser *p, bool pub) {
 }
 
 static Item *parse_test(Parser *p) {
-    advance(p);
+    int line = advance(p)->pos.line;
     Item *t = new_item(p, IT_TEST, false);
     if (kind(p) != T_STRING) SYN0(peek(p), "syntax.test_name");
     Token *d = advance(p);
     t->desc = d->bytes;
     t->desc_len = d->nbytes;
     t->pos = d->pos;
-    if (kind(p) != T_LBRACE) SYN0(peek(p), "syntax.test_body");
-    t->body = parse_block(p);
+    t->body = parse_body(p, 1, "test", line, 0);
+    t->body->close = parse_end(p, 0, T_TEST, "test", line);
     return t;
 }
 
 static Use *parse_use(Parser *p) {
+    starter(p, 0);
     Use *u = xalloc(sizeof *u);
     u->pos = advance(p)->pos;
     Vec parts = {0}, poss = {0};
@@ -842,6 +909,7 @@ void parse_module(Module *m, Token *toks, int count) {
     p->toks = toks;
     p->count = count;
     p->mod = m;
+    p->started = -1;
     Vec uses = {0}, items = {0};
     while (kind(p) == T_USE) vec_push(&uses, parse_use(p));
     static const char *const foreign[] = {"def", "func", "fun", "proc", "sub", "int", "void", NULL};
@@ -849,11 +917,15 @@ void parse_module(Module *m, Token *toks, int count) {
         Token *t = peek(p);
         bool pub = false;
         if (t->kind == T_PUB) {
+            starter(p, 0);
             advance(p);
             pub = true;
             TokKind k = kind(p);
             if (k != T_FN && k != T_STRUCT && k != T_ENUM && k != T_CONST) SYN0(peek(p), "syntax.pub_item");
             t = peek(p);
+        } else if (t->kind == T_FN || t->kind == T_STRUCT || t->kind == T_ENUM || t->kind == T_CONST ||
+                   t->kind == T_TEST) {
+            starter(p, 0);
         }
         switch (t->kind) {
         case T_FN: vec_push(&items, parse_function(p, pub)); break;

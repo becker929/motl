@@ -1,4 +1,4 @@
 // expect: error unused_result 3:5
-function main() {
-    add(missing, 1);
-}
+function main
+    add(left: missing, right: 1);
+end function

@@ -15,6 +15,7 @@ already: before now
 amount: a quantity of something
 and: true when both are true
 answer: what is given back to a question or request
+array: a fixed number of values of one type, one after another
 as: converting exactly to another type
 at: located at a position
 back: the end of a sequence that items leave from last
@@ -48,8 +49,10 @@ close: finish using a handle and give it back to the system
 code: a number that stands for a fixed meaning
 color: a kind of colour, as in red, green or blue
 column: a position across a line or grid, counted from one side
+condition: a value that is true or false and decides what happens
 connection: an open link to another program over a network
 constant: a value fixed when the program is written
+convert: change a value into the same value in another type
 copied: moved over as a copy
 copy: make another value equal to one that exists
 corner: a point where two edges meet
@@ -66,6 +69,7 @@ digits: more than one digit
 directory: a folder in a file system
 distance: how far apart two things are
 divide: split a number into a given number of equal parts
+do: run the statements that follow, as a loop does
 document: an open file being read or written
 done: finished
 dot: the character .
@@ -84,6 +88,7 @@ exclusive: true for one but not both
 exists: is present
 exit: end the program with a status
 expect: check in a test that something is true
+expected: what a check wants to find
 extra: more than is needed
 f32: the 32-bit floating-point type
 f64: the 64-bit floating-point type
@@ -208,6 +213,7 @@ ok: success, with no error
 one: the number 1
 oops: a deliberate mistake, in a test
 open: start using a file or connection, giving a handle
+optional: that may hold a value or none
 or: true when either is true
 other: a different one
 out: going from inside a program to outside it
@@ -242,6 +248,7 @@ require: demand that something holds
 reset: dropped by the other end
 rest: what is left over
 result: the value that a computation gives
+returns: gives back, as a function gives its result
 right: the second of two operands, or the side toward the end
 room: free space for more
 row: a line of cells across a grid
@@ -250,6 +257,7 @@ same: equal, not different
 scratch: a temporary value used during work
 second: coming after the first
 secret: kept from others
+set: give a variable a new value
 seven: the number 7
 shade: a colour, as a value of an enum of colours
 shift: move bits left or right
@@ -259,6 +267,7 @@ simple: having few parts
 size: how many bytes something takes
 sizes: more than one size
 sleep: pause the program for a time
+slice: a view of part of an array
 slot: a place in an array that holds one value
 small: little in size or value
 smallest: least in size or value
@@ -279,12 +288,14 @@ swap: exchange two values
 tag: a short label attached to a value
 tail: the part after the first
 take: remove and use
+takes: receives, as a function receives its parameters
 target: the value searched for
 tcp: the Transmission Control Protocol
 tenth: one of ten equal parts
 test: a block that checks behavior
 tests: more than one test
 text: a sequence of characters
+then: after that, as when a condition holds
 third: coming after the second
 three: the number 3
 timed: having a time limit that ran out

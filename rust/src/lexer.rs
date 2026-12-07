@@ -7,27 +7,32 @@ use crate::nfc::first_change;
 use crate::source::Source;
 
 pub const KEYWORDS: &[&str] = &[
-    "function", "let", "mutable", "if", "else", "while", "for", "in", "match", "when", "break", "continue",
-    "return", "fail", "fails", "true", "false", "none", "some", "public", "use", "struct", "choice",
-    "constant", "inout", "sink", "test", "as", "truncate", "bitcast",
+    "function", "takes", "returns", "fails", "let", "mutable", "set", "to", "if", "then", "else", "while", "do",
+    "for", "in", "match", "when", "end", "break", "continue", "return", "fail", "true", "false", "none", "some",
+    "public", "use", "struct", "choice", "constant", "inout", "sink", "test", "convert", "truncate", "bitcast",
+    "as", "array", "slice", "optional", "of", "at", "from",
+    // the `elseif` token: never an identifier's spelling
+    "else if",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Punct {
-    DotDot,
     Underscore,
     Assign,
     LParen,
     RParen,
-    LBracket,
-    RBracket,
-    LBrace,
-    RBrace,
     Comma,
     Colon,
     Semicolon,
     Dot,
-    Question,
+}
+
+/// SPEC.md section 3, spacing: no space between `a` and `b`.
+pub fn no_space(a: &TokenKind, b: &TokenKind) -> bool {
+    use Punct::*;
+    matches!(b, TokenKind::Punct(Comma | Semicolon | Colon | RParen | Dot))
+        || matches!(a, TokenKind::Punct(LParen | Dot))
+        || (matches!(b, TokenKind::Punct(LParen)) && matches!(a, TokenKind::Ident(_) | TokenKind::Keyword("array")))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,6 +59,8 @@ pub struct Token {
     /// Code point offsets of the token in the source.
     pub start: usize,
     pub end: usize,
+    /// The first token on its line.
+    pub first: bool,
 }
 
 /// `[A-Za-z0-9_]`, the class every lookahead uses.
@@ -249,26 +256,27 @@ impl Lexer<'_> {
         fail(key, &[("hex", hex), ("c", &c)])
     }
 
+    /// `elseif`: `else if(?![A-Za-z0-9_])`.
+    fn else_if(&self, i: usize) -> Option<usize> {
+        let ok = "else if".chars().enumerate().all(|(k, c)| self.at(i + k) == Some(c));
+        (ok && !self.at(i + 7).is_some_and(is_word)).then_some(i + 7)
+    }
+
     fn punct(&self, i: usize) -> Option<(usize, Punct)> {
         let c = self.at(i)?;
         let next = self.at(i + 1);
         let p = match c {
-            '.' if next == Some('.') => return Some((i + 2, Punct::DotDot)),
+            '.' if next == Some('.') => return None,
             '_' if next.is_some_and(is_word) => return None,
             '_' => Punct::Underscore,
             '=' if next == Some('=') => return None,
             '=' => Punct::Assign,
             '(' => Punct::LParen,
             ')' => Punct::RParen,
-            '[' => Punct::LBracket,
-            ']' => Punct::RBracket,
-            '{' => Punct::LBrace,
-            '}' => Punct::RBrace,
             ',' => Punct::Comma,
             ':' => Punct::Colon,
             ';' => Punct::Semicolon,
             '.' => Punct::Dot,
-            '?' => Punct::Question,
             _ => return None,
         };
         Some((i + 1, p))
@@ -306,6 +314,10 @@ impl Lexer<'_> {
             '\'' => simple("ascii_operator.quote"),
             '#' => simple("ascii_operator.hash"),
             '@' | '$' | '\\' | '`' => simple("ascii_operator.other"),
+            '[' | ']' => simple("ascii_operator.bracket"),
+            '{' | '}' => simple("ascii_operator.brace"),
+            '?' => simple("ascii_operator.question"),
+            '.' => simple("ascii_operator.dot_dot"),
             '0'..='9' => self.bad_number(i, pos),
             c if c.is_ascii_alphabetic() || c == '_' => self.bad_identifier(i, pos),
             '"' => unreachable!("strings report their own errors"),
@@ -390,8 +402,12 @@ impl Lexer<'_> {
 /// or with an `Error` token at the first lexing error.
 pub fn lex(source: &Source) -> (Vec<Token>, Option<CompileError>) {
     let lexer = Lexer { chars: &source.chars };
-    let mut tokens = Vec::new();
+    let mut tokens: Vec<Token> = Vec::new();
     let mut i = 0;
+    let error = |tokens: &mut Vec<Token>, pos: Pos, i: usize, e: CompileError| {
+        tokens.push(Token { kind: TokenKind::Error, pos, text: String::new(), start: i, end: i, first: true });
+        (std::mem::take(tokens), Some(e))
+    };
     while i < source.chars.len() {
         let pos = source.pos(i);
         let c = source.chars[i];
@@ -399,7 +415,18 @@ pub fn lex(source: &Source) -> (Vec<Token>, Option<CompileError>) {
             i += 1;
             continue;
         }
+        // the last token on this line, and the column just after it
+        let prev = tokens
+            .last()
+            .filter(|t| t.pos.line == pos.line)
+            .map(|t| (t.kind.clone(), t.pos.col as usize + (t.end - t.start)));
         if c == '/' && lexer.at(i + 1) == Some('/') {
+            if let Some((_, stop)) = &prev {
+                if pos.col as usize != stop + 1 {
+                    let e = CompileError::new("bad_layout.one_space", pos, &[("found", "`//`")]);
+                    return error(&mut tokens, pos, i, e);
+                }
+            }
             i = lexer.run(i + 2, |c| ('\x20'..='\x7e').contains(&c));
             continue;
         }
@@ -407,6 +434,8 @@ pub fn lex(source: &Source) -> (Vec<Token>, Option<CompileError>) {
             Ok((end, TokenKind::Float))
         } else if let Some((end, value)) = lexer.int(i) {
             Ok((end, TokenKind::Int(value)))
+        } else if let Some(end) = lexer.else_if(i) {
+            Ok((end, TokenKind::Keyword("else if")))
         } else if let Some(end) = lexer.ident(i) {
             let word = lexer.text(i, end);
             let kind = match keyword(&word) {
@@ -423,16 +452,26 @@ pub fn lex(source: &Source) -> (Vec<Token>, Option<CompileError>) {
         };
         match result {
             Ok((end, kind)) => {
-                tokens.push(Token { kind, pos, text: lexer.text(i, end), start: i, end });
+                if let Some((pk, stop)) = &prev {
+                    let found = if matches!(kind, TokenKind::Str(_)) { "a string".to_string() } else { format!("`{}`", lexer.text(i, end)) };
+                    let gap = pos.col as usize - stop;
+                    let key = if no_space(pk, &kind) {
+                        (gap != 0).then_some("bad_layout.no_space")
+                    } else {
+                        (gap != 1).then_some("bad_layout.one_space")
+                    };
+                    if let Some(key) = key {
+                        let e = CompileError::new(key, pos, &[("found", &found)]);
+                        return error(&mut tokens, pos, i, e);
+                    }
+                }
+                tokens.push(Token { kind, pos, text: lexer.text(i, end), start: i, end, first: prev.is_none() });
                 i = end;
             }
-            Err(e) => {
-                tokens.push(Token { kind: TokenKind::Error, pos, text: String::new(), start: i, end: i });
-                return (tokens, Some(e));
-            }
+            Err(e) => return error(&mut tokens, pos, i, e),
         }
     }
     let n = source.chars.len();
-    tokens.push(Token { kind: TokenKind::Eof, pos: source.end_pos(), text: String::new(), start: n, end: n });
+    tokens.push(Token { kind: TokenKind::Eof, pos: source.end_pos(), text: String::new(), start: n, end: n, first: true });
     (tokens, None)
 }

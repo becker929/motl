@@ -1,2 +1,2 @@
-error: missing_arm at 16:5: This `match` doesn't handle `color.blue`.
-  help: A `match` on a choice lists every variant, so adding a variant later shows every place to update. Add `when color.blue { ... }`.
+error: missing_arm at 14:5: This `match` doesn't handle `color.blue`.
+  help: A `match` on a choice lists every variant, so adding a variant later shows every place to update. Add `when color.blue then`.

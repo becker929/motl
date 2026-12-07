@@ -1,4 +1,4 @@
 // expect: error type_mismatch 3
-function main() {
-    print_i64(add(true, 1));
-}
+function main
+    print_i64(value: add(left: true, right: 1));
+end function

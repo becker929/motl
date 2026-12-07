@@ -1,0 +1,2 @@
+error: syntax_error at 2:9: Expected `.` or `;` in the `use`, found `http`.
+  help: A `use` names one module and ends with `;`: `use net.http;`.

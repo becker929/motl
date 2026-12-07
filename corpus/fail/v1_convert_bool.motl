@@ -1,5 +1,5 @@
-// expect: error bad_conversion 4:15
-function main() {
+// expect: error bad_conversion 4:22
+function main
     let flag: bool = true;
-    print_u64(as(u8, flag));
-}
+    print_u64(value: convert flag to u8);
+end function

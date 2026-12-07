@@ -1,2 +1,2 @@
-error: type_mismatch at 3:15: Argument 1 of `print_i64` must be `i64`, but this is a string.
-  help: Only `print` takes a string. To pass text as bytes, make a constant: `constant word: [5]u8 = bytes_of("hello");`.
+error: type_mismatch at 3:22: Argument 1 of `print_i64` must be `i64`, but this is a string.
+  help: Only `print` takes a string. To pass text as bytes, make a constant: `constant word: array 5 of u8 = bytes_of(text: "hello");`.

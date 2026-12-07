@@ -1,0 +1,2 @@
+error: syntax_error at 4:5: Expected a variant name or `end`, found `5`.
+  help: Each variant is a name on its own line, with no commas. Close the choice with `end choice`.

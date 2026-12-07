@@ -2,7 +2,9 @@
 //! place where parsing can fail reports its own MESSAGES.md entry. A lexing
 //! error is an `Error` token at the end of the token list: the parser
 //! reports it when it reaches it, so the first error in a file is the one
-//! with the smallest position.
+//! with the smallest position. The layout (section 4.1) is checked as tokens
+//! are accepted: line starters by `starter`, every other token that begins a
+//! line by `advance`.
 
 use crate::ast::*;
 use crate::builtins::is_builtin;
@@ -12,8 +14,6 @@ use crate::lexer::{Punct, Token, TokenKind};
 /// Where a value is being parsed, for the error when there is none.
 #[derive(Clone, Copy)]
 enum Ctx<'a> {
-    /// Right after the `(` or a `,` of a call to this function.
-    Argument(&'a str),
     /// After `inout` or `sink` in an argument.
     ModeValue(&'a str),
     Return,
@@ -26,8 +26,9 @@ struct Parser<'a> {
     chars: &'a [char],
     lex_error: Option<CompileError>,
     next: usize,
-    /// Lines of the `{` of every block that is open, innermost last.
-    open_blocks: Vec<u32>,
+    /// The depth of the last line starter, and the index of that token.
+    line_depth: u32,
+    started: usize,
 }
 
 /// `${found}`: how a token is shown in a message (MESSAGES.md section 3).
@@ -49,12 +50,47 @@ impl Parser<'_> {
         &self.tokens[i].kind
     }
 
-    fn advance(&mut self) -> Token {
+    fn layout<T>(&self, token: &Token, key: &str, expected: u32) -> Result<T> {
+        let col = token.pos.col.to_string();
+        let expected = expected.to_string();
+        Err(CompileError::new(key, token.pos, &[("found", &found(token)), ("col", &col), ("expected", &expected)]))
+    }
+
+    fn lex_error<T>(&self) -> Result<T> {
+        Err(self.lex_error.clone().expect("an error token has an error"))
+    }
+
+    /// Accept the current token: SPEC.md section 4.1, rule 3.
+    fn advance(&mut self) -> Result<Token> {
         let token = self.tokens[self.next].clone();
+        if token.kind == TokenKind::Error {
+            return self.lex_error();
+        }
         if self.next + 1 < self.tokens.len() {
+            let want = 1 + 4 * (self.line_depth + 1);
+            if token.first && self.started != self.next && token.pos.col != want {
+                return self.layout(&token, "bad_layout.continue", want);
+            }
             self.next += 1;
         }
-        token
+        Ok(token)
+    }
+
+    /// The current token is a line starter at `depth`: rules 1 and 2.
+    fn starter(&mut self, depth: u32) -> Result<()> {
+        let token = self.peek().clone();
+        if token.kind == TokenKind::Error {
+            return self.lex_error();
+        }
+        if !token.first {
+            return self.layout(&token, "bad_layout.new_line", 0);
+        }
+        if token.pos.col != 1 + 4 * depth {
+            return self.layout(&token, "bad_layout.indent", 1 + 4 * depth);
+        }
+        self.line_depth = depth;
+        self.started = self.next;
+        Ok(())
     }
 
     /// The end offset of the last token consumed.
@@ -66,9 +102,22 @@ impl Parser<'_> {
         }
     }
 
+    /// The tokens from the one at `start` to the last consumed, spaced as
+    /// SPEC.md section 3 says.
     fn text_from(&self, start: usize) -> String {
         let end = self.prev_end().max(start);
-        self.chars[start..end].iter().collect()
+        let mut out = String::new();
+        let mut prev: Option<&Token> = None;
+        for t in self.tokens.iter().filter(|t| t.start >= start && t.end <= end && t.kind != TokenKind::Eof) {
+            if let Some(p) = prev {
+                if !crate::lexer::no_space(&p.kind, &t.kind) {
+                    out.push(' ');
+                }
+            }
+            out.extend(&self.chars[t.start..t.end]);
+            prev = Some(t);
+        }
+        out
     }
 
     /// The syntax error `key` at the next token (or the lexing error, if
@@ -92,7 +141,7 @@ impl Parser<'_> {
 
     fn expect_punct(&mut self, p: Punct, key: &str, vars: &[(&str, &str)]) -> Result<Pos> {
         if self.is_punct(p) {
-            Ok(self.advance().pos)
+            Ok(self.advance()?.pos)
         } else {
             self.error(key, vars)
         }
@@ -100,7 +149,7 @@ impl Parser<'_> {
 
     fn expect_kw(&mut self, k: &str, key: &str, vars: &[(&str, &str)]) -> Result<Pos> {
         if self.is_kw(k) {
-            Ok(self.advance().pos)
+            Ok(self.advance()?.pos)
         } else {
             self.error(key, vars)
         }
@@ -109,7 +158,7 @@ impl Parser<'_> {
     fn expect_ident(&mut self, key: &str, vars: &[(&str, &str)]) -> Result<(String, Pos)> {
         if let TokenKind::Ident(name) = &self.peek().kind {
             let name = name.clone();
-            Ok((name, self.advance().pos))
+            Ok((name, self.advance()?.pos))
         } else {
             self.error(key, vars)
         }
@@ -128,14 +177,15 @@ impl Parser<'_> {
     }
 
     fn use_decl(&mut self) -> Result<Use> {
-        self.advance();
+        self.starter(0)?;
+        self.advance()?;
         let mut parts = vec![self.expect_ident("syntax.use_name", &[])?];
         loop {
             if self.is_punct(Punct::Dot) {
-                self.advance();
+                self.advance()?;
                 parts.push(self.expect_ident("syntax.use_name", &[])?);
             } else if self.is_punct(Punct::Semicolon) {
-                self.advance();
+                self.advance()?;
                 return Ok(Use { parts });
             } else {
                 return self.error("syntax.use_after", &[]);
@@ -146,7 +196,8 @@ impl Parser<'_> {
     fn item(&mut self) -> Result<Item> {
         let public = self.is_kw("public");
         if public {
-            self.advance();
+            self.starter(0)?;
+            self.advance()?;
             return match &self.peek().kind {
                 TokenKind::Keyword("function") => Ok(Item::Function(self.function(true)?)),
                 TokenKind::Keyword("struct") => Ok(Item::Struct(self.struct_decl(true)?)),
@@ -156,36 +207,37 @@ impl Parser<'_> {
             };
         }
         match self.peek().kind.clone() {
+            TokenKind::Keyword("function" | "struct" | "choice" | "constant" | "test") => self.starter(0)?,
+            TokenKind::Keyword("use") => return self.error("syntax.program_use_late", &[]),
+            TokenKind::Ident(name) if old_keyword(&name).is_some() => {
+                return self
+                    .error("syntax.old_keyword", &[("name", &name), ("keyword", old_keyword(&name).unwrap_or(""))])
+            }
+            TokenKind::Ident(name)
+                if matches!(name.as_str(), "def" | "func" | "fun" | "proc" | "sub" | "int" | "void") =>
+            {
+                return self.error("syntax.program_foreign", &[("name", &name)])
+            }
+            _ => return self.error("syntax.program", &[]),
+        }
+        match self.peek().kind.clone() {
             TokenKind::Keyword("function") => Ok(Item::Function(self.function(false)?)),
             TokenKind::Keyword("struct") => Ok(Item::Struct(self.struct_decl(false)?)),
             TokenKind::Keyword("choice") => Ok(Item::Enum(self.enum_decl(false)?)),
             TokenKind::Keyword("constant") => Ok(Item::Const(self.const_decl(false)?)),
-            TokenKind::Keyword("test") => Ok(Item::Test(self.test_decl()?)),
-            TokenKind::Keyword("use") => self.error("syntax.program_use_late", &[]),
-            TokenKind::Ident(name) if old_keyword(&name).is_some() => {
-                self.error("syntax.old_keyword", &[("name", &name), ("keyword", old_keyword(&name).unwrap_or(""))])
-            }
-            TokenKind::Ident(name)
-                if matches!(
-                    name.as_str(),
-                    "def" | "func" | "fun" | "proc" | "sub" | "int" | "void"
-                ) =>
-            {
-                self.error("syntax.program_foreign", &[("name", &name)])
-            }
-            _ => self.error("syntax.program", &[]),
+            _ => Ok(Item::Test(self.test_decl()?)),
         }
     }
 
     fn function(&mut self, public: bool) -> Result<Function> {
-        self.advance();
+        let line = self.advance()?.pos.line;
         let (name, name_pos) = self.expect_ident("syntax.fn_name", &[])?;
-        let n: &[(&str, &str)] = &[("name", &name)];
-        self.expect_punct(Punct::LParen, "syntax.fn_paren", n)?;
+        if self.is_punct(Punct::LParen) {
+            return self.error("syntax.fn_paren", &[("name", &name)]);
+        }
         let mut params = Vec::new();
-        if self.is_punct(Punct::RParen) {
-            self.advance();
-        } else {
+        if self.is_kw("takes") {
+            self.advance()?;
             let mut key = "syntax.param_first";
             loop {
                 let mode = if self.is_kw("inout") {
@@ -196,7 +248,7 @@ impl Parser<'_> {
                     Mode::Let
                 };
                 let (pname, pos) = if mode != Mode::Let {
-                    let kw = self.advance().text;
+                    let kw = self.advance()?.text;
                     self.expect_ident("syntax.param_mode", &[("kw", &kw)])?
                 } else {
                     self.expect_ident(key, &[])?
@@ -205,84 +257,75 @@ impl Parser<'_> {
                 self.expect_punct(Punct::Colon, "syntax.param_colon", p)?;
                 let ty = self.type_expr()?;
                 params.push(Param { mode, name: pname.clone(), pos, ty });
-                if self.is_punct(Punct::Comma) {
-                    self.advance();
-                } else if self.is_punct(Punct::RParen) {
-                    self.advance();
+                if !self.is_punct(Punct::Comma) {
                     break;
-                } else {
-                    return self.error("syntax.param_after", &[("name", &pname)]);
                 }
+                self.advance()?;
                 key = "syntax.param_next";
             }
         }
-        let mut result = None;
-        let mut fails = None;
-        if self.is_punct(Punct::Colon) {
-            self.advance();
-            result = Some(self.type_expr()?);
-            if self.is_kw("fails") {
-                self.advance();
-                fails = Some(self.type_expr()?);
-                self.expect_punct(Punct::LBrace, "syntax.fn_body_after_fails", n)?;
-            } else {
-                self.expect_punct(Punct::LBrace, "syntax.fn_body_after_type", n)?;
-            }
-        } else if self.is_kw("fails") {
-            self.advance();
-            fails = Some(self.type_expr()?);
-            self.expect_punct(Punct::LBrace, "syntax.fn_body_after_fails", n)?;
+        let result = if self.is_kw("returns") {
+            self.advance()?;
+            Some(self.type_expr()?)
         } else {
-            self.expect_punct(Punct::LBrace, "syntax.fn_body", n)?;
-        }
-        let body = self.block_after_brace()?;
+            None
+        };
+        let fails = if self.is_kw("fails") {
+            self.advance()?;
+            Some(self.type_expr()?)
+        } else {
+            None
+        };
+        let open = self.peek().pos;
+        let mut body = self.body(1, "function", line, &[], open)?;
+        body.close = self.end(0, "function", line)?;
         Ok(Function { public, name, name_pos, params, result, fails, body })
     }
 
     fn struct_decl(&mut self, public: bool) -> Result<StructDecl> {
-        self.advance();
+        let line = self.advance()?.pos.line;
         let (name, name_pos) = self.expect_ident("syntax.struct_name", &[])?;
-        self.expect_punct(Punct::LBrace, "syntax.struct_open", &[("name", &name)])?;
         let mut fields = Vec::new();
+        let mut key = "syntax.field_first";
         loop {
-            let (field, pos) = self.expect_ident("syntax.field_name", &[])?;
+            if matches!(self.peek().kind, TokenKind::Ident(_)) {
+                self.starter(1)?;
+            }
+            let (field, pos) = self.expect_ident(key, &[("name", &name)])?;
             self.expect_punct(Punct::Colon, "syntax.field_colon", &[("name", &field)])?;
             let ty = self.type_expr()?;
             fields.push((field.clone(), pos, ty));
-            if self.is_punct(Punct::Comma) {
-                self.advance();
-            } else if self.is_punct(Punct::RBrace) {
-                self.advance();
+            if self.is_kw("end") {
                 break;
-            } else {
-                return self.error("syntax.field_after", &[("name", &field)]);
             }
+            key = "syntax.field_next";
         }
+        self.end(0, "struct", line)?;
         Ok(StructDecl { public, name, name_pos, fields })
     }
 
     fn enum_decl(&mut self, public: bool) -> Result<EnumDecl> {
-        self.advance();
+        let line = self.advance()?.pos.line;
         let (name, name_pos) = self.expect_ident("syntax.enum_name", &[])?;
-        self.expect_punct(Punct::LBrace, "syntax.enum_open", &[("name", &name)])?;
         let mut variants = Vec::new();
+        let mut key = "syntax.variant_first";
         loop {
-            let (variant, pos) = self.expect_ident("syntax.variant_name", &[])?;
-            variants.push((variant.clone(), pos));
-            if self.is_punct(Punct::Comma) {
-                self.advance();
-            } else if self.is_punct(Punct::RBrace) {
-                self.advance();
-                break;
-            } else {
-                return self.error("syntax.variant_after", &[("name", &variant)]);
+            if matches!(self.peek().kind, TokenKind::Ident(_)) {
+                self.starter(1)?;
             }
+            let (variant, pos) = self.expect_ident(key, &[("name", &name)])?;
+            variants.push((variant.clone(), pos));
+            if self.is_kw("end") {
+                break;
+            }
+            key = "syntax.variant_next";
         }
+        self.end(0, "choice", line)?;
         Ok(EnumDecl { public, name, name_pos, variants })
     }
 
     fn const_decl(&mut self, public: bool) -> Result<ConstDecl> {
-        self.advance();
+        self.advance()?;
         let (name, name_pos) = self.expect_ident("syntax.const_name", &[])?;
         self.expect_punct(Punct::Colon, "syntax.const_colon", &[("name", &name)])?;
         let ty = self.type_expr()?;
@@ -293,47 +336,49 @@ impl Parser<'_> {
     }
 
     fn test_decl(&mut self) -> Result<TestDecl> {
-        self.advance();
+        let line = self.advance()?.pos.line;
         let (desc, pos) = match &self.peek().kind {
             TokenKind::Str(value) => {
                 let value = value.clone();
-                (value, self.advance().pos)
+                (value, self.advance()?.pos)
             }
             _ => return self.error("syntax.test_name", &[]),
         };
-        self.expect_punct(Punct::LBrace, "syntax.test_body", &[])?;
-        let body = self.block_after_brace()?;
+        let mut body = self.body(1, "test", line, &[], pos)?;
+        body.close = self.end(0, "test", line)?;
         Ok(TestDecl { desc, pos, body })
     }
 
+    /// type = "array" INT "of" type | "slice" "of" type | "optional" type | IDENT [ "." IDENT ]
     fn type_expr(&mut self) -> Result<TypeExpr> {
-        let first = self.next;
+        let first = self.peek().start;
         let pos = self.peek().pos;
-        let kind = if self.is_punct(Punct::LBracket) {
-            self.advance();
+        let kind = if self.is_kw("array") {
+            self.advance()?;
             match self.peek().kind.clone() {
                 TokenKind::Int(value) => {
-                    let token = self.advance();
+                    let token = self.peek().clone();
                     let Some(size) = value else {
                         return Err(CompileError::new("literal_overflow", token.pos, &[("text", &token.text)]));
                     };
-                    self.expect_punct(Punct::RBracket, "syntax.array_close", &[])?;
+                    self.advance()?;
+                    self.expect_kw("of", "syntax.array_of", &[])?;
                     let elem = self.type_expr()?;
                     TypeExprKind::Array { size, size_pos: token.pos, size_text: token.text, elem: Box::new(elem) }
                 }
-                TokenKind::Punct(Punct::RBracket) => {
-                    self.advance();
-                    TypeExprKind::Slice(Box::new(self.type_expr()?))
-                }
                 _ => return self.error("syntax.array_size", &[]),
             }
-        } else if self.is_punct(Punct::Question) {
-            self.advance();
+        } else if self.is_kw("slice") {
+            self.advance()?;
+            self.expect_kw("of", "syntax.slice_of", &[])?;
+            TypeExprKind::Slice(Box::new(self.type_expr()?))
+        } else if self.is_kw("optional") {
+            self.advance()?;
             TypeExprKind::Optional(Box::new(self.type_expr()?))
         } else if let TokenKind::Ident(name) = self.peek().kind.clone() {
-            let name_pos = self.advance().pos;
+            let name_pos = self.advance()?.pos;
             if self.is_punct(Punct::Dot) {
-                self.advance();
+                self.advance()?;
                 let (inner, inner_pos) = self.expect_ident("syntax.type_after_dot", &[])?;
                 TypeExprKind::Named { module: Some((name, name_pos)), name: inner, name_pos: inner_pos }
             } else {
@@ -342,110 +387,129 @@ impl Parser<'_> {
         } else {
             return self.error("syntax.type", &[]);
         };
-        // The type's tokens, with no spaces between them.
-        let text: String = self.tokens[first..self.next].iter().map(|t| t.text.as_str()).collect();
-        Ok(TypeExpr { pos, text, kind })
+        Ok(TypeExpr { pos, text: self.text_from(first), kind })
     }
 
-    /// The statements and `}` of a block whose `{` was just consumed.
-    fn block_after_brace(&mut self) -> Result<Block> {
-        let open = self.tokens[self.next - 1].pos;
-        self.open_blocks.push(open.line);
+    /// `{ statement }` at `depth`, until `end` or a keyword in `stops`; the
+    /// block is the `word` that opens on `line`. Its close is the token that
+    /// ends it.
+    fn body(&mut self, depth: u32, word: &str, line: u32, stops: &[&str], open: Pos) -> Result<Block> {
         let mut statements = Vec::new();
-        while !self.is_punct(Punct::RBrace) {
-            statements.push(self.statement()?);
+        loop {
+            let ln = line.to_string();
+            let v: &[(&str, &str)] = &[("word", word), ("line", &ln)];
+            match self.peek().kind.clone() {
+                TokenKind::Keyword("end") => break,
+                TokenKind::Keyword(k) if stops.contains(&k) => break,
+                TokenKind::Eof => return self.error("syntax.block_eof", v),
+                TokenKind::Keyword("function") => return self.error("syntax.block_fn", v),
+                TokenKind::Keyword("struct" | "choice" | "use" | "public" | "test") => {
+                    return self.error("syntax.block_item", v)
+                }
+                _ => statements.push(self.statement(depth)?),
+            }
         }
-        let close = self.advance().pos;
-        self.open_blocks.pop();
-        Ok(Block { statements, open, close })
+        Ok(Block { statements, open, close: self.peek().pos })
     }
 
-    fn block(&mut self, key: &str, vars: &[(&str, &str)]) -> Result<Block> {
-        self.expect_punct(Punct::LBrace, key, vars)?;
-        self.block_after_brace()
+    /// `"end" WORD`, closing the `word` that opened on `line`; end is current.
+    fn end(&mut self, depth: u32, word: &str, line: u32) -> Result<Pos> {
+        self.starter(depth)?;
+        let pos = self.advance()?.pos;
+        let ln = line.to_string();
+        self.expect_kw(word, "syntax.end_word", &[("word", word), ("line", &ln)])?;
+        Ok(pos)
     }
 
     fn semicolon(&mut self) -> Result<Pos> {
         self.expect_punct(Punct::Semicolon, "syntax.semicolon", &[])
     }
 
-    fn open_line(&self) -> String {
-        self.open_blocks.last().copied().unwrap_or(1).to_string()
-    }
-
-    fn statement(&mut self) -> Result<Statement> {
+    fn statement(&mut self, depth: u32) -> Result<Statement> {
         let pos = self.peek().pos;
+        match self.peek().kind.clone() {
+            TokenKind::Ident(name) => return self.name_statement(name, pos, depth),
+            TokenKind::Keyword("constant") => return self.error("syntax.local_const", &[]),
+            TokenKind::Keyword(
+                "let" | "mutable" | "set" | "if" | "while" | "for" | "match" | "return" | "fail" | "break" | "continue",
+            )
+            | TokenKind::Punct(Punct::Underscore) => self.starter(depth)?,
+            _ => return self.error("syntax.statement", &[]),
+        }
         let kind = match self.peek().kind.clone() {
-            TokenKind::Keyword(kw @ ("let" | "mutable")) => self.declaration(kw == "mutable")?,
-            TokenKind::Keyword("if") => return self.if_statement(),
+            TokenKind::Keyword(kw @ ("let" | "mutable")) => self.declaration(kw == "mutable", depth)?,
+            TokenKind::Keyword("set") => {
+                self.advance()?;
+                if !matches!(self.peek().kind, TokenKind::Ident(_)) {
+                    return self.error("syntax.set_target", &[]);
+                }
+                let target = self.path(false)?;
+                if !self.is_kw("to") {
+                    return self.error("syntax.set_to", &[("name", &target.text)]);
+                }
+                let eq_pos = self.advance()?.pos;
+                let value = self.expr(Ctx::Other)?;
+                self.semicolon()?;
+                StatementKind::Assign { target, eq_pos, value }
+            }
+            TokenKind::Keyword("if") => return self.if_statement(depth),
             TokenKind::Keyword("while") => {
-                self.advance();
+                let line = self.advance()?.pos.line;
                 let cond = self.expr(Ctx::Other)?;
-                let body = self.block("syntax.cond_block", &[("kw", "while")])?;
+                self.expect_kw("do", "syntax.cond_do", &[])?;
+                let mut body = self.body(depth + 1, "while", line, &[], pos)?;
+                body.close = self.end(depth, "while", line)?;
                 StatementKind::While { cond, body }
             }
             TokenKind::Keyword("for") => {
-                self.advance();
+                let line = self.advance()?.pos.line;
                 let (name, name_pos) = self.expect_ident("syntax.for_name", &[])?;
                 let n: &[(&str, &str)] = &[("name", &name)];
                 self.expect_kw("in", "syntax.for_in", n)?;
                 let lo = self.expr(Ctx::Other)?;
-                self.expect_punct(Punct::DotDot, "syntax.for_range", n)?;
+                self.expect_kw("to", "syntax.for_range", n)?;
                 let hi = self.expr(Ctx::Other)?;
-                let body = self.block("syntax.for_block", n)?;
+                self.expect_kw("do", "syntax.for_do", n)?;
+                let mut body = self.body(depth + 1, "for", line, &[], pos)?;
+                body.close = self.end(depth, "for", line)?;
                 StatementKind::For { name, name_pos, lo, hi, body }
             }
-            TokenKind::Keyword("match") => self.match_statement()?,
+            TokenKind::Keyword("match") => self.match_statement(depth)?,
             TokenKind::Keyword("return") => {
-                self.advance();
+                self.advance()?;
                 let value = if self.is_punct(Punct::Semicolon) { None } else { Some(self.expr(Ctx::Return)?) };
                 self.semicolon()?;
                 StatementKind::Return(value)
             }
             TokenKind::Keyword("fail") => {
-                self.advance();
+                self.advance()?;
                 let value = self.expr(Ctx::Fail)?;
                 self.semicolon()?;
                 StatementKind::Fail(value)
             }
             TokenKind::Keyword("break") => {
-                self.advance();
+                self.advance()?;
                 self.semicolon()?;
                 StatementKind::Break
             }
             TokenKind::Keyword("continue") => {
-                self.advance();
+                self.advance()?;
                 self.semicolon()?;
                 StatementKind::Continue
             }
-            TokenKind::Punct(Punct::Underscore) => {
-                self.advance();
+            _ => {
+                self.advance()?;
                 self.expect_punct(Punct::Assign, "syntax.discard_equals", &[])?;
                 let value = self.expr(Ctx::Other)?;
                 self.semicolon()?;
                 StatementKind::Discard(value)
             }
-            TokenKind::Ident(name) => return self.name_statement(name, pos),
-            TokenKind::Eof => {
-                let line = self.open_line();
-                return self.error("syntax.block_eof", &[("line", &line)]);
-            }
-            TokenKind::Keyword("function") => {
-                let line = self.open_line();
-                return self.error("syntax.block_fn", &[("line", &line)]);
-            }
-            TokenKind::Keyword("struct" | "choice" | "use" | "public" | "test") => {
-                let line = self.open_line();
-                return self.error("syntax.block_item", &[("line", &line)]);
-            }
-            TokenKind::Keyword("constant") => return self.error("syntax.local_const", &[]),
-            _ => return self.error("syntax.statement", &[]),
         };
         Ok(Statement { pos, kind })
     }
 
-    fn declaration(&mut self, mutable: bool) -> Result<StatementKind> {
-        let kw = self.advance().text;
+    fn declaration(&mut self, mutable: bool, depth: u32) -> Result<StatementKind> {
+        let kw = self.advance()?.text;
         let (name, name_pos) = self.expect_ident("syntax.decl_name", &[("kw", &kw)])?;
         self.expect_punct(Punct::Colon, "syntax.decl_colon", &[("kw", &kw), ("name", &name)])?;
         let ty = self.type_expr()?;
@@ -453,45 +517,39 @@ impl Parser<'_> {
         self.expect_punct(Punct::Assign, "syntax.decl_equals", v)?;
         let init = self.expr(Ctx::Other)?;
         let otherwise = if self.is_punct(Punct::Semicolon) {
-            self.advance();
+            self.advance()?;
             None
         } else if self.is_kw("else") {
-            Some(self.else_clause()?)
+            Some(self.else_clause(depth)?)
         } else {
             return self.error("syntax.decl_end", v);
         };
         Ok(StatementKind::Declare { mutable, name, name_pos, ty, init, otherwise })
     }
 
-    fn else_clause(&mut self) -> Result<ElseClause> {
-        let pos = self.advance().pos;
-        let binding = match self.peek().kind.clone() {
-            TokenKind::Punct(Punct::LBrace) => Binding::None,
-            TokenKind::Ident(name) => Binding::Name(name, self.advance().pos),
-            TokenKind::Punct(Punct::Underscore) => {
-                self.advance();
-                Binding::Underscore
-            }
-            _ => return self.error("syntax.else_clause", &[]),
+    fn else_clause(&mut self, depth: u32) -> Result<ElseClause> {
+        let pos = self.advance()?.pos;
+        let binding = if self.is_kw("as") {
+            self.advance()?;
+            let (name, at) = self.expect_ident("syntax.else_as", &[])?;
+            Binding::Name(name, at)
+        } else {
+            Binding::None
         };
-        let shown = match &binding {
-            Binding::None => String::new(),
-            Binding::Underscore => "_".to_string(),
-            Binding::Name(n, _) => n.clone(),
-        };
-        let block = self.block("syntax.else_block", &[("name", &shown)])?;
+        let mut block = self.body(depth + 1, "else", pos.line, &[], pos)?;
+        block.close = self.end(depth, "else", pos.line)?;
         Ok(ElseClause { pos, binding, block })
     }
 
-    /// A statement that starts with an identifier: an assignment or a call,
-    /// or another language's keyword.
-    fn name_statement(&mut self, name: String, pos: Pos) -> Result<Statement> {
+    /// A statement that starts with an identifier: a call, or another
+    /// language's keyword.
+    fn name_statement(&mut self, name: String, pos: Pos, depth: u32) -> Result<Statement> {
         let n: &[(&str, &str)] = &[("name", &name)];
         if let Some(keyword) = old_keyword(&name) {
             return self.error("syntax.old_keyword", &[("name", &name), ("keyword", keyword)]);
         }
         let foreign = match name.as_str() {
-            "loop" | "do" | "until" | "repeat" | "foreach" => Some("syntax.foreign_loop"),
+            "loop" | "until" | "repeat" | "foreach" => Some("syntax.foreign_loop"),
             "switch" | "case" | "select" => Some("syntax.foreign_switch"),
             "elif" | "elsif" | "elseif" => Some("syntax.foreign_elif"),
             _ => None,
@@ -500,27 +558,30 @@ impl Parser<'_> {
             return self.error(key, n);
         }
         let next = self.kind_at(1).clone();
-        let call_or_assign = matches!(next, TokenKind::Punct(Punct::LParen | Punct::Assign));
-        if !call_or_assign {
+        let path_next = matches!(next, TokenKind::Punct(Punct::LParen | Punct::Assign | Punct::Dot))
+            || next == TokenKind::Keyword("at");
+        if !path_next {
             match name.as_str() {
                 "final" | "static" | "val" => return self.error("syntax.foreign_const", n),
                 "int" | "long" | "short" | "float" | "double" | "string" | "char" | "auto" | "mut" | "integer"
                 | "number" | "boolean" => return self.error("syntax.foreign_type", n),
                 _ => {}
             }
-            if is_builtin(&name) && !matches!(next, TokenKind::Punct(Punct::Dot | Punct::LBracket)) {
-                self.advance();
-                return self.error("syntax.after_builtin", n);
+            if is_builtin(&name) {
+                let token = self.tokens[(self.next + 1).min(self.tokens.len() - 1)].clone();
+                if token.kind == TokenKind::Error {
+                    return self.lex_error();
+                }
+                let is_keyword = matches!(token.kind, TokenKind::Keyword(_));
+                return Err(CompileError::syntax("syntax.after_builtin", token.pos, &found(&token), is_keyword, n));
             }
         }
+        self.starter(depth)?;
         let start = self.peek().start;
-        let path = self.path()?;
+        let path = self.path(true)?;
         let last = path_last_name(&path);
         if self.is_punct(Punct::Assign) {
-            let eq_pos = self.advance().pos;
-            let value = self.expr(Ctx::Other)?;
-            self.semicolon()?;
-            return Ok(Statement { pos, kind: StatementKind::Assign { target: path, eq_pos, value } });
+            return self.error("syntax.old_assign", &[("name", &last)]);
         }
         if !self.is_punct(Punct::LParen) {
             return self.error("syntax.after_name", &[("name", &last)]);
@@ -531,72 +592,80 @@ impl Parser<'_> {
             _ => unreachable!("call_rest returns a call"),
         };
         let otherwise = if self.is_punct(Punct::Semicolon) {
-            self.advance();
+            self.advance()?;
             None
         } else if self.is_kw("else") {
-            Some(self.else_clause()?)
+            Some(self.else_clause(depth)?)
         } else {
             return self.error("syntax.call_end", &[("name", &callee)]);
         };
         Ok(Statement { pos, kind: StatementKind::Call { call, otherwise } })
     }
 
-    fn if_statement(&mut self) -> Result<Statement> {
-        let pos = self.advance().pos;
+    /// if_stmt = "if" expr "then" { statement } { "else if" ... } [ "else" ... ] "end" "if"
+    fn if_statement(&mut self, depth: u32) -> Result<Statement> {
+        let pos = self.advance()?.pos;
+        let line = pos.line;
+        let mut stmt = self.if_branch(depth, line, pos, "if")?;
+        self.end(depth, "if", line)?;
+        stmt.pos = pos;
+        Ok(stmt)
+    }
+
+    /// The condition, statements and the rest of an `if` or `else if`.
+    fn if_branch(&mut self, depth: u32, line: u32, pos: Pos, kw: &str) -> Result<Statement> {
         let cond = self.expr(Ctx::Other)?;
-        let then = self.block("syntax.cond_block", &[("kw", "if")])?;
-        let otherwise = if self.is_kw("else") {
-            self.advance();
-            if self.is_kw("if") {
-                Some(Else::If(Box::new(self.if_statement()?)))
-            } else if self.is_punct(Punct::LBrace) {
-                self.advance();
-                Some(Else::Block(self.block_after_brace()?))
-            } else {
-                return self.error("syntax.else", &[]);
-            }
+        self.expect_kw("then", "syntax.cond_then", &[("kw", kw)])?;
+        let then = self.body(depth + 1, "if", line, &["else", "else if"], pos)?;
+        let otherwise = if self.is_kw("else if") {
+            self.starter(depth)?;
+            let at = self.advance()?.pos;
+            Some(Else::If(Box::new(self.if_branch(depth, line, at, "else if")?)))
+        } else if self.is_kw("else") {
+            self.starter(depth)?;
+            let at = self.advance()?.pos;
+            Some(Else::Block(self.body(depth + 1, "if", line, &[], at)?))
         } else {
             None
         };
         Ok(Statement { pos, kind: StatementKind::If { cond, then, otherwise } })
     }
 
-    fn match_statement(&mut self) -> Result<StatementKind> {
-        self.advance();
+    /// match_stmt = "match" expr arm { arm } [ "else" { statement } ] "end" "match"
+    fn match_statement(&mut self, depth: u32) -> Result<StatementKind> {
+        let line = self.advance()?.pos.line;
         let value = self.expr(Ctx::Other)?;
-        self.expect_punct(Punct::LBrace, "syntax.match_open", &[])?;
-        let mut arms = Vec::new();
-        let mut else_arm = None;
-        loop {
-            if self.is_kw("when") {
-                self.advance();
-                let mut values = vec![self.expr(Ctx::Other)?];
-                loop {
-                    if self.is_punct(Punct::Comma) {
-                        self.advance();
-                        values.push(self.expr(Ctx::Other)?);
-                    } else if self.is_punct(Punct::LBrace) {
-                        break;
-                    } else {
-                        return self.error("syntax.arm_after", &[]);
-                    }
-                }
-                self.advance();
-                let block = self.block_after_brace()?;
-                arms.push(Arm { values, block });
-            } else if self.is_kw("else") && !arms.is_empty() {
-                let else_pos = self.advance().pos;
-                let block = self.block("syntax.match_else", &[])?;
-                else_arm = Some((else_pos, block));
-                let close = self.expect_punct(Punct::RBrace, "syntax.match_end", &[])?;
-                return Ok(StatementKind::Match { value, arms, else_arm, close });
-            } else if self.is_punct(Punct::RBrace) && !arms.is_empty() {
-                let close = self.advance().pos;
-                return Ok(StatementKind::Match { value, arms, else_arm, close });
-            } else {
-                return self.error("syntax.match_arm", &[]);
-            }
+        if !self.is_kw("when") {
+            return self.error("syntax.match_open", &[]);
         }
+        let mut arms = Vec::new();
+        while self.is_kw("when") {
+            self.starter(depth + 1)?;
+            let at = self.advance()?.pos;
+            let mut values = vec![self.expr(Ctx::Other)?];
+            loop {
+                if self.is_punct(Punct::Comma) {
+                    self.advance()?;
+                    values.push(self.expr(Ctx::Other)?);
+                } else if self.is_kw("then") {
+                    break;
+                } else {
+                    return self.error("syntax.arm_after", &[]);
+                }
+            }
+            self.advance()?;
+            let block = self.body(depth + 2, "match", line, &["when", "else"], at)?;
+            arms.push(Arm { values, block });
+        }
+        let else_arm = if self.is_kw("else") {
+            self.starter(depth + 1)?;
+            let else_pos = self.advance()?.pos;
+            Some((else_pos, self.body(depth + 2, "match", line, &[], else_pos)?))
+        } else {
+            None
+        };
+        let close = self.end(depth, "match", line)?;
+        Ok(StatementKind::Match { value, arms, else_arm, close })
     }
 
     fn starts_value(&self) -> bool {
@@ -606,8 +675,7 @@ impl Parser<'_> {
                 | TokenKind::Float
                 | TokenKind::Str(_)
                 | TokenKind::Ident(_)
-                | TokenKind::Punct(Punct::LBracket)
-                | TokenKind::Keyword("true" | "false" | "none" | "some" | "as" | "truncate" | "bitcast")
+                | TokenKind::Keyword("true" | "false" | "none" | "some" | "convert" | "truncate" | "bitcast" | "array")
         )
     }
 
@@ -619,7 +687,6 @@ impl Parser<'_> {
             return self.error("syntax.value_paren", &[]);
         }
         match ctx {
-            Ctx::Argument(name) => self.error("syntax.argument", &[("name", name)]),
             Ctx::ModeValue(kw) => self.error("syntax.mode_value", &[("kw", kw)]),
             Ctx::Return => self.error("syntax.return", &[]),
             Ctx::Fail => self.error("syntax.fail", &[]),
@@ -636,63 +703,59 @@ impl Parser<'_> {
         let pos = token.pos;
         let kind = match token.kind {
             TokenKind::Int(Some(value)) => {
-                self.advance();
+                self.advance()?;
                 ExprKind::Int(value)
             }
             TokenKind::Int(None) => {
                 return Err(CompileError::new("literal_overflow", token.pos, &[("text", &token.text)]))
             }
             TokenKind::Float => {
-                self.advance();
+                self.advance()?;
                 ExprKind::Float
             }
             TokenKind::Str(value) => {
-                self.advance();
+                self.advance()?;
                 ExprKind::Str(value)
             }
             TokenKind::Keyword("true") => {
-                self.advance();
+                self.advance()?;
                 ExprKind::Bool(true)
             }
             TokenKind::Keyword("false") => {
-                self.advance();
+                self.advance()?;
                 ExprKind::Bool(false)
             }
             TokenKind::Keyword("none") => {
-                self.advance();
+                self.advance()?;
                 ExprKind::None
             }
             TokenKind::Keyword("some") => {
-                self.advance();
-                self.expect_punct(Punct::LParen, "syntax.some_paren", &[])?;
+                self.advance()?;
                 let inner = self.expr(Ctx::Other)?;
-                self.expect_punct(Punct::RParen, "syntax.close_paren", &[])?;
                 ExprKind::Some(Box::new(inner))
             }
-            TokenKind::Keyword(kw @ ("as" | "truncate" | "bitcast")) => {
-                self.advance();
-                let k: &[(&str, &str)] = &[("kw", kw)];
-                self.expect_punct(Punct::LParen, "syntax.convert_paren", k)?;
-                let ty = self.type_expr()?;
-                self.expect_punct(Punct::Comma, "syntax.convert_comma", k)?;
+            TokenKind::Keyword(kw @ ("convert" | "truncate" | "bitcast")) => {
+                self.advance()?;
                 let value = self.expr(Ctx::Other)?;
-                self.expect_punct(Punct::RParen, "syntax.convert_close", k)?;
+                self.expect_kw("to", "syntax.convert_to", &[("kw", kw)])?;
+                let ty = self.type_expr()?;
                 let kind = match kw {
-                    "as" => Conversion::As,
+                    "convert" => Conversion::As,
                     "truncate" => Conversion::Truncate,
                     _ => Conversion::Bitcast,
                 };
                 ExprKind::Convert { kind, ty, value: Box::new(value) }
             }
-            TokenKind::Punct(Punct::LBracket) => {
-                self.advance();
+            TokenKind::Keyword("array") => {
+                self.advance()?;
+                self.expect_punct(Punct::LParen, "syntax.array_paren", &[])?;
                 let mut elems = vec![self.expr(Ctx::Other)?];
                 loop {
                     if self.is_punct(Punct::Comma) {
-                        self.advance();
+                        self.advance()?;
                         elems.push(self.expr(Ctx::Other)?);
-                    } else if self.is_punct(Punct::RBracket) {
-                        self.advance();
+                    } else if self.is_punct(Punct::RParen) {
+                        self.advance()?;
                         break;
                     } else {
                         return self.error("syntax.array_after", &[]);
@@ -701,15 +764,11 @@ impl Parser<'_> {
                 ExprKind::Array(elems)
             }
             TokenKind::Ident(_) => {
-                let path = self.path()?;
-                if self.is_punct(Punct::LParen) {
+                // IDENT { "." IDENT } ( args | place_rest )
+                let path = self.path(false)?;
+                let names = path.parts.iter().all(|p| matches!(p, PathPart::Field { .. }));
+                if names && self.is_punct(Punct::LParen) {
                     return self.call_rest(path, start, pos);
-                }
-                if self.is_punct(Punct::LBrace)
-                    && matches!(self.kind_at(1), TokenKind::Ident(_))
-                    && *self.kind_at(2) == TokenKind::Punct(Punct::Colon)
-                {
-                    return self.struct_rest(path, start, pos);
                 }
                 ExprKind::Path(path)
             }
@@ -718,45 +777,68 @@ impl Parser<'_> {
         Ok(Expr { pos, text: self.text_from(start), kind })
     }
 
-    fn path(&mut self) -> Result<Path> {
+    /// index = INT | IDENT [ args ]
+    fn index(&mut self) -> Result<Expr> {
+        let token = self.peek().clone();
+        match token.kind {
+            TokenKind::Int(_) => self.expr(Ctx::Other),
+            TokenKind::Ident(root) => {
+                self.advance()?;
+                let path = Path { root: root.clone(), root_pos: token.pos, parts: Vec::new(), text: root };
+                if self.is_punct(Punct::LParen) {
+                    return self.call_rest(path, token.start, token.pos);
+                }
+                Ok(Expr { pos: token.pos, text: token.text, kind: ExprKind::Path(path) })
+            }
+            _ => self.error("syntax.index", &[]),
+        }
+    }
+
+    /// place = IDENT { "." IDENT } place_rest ;
+    /// place_rest = { "at" index { "." IDENT } } [ "from" expr "to" expr ] ;
+    /// With `names_only`, only IDENT { "." IDENT }.
+    fn path(&mut self, names_only: bool) -> Result<Path> {
         let start = self.peek().start;
         let (root, root_pos) = self.expect_ident("syntax.value", &[])?;
         let mut parts = Vec::new();
         loop {
             if self.is_punct(Punct::Dot) {
-                self.advance();
+                self.advance()?;
                 let (name, pos) = self.expect_ident("syntax.after_dot", &[])?;
                 parts.push(PathPart::Field { name, pos });
-            } else if self.is_punct(Punct::LBracket) {
-                let open = self.advance().pos;
-                let index = self.expr(Ctx::Other)?;
-                if self.is_punct(Punct::RBracket) {
-                    self.advance();
-                    parts.push(PathPart::Index { index: Box::new(index), open });
-                } else if self.is_punct(Punct::DotDot) {
-                    let dots = self.advance().pos;
-                    let hi = self.expr(Ctx::Other)?;
-                    self.expect_punct(Punct::RBracket, "syntax.slice_close", &[])?;
-                    parts.push(PathPart::Slice { lo: Box::new(index), hi: Box::new(hi), open, dots });
-                } else {
-                    return self.error("syntax.index_close", &[]);
-                }
+            } else if self.is_kw("at") && !names_only {
+                let open = self.advance()?.pos;
+                let index = self.index()?;
+                parts.push(PathPart::Index { index: Box::new(index), open });
             } else {
                 break;
             }
         }
+        if self.is_kw("from") && !names_only {
+            let open = self.advance()?.pos;
+            let lo = self.expr(Ctx::Other)?;
+            if !self.is_kw("to") {
+                return self.error("syntax.slice_to", &[]);
+            }
+            let dots = self.advance()?.pos;
+            let hi = self.expr(Ctx::Other)?;
+            parts.push(PathPart::Slice { lo: Box::new(lo), hi: Box::new(hi), open, dots });
+        }
         Ok(Path { root, root_pos, parts, text: self.text_from(start) })
     }
 
-    /// The arguments of a call whose callee path was just parsed.
+    /// args = "(" [ arg { "," arg } ] ")" ; arg = IDENT ":" [ "inout" | "sink" ] expr
     fn call_rest(&mut self, callee: Path, start: usize, pos: Pos) -> Result<Expr> {
-        let open = self.advance().pos;
+        let open = self.advance()?.pos;
         let name = callee.text.clone();
         let mut args = Vec::new();
+        let close;
         if self.is_punct(Punct::RParen) {
-            self.advance();
+            close = self.advance()?.pos;
         } else {
             loop {
+                let (label, label_pos) = self.expect_ident("syntax.label", &[("name", &name)])?;
+                self.expect_punct(Punct::Colon, "syntax.label_colon", &[("label", &label)])?;
                 let arg_pos = self.peek().pos;
                 let mode = if self.is_kw("inout") {
                     Mode::Inout
@@ -766,43 +848,23 @@ impl Parser<'_> {
                     Mode::Let
                 };
                 let expr = if mode == Mode::Let {
-                    self.expr(Ctx::Argument(&name))?
+                    self.expr(Ctx::Other)?
                 } else {
-                    let kw = self.advance().text;
+                    let kw = self.advance()?.text;
                     self.expr(Ctx::ModeValue(&kw))?
                 };
-                args.push(Arg { mode, pos: arg_pos, expr });
+                args.push(Arg { mode, pos: arg_pos, expr, label, label_pos });
                 if self.is_punct(Punct::Comma) {
-                    self.advance();
+                    self.advance()?;
                 } else if self.is_punct(Punct::RParen) {
-                    self.advance();
+                    close = self.advance()?.pos;
                     break;
                 } else {
                     return self.error("syntax.call_after", &[("name", &name)]);
                 }
             }
         }
-        Ok(Expr { pos, text: self.text_from(start), kind: ExprKind::Call { callee, open, args } })
-    }
-
-    fn struct_rest(&mut self, name: Path, start: usize, pos: Pos) -> Result<Expr> {
-        let open = self.advance().pos;
-        let mut fields = Vec::new();
-        let (mut field, mut field_pos) = self.expect_ident("syntax.struct_field", &[])?;
-        loop {
-            self.expect_punct(Punct::Colon, "syntax.struct_colon", &[("name", &field)])?;
-            let value = self.expr(Ctx::Other)?;
-            fields.push((field.clone(), field_pos, value));
-            if self.is_punct(Punct::Comma) {
-                self.advance();
-                (field, field_pos) = self.expect_ident("syntax.struct_field", &[])?;
-            } else if self.is_punct(Punct::RBrace) {
-                let close = self.advance().pos;
-                return Ok(Expr { pos, text: self.text_from(start), kind: ExprKind::Struct { name, open, fields, close } });
-            } else {
-                return self.error("syntax.struct_after", &[("name", &field)]);
-            }
-        }
+        Ok(Expr { pos, text: self.text_from(start), kind: ExprKind::Call { callee, open, args, close } })
     }
 }
 
@@ -823,7 +885,7 @@ fn kw_static(k: &str) -> &'static str {
 }
 
 pub fn parse(tokens: Vec<Token>, chars: &[char], lex_error: Option<CompileError>) -> Result<Module> {
-    Parser { tokens, chars, lex_error, next: 0, open_blocks: Vec::new() }.module()
+    Parser { tokens, chars, lex_error, next: 0, line_depth: 0, started: usize::MAX }.module()
 }
 
 /// MotL's keywords before they became whole words, and what they are now.

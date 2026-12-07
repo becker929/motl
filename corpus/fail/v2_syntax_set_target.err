@@ -1,0 +1,2 @@
+error: syntax_error at 3:9: Expected a variable after `set`, found `5`.
+  help: Write `set count to value;`. The variable must be a `mutable`, or an `inout` parameter.

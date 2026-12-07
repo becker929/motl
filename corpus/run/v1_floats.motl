@@ -1,23 +1,23 @@
 // expect: exit 0
-function main() {
-    let third: f64 = divide(1.0, 3.0);
-    print_i64(truncate(i64, multiply(third, 1000000.0)));
-    print(" ");
-    print_bool(equal(add(0.1, 0.2), 0.3));
-    print(" ");
-    print_i64(truncate(i64, multiply(fused_multiply_add(0.1, 10.0, negate(1.0)), 100000000000000000000.0)));
-    print(" ");
-    print_i64(truncate(i64, subtract(multiply(0.1, 10.0), 1.0)));
-    print(" ");
+function main
+    let third: f64 = divide(left: 1.0, right: 3.0);
+    print_i64(value: truncate multiply(left: third, right: 1000000.0) to i64);
+    print(text: " ");
+    print_bool(value: equal(left: add(left: 0.1, right: 0.2), right: 0.3));
+    print(text: " ");
+    print_i64(value: truncate multiply(left: fused_multiply_add(first: 0.1, second: 10.0, third: negate(value: 1.0)), right: 100000000000000000000.0) to i64);
+    print(text: " ");
+    print_i64(value: truncate subtract(left: multiply(left: 0.1, right: 10.0), right: 1.0) to i64);
+    print(text: " ");
     let tenth: f32 = 0.1;
     let widened: f64 = tenth;
-    print_bool(equal(widened, 0.1));
-    print(" ");
-    print_u64(bitcast(u32, tenth));
-    print(" ");
-    let nan: f64 = divide(0.0, 0.0);
-    print_bool(not_equal(nan, nan));
-    print(" ");
-    print_bool(less(negate(0.5), 0.25));
-    print("\n");
-}
+    print_bool(value: equal(left: widened, right: 0.1));
+    print(text: " ");
+    print_u64(value: bitcast tenth to u32);
+    print(text: " ");
+    let nan: f64 = divide(left: 0.0, right: 0.0);
+    print_bool(value: not_equal(left: nan, right: nan));
+    print(text: " ");
+    print_bool(value: less(left: negate(value: 0.5), right: 0.25));
+    print(text: "\n");
+end function

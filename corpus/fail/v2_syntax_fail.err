@@ -1,0 +1,2 @@
+error: syntax_error at 3:9: Expected an error value after `fail`, found `;`.
+  help: Write `fail` and a variant of the function's error type: `fail parse_error.too_long;`.

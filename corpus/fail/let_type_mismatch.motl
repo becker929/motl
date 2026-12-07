@@ -1,5 +1,5 @@
 // expect: error type_mismatch 3
-function main() {
+function main
     let flag: bool = 1;
-    print_bool(flag);
-}
+    print_bool(value: flag);
+end function

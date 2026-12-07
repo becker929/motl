@@ -1,0 +1,4 @@
+// expect: error syntax_error 3:31
+function main
+    let small: u8 = convert 1 of u8;
+end function

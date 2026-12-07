@@ -1,0 +1,2 @@
+// expect: error syntax_error 2:4
+use;

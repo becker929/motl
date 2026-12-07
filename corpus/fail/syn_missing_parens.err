@@ -1,2 +1,0 @@
-error: syntax_error at 2:15: Expected `(` after `function main`, found `{`.
-  help: Every function has parentheses for its parameters, even when there are none: `function main() {`.

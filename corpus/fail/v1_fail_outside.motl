@@ -1,12 +1,12 @@
 // expect: error type_mismatch 7:5
-choice oops {
+choice oops
     bad
-}
+end choice
 
-function helper() {
+function helper
     fail oops.bad;
-}
+end function
 
-function main() {
+function main
     helper();
-}
+end function

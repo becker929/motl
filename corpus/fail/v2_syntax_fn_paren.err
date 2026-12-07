@@ -1,0 +1,2 @@
+error: syntax_error at 2:14: MotL lists parameters after `takes`, without parentheses.
+  help: Write `function main takes width: i64, height: i64`, or just `function main` when it has none.

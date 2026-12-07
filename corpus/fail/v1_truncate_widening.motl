@@ -1,5 +1,5 @@
-// expect: error bad_conversion 4:15
-function main() {
+// expect: error bad_conversion 4:22
+function main
     let left: u8 = 1;
-    print_u64(truncate(u64, left));
-}
+    print_u64(value: truncate left to u64);
+end function

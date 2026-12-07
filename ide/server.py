@@ -114,8 +114,10 @@ TOML = 'name = "%s"\nkind = "%s"\nstack_budget = 262144\nlexicons = [%s]\n'
 # A package named after a target program starts with that target's lexicons.
 TARGET_LEXICONS = {'http_server': ['net'], 'graph_search': ['graph'], 'game_loop': ['time'],
                    'mp3_to_wav': ['audio'], 'parser': ['parse']}
-MAIN = 'function main() {\n    print("hello\\n");\n}\n\ntest "hello runs" {\n    expect(true);\n}\n'
-LIB = 'public function double(value: i64): i64 {\n    return multiply(value, 2);\n}\n\ntest "doubles" {\n    expect_equal(double(21), 42);\n}\n'
+MAIN = ('function main\n    print(text: "hello\\n");\nend function\n\n'
+        'test "hello runs"\n    expect(condition: true);\nend test\n')
+LIB = ('public function double takes value: i64 returns i64\n    return multiply(left: value, right: 2);\nend function\n\n'
+       'test "doubles"\n    expect_equal(got: double(value: 21), expected: 42);\nend test\n')
 
 
 def new_item(root, path, kind):
@@ -128,7 +130,7 @@ def new_item(root, path, kind):
         os.makedirs(os.path.dirname(full), exist_ok=True)
         text = ''
         if full.endswith('.motl'):
-            text = 'public function hello() {\n    print("hello\\n");\n}\n'
+            text = 'public function hello\n    print(text: "hello\\n");\nend function\n'
         open(full, 'w').write(text)
     elif kind in ('program', 'library'):
         if root != 'workspace':

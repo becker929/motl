@@ -1,0 +1,2 @@
+error: syntax_error at 3:5: MotL writes `elif` as `else if`.
+  help: Write `else if condition then` on its own line, inside the `if`.

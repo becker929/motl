@@ -1,5 +1,5 @@
 // expect: trap conversion
-function main() {
+function main
     let half: f64 = 2.5;
-    print_i64(as(i64, half));
-}
+    print_i64(value: convert half to i64);
+end function

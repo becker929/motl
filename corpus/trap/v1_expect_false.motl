@@ -1,6 +1,6 @@
 // expect: trap expect
-function main() {
-    print("before\n");
-    expect(equal(1, 2));
-    print("after\n");
-}
+function main
+    print(text: "before\n");
+    expect(condition: equal(left: 1, right: 2));
+    print(text: "after\n");
+end function

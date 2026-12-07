@@ -1,0 +1,4 @@
+// expect: error syntax_error 3:5
+function main
+    constant limit: i64 = 1;
+end function

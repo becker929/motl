@@ -1,11 +1,11 @@
 // expect: trap conversion
-choice color {
-    red,
+choice color
+    red
     green
-}
+end choice
 
-function main() {
+function main
     let code: u8 = 7;
-    let shade: color = as(color, code);
-    print_bool(equal(shade, color.red));
-}
+    let shade: color = convert code to color;
+    print_bool(value: equal(left: shade, right: color.red));
+end function

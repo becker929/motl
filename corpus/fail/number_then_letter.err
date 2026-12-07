@@ -1,2 +1,2 @@
-error: bad_number at 3:15: A number can't run straight into letters: `12ab`.
+error: bad_number at 3:22: A number can't run straight into letters: `12ab`.
   help: Names start with a letter, and numbers stand alone. Separate them with a space or a comma.

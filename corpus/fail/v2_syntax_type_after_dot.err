@@ -1,0 +1,2 @@
+error: syntax_error at 3:23: Expected a type name after `.`, found `5`.
+  help: A type from another module is written `module.name`, like `http.request`.

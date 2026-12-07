@@ -1,5 +1,5 @@
 use helpers;
 
-function main() {
+function main
     helpers.secret();
-}
+end function

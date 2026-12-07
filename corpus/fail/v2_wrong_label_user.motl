@@ -1,0 +1,8 @@
+// expect: error wrong_label 7:37
+function area takes width: i64, height: i64 returns i64
+    return multiply(left: width, right: height);
+end function
+
+function main
+    print_i64(value: area(width: 2, depth: 3));
+end function

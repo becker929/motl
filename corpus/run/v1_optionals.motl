@@ -1,30 +1,30 @@
 // expect: exit 0
-function find(items: []i64, target: i64): ?u64 {
-    for index in 0..length(items) {
-        if equal(items[index], target) {
-            return some(index);
-        }
-    }
+function find takes items: slice of i64, target: i64 returns optional u64
+    for index in 0 to length(values: items) do
+        if equal(left: items at index, right: target) then
+            return some index;
+        end if
+    end for
     return none;
-}
+end function
 
-function main() {
-    let values: [5]i64 = [5, 3, 4, 1, 9];
-    let spot: u64 = find(values[0..5], 4) else {
-        print("missing\n");
+function main
+    let values: array 5 of i64 = array(5, 3, 4, 1, 9);
+    let spot: u64 = find(items: values from 0 to 5, target: 4) else
+        print(text: "missing\n");
         return;
-    }
-    print_u64(spot);
-    print(" ");
-    print_bool(is_some(find(values[0..5], 7)));
-    print(" ");
-    mutable maybe: ?i64 = none;
-    print_bool(is_some(maybe));
-    print(" ");
-    maybe = some(5);
-    let inside: i64 = maybe else {
+    end else
+    print_u64(value: spot);
+    print(text: " ");
+    print_bool(value: is_some(value: find(items: values from 0 to 5, target: 7)));
+    print(text: " ");
+    mutable maybe: optional i64 = none;
+    print_bool(value: is_some(value: maybe));
+    print(text: " ");
+    set maybe to some 5;
+    let inside: i64 = maybe else
         return;
-    }
-    print_i64(inside);
-    print("\n");
-}
+    end else
+    print_i64(value: inside);
+    print(text: "\n");
+end function

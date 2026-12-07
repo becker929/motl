@@ -1,2 +1,2 @@
-error: type_mismatch at 3:11: Argument 1 of `print` must be a string, but this is `none`.
-  help: `print` prints text. For a signed number use `print_i64(...)`, for an unsigned one `print_u64(...)`, for a bool `print_bool(...)` and for bytes `print_bytes(...)`.
+error: type_mismatch at 3:17: Argument 1 of `print` must be a string, but this is `none`.
+  help: `print` prints text. For a signed number use `print_i64(value: ...)`, for an unsigned one `print_u64(value: ...)`, for a bool `print_bool(value: ...)` and for bytes `print_bytes(bytes: ...)`.
