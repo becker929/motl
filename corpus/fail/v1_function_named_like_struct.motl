@@ -1,10 +1,10 @@
 // expect: error duplicate_name 6:10
-struct point {
-    east: i64
-}
+struct point
+ east: i64
+end struct
 
-function point() {
-}
+function point
+end function
 
-function main() {
-}
+function main
+end function

@@ -1,0 +1,18 @@
+// expect: exit 0
+choice parse_error
+ bad
+end choice
+
+function parse takes number: i64 returns u64 fails parse_error
+ if less(number, 0) then
+  fail parse_error.bad;
+ end if
+ return 1;
+end function
+
+function main
+ let value: u64 = parse(number: 1) else
+  return;
+ end else
+ print_u64(value);
+end function

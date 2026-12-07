@@ -1,18 +1,18 @@
 // expect: exit 0
-function show(value: i64) {
-    print_i64(value);
-    print(" ");
-}
+function show takes value: i64
+ print_i64(value);
+ print(text: " ");
+end function
 
-function main() {
-    show(divide_truncate(negate(7), 2));
-    show(divide_floor(negate(7), 2));
-    show(remainder(negate(7), 2));
-    show(modulo(negate(7), 2));
-    print("| ");
-    show(divide_truncate(7, negate(2)));
-    show(divide_floor(7, negate(2)));
-    show(remainder(7, negate(2)));
-    show(modulo(7, negate(2)));
-    print("\n");
-}
+function main
+ show(value: divide_truncate(negate(7), 2));
+ show(value: divide_floor(negate(7), 2));
+ show(value: remainder(negate(7), 2));
+ show(value: modulo(negate(7), 2));
+ print(text: "| ");
+ show(value: divide_truncate(7, negate(2)));
+ show(value: divide_floor(7, negate(2)));
+ show(value: remainder(7, negate(2)));
+ show(value: modulo(7, negate(2)));
+ print(text: "\n");
+end function

@@ -1,2 +1,2 @@
-error: unused_variable at 2:21: The parameter `document` is never used.
+error: unused_variable at 2:27: The parameter `document` is never used.
   help: Every parameter must be read. `document` is a handle, so `_ =` can't take it: use it, or remove the parameter.

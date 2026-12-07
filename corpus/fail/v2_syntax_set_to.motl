@@ -1,0 +1,5 @@
+// expect: error syntax_error 4:15
+function main
+    mutable count: i64 = 0;
+    set count = 1;
+end function

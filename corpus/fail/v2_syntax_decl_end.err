@@ -1,0 +1,2 @@
+error: syntax_error at 4:1: Expected `;` to end the declaration of `count`, found `end`.
+  help: A declaration ends with `;`. If the value can fail, handle it with `else`: `let count: i64 = ... else as failure`.

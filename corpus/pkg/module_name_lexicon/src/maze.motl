@@ -1,2 +1,2 @@
-public function helper() {
-}
+public function helper
+end function

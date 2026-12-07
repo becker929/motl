@@ -1,4 +1,4 @@
 // expect: error bad_string 3
-function main() {
-    print("\u{61}");
-}
+function main
+ print(text: "\u{61}");
+end function

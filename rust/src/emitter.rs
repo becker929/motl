@@ -298,7 +298,7 @@ impl<'a> Em<'a> {
                 raw
             }
             _ => {
-                let call = format!("motl_{}_{}_{}({v})", kind.word(), from.suffix(), to.suffix());
+                let call = format!("motl_{}_{}_{}({v})", kind.runtime_word(), from.suffix(), to.suffix());
                 self.temp(&cto, &call)
             }
         }

@@ -1,2 +1,2 @@
-error: unused_result at 8:5: The result of `length` is thrown away.
+error: unused_result at 8:2: The result of `length` is thrown away.
   help: Use it, or discard it on purpose with `_ = length(...);`.

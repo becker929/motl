@@ -1,5 +1,5 @@
-// expect: error not_callable 4:24
-function main() {
-    let values: [1]i64 = [1];
-    print_i64(values[0](1));
-}
+// expect: error syntax_error 4:34
+function main
+    let values: array 1 of i64 = array(1);
+    print_i64(value: values at 0 (first: 1));
+end function

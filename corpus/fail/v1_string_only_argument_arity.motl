@@ -1,4 +1,4 @@
-// expect: error wrong_arity 3:5
-function main() {
-    expect_equal("other");
-}
+// expect: error wrong_arity 3:2
+function main
+ expect_equal(got: "other");
+end function

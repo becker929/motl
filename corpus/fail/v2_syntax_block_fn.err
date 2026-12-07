@@ -1,0 +1,2 @@
+error: syntax_error at 4:1: Found `function` inside the `function` that starts on line 2.
+  help: Functions can't be nested. Close the block with `end function` first.

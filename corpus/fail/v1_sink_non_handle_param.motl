@@ -1,7 +1,7 @@
-// expect: error mode_mismatch 2:20
-function take(sink value: i64) {
-    _ = value;
-}
+// expect: error mode_mismatch 2:26
+function take takes sink value: i64
+ _ = value;
+end function
 
-function main() {
-}
+function main
+end function

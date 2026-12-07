@@ -1,44 +1,45 @@
 // expect: exit 0
-constant path: [9]u8 = bytes_of("notes.txt");
-constant text: [6]u8 = bytes_of("hello\n");
+constant path: array 9 of u8 = bytes_of(text: "notes.txt");
 
-function main() {
-    mutable out: file = file_create(path[0..9]) else _ {
-        print("create failed\n");
-        return;
-    }
-    let wrote: u64 = file_write(inout out, text[0..6]) else _ {
-        file_close(sink out) else _ {
-            return;
-        }
-        return;
-    }
-    file_close(sink out) else _ {
-        return;
-    }
-    print_u64(wrote);
-    print("\n");
-    mutable input: file = file_open_read(path[0..9]) else _ {
-        print("open failed\n");
-        return;
-    }
-    mutable buffer: [64]u8 = fill(0);
-    let got: u64 = file_read(inout input, inout buffer[0..64]) else _ {
-        file_close(sink input) else _ {
-            return;
-        }
-        return;
-    }
-    file_close(sink input) else _ {
-        return;
-    }
-    print_bytes(buffer[0..got]);
-    mutable again: file = file_create(path[0..9]) else failure {
-        print_bool(equal(failure, file_error.already_exists));
-        print("\n");
-        return;
-    }
-    file_close(sink again) else _ {
-        return;
-    }
-}
+constant text: array 6 of u8 = bytes_of(text: "hello\n");
+
+function main
+ mutable out: file = file_create(path: path from 0 to 9) else
+  print(text: "create failed\n");
+  return;
+ end else
+ let wrote: u64 = file_write(handle: inout out, bytes: text from 0 to 6) else
+  file_close(handle: sink out) else
+   return;
+  end else
+  return;
+ end else
+ file_close(handle: sink out) else
+  return;
+ end else
+ print_u64(value: wrote);
+ print(text: "\n");
+ mutable input: file = file_open_read(path: path from 0 to 9) else
+  print(text: "open failed\n");
+  return;
+ end else
+ mutable buffer: array 64 of u8 = fill(value: 0);
+ let got: u64 = file_read(handle: inout input, buffer: inout buffer from 0 to 64) else
+  file_close(handle: sink input) else
+   return;
+  end else
+  return;
+ end else
+ file_close(handle: sink input) else
+  return;
+ end else
+ print_bytes(bytes: buffer from 0 to got);
+ mutable again: file = file_create(path: path from 0 to 9) else as failure
+  print_bool(value: equal(failure, file_error.already_exists));
+  print(text: "\n");
+  return;
+ end else
+ file_close(handle: sink again) else
+  return;
+ end else
+end function

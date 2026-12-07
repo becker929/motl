@@ -1,0 +1,4 @@
+// expect: error wrong_label 3:12
+function main
+ print_i64(1);
+end function

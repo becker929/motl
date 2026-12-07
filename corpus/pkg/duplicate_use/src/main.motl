@@ -1,6 +1,6 @@
 use net.http;
 use web.http;
 
-function main() {
-    http.one();
-}
+function main
+ http.one();
+end function

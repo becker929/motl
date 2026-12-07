@@ -1,2 +1,0 @@
-error: syntax_error at 4:1: Expected `;` after the call to `print_i64`, found `}`.
-  help: A call statement ends with `;`. If the call can fail, handle it with `else`: `print_i64(...) else failure { ... }`.

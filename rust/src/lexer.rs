@@ -7,27 +7,30 @@ use crate::nfc::first_change;
 use crate::source::Source;
 
 pub const KEYWORDS: &[&str] = &[
-    "function", "let", "mutable", "if", "else", "while", "for", "in", "match", "when", "break", "continue",
-    "return", "fail", "fails", "true", "false", "none", "some", "public", "use", "struct", "choice",
-    "constant", "inout", "sink", "test", "as", "truncate", "bitcast",
+    "function", "takes", "returns", "fails", "let", "mutable", "set", "to", "if", "then", "else", "while", "do",
+    "for", "in", "match", "when", "end", "break", "continue", "return", "fail", "true", "false", "none", "some",
+    "public", "use", "struct", "choice", "constant", "inout", "sink", "test", "convert", "truncate", "bitcast",
+    "as", "array", "slice", "optional", "of", "at", "from",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Punct {
-    DotDot,
     Underscore,
     Assign,
     LParen,
     RParen,
-    LBracket,
-    RBracket,
-    LBrace,
-    RBrace,
     Comma,
     Colon,
     Semicolon,
     Dot,
-    Question,
+}
+
+/// SPEC.md section 3, spacing: no space between `a` and `b`.
+pub fn no_space(a: &TokenKind, b: &TokenKind) -> bool {
+    use Punct::*;
+    matches!(b, TokenKind::Punct(Comma | Semicolon | Colon | RParen | Dot))
+        || matches!(a, TokenKind::Punct(LParen | Dot))
+        || (matches!(b, TokenKind::Punct(LParen)) && matches!(a, TokenKind::Ident(_) | TokenKind::Keyword("array")))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -253,22 +256,17 @@ impl Lexer<'_> {
         let c = self.at(i)?;
         let next = self.at(i + 1);
         let p = match c {
-            '.' if next == Some('.') => return Some((i + 2, Punct::DotDot)),
+            '.' if next == Some('.') => return None,
             '_' if next.is_some_and(is_word) => return None,
             '_' => Punct::Underscore,
             '=' if next == Some('=') => return None,
             '=' => Punct::Assign,
             '(' => Punct::LParen,
             ')' => Punct::RParen,
-            '[' => Punct::LBracket,
-            ']' => Punct::RBracket,
-            '{' => Punct::LBrace,
-            '}' => Punct::RBrace,
             ',' => Punct::Comma,
             ':' => Punct::Colon,
             ';' => Punct::Semicolon,
             '.' => Punct::Dot,
-            '?' => Punct::Question,
             _ => return None,
         };
         Some((i + 1, p))
@@ -306,6 +304,10 @@ impl Lexer<'_> {
             '\'' => simple("ascii_operator.quote"),
             '#' => simple("ascii_operator.hash"),
             '@' | '$' | '\\' | '`' => simple("ascii_operator.other"),
+            '[' | ']' => simple("ascii_operator.bracket"),
+            '{' | '}' => simple("ascii_operator.brace"),
+            '?' => simple("ascii_operator.question"),
+            '.' => simple("ascii_operator.dot_dot"),
             '0'..='9' => self.bad_number(i, pos),
             c if c.is_ascii_alphabetic() || c == '_' => self.bad_identifier(i, pos),
             '"' => unreachable!("strings report their own errors"),
@@ -390,8 +392,12 @@ impl Lexer<'_> {
 /// or with an `Error` token at the first lexing error.
 pub fn lex(source: &Source) -> (Vec<Token>, Option<CompileError>) {
     let lexer = Lexer { chars: &source.chars };
-    let mut tokens = Vec::new();
+    let mut tokens: Vec<Token> = Vec::new();
     let mut i = 0;
+    let error = |tokens: &mut Vec<Token>, pos: Pos, i: usize, e: CompileError| {
+        tokens.push(Token { kind: TokenKind::Error, pos, text: String::new(), start: i, end: i });
+        (std::mem::take(tokens), Some(e))
+    };
     while i < source.chars.len() {
         let pos = source.pos(i);
         let c = source.chars[i];
@@ -426,10 +432,7 @@ pub fn lex(source: &Source) -> (Vec<Token>, Option<CompileError>) {
                 tokens.push(Token { kind, pos, text: lexer.text(i, end), start: i, end });
                 i = end;
             }
-            Err(e) => {
-                tokens.push(Token { kind: TokenKind::Error, pos, text: String::new(), start: i, end: i });
-                return (tokens, Some(e));
-            }
+            Err(e) => return error(&mut tokens, pos, i, e),
         }
     }
     let n = source.chars.len();

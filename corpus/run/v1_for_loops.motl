@@ -1,28 +1,28 @@
 // expect: exit 0
-function main() {
-    mutable total: u32 = 0;
-    for index in 0..10 {
-        total = add(total, as(u32, index));
-    }
-    print_u64(total);
-    print(" ");
-    for place in 5..5 {
-        print_i64(place);
-    }
-    for factor in 0..100 {
-        if equal(factor, 3) {
-            break;
-        }
-        if equal(remainder(factor, 2), 1) {
-            continue;
-        }
-        print_i64(factor);
-    }
-    print(" ");
-    let low: u8 = 250;
-    for number in low..255 {
-        print_u64(number);
-        print(",");
-    }
-    print("\n");
-}
+function main
+ mutable total: u32 = 0;
+ for index in 0 to 10 do
+  set total to add(total, convert index to u32);
+ end for
+ print_u64(value: total);
+ print(text: " ");
+ for place in 5 to 5 do
+  print_i64(value: place);
+ end for
+ for factor in 0 to 100 do
+  if equal(factor, 3) then
+   break;
+  end if
+  if equal(remainder(factor, 2), 1) then
+   continue;
+  end if
+  print_i64(value: factor);
+ end for
+ print(text: " ");
+ let low: u8 = 250;
+ for number in low to 255 do
+  print_u64(value: number);
+  print(text: ",");
+ end for
+ print(text: "\n");
+end function

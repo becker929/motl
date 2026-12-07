@@ -1,4 +1,4 @@
-// expect: error wrong_arity 3:5
-function main() {
-    file_size();
-}
+// expect: error wrong_arity 3:2
+function main
+ file_size();
+end function

@@ -1,2 +1,2 @@
-error: match_else at 7:5: A `match` on a number needs `else` for the values it doesn't list.
-  help: Add `else { ... }` as the last case.
+error: match_else at 6:2: A `match` on a number needs `else` for the values it doesn't list.
+  help: Add `else` as the last case, before `end match`.

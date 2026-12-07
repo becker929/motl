@@ -1,0 +1,2 @@
+error: syntax_error at 2:8: Expected a struct name after `struct`, found `5`.
+  help: A struct lists one field per line and closes with `end struct`: `struct point`, then `east: i64`, then `end struct`.

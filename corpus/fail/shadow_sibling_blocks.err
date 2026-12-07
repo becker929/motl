@@ -1,2 +1,2 @@
-error: shadowing at 8:13: `scratch` is already declared in this function, on line 4.
+error: shadowing at 8:7: `scratch` is already declared in this function, on line 4.
   help: A name means one thing within a function, even in separate blocks. Pick another name.

@@ -1,2 +1,2 @@
-error: unhandled_error at 14:15: `parse` can fail, so it can't be used inside another expression.
-  help: Call it on its own and handle the error: `let value: u64 = parse(...) else failure { ... }`.
+error: unhandled_error at 14:19: `parse` can fail, so it can't be used inside another expression.
+  help: Call it on its own and handle the error: `let value: u64 = parse(...) else as failure`.

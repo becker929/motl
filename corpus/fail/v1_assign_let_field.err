@@ -1,2 +1,2 @@
-error: not_assignable at 9:5: `location` was declared with `let` on line 8, so it can't change.
+error: not_assignable at 9:6: `location` was declared with `let` on line 8, so it can't change.
   help: To change it, declare it with `mutable`: `mutable location: point = ...;`.

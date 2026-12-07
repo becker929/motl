@@ -1,4 +1,4 @@
-# MotL v0.1: error messages
+# MotL v0.2: error messages
 
 Error messages are part of the spec. All three compilers print exactly the same text, so a person can learn MotL from the messages alone, starting from an empty file. SPEC.md section 1 says where the text goes; this file says what it is.
 
@@ -36,14 +36,14 @@ H: help template
 - a string literal: the words `a string`, no backticks
 - the end of the file: the words `the end of the file`
 
-**Types** (`${type}`, `${expected}`, `${actual}`): the type as MotL writes it, in backticks: `` `i64` ``, `` `u8` ``, `` `[4]u8` ``, `` `[]u8` ``, `` `?i64` ``, `` `point` ``, `` `http.request` `` (another module's type, by its use name), `` `file` ``. Except:
+**Types** (`${type}`, `${expected}`, `${actual}`): the type as MotL writes it, in backticks: `` `i64` ``, `` `u8` ``, `` `array 4 of u8` ``, `` `slice of u8` ``, `` `optional i64` ``, `` `point` ``, `` `http.request` `` (another module's type, by its use name), `` `file` ``. Except:
 
 - a string literal: the words `a string`
-- an integer literal that has no type yet: the words `a whole number`. That includes a literal where the expected type isn't a number, as in `print(42)` or `if 1 {`: it can't take that type, so it never gets one.
+- an integer literal that has no type yet: the words `a whole number`. That includes a literal where the expected type isn't a number, as in `print(text: 42)` or `if 1 then`: it can't take that type, so it never gets one.
 - a float literal that has no type yet: the words `a float`, by the same rule
 - an unknown type written in the source: its name in backticks
 - `none` where something else is expected: `` `none` ``
-- an array literal where no array is expected: its type with the elements' default types, like `` `[2]i64` ``; `fill(...)` there: the words `an array`
+- an array literal where no array is expected: its type with the elements' default types, like `` `array 2 of i64` ``; `fill(...)` there: the words `an array`
 
 `${expected_bare}`, `${type_bare}` and `${t}` are the type's text with no backticks.
 
@@ -51,20 +51,20 @@ When a built-in operation accepts several types (SPEC.md section 6), `${expected
 
 **Signatures** (`${signature}`), always in backticks unless noted:
 
-- a user function: `` `name(param: type, inout param: type): type fails error` ``. Leave out `: type` when it returns nothing, and ` fails error` when it can't fail. With no parameters: `` `name()` ``. Types are written as above.
-- runtime functions: as for user functions, from their signatures in SPEC.md section 9, like `` `file_read(inout handle: file, inout buffer: []u8): u64 fails file_error` ``.
-- built-ins with fixed types: `` `and(bool, bool): bool` `` (and `or`), `` `not(bool): bool` ``, `` `print(string)` ``, `` `print_i64(i64)` ``, `` `print_u64(u64)` ``, `` `print_bool(bool)` ``, `` `print_bytes([]u8)` ``, `` `exit(i64)` ``, `` `expect(bool)` ``, `` `length(array): u64` ``, `` `is_some(optional): bool` ``, `` `swap_elements(inout array, u64, u64)` ``, `` `copy_bytes(inout destination: []u8, position: u64, source: []u8): u64 fails format_error` ``, `` `bytes_of("text")` ``, `` `fill(value)` ``.
+- a user function: `` `name takes param: type, inout param: type returns type fails error` ``. Leave out ` takes ...` when it has no parameters, ` returns type` when it returns nothing, and ` fails error` when it can't fail: with none of them, `` `name` ``. Types are written as above.
+- runtime functions: as for user functions, from their signatures in SPEC.md section 9, like `` `file_read takes inout handle: file, inout buffer: slice of u8 returns u64 fails file_error` ``.
+- built-ins with fixed types: `` `and(bool, bool)`, which returns `bool` `` (and `or`), `` `not(bool)`, which returns `bool` ``, `` `print takes text: string` ``, `` `print_i64 takes value: i64` ``, `` `print_u64 takes value: u64` ``, `` `print_bool takes value: bool` ``, `` `print_bytes takes bytes: slice of u8` ``, `` `exit takes code: i64` ``, `` `expect takes condition: bool` ``, `` `length takes values: array returns u64` ``, `` `is_some takes value: optional returns bool` ``, `` `swap_elements takes inout values: array, first: u64, second: u64` ``, `` `copy_bytes takes inout destination: slice of u8, position: u64, source: slice of u8 returns u64 fails format_error` ``, `` `bytes_of takes text: string` ``, `` `fill takes value` ``.
 - built-ins over several types, as a phrase:
-  - `add subtract multiply`: `` `add(left, right)`, where both are the same number type ``
-  - `wrap_add wrap_subtract wrap_multiply divide_truncate divide_floor remainder modulo`: `` `divide_truncate(left, right)`, where both are the same integer type ``
-  - `divide`: `` `divide(left, right)`, where both are the same float type ``
-  - `negate`: `` `negate(value)`, where it is a signed integer or a float ``
-  - `bit_and bit_or bit_exclusive_or shift_left shift_right`: `` `shift_left(left, right)`, where both are the same unsigned type ``
-  - `bit_not`: `` `bit_not(value)`, where it is an unsigned type ``
-  - `fused_multiply_add`: `` `fused_multiply_add(first, second, third)`, where all three are the same float type ``
-  - `equal not_equal`: `` `equal(left, right)`, where both are the same number type, `bool`, or choice ``
-  - `less less_or_equal greater greater_or_equal`: `` `less(left, right)`, where both are the same number type ``
-  - `expect_equal`: `` `expect_equal(got, expected)`, where both are the same integer type or `bool` ``
+  - `add subtract multiply`: `` `add(..., ...)`, where both are the same number type ``
+  - `wrap_add wrap_subtract wrap_multiply divide_truncate divide_floor remainder modulo`: `` `divide_truncate(..., ...)`, where both are the same integer type ``
+  - `divide`: `` `divide(..., ...)`, where both are the same float type ``
+  - `negate`: `` `negate(...)`, where it is a signed integer or a float ``
+  - `bit_and bit_or bit_exclusive_or shift_left shift_right`: `` `shift_left(..., ...)`, where both are the same unsigned type ``
+  - `bit_not`: `` `bit_not(...)`, where it is an unsigned type ``
+  - `fused_multiply_add`: `` `fused_multiply_add(..., ..., ...)`, where all three are the same float type ``
+  - `equal not_equal`: `` `equal(..., ...)`, where both are the same number type, `bool`, or choice ``
+  - `less less_or_equal greater greater_or_equal`: `` `less(..., ...)`, where both are the same number type ``
+  - `expect_equal`: `` `expect_equal(got: ..., expected: ...)`, where both are the same integer type or `bool` ``
 
   Each with its own name, of course.
 
@@ -117,57 +117,57 @@ An empty file is not an error here: it has no functions, so it reports `missing_
 [ascii_operator.plus]
 # +
 M: `+` is not an operator in MotL.
-H: Operations are written as calls: `add(left, right)`, not `left + right`.
+H: Operations are written as calls: `add(count, 1)`, not `count + 1`.
 
 [ascii_operator.minus]
 # -
 M: `-` is not an operator in MotL.
-H: Write `subtract(left, right)` to subtract. For a negative number, write `negate(5)`.
+H: Write `subtract(total, 1)` to subtract. For a negative number, write `negate(5)`.
 
 [ascii_operator.star]
 # *
 M: `*` is not an operator in MotL.
-H: Write `multiply(left, right)` to multiply.
+H: Write `multiply(width, height)` to multiply.
 
 [ascii_operator.slash]
 # /  (a single slash: two slashes start a comment)
 M: `/` is not an operator in MotL.
-H: Write `divide_truncate(left, right)` to divide rounding toward zero, or `divide_floor(left, right)` to round down. Comments start with `//`.
+H: Write `divide_truncate(total, count)` to divide rounding toward zero, or `divide_floor(total, count)` to round down. Comments start with `//`.
 
 [ascii_operator.percent]
 # %
 M: `%` is not an operator in MotL.
-H: Write `remainder(left, right)` for a remainder with the sign of `left`, or `modulo(left, right)` for one with the sign of `right`.
+H: Write `remainder(total, count)` for a remainder with the sign of `left`, or `modulo(total, count)` for one with the sign of `right`.
 
 [ascii_operator.less]
 # <
 M: `<` is not an operator in MotL.
-H: Write `less(left, right)` for less than, or `less_or_equal(left, right)` for less than or equal.
+H: Write `less(count, 10)` for less than, or `less_or_equal(count, 10)` for less than or equal.
 
 [ascii_operator.greater]
 # >
 M: `>` is not an operator in MotL.
-H: Write `greater(left, right)` for greater than, or `greater_or_equal(left, right)` for greater than or equal.
+H: Write `greater(count, 10)` for greater than, or `greater_or_equal(count, 10)` for greater than or equal.
 
 [ascii_operator.equal_equal]
 # = followed by =
 M: `==` is not an operator in MotL.
-H: Write `equal(left, right)` to compare. A single `=` gives a variable a value.
+H: Write `equal(count, 10)` to compare. A single `=` gives a new name its first value.
 
 [ascii_operator.bang]
 # !
 M: `!` is not an operator in MotL.
-H: Write `not(flag)`, or `not_equal(left, right)` for not equal.
+H: Write `not(ready)`, or `not_equal(count, 10)` for not equal.
 
 [ascii_operator.ampersand]
 # &
 M: `&` is not an operator in MotL.
-H: Write `and(left, right)`. Both arguments are always evaluated.
+H: Write `and(ready, open)`. Both arguments are always evaluated.
 
 [ascii_operator.bar]
 # |
 M: `|` is not an operator in MotL.
-H: Write `or(left, right)`. Both arguments are always evaluated.
+H: Write `or(ready, open)`. Both arguments are always evaluated.
 
 [ascii_operator.bits]
 # ^ or ~
@@ -188,6 +188,26 @@ H: Comments start with `//`.
 # @, $, \ or `
 M: `${ch}` has no meaning in MotL.
 H: Delete it. MotL code uses letters, digits and a few punctuation marks.
+
+[ascii_operator.bracket]
+# [ or ]
+M: `${ch}` has no meaning in MotL.
+H: MotL writes arrays with words: the type `array 4 of u8`, the value `array(1, 2, 3, 4)`, and `items at 0` for an element.
+
+[ascii_operator.brace]
+# { or }
+M: `${ch}` has no meaning in MotL.
+H: Blocks are written with words: `if ready then`, the statements on the lines after it, then `end if`. A struct value is a call: `point(east: 1, north: 2)`.
+
+[ascii_operator.question]
+# ?
+M: `?` has no meaning in MotL.
+H: An optional type is written `optional i64`, and a value in it `some count`.
+
+[ascii_operator.dot_dot]
+# . followed by .
+M: `..` has no meaning in MotL.
+H: A range is written `low to high`: `for index in 0 to 10 do`. A slice is `items from low to high`.
 ```
 
 ### illegal_character
@@ -401,7 +421,7 @@ H: The largest integer type is `u64`, up to 18446744073709551615.
 
 ### syntax_error
 
-Each place in the grammar where parsing can fail has its own entry. `${found}` is the token found (section 3). Where an entry names the function being called (`${name}` in `syntax.argument`, `syntax.call_after` and `syntax.call_end`), it is the callee's path as written, with no spaces: `print`, `http.parse`, `values[0]`.
+Each place in the grammar where parsing can fail has its own entry. `${found}` is the token found (section 3). Where an entry names the function being called (`${name}` in `syntax.argument`, `syntax.call_after` and `syntax.call_end`), it is the callee's path as written: `print`, `http.parse`, `values at 0`. Where an entry names a block (`${word}` and `${line}`), it is the innermost block still open: its word (`function`, `test`, `if`, `while`, `for`, `match` or `else`) and the line of the token that opened it.
 
 **Keyword rule.** For the entries marked `(name)`, if `${found}` is a keyword, the help line is instead:
 
@@ -415,7 +435,7 @@ H: ${found} is a keyword, so it can't be used as a name. Pick another name.
 [syntax.program_foreign]
 # At the top level, where an item must start, ${found} is an identifier, and its text ${name} is one of: def func fun proc sub int void.
 M: MotL functions start with `function`, not `${name}`.
-H: Write `function main() {` to start the main function, and `}` to end it.
+H: Write `function main` to start the main function, and `end function` to end it.
 
 [syntax.old_keyword]
 # At the top level where an item must start, or where a statement starts, ${found} is an identifier whose text ${name} is one of MotL's old keywords: fn pub const enum var. ${keyword} is the keyword now: function public constant choice mutable. This applies whatever token comes next, and comes before every other entry for that place.
@@ -430,12 +450,12 @@ H: Move every `use` line to the top of the file.
 [syntax.program]
 # At the top level, where an item must start (when no entry above applies).
 M: Expected `function` to start a function, found ${found}.
-H: Code goes inside functions, and every program starts in `main`. Write `function main() {` before your code and `}` after it. At the top level you can also declare `struct`, `choice`, `constant` and `test`.
+H: Code goes inside functions, and every program starts in `main`. Write `function main` before your code and `end function` after it. At the top level you can also declare `struct`, `choice`, `constant` and `test`.
 
 [syntax.pub_item]
 # After public.
 M: Expected `function`, `struct`, `choice` or `constant` after `public`, found ${found}.
-H: `public` makes a declaration visible to other modules: `public function parse(...) {`.
+H: `public` makes a declaration visible to other modules: `public function parse takes text: slice of u8`.
 
 [syntax.use_name] (name)
 # After use, or after a . in a use.
@@ -457,49 +477,29 @@ M: Expected a function name after `function`, found ${found}.
 H: Function names are lowercase words like `greet` or `add_total`.
 
 [syntax.fn_paren]
-# After function ${name}.
-M: Expected `(` after `function ${name}`, found ${found}.
-H: Every function has parentheses for its parameters, even when there are none: `function ${name}() {`.
+# After function ${name}, ${found} is (.
+M: MotL lists parameters after `takes`, without parentheses.
+H: Write `function ${name} takes width: i64, height: i64`, or just `function ${name}` when it has none.
 
 [syntax.param_first] (name)
-# After the ( of a parameter list: a parameter name, inout, sink or ) was expected.
-M: Expected a parameter name or `)`, found ${found}.
-H: Parameters are written `name: type` and separated by commas: `function area(width: i64, height: i64): i64 {`. Put `inout` or `sink` first to change the mode.
+# After takes: a parameter name, inout or sink was expected.
+M: Expected a parameter name after `takes`, found ${found}.
+H: Parameters are written `name: type` and separated by commas: `function area takes width: i64, height: i64 returns i64`. Put `inout` or `sink` first to change the mode.
 
 [syntax.param_next] (name)
 # After a , in a parameter list.
 M: Expected a parameter name after `,`, found ${found}.
-H: Parameters are written `name: type` and separated by commas: `function area(width: i64, height: i64): i64 {`.
+H: Parameters are written `name: type` and separated by commas: `function area takes width: i64, height: i64 returns i64`.
 
 [syntax.param_mode] (name)
 # After inout or sink in a parameter list; ${kw} is that keyword.
 M: Expected a parameter name after `${kw}`, found ${found}.
-H: The mode comes first, then the parameter: `${kw} buffer: [64]u8`.
+H: The mode comes first, then the parameter: `${kw} buffer: array 64 of u8`.
 
 [syntax.param_colon]
 # After the parameter name ${name}.
 M: Expected `:` after the parameter `${name}`, found ${found}.
 H: Each parameter has a type: `${name}: i64` or `${name}: bool`.
-
-[syntax.param_after]
-# After the type of parameter ${name}: , or ) was expected.
-M: Expected `,` or `)` after the parameter `${name}`, found ${found}.
-H: Separate parameters with commas and close the list with `)`.
-
-[syntax.fn_body]
-# After the ) of the parameter list of function ${name}: {, : or fails was expected.
-M: Expected `{` to start the body of `${name}`, found ${found}.
-H: The body is a block in braces after the parameters. To return a value, put its type first: `): i64 {`.
-
-[syntax.fn_body_after_type]
-# After the result type of function ${name}: { or fails was expected.
-M: Expected `{` to start the body of `${name}`, found ${found}.
-H: The body is a block in braces after the result type. If the function can fail, write `fails` and the error type first: `: i64 fails parse_error {`.
-
-[syntax.fn_body_after_fails]
-# After the fails type of function ${name}.
-M: Expected `{` to start the body of `${name}`, found ${found}.
-H: The body is a block in braces after the error type.
 ```
 
 **Types**
@@ -508,17 +508,22 @@ H: The body is a block in braces after the error type.
 [syntax.type]
 # Where a type was expected (when no entry below applies).
 M: Expected a type, found ${found}.
-H: Types are names like `i64`, `u8`, `f64` and `bool`, arrays like `[16]u8`, slices like `[]u8` (parameters only), and optionals like `?i64`.
+H: Types are names like `i64`, `u8`, `f64` and `bool`, arrays like `array 16 of u8`, slices like `slice of u8` (parameters only), and optionals like `optional i64`.
 
 [syntax.array_size]
-# After the [ of an array type: an integer or ] was expected.
-M: Expected the array's length or `]`, found ${found}.
-H: An array type gives its length as a number: `[16]u8`. A slice has none: `[]u8`.
+# After array in a type: an integer was expected.
+M: Expected the array's length after `array`, found ${found}.
+H: An array type gives its length as a number, then its element type: `array 16 of u8`.
 
-[syntax.array_close]
+[syntax.array_of]
 # After the length in an array type.
-M: Expected `]` after the array's length, found ${found}.
-H: Write the length in brackets, then the element type: `[16]u8`.
+M: Expected `of` after the array's length, found ${found}.
+H: Write the length, then `of` and the element type: `array 16 of u8`.
+
+[syntax.slice_of]
+# After slice in a type.
+M: Expected `of` after `slice`, found ${found}.
+H: A slice type names its element type: `slice of u8`.
 
 [syntax.type_after_dot] (name)
 # After module. in a type.
@@ -531,46 +536,36 @@ H: A type from another module is written `module.name`, like `http.request`.
 ```
 [syntax.struct_name] (name)
 M: Expected a struct name after `struct`, found ${found}.
-H: Write `struct point { east: i64, north: i64 }`.
+H: A struct lists one field per line and closes with `end struct`: `struct point`, then `east: i64`, then `end struct`.
 
-[syntax.struct_open]
-# After struct ${name}.
-M: Expected `{` after `struct ${name}`, found ${found}.
-H: A struct lists its fields in braces: `struct ${name} { first: i64, second: bool }`.
+[syntax.field_first] (name)
+# After struct ${name}: the first field was expected.
+M: Expected a field name after `struct ${name}`, found ${found}.
+H: Each field is on its own line, written `name: type`. A struct has at least one field.
 
-[syntax.field_name] (name)
-# After the { of a struct declaration, or after a , between fields.
-M: Expected a field name, found ${found}.
-H: Fields are written `name: type` and separated by commas. A struct has at least one field.
+[syntax.field_next] (name)
+# After a field's type: a field name or end was expected.
+M: Expected a field name or `end`, found ${found}.
+H: Each field is on its own line, written `name: type`, with no commas. Close the struct with `end struct`.
 
 [syntax.field_colon]
 # After the field name ${name}.
 M: Expected `:` after the field `${name}`, found ${found}.
 H: Each field has a type: `${name}: i64`.
 
-[syntax.field_after]
-# After a field's type: , or } was expected.
-M: Expected `,` or `}` after the field `${name}`, found ${found}.
-H: Separate fields with commas, with none after the last, and close the struct with `}`.
-
 [syntax.enum_name] (name)
 M: Expected a choice name after `choice`, found ${found}.
-H: Write `choice color { red, green, blue }`.
+H: A choice lists one variant per line and closes with `end choice`: `choice color`, then `red`, `green` and `blue`, then `end choice`.
 
-[syntax.enum_open]
-# After choice ${name}.
-M: Expected `{` after `choice ${name}`, found ${found}.
-H: A choice lists its variants in braces: `choice ${name} { first, second }`.
+[syntax.variant_first] (name)
+# After choice ${name}: the first variant was expected.
+M: Expected a variant name after `choice ${name}`, found ${found}.
+H: Each variant is a name on its own line. A choice has at least one.
 
-[syntax.variant_name] (name)
-# After the { of an choice, or after a , between variants.
-M: Expected a variant name, found ${found}.
-H: Variants are names separated by commas. A choice has at least one.
-
-[syntax.variant_after]
-# After a variant: , or } was expected.
-M: Expected `,` or `}` after the variant `${name}`, found ${found}.
-H: Separate variants with commas, with none after the last, and close the choice with `}`.
+[syntax.variant_next] (name)
+# After a variant: a variant name or end was expected.
+M: Expected a variant name or `end`, found ${found}.
+H: Each variant is a name on its own line, with no commas. Close the choice with `end choice`.
 
 [syntax.const_name] (name)
 M: Expected a name after `constant`, found ${found}.
@@ -589,93 +584,97 @@ H: Every constant has a value: `constant ${name}: ${type} = ...;`.
 [syntax.test_name]
 # After test: a string was expected.
 M: Expected a description in quotes after `test`, found ${found}.
-H: Write `test "adds two numbers" { ... }`.
+H: Write `test "adds two numbers"`, then the test's statements, then `end test`.
 
-[syntax.test_body]
-# After the description of a test.
-M: Expected `{` to start the test's body, found ${found}.
-H: A test's body is a block: `test "adds two numbers" { expect_equal(add(2, 2), 4); }`.
+[syntax.end_word]
+# After end: the word naming the block it closes, ${word}, was expected. ${line} is the line where that block opens.
+M: Expected `${word}` after `end`, to close the `${word}` on line ${line}; found ${found}.
+H: Each block closes with `end` and the word that opened it: `end ${word}`.
 ```
 
 **Blocks and statements**
 
 ```
 [syntax.block_eof]
-# A statement or } was expected, and ${found} is the end of the file.
-# ${line} is the line of the { that opened the innermost unclosed block.
-M: The file ended inside the block that opens on line ${line}.
-H: Add `}` to close it. Every `{` needs a matching `}`.
+# A statement or end was expected, and ${found} is the end of the file.
+M: The file ended inside the `${word}` that starts on line ${line}.
+H: Close it with `end ${word}`. Every block closes with `end` and its word.
 
 [syntax.block_fn]
-# A statement or } was expected, and ${found} is function. ${line} as in syntax.block_eof.
-M: Found `function` inside the block that opens on line ${line}.
-H: Functions can't be nested. Close the block with `}` first.
+# A statement or end was expected, and ${found} is function.
+M: Found `function` inside the `${word}` that starts on line ${line}.
+H: Functions can't be nested. Close the block with `end ${word}` first.
 
 [syntax.block_item]
-# A statement or } was expected, and ${found} is one of struct choice use public test. ${line} as in syntax.block_eof.
-M: Found ${found} inside the block that opens on line ${line}.
+# A statement or end was expected, and ${found} is one of struct choice use public test.
+M: Found ${found} inside the `${word}` that starts on line ${line}.
 H: Declarations like this go at the top level of the file, outside every function.
 
 [syntax.local_const]
-# A statement or } was expected, and ${found} is constant.
+# A statement or end was expected, and ${found} is constant.
 M: `constant` declares constants at the top level, outside functions.
 H: Inside a function, use `let` for a value that never changes: `let limit: i64 = 10;`.
 
 [syntax.statement]
-# A statement or } was expected (any other token).
-M: Expected a statement or `}`, found ${found}.
-H: A statement is a `let`, `mutable`, assignment, `if`, `while`, `for`, `match`, `return`, `break`, `continue` or call, such as `print("hi\n");`. A block ends with `}`.
+# A statement or end was expected (any other token).
+M: Expected a statement or `end`, found ${found}.
+H: A statement is a `let`, `mutable`, `set`, `if`, `while`, `for`, `match`, `return`, `break`, `continue` or call, such as `print(text: "hi\n");`. A block closes with `end`.
 
 [syntax.foreign_loop]
-# A statement starts with the identifier ${name}, and ${name} is one of: loop do until repeat foreach. This applies whatever token comes next.
+# A statement starts with the identifier ${name}, and ${name} is one of: loop until repeat foreach. This applies whatever token comes next.
 # The error is at ${name} itself, as for every syntax.foreign_* entry.
 M: MotL has no `${name}` loop.
-H: Loops are written `while condition { ... }` or `for count in 0..10 { ... }`.
+H: Loops are written `while condition do` or `for count in 0 to 10 do`, and close with `end while` or `end for`.
 
 [syntax.foreign_switch]
 # A statement starts with the identifier ${name}, and ${name} is one of: switch case select. This applies whatever token comes next.
 M: MotL has no `${name}` statement.
-H: Use `match value { when 1 { ... } else { ... } }`, or `if`, `else if` and `else`.
+H: Use `match value`, with `when 1 then` for each case, or `if`, `else if` and `else`.
 
 [syntax.foreign_const]
-# A statement starts with the identifier ${name}, the next token is neither ( nor =, and ${name} is one of: final static val.
+# A statement starts with the identifier ${name}, the next token is none of (, =, . and at, and ${name} is one of: final static val.
 M: MotL has no `${name}`.
 H: Use `let` for a value that never changes: `let limit: i64 = 10;`.
 
 [syntax.foreign_type]
-# A statement starts with the identifier ${name}, the next token is neither ( nor =, and ${name} is one of: int long short float double string char auto mut integer number boolean.
+# A statement starts with the identifier ${name}, the next token is none of (, =, . and at, and ${name} is one of: int long short float double string char auto mut integer number boolean.
 M: In MotL the type comes after the name, not before it.
 H: Write `let count: i64 = 0;`. Use `mutable` instead of `let` if it will change.
 
 [syntax.foreign_elif]
 # A statement starts with the identifier ${name}, and ${name} is one of: elif elsif elseif. This applies whatever token comes next.
 M: MotL writes `${name}` as `else if`.
-H: Write `} else if condition {`.
+H: Write `else if condition then`, inside the `if`.
+
+[syntax.old_assign]
+# A statement starts with names joined by . whose last part is ${name}, and the next token is =.
+M: MotL changes a variable with `set`, not `=`.
+H: Write `set ${name} to value;`. A single `=` only gives a new name its first value.
 
 [syntax.after_builtin]
-# A statement starts with the identifier ${name}, the next token is neither (, =, . nor [, and ${name} is a built-in operation's or runtime function's name.
+# A statement starts with the identifier ${name}, the next token is neither (, =, . nor at, and ${name} is a built-in operation's or runtime function's name.
 M: Expected `(` after `${name}`, found ${found}.
 H: Calls always have parentheses around their arguments, even `print`: `${name}(...);`.
 
 [syntax.after_name]
-# A statement starts with a path whose last part is ${name}, and the next token is neither ( nor =, and no entry above applies.
-M: Expected `(` or `=` after `${name}`, found ${found}.
-H: To call a function, put its arguments in parentheses: `${name}(...);`. To change a variable, write `${name} = value;`.
+# A statement starts with names joined by . whose last part is ${name}, and the next token is not (, and no entry above applies.
+M: Expected `(` after `${name}`, found ${found}.
+H: To call a function, put its arguments in parentheses: `${name}(...);`. To change a variable, write `set ${name} to value;`.
 
 [syntax.after_dot] (name)
 # After a . in a path or value.
 M: Expected a name after `.`, found ${found}.
-H: A dot is followed by a field, a choice variant or a module's item: `point.xx`, `color.red`, `http.parse`.
+H: A dot is followed by a field, a choice variant or a module's item: `point.east`, `color.red`, `http.parse`.
 
-[syntax.index_close]
-# After the value inside [ ] in a path: ] or .. was expected.
-M: Expected `]` to close the index, found ${found}.
-H: An index is one value in brackets: `items[index]`. A slice, as an argument, is `items[low..high]`.
+[syntax.index]
+# After at: an integer or a name was expected.
+M: Expected an index after `at`, found ${found}.
+H: An index is a number, a name or a call: `items at 0`, `items at index`. To index by anything else, name it first with `let`.
 
-[syntax.slice_close]
-# After the second value of a slice.
-M: Expected `]` to close the slice, found ${found}.
-H: A slice is written `items[low..high]`.
+[syntax.slice_to]
+# After the first value of a slice.
+M: Expected `to` in the slice, found ${found}.
+H: A slice is written `items from low to high`, and stops before `high`.
 
 [syntax.decl_name] (name)
 # After let or mutable; ${kw} is that keyword.
@@ -688,94 +687,84 @@ M: Expected `:` and a type after `${kw} ${name}`, found ${found}.
 H: Every variable has a type: `${kw} ${name}: i64 = 0;`.
 
 [syntax.decl_equals]
-# After ${kw} ${name}: ${type}, where ${type} is the type's source text with no spaces (`i64`, `[4]u8`, `http.request`). The same goes for ${type} in syntax.const_equals and syntax.decl_end.
+# After ${kw} ${name}: ${type}, where ${type} is the type as section 4.2 of SPEC.md writes it (`i64`, `array 4 of u8`, `http.request`). The same goes for ${type} in syntax.const_equals and syntax.decl_end.
 M: Expected `=` and a starting value after `${kw} ${name}: ${type}`, found ${found}.
 H: Every variable starts with a value: `${kw} ${name}: ${type} = ...;`.
 
 [syntax.decl_end]
 # After the value of a let or mutable: ; or else was expected.
 M: Expected `;` to end the declaration of `${name}`, found ${found}.
-H: A declaration ends with `;`. If the value can fail, handle it with `else`: `${kw} ${name}: ${type} = ... else failure { ... }`.
+H: A declaration ends with `;`. If the value can fail, handle it with `else`: `${kw} ${name}: ${type} = ... else as failure`.
+
+[syntax.set_target] (name)
+# After set: a variable was expected.
+M: Expected a variable after `set`, found ${found}.
+H: Write `set count to value;`. The variable must be a `mutable`, or an `inout` parameter.
+
+[syntax.set_to]
+# After set and its path.
+M: Expected `to` after `set ${name}`, found ${found}.
+H: Write `set ${name} to value;`.
 
 [syntax.discard_equals]
 # After _ at the start of a statement.
 M: Expected `=` after `_`, found ${found}.
 H: `_ = value;` discards a value you don't need.
 
-[syntax.else_clause]
-# After else following a let, mutable or call statement: {, a name or _ was expected.
-M: Expected `{` or a name after `else`, found ${found}.
-H: `else failure { ... }` handles an error, and `failure` holds it. `else { ... }` handles an empty optional.
-
-[syntax.else_block]
-# After the binding of an else clause.
-M: Expected `{` after `else ${name}`, found ${found}.
-H: The handler is a block: `else ${name} { return; }`.
+[syntax.else_as] (name)
+# After as in an else clause.
+M: Expected a name after `else as`, found ${found}.
+H: `else as failure` handles an error, and `failure` holds it. Write `else` alone to handle it without a name.
 
 [syntax.semicolon]
 # The ; at the end of a statement.
 M: Expected `;` to end the statement, found ${found}.
-H: Every statement ends with `;`, except those that end with a block: `if`, `while`, `for`, `match`, and those with an `else` handler.
+H: Every statement ends with `;`, except those that hold other statements: `if`, `while`, `for`, `match`, and those with an `else` handler.
 
 [syntax.call_end]
 # After the ) of a call statement: ; or else was expected.
 M: Expected `;` after the call to `${name}`, found ${found}.
-H: A call statement ends with `;`. If the call can fail, handle it with `else`: `${name}(...) else failure { ... }`.
+H: A call statement ends with `;`. If the call can fail, handle it with `else`: `${name}(...) else as failure`.
 
-[syntax.cond_block]
-# After the condition of if or while, or the range of for; ${kw} is that keyword.
-M: Expected `{` after the condition of `${kw}`, found ${found}.
-H: The body of `${kw}` is always a block in braces: `${kw} done { ... }`.
+[syntax.cond_then]
+# After the condition of if or else if; ${kw} is that keyword.
+M: Expected `then` after the condition of `${kw}`, found ${found}.
+H: Write `${kw} done then`, with the statements on the lines after it.
 
-[syntax.else]
-# After else following an if block.
-M: Expected `{` or `if` after `else`, found ${found}.
-H: Write `else { ... }` or `else if condition { ... }`.
+[syntax.cond_do]
+# After the condition of while.
+M: Expected `do` after the condition of `while`, found ${found}.
+H: Write `while running do`, with the statements on the lines after it, and close it with `end while`.
 
 [syntax.for_name] (name)
 # After for.
 M: Expected a name after `for`, found ${found}.
-H: Write `for count in 0..10 { ... }`.
+H: Write `for count in 0 to 10 do`.
 
 [syntax.for_in]
 # After for ${name}.
 M: Expected `in` after `for ${name}`, found ${found}.
-H: Write `for ${name} in 0..10 { ... }`.
+H: Write `for ${name} in 0 to 10 do`.
 
 [syntax.for_range]
 # After the first value of a for range.
-M: Expected `..` in the range of `for ${name}`, found ${found}.
-H: A range is `low..high`, and stops before `high`: `for ${name} in 0..length(items) { ... }`.
+M: Expected `to` in the range of `for ${name}`, found ${found}.
+H: A range is `low to high`, and stops before `high`: `for ${name} in 0 to 10 do`.
 
-[syntax.for_block]
+[syntax.for_do]
 # After the range of a for.
-M: Expected `{` after the range of `for ${name}`, found ${found}.
-H: The body of `for` is always a block in braces: `for ${name} in 0..10 { ... }`.
+M: Expected `do` after the range of `for ${name}`, found ${found}.
+H: Write `for ${name} in 0 to 10 do`, with the statements on the lines after it, and close it with `end for`.
 
 [syntax.match_open]
-# After the value of match.
-M: Expected `{` after the value of `match`, found ${found}.
-H: Write `match value { when ... { ... } }`.
-
-[syntax.match_arm]
-# Inside a match: when, else or } was expected.
-M: Expected `when`, `else` or `}` in the `match`, found ${found}.
-H: Each case is `when value { ... }`. For numbers, end with `else { ... }`.
+# After the value of match: the first when was expected.
+M: Expected `when` after the value of `match`, found ${found}.
+H: Each case is `when value then`, on its own line, followed by its statements. For numbers, end with `else`. Close the match with `end match`.
 
 [syntax.arm_after]
-# After a value in a when: , or { was expected.
-M: Expected `,` or `{` after the value in `when`, found ${found}.
-H: List values with commas, then the block: `when 1, 2 { ... }`.
-
-[syntax.match_else]
-# After else inside a match.
-M: Expected `{` after `else` in the `match`, found ${found}.
-H: Write `else { ... }`. It must be the last case.
-
-[syntax.match_end]
-# After the else block of a match.
-M: Expected `}` to close the `match`, found ${found}.
-H: `else { ... }` is the last case of a `match`.
+# After a value in a when: , or then was expected.
+M: Expected `,` or `then` after the value in `when`, found ${found}.
+H: List values with commas, then `then`: `when 1, 2 then`.
 
 [syntax.return]
 # After return, the next token is neither ; nor the start of a value.
@@ -794,75 +783,45 @@ H: Write `fail` and a variant of the function's error type: `fail parse_error.to
 [syntax.value_paren]
 # A value was expected, and ${found} is (.
 M: Expected a value, found `(`.
-H: Parentheses only follow a function's name. Conditions need none: `if less(left, right) {`.
+H: Parentheses only hold a call's arguments. Conditions need none: `if less(count, 10) then`.
 
 [syntax.argument]
-# A value was expected right after the ( or a , of a call to ${name} (after ( a ) is also accepted; after ( or , the keywords inout and sink are also accepted).
+# After the ( or a , of a call to ${name}, an argument was expected (after ( a ) is also accepted).
 M: Expected an argument in the call to `${name}`, found ${found}.
-H: Arguments are values separated by commas, like `add(1, 2)`.
+H: An argument is a value, or a parameter's name and a value: `add(count, 1)`, `area(width: 3, height: 4)`. Pass a variable to be changed with `inout`: `swap_elements(inout values, first: 0, second: 1)`.
 
 [syntax.mode_value]
 # After inout or sink in an argument; ${kw} is that keyword.
 M: Expected a variable after `${kw}`, found ${found}.
-H: Write `${kw}` before the variable you pass: `fill_buffer(${kw} buffer);`.
+H: Write `${kw}` before the variable you pass: `fill_buffer(buffer: ${kw} bytes);`.
 
 [syntax.call_after]
 # After an argument of a call to ${name}: , or ) was expected.
 M: Expected `,` or `)` in the call to `${name}`, found ${found}.
 H: Separate arguments with commas and close the call with `)`.
 
-[syntax.some_paren]
-# After some.
-M: Expected `(` after `some`, found ${found}.
-H: Write `some(value)`.
+[syntax.convert_to]
+# After the value in convert, truncate or bitcast; ${kw} is that keyword.
+M: Expected `to` after the value in `${kw}`, found ${found}.
+H: Write the value, then the type: `${kw} count to u8`.
 
-[syntax.close_paren]
-# After the value inside some( ): ) was expected.
-M: Expected `)` after the value in `some`, found ${found}.
-H: Write `some(value)`.
-
-[syntax.convert_paren]
-# After as, truncate or bitcast; ${kw} is that keyword.
-M: Expected `(` after `${kw}`, found ${found}.
-H: Write the target type first, then the value: `${kw}(u8, count)`.
-
-[syntax.convert_comma]
-# After the type in as, truncate or bitcast.
-M: Expected `,` after the type in `${kw}`, found ${found}.
-H: Write the target type first, then the value: `${kw}(u8, count)`.
-
-[syntax.convert_close]
-# After the value in as, truncate or bitcast.
-M: Expected `)` to close `${kw}`, found ${found}.
-H: `${kw}` takes a type and one value: `${kw}(u8, count)`.
+[syntax.array_paren]
+# After array where a value was expected.
+M: Expected `(` after `array`, found ${found}.
+H: An array value lists its elements in parentheses: `array(1, 2, 3)`.
 
 [syntax.array_after]
-# After an element of an array literal: , or ] was expected.
-M: Expected `,` or `]` in the array, found ${found}.
-H: Separate elements with commas and close the array with `]`: `[1, 2, 3]`.
-
-[syntax.struct_field] (name)
-# After a , in a struct literal.
-M: Expected a field name after `,`, found ${found}.
-H: A struct value lists each field as `name: value`: `point { east: 1, north: 2 }`.
-
-[syntax.struct_colon]
-# After a field name in a struct literal, when the next token isn't :.
-M: Expected `:` after the field `${name}`, found ${found}.
-H: A struct value lists each field as `name: value`: `point { east: 1, north: 2 }`.
-
-[syntax.struct_after]
-# After a field's value in a struct literal: , or } was expected.
-M: Expected `,` or `}` after the field `${name}`, found ${found}.
-H: Separate fields with commas and close the value with `}`.
+# After an element of an array literal: , or ) was expected.
+M: Expected `,` or `)` in the array, found ${found}.
+H: Separate elements with commas and close the array with `)`: `array(1, 2, 3)`.
 
 [syntax.value]
 # A value was expected anywhere else.
 M: Expected a value, found ${found}.
-H: A value is a number like `42` or `1.5`, `true` or `false`, a variable name, a call like `add(1, 2)`, or an array like `[1, 2, 3]`.
+H: A value is a number like `42` or `1.5`, `true` or `false`, a variable name, a call like `add(1, 2)`, or an array like `array(1, 2, 3)`.
 ```
 
-`syntax.value_paren` takes priority over `syntax.argument`, `syntax.value`, `syntax.return` and `syntax.fail`.
+`syntax.value_paren` takes priority over `syntax.value`, `syntax.return` and `syntax.fail`.
 
 
 ## 7. Checking errors
@@ -898,7 +857,7 @@ M: `${name}` is the name of a built-in operation, so it can't name a ${kind}.
 H: Pick another name, made of words that say what this ${kind} is for.
 
 [reserved_name.future]
-# ${name} is one of the reserved words in SPEC.md section 7.1: loop do until repeat foreach switch case select elif elsif elseif.
+# ${name} is one of the reserved words in SPEC.md section 7.1: loop until repeat foreach switch case select elif elsif elseif.
 M: `${name}` is reserved, so it can't name a ${kind}.
 H: MotL may use this word one day. Pick another name.
 
@@ -910,7 +869,7 @@ H: Pick another name.
 [unknown_type.foreign]
 # ${name} is one of: int long short char byte float double string str usize isize size_t uint int64 uint64 boolean.
 M: `${name}` is not a MotL type.
-H: MotL's types say their size: `i8` to `i64` and `u8` to `u64` for integers, `f32` and `f64` for floats, and `bool`. Text is bytes: `[]u8`.
+H: MotL's types say their size: `i8` to `i64` and `u8` to `u64` for integers, `f32` and `f64` for floats, and `bool`. Text is bytes: `slice of u8`.
 
 [unknown_type.suggest]
 # ${name} is the type's source text, and there is a suggestion ${s}: the candidates are the built-in type names and the struct and choice names of this module, compared as for unknown_name.
@@ -923,9 +882,9 @@ M: An optional can't hold ${type}, another optional.
 H: Write ${type}, with one `?`. To tell two kinds of nothing apart, declare a choice.
 
 [unknown_type.not_struct]
-# A struct literal ${name} { ... } where ${name} is a built-in type or a choice: a type, but not a struct.
+# A call ${name}(...) where ${name} is a built-in type or a choice: a type, but not a struct, so it can't make a struct value.
 M: `${name}` is not a struct, so it has no fields to fill in.
-H: Braces with fields make a struct value, like `point { east: 1, north: 2 }`.
+H: A struct value is written like a call, with a label for each field: `point(east: 1, north: 2)`.
 
 [unknown_type]
 M: `${name}` is not a type.
@@ -1009,7 +968,7 @@ A name being called. Take the first that applies.
 [unknown_name.call_variable]
 # The name is declared in this function.
 M: `${name}` is a variable, so it can't be called.
-H: Only functions are called. Operations are functions too, like `add(left, right)`.
+H: Only functions are called. Operations are functions too, like `add(count, 1)`.
 
 [unknown_name.call_suggest]
 # There is a suggestion ${s}.
@@ -1018,7 +977,7 @@ H: Did you mean `${s}`?
 
 [unknown_name.call]
 M: There is no function named `${name}`.
-H: Define it with `function ${name}() { ... }`, or check the list of operations.
+H: Define it with `function ${name}`, or check the list of operations.
 ```
 
 A name after a module, as in `http.parse`. `${module}` is the use name.
@@ -1092,7 +1051,7 @@ H: Every variable must be read. Use it, remove it, or write `_ = ${name};` to ig
 [var_never_assigned]
 # Changing means being assigned, having an element or field assigned, or being passed as inout or sink.
 M: `${name}` is a `mutable`, but it never changes.
-H: If it should change, assign it somewhere, like `${name} = ...;`. If it shouldn't, declare it with `let`: `let ${name}: ${t} = ...;`.
+H: If it should change, change it somewhere, like `set ${name} to ...;`. If it shouldn't, declare it with `let`: `let ${name}: ${t} = ...;`.
 
 [not_assignable.let]
 M: `${name}` was declared with `let` on line ${line}, so it can't change.
@@ -1129,20 +1088,40 @@ H: Copy it into a variable if you need to change it.
 M: `${name}` takes ${args_n}, but this call gives ${args_m}.
 H: It is written ${signature}.
 
+[wrong_label]
+# ${label} is the label written; ${expected} the name of the parameter in that place.
+M: Expected the label `${expected}` here, found `${label}`.
+H: Each argument is labeled with its parameter's name, in order: ${signature}.
+
+[wrong_label.missing]
+# An argument with no label that isn't a variable named ${expected}, the parameter in its place.
+M: This argument needs the label `${expected}`.
+H: Write `${expected}: value`. A label is left out only when the value is a variable named `${expected}`. The call is ${signature}.
+
+[wrong_label.operation]
+# A label on an argument of the operation ${name}.
+M: `${name}` takes its arguments without labels.
+H: Write the values in order: ${signature}.
+
+[wrong_label.field]
+# A value in a struct literal of ${struct} with no label that isn't a variable named like a field.
+M: This value needs the name of its field in `${struct}`.
+H: Write `field: value`. The name is left out only when the value is a variable named like its field.
+
 [type_mismatch.print_argument]
 # The argument of print is not a string.
 M: Argument 1 of `print` must be a string, but this is ${actual}.
-H: `print` prints text. For a signed number use `print_i64(...)`, for an unsigned one `print_u64(...)`, for a bool `print_bool(...)` and for bytes `print_bytes(...)`.
+H: `print` prints text. For a signed number use `print_i64(value: ...)`, for an unsigned one `print_u64(value: ...)`, for a bool `print_bool(value: ...)` and for bytes `print_bytes(bytes: ...)`.
 
 [type_mismatch.string_argument]
 # A string passed to any function other than print and bytes_of.
 M: Argument ${i} of `${name}` must be ${expected}, but this is a string.
-H: Only `print` takes a string. To pass text as bytes, make a constant: `constant word: [5]u8 = bytes_of("hello");`.
+H: Only `print` takes a string. To pass text as bytes, make a constant: `constant word: array 5 of u8 = bytes_of(text: "hello");`.
 
 [type_mismatch.operands]
 # The arguments of a built-in operation must share a type, and argument ${i} differs from argument 1 (SPEC.md section 6).
 M: Argument ${i} of `${name}` is ${actual}, but argument 1 is ${expected}.
-H: Both sides of an operation must have the same type. Convert one with `as(${expected_bare}, value)`.
+H: Both sides of an operation must have the same type. Convert one with `convert value to ${expected_bare}`.
 
 [type_mismatch.int_for_float]
 # An integer literal where a float type ${expected} is expected.
@@ -1152,12 +1131,12 @@ H: Write a float with a point: `${text}.0`.
 [type_mismatch.float_for_int]
 # A float literal where an integer type ${expected} is expected.
 M: `${text}` is a float, but ${expected} is expected here.
-H: Integers have no point. To convert a float, use `truncate(${expected_bare}, value)`.
+H: Integers have no point. To convert a float, use `truncate value to ${expected_bare}`.
 
 [type_mismatch.index]
 # An index that is a signed integer or not an integer.
 M: An index must be `u64`, but this is ${actual}.
-H: Indexes count from 0 and are never negative. Convert with `as(u64, value)`.
+H: Indexes count from 0 and are never negative. Convert with `convert value to u64`.
 
 [type_mismatch.not_comparable]
 # equal or not_equal on arrays, structs or optionals.
@@ -1167,12 +1146,12 @@ H: `equal` and `not_equal` compare numbers, bools and choices. Compare arrays an
 [type_mismatch.widening]
 # A value of a numeric type that doesn't widen to the expected numeric type (SPEC.md section 5.1). ${where} is `the value of` followed by `${name}` for a declaration, `the new value of` for an assignment, `argument N of` for an argument, or `the returned value of` for a return, each followed by the name in backticks.
 M: ${expected} is expected here, but this is ${actual}.
-H: MotL only converts by itself when nothing can be lost, like `u8` to `u32`. Here write `as(${expected_bare}, value)`, which traps if the value doesn't fit, or `truncate(${expected_bare}, value)`.
+H: MotL only converts by itself when nothing can be lost, like `u8` to `u32`. Here write `convert value to ${expected_bare}`, which traps if the value doesn't fit, or `truncate value to ${expected_bare}`.
 
 [type_mismatch.fail_outside]
 # fail in a function without fails.
 M: `${fn}` has no error type, so it can't `fail`.
-H: Declare what it fails with: `function ${fn}(...) fails parse_error {`.
+H: Declare what it fails with: `function ${fn} ... fails parse_error`, after its parameters and result.
 
 [type_mismatch.fail_value]
 M: `${fn}` fails with ${type}, but this is ${actual}.
@@ -1181,7 +1160,7 @@ H: `fail` takes a variant of the error type: `fail ${type_bare}.something;`.
 [type_mismatch.fails_type]
 # The type after fails is not an choice.
 M: The error type after `fails` must be a choice, but ${type} is not.
-H: Declare the errors as a choice: `choice parse_error { too_long, bad_digit }`.
+H: Declare the errors as a choice: `choice parse_error`, then `too_long` and `bad_digit` on their own lines, then `end choice`.
 
 [type_mismatch.arm_value]
 # A when value that is not a constant of the matched type.
@@ -1196,7 +1175,7 @@ H: For a bool, use `if`.
 [type_mismatch.for_range]
 # The range of a for is not two values of one integer type.
 M: The range of `for` must be two integers of the same type, but this is ${actual}.
-H: Write `for count in 0..10 { ... }`, or with a variable bound, `for index in 0..length(items) { ... }`.
+H: Write `for count in 0 to 10 do`, or with a variable bound, `for index in 0 to length(values: items) do`.
 
 [type_mismatch.argument]
 M: Argument ${i} of `${name}` must be ${expected}, but this is ${actual}.
@@ -1205,11 +1184,11 @@ H: It is written ${signature}.
 [type_mismatch.string]
 # A string anywhere other than an argument.
 M: A string can only be the argument of `print` or `bytes_of`.
-H: Text as data is bytes: `let word: [5]u8 = bytes_of("hello");`.
+H: Text as data is bytes: `let word: array 5 of u8 = bytes_of(text: "hello");`.
 
 [type_mismatch.condition]
 M: The condition of `${kw}` must be `bool`, but this is ${actual}.
-H: MotL doesn't treat numbers as true or false. Compare instead: `${kw} not_equal(count, 0) {`.
+H: MotL doesn't treat numbers as true or false. Compare instead, as in `not_equal(count, 0)`.
 
 [type_mismatch.declaration]
 # The value of a let or mutable.
@@ -1217,7 +1196,7 @@ M: `${name}` is declared ${type}, but its value is ${actual}.
 H: Change the type or the value so they match.
 
 [type_mismatch.assignment]
-# ${name} is the assignment's target as written, with no spaces: `count`, `point.east`, `values[0]`.
+# ${name} is the assignment's target as section 4.2 of SPEC.md writes it: `count`, `point.east`, `values at 0`.
 M: `${name}` is ${type}, but the new value is ${actual}.
 H: A variable keeps the type it was declared with.
 
@@ -1233,7 +1212,7 @@ H: Write `return` followed by a value, then `;`.
 [type_mismatch.return_extra]
 # return with a value in a function without a result type.
 M: `${fn}` has no result type, so `return` can't carry a value.
-H: To return a value, declare its type: `function ${fn}(...): i64 {`. Otherwise write `return;`.
+H: To return a value, declare its type: `function ${fn} returns i64`. Otherwise write `return;`.
 
 [void_value.discard]
 # After _ =.
@@ -1251,29 +1230,29 @@ H: Use it, or discard it on purpose with `_ = ${name}(...);`.
 [unused_result.fallible]
 # The callee can fail, so `_ = call(...);` would be unhandled_error.
 M: The result of `${name}` is thrown away.
-H: `${name}` can fail, so `_ =` can't take it. Keep it and handle the error, then discard it: `let value: ${t} = ${name}(...) else failure { ... }` and `_ = value;`.
+H: `${name}` can fail, so `_ =` can't take it. Keep it and handle the error, then discard it: `let value: ${t} = ${name}(...) else as failure` and `_ = value;`.
 
 [unused_result.handle]
 # The result is a handle: it can't be discarded, only closed.
 M: The `${t}` that `${name}` gives is thrown away.
-H: A handle is kept until it's closed. Keep it in a `mutable`, like `mutable value: ${t} = ${name}(...) else failure { ... }`, and close it on every path.
+H: A handle is kept until it's closed. Keep it in a `mutable`, like `mutable value: ${t} = ${name}(...) else as failure`, and close it on every path.
 
 [wrong_arity.convert]
 # as, truncate or bitcast with other than a type and one value cannot happen: the grammar requires both. This entry is unused.
 
 [literal_range]
-# ${text} is the literal's source text (with negate when it was negate(literal)); ${type} its type.
+# ${text} is the literal's source text (with negate when it was negate of a literal, written `negate(5)`); ${type} its type.
 M: `${text}` doesn't fit in ${type}.
 H: ${type} holds ${range}.
 
 [no_type_context]
 # none, fill, or an array literal with no expected type. ${what} is `` `none` `` or `` `fill` ``, with the backticks, or the words `an array`, without them.
 M: The type of ${what} isn't known here.
-H: Give it a declared type, like `let empty: ?i64 = none;` or `mutable buffer: [64]u8 = fill(0);`.
+H: Give it a declared type, like `let empty: optional i64 = none;` or `mutable buffer: array 64 of u8 = fill(value: 0);`.
 
 [array_length]
 M: This array has ${n} elements, but ${type} needs ${m}.
-H: Give exactly ${m} values, or use `fill(value)` to repeat one.
+H: Give exactly ${m} values, or use `fill(value: ...)` to repeat one.
 
 [missing_field]
 # ${field} is the first missing field in declaration order.
@@ -1308,17 +1287,17 @@ M: `${enum}` has no variant named `${variant}`.
 H: Its variants are ${variants}.
 
 [bad_conversion]
-# ${kw} is as, truncate or bitcast; ${from} and ${to} the types.
+# ${kw} is convert, truncate or bitcast; ${from} and ${to} the types.
 M: `${kw}` can't convert ${from} to ${to}.
 H: ${conversion_help}
 
 [not_callable]
 M: Only functions can be called, and this is ${actual}.
-H: Call a function by its name: `name(...)` or `module.name(...)`.
+H: Call a function by its name: `name(...)` or `module.name(...)`. To index, put the index after `at`.
 
 [not_indexable]
 M: Only arrays and slices can be indexed, and this is ${actual}.
-H: Indexing is written `items[index]`.
+H: Indexing is written `items at index`.
 ```
 
 `${range}` is `0 to 255` for `u8`, `-128 to 127` for `i8`, and so on for each integer type, with the exact limits in digits; for floats, `finite values up to about 3.4e38` (`f32`) or `1.8e308` (`f64`).
@@ -1328,11 +1307,11 @@ H: Indexing is written `items[index]`.
 `${conversion_help}` is the first that applies:
 
 - converting a type to itself: `It is already ${to}. Remove the conversion.`
-- `truncate` to an integer type at least as wide: ``Use `as`, which converts any value that fits.``
+- `truncate` to an integer type at least as wide: ``Use `convert`, which converts any value that fits.``
 - `bitcast` between types of different widths: ``Bit casts keep the bits, so both types must have the same width.``
-- `truncate` or `bitcast` with a choice, or `f32` to `f64` by `truncate`: ``Use `as`.``
+- `truncate` or `bitcast` with a choice, or `f32` to `f64` by `truncate`: ``Use `convert`.``
 - anything with `bool`, an array, a struct, an optional or a handle: `Only numbers and choices convert.`
-- otherwise: ``See the conversion table: `as` for exact, `truncate` for rounding or cutting.``
+- otherwise: ``See the conversion table: `convert` for exact, `truncate` for rounding or cutting.``
 
 ### Modes and places
 
@@ -1340,7 +1319,7 @@ H: Indexing is written `items[index]`.
 [mode_mismatch.missing]
 # The parameter is inout or sink (${mode}), and the argument has no mode.
 M: Argument ${i} of `${name}` is `${mode}`, so the call must say so.
-H: Write `${mode}` before it: `${name}(..., ${mode} value, ...)`. Then everyone reading the call sees it can change.
+H: Write `${mode}` before the value, like `${mode} buffer`. Then everyone reading the call sees it can change.
 
 [mode_mismatch.extra]
 # The argument has a mode ${mode}, and the parameter has none.
@@ -1351,6 +1330,11 @@ H: Remove `${mode}`.
 # The argument's mode ${mode} differs from the parameter's ${param_mode}.
 M: Argument ${i} of `${name}` is `${param_mode}`, not `${mode}`.
 H: Write `${param_mode}` instead.
+
+[mode_mismatch.field]
+# A field of a struct literal written with inout or sink (${mode}); ${struct} is the struct's name.
+M: A field of `${struct}` takes a value, not `${mode}`.
+H: Remove `${mode}`. A struct value copies the values it is given.
 
 [mode_mismatch.sink_param]
 # A sink parameter whose type is not a handle.
@@ -1364,7 +1348,7 @@ H: Use `inout ${name}: ${t}` to use the handle, or `sink ${name}: ${t}` to take 
 
 [not_a_place.inout]
 M: An `inout` argument must be a variable you can change, and this is not.
-H: Pass a `mutable`, an `inout` parameter, or part of one: `inout buffer`, `inout point.xx`, `inout buffer[0..16]`.
+H: Pass a `mutable`, an `inout` parameter, or part of one: `inout buffer`, `inout point.east`, `inout buffer from 0 to 16`.
 
 [not_a_place.sink]
 M: A `sink` argument must be a handle variable, like `sink connection`.
@@ -1381,15 +1365,15 @@ H: While a call may change a variable, nothing else in the call may see it. To s
 ```
 [slice_position.type]
 M: A slice type can only be a parameter's type.
-H: Slices are views into arrays, made for one call. Store data in an array: `[64]u8`.
+H: Slices are views into arrays, made for one call. Store data in an array: `array 64 of u8`.
 
 [slice_position.value]
 M: A slice can only be made as an argument of a call.
-H: Pass it straight to a function: `parse(buffer[0..count])`. To keep the data, copy it into an array.
+H: Pass it straight to a function: `parse(text: buffer from 0 to count)`. To keep the data, copy it into an array.
 
 [bad_array_size]
 M: An array's length must be from 1 to 4294967295, and this is `${text}`.
-H: Write a positive whole number: `[16]u8`.
+H: Write a positive whole number: `array 16 of u8`.
 
 [handle_in_value]
 # A handle type inside an array, struct, optional or constant, or as a let.
@@ -1402,7 +1386,7 @@ H: A struct value can't contain itself, or it would be infinitely big. Store an 
 
 [not_constant]
 M: A constant's value must be written out, and this is computed.
-H: Constants hold literals: numbers, `true`/`false`, choice variants, `bytes_of("...")`, and arrays and structs of these. Compute values inside a function instead.
+H: Constants hold literals: numbers, `true`/`false`, choice variants, `bytes_of(text: "...")`, and arrays and structs of these. Compute values inside a function instead.
 ```
 
 ### Errors and optionals
@@ -1411,17 +1395,17 @@ H: Constants hold literals: numbers, `true`/`false`, choice variants, `bytes_of(
 [unhandled_error.nested]
 # A failing call used inside another expression.
 M: `${name}` can fail, so it can't be used inside another expression.
-H: Call it on its own and handle the error: `let value: ${t} = ${name}(...) else failure { ... }`.
+H: Call it on its own and handle the error: `let value: ${t} = ${name}(...) else as failure`.
 
 [unhandled_error.nested_void]
 # A failing call with no result, used inside another expression.
 M: `${name}` can fail, so it can't be used inside another expression.
-H: It gives no value. Call it as a statement of its own and handle the error: `${name}(...) else failure { ... }`.
+H: It gives no value. Call it as a statement of its own and handle the error: `${name}(...) else as failure`.
 
 [unhandled_error]
 # A failing call with no else clause.
 M: `${name}` can fail with ${type}, and this call doesn't handle it.
-H: Every error is handled where it happens: `${name}(...) else failure { ... }`. The block must leave: `return`, `fail`, `break`, `continue` or `exit`.
+H: Every error is handled where it happens: `${name}(...) else as failure`. The handler must leave: `return`, `fail`, `break`, `continue` or `exit`.
 
 [bad_else.not_fallible]
 M: This value can't fail and isn't optional, so it has nothing for `else` to handle.
@@ -1429,15 +1413,15 @@ H: Remove the `else` block.
 
 [bad_else.binding_on_optional]
 M: An optional has no error to name, so `else` takes no name here.
-H: Write `else { ... }` with no name.
+H: Write `else` with no name.
 
 [bad_else.missing_binding]
 M: `${name}` fails with ${type}, so `else` needs a name for the error.
-H: Write `else failure { ... }`, or `else _ { ... }` if you don't need it.
+H: Write `else as failure` to name it, or `else` alone if you don't need it.
 
 [else_not_ending]
 M: This `else` block can reach its end.
-H: The value doesn't exist if the `else` runs, so the block must leave: end it with `return`, `fail`, `break`, `continue` or `exit(...)`.
+H: The value doesn't exist if the `else` runs, so the block must leave: end it with `return`, `fail`, `break`, `continue` or `exit(code: ...)`.
 ```
 
 ### Handles
@@ -1452,7 +1436,7 @@ H: A handle is used only as `inout ${name}` and closed with `sink ${name}`. One 
 [handle_copy.source]
 # The initializer of a handle mutable isn't a call that returns a handle.
 M: A handle variable can only be set by the call that opens it.
-H: Open it in the declaration: `mutable document: file = file_open_read(path) else failure { ... }`.
+H: Open it in the declaration: `mutable document: file = file_open_read(path: name) else as failure`.
 
 [handle_used_after_close]
 M: `${name}` was already closed, on line ${line}.
@@ -1471,7 +1455,7 @@ M: `${name}` is opened outside this loop, and closed inside it.
 H: The loop could run again and use it after it's closed. Close it after the loop, or open it inside.
 ```
 
-`${close}` is `` `file_close(sink ${name}) else failure { ... }` `` for a `file`, `` `connection_close(sink ${name}, 1000) ...` `` for a `connection`, and `` `listener_close(sink ${name}) ...` `` for a `listener`.
+`${close}` is `` `file_close(handle: sink ${name}) else as failure` `` for a `file`, `` `connection_close(peer: sink ${name}, linger_milliseconds: 1000) ...` `` for a `connection`, and `` `listener_close(server: sink ${name}) ...` `` for a `listener`.
 
 ### Modules
 
@@ -1605,7 +1589,7 @@ H: `break` leaves the innermost `while` or `for`, and `continue` starts its next
 [missing_arm]
 # ${variant} is the first missing variant in declaration order.
 M: This `match` doesn't handle `${enum}.${variant}`.
-H: A `match` on a choice lists every variant, so adding a variant later shows every place to update. Add `when ${enum}.${variant} { ... }`.
+H: A `match` on a choice lists every variant, so adding a variant later shows every place to update. Add `when ${enum}.${variant} then`.
 
 [duplicate_arm]
 M: `${value}` is already handled, on line ${line}.
@@ -1617,7 +1601,7 @@ H: List every variant instead, so adding a variant later shows every place to up
 
 [match_else.missing]
 M: A `match` on a number needs `else` for the values it doesn't list.
-H: Add `else { ... }` as the last case.
+H: Add `else` as the last case, before `end match`.
 
 [missing_return]
 M: `${fn}` can reach its end without returning ${type}.
@@ -1625,19 +1609,19 @@ H: Every path through it must end in `return`. Add a `return` before this `}`.
 
 [missing_main]
 M: This program has no `main` function.
-H: Every program starts in `main`. Add: `function main() { print("hello\n"); }`.
+H: Every program starts in `main`. Add `function main`, then `print(text: "hello\n");`, then `end function`.
 
 [bad_main.parameters]
 M: `main` can't have parameters.
-H: Write `function main() {`. A program gets no input in this version.
+H: Write `function main`. A program gets no input in this version.
 
 [bad_main.result]
 M: `main` can't return a value.
-H: Write `function main() {`. To end with a status code, call `exit(code);`.
+H: Write `function main`. To end with a status code, call `exit(code: 1);`.
 
 [bad_main.fails]
 M: `main` can't fail.
-H: Handle every error inside `main`. To end with a status code, call `exit(code);`.
+H: Handle every error inside `main`. To end with a status code, call `exit(code: 1);`.
 
 [recursion.self]
 # A function calling itself.

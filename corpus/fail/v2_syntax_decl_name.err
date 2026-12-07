@@ -1,0 +1,2 @@
+error: syntax_error at 3:9: Expected a name after `let`, found `5`.
+  help: Write `let name: type = value;`, with a lowercase name like `count`.

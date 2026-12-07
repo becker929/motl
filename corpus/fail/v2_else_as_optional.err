@@ -1,0 +1,2 @@
+error: bad_else at 4:25: An optional has no error to name, so `else` takes no name here.
+  help: Write `else` with no name.

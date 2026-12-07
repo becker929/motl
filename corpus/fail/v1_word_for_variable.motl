@@ -1,6 +1,6 @@
-// expect: error unknown_word 3:9
-function main() {
-    for ii in 0..3 {
-        print_i64(ii);
-    }
-}
+// expect: error unknown_word 3:6
+function main
+ for ii in 0 to 3 do
+  print_i64(value: ii);
+ end for
+end function

@@ -1,5 +1,5 @@
-// expect: error type_mismatch 3:33
-function main() {
-    let bytes: [2]u8 = bytes_of(none);
-    _ = bytes;
-}
+// expect: error type_mismatch 3:44
+function main
+ let bytes: array 2 of u8 = bytes_of(text: none);
+ _ = bytes;
+end function

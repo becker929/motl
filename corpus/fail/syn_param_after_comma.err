@@ -1,2 +1,0 @@
-error: syntax_error at 2:26: Expected a parameter name after `,`, found `)`.
-  help: Parameters are written `name: type` and separated by commas: `function area(width: i64, height: i64): i64 {`.

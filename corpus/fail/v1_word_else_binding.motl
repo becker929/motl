@@ -1,18 +1,18 @@
-// expect: error unknown_word 14:37
-choice check_error {
-    bad
-}
+// expect: error unknown_word 14:44
+choice check_error
+ bad
+end choice
 
-function check(value: i64): i64 fails check_error {
-    if less(value, 0) {
-        fail check_error.bad;
-    }
-    return value;
-}
+function check takes value: i64 returns i64 fails check_error
+ if less(value, 0) then
+  fail check_error.bad;
+ end if
+ return value;
+end function
 
-function main() {
-    let result: i64 = check(1) else oops_err {
-        return;
-    }
-    print_i64(result);
-}
+function main
+ let result: i64 = check(value: 1) else as oops_err
+  return;
+ end else
+ print_i64(value: result);
+end function

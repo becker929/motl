@@ -1,4 +1,0 @@
-// expect: error syntax_error 3:9
-function main() {
-    let in: i64 = 1;
-}

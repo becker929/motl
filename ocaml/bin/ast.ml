@@ -47,7 +47,13 @@ type root =
   | R_fn of fsig
   | R_builtin of string
 
-type expr = { e : ekind; epos : pos; etext : string (* source text *); mutable ety : Ty.ty }
+type expr = {
+  mutable e : ekind; (* a call on a struct becomes E_struct when checked (SPEC section 8.2) *)
+  epos : pos;
+  etext : string; (* source text *)
+  mutable ety : Ty.ty;
+  mutable eclose : pos; (* E_call: the ) *)
+}
 
 and ekind =
   | E_int of string                   (* the token text *)
@@ -56,11 +62,11 @@ and ekind =
   | E_bool of bool
   | E_none
   | E_some of expr
-  | E_conv of string * texpr * expr   (* as / truncate / bitcast *)
+  | E_conv of string * texpr * expr   (* convert / truncate / bitcast *)
   | E_array of expr list
   | E_path of path
   | E_call of path * pos * arg list   (* callee, position of (, arguments *)
-  | E_struct of path * pos * field_init list * pos  (* path, {, fields, } *)
+  | E_struct of path * pos * field_init list * pos  (* path, (, fields, ) *)
 
 and path = {
   root : string;
@@ -73,14 +79,14 @@ and path = {
 
 and part =
   | P_field of string * pos           (* .name, at the name *)
-  | P_index of pos * expr             (* [ at pos *)
-  | P_slice of pos * expr * pos * expr  (* [ at pos, lo, .. at pos, hi *)
+  | P_index of pos * expr             (* at, its position *)
+  | P_slice of pos * expr * pos * expr  (* from at pos, lo, to at pos, hi *)
 
-and arg = { mode : mode; mpos : pos (* the mode keyword, or the value *); value : expr }
+and arg = { mode : mode; mpos : pos (* the mode keyword, or the value *); value : expr; label : string; label_pos : pos }
 
-and field_init = { fname : string; fpos : pos; fvalue : expr }
+and field_init = { fname : string; fpos : pos; fvalue : expr; fmode : mode; fmpos : pos }
 
-type binding = B_name of string * pos | B_discard of pos | B_none
+type binding = B_name of string * pos (* else as NAME *) | B_none
 
 type else_clause = { else_pos : pos; binding : binding; eblock : block; mutable blocal : local option }
 
@@ -88,13 +94,13 @@ and stmt = { s : skind; spos : pos (* first token *) }
 
 and skind =
   | S_decl of decl
-  | S_assign of path * pos * expr     (* target, =, value *)
+  | S_assign of path * pos * expr     (* target, to, value *)
   | S_discard of expr
   | S_call of expr * else_clause option  (* an E_call *)
   | S_if of if_stmt
   | S_while of expr * block
   | S_for of for_stmt
-  | S_match of expr * arm list * (pos * block) option * pos  (* value, arms, else, } *)
+  | S_match of expr * arm list * (pos * block) option * pos  (* value, arms, else, end *)
   | S_return of expr option
   | S_fail of expr
   | S_break
@@ -120,7 +126,7 @@ and block = { stmts : stmt list; open_ : pos; close : pos }
 
 type param = { pmode : mode; pname : string; ppos : pos; pty : texpr }
 
-let mk_expr e epos etext = { e; epos; etext; ety = Ty.Poison }
+let mk_expr e epos etext = { e; epos; etext; ety = Ty.Poison; eclose = epos }
 
 type func = {
   fname_ : string;

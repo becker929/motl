@@ -1,4 +1,4 @@
 // expect: error bad_main 2:10
-function main(left: i64) {
-    _ = left;
-}
+function main takes left: i64
+ _ = left;
+end function

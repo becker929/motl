@@ -1,15 +1,15 @@
 // expect: exit 0
-function factorial(number: i64): i64 {
-    mutable running: i64 = 1;
-    mutable factor: i64 = 2;
-    while less_or_equal(factor, number) {
-        running = multiply(running, factor);
-        factor = add(factor, 1);
-    }
-    return running;
-}
+function factorial takes number: i64 returns i64
+ mutable running: i64 = 1;
+ mutable factor: i64 = 2;
+ while less_or_equal(factor, number) do
+  set running to multiply(running, factor);
+  set factor to add(factor, 1);
+ end while
+ return running;
+end function
 
-function main() {
-    print_i64(factorial(20));
-    print("\n");
-}
+function main
+ print_i64(value: factorial(number: 20));
+ print(text: "\n");
+end function

@@ -1,0 +1,5 @@
+// expect: error syntax_error 4:1
+function main
+    print(text: "x");
+function other
+end function

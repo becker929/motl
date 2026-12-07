@@ -1,2 +1,2 @@
-error: unknown_name at 7:15: `inner` was declared inside a block on line 4, and that block has ended.
+error: unknown_name at 7:19: `inner` was declared inside a block on line 4, and that block has ended.
   help: Declare it before the block to use it after the block.

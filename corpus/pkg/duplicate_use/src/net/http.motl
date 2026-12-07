@@ -1,2 +1,2 @@
-public function one() {
-}
+public function one
+end function

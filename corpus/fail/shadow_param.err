@@ -1,2 +1,2 @@
-error: shadowing at 3:9: `count` is already declared in this function, on line 2.
+error: shadowing at 3:6: `count` is already declared in this function, on line 2.
   help: A name means one thing within a function, even in separate blocks. Pick another name.

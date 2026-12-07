@@ -141,7 +141,7 @@ pub struct Program {
 const RANKS: &[&str] = &[
     "unreachable_code", "break_outside", "unknown_name", "unknown_module", "not_public", "unknown_field",
     "unknown_variant", "reserved_name", "unknown_word", "shadowing", "unknown_type", "bad_array_size", "slice_position",
-    "handle_in_value", "wrong_arity", "not_callable", "not_indexable", "mode_mismatch", "not_a_place",
+    "handle_in_value", "wrong_arity", "wrong_label", "not_callable", "not_indexable", "mode_mismatch", "not_a_place",
     "not_assignable", "exclusive_access", "handle_copy", "unhandled_error", "bad_else", "void_value",
     "unused_result", "no_type_context", "array_length", "missing_field", "duplicate_field", "field_order",
     "bad_conversion", "literal_range", "type_mismatch",
@@ -246,9 +246,9 @@ impl Program {
             Type::F32 => "f32".to_string(),
             Type::F64 => "f64".to_string(),
             Type::Bool => "bool".to_string(),
-            Type::Array(n, e) => format!("[{n}]{}", self.show_bare(e, m)),
-            Type::Slice(e) => format!("[]{}", self.show_bare(e, m)),
-            Type::Optional(e) => format!("?{}", self.show_bare(e, m)),
+            Type::Array(n, e) => format!("array {n} of {}", self.show_bare(e, m)),
+            Type::Slice(e) => format!("slice of {}", self.show_bare(e, m)),
+            Type::Optional(e) => format!("optional {}", self.show_bare(e, m)),
             Type::Struct(id) => self.qualify(self.structs[*id].module, &self.structs[*id].name, m),
             Type::Enum(id) => match self.enums[*id].module {
                 None => self.enums[*id].name.clone(),
@@ -301,13 +301,15 @@ impl Program {
                 format!("{prefix}{name}: {}", shown(t, text))
             })
             .collect();
-        let result = if info.result == Type::Void { String::new() } else { format!(": {}", shown(&info.result, &info.result_text)) };
+        let result =
+            if info.result == Type::Void { String::new() } else { format!(" returns {}", shown(&info.result, &info.result_text)) };
         let fails = match (info.fails, info.fails_text.is_empty()) {
             (Some(e), _) => format!(" fails {}", self.show_bare(&Type::Enum(e), m)),
             (None, false) => format!(" fails {}", info.fails_text),
             (None, true) => String::new(),
         };
-        format!("`{shown_name}({}){result}{fails}`", params.join(", "))
+        let takes = if params.is_empty() { String::new() } else { format!(" takes {}", params.join(", ")) };
+        format!("`{shown_name}{takes}{result}{fails}`")
     }
 
     /// The `${modules}` sentence of `unknown_module`.
@@ -507,6 +509,8 @@ pub fn check(modules: Vec<ModInfo>, single_file: bool, program: bool, testing: b
         in_module(&p, m, r)?;
     }
     recursive_types(&p)?;
+
+    struct_literals(&mut p);
 
     // Signatures, quietly, so calls can be checked before their callee.
     for m in 0..p.modules.len() {
@@ -1040,5 +1044,162 @@ fn mentions(module: &Module, out: &mut HashSet<String>) {
             Item::Test(t) => block(&t.body, out),
             Item::Enum(_) => {}
         }
+    }
+}
+
+/// SPEC.md section 8.2: a call whose name names a struct is a struct literal,
+/// and so, for its `not_struct` error, is a call whose name is a built-in type
+/// or a choice. Such calls become `ExprKind::Struct`, labels as field names,
+/// before anything is checked. (A local with such a name is already an error
+/// at its declaration, so locals need not be consulted.)
+fn struct_literals(p: &mut Program) {
+    use crate::ast::*;
+    let kinds: Vec<HashSet<String>> = p
+        .modules
+        .iter()
+        .map(|mi| {
+            mi.items
+                .iter()
+                .filter(|(_, r)| matches!(r, ItemRef::Struct(_) | ItemRef::Enum(_)))
+                .map(|(n, _)| n.clone())
+                .collect()
+        })
+        .collect();
+    for m in 0..p.modules.len() {
+        let uses = p.modules[m].use_names.clone();
+        let items: HashSet<String> = p.modules[m].items.keys().cloned().collect();
+        let is_struct = |path: &Path| -> bool {
+            match path.parts.as_slice() {
+                [] => {
+                    kinds[m].contains(&path.root)
+                        || (!items.contains(&path.root)
+                            && path.root != "str"
+                            && crate::types::BUILTIN_TYPE_NAMES.contains(&path.root.as_str()))
+                }
+                [PathPart::Field { name, .. }] => uses.get(&path.root).is_some_and(|&t| kinds[t].contains(name)),
+                _ => false,
+            }
+        };
+        let mut ast = std::mem::replace(&mut p.modules[m].ast, Module { uses: Vec::new(), items: Vec::new(), end: Pos { line: 1, col: 1 } });
+        for item in &mut ast.items {
+            match item {
+                Item::Function(f) => walk_block(&mut f.body, &is_struct),
+                Item::Test(t) => walk_block(&mut t.body, &is_struct),
+                Item::Const(c) => walk_expr(&mut c.value, &is_struct),
+                _ => {}
+            }
+        }
+        p.modules[m].ast = ast;
+    }
+
+    fn walk_block(b: &mut Block, f: &dyn Fn(&Path) -> bool) {
+        for s in &mut b.statements {
+            walk_stmt(s, f);
+        }
+    }
+    fn walk_else(o: &mut Option<ElseClause>, f: &dyn Fn(&Path) -> bool) {
+        if let Some(o) = o {
+            walk_block(&mut o.block, f);
+        }
+    }
+    fn walk_stmt(s: &mut Statement, f: &dyn Fn(&Path) -> bool) {
+        match &mut s.kind {
+            StatementKind::Declare { init, otherwise, .. } => {
+                walk_expr(init, f);
+                walk_else(otherwise, f);
+            }
+            StatementKind::Assign { target, value, .. } => {
+                walk_path(target, f);
+                walk_expr(value, f);
+            }
+            StatementKind::Discard(e) | StatementKind::Fail(e) | StatementKind::Return(Some(e)) => walk_expr(e, f),
+            StatementKind::Call { call, otherwise } => {
+                walk_expr(call, f);
+                walk_else(otherwise, f);
+            }
+            StatementKind::If { cond, then, otherwise } => {
+                walk_expr(cond, f);
+                walk_block(then, f);
+                match otherwise {
+                    Some(Else::Block(b)) => walk_block(b, f),
+                    Some(Else::If(s)) => walk_stmt(s, f),
+                    None => {}
+                }
+            }
+            StatementKind::While { cond, body } => {
+                walk_expr(cond, f);
+                walk_block(body, f);
+            }
+            StatementKind::For { lo, hi, body, .. } => {
+                walk_expr(lo, f);
+                walk_expr(hi, f);
+                walk_block(body, f);
+            }
+            StatementKind::Match { value, arms, else_arm, .. } => {
+                walk_expr(value, f);
+                for a in arms {
+                    for v in &mut a.values {
+                        walk_expr(v, f);
+                    }
+                    walk_block(&mut a.block, f);
+                }
+                if let Some((_, b)) = else_arm {
+                    walk_block(b, f);
+                }
+            }
+            StatementKind::Return(None) | StatementKind::Break | StatementKind::Continue => {}
+        }
+    }
+    fn walk_path(p: &mut Path, f: &dyn Fn(&Path) -> bool) {
+        for part in &mut p.parts {
+            match part {
+                PathPart::Index { index, .. } => walk_expr(index, f),
+                PathPart::Slice { lo, hi, .. } => {
+                    walk_expr(lo, f);
+                    walk_expr(hi, f);
+                }
+                PathPart::Field { .. } => {}
+            }
+        }
+    }
+    fn walk_expr(e: &mut Expr, f: &dyn Fn(&Path) -> bool) {
+        match &mut e.kind {
+            ExprKind::Some(x) => walk_expr(x, f),
+            ExprKind::Convert { value, .. } => walk_expr(value, f),
+            ExprKind::Array(es) => es.iter_mut().for_each(|x| walk_expr(x, f)),
+            ExprKind::Path(p) => walk_path(p, f),
+            ExprKind::Call { callee, args, .. } => {
+                walk_path(callee, f);
+                for a in args.iter_mut() {
+                    walk_expr(&mut a.expr, f);
+                }
+            }
+            ExprKind::Struct { fields, .. } => fields.iter_mut().for_each(|x| walk_expr(&mut x.2, f)),
+            _ => {}
+        }
+        if let ExprKind::Call { callee, .. } = &e.kind {
+            if !f(callee) {
+                return;
+            }
+        } else {
+            return;
+        }
+        let ExprKind::Call { callee, open, args, close } = std::mem::replace(&mut e.kind, ExprKind::None) else {
+            unreachable!("a call")
+        };
+        let modes = args.iter().map(|a| (a.mode, a.pos)).collect();
+        // a value that is just a variable named like its field needs no label
+        let fields = args
+            .into_iter()
+            .map(|a| {
+                let label = if a.label.is_empty() {
+                    crate::body::bare_name(&a.expr).unwrap_or("").to_string()
+                } else {
+                    a.label
+                };
+                (label, a.label_pos, a.expr)
+            })
+            .collect();
+        e.kind = ExprKind::Struct { name: callee, open, fields, close, modes };
     }
 }

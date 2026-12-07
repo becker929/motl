@@ -1,8 +1,8 @@
-// expect: error unknown_word 3:5
-struct box {
-    zz: i64,
-    zz: i64
-}
+// expect: error unknown_word 3:2
+struct box
+ zz: i64
+ zz: i64
+end struct
 
-function main() {
-}
+function main
+end function

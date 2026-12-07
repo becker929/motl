@@ -1,12 +1,12 @@
-// expect: error handle_copy 8:31
-constant path: [5]u8 = bytes_of("a.txt");
+// expect: error handle_copy 8:28
+constant path: array 5 of u8 = bytes_of(text: "a.txt");
 
-function main() {
-    mutable document: file = file_open_read(path[0..5]) else _ {
-        return;
-    }
-    mutable duplicate: file = document;
-    file_close(sink duplicate) else _ {
-        return;
-    }
-}
+function main
+ mutable document: file = file_open_read(path: path from 0 to 5) else
+  return;
+ end else
+ mutable duplicate: file = document;
+ file_close(handle: sink duplicate) else
+  return;
+ end else
+end function

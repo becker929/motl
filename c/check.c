@@ -41,7 +41,7 @@ static Vec calls;       /* calls between user functions, in check order */
 static const char *const PRIORITY[] = {
     "unreachable_code", "break_outside", "unknown_name", "unknown_module", "not_public", "unknown_field",
     "unknown_variant", "reserved_name", "unknown_word", "shadowing", "unknown_type", "bad_array_size", "slice_position",
-    "handle_in_value", "wrong_arity", "not_callable", "not_indexable", "mode_mismatch", "not_a_place",
+    "handle_in_value", "wrong_arity", "wrong_label", "not_callable", "not_indexable", "mode_mismatch", "not_a_place",
     "not_assignable", "exclusive_access", "handle_copy", "unhandled_error", "bad_else", "void_value",
     "unused_result", "no_type_context", "array_length", "missing_field", "duplicate_field", "field_order",
     "bad_conversion", "literal_range", "type_mismatch",
@@ -789,17 +789,62 @@ static void plain_modes(Expr *e, const char *name) {
     }
 }
 
-static void wrong_arity(Expr *e, const char *name, int nparams, const char *sig) {
-    if (e->nargs != nparams)
+/* SPEC.md section 6: the operations, which take no labels. */
+static bool is_operation(const char *name) {
+    static const char *const OPS[] = {
+        "add", "subtract", "multiply", "divide", "divide_truncate", "divide_floor", "remainder", "modulo",
+        "wrap_add", "wrap_subtract", "wrap_multiply", "negate", "bit_and", "bit_or", "bit_exclusive_or", "bit_not",
+        "shift_left", "shift_right", "fused_multiply_add", "equal", "not_equal", "less", "less_or_equal", "greater",
+        "greater_or_equal", "and", "or", "not",
+    };
+    for (size_t k = 0; k < sizeof OPS / sizeof OPS[0]; k++) {
+        if (strcmp(OPS[k], name) == 0) return true;
+    }
+    return false;
+}
+
+/* An argument that is just a variable's name: that name (SPEC.md section 8.1). */
+static const char *bare_name(const Expr *e) {
+    return e->kind == E_PATH && e->nsegs == 0 ? e->name : NULL;
+}
+
+/* The count, then the labels (SPEC.md section 8.1). `labels` are the
+ * parameters' names. */
+static void wrong_arity(Expr *e, const char *name, int nparams, const char *sig, const char *const *labels) {
+    if (e->nargs != nparams) {
         note("wrong_arity", e->pos, "wrong_arity", "name", name, "args_n", count_args(nparams), "args_m",
              count_args(e->nargs), "signature", sig, NULL);
+        return;
+    }
+    bool operation = e->nsegs == 0 && is_operation(name);
+    for (int k = 0; k < e->nargs; k++) {
+        Arg *a = &e->args[k];
+        if (operation) {
+            if (a->label) {
+                note("wrong_label", a->label_pos, "wrong_label.operation", "name", name, "signature", sig, NULL);
+                return;
+            }
+        } else if (a->label) {
+            if (strcmp(a->label, labels[k]) != 0) {
+                note("wrong_label", a->label_pos, "wrong_label", "label", a->label, "expected", labels[k],
+                     "signature", sig, NULL);
+                return;
+            }
+        } else {
+            const char *bare = bare_name(a->expr);
+            if (!bare || strcmp(bare, labels[k]) != 0) {
+                note("wrong_label", a->pos, "wrong_label.missing", "expected", labels[k], "signature", sig, NULL);
+                return;
+            }
+        }
+    }
 }
 
 /* An operation whose arguments share one type (SPEC.md sections 5.2, 6). */
 static Type *chk_shared(Expr *e, const Builtin *b, Type *expected) {
     const char *name = b->name;
     plain_modes(e, name);
-    wrong_arity(e, name, b->nparams, b->sig);
+    wrong_arity(e, name, b->nparams, b->sig, b->pnames);
     int n = e->nargs < b->nparams ? e->nargs : b->nparams;
     for (int k = n; k < e->nargs; k++) chk(e->args[k].expr, NULL, F_NESTED);
     Type *op_expected = NULL;
@@ -1027,15 +1072,15 @@ static void bad_conversion(Expr *e, Type *from, Type *to, const char *kw) {
     bool fen = from->k == TK_ENUM, ten = to->k == TK_ENUM;
     if (type_eq(from, to)) help = fill("It is already ${to}. Remove the conversion.", "to", show(to), NULL);
     else if (e->conv == CONV_TRUNCATE && is_int(from) && is_int(to) && int_bits(to) >= int_bits(from))
-        help = "Use `as`, which converts any value that fits.";
+        help = "Use `convert`, which converts any value that fits.";
     else if (e->conv == CONV_BITCAST && fnum && tnum && int_bits(from) != int_bits(to))
         help = "Bit casts keep the bits, so both types must have the same width.";
     else if ((e->conv != CONV_AS && (fen || ten)) || (e->conv == CONV_TRUNCATE && from->k == TK_F32 && to->k == TK_F64))
-        help = "Use `as`.";
+        help = "Use `convert`.";
     else if (!(fnum || fen) || !(tnum || ten))
-        help = "Only numbers and enums convert.";
+        help = "Only numbers and choices convert.";
     else
-        help = "See the conversion table: `as` for exact, `truncate` for rounding or cutting.";
+        help = "See the conversion table: `convert` for exact, `truncate` for rounding or cutting.";
     Diag d = diag("bad_conversion", e->pos, "bad_conversion", "kw", kw, "from", show(from), "to", show(to),
                   "conversion_help", help, NULL);
     note_diag(d);
@@ -1130,19 +1175,20 @@ static Type *chk_call(Expr *e, Type *expected, int flags) {
         e->item = f;
         record_call(f, e->pos);
         Buf sig = {0};
-        buf_printf(&sig, "`%s(", f->name);
+        buf_printf(&sig, "`%s", f->name);
         for (int k = 0; k < f->nparams; k++) {
             Param *p = &f->params[k];
-            buf_printf(&sig, "%s%s%s: %s", k ? ", " : "",
+            buf_printf(&sig, "%s%s%s: %s", k ? ", " : " takes ",
                        p->mode == MODE_INOUT ? "inout " : p->mode == MODE_SINK ? "sink " : "", p->name,
                        p->ty && p->ty->k != TK_ANY ? bare(p->ty) : p->type->text);
         }
-        buf_putc(&sig, ')');
-        if (f->ret) buf_printf(&sig, ": %s", f->rtype && f->rtype->k != TK_ANY ? bare(f->rtype) : f->ret->text);
+        if (f->ret) buf_printf(&sig, " returns %s", f->rtype && f->rtype->k != TK_ANY ? bare(f->rtype) : f->ret->text);
         if (f->fails) buf_printf(&sig, " fails %s", f->etype ? bare(f->etype) : f->fails->text);
         buf_putc(&sig, '`');
         const char *s = buf_str(&sig);
-        wrong_arity(e, name, f->nparams, s);
+        const char **labels = xalloc(sizeof(char *) * (size_t)(f->nparams + 1));
+        for (int k = 0; k < f->nparams; k++) labels[k] = f->params[k].name;
+        wrong_arity(e, name, f->nparams, s, labels);
         for (int k = 0; k < e->nargs; k++) {
             if (k < f->nparams) chk_arg(e, k, f->params[k].mode, f->params[k].ty, name, s, f->params[k].type->text);
             else chk(e->args[k].expr, NULL, F_NESTED);
@@ -1157,7 +1203,7 @@ static Type *chk_call(Expr *e, Type *expected, int flags) {
         switch (b->id) {
         case B_PRINT: {
             plain_modes(e, name);
-            wrong_arity(e, name, 1, b->sig);
+            wrong_arity(e, name, 1, b->sig, b->pnames);
             for (int k = 0; k < e->nargs; k++) {
                 Expr *x = e->args[k].expr;
                 if (k > 0) {
@@ -1176,7 +1222,7 @@ static Type *chk_call(Expr *e, Type *expected, int flags) {
         }
         case B_BYTES_OF: {
             plain_modes(e, name);
-            wrong_arity(e, name, 1, b->sig);
+            wrong_arity(e, name, 1, b->sig, b->pnames);
             Type *r = &T_ANY;
             for (int k = 0; k < e->nargs; k++) {
                 Expr *x = e->args[k].expr;
@@ -1196,7 +1242,7 @@ static Type *chk_call(Expr *e, Type *expected, int flags) {
         }
         case B_FILL: {
             plain_modes(e, name);
-            wrong_arity(e, name, 1, b->sig);
+            wrong_arity(e, name, 1, b->sig, b->pnames);
             Type *elem = expected && expected->k == TK_ARRAY ? expected->elem : NULL;
             if (expected && expected->k == TK_ANY) elem = &T_ANY;
             if (!expected) note("no_type_context", e->pos, "no_type_context", "what", "`fill`", NULL);
@@ -1212,7 +1258,7 @@ static Type *chk_call(Expr *e, Type *expected, int flags) {
         case B_LEN:
         case B_IS_SOME: {
             plain_modes(e, name);
-            wrong_arity(e, name, 1, b->sig);
+            wrong_arity(e, name, 1, b->sig, b->pnames);
             for (int k = 0; k < e->nargs; k++) {
                 Expr *x = e->args[k].expr;
                 Type *t = chk_slice_arg(x);
@@ -1232,7 +1278,7 @@ static Type *chk_call(Expr *e, Type *expected, int flags) {
             return result;
         }
         case B_SWAP_ELEMS: {
-            wrong_arity(e, name, 3, b->sig);
+            wrong_arity(e, name, 3, b->sig, b->pnames);
             for (int k = 0; k < e->nargs; k++) {
                 if (k == 0) {
                     Arg *a = &e->args[0];
@@ -1257,7 +1303,7 @@ static Type *chk_call(Expr *e, Type *expected, int flags) {
             break;
         }
         default:
-            wrong_arity(e, name, b->nparams, b->sig);
+            wrong_arity(e, name, b->nparams, b->sig, b->pnames);
             for (int k = 0; k < e->nargs; k++) {
                 if (k < b->nparams) chk_arg(e, k, b->modes[k], b->params[k], name, b->sig, NULL);
                 else chk(e->args[k].expr, NULL, F_NESTED);
@@ -1286,6 +1332,38 @@ static Type *chk_call(Expr *e, Type *expected, int flags) {
             note("unhandled_error", e->pos, "unhandled_error", "name", name, "type", show(mk_named(fails)), NULL);
     }
     return result;
+}
+
+/* SPEC.md section 8.2: a call whose name names a struct is a struct literal,
+ * and so, for its not_struct error, is one whose name is a built-in type or a
+ * choice. Turn such a call into an E_STRUCT, its labels into field names. */
+static void struct_literal(Expr *e) {
+    if (e->kind != E_CALL) return;
+    bool is_struct = false;
+    if (e->nsegs == 0 && !find_visible(e->name)) {
+        Item *it = find_item(M, e->name);
+        if (it) is_struct = it->kind == IT_STRUCT || it->kind == IT_ENUM;
+        else is_struct = is_type_word(e->name) && strcmp(e->name, "str") != 0 && !find_builtin(e->name);
+    } else if (e->nsegs == 1 && e->segs[0].kind == SEG_FIELD && !find_visible(e->name)) {
+        Use *u = find_use(M, e->name);
+        Item *it = u && u->target ? find_item(u->target, e->segs[0].name) : NULL;
+        is_struct = it && (it->kind == IT_STRUCT || it->kind == IT_ENUM);
+    }
+    if (!is_struct) return;
+    e->kind = E_STRUCT;
+    e->nfields = e->nargs;
+    e->fields = xalloc(sizeof(FieldInit) * (size_t)(e->nargs + 1));
+    for (int k = 0; k < e->nargs; k++) {
+        FieldInit *f = &e->fields[k];
+        /* a value that is just a variable named like its field needs no label */
+        f->name = e->args[k].label ? e->args[k].label : (char *)bare_name(e->args[k].expr);
+        f->pos = e->args[k].label ? e->args[k].label_pos : e->args[k].pos;
+        if (!f->name) note("wrong_label", e->args[k].pos, "wrong_label.field", "struct",
+                           e->nsegs ? strf("%s.%s", e->name, e->segs[0].name) : e->name, NULL);
+        f->value = e->args[k].expr;
+        f->mode = e->args[k].mode;
+        f->mode_pos = e->args[k].pos;
+    }
 }
 
 static Item *find_struct_for_literal(Expr *e) {
@@ -1329,6 +1407,10 @@ static Type *chk_struct(Expr *e) {
     int norder = 0;
     for (int k = 0; k < e->nfields; k++) {
         FieldInit *fi = &e->fields[k];
+        if (!fi->name) { /* wrong_label.field */
+            chk(fi->value, NULL, F_NESTED);
+            continue;
+        }
         int j = -1;
         for (int q = 0; q < st->nfields; q++) {
             if (strcmp(st->fields[q].name, fi->name) == 0) j = q;
@@ -1344,6 +1426,9 @@ static Type *chk_struct(Expr *e) {
             order[norder] = j;
             order_fi[norder++] = fi;
         }
+        if (fi->mode != MODE_LET)
+            note("mode_mismatch", fi->mode_pos, "mode_mismatch.field", "struct", bare(mk_named(st)), "mode",
+                 fi->mode == MODE_INOUT ? "inout" : "sink", NULL);
         Ctx c = {C_FIELD, fi->name, 0, NULL, NULL, NULL};
         want(fi->value, ft, &c, F_NESTED);
     }
@@ -1400,7 +1485,7 @@ static Type *chk_inner(Expr *e, Type *expected, int flags) {
         Type *to = resolve(e->conv_type, TC_CONV, 0, NULL);
         Ctx c = {C_NONE, NULL, 0, NULL, NULL, NULL};
         Type *from = want(e->inner, NULL, &c, F_NESTED);
-        static const char *const kws[] = {"as", "truncate", "bitcast"};
+        static const char *const kws[] = {"convert", "truncate", "bitcast"};
         if (from->k != TK_ANY && to->k != TK_ANY && !conversion_ok(e->conv, from, to))
             bad_conversion(e, from, to, kws[e->conv]);
         return to;
@@ -1436,6 +1521,8 @@ static Type *chk_inner(Expr *e, Type *expected, int flags) {
         return t;
     }
     case E_CALL:
+        struct_literal(e);
+        if (e->kind == E_STRUCT) return chk_struct(e);
         if (is_neg_literal(e)) {
             e->builtin = B_NEG;
             e->lit_of = e->args[0].expr;
@@ -1459,6 +1546,7 @@ static Type *chk(Expr *e, Type *expected, int flags) {
 
 /* The first part of a constant's value that isn't a literal, or NULL. */
 static Expr *not_constant(Expr *e) {
+    struct_literal(e);
     switch (e->kind) {
     case E_INT: case E_FLOAT: case E_BOOL: return NULL;
     case E_ARRAY:
@@ -1586,10 +1674,7 @@ static void else_header(Stmt *s, Expr *value, bool optional) {
         else return;
     } else if (is_failing_call(value)) {
         Item *en = call_fails(value);
-        if (!ec->has_binding)
-            note("bad_else", ec->pos, "bad_else.missing_binding", "name", path_name(value), "type", show(mk_named(en)), NULL);
-        else if (ec->binding)
-            ec->local = declare(ec->binding, ec->binding_pos, L_BINDING, mk_named(en), en->name);
+        if (ec->binding) ec->local = declare(ec->binding, ec->binding_pos, L_BINDING, mk_named(en), en->name);
         return;
     } else {
         note("bad_else", ec->pos, "bad_else.not_fallible", NULL);

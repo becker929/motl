@@ -1,5 +1,5 @@
 // expect: exit 0
-function main() {
-    print_i64(add(2, multiply(3, 4)));
-    print("\n");
-}
+function main
+ print_i64(value: add(2, multiply(3, 4)));
+ print(text: "\n");
+end function

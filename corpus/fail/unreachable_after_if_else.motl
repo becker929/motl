@@ -1,13 +1,13 @@
 // expect: error unreachable_code 8
-function pick(flag: bool): i64 {
-    if flag {
-        return 1;
-    } else {
-        return 2;
-    }
-    return 3;
-}
+function pick takes flag: bool returns i64
+ if flag then
+  return 1;
+ else
+  return 2;
+ end if
+ return 3;
+end function
 
-function main() {
-    print_i64(pick(true));
-}
+function main
+ print_i64(value: pick(flag: true));
+end function

@@ -1,31 +1,31 @@
 // expect: exit 0
-struct counter {
-    hits: i64,
-    misses: i64
-}
+struct counter
+ hits: i64
+ misses: i64
+end struct
 
-function bump(inout count: i64) {
-    count = add(count, 1);
-}
+function bump takes inout count: i64
+ set count to add(count, 1);
+end function
 
-function zero_first(inout buffer: []u8) {
-    buffer[0] = 0;
-}
+function zero_first takes inout buffer: slice of u8
+ set buffer at 0 to 0;
+end function
 
-function main() {
-    mutable number: i64 = 0;
-    bump(inout number);
-    bump(inout number);
-    print_i64(number);
-    print(" ");
-    mutable stats: counter = counter { hits: 0, misses: 10 };
-    bump(inout stats.misses);
-    print_i64(stats.misses);
-    print_i64(stats.hits);
-    print(" ");
-    mutable bytes: [4]u8 = [9, 9, 9, 9];
-    zero_first(inout bytes[2..4]);
-    print_u64(bytes[2]);
-    print_u64(bytes[3]);
-    print("\n");
-}
+function main
+ mutable number: i64 = 0;
+ bump(count: inout number);
+ bump(count: inout number);
+ print_i64(value: number);
+ print(text: " ");
+ mutable stats: counter = counter(hits: 0, misses: 10);
+ bump(count: inout stats.misses);
+ print_i64(value: stats.misses);
+ print_i64(value: stats.hits);
+ print(text: " ");
+ mutable bytes: array 4 of u8 = array(9, 9, 9, 9);
+ zero_first(buffer: inout bytes from 2 to 4);
+ print_u64(value: bytes at 2);
+ print_u64(value: bytes at 3);
+ print(text: "\n");
+end function

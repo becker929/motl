@@ -1,6 +1,6 @@
-// expect: error type_mismatch 5:25
-function main() {
-    let left: u8 = 1;
-    let right: u32 = 2;
-    print_u64(add(left, right));
-}
+// expect: error type_mismatch 5:29
+function main
+ let left: u8 = 1;
+ let right: u32 = 2;
+ print_u64(value: add(left, right));
+end function

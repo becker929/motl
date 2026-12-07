@@ -1,2 +1,2 @@
-error: type_mismatch at 3:15: `2.5` is a float, but `i64` is expected here.
-  help: Integers have no point. To convert a float, use `truncate(i64, value)`.
+error: type_mismatch at 3:19: `2.5` is a float, but `i64` is expected here.
+  help: Integers have no point. To convert a float, use `truncate value to i64`.

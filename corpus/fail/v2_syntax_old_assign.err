@@ -1,0 +1,2 @@
+error: syntax_error at 4:11: MotL changes a variable with `set`, not `=`.
+  help: Write `set count to value;`. A single `=` only gives a new name its first value.

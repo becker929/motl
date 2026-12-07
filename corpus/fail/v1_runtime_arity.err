@@ -1,2 +1,2 @@
-error: wrong_arity at 3:5: `sleep_milliseconds` takes 1 argument, but this call gives no arguments.
-  help: It is written `sleep_milliseconds(milliseconds: u32)`.
+error: wrong_arity at 3:2: `sleep_milliseconds` takes 1 argument, but this call gives no arguments.
+  help: It is written `sleep_milliseconds takes milliseconds: u32`.

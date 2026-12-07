@@ -1,5 +1,5 @@
-// expect: error type_mismatch 4:22
-function main() {
-    let left: u8 = 1;
-    print_u64(negate(left));
-}
+// expect: error type_mismatch 4:26
+function main
+ let left: u8 = 1;
+ print_u64(value: negate(left));
+end function

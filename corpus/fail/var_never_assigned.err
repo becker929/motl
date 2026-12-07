@@ -1,2 +1,2 @@
-error: var_never_assigned at 3:13: `amount` is a `mutable`, but it never changes.
-  help: If it should change, assign it somewhere, like `amount = ...;`. If it shouldn't, declare it with `let`: `let amount: i64 = ...;`.
+error: var_never_assigned at 3:10: `amount` is a `mutable`, but it never changes.
+  help: If it should change, change it somewhere, like `set amount to ...;`. If it shouldn't, declare it with `let`: `let amount: i64 = ...;`.

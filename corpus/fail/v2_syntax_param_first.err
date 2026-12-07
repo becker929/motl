@@ -1,0 +1,2 @@
+error: syntax_error at 2:21: Expected a parameter name after `takes`, found `42`.
+  help: Parameters are written `name: type` and separated by commas: `function area takes width: i64, height: i64 returns i64`. Put `inout` or `sink` first to change the mode.

@@ -1,9 +1,9 @@
-// expect: error unknown_field 8:22
-choice color {
-    red
-}
+// expect: error unknown_field 8:26
+choice color
+ red
+end choice
 
-function main() {
-    let shade: color = color.red;
-    print_bool(shade.red);
-}
+function main
+ let shade: color = color.red;
+ print_bool(value: shade.red);
+end function

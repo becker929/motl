@@ -1,6 +1,0 @@
-// expect: error syntax_error 2:27
-function show(number: i64 flag: bool) {
-}
-
-function main() {
-}

@@ -1,24 +1,24 @@
 // expect: exit 0
-function sum(items: []i64): i64 {
-    mutable total: i64 = 0;
-    for index in 0..length(items) {
-        total = add(total, items[index]);
-    }
-    return total;
-}
+function sum takes items: slice of i64 returns i64
+ mutable total: i64 = 0;
+ for index in 0 to length(values: items) do
+  set total to add(total, items at index);
+ end for
+ return total;
+end function
 
-function sum_again(items: []i64): i64 {
-    return sum(items);
-}
+function sum_again takes items: slice of i64 returns i64
+ return sum(items);
+end function
 
-function main() {
-    let values: [6]i64 = [1, 2, 3, 4, 5, 6];
-    print_i64(sum(values[0..6]));
-    print(" ");
-    print_i64(sum(values[2..4]));
-    print(" ");
-    print_i64(sum_again(values[5..6]));
-    print(" ");
-    print_i64(sum(values[3..3]));
-    print("\n");
-}
+function main
+ let values: array 6 of i64 = array(1, 2, 3, 4, 5, 6);
+ print_i64(value: sum(items: values from 0 to 6));
+ print(text: " ");
+ print_i64(value: sum(items: values from 2 to 4));
+ print(text: " ");
+ print_i64(value: sum_again(items: values from 5 to 6));
+ print(text: " ");
+ print_i64(value: sum(items: values from 3 to 3));
+ print(text: "\n");
+end function

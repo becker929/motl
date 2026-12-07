@@ -1,6 +1,6 @@
-// expect: error type_mismatch 4:21
-function main() {
-    let big: u32 = 1;
-    let small: u8 = big;
-    print_u64(small);
-}
+// expect: error type_mismatch 4:18
+function main
+ let big: u32 = 1;
+ let small: u8 = big;
+ print_u64(value: small);
+end function

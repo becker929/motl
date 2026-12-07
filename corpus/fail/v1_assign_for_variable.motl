@@ -1,6 +1,6 @@
-// expect: error not_assignable 4:9
-function main() {
-    for index in 0..3 {
-        index = 5;
-    }
-}
+// expect: error not_assignable 4:7
+function main
+ for index in 0 to 3 do
+  set index to 5;
+ end for
+end function

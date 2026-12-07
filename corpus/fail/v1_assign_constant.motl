@@ -1,6 +1,6 @@
-// expect: error not_assignable 5:5
+// expect: error not_assignable 5:6
 constant limit: i64 = 3;
 
-function main() {
-    limit = 4;
-}
+function main
+ set limit to 4;
+end function

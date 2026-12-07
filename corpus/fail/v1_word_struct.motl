@@ -1,7 +1,7 @@
 // expect: error unknown_word 2:8
-struct gadget {
-    count: i64
-}
+struct gadget
+ count: i64
+end struct
 
-function main() {
-}
+function main
+end function

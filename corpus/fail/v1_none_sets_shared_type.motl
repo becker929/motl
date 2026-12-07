@@ -1,4 +1,4 @@
-// expect: error type_mismatch 3:22
-function main() {
-    print_u64(add(1, none));
-}
+// expect: error type_mismatch 3:26
+function main
+ print_u64(value: add(1, none));
+end function

@@ -48,10 +48,11 @@ static bool ident_ok(const char *s, size_t n) {
 }
 
 static bool is_keyword_word(const char *s) {
-    static const char *const kws[] = {"function", "let", "mutable", "if", "else", "while", "for", "in", "match", "when",
-                                      "break", "continue", "return", "fail", "fails", "true", "false", "none",
-                                      "some", "public", "use", "struct", "choice", "constant", "inout", "sink", "test",
-                                      "as", "truncate", "bitcast", NULL};
+    static const char *const kws[] = {"function", "takes", "returns", "fails", "let", "mutable", "set", "to", "if",
+                                      "then", "else", "while", "do", "for", "in", "match", "when", "end", "break",
+                                      "continue", "return", "fail", "true", "false", "none", "some", "public", "use",
+                                      "struct", "choice", "constant", "inout", "sink", "test", "convert", "truncate",
+                                      "bitcast", "as", "array", "slice", "optional", "of", "at", "from", NULL};
     for (int k = 0; kws[k]; k++) {
         if (strcmp(kws[k], s) == 0) return true;
     }

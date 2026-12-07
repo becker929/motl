@@ -1,2 +1,2 @@
-error: unknown_name at 3:5: There is no function named `println`.
+error: unknown_name at 3:2: There is no function named `println`.
   help: Did you mean `print`?

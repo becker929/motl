@@ -1,0 +1,2 @@
+error: syntax_error at 4:32: Expected an index after `at`, found `true`.
+  help: An index is a number, a name or a call: `items at 0`, `items at index`. To index by anything else, name it first with `let`.

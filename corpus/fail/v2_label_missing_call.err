@@ -1,0 +1,2 @@
+error: wrong_label at 3:12: This argument needs the label `value`.
+  help: Write `value: value`. A label is left out only when the value is a variable named `value`. The call is `print_i64 takes value: i64`.

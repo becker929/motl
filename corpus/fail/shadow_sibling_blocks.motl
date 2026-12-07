@@ -1,11 +1,11 @@
 // expect: error shadowing 8
-function main() {
-    if true {
-        let scratch: i64 = 1;
-        print_i64(scratch);
-    }
-    if true {
-        let scratch: i64 = 2;
-        print_i64(scratch);
-    }
-}
+function main
+ if true then
+  let scratch: i64 = 1;
+  print_i64(value: scratch);
+ end if
+ if true then
+  let scratch: i64 = 2;
+  print_i64(value: scratch);
+ end if
+end function

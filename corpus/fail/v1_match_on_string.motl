@@ -1,11 +1,9 @@
-// expect: error type_mismatch 3:11
-function main() {
-    match "one" {
-        when 1 {
-            print("x");
-        }
-        else {
-            print("y");
-        }
-    }
-}
+// expect: error type_mismatch 3:8
+function main
+ match "one"
+  when 1 then
+   print(text: "x");
+  else
+   print(text: "y");
+ end match
+end function

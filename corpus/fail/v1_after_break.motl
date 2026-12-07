@@ -1,7 +1,7 @@
-// expect: error unreachable_code 5:9
-function main() {
-    while true {
-        break;
-        print("x");
-    }
-}
+// expect: error unreachable_code 5:3
+function main
+ while true do
+  break;
+  print(text: "x");
+ end while
+end function

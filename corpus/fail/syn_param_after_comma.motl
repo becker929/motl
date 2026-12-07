@@ -1,6 +1,0 @@
-// expect: error syntax_error 2:26
-function show(left: i64, ) {
-}
-
-function main() {
-}

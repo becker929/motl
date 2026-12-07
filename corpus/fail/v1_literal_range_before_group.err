@@ -1,2 +1,2 @@
-error: literal_range at 3:48: `9223372036854775808` doesn't fit in `i64`.
+error: literal_range at 3:47: `9223372036854775808` doesn't fit in `i64`.
   help: `i64` holds -9223372036854775808 to 9223372036854775807.

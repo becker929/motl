@@ -1,0 +1,2 @@
+error: syntax_error at 3:40: Expected `(` after `array`, found `1`.
+  help: An array value lists its elements in parentheses: `array(1, 2, 3)`.

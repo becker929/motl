@@ -1,0 +1,2 @@
+error: syntax_error at 3:11: Expected a name after `.`, found `5`.
+  help: A dot is followed by a field, a choice variant or a module's item: `point.east`, `color.red`, `http.parse`.

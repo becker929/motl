@@ -1,8 +1,8 @@
 // expect: error recursion 3
-function forever(number: i64): i64 {
-    return forever(number);
-}
+function forever takes number: i64 returns i64
+ return forever(number);
+end function
 
-function main() {
-    print_i64(forever(1));
-}
+function main
+ print_i64(value: forever(number: 1));
+end function

@@ -20,11 +20,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import motlkit  # noqa: E402
 
 TOKEN = re.compile(r'//[^\n]*|"(?:[^"\\\n]|\\.)*"|[0-9][A-Za-z0-9_.]*|[A-Za-z_][A-Za-z0-9_]*|\.\.|[^\s]')
-WORDS = ['let', 'mutable', 'function', 'if', 'else', 'while', 'for', 'in', 'match', 'when', 'return', 'fail', 'break', 'continue',
-         'inout', 'sink', 'some', 'none', 'as', 'truncate', 'bitcast', 'public', 'use', 'struct', 'choice', 'constant', 'test', 'fn', 'var',
-         'u8', 'i8', 'u16', 'i32', 'u64', 'i64', 'f32', 'f64', 'bool', 'add', 'subtract', 'multiply', 'negate', 'equal', 'less', 'length', 'fill',
-         'print', 'print_i64', 'print_u64', 'expect', 'expect_equal', 'file', 'connection', 'true', 'false', '0', '1', '255', '256',
-         'negate(1)', '1.5', '"x"', 'xx', 'gizmo', 'request', 'value_2', 'connection_close', 'connection_abort', 'file_open_under', 'file_size', 'listener', 'conn_close', '[', ']', '(', ')', '{', '}', ',', ';', ':', '.', '..', '=', '_', '?']
+WORDS = ['let', 'mutable', 'set', 'to', 'function', 'takes', 'returns', 'if', 'then', 'else', 'else if', 'while', 'do',
+         'for', 'in', 'match', 'when', 'end', 'return', 'fail', 'break', 'continue', 'inout', 'sink', 'some', 'none',
+         'convert', 'truncate', 'bitcast', 'as', 'array', 'slice', 'optional', 'of', 'at', 'from', 'public', 'use',
+         'struct', 'choice', 'constant', 'test', 'fn', 'var', 'u8', 'i8', 'u16', 'i32', 'u64', 'i64', 'f32', 'f64',
+         'bool', 'add', 'subtract', 'multiply', 'negate', 'equal', 'less', 'length', 'fill', 'print', 'print_i64',
+         'print_u64', 'expect', 'expect_equal', 'file', 'connection', 'true', 'false', '0', '1', '255', '256',
+         'negate(1)', 'negate(value: 1)', '1.5', '"x"', 'xx', 'gizmo', 'request', 'value_2', 'left:', 'right:', 'value:', 'text:', 'first:', 'got:', 'east:',
+         'array(1, 2)', 'connection_close', 'connection_abort', 'file_open_under', 'file_size', 'listener', '[', ']', '(', ')', '{', '}', ',', ';', ':', '.', '..', '=', '_', '?', '\n', '\n    ', '    ']
 
 
 def mutate(src, r):

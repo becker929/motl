@@ -1,8 +1,8 @@
-// expect: error unknown_type 2:20
-function helper(): numeric {
-    return 1;
-}
+// expect: error unknown_type 2:25
+function helper returns numeric
+ return 1;
+end function
 
-function main() {
-    print_i64(helper());
-}
+function main
+ print_i64(value: helper());
+end function

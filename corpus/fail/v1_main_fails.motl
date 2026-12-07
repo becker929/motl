@@ -1,7 +1,7 @@
 // expect: error bad_main 6:10
-choice oops {
-    bad
-}
+choice oops
+ bad
+end choice
 
-function main() fails oops {
-}
+function main fails oops
+end function

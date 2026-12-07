@@ -1,14 +1,14 @@
 // expect: exit 0
-function below(number: i64, limit: i64): bool {
-    print("?");
-    return less(number, limit);
-}
+function below takes number: i64, limit: i64 returns bool
+ print(text: "?");
+ return less(number, limit);
+end function
 
-function main() {
-    mutable index: i64 = 0;
-    while below(index, 3) {
-        index = add(index, 1);
-    }
-    print_i64(index);
-    print("\n");
-}
+function main
+ mutable index: i64 = 0;
+ while below(number: index, limit: 3) do
+  set index to add(index, 1);
+ end while
+ print_i64(value: index);
+ print(text: "\n");
+end function

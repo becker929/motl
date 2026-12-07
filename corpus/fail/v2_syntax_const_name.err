@@ -1,0 +1,2 @@
+error: syntax_error at 2:10: Expected a name after `constant`, found `5`.
+  help: Write `constant limit: u32 = 100;`.

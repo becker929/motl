@@ -1,8 +1,8 @@
-// expect: error unknown_word 2:15
-function show(qq: i64) {
-    print_i64(qq);
-}
+// expect: error unknown_word 2:21
+function show takes qq: i64
+ print_i64(value: qq);
+end function
 
-function main() {
-    show(1);
-}
+function main
+ show(qq: 1);
+end function

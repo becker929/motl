@@ -1,5 +1,5 @@
-// expect: error unknown_name 4:15
-function main() {
-    let values: [2]i64 = [1, 2];
-    print_u64(len(values));
-}
+// expect: error unknown_name 4:19
+function main
+ let values: array 2 of i64 = array(1, 2);
+ print_u64(value: len(first: values));
+end function

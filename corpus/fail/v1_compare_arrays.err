@@ -1,2 +1,2 @@
-error: type_mismatch at 5:22: `equal` can't compare `[2]i64` values.
+error: type_mismatch at 5:26: `equal` can't compare `array 2 of i64` values.
   help: `equal` and `not_equal` compare numbers, bools and choices. Compare arrays and structs part by part.

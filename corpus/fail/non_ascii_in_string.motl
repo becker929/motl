@@ -1,4 +1,4 @@
 // expect: error bad_string 3
-function main() {
-    print("café\n");
-}
+function main
+ print(text: "café\n");
+end function

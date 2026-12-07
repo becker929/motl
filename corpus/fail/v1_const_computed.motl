@@ -1,6 +1,6 @@
 // expect: error not_constant 2:23
 constant total: i64 = add(1, 2);
 
-function main() {
-    print_i64(total);
-}
+function main
+ print_i64(value: total);
+end function

@@ -1,4 +1,0 @@
-// expect: error syntax_error 3:5
-function main() {
-    const limit: i64 = 1;
-}

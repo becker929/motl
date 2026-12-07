@@ -1,0 +1,2 @@
+error: syntax_error at 3:14: Expected a field name or `end`, found `,`.
+  help: Each field is on its own line, written `name: type`, with no commas. Close the struct with `end struct`.

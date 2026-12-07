@@ -1,0 +1,49 @@
+(* MotL v0.2 grammar: SPEC.md section 4. tools/grammar.py checks that it is LL(1)
+   and that it matches the copy in SPEC.md. *)
+
+file          = { use_decl } { item } ;
+use_decl      = "use" IDENT { "." IDENT } ";" ;
+item          = [ "public" ] ( function | struct_decl | choice_decl | constant_decl ) | test_decl ;
+function      = "function" IDENT [ "takes" param { "," param } ] [ "returns" type ] [ "fails" type ]
+                { statement } "end" "function" ;
+param         = [ mode ] IDENT ":" type ;
+mode          = "inout" | "sink" ;
+struct_decl   = "struct" IDENT field { field } "end" "struct" ;
+field         = IDENT ":" type ;
+choice_decl   = "choice" IDENT IDENT { IDENT } "end" "choice" ;
+constant_decl = "constant" IDENT ":" type "=" expr ";" ;
+test_decl     = "test" STRING { statement } "end" "test" ;
+
+type          = "array" INT "of" type | "slice" "of" type | "optional" type | IDENT [ "." IDENT ] ;
+
+statement     = if_stmt | other_stmt ;
+other_stmt    = let_stmt | mutable_stmt | set_stmt | discard | while_stmt | for_stmt | match_stmt
+              | return_stmt | fail_stmt | break_stmt | continue_stmt | call_stmt ;
+let_stmt      = "let" IDENT ":" type "=" expr ( ";" | else_clause ) ;
+mutable_stmt  = "mutable" IDENT ":" type "=" expr ( ";" | else_clause ) ;
+else_clause   = "else" [ "as" IDENT ] { statement } "end" "else" ;
+set_stmt      = "set" place "to" expr ";" ;
+discard       = "_" "=" expr ";" ;
+call_stmt     = IDENT { "." IDENT } args ( ";" | else_clause ) ;
+if_stmt       = "if" expr "then" { statement } [ "else" else_tail ] "end" "if" ;
+else_tail     = "if" expr "then" { statement } [ "else" else_tail ] | [ other_stmt { statement } ] ;
+while_stmt    = "while" expr "do" { statement } "end" "while" ;
+for_stmt      = "for" IDENT "in" expr "to" expr "do" { statement } "end" "for" ;
+match_stmt    = "match" expr arm { arm } [ "else" { statement } ] "end" "match" ;
+arm           = "when" expr { "," expr } "then" { statement } ;
+return_stmt   = "return" [ expr ] ";" ;
+fail_stmt     = "fail" expr ";" ;
+break_stmt    = "break" ";" ;
+continue_stmt = "continue" ";" ;
+
+expr          = IDENT name_tail | value ;
+value         = INT | FLOAT | STRING | "true" | "false" | "none"
+              | "some" expr
+              | ( "convert" | "truncate" | "bitcast" ) expr "to" type
+              | "array" "(" expr { "," expr } ")" ;
+name_tail     = { "." IDENT } ( args | place_rest ) ;
+place         = IDENT { "." IDENT } place_rest ;
+place_rest    = { "at" index { "." IDENT } } [ "from" expr "to" expr ] ;
+index         = INT | IDENT [ args ] ;
+args          = "(" [ arg { "," arg } ] ")" ;
+arg           = IDENT ( ":" [ mode ] expr | name_tail ) | mode expr | value ;

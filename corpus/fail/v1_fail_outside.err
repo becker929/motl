@@ -1,2 +1,2 @@
-error: type_mismatch at 7:5: `helper` has no error type, so it can't `fail`.
-  help: Declare what it fails with: `function helper(...) fails parse_error {`.
+error: type_mismatch at 7:2: `helper` has no error type, so it can't `fail`.
+  help: Declare what it fails with: `function helper ... fails parse_error`, after its parameters and result.

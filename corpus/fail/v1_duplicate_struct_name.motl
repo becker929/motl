@@ -1,11 +1,11 @@
 // expect: error duplicate_name 6:8
-struct point {
-    east: i64
-}
+struct point
+ east: i64
+end struct
 
-choice point {
-    one
-}
+choice point
+ one
+end choice
 
-function main() {
-}
+function main
+end function

@@ -1,4 +1,4 @@
-// expect: error type_mismatch 3:21
-function main() {
-    print_bool(less(fill(1), 3));
-}
+// expect: error type_mismatch 3:25
+function main
+ print_bool(value: less(fill(value: 1), 3));
+end function

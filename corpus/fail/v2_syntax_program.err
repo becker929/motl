@@ -1,0 +1,2 @@
+error: syntax_error at 2:1: Expected `function` to start a function, found `print`.
+  help: Code goes inside functions, and every program starts in `main`. Write `function main` before your code and `end function` after it. At the top level you can also declare `struct`, `choice`, `constant` and `test`.

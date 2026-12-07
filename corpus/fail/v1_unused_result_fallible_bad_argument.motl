@@ -1,17 +1,17 @@
-// expect: error unused_result 14:5
-choice check_error {
-    bad
-}
+// expect: error unused_result 14:2
+choice check_error
+ bad
+end choice
 
-function check(value: i64): i64 fails check_error {
-    if less(value, 0) {
-        fail check_error.bad;
-    }
-    return value;
-}
+function check takes value: i64 returns i64 fails check_error
+ if less(value, 0) then
+  fail check_error.bad;
+ end if
+ return value;
+end function
 
-function main() {
-    check(true) else _ {
-        return;
-    }
-}
+function main
+ check(value: true) else
+  return;
+ end else
+end function

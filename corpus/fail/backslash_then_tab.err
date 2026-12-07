@@ -1,2 +1,2 @@
-error: bad_string at 3:11: A tab inside a string must be written as an escape.
+error: bad_string at 3:14: A tab inside a string must be written as an escape.
   help: Write `\t`.

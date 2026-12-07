@@ -1,5 +1,5 @@
 use helpers;
 
-function main() {
-    helpers.greet();
-}
+function main
+ helpers.greet();
+end function

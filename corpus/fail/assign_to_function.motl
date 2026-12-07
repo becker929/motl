@@ -1,7 +1,7 @@
-// expect: error not_assignable 3:5
-function main() {
-    helper = 1;
-}
+// expect: error not_assignable 3:6
+function main
+ set helper to 1;
+end function
 
-function helper() {
-}
+function helper
+end function

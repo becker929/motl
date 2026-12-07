@@ -1,4 +1,4 @@
 // expect: trap divide_by_zero
-function main() {
-    print_i64(modulo(5, 0));
-}
+function main
+ print_i64(value: modulo(5, 0));
+end function

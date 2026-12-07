@@ -1,0 +1,4 @@
+// expect: error ascii_operator 3:17
+function main
+    let values: [2]i64 = fill(value: 0);
+end function

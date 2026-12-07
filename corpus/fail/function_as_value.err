@@ -1,2 +1,2 @@
-error: unknown_name at 7:9: `helper` is a function, not a value.
+error: unknown_name at 7:6: `helper` is a function, not a value.
   help: Call it to get its result: `helper(...)`.

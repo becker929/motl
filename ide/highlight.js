@@ -14,10 +14,13 @@
       ['com', /\/\/[^\n]*/y],
       ['str', /"(?:[^"\\\n]|\\.)*"?/y],
       ['num', /\b[0-9][A-Za-z0-9_.]*/y],
-      ['kw', words('function let mutable if else while for in match when break continue return fail fails true false none some public use struct choice constant inout sink test as truncate bitcast')],
+      ['kw', words('function takes returns fails let mutable set to if then else while do for in match when end break continue return fail true false none some public use struct choice constant inout sink test convert truncate bitcast as array slice optional of at from')],
       ['ty', words('i8 i16 i32 i64 u8 u16 u32 u64 f32 f64 bool str file listener connection io_error file_error net_error format_error')],
       ['op', words(MOTL_OPS)],
       ['fn', /\b[a-z][a-z0-9_]*(?=\()/y],
+      // a name followed by its type or value: a label, a parameter, a field
+      ['lb', /\b[a-z][a-z0-9_]*(?=:)/y],
+      ['mk', /[(),:;.=_]/y],
     ],
     c: [
       ['com', /\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*/y],
@@ -124,12 +127,30 @@
 
   const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
+  // SPEC.md section 3: each MotL mark has one job. The IDE names it on hover.
+  const MARK_ROLES = {
+    '(': 'the arguments of a call begin', ')': 'the arguments of a call end', ',': 'the next item',
+    ':': 'its type or value follows', ';': 'the statement ends', '.': 'a part: field, variant or module item',
+    '=': 'the first value of a new name', '_': 'a value that is not kept',
+  };
+
+  // In a view of MotL code (SPEC.md section 4.1), every `step` spaces of
+  // indentation is one depth. Each is drawn as a rail, and hovering it shows
+  // the depth.
+  function rails(spaces, step) {
+    let html = '';
+    let k = 0;
+    for (; k + step <= spaces.length; k += step) html += '<span class="rail" title="depth ' + (k / step + 1) + '">' + ' '.repeat(step) + '</span>';
+    return html + spaces.slice(k);
+  }
+
   // MotL strings: escapes get their own color.
   function motlString(text) {
     return text.split(/(\\u\{[^}"]*\}?|\\.)/).map((part, i) => i % 2 ? '<span class="esc">' + esc(part) + '</span>' : esc(part)).join('');
   }
 
-  function highlight(text, lang) {
+  function highlight(text, lang, indent) {
+    const step = indent || 4;
     const rules = LANGS[lang] || [];
     if (!rules.length || text.length > 400000) return esc(text);
     let html = '';
@@ -138,6 +159,14 @@
     const n = text.length;
     outer: while (pos < n) {
       const ch = text.charCodeAt(pos);
+      if (lang === 'motl' && ch === 32 && (pos === 0 || text[pos - 1] === '\n')) {
+        let end = pos;
+        while (text[end] === ' ') end++;
+        if (plain) { html += esc(plain); plain = ''; }
+        html += rails(text.slice(pos, end), step);
+        pos = end;
+        continue;
+      }
       // Most characters start no token; skip them quickly.
       if (ch === 32 || ch === 10) { plain += text[pos++]; continue; }
       for (const [cls, re] of rules) {
@@ -146,7 +175,8 @@
         if (m && m[0].length) {
           if (plain) { html += esc(plain); plain = ''; }
           const body = (lang === 'motl' && cls === 'str') ? motlString(m[0]) : esc(m[0]);
-          html += '<span class="' + cls + '">' + body + '</span>';
+          const title = cls === 'mk' ? ' title="' + MARK_ROLES[m[0]] + '"' : '';
+          html += '<span class="' + cls + '"' + title + '>' + body + '</span>';
           pos += m[0].length;
           continue outer;
         }

@@ -1,2 +1,0 @@
-error: syntax_error at 3:17: Expected a type, found `=`.
-  help: Types are names like `i64`, `u8`, `f64` and `bool`, arrays like `[16]u8`, slices like `[]u8` (parameters only), and optionals like `?i64`.

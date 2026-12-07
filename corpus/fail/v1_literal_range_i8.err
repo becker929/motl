@@ -1,2 +1,2 @@
-error: literal_range at 3:22: `negate(129)` doesn't fit in `i8`.
+error: literal_range at 3:19: `negate(129)` doesn't fit in `i8`.
   help: `i8` holds -128 to 127.

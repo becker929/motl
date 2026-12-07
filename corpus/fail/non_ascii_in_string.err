@@ -1,2 +1,2 @@
-error: bad_string at 3:11: The character `é` must be written as an escape in a string.
+error: bad_string at 3:14: The character `é` must be written as an escape in a string.
   help: Write `\u{e9}`. Strings spell every character outside printable ASCII as an escape, so each string has one spelling.

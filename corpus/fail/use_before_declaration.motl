@@ -1,6 +1,6 @@
 // expect: error unknown_name 3
-function main() {
-    print_i64(later);
-    let later: i64 = 1;
-    print_i64(later);
-}
+function main
+ print_i64(value: later);
+ let later: i64 = 1;
+ print_i64(value: later);
+end function

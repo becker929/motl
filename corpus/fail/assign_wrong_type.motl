@@ -1,6 +1,6 @@
-// expect: error type_mismatch 4:13
-function main() {
-    mutable count: i64 = 0;
-    count = true;
-    print_i64(count);
-}
+// expect: error type_mismatch 4:15
+function main
+ mutable count: i64 = 0;
+ set count to true;
+ print_i64(value: count);
+end function

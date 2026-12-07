@@ -1,5 +1,5 @@
 // expect: trap overflow
-function main() {
-    let left: i8 = negate(128);
-    print_i64(negate(left));
-}
+function main
+ let left: i8 = negate(128);
+ print_i64(value: negate(left));
+end function

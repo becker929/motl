@@ -1,18 +1,18 @@
-// expect: error type_mismatch 11:10
-choice oops {
-    bad
-}
+// expect: error type_mismatch 11:7
+choice oops
+ bad
+end choice
 
-choice other {
-    worse
-}
+choice other
+ worse
+end choice
 
-function helper() fails oops {
-    fail other.worse;
-}
+function helper fails oops
+ fail other.worse;
+end function
 
-function main() {
-    helper() else _ {
-        return;
-    }
-}
+function main
+ helper() else
+  return;
+ end else
+end function

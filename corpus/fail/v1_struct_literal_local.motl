@@ -1,6 +1,6 @@
-// expect: error unknown_type 4:22
-function main() {
-    let count: i64 = 1;
-    let total: i64 = count { red: 1 };
-    _ = total;
-}
+// expect: error unknown_name 4:19
+function main
+ let count: i64 = 1;
+ let total: i64 = count(red: 1);
+ _ = total;
+end function

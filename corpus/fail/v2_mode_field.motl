@@ -1,0 +1,11 @@
+// expect: error mode_mismatch 9:27
+struct point
+ east: i64
+end struct
+
+function main
+ mutable east: i64 = 1;
+ set east to 2;
+ let place: point = point(inout east);
+ print_i64(value: place.east);
+end function

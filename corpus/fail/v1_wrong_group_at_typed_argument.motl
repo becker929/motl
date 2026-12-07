@@ -1,5 +1,5 @@
-// expect: error type_mismatch 4:25
-function main() {
-    let left: i64 = 1;
-    print_i64(divide(2, left));
-}
+// expect: error type_mismatch 4:29
+function main
+ let left: i64 = 1;
+ print_i64(value: divide(2, left));
+end function

@@ -1,5 +1,5 @@
 // expect: error unknown_type 3
-function main() {
-    let amount: whole = 1;
-    print_i64(amount);
-}
+function main
+ let amount: whole = 1;
+ print_i64(value: amount);
+end function

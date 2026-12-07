@@ -1,7 +1,8 @@
 (* SPEC section 4: recursive-descent parser over the token array. Every
    place where parsing can fail reports its own MESSAGES.md entry. A
    lexing error is a token of its own, reported when the parser reaches it,
-   so the error with the smallest position wins (SPEC section 11.1). *)
+   so the error with the smallest position wins (SPEC section 11.1).
+   Whitespace means nothing (section 4.1). *)
 
 open Diag
 open Lexer
@@ -52,14 +53,14 @@ let old_keywords = [ ("fn", "function"); ("pub", "public"); ("const", "constant"
 let foreign_statements =
   List.concat_map
     (fun (names, key, always) -> List.map (fun n -> (n, (key, always))) names)
-    [ ([ "loop"; "do"; "until"; "repeat"; "foreach" ], "foreign_loop", true);
+    [ ([ "loop"; "until"; "repeat"; "foreach" ], "foreign_loop", true);
       ([ "switch"; "case"; "select" ], "foreign_switch", true);
       ([ "final"; "static"; "val" ], "foreign_const", false);
       ([ "int"; "long"; "short"; "float"; "double"; "string"; "char"; "auto"; "mut"; "integer";
          "number"; "boolean" ], "foreign_type", false);
       ([ "elif"; "elsif"; "elseif" ], "foreign_elif", true) ]
 
-type ctx = Value | Arg of string | Mode_value of string | Return_ctx | Fail_ctx
+type ctx = Value | Mode_value of string | Return_ctx | Fail_ctx
 
 let parse (src : Source.t) (toks : token array) : file =
   let i = ref 0 in
@@ -67,8 +68,18 @@ let parse (src : Source.t) (toks : token array) : file =
   let at k = toks.(min last k) in
   let peek () = toks.(!i) in
   let peek2 () = at (!i + 1) in
-  let peek3 () = at (!i + 2) in
-  let advance () = if !i < last then incr i in
+  (* Accept the current token. Whitespace means nothing: SPEC section 4.1. *)
+  let advance () =
+    let t = peek () in
+    (match t.kind with Lex_error e -> raise e | _ -> ());
+    if !i < last then incr i
+  in
+  (* The current token begins a statement or item: only a lexing error here
+     is reported. *)
+  let starter _depth =
+    let t = peek () in
+    match t.kind with Lex_error e -> raise e | _ -> ()
+  in
   let is_punct s t = t.kind = Punct s in
   let is_kw s t = t.kind = Keyword s in
   (* A syntax error at the current token, with extra template values. *)
@@ -79,37 +90,44 @@ let parse (src : Source.t) (toks : token array) : file =
     | _ -> fail ~keyword:(is_keyword t) ("syntax." ^ key) t.pos (("found", found t) :: vars)
   in
   let expect_punct ?vars s key = if is_punct s (peek ()) then advance () else error ?vars key in
+  let expect_kw ?vars s key = if is_kw s (peek ()) then advance () else error ?vars key in
   (* An identifier, or the error [key]. *)
   let ident ?vars key =
     let t = peek () in
     match t.kind with Ident s -> advance (); (s, t.pos) | _ -> error ?vars key
   in
-  (* Source text from token [k] to the last consumed token. *)
-  let span k = Source.text src toks.(k).off toks.(max k (!i - 1)).stop in
-  (* A type's text: its tokens with no spaces (MESSAGES.md). *)
-  let joined k = String.concat "" (List.init (max 1 (!i - k)) (fun j -> toks.(k + j).text)) in
+  (* Tokens from [k] to the last consumed one, spaced as SPEC section 3 says. *)
+  let span k =
+    let b = Buffer.create 32 in
+    for j = k to max k (!i - 1) do
+      if j > k && not (no_space toks.(j - 1).kind toks.(j).kind) then Buffer.add_char b ' ';
+      Buffer.add_string b (Source.text src toks.(j).off toks.(j).stop)
+    done;
+    Buffer.contents b
+  in
 
   let rec ty () : texpr =
     let k = !i in
     let t = peek () in
-    let mk tk = { t = tk; tpos = t.pos; ttext = joined k } in
+    let mk tk = { t = tk; tpos = t.pos; ttext = span k } in
     match t.kind with
-    | Punct "[" -> (
+    | Keyword "array" -> (
       advance ();
       let s = peek () in
       match s.kind with
       | Int text ->
         if int_value text = None then fail "literal_overflow" s.pos [ ("text", text) ];
         advance ();
-        expect_punct "]" "array_close";
+        expect_kw "of" "array_of";
         let elem = ty () in
         mk (T_array (text, s.pos, elem))
-      | Punct "]" ->
-        advance ();
-        let elem = ty () in
-        mk (T_slice elem)
       | _ -> error "array_size")
-    | Punct "?" ->
+    | Keyword "slice" ->
+      advance ();
+      expect_kw "of" "slice_of";
+      let elem = ty () in
+      mk (T_slice elem)
+    | Keyword "optional" ->
       advance ();
       let inner = ty () in
       mk (T_opt inner)
@@ -140,73 +158,65 @@ let parse (src : Source.t) (toks : token array) : file =
     | Keyword "none" -> advance (); mk E_none
     | Keyword "some" ->
       advance ();
-      expect_punct "(" "some_paren";
       let v = expr Value in
-      expect_punct ")" "close_paren";
       mk (E_some v)
-    | Keyword ("as" | "truncate" | "bitcast" as kw) ->
+    | Keyword ("convert" | "truncate" | "bitcast" as kw) ->
       advance ();
-      let vars = [ ("kw", kw) ] in
-      expect_punct ~vars "(" "convert_paren";
-      let target = ty () in
-      expect_punct ~vars "," "convert_comma";
       let v = expr Value in
-      expect_punct ~vars ")" "convert_close";
+      expect_kw ~vars:[ ("kw", kw) ] "to" "convert_to";
+      let target = ty () in
       mk (E_conv (kw, target, v))
-    | Punct "[" ->
+    | Keyword "array" ->
       advance ();
+      expect_punct "(" "array_paren";
       let rec more acc =
         let acc = expr Value :: acc in
         if is_punct "," (peek ()) then (advance (); more acc)
-        else if is_punct "]" (peek ()) then (advance (); List.rev acc)
+        else if is_punct ")" (peek ()) then (advance (); List.rev acc)
         else error "array_after"
       in
       let elems = more [] in
       mk (E_array elems)
     | Ident _ -> (
+      (* {|IDENT { "." IDENT } ( args | place_rest )|} *)
       let p = path () in
+      let names = List.for_all (function P_field _ -> true | _ -> false) p.parts in
       match (peek ()).kind with
-      | Punct "(" ->
-        let lp = (peek ()).pos in
-        let args = call_args p.ptext in
-        mk (E_call (p, lp, args))
-      | Punct "{" when (match (peek2 ()).kind with Ident _ -> true | _ -> false) && is_punct ":" (peek3 ()) ->
-        let lb = (peek ()).pos in
-        advance ();
-        let first_name, first_pos = ident "struct_field" in
-        advance ();
-        let first = { fname = first_name; fpos = first_pos; fvalue = expr Value } in
-        let rec more acc (prev : string) =
-          if is_punct "," (peek ()) then begin
-            advance ();
-            let n, np = ident "struct_field" in
-            if not (is_punct ":" (peek ())) then error ~vars:[ ("name", n) ] "struct_colon";
-            advance ();
-            let v = expr Value in
-            more ({ fname = n; fpos = np; fvalue = v } :: acc) n
-          end
-          else if is_punct "}" (peek ()) then begin
-            let rb = (peek ()).pos in
-            advance ();
-            (List.rev acc, rb)
-          end
-          else error ~vars:[ ("name", prev) ] "struct_after"
-        in
-        let fields, rb = more [ first ] first_name in
-        mk (E_struct (p, lb, fields, rb))
+      | Punct "(" when names -> call k t.pos p
       | _ -> mk (E_path p))
     | Punct "(" when (match ctx with Mode_value _ -> false | _ -> true) -> error "value_paren"
     | _ -> (
       match ctx with
       | Value -> error "value"
-      | Arg name -> error ~vars:[ ("name", name) ] "argument"
       | Mode_value kw -> error ~vars:[ ("kw", kw) ] "mode_value"
       | Return_ctx -> error "return"
       | Fail_ctx -> error "fail")
+  (* A call on [p], which started at token [k]; ( is current. *)
+  and call k pos p =
+    let lp = (peek ()).pos in
+    let args, rp = call_args p.ptext in
+    let e = mk_expr (E_call (p, lp, args)) pos (span k) in
+    e.eclose <- rp;
+    e
   and last_name p =
     List.fold_left (fun acc part -> match part with P_field (n, _) -> n | _ -> acc) p.root p.parts
-  (* {|IDENT { "." IDENT | "[" expr [ ".." expr ] "]" }|} *)
-  and path () : path =
+  (* {|index = INT | IDENT [ args ]|} *)
+  and index () : expr =
+    let k = !i in
+    let t = peek () in
+    match t.kind with
+    | Int _ -> expr Value
+    | Ident n -> (
+      advance ();
+      let p = { root = n; rpos = t.pos; parts = []; ptext = n; res = R_none; skip = 0 } in
+      match (peek ()).kind with
+      | Punct "(" -> call k t.pos p
+      | _ -> mk_expr (E_path p) t.pos n)
+    | _ -> error "index"
+  (* {|place = IDENT { "." IDENT } place_rest|};
+     {|place_rest = { "at" index { "." IDENT } } [ "from" expr "to" expr ]|}.
+     With [names_only], only {|IDENT { "." IDENT }|}. *)
+  and path ?(names_only = false) () : path =
     let k = !i in
     let root, rpos = ident "value" in
     let rec parts acc =
@@ -216,43 +226,63 @@ let parse (src : Source.t) (toks : token array) : file =
         advance ();
         let n, np = ident "after_dot" in
         parts (P_field (n, np) :: acc)
-      | Punct "[" ->
+      | Keyword "at" when not names_only ->
+        advance ();
+        let e = index () in
+        parts (P_index (t.pos, e) :: acc)
+      | Keyword "from" when not names_only ->
         advance ();
         let lo = expr Value in
-        if is_punct ".." (peek ()) then begin
-          let dp = (peek ()).pos in
-          advance ();
-          let hi = expr Value in
-          expect_punct "]" "slice_close";
-          parts (P_slice (t.pos, lo, dp, hi) :: acc)
-        end
-        else if is_punct "]" (peek ()) then (advance (); parts (P_index (t.pos, lo) :: acc))
-        else error "index_close"
+        if not (is_kw "to" (peek ())) then error "slice_to";
+        let tp = (peek ()).pos in
+        advance ();
+        let hi = expr Value in
+        List.rev (P_slice (t.pos, lo, tp, hi) :: acc)
       | _ -> List.rev acc
     in
     let ps = parts [] in
     { root; rpos; parts = ps; ptext = span k; res = R_none; skip = 0 }
-  (* At the ( of a call to [name]. *)
-  and call_args name : arg list =
+  (* At the ( of a call to [name]: the arguments and the position of ). *)
+  and call_args name : arg list * pos =
     advance ();
     let vars = [ ("name", name) ] in
     let arg () =
+      (* {|arg = IDENT ( ":" [ mode ] expr | name_tail ) | mode expr | value|};
+         a label not written is "" *)
+      let label, lpos =
+        match (peek ()).kind, (peek2 ()).kind with
+        | Ident l, Punct ":" ->
+          let p = (peek ()).pos in
+          advance (); advance (); (l, p)
+        | (Ident _ | Int _ | Float | Str _
+          | Keyword ("true" | "false" | "none" | "some" | "convert" | "truncate" | "bitcast" | "array"
+                    | "inout" | "sink")), _ -> ("", (peek ()).pos)
+        | _ -> error ~vars "argument"
+      in
       let t = peek () in
       match t.kind with
       | Keyword ("inout" | "sink" as kw) ->
         advance ();
         let v = expr (Mode_value kw) in
-        { mode = (if kw = "inout" then M_inout else M_sink); mpos = t.pos; value = v }
+        { mode = (if kw = "inout" then M_inout else M_sink); mpos = t.pos; value = v; label; label_pos = lpos }
       | _ ->
-        let v = expr (Arg name) in
-        { mode = M_let; mpos = v.epos; value = v }
+        let v = expr Value in
+        { mode = M_let; mpos = v.epos; value = v; label; label_pos = lpos }
     in
-    if is_punct ")" (peek ()) then (advance (); [])
+    if is_punct ")" (peek ()) then begin
+      let rp = (peek ()).pos in
+      advance ();
+      ([], rp)
+    end
     else
       let rec more acc =
         let acc = arg () :: acc in
         if is_punct "," (peek ()) then (advance (); more acc)
-        else if is_punct ")" (peek ()) then (advance (); List.rev acc)
+        else if is_punct ")" (peek ()) then begin
+          let rp = (peek ()).pos in
+          advance ();
+          (List.rev acc, rp)
+        end
         else error ~vars "call_after"
       in
       more []
@@ -260,39 +290,51 @@ let parse (src : Source.t) (toks : token array) : file =
 
   let semicolon () = expect_punct ";" "semicolon" in
 
-  (* The statements of a block whose { (at [open_]) was consumed. *)
-  let rec block (open_ : pos) : block =
-    let vars = [ ("line", string_of_int open_.line) ] in
+  (* {|{ statement }|} at [depth], until end or a token in [stops]; the block
+     is the [word] that opens on [line]. Its close is the token that ends it. *)
+  let rec body depth word line stops (open_ : pos) : block =
+    let vars = [ ("word", word); ("line", string_of_int line) ] in
     let rec stmts acc =
       let t = peek () in
       match t.kind with
-      | Punct "}" -> advance (); { stmts = List.rev acc; open_; close = t.pos }
+      | Keyword "end" -> { stmts = List.rev acc; open_; close = t.pos }
+      | Keyword k when List.mem k stops -> { stmts = List.rev acc; open_; close = t.pos }
       | Eof -> error ~vars "block_eof"
       | Keyword "function" -> error ~vars "block_fn"
       | Keyword ("struct" | "choice" | "use" | "public" | "test") -> error ~vars "block_item"
-      | Keyword "constant" -> error "local_const"
-      | _ -> stmts (statement () :: acc)
+      | _ -> stmts (statement depth :: acc)
     in
     stmts []
-  and braced ?(vars = []) key =
-    let t = peek () in
-    if is_punct "{" t then (advance (); block t.pos) else error ~vars key
-  and else_clause () : else_clause =
+  (* {|"end" WORD|}, closing the [word] that opened on [line]; end is current *)
+  and end_ depth word line : pos =
+    starter depth;
+    let p = (peek ()).pos in
+    advance ();
+    expect_kw ~vars:[ ("word", word); ("line", string_of_int line) ] word "end_word";
+    p
+  and else_clause depth : else_clause =
     let else_pos = (peek ()).pos in
     advance ();
-    let t = peek () in
-    match t.kind with
-    | Punct "{" -> advance (); { else_pos; binding = B_none; eblock = block t.pos; blocal = None }
-    | Ident n ->
-      advance ();
-      { else_pos; binding = B_name (n, t.pos); eblock = braced ~vars:[ ("name", n) ] "else_block"; blocal = None }
-    | Punct "_" ->
-      advance ();
-      { else_pos; binding = B_discard t.pos; eblock = braced ~vars:[ ("name", "_") ] "else_block"; blocal = None }
-    | _ -> error "else_clause"
-  and statement () : stmt =
+    let binding =
+      if is_kw "as" (peek ()) then begin
+        advance ();
+        let n, np = ident "else_as" in
+        B_name (n, np)
+      end
+      else B_none
+    in
+    let b = body (depth + 1) "else" else_pos.line [] else_pos in
+    let close = end_ depth "else" else_pos.line in
+    { else_pos; binding; eblock = { b with close }; blocal = None }
+  and statement depth : stmt =
     let t = peek () in
     let mk s = { s; spos = t.pos } in
+    (match t.kind with
+     | Keyword ("let" | "mutable" | "set" | "if" | "while" | "for" | "match" | "return" | "fail" | "break"
+               | "continue") | Punct "_" -> starter depth
+     | Keyword "constant" -> error "local_const"
+     | Ident _ -> ()
+     | _ -> error "statement");
     match t.kind with
     | Keyword ("let" | "mutable" as kw) ->
       advance ();
@@ -305,59 +347,73 @@ let parse (src : Source.t) (toks : token array) : file =
       let init = expr Value in
       let els =
         if is_punct ";" (peek ()) then (advance (); None)
-        else if is_kw "else" (peek ()) then Some (else_clause ())
+        else if is_kw "else" (peek ()) then Some (else_clause depth)
         else error ~vars:v "decl_end"
       in
       mk (S_decl { mutable_ = kw = "mutable"; name; npos; ty = dty; init; els; dty = Ty.Poison; dlocal = None })
-    | Keyword "if" -> mk (S_if (if_stmt ()))
+    | Keyword "set" ->
+      advance ();
+      (match (peek ()).kind with Ident _ -> () | _ -> error "set_target");
+      let p = path () in
+      if not (is_kw "to" (peek ())) then error ~vars:[ ("name", p.ptext) ] "set_to";
+      let tp = (peek ()).pos in
+      advance ();
+      let e = expr Value in
+      semicolon ();
+      mk (S_assign (p, tp, e))
+    | Keyword "if" -> mk (S_if (if_stmt depth))
     | Keyword "while" ->
       advance ();
       let cond = expr Value in
-      let body = braced ~vars:[ ("kw", "while") ] "cond_block" in
-      mk (S_while (cond, body))
+      expect_kw "do" "cond_do";
+      let b = body (depth + 1) "while" t.pos.line [] t.pos in
+      let close = end_ depth "while" t.pos.line in
+      mk (S_while (cond, { b with close }))
     | Keyword "for" ->
       advance ();
       let name, npos = ident "for_name" in
       let v = [ ("name", name) ] in
-      if not (is_kw "in" (peek ())) then error ~vars:v "for_in";
-      advance ();
+      expect_kw ~vars:v "in" "for_in";
       let lo = expr Value in
-      expect_punct ~vars:v ".." "for_range";
+      expect_kw ~vars:v "to" "for_range";
       let hi = expr Value in
-      let body = braced ~vars:v "for_block" in
-      mk (S_for { fvar = name; fvpos = npos; lo; hi; fbody = body; flocal = None })
+      expect_kw ~vars:v "do" "for_do";
+      let b = body (depth + 1) "for" t.pos.line [] t.pos in
+      let close = end_ depth "for" t.pos.line in
+      mk (S_for { fvar = name; fvpos = npos; lo; hi; fbody = { b with close }; flocal = None })
     | Keyword "match" ->
       advance ();
       let value = expr Value in
-      expect_punct "{" "match_open";
-      let arm () =
-        let wpos = (peek ()).pos in
-        advance ();
-        let rec values acc =
-          let acc = expr Value :: acc in
-          if is_punct "," (peek ()) then (advance (); values acc)
-          else if is_punct "{" (peek ()) then List.rev acc
-          else error "arm_after"
-        in
-        let vs = values [] in
-        let b = braced "arm_after" in
-        { wpos; values = vs; ablock = b }
-      in
+      if not (is_kw "when" (peek ())) then error "match_open";
+      let line = t.pos.line in
       let rec arms acc =
-        let t = peek () in
-        match t.kind with
-        | Keyword "when" -> arms (arm () :: acc)
-        | Keyword "else" when acc <> [] ->
+        if is_kw "when" (peek ()) then begin
+          starter (depth + 1);
+          let wpos = (peek ()).pos in
           advance ();
-          let b = braced "match_else" in
-          let c = peek () in
-          if not (is_punct "}" c) then error "match_end";
-          advance ();
-          (List.rev acc, Some (t.pos, b), c.pos)
-        | Punct "}" when acc <> [] -> advance (); (List.rev acc, None, t.pos)
-        | _ -> error "match_arm"
+          let rec values acc =
+            let acc = expr Value :: acc in
+            if is_punct "," (peek ()) then (advance (); values acc)
+            else if is_kw "then" (peek ()) then (advance (); List.rev acc)
+            else error "arm_after"
+          in
+          let vs = values [] in
+          let b = body (depth + 2) "match" line [ "when"; "else" ] wpos in
+          arms ({ wpos; values = vs; ablock = b } :: acc)
+        end
+        else List.rev acc
       in
-      let a, e, close = arms [] in
+      let a = arms [] in
+      let e =
+        if is_kw "else" (peek ()) then begin
+          starter (depth + 1);
+          let ep = (peek ()).pos in
+          advance ();
+          Some (ep, body (depth + 2) "match" line [] ep)
+        end
+        else None
+      in
+      let close = end_ depth "match" line in
       mk (S_match (value, a, e, close))
     | Keyword "return" ->
       advance ();
@@ -386,54 +442,66 @@ let parse (src : Source.t) (toks : token array) : file =
       (match List.assoc_opt name old_keywords with
        | Some keyword -> error ~vars:[ ("name", name); ("keyword", keyword) ] "old_keyword"
        | None -> ());
+      let path_next = is_punct "(" next || is_punct "=" next || is_punct "." next || is_kw "at" next in
       let foreign = List.assoc_opt name foreign_statements in
       (match foreign with
        | Some (key, true) -> error ~vars key
-       | Some (key, false) when not (is_punct "(" next || is_punct "=" next) -> error ~vars key
+       | Some (key, false) when not path_next -> error ~vars key
        | _ -> ());
-      if Builtins.is_builtin name
-         && not (is_punct "(" next || is_punct "=" next || is_punct "." next || is_punct "[" next)
-      then (advance (); error ~vars "after_builtin");
+      if Builtins.is_builtin name && not path_next then begin
+        (match next.kind with Lex_error e -> raise e | _ -> ());
+        fail "syntax.after_builtin" next.pos [ ("found", found next); ("name", name) ]
+      end;
+      starter depth;
       let k = !i in
-      let p = path () in
+      let p = path ~names_only:true () in
       let last = last_name p in
       match (peek ()).kind with
-      | Punct "=" ->
-        let eq = (peek ()).pos in
-        advance ();
-        let e = expr Value in
-        semicolon ();
-        mk (S_assign (p, eq, e))
+      | Punct "=" -> error ~vars:[ ("name", last) ] "old_assign"
       | Punct "(" ->
-        let lp = (peek ()).pos in
-        let args = call_args p.ptext in
-        let call = mk_expr (E_call (p, lp, args)) t.pos (span k) in
+        let call = call k t.pos p in
         if is_punct ";" (peek ()) then (advance (); mk (S_call (call, None)))
-        else if is_kw "else" (peek ()) then mk (S_call (call, Some (else_clause ())))
+        else if is_kw "else" (peek ()) then mk (S_call (call, Some (else_clause depth)))
         else error ~vars:[ ("name", p.ptext) ] "call_end"
       | _ -> error ~vars:[ ("name", last) ] "after_name")
     | _ -> error "statement"
-  and if_stmt () : if_stmt =
+  (* {|if_stmt = "if" expr "then" { statement } [ "else" else_tail ] "end" "if"|}; [else] then [if]
+     always continues the chain *)
+  and if_stmt depth : if_stmt =
+    let ifpos = (peek ()).pos in
+    let line = ifpos.line in
     advance ();
-    let cond = expr Value in
-    let then_ = braced ~vars:[ ("kw", "if") ] "cond_block" in
-    let else_ =
-      if is_kw "else" (peek ()) then begin
-        advance ();
-        let t = peek () in
-        if is_kw "if" t then Some (Else_if (t.pos, if_stmt ()))
-        else if is_punct "{" t then (advance (); Some (Else_block (block t.pos)))
-        else error "else"
-      end
-      else None
+    let rec branch kw open_ =
+      let cond = expr Value in
+      expect_kw ~vars:[ ("kw", kw) ] "then" "cond_then";
+      let then_ = body (depth + 1) "if" line [ "else" ] open_ in
+      let else_ =
+        match (peek ()).kind, (peek2 ()).kind with
+        | Keyword "else", Keyword "if" ->
+          starter depth;
+          let ep = (peek ()).pos in
+          advance ();
+          advance ();
+          Some (Else_if (ep, branch "else if" ep))
+        | Keyword "else", _ ->
+          starter depth;
+          let ep = (peek ()).pos in
+          advance ();
+          Some (Else_block (body (depth + 1) "if" line [] ep))
+        | _, _ -> None
+      in
+      { cond; then_; else_ }
     in
-    { cond; then_; else_ }
+    let s = branch "if" ifpos in
+    ignore (end_ depth "if" line);
+    s
   in
 
   (* top level *)
   let uses =
     let rec go acc =
       if is_kw "use" (peek ()) then begin
+        starter 0;
         advance ();
         let first = ident "use_name" in
         let rec parts acc =
@@ -448,10 +516,10 @@ let parse (src : Source.t) (toks : token array) : file =
     go []
   in
   let func pub =
+    let line = (peek ()).pos.line in
     advance ();
     let fname_, fpos_ = ident "fn_name" in
-    let fv = [ ("name", fname_) ] in
-    expect_punct ~vars:fv "(" "fn_paren";
+    if is_punct "(" (peek ()) then error ~vars:[ ("name", fname_) ] "fn_paren";
     let param key =
       let t = peek () in
       let pmode, (pname, ppos) =
@@ -464,54 +532,54 @@ let parse (src : Source.t) (toks : token array) : file =
       let pv = [ ("name", pname) ] in
       expect_punct ~vars:pv ":" "param_colon";
       let pty = ty () in
-      if not (is_punct "," (peek ()) || is_punct ")" (peek ())) then error ~vars:pv "param_after";
       { pmode; pname; ppos; pty }
     in
     let params =
-      if is_punct ")" (peek ()) then []
-      else
+      if is_kw "takes" (peek ()) then begin
+        advance ();
         let rec more acc key =
           let acc = param key :: acc in
           if is_punct "," (peek ()) then (advance (); more acc "param_next") else List.rev acc
         in
         more [] "param_first"
+      end
+      else []
     in
-    advance ();
-    let ret = if is_punct ":" (peek ()) then (advance (); Some (ty ())) else None in
+    let ret = if is_kw "returns" (peek ()) then (advance (); Some (ty ())) else None in
     let fails = if is_kw "fails" (peek ()) then (advance (); Some (ty ())) else None in
-    let key =
-      if fails <> None then "fn_body_after_fails" else if ret <> None then "fn_body_after_type" else "fn_body"
-    in
-    let body = braced ~vars:fv key in
-    I_fn { fname_; fpos_; params; ret; fails; body; fpub = pub }
+    let b = body 1 "function" line [] (peek ()).pos in
+    let close = end_ 0 "function" line in
+    I_fn { fname_; fpos_; params; ret; fails; body = { b with close }; fpub = pub }
   in
   let struct_decl pub =
+    let line = (peek ()).pos.line in
     advance ();
     let sname, spos_ = ident "struct_name" in
-    expect_punct ~vars:[ ("name", sname) ] "{" "struct_open";
-    let rec fields acc =
-      let n, np = ident "field_name" in
+    let rec fields acc key =
+      (match (peek ()).kind with Ident _ -> starter 1 | _ -> ());
+      let n, np = ident ~vars:[ ("name", sname) ] key in
       expect_punct ~vars:[ ("name", n) ] ":" "field_colon";
       let ft = ty () in
       let acc = (n, np, ft) :: acc in
-      if is_punct "," (peek ()) then (advance (); fields acc)
-      else if is_punct "}" (peek ()) then (advance (); List.rev acc)
-      else error ~vars:[ ("name", n) ] "field_after"
+      if is_kw "end" (peek ()) then List.rev acc else fields acc "field_next"
     in
-    I_struct { sname; spos_; fields = fields []; spub = pub }
+    let fs = fields [] "field_first" in
+    ignore (end_ 0 "struct" line);
+    I_struct { sname; spos_; fields = fs; spub = pub }
   in
   let enum_decl pub =
+    let line = (peek ()).pos.line in
     advance ();
     let ename, epos_ = ident "enum_name" in
-    expect_punct ~vars:[ ("name", ename) ] "{" "enum_open";
-    let rec variants acc =
-      let n, np = ident "variant_name" in
+    let rec variants acc key =
+      (match (peek ()).kind with Ident _ -> starter 1 | _ -> ());
+      let n, np = ident ~vars:[ ("name", ename) ] key in
       let acc = (n, np) :: acc in
-      if is_punct "," (peek ()) then (advance (); variants acc)
-      else if is_punct "}" (peek ()) then (advance (); List.rev acc)
-      else error ~vars:[ ("name", n) ] "variant_after"
+      if is_kw "end" (peek ()) then List.rev acc else variants acc "variant_next"
     in
-    I_enum { ename; epos_; variants = variants []; epub = pub }
+    let vs = variants [] "variant_first" in
+    ignore (end_ 0 "choice" line);
+    I_enum { ename; epos_; variants = vs; epub = pub }
   in
   let const_decl pub =
     advance ();
@@ -525,13 +593,15 @@ let parse (src : Source.t) (toks : token array) : file =
     I_const { cname; cpos; cty; cvalue; cpub = pub }
   in
   let test_decl () =
+    let line = (peek ()).pos.line in
     advance ();
     let t = peek () in
     match t.kind with
     | Str desc ->
       advance ();
-      let tbody = braced "test_body" in
-      I_test { desc; dpos = t.pos; tbody }
+      let b = body 1 "test" line [] t.pos in
+      let close = end_ 0 "test" line in
+      I_test { desc; dpos = t.pos; tbody = { b with close } }
     | _ -> error "test_name"
   in
   let rec items acc =
@@ -540,6 +610,7 @@ let parse (src : Source.t) (toks : token array) : file =
     | Eof -> List.rev acc
     | Keyword "use" -> error "program_use_late"
     | Keyword "public" -> (
+      starter 0;
       advance ();
       match (peek ()).kind with
       | Keyword "function" -> items (func true :: acc)
@@ -547,11 +618,11 @@ let parse (src : Source.t) (toks : token array) : file =
       | Keyword "choice" -> items (enum_decl true :: acc)
       | Keyword "constant" -> items (const_decl true :: acc)
       | _ -> error "pub_item")
-    | Keyword "function" -> items (func false :: acc)
-    | Keyword "struct" -> items (struct_decl false :: acc)
-    | Keyword "choice" -> items (enum_decl false :: acc)
-    | Keyword "constant" -> items (const_decl false :: acc)
-    | Keyword "test" -> items (test_decl () :: acc)
+    | Keyword "function" -> starter 0; items (func false :: acc)
+    | Keyword "struct" -> starter 0; items (struct_decl false :: acc)
+    | Keyword "choice" -> starter 0; items (enum_decl false :: acc)
+    | Keyword "constant" -> starter 0; items (const_decl false :: acc)
+    | Keyword "test" -> starter 0; items (test_decl () :: acc)
     | Ident name when List.mem_assoc name old_keywords ->
       error ~vars:[ ("name", name); ("keyword", List.assoc name old_keywords) ] "old_keyword"
     | Ident name when List.mem name foreign_functions -> error ~vars:[ ("name", name) ] "program_foreign"

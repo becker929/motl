@@ -13,7 +13,7 @@ type err = string * pos * (string * string) list
 let priority =
   [ "unreachable_code"; "break_outside"; "unknown_name"; "unknown_module"; "not_public"; "unknown_field";
     "unknown_variant"; "reserved_name"; "unknown_word"; "shadowing"; "unknown_type"; "bad_array_size"; "slice_position";
-    "handle_in_value"; "wrong_arity"; "not_callable"; "not_indexable"; "mode_mismatch"; "not_a_place";
+    "handle_in_value"; "wrong_arity"; "wrong_label"; "not_callable"; "not_indexable"; "mode_mismatch"; "not_a_place";
     "not_assignable"; "exclusive_access"; "handle_copy"; "unhandled_error"; "bad_else"; "void_value";
     "unused_result"; "no_type_context"; "array_length"; "missing_field"; "duplicate_field"; "field_order";
     "bad_conversion"; "literal_range"; "type_mismatch" ]
@@ -367,7 +367,7 @@ let rec compat a b =
 
 let fits t target = widens t target || compat t target
 
-let call_name (e : expr) = match e.e with E_call (p, _, _) -> p.ptext | _ -> e.etext
+let call_name (e : expr) = match e.e with E_call (p, _, _) | E_struct (p, _, _, _) -> p.ptext | _ -> e.etext
 
 (* A value of type [t] meets [target] in [ctx]. *)
 let check_value env ctx (e : expr) (t : ty) (target : ty) =
@@ -428,6 +428,57 @@ let needs_context (e : expr) =
   | E_call ({ root = "fill"; parts = []; _ }, _, _) -> true
   | _ -> false
 
+(* SPEC 8.2: a call whose name names a struct is a struct literal, and so,
+   for its not_struct error, is one whose name is a built-in type or a
+   choice. Such a call becomes an E_struct, its labels the field names. *)
+(* SPEC section 6: the operations, which take no labels *)
+let operations =
+  [ "add"; "subtract"; "multiply"; "divide"; "divide_truncate"; "divide_floor"; "remainder"; "modulo"; "wrap_add";
+    "wrap_subtract"; "wrap_multiply"; "negate"; "bit_and"; "bit_or"; "bit_exclusive_or"; "bit_not"; "shift_left";
+    "shift_right"; "fused_multiply_add"; "equal"; "not_equal"; "less"; "less_or_equal"; "greater";
+    "greater_or_equal"; "and"; "or"; "not" ]
+
+(* SPEC 8.1: an argument that is just a variable's name *)
+let bare_name (e : expr) = match e.e with E_path { root; parts = []; _ } -> Some root | _ -> None
+
+let struct_call scope (e : expr) =
+  match e.e with
+  | E_call (p, lp, args) ->
+    let is_struct =
+      match p.parts with
+      | [] when lookup scope p.root = None -> (
+        match local_item p.root with
+        | Some (Prog.St _ | Prog.En _) -> true
+        | Some _ -> false
+        | None -> List.mem p.root suggest_types && not (B.is_builtin p.root))
+      | [ P_field (n, _) ] when lookup scope p.root = None -> (
+        match use_target p.root with
+        | Some path -> ( match Prog.item !prog path n with Some (Prog.St _ | Prog.En _) -> true | _ -> false)
+        | None -> false)
+      | _ -> false
+    in
+    if is_struct then
+      e.e <-
+        E_struct
+          ( p, lp,
+            List.map
+              (fun (a : arg) ->
+                (* a value that is just a variable named like its field needs no label *)
+                let fname =
+                  if a.label <> "" then a.label
+                  else
+                    match bare_name a.value with
+                    | Some n -> n
+                    | None ->
+                      report ("wrong_label.field", a.label_pos, [ ("struct", p.ptext) ]);
+                      ""
+                in
+                { fname; fpos = a.label_pos; fvalue = a.value; fmode = a.mode; fmpos = a.mpos })
+              args,
+            e.eclose );
+    is_struct
+  | _ -> false
+
 let rec infer env scope ?(fctx = Nested) ?(pctx = P_value) (e : expr) (expected : ty option) : ty =
   let t = infer_ env scope fctx pctx e expected in
   let t = match t with Unknown _ -> Poison | t -> t in
@@ -477,6 +528,7 @@ and infer_ env scope fctx pctx (e : expr) expected : ty =
         | t :: _ -> Array (Int64.of_int (List.length elems), t))
       | None -> report ("no_type_context", e.epos, [ ("what", "an array") ]); Poison)
     | E_path p -> path_type env scope p pctx
+    | E_call _ when struct_call scope e -> infer env scope ~fctx ~pctx e expected
     | E_call (p, lp, args) -> call env scope fctx e p lp args expected
     | E_struct (p, lb, inits, rb) -> struct_lit env scope p lb inits rb)
 
@@ -625,6 +677,7 @@ and struct_lit env scope (p : path) (lb : pos) (inits : field_init list) (rb : p
     List.iter
       (fun fi ->
         match List.assoc_opt fi.fname fields with
+        | _ when fi.fname = "" -> ignore (infer env scope fi.fvalue None) (* wrong_label.field *)
         | None ->
           report ("unknown_field", fi.fpos, [ ("struct", ref_text r); ("field", fi.fname); ("fields", fields_text r) ]);
           ignore (infer env scope fi.fvalue None)
@@ -634,6 +687,10 @@ and struct_lit env scope (p : path) (lb : pos) (inits : field_init list) (rb : p
             Hashtbl.replace seen fi.fname ();
             known := fi :: !known
           end;
+          if fi.fmode <> M_let then
+            report
+              ( "mode_mismatch.field", fi.fmpos,
+                [ ("struct", ref_text r); ("mode", if fi.fmode = M_inout then "inout" else "sink") ] );
           let t = infer env scope fi.fvalue (Some ft) in
           check_value env (C_decl fi.fname) fi.fvalue t ft)
       inits;
@@ -663,8 +720,8 @@ and conversion env scope (e : expr) kw te v : ty =
      let ok =
        match (kw, from, target) with
        | _, a, b when a = b -> false
-       | "as", (Int _ | Float _), (Int _ | Float _) -> true
-       | "as", Enum _, Int _ | "as", Int _, Enum _ -> true
+       | "convert", (Int _ | Float _), (Int _ | Float _) -> true
+       | "convert", Enum _, Int _ | "convert", Int _, Enum _ -> true
        | "truncate", Int a, Int b -> width b < width a
        | "truncate", Float _, Int _ | "truncate", Int _, Float _ -> true
        | "truncate", Float F64, Float F32 -> true
@@ -677,13 +734,13 @@ and conversion env scope (e : expr) kw te v : ty =
          let other t = match t with Bool | Array _ | Struct _ | Opt _ | Handle _ | Slice _ -> true | _ -> false in
          match (kw, from, target) with
          | _, a, b when a = b -> "It is already " ^ show target ^ ". Remove the conversion."
-         | "truncate", Int a, Int b when width b >= width a -> "Use `as`, which converts any value that fits."
+         | "truncate", Int a, Int b when width b >= width a -> "Use `convert`, which converts any value that fits."
          | "bitcast", (Int _ | Float _), (Int _ | Float _) when width_of from <> width_of target ->
            "Bit casts keep the bits, so both types must have the same width."
          | ("truncate" | "bitcast"), Enum _, _ | ("truncate" | "bitcast"), _, Enum _ | "truncate", Float F32, Float F64 ->
-           "Use `as`."
-         | _ when other from || other target -> "Only numbers and enums convert."
-         | _ -> "See the conversion table: `as` for exact, `truncate` for rounding or cutting."
+           "Use `convert`."
+         | _ when other from || other target -> "Only numbers and choices convert."
+         | _ -> "See the conversion table: `convert` for exact, `truncate` for rounding or cutting."
        in
        report
          ( "bad_conversion", e.epos,
@@ -802,6 +859,23 @@ and exclusive (args : arg list) =
   in
   go [] args
 
+(* SPEC 8.1: after the count, the labels, left to right. An operation takes
+   none; on any other call a label not written is the argument's own name
+   when the argument is just a variable. *)
+and check_labels ?(operation = false) ?(name = "") sigtext (names : string list) (args : arg list) =
+  let bad ((a : arg), n) =
+    if operation then a.label <> ""
+    else if a.label <> "" then a.label <> n
+    else bare_name a.value <> Some n
+  in
+  match List.find_opt bad (List.combine args names) with
+  | Some (a, _) when operation ->
+    report ("wrong_label.operation", a.label_pos, [ ("name", name); ("signature", sigtext) ])
+  | Some (a, n) when a.label = "" ->
+    report ("wrong_label.missing", a.label_pos, [ ("expected", n); ("signature", sigtext) ])
+  | Some (a, n) -> report ("wrong_label", a.label_pos, [ ("label", a.label); ("expected", n); ("signature", sigtext) ])
+  | None -> ()
+
 and check_args env scope name sigtext (params : (mode * ty * string) list) (args : arg list) name_pos =
   let n = List.length params and k = List.length args in
   if n <> k then
@@ -809,6 +883,7 @@ and check_args env scope name sigtext (params : (mode * ty * string) list) (args
       ( "wrong_arity", name_pos,
         [ ("name", name); ("args_n", count n); ("args_m", count k); ("signature", sigtext) ] )
   else begin
+    check_labels ~operation:(List.mem name operations) ~name sigtext (List.map (fun (_, _, n) -> n) params) args;
     List.iteri
       (fun i ((pmode, pty, _), (a : arg)) ->
         mode_check name (i + 1) pmode a;
@@ -848,8 +923,11 @@ and builtin env scope fctx (e : expr) name (k : B.kind) (args : arg list) name_p
     | B.Shared (_, _, B.R_same) | B.Fill | B.Bytes_of -> Poison
   end
   else
+    let () = check_labels ~operation:(List.mem name operations) ~name sg (B.labels name) args in
     let extra_modes () = List.iteri (fun i a -> mode_check name (i + 1) M_let a) args in
-    let arg1 = match args with a :: _ -> a | [] -> { mode = M_let; mpos = name_pos; value = e } in
+    let arg1 =
+      match args with a :: _ -> a | [] -> { mode = M_let; mpos = name_pos; value = e; label = ""; label_pos = name_pos }
+    in
     (* MESSAGES.md 3: a literal where the expected type isn't a number is
        "a whole number" (or "a float") *)
     let untyped (a : arg) =
@@ -1125,13 +1203,10 @@ let for_range env scope (lo : expr) (hi : expr) : ty =
     (match src with Some x -> bad x g | None -> ());
     Poison
 
-let else_binding env (ec : else_clause) ~fails_with ~callee =
+let else_binding env (ec : else_clause) ~fails_with ~callee:_ =
   match (fails_with, ec.binding) with
-  | Some et, B_none ->
-    report ("bad_else.missing_binding", ec.else_pos, [ ("name", callee); ("type", show et) ]);
-    None
+  | Some _, B_none -> None
   | Some et, B_name (n, p) -> Some (declare env ~report n p L_binding et (bare et))
-  | Some _, B_discard _ -> None
   | None, _ -> None
 
 let close_scope env outer inner =
@@ -1224,6 +1299,7 @@ and check_stmt env scope (s : stmt) : bool * local list =
         | Some (B.Fixed (_, r, _)) -> r <> Void
         | Some _ -> true
         | None -> false)
+      | E_struct _ -> t <> Poison
       | _ -> false
     in
     let unused () =
@@ -1420,11 +1496,14 @@ type hstate = Live | Consumed of int
 
 type loop_ctx = { start : (local * hstate) list; mutable inner : local list }
 
+let close_arg label name = if name = label then "sink " ^ name else label ^ ": sink " ^ name
+
 let close_text (l : local) =
   match l.lty with
-  | Handle H_file -> Printf.sprintf "`file_close(sink %s) else failure { ... }`" l.lname
-  | Handle H_conn -> Printf.sprintf "`connection_close(sink %s, 1000) ...`" l.lname
-  | _ -> Printf.sprintf "`listener_close(sink %s) ...`" l.lname
+  (* the label is left out when the handle is named like the parameter (SPEC 8.1) *)
+  | Handle H_file -> Printf.sprintf "`file_close(%s) else as failure`" (close_arg "handle" l.lname)
+  | Handle H_conn -> Printf.sprintf "`connection_close(%s, linger_milliseconds: 1000) ...`" (close_arg "peer" l.lname)
+  | _ -> Printf.sprintf "`listener_close(%s) ...`" (close_arg "server" l.lname)
 
 let not_closed (l : local) p = fail "handle_not_closed" p [ ("name", l.lname); ("close", close_text l) ]
 
@@ -1881,6 +1960,7 @@ let check_program (p : Prog.t) ~(mode : mode) ~(program : bool) =
             let t = collect (fun rep -> resolve_value_type rep ~example:c.cname c.cty_text) in
             (* not_constant: the first part that isn't a literal *)
             let rec literal (e : expr) =
+              ignore (struct_call [] e);
               match lit_of e with
               | Some _ -> ()
               | None -> (

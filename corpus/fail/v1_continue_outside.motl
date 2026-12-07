@@ -1,8 +1,8 @@
-// expect: error break_outside 3:5
-function helper() {
-    continue;
-}
+// expect: error break_outside 3:2
+function helper
+ continue;
+end function
 
-function main() {
-    helper();
-}
+function main
+ helper();
+end function

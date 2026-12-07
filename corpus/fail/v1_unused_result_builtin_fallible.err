@@ -1,2 +1,2 @@
-error: unused_result at 8:5: The result of `file_size` is thrown away.
-  help: `file_size` can fail, so `_ =` can't take it. Keep it and handle the error, then discard it: `let value: u64 = file_size(...) else failure { ... }` and `_ = value;`.
+error: unused_result at 8:2: The result of `file_size` is thrown away.
+  help: `file_size` can fail, so `_ =` can't take it. Keep it and handle the error, then discard it: `let value: u64 = file_size(...) else as failure` and `_ = value;`.

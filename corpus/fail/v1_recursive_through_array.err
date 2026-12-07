@@ -1,2 +1,2 @@
-error: recursive_type at 3:12: The struct `outer` contains itself, through the field `inner`.
+error: recursive_type at 3:9: The struct `outer` contains itself, through the field `inner`.
   help: A struct value can't contain itself, or it would be infinitely big. Store an index into an array instead.

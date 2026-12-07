@@ -1,7 +1,7 @@
 // expect: trap divide_by_zero
-function main() {
-    let left: u32 = 10;
-    mutable right: u32 = 1;
-    right = subtract(right, 1);
-    print_u64(divide_truncate(left, right));
-}
+function main
+ let left: u32 = 10;
+ mutable right: u32 = 1;
+ set right to subtract(right, 1);
+ print_u64(value: divide_truncate(left, right));
+end function

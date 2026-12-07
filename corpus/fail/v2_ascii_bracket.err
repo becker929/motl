@@ -1,0 +1,2 @@
+error: ascii_operator at 3:17: `[` has no meaning in MotL.
+  help: MotL writes arrays with words: the type `array 4 of u8`, the value `array(1, 2, 3, 4)`, and `items at 0` for an element.

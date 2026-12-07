@@ -1,2 +1,2 @@
-error: bad_string at 3:11: `\u{d800}` is a surrogate, not a character.
+error: bad_string at 3:14: `\u{d800}` is a surrogate, not a character.
   help: Use the character's own code point.

@@ -1,0 +1,4 @@
+// expect: error syntax_error 3:27
+function main
+    print_i64(value: inout);
+end function

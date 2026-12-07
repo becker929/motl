@@ -25,4 +25,4 @@ Expected output: `fixtures/output.expected`. The biggest maze is 41 × 21.
 
 ## The MotL part
 
-The queue is a fixed array with head and tail indices, and the parents are another array, indexed by `row × width + column`. Values only, with no references: this is how graphs work in v0.1, and it is the evidence the design doc's "graphs and cycles" gate asks for.
+The queue is a fixed array with head and tail indices, and the parents are another array, indexed by `row × width + column`. Values only, with no references: this is how graphs work in MotL, and it is the evidence the design doc's "graphs and cycles" gate asks for.

@@ -1,4 +1,4 @@
 // expect: trap overflow
-function main() {
-    print_i64(multiply(4611686018427387904, 2));
-}
+function main
+ print_i64(value: multiply(4611686018427387904, 2));
+end function

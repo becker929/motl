@@ -1,36 +1,31 @@
 // expect: exit 0
-function kind(number: u8) {
-    match number {
-        when 0 {
-            print("zero");
-        }
-        when 1, 2, 3 {
-            print("small");
-        }
-        else {
-            print("big");
-        }
-    }
-}
+function kind takes number: u8
+ match number
+  when 0 then
+   print(text: "zero");
+  when 1, 2, 3 then
+   print(text: "small");
+  else
+   print(text: "big");
+ end match
+end function
 
-function sign(number: i32) {
-    match number {
-        when negate(1) {
-            print("minus one");
-        }
-        else {
-            print("other");
-        }
-    }
-}
+function sign takes number: i32
+ match number
+  when negate(1) then
+   print(text: "minus one");
+  else
+   print(text: "other");
+ end match
+end function
 
-function main() {
-    kind(0);
-    print(" ");
-    kind(2);
-    print(" ");
-    kind(200);
-    print(" ");
-    sign(negate(1));
-    print("\n");
-}
+function main
+ kind(number: 0);
+ print(text: " ");
+ kind(number: 2);
+ print(text: " ");
+ kind(number: 200);
+ print(text: " ");
+ sign(number: negate(1));
+ print(text: "\n");
+end function

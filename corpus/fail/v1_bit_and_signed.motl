@@ -1,5 +1,5 @@
-// expect: error type_mismatch 4:23
-function main() {
-    let left: i32 = 1;
-    print_i64(bit_and(left, left));
-}
+// expect: error type_mismatch 4:27
+function main
+ let left: i32 = 1;
+ print_i64(value: bit_and(left, left));
+end function

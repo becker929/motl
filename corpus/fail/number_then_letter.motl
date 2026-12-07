@@ -1,4 +1,4 @@
 // expect: error bad_number 3
-function main() {
-    print_i64(12ab);
-}
+function main
+    print_i64(value: 12ab);
+end function

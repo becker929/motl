@@ -1,2 +1,2 @@
-error: bad_string at 3:11: Escapes use lowercase hex digits: `\u{E9}`.
+error: bad_string at 3:14: Escapes use lowercase hex digits: `\u{E9}`.
   help: Write `\u{e9}`.

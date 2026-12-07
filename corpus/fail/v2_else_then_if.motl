@@ -1,0 +1,11 @@
+// expect: error syntax_error 10:6
+function main
+ let count: i64 = 3;
+ if equal(count, 1) then
+  print(text: "one\n");
+ else
+  if equal(count, 3) then
+   print(text: "three\n");
+  end if
+ end if
+end function

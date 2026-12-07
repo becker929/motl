@@ -585,7 +585,7 @@ impl<'a> Fx<'a> {
             },
             ExprKind::Path(path) => self.path_value(path, ex),
             ExprKind::Call { .. } => self.call(e, expected, ex),
-            ExprKind::Struct { name, open, fields, close } => self.struct_lit(name, *open, fields, *close),
+            ExprKind::Struct { name, open, fields, close, modes } => self.struct_lit(name, *open, fields, *close, modes),
         }
     }
 
@@ -868,7 +868,13 @@ impl<'a> Fx<'a> {
 
     // ----- struct literals and conversions -----
 
-    fn struct_lit(&mut self, name: &Path, open: Pos, fields: &[(String, Pos, Expr)], close: Pos) -> Type {
+    fn struct_lit(&mut self, name: &Path, open: Pos, fields: &[(String, Pos, Expr)], close: Pos, modes: &[(Mode, Pos)]) -> Type {
+        // SPEC.md section 8.2: a value with no label that isn't a variable named like its field
+        for (fname, fpos, _) in fields {
+            if fname.is_empty() {
+                self.report("wrong_label.field", *fpos, &[("struct", &name.text)]);
+            }
+        }
         let id = self.struct_name(name, open);
         let Some(id) = id else {
             for (_, _, v) in fields {
@@ -881,7 +887,11 @@ impl<'a> Fx<'a> {
         let all = list_and(&names);
         let sname = self.bare(&Type::Struct(id));
         let mut given: Vec<(usize, Pos, &str)> = Vec::new();
-        for (fname, fpos, value) in fields {
+        for ((fname, fpos, value), (mode, mode_pos)) in fields.iter().zip(modes) {
+            if fname.is_empty() {
+                self.expr(value, None, Ex::default());
+                continue;
+            }
             match decl.iter().position(|f| &f.0 == fname) {
                 None => {
                     self.report("unknown_field", *fpos, &[("struct", &sname), ("field", fname), ("fields", &all)]);
@@ -892,6 +902,9 @@ impl<'a> Fx<'a> {
                         self.report("duplicate_field", *fpos, &[("field", fname)]);
                     } else {
                         given.push((k, *fpos, fname));
+                    }
+                    if *mode != Mode::Let {
+                        self.report("mode_mismatch.field", *mode_pos, &[("struct", &sname), ("mode", mode.word())]);
                     }
                     let t = decl[k].1.clone();
                     self.value(value, &t, Want::Other, Ex::default());
@@ -979,7 +992,7 @@ impl<'a> Fx<'a> {
     // ----- calls -----
 
     fn call(&mut self, e: &Expr, expected: Option<&Type>, ex: Ex) -> Type {
-        let ExprKind::Call { callee, open, args } = &e.kind else { unreachable!("a call") };
+        let ExprKind::Call { callee, open, args, .. } = &e.kind else { unreachable!("a call") };
         if let Some(lit) = literal_of(e) {
             self.an.call.insert(addr(e), CallTarget::NegLiteral);
             let inner = &args[0].expr;
@@ -1037,16 +1050,18 @@ impl<'a> Fx<'a> {
                 let info = &self.p.funcs[f];
                 let params: Vec<(Mode, Type)> = info.params.iter().map(|(m, _, t)| (*m, t.clone())).collect();
                 let (result, fails) = (info.result.clone(), info.fails);
+                let labels: Vec<String> = info.params.iter().map(|(_, n, _)| n.clone()).collect();
                 let sig = self.p.func_signature(f, name_text, self.m);
                 let texts = self.p.funcs[f].texts.clone();
-                self.fixed_args(name_text, callee.root_pos, &params, args, &sig, &texts);
+                self.fixed_args(name_text, callee.root_pos, &params, args, &sig, &texts, &labels);
                 (result, fails)
             }
             _ => match builtin(&callee.root).expect("a built-in") {
                 Builtin::Shared(op) => (self.shared(e, &callee.root, op, args, expected), None),
                 Builtin::Fixed(Fixed { params, result, fails }) => {
                     let sig = signature(&callee.root);
-                    self.fixed_args(name_text, callee.root_pos, &params, args, &sig, &[]);
+                    let labels = crate::builtins::labels(&callee.root);
+                    self.fixed_args(name_text, callee.root_pos, &params, args, &sig, &[], &labels);
                     (result, fails)
                 }
                 Builtin::Special(s) => (self.special(e, &callee.root, s, args, expected), None),
@@ -1116,8 +1131,41 @@ impl<'a> Fx<'a> {
         }
     }
 
+    /// SPEC.md section 8.1: after the count, the labels, left to right. An
+    /// operation takes none; on any other call a label not written is the
+    /// argument's own name when the argument is just a variable.
+    fn check_labels(&mut self, args: &[Arg], labels: &[String], sig: &str, name: &str) {
+        let operation = crate::builtins::is_operation(name);
+        for (a, l) in args.iter().zip(labels) {
+            if operation {
+                if !a.label.is_empty() {
+                    self.report("wrong_label.operation", a.label_pos, &[("name", name), ("signature", sig)]);
+                    return;
+                }
+            } else if !a.label.is_empty() {
+                if &a.label != l {
+                    self.report("wrong_label", a.label_pos, &[("label", &a.label), ("expected", l), ("signature", sig)]);
+                    return;
+                }
+            } else if bare_name(&a.expr) != Some(l.as_str()) {
+                self.report("wrong_label.missing", a.label_pos, &[("expected", l), ("signature", sig)]);
+                return;
+            }
+        }
+    }
+
     /// Arguments of a function with fixed parameter types.
-    fn fixed_args(&mut self, name: &str, pos: Pos, params: &[(Mode, Type)], args: &[Arg], sig: &str, texts: &[String]) {
+    #[allow(clippy::too_many_arguments)]
+    fn fixed_args(
+        &mut self,
+        name: &str,
+        pos: Pos,
+        params: &[(Mode, Type)],
+        args: &[Arg],
+        sig: &str,
+        texts: &[String],
+        labels: &[String],
+    ) {
         if args.len() != params.len() {
             let (n, m) = (count(params.len()), count(args.len()));
             self.report("wrong_arity", pos, &[("name", name), ("args_n", &n), ("args_m", &m), ("signature", sig)]);
@@ -1126,6 +1174,7 @@ impl<'a> Fx<'a> {
             }
             return;
         }
+        self.check_labels(args, labels, sig, name);
         for (k, (arg, (pmode, pty))) in args.iter().zip(params).enumerate() {
             self.mode_check(arg, *pmode, k + 1, name);
             let text = texts.get(k).map_or("", String::as_str);
@@ -1253,6 +1302,7 @@ impl<'a> Fx<'a> {
             }
             return failed(op);
         }
+        self.check_labels(args, &crate::builtins::labels(name), &sig, name);
         self.no_modes(args, name);
         let mut types: Vec<Option<Type>> = vec![None; args.len()];
         let mut strings: Vec<usize> = Vec::new();
@@ -1388,6 +1438,7 @@ impl<'a> Fx<'a> {
                 _ => Type::Unknown,
             };
         }
+        self.check_labels(args, &crate::builtins::labels(name), &sig, name);
         let arg = &args[0];
         if !matches!(s, Special::Print | Special::BytesOf) {
             for (k, a) in args.iter().enumerate() {
@@ -1546,15 +1597,10 @@ impl<'a> Fx<'a> {
     }
 
     /// The `else` binding of a failing value, or the errors of a wrong one.
-    fn else_binding(&mut self, oc: &ElseClause, fails: Option<usize>, callee: &str) -> Option<usize> {
+    fn else_binding(&mut self, oc: &ElseClause, fails: Option<usize>, _callee: &str) -> Option<usize> {
         let err_enum = fails?;
         match &oc.binding {
-            Binding::None => {
-                let shown = self.show(&Type::Enum(err_enum));
-                self.report("bad_else.missing_binding", oc.pos, &[("name", callee), ("type", &shown)]);
-                None
-            }
-            Binding::Underscore => None,
+            Binding::None => None,
             Binding::Name(name, pos) => {
                 self.name_check(name, *pos, "variable");
                 let t = Type::Enum(err_enum);
@@ -1580,7 +1626,7 @@ impl<'a> Fx<'a> {
 
     fn callee_text(e: &Expr) -> String {
         match &e.kind {
-            ExprKind::Call { callee, .. } => callee.text.clone(),
+            ExprKind::Call { callee, .. } | ExprKind::Struct { name: callee, .. } => callee.text.clone(),
             _ => e.text.clone(),
         }
     }
@@ -1666,11 +1712,16 @@ impl<'a> Fx<'a> {
                 Ok(false)
             }
             StatementKind::Call { call, otherwise } => {
-                self.expr(call, None, Ex { stmt: true, handled: otherwise.is_some(), ..top });
+                let t = self.expr(call, None, Ex { stmt: true, handled: otherwise.is_some(), ..top });
+                // a call on a struct's name is a struct literal (SPEC.md section 8.2)
+                let literal = matches!(call.kind, ExprKind::Struct { .. }) && !t.unknown();
+                if literal {
+                    self.report("unused_result", call.pos, &[("name", &Self::callee_text(call))]);
+                }
                 let mut binding = None;
                 if let Some(oc) = otherwise {
                     let fails = self.failing.get(&addr(call)).copied();
-                    let known = self.an.call.contains_key(&addr(call));
+                    let known = self.an.call.contains_key(&addr(call)) || literal;
                     if fails.is_some() {
                         self.an.else_kind.insert(addr(s), ElseKind::Fallible);
                         binding = self.else_binding(oc, fails, &Self::callee_text(call));
@@ -1971,17 +2022,17 @@ fn conversion_help(kind: Conversion, from: &Type, to: &Type, to_shown: &str) -> 
     if from == to {
         format!("It is already {to_shown}. Remove the conversion.")
     } else if kind == Conversion::Truncate && from.is_int() && to.is_int() && to.bits() >= from.bits() {
-        "Use `as`, which converts any value that fits.".to_string()
+        "Use `convert`, which converts any value that fits.".to_string()
     } else if kind == Conversion::Bitcast && from.is_num() && to.is_num() && from.bits() != to.bits() {
         "Bit casts keep the bits, so both types must have the same width.".to_string()
     } else if (kind != Conversion::As && (is_enum(from) || is_enum(to)))
         || (kind == Conversion::Truncate && *from == Type::F32 && *to == Type::F64)
     {
-        "Use `as`.".to_string()
+        "Use `convert`.".to_string()
     } else if not_number(from) || not_number(to) {
-        "Only numbers and enums convert.".to_string()
+        "Only numbers and choices convert.".to_string()
     } else {
-        "See the conversion table: `as` for exact, `truncate` for rounding or cutting.".to_string()
+        "See the conversion table: `convert` for exact, `truncate` for rounding or cutting.".to_string()
     }
 }
 
@@ -2094,4 +2145,12 @@ fn check_function_in(p: &Program, an: &mut Annot, m: usize, item: usize, calls: 
     fx.finish(body, ends)?;
     calls.extend(fx.calls.iter().copied());
     Ok(())
+}
+
+/// SPEC.md section 8.1: an argument that is just a variable's name.
+pub fn bare_name(e: &Expr) -> Option<&str> {
+    match &e.kind {
+        ExprKind::Path(p) if p.parts.is_empty() => Some(p.root.as_str()),
+        _ => None,
+    }
 }

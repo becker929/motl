@@ -1,0 +1,7 @@
+// expect: error syntax_error 5:5
+function main
+    while true do
+        break;
+    else
+    end while
+end function

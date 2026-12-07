@@ -1,0 +1,2 @@
+error: syntax_error at 3:31: Expected `to` after the value in `convert`, found `of`.
+  help: Write the value, then the type: `convert count to u8`.

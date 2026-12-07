@@ -1,0 +1,4 @@
+// expect: error syntax_error 3:10
+struct point
+    east i64
+end struct

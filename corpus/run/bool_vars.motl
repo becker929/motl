@@ -1,13 +1,13 @@
 // expect: exit 0
-function main() {
-    let bigger: bool = greater(3, 2);
-    mutable flipped: bool = bigger;
-    flipped = not(flipped);
-    if bigger {
-        print("bigger ");
-    } else {
-        print("smaller ");
-    }
-    print_bool(flipped);
-    print("\n");
-}
+function main
+ let bigger: bool = greater(3, 2);
+ mutable flipped: bool = bigger;
+ set flipped to not(flipped);
+ if bigger then
+  print(text: "bigger ");
+ else
+  print(text: "smaller ");
+ end if
+ print_bool(value: flipped);
+ print(text: "\n");
+end function

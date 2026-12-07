@@ -1,0 +1,2 @@
+error: syntax_error at 2:8: Expected a choice name after `choice`, found `5`.
+  help: A choice lists one variant per line and closes with `end choice`: `choice color`, then `red`, `green` and `blue`, then `end choice`.

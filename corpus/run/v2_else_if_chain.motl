@@ -1,0 +1,11 @@
+// expect: exit 0
+function main
+ let count: i64 = 2;
+ if equal(count, 1) then
+  print(text: "one\n");
+ else if equal(count, 2) then
+  print(text: "two\n");
+ else
+  print(text: "more\n");
+ end if
+end function

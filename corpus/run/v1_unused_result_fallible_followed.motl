@@ -1,19 +1,19 @@
 // expect: exit 0
-choice check_error {
-    bad
-}
+choice check_error
+ bad
+end choice
 
-function check(value: i64): i64 fails check_error {
-    if less(value, 0) {
-        fail check_error.bad;
-    }
-    return value;
-}
+function check takes value: i64 returns i64 fails check_error
+ if less(value, 0) then
+  fail check_error.bad;
+ end if
+ return value;
+end function
 
-function main() {
-    let value: i64 = check(1) else _ {
-        return;
-    }
-    _ = value;
-    print("kept\n");
-}
+function main
+ let value: i64 = check(value: 1) else
+  return;
+ end else
+ _ = value;
+ print(text: "kept\n");
+end function

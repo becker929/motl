@@ -1,19 +1,19 @@
 // expect: exit 0
-function show(value: i64) {
-    print_i64(value);
-    print(" ");
-}
+function show takes value: i64
+ print_i64(value);
+ print(text: " ");
+end function
 
-function wide(value: u64): u64 {
-    return value;
-}
+function wide takes value: u64 returns u64
+ return value;
+end function
 
-function main() {
-    let small: u32 = 4000000000;
-    show(small);
-    let byte: u8 = 255;
-    print_u64(wide(byte));
-    let half: i16 = negate(7);
-    show(half);
-    print("\n");
-}
+function main
+ let small: u32 = 4000000000;
+ show(value: small);
+ let byte: u8 = 255;
+ print_u64(value: wide(value: byte));
+ let half: i16 = negate(7);
+ show(value: half);
+ print(text: "\n");
+end function

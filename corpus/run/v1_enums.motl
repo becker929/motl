@@ -1,30 +1,28 @@
 // expect: exit 0
-choice color {
-    red,
-    green,
-    blue
-}
+choice color
+ red
+ green
+ blue
+end choice
 
-function describe(shade: color) {
-    match shade {
-        when color.red {
-            print("red");
-        }
-        when color.green, color.blue {
-            print("cool");
-        }
-    }
-}
+function describe takes shade: color
+ match shade
+  when color.red then
+   print(text: "red");
+  when color.green, color.blue then
+   print(text: "cool");
+ end match
+end function
 
-function main() {
-    describe(color.red);
-    print(" ");
-    describe(color.blue);
-    print(" ");
-    print_u64(as(u8, color.blue));
-    print(" ");
-    let picked: color = as(color, 1);
-    print_bool(equal(picked, color.green));
-    print_bool(not_equal(picked, color.red));
-    print("\n");
-}
+function main
+ describe(shade: color.red);
+ print(text: " ");
+ describe(shade: color.blue);
+ print(text: " ");
+ print_u64(value: convert color.blue to u8);
+ print(text: " ");
+ let picked: color = convert 1 to color;
+ print_bool(value: equal(picked, color.green));
+ print_bool(value: not_equal(picked, color.red));
+ print(text: "\n");
+end function

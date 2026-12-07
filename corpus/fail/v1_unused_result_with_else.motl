@@ -1,11 +1,11 @@
-// expect: error unused_result 8:5
-constant name: [5]u8 = bytes_of("x.txt");
+// expect: error unused_result 8:2
+constant name: array 5 of u8 = bytes_of(text: "x.txt");
 
-function main() {
-    mutable document: file = file_open_read(name[0..5]) else _ {
-        return;
-    }
-    length(sink document) else _ {
-        return;
-    }
-}
+function main
+ mutable document: file = file_open_read(path: name from 0 to 5) else
+  return;
+ end else
+ length(values: sink document) else
+  return;
+ end else
+end function

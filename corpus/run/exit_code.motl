@@ -1,5 +1,5 @@
 // expect: exit 3
-function main() {
-    print("bye\n");
-    exit(3);
-}
+function main
+ print(text: "bye\n");
+ exit(code: 3);
+end function

@@ -1,5 +1,5 @@
-// expect: error unknown_word 3:9
-function main() {
-    let xx: i64 = 1;
-    print_i64(xx);
-}
+// expect: error unknown_word 3:6
+function main
+ let xx: i64 = 1;
+ print_i64(value: xx);
+end function

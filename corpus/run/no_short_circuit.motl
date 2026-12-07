@@ -1,12 +1,12 @@
 // expect: exit 0
-function loud(): bool {
-    print("loud ");
-    return true;
-}
+function loud returns bool
+ print(text: "loud ");
+ return true;
+end function
 
-function main() {
-    print_bool(or(true, loud()));
-    print(" ");
-    print_bool(and(false, loud()));
-    print("\n");
-}
+function main
+ print_bool(value: or(true, loud()));
+ print(text: " ");
+ print_bool(value: and(false, loud()));
+ print(text: "\n");
+end function

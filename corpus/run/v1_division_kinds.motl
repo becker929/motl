@@ -1,17 +1,17 @@
 // expect: exit 0
-function main() {
-    let left: i32 = negate(7);
-    print_i64(divide_truncate(left, 2));
-    print(" ");
-    print_i64(divide_floor(left, 2));
-    print(" ");
-    print_i64(remainder(left, 2));
-    print(" ");
-    print_i64(modulo(left, 2));
-    print(" ");
-    let right: u16 = 17;
-    print_u64(divide_floor(right, 5));
-    print(" ");
-    print_u64(modulo(right, 5));
-    print("\n");
-}
+function main
+ let left: i32 = negate(7);
+ print_i64(value: divide_truncate(left, 2));
+ print(text: " ");
+ print_i64(value: divide_floor(left, 2));
+ print(text: " ");
+ print_i64(value: remainder(left, 2));
+ print(text: " ");
+ print_i64(value: modulo(left, 2));
+ print(text: " ");
+ let right: u16 = 17;
+ print_u64(value: divide_floor(right, 5));
+ print(text: " ");
+ print_u64(value: modulo(right, 5));
+ print(text: "\n");
+end function

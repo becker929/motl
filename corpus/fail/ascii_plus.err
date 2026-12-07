@@ -1,2 +1,2 @@
-error: ascii_operator at 3:17: `+` is not an operator in MotL.
-  help: Operations are written as calls: `add(left, right)`, not `left + right`.
+error: ascii_operator at 3:24: `+` is not an operator in MotL.
+  help: Operations are written as calls: `add(count, 1)`, not `count + 1`.

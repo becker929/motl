@@ -1,0 +1,5 @@
+// expect: error wrong_label 4:12
+function main
+ let count: i64 = 1;
+ print_i64(count);
+end function

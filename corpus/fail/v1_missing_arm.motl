@@ -1,21 +1,19 @@
-// expect: error missing_arm 16:5
-choice color {
-    red,
-    green,
-    blue
-}
+// expect: error missing_arm 14:2
+choice color
+ red
+ green
+ blue
+end choice
 
-function show(shade: color) {
-    match shade {
-        when color.red {
-            print("r");
-        }
-        when color.green {
-            print("g");
-        }
-    }
-}
+function show takes shade: color
+ match shade
+  when color.red then
+   print(text: "r");
+  when color.green then
+   print(text: "g");
+ end match
+end function
 
-function main() {
-    show(color.red);
-}
+function main
+ show(shade: color.red);
+end function

@@ -1,2 +1,2 @@
-error: handle_in_value at 5:19: A `file` handle can't be stored here.
+error: handle_in_value at 5:16: A `file` handle can't be stored here.
   help: A handle lives in one `mutable` and is closed exactly once, so it can't be copied into other values. Declare it `mutable document: file = ...`.

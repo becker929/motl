@@ -1,15 +1,15 @@
-public choice class {
-    ok,
-    client_error,
-    other
-}
+public choice class
+ ok
+ client_error
+ other
+end choice
 
-public function status_class(code: u16): class {
-    if and(greater_or_equal(code, 200), less(code, 300)) {
-        return class.ok;
-    }
-    if and(greater_or_equal(code, 400), less(code, 500)) {
-        return class.client_error;
-    }
-    return class.other;
-}
+public function status_class takes code: u16 returns class
+ if and(greater_or_equal(code, 200), less(code, 300)) then
+  return class.ok;
+ end if
+ if and(greater_or_equal(code, 400), less(code, 500)) then
+  return class.client_error;
+ end if
+ return class.other;
+end function

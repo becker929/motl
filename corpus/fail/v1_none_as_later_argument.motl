@@ -1,7 +1,7 @@
-// expect: error type_mismatch 4:21
-function main() {
-    let number: i64 = 1;
-    if less(number, none) {
-        print("x");
-    }
-}
+// expect: error type_mismatch 4:18
+function main
+ let number: i64 = 1;
+ if less(number, none) then
+  print(text: "x");
+ end if
+end function

@@ -196,9 +196,9 @@ static size_t match_string(const Text *t, size_t i, Buf *value, Cps *cps) {
 }
 
 /* punct  \.\.|_(?![A-Za-z0-9_])|=(?!=)|[()\[\]{},:;.?] */
+/* punct  _(?![A-Za-z0-9_])|=(?!=)|\.(?!\.)|[(),:;] */
 static size_t match_punct(const Text *t, size_t i, TokKind *kind) {
     uint32_t c = at(t, i);
-    if (c == '.' && at(t, i + 1) == '.') { *kind = T_DOTDOT; return 2; }
     if (c == '_') {
         if (is_word(at(t, i + 1))) return 0;
         *kind = T_UNDERSCORE;
@@ -209,18 +209,17 @@ static size_t match_punct(const Text *t, size_t i, TokKind *kind) {
         *kind = T_ASSIGN;
         return 1;
     }
+    if (c == '.') {
+        if (at(t, i + 1) == '.') return 0;
+        *kind = T_DOT;
+        return 1;
+    }
     switch (c) {
     case '(': *kind = T_LPAREN; return 1;
     case ')': *kind = T_RPAREN; return 1;
-    case '[': *kind = T_LBRACKET; return 1;
-    case ']': *kind = T_RBRACKET; return 1;
-    case '{': *kind = T_LBRACE; return 1;
-    case '}': *kind = T_RBRACE; return 1;
     case ',': *kind = T_COMMA; return 1;
     case ':': *kind = T_COLON; return 1;
     case ';': *kind = T_SEMI; return 1;
-    case '.': *kind = T_DOT; return 1;
-    case '?': *kind = T_QUESTION; return 1;
     default: return 0;
     }
 }
@@ -229,13 +228,15 @@ static const struct {
     const char *word;
     TokKind kind;
 } KEYWORDS[] = {
-    {"function", T_FN}, {"let", T_LET}, {"mutable", T_VAR}, {"if", T_IF}, {"else", T_ELSE},
-    {"while", T_WHILE}, {"for", T_FOR}, {"in", T_IN}, {"match", T_MATCH}, {"when", T_WHEN},
-    {"break", T_BREAK}, {"continue", T_CONTINUE}, {"return", T_RETURN}, {"fail", T_FAIL},
-    {"fails", T_FAILS}, {"true", T_TRUE}, {"false", T_FALSE}, {"none", T_NONE}, {"some", T_SOME},
-    {"public", T_PUB}, {"use", T_USE}, {"struct", T_STRUCT}, {"choice", T_ENUM}, {"constant", T_CONST},
-    {"inout", T_INOUT}, {"sink", T_SINK}, {"test", T_TEST}, {"as", T_AS}, {"truncate", T_TRUNCATE},
-    {"bitcast", T_BITCAST},
+    {"function", T_FN}, {"takes", T_TAKES}, {"returns", T_RETURNS}, {"fails", T_FAILS}, {"let", T_LET},
+    {"mutable", T_VAR}, {"set", T_SET}, {"to", T_TO}, {"if", T_IF}, {"then", T_THEN}, {"else", T_ELSE},
+    {"while", T_WHILE}, {"do", T_DO}, {"for", T_FOR}, {"in", T_IN}, {"match", T_MATCH}, {"when", T_WHEN},
+    {"end", T_END}, {"break", T_BREAK}, {"continue", T_CONTINUE}, {"return", T_RETURN}, {"fail", T_FAIL},
+    {"true", T_TRUE}, {"false", T_FALSE}, {"none", T_NONE}, {"some", T_SOME}, {"public", T_PUB},
+    {"use", T_USE}, {"struct", T_STRUCT}, {"choice", T_ENUM}, {"constant", T_CONST}, {"inout", T_INOUT},
+    {"sink", T_SINK}, {"test", T_TEST}, {"convert", T_CONVERT}, {"truncate", T_TRUNCATE},
+    {"bitcast", T_BITCAST}, {"as", T_AS}, {"array", T_ARRAY}, {"slice", T_SLICE}, {"optional", T_OPTIONAL},
+    {"of", T_OF}, {"at", T_AT}, {"from", T_FROM},
 };
 
 static char *ascii_text(const Text *t, size_t i, size_t n) {
@@ -398,6 +399,12 @@ static _Noreturn void no_match(const Text *t, size_t i, Pos pos) {
     case '\'': fail("ascii_operator", pos, "ascii_operator.quote", NULL);
     case '#': fail("ascii_operator", pos, "ascii_operator.hash", NULL);
     case '@': case '$': case '\\': case '`': fail("ascii_operator", pos, "ascii_operator.other", "ch", ch, NULL);
+    case '[': case ']': fail("ascii_operator", pos, "ascii_operator.bracket", "ch", ch, NULL);
+    case '{': case '}': fail("ascii_operator", pos, "ascii_operator.brace", "ch", ch, NULL);
+    case '?': fail("ascii_operator", pos, "ascii_operator.question", NULL);
+    case '.':
+        if (at(t, i + 1) == '.') fail("ascii_operator", pos, "ascii_operator.dot_dot", NULL);
+        break;
     case '=':
         if (at(t, i + 1) == '=') fail("ascii_operator", pos, "ascii_operator.equal_equal", NULL);
         break;
@@ -411,6 +418,13 @@ static _Noreturn void no_match(const Text *t, size_t i, Pos pos) {
     fail("illegal_character", pos, "illegal_character.control", "U", u_plus(c), NULL);
 }
 
+bool no_space_between(TokKind a, TokKind b) {
+    if (b == T_COMMA || b == T_SEMI || b == T_COLON || b == T_RPAREN || b == T_DOT) return true;
+    if (a == T_LPAREN || a == T_DOT) return true;
+    return b == T_LPAREN && (a == T_IDENT || a == T_ARRAY);
+}
+
+/* ${found} for a token, MESSAGES.md section 3 */
 Token *lex(const Source *src, int file, int *count) {
     (void)file;
     Text t = {src->cps, src->len};
@@ -434,7 +448,11 @@ Token *lex(const Source *src, int file, int *count) {
     while (i < t.len) {
         Pos pos = src->pos[i];
         size_t n;
-        if ((n = match_space(&t, i)) || (n = match_comment(&t, i))) {
+        if ((n = match_space(&t, i))) {
+            i += n;
+            continue;
+        }
+        if ((n = match_comment(&t, i))) {
             i += n;
             continue;
         }

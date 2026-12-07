@@ -1,6 +1,6 @@
-// expect: error type_mismatch 4:22
-function main() {
-    let natural: u32 = 1;
-    let index: i32 = natural;
-    print_i64(index);
-}
+// expect: error type_mismatch 4:19
+function main
+ let natural: u32 = 1;
+ let index: i32 = natural;
+ print_i64(value: index);
+end function

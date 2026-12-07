@@ -1,2 +1,2 @@
-error: type_mismatch at 3:26: Argument 1 of `add` must be a number, but this is `bool`.
-  help: It is written `add(left, right)`, where both are the same number type.
+error: type_mismatch at 3:23: Argument 1 of `add` must be a number, but this is `bool`.
+  help: It is written `add(..., ...)`, where both are the same number type.

@@ -1,0 +1,3 @@
+// expect: error syntax_error 2:34
+function show takes bytes: slice u8
+end function

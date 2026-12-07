@@ -1,4 +1,4 @@
-// expect: error bad_string 3:11
-function main() {
-    print("a	b");
-}
+// expect: error bad_string 3:14
+function main
+ print(text: "a	b");
+end function

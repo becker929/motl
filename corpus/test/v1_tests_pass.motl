@@ -1,12 +1,12 @@
 // expect: test 0
-function double(number: i64): i64 {
-    return multiply(number, 2);
-}
+function double takes number: i64 returns i64
+ return multiply(number, 2);
+end function
 
-test "doubles" {
-    expect_equal(double(4), 8);
-}
+test "doubles"
+ expect_equal(got: double(number: 4), expected: 8);
+end test
 
-test "compares" {
-    expect(less(double(1), double(2)));
-}
+test "compares"
+ expect(condition: less(double(number: 1), double(number: 2)));
+end test

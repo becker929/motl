@@ -1,5 +1,5 @@
 // expect: error bad_identifier 3
-function main() {
-    let aa__bb: i64 = 1;
-    print_i64(aa__bb);
-}
+function main
+ let aa__bb: i64 = 1;
+ print_i64(value: aa__bb);
+end function

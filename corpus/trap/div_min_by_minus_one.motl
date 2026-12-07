@@ -1,4 +1,4 @@
 // expect: trap overflow
-function main() {
-    print_i64(divide_floor(subtract(negate(9223372036854775807), 1), negate(1)));
-}
+function main
+ print_i64(value: divide_floor(subtract(negate(9223372036854775807), 1), negate(1)));
+end function

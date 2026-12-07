@@ -1,5 +1,5 @@
 // expect: trap overflow
-function main() {
-    let left: u8 = 200;
-    print_u64(add(left, 100));
-}
+function main
+ let left: u8 = 200;
+ print_u64(value: add(left, 100));
+end function

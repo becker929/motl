@@ -20,6 +20,7 @@ let words = [|
   ("answer", 0);
   ("area", 3);
   ("arithmetic", 3);
+  ("array", 0);
   ("as", 0);
   ("at", 0);
   ("back", 0);
@@ -63,9 +64,11 @@ let words = [|
   ("color", 0);
   ("column", 0);
   ("common", 3);
+  ("condition", 0);
   ("connection", 0);
   ("constant", 0);
   ("content", 4);
+  ("convert", 0);
   ("copied", 0);
   ("copy", 0);
   ("corner", 0);
@@ -92,6 +95,7 @@ let words = [|
   ("distance", 0);
   ("divide", 0);
   ("divisor", 3);
+  ("do", 0);
   ("document", 0);
   ("done", 0);
   ("dot", 0);
@@ -114,6 +118,7 @@ let words = [|
   ("exists", 0);
   ("exit", 0);
   ("expect", 0);
+  ("expected", 0);
   ("exponent", 3);
   ("expression", 5);
   ("extra", 0);
@@ -272,6 +277,7 @@ let words = [|
   ("open", 0);
   ("operand", 5);
   ("operator", 5);
+  ("optional", 0);
   ("or", 0);
   ("origin", 3);
   ("other", 0);
@@ -337,6 +343,7 @@ let words = [|
   ("response", 4);
   ("rest", 0);
   ("result", 0);
+  ("returns", 0);
   ("riff", 1);
   ("right", 0);
   ("room", 0);
@@ -356,6 +363,7 @@ let words = [|
   ("sent", 4);
   ("serve", 4);
   ("server", 4);
+  ("set", 0);
   ("seven", 0);
   ("shade", 0);
   ("shape", 3);
@@ -369,6 +377,7 @@ let words = [|
   ("sizes", 0);
   ("slash", 4);
   ("sleep", 0);
+  ("slice", 0);
   ("slot", 0);
   ("small", 0);
   ("smallest", 0);
@@ -394,12 +403,14 @@ let words = [|
   ("tag", 0);
   ("tail", 0);
   ("take", 0);
+  ("takes", 0);
   ("target", 0);
   ("tcp", 0);
   ("tenth", 0);
   ("test", 0);
   ("tests", 0);
   ("text", 0);
+  ("then", 0);
   ("third", 0);
   ("three", 0);
   ("tick", 6);

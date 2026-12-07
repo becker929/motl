@@ -1,2 +1,2 @@
-error: not_callable at 4:24: Only functions can be called, and this is `i64`.
-  help: Call a function by its name: `name(...)` or `module.name(...)`.
+error: syntax_error at 4:34: Expected `,` or `)` in the call to `print_i64`, found `(`.
+  help: Separate arguments with commas and close the call with `)`.

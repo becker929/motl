@@ -1,4 +1,4 @@
-// expect: error wrong_arity 3:5
-function main() {
-    connection_abort();
-}
+// expect: error wrong_arity 3:2
+function main
+ connection_abort();
+end function

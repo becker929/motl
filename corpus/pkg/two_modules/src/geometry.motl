@@ -1,12 +1,12 @@
-public struct point {
-    east: i64,
-    north: i64
-}
+public struct point
+ east: i64
+ north: i64
+end struct
 
-function product(left: i64, right: i64): i64 {
-    return multiply(left, right);
-}
+function product takes left: i64, right: i64 returns i64
+ return multiply(left, right);
+end function
 
-public function area(location: point): i64 {
-    return product(location.east, location.north);
-}
+public function area takes location: point returns i64
+ return product(left: location.east, right: location.north);
+end function

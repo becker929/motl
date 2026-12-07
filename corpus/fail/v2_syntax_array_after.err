@@ -1,0 +1,2 @@
+error: syntax_error at 3:42: Expected `,` or `)` in the array, found `2`.
+  help: Separate elements with commas and close the array with `)`: `array(1, 2, 3)`.

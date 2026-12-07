@@ -1,8 +1,8 @@
-// expect: error void_value 3:11
-function main() {
-    later(print("x"));
-}
+// expect: error void_value 3:16
+function main
+ later(number: print(text: "x"));
+end function
 
-function later(number: xyz) {
-    _ = number;
-}
+function later takes number: xyz
+ _ = number;
+end function

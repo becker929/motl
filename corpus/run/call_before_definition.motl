@@ -1,9 +1,9 @@
 // expect: exit 0
-function main() {
-    print_i64(twice(21));
-    print("\n");
-}
+function main
+ print_i64(value: twice(value: 21));
+ print(text: "\n");
+end function
 
-function twice(value: i64): i64 {
-    return multiply(value, 2);
-}
+function twice takes value: i64 returns i64
+ return multiply(value, 2);
+end function

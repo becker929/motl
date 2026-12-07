@@ -1,19 +1,19 @@
 // expect: exit 0
-function steps(start: i64): i64 {
-    mutable number: i64 = start;
-    mutable count: i64 = 0;
-    while not_equal(number, 1) {
-        if equal(remainder(number, 2), 0) {
-            number = divide_truncate(number, 2);
-        } else {
-            number = add(multiply(number, 3), 1);
-        }
-        count = add(count, 1);
-    }
-    return count;
-}
+function steps takes start: i64 returns i64
+ mutable number: i64 = start;
+ mutable count: i64 = 0;
+ while not_equal(number, 1) do
+  if equal(remainder(number, 2), 0) then
+   set number to divide_truncate(number, 2);
+  else
+   set number to add(multiply(number, 3), 1);
+  end if
+  set count to add(count, 1);
+ end while
+ return count;
+end function
 
-function main() {
-    print_i64(steps(27));
-    print("\n");
-}
+function main
+ print_i64(value: steps(start: 27));
+ print(text: "\n");
+end function

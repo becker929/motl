@@ -1,8 +1,8 @@
-// expect: error unknown_word 4:5
-choice color {
-    red,
-    teal
-}
+// expect: error unknown_word 4:2
+choice color
+ red
+ teal
+end choice
 
-function main() {
-}
+function main
+end function
