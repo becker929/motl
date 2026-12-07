@@ -1,0 +1,144 @@
+# MotL roadmap: Rust compiler, ZPKT engine, self-hosting
+
+As of 7 Dec 2026.
+
+MotL's goal is to carry large programs, starting with ZPKT's audio engine. The path: one hardened Rust compiler, a ladder of audio targets that each force new language features, and a compiler written in MotL once ZPKT is in good shape.
+
+## At a glance
+
+Read down a column to follow one track. ZPKT work starts at phase 3, once the compiler is consolidated. Self-hosting starts once ZPKT is good.
+
+| Phase | Language | Rust compiler | ZPKT | Self-hosting |
+| --- | --- | --- | --- | --- |
+| 0. Land v0.2 | v0.2 | Three compilers agree | HTTP checks on the Mac | Starts once ZPKT is good |
+| 1. Harden Rust | v0.2 | No wildcards, no panics, default | | |
+| 2. v0.3 in Rust | v0.3: settle the decision log | C, OCaml frozen; `motlc fmt` | | |
+| 3. Offline audio | v0.4: regions, choices with data | Interpreter, language server; OCaml retired | `wav_tools`, `render`, `effects` | |
+| 4. Real time | v0.5: `realtime`, threads, queues | WebAssembly; C retired | `realtime` | |
+| 5. Engine | v0.6: vectorizing, profiler | Incremental builds | `engine`; `hands` adapter | |
+| 6. Retire Live | Stable | Bootstrap for self-hosting | Clips, arrangement, export: no Live | MotL compiler written in MotL |
+
+## What holds throughout
+
+Every phase keeps the same five commitments.
+
+1. **Nothing hidden.** Each new power arrives as a visible word the compiler checks. Allocation, blocking and time become visible too.
+2. **One stored form.** Files hold one canonical text. Views vary by screen.
+3. **Readable on a phone and aloud.** New syntax is drawn at 40 columns before it is adopted.
+4. **A real program drives each feature.** Features come from targets, not from wish lists.
+5. **Every step pays off alone.** Stopping after any phase still leaves something useful.
+
+[DECISIONS.md](DECISIONS.md) holds the open design choices. This roadmap orders the work around them.
+
+## The phases
+
+There are seven phases, from landing v0.2 to retiring Live. Each phase ends at a gate: checks that must pass before the next phase starts. Phases are in order, but have no dates yet.
+
+| Phase | Delivers | Language | Gate |
+| --- | --- | --- | --- |
+| 0. Land v0.2 | PR #14 merged on 7 Dec. Run the HTTP target checks on the Mac | v0.2 | #14 merged; `targets/check.py` and `fuzz_http.py` pass |
+| 1. Harden Rust | Checked exhaustiveness, no panics, a fuzzed compiler, a pinned toolchain. Rust becomes the default | v0.2 | No wildcard arms on syntax-tree types; a long fuzz run finds no panic; every tool defaults to Rust |
+| 2. v0.3 in Rust only | Freeze C and OCaml at v0.2. Settle the decision log. `motlc fmt` replaces `format.py`. Built-in tables are generated | v0.3 | Every decision is Decided or Dropped; corpus passes; frozen compilers still agree on v0.2 programs |
+| 3. Offline audio | Targets `wav_tools`, `render` and `effects`. An interpreter as a second opinion. A language server. OCaml retired | v0.4: regions, choices with data, `for value in values`, math library, WAV files | `ears` matches reference renders |
+| 4. Real time | Target `realtime`. A WebAssembly build of the compiler. C retired | v0.5: `realtime`, threads, lock-free queues, audio devices, MIDI | The checker proves the audio callback; a load test shows no dropouts |
+| 5. Engine | Target `engine`: tracks, graph, automation, project files. `hands` gets a MotL adapter | v0.6: vectorizable loops, a profiler, incremental builds | `hands` drives the engine with the intents it sends Live; `ears` needs no change |
+| 6. Retire Live | Clips, arrangement and export. Self-hosting opens | stable | One ZPKT track made end to end without Live |
+
+This moves the cut to one compiler earlier than first discussed. Implementing v0.3 three times would triple 28 decisions' worth of work. Decided 7 Dec: freeze before v0.3, with Rust as the one compiler.
+
+## Rust compiler: consolidation and upgrade
+
+Rust becomes the one reference compiler. It was chosen for checked exhaustiveness, its toolchain on the Mac, and its ecosystem for large-codebase tools. Its costs are more code than OCaml and some borrow-checker friction.
+
+**Where it stands (7 Dec 2026).** All 520 corpus tests pass. Unsafe code is forbidden. It has no dependencies. Against that:
+
+| Measure | Now | Target | Phase |
+| --- | --- | --- | --- |
+| Lines (without generated tables) | 8,900 | about 6,000 | 2 |
+| Wildcard `_ =>` arms | 129 | 0 on syntax-tree types | 1 |
+| `unwrap`, `expect`, `panic!` | 27 | 0, enforced by lint | 1 |
+| `.clone()` calls | 158 | Most gone with typed ids | 2 |
+| Unit tests | 1 | Per pass, plus fuzzing | 1 |
+
+**Steps, in order:**
+
+1. **Exhaustiveness (phase 1).** Replace every wildcard arm with explicit ones. Make clippy's `wildcard_enum_match_arm` an error. Adding a node kind then lists every site to update.
+2. **Never panic (phase 1).** Deny `unwrap_used`, `expect_used`, `panic` and `indexing_slicing`. Fuzz the compiler with the corpus as seeds. Add a nesting-depth limit with its own message.
+3. **Pin and default (phase 1).** Add `rust-toolchain.toml`. Make Rust the default in `tools/motl.py`, `targets/check.py` and the IDE. Keep zero dependencies, with a short written exception list.
+4. **Freeze the others (phase 2).** C and OCaml stay at v0.2. Corpus tests name the version they need. The fuzzer keeps comparing all three on v0.2 programs.
+5. **One source for built-ins (phase 2).** Generate signatures and labels from SPEC's tables and `motl_rt.h`. Hand-copied tables drifted during the #4 merge.
+6. **One parser (phase 2).** Move formatting into the compiler as `motlc fmt`. The Python formatter's separate parser goes away.
+7. **Smaller code (phase 2).** One node table with typed ids, and one shared walker for the passes.
+8. **A second opinion (phase 3).** A reference interpreter runs programs; its results must match the compiled C. It replaces three-way agreement, and later powers a step debugger.
+9. **Language server (phase 3).** Errors as you type, hover that shows `less(a, b)` as `a < b`, go-to-definition, fix-its from help texts.
+10. **WebAssembly (phase 4).** The IDE checks and formats code on the phone, with no server.
+11. **Retire OCaml (phase 3), then C (phase 4).** OCaml goes first: its toolchain already fails here. C goes once the interpreter covers its role. Its sanitizer run stays in CI until then.
+
+## ZPKT: from Live to one MotL engine
+
+The goal is a single audio engine in MotL, replacing Ableton Live and third-party effects. The work replaces Live one piece at a time. Live keeps running until the engine can do its job.
+
+ZPKT's existing parts anchor every step. `ears` measures sound, so it judges whether MotL's output is right. `hands` turns intent into changes in Live, so it gets a MotL adapter later.
+
+**Why MotL fits.** An audio callback must never allocate, lock, call the system or overrun its time. MotL already hides no allocation and has no exceptions. It also measures its stack bound. A checked `realtime` word would make the rest provable.
+
+| Target | What it does | Language it forces | Checked by | Phase |
+| --- | --- | --- | --- | --- |
+| `wav_tools` | Read a WAV, normalize it to a loudness target, write it back | Regions, float math, WAV files | `ears` loudness matches the target | 3 |
+| `render` | Render a kick, hats and a pad from code to WAV | Choices with data, math library, sample-accurate sequencing | Golden files; `ears` | 3 |
+| `effects` | EQ, compressor, saturator, delay, reverb on stems exported from Live | `for value in values`; proven indexing in inner loops | `ears` compares against the third-party plugins' renders | 3 |
+| `realtime` | Live audio out, control-thread parameters, MIDI in | `realtime`, threads, lock-free queues, audio devices | The checker proves the callback; a load test | 4 |
+| `engine` | Tracks, a processing graph, automation, project files | Vectorizable loops, profiler, incremental builds | `hands` drives it; `ears` unchanged | 5 |
+| Retire Live | Clips, arrangement, export | Stable language | One track made without Live | 6 |
+
+Third-party effects start leaving at `effects`, while Live still hosts the session. The first three targets pay off even if the later ones wait.
+
+Each target follows the HTTP server's pattern: a brief, a tutorial, a checker and a fuzzer.
+
+## Self-hosting: after ZPKT
+
+A self-hosted compiler is a MotL compiler written in MotL. It comes after the engine, for three reasons.
+
+- **The language is still moving.** Versions 0.3 to 0.6 change syntax and add regions, `realtime` and threads. A compiler in MotL would be rewritten through each change.
+- **It would shape MotL toward compilers.** A compiler needs trees, recursion, strings and maps. An engine needs bounded memory, real-time proof and fast loops. The first large program shapes the language, and that should be ZPKT.
+- **It does not fix the real cost.** Three compilers multiply every feature. Consolidating on Rust fixes that far more cheaply.
+
+**What opens it.** ZPKT is in good shape: the phase 6 gate is passed. The language has mostly stopped breaking programs. Two releases without a breaking change is a guide, not a rule. The features a compiler needs (strings, maps, tree-shaped data) have been designed for MotL's rules.
+
+**How it would run.** The Rust compiler stays the bootstrap. The MotL compiler must pass the whole corpus. Then it must compile itself to a fixed point: compiling itself twice gives the same output.
+
+## Risks and open questions
+
+| Risk | Why it matters | Response |
+| --- | --- | --- |
+| DSP speed | Bounds checks and missed vectorization could cost 2–5× in inner loops | Benchmark against hand-written C in `render`. Settle proven-or-handled indexing first |
+| Losing the second opinion | Three agreeing compilers caught real bugs | Retire nothing until the interpreter checks the same programs |
+| Live is mostly interface | Editing clips and arrangement is decades of work; the engine is the smaller part | The editing interface may stay a web app driven by `hands` |
+| Borrow-checker friction | Compiler passes rewrite trees in place | Typed ids into one node table |
+| Scope creep in `realtime` | A full effect system is a research project | Start with a fixed list of banned calls, then grow |
+
+**Open questions:**
+
+- Should the HTTP target stay in the corpus once audio targets exist?
+- Which audio platform comes after CoreAudio: ALSA, JACK or PipeWire?
+- Does the step debugger belong to the interpreter or to the compiled program?
+- How are ZPKT's Python parts (`ears`, `hands`) and MotL parts tested together?
+
+## Glossary
+
+| Term | Meaning |
+| --- | --- |
+| Audio callback | The function the audio device calls for each block of samples |
+| Bootstrap | The existing compiler used to build the first self-hosted one |
+| Choice with data | A closed set of variants, each carrying its own fields |
+| Corpus | MotL's test programs, each with its expected result |
+| Differential testing | Running several implementations on one program and comparing |
+| Exhaustiveness | The compiler checks that every case of a type is handled |
+| Fixed point | Compiling the compiler with itself gives identical output |
+| Gate | Checks that must pass before the next phase starts |
+| Language server | A process that gives editors live errors, hover and navigation |
+| Lock-free queue | A way for threads to pass messages without waiting on each other |
+| Region | Memory reserved up front, then never allocated again |
+| Self-hosting | A language's compiler written in that language |
+| Vectorization | One instruction working on several samples at once |
+| WebAssembly | A portable format that runs compiled code in a browser |
