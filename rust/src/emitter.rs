@@ -1756,19 +1756,19 @@ mod tests {
         }
     }
 
-    #[test]
-    fn struct_types_are_defined_innermost_first_without_recursion() {
-        // Each struct holds the one before it: 5,000 deep, on a test
-        // thread's small stack.
+    /// Each struct holds the one before it, `depth` deep, defined on a test
+    /// thread's small stack.
+    fn struct_chain(depth: usize) {
+        let last = depth - 1;
         let mut src = String::from("struct level_0\n value: array 2 of i64\nend struct\n");
-        for i in 1..5000 {
+        for i in 1..depth {
             src.push_str(&format!("\nstruct level_{i}\n inner: level_{}\n extra: optional i64\nend struct\n", i - 1));
         }
         src.push_str("\nfunction main\nend function\n");
         let p = program(&src);
         let mut em = emitter(&p);
-        let name = em.cty(&Type::Struct(4999));
-        assert_eq!(name, "struct m_level_4999");
+        let name = em.cty(&Type::Struct(last));
+        assert_eq!(name, format!("struct m_level_{last}"));
         assert!(em.bug.is_none());
         let first = |needle: &str| em.types.find(needle).expect(needle);
         assert!(first("struct t_0a1 { int64_t e[2]; };") < first("struct m_level_0 {"));
@@ -1780,8 +1780,19 @@ mod tests {
         assert_eq!(em.types.matches("bool has; int64_t value;").count(), 1);
         // Asking again defines nothing new.
         let before = em.types.len();
-        assert_eq!(em.cty(&Type::Struct(4999)), "struct m_level_4999");
+        assert_eq!(em.cty(&Type::Struct(last)), format!("struct m_level_{last}"));
         assert_eq!(em.types.len(), before);
+    }
+
+    #[test]
+    fn struct_types_are_defined_innermost_first() {
+        struct_chain(100);
+    }
+
+    #[test]
+    #[ignore = "long tier, about 2 seconds: make test-long"]
+    fn struct_types_are_defined_without_recursion() {
+        struct_chain(5000);
     }
 
     #[test]

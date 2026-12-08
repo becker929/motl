@@ -1112,6 +1112,12 @@ mod tests {
     }
 
     #[test]
+    fn past_the_limit_is_an_error() {
+        assert_eq!(error_at(&nested_adds(1_000, "1")).0, "nesting_too_deep");
+    }
+
+    #[test]
+    #[ignore = "long tier, about half a second: make test-long"]
     fn far_past_the_limit_is_still_an_error_not_a_crash() {
         assert_eq!(error_at(&nested_adds(100_000, "1")).0, "nesting_too_deep");
     }

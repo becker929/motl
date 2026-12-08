@@ -40,16 +40,18 @@ end function
 
 **Every mark has one job, and everything else is a word.** Parentheses hold a call's arguments, and nothing else: an array is `array(1, 2)`, a struct value is `point(east: 1, north: 2)`. An operation takes its arguments in order, `add(count, 1)`; every other call labels each argument with its parameter's name, `area(width: 3, height: 4)`, unless the argument is a variable of that name, `area(width, height: 4)`. Indexing is `values at index`, a slice is `buffer from 0 to count`, a type is `array 4 of u8`, `slice of u8` or `optional i64`, a conversion is `convert count to u8`, and a change is `set count to 1;`. Blocks open with a word (`then`, `do`, or the header itself) and close with `end` and the word they close: `end if`, `end while`, `end function`.
 
-**A program is stored one way and shown any way.** Whitespace means nothing to the compilers: the words and marks carry the structure. A file holds the stored form, which `tools/format.py` prints from the syntax tree: 1 space of indentation a block, one statement a line, never wrapped, fixed spacing. `make test` fails on a program not in that form. The IDE shows code at the indent and width you pick (`1 space, fit` suits a phone) and saves the stored form, numbering the lines as the file does.
+**A program is stored one way and shown any way.** Whitespace means nothing to the compilers: the words and marks carry the structure. A file holds the stored form, which `tools/format.py` prints from the syntax tree: 1 space of indentation a block, one statement a line, never wrapped, fixed spacing. `make check` fails on a program not in that form. The IDE shows code at the indent and width you pick (`1 space, fit` suits a phone) and saves the stored form, numbering the lines as the file does.
 
-**Nothing is guessed.** The grammar is LL(1), and `tools/grammar.py` proves it from `grammar.ebnf` on every `make test`. `tools/read_aloud.py` says a program in words and checks that each program has one spoken form. `tools/upgrade.py` converts v0.1 programs to v0.2.
+**Nothing is guessed.** The grammar is LL(1), and `tools/grammar.py` proves it from `grammar.ebnf` on every `make check`. `tools/read_aloud.py` says a program in words and checks that each program has one spoken form. `tools/upgrade.py` converts v0.1 programs to v0.2.
 
 ## Commands
 
 ```bash
 make            # build all three compilers
-make test       # check the Rust compiler, the lexicon, the grammar and the stored form, run the corpus against all three, and fuzz for disagreements
-make rust-check # just the Rust compiler: clippy, unit tests and a short fuzz run (rust/README.md)
+make check      # the fast tier, for every commit and CI run: the Rust compiler, the lexicon, the grammar, the stored form, and the corpus against Rust
+make test-long  # the long tier: slow unit tests, more fuzzing, the corpus against C and OCaml, and fuzzing for disagreements
+make test       # both tiers (rust/README.md, "Tests")
+make rust-check # just the Rust compiler: clippy, unit tests and a short fuzz run
 make fuzz       # a longer differential run: make fuzz SEED=7 N=5000
 make fuzz-rust  # a longer run of the Rust compiler's fuzzer: make fuzz-rust FUZZ_SECONDS=3600
 make lexicon    # regenerate the compilers' word tables after editing lexicon/

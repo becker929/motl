@@ -5,9 +5,10 @@ This is MotL's reference compiler. Every tool uses it by default (ROADMAP.md, ph
 ## Commands
 
 ```bash
-make rust                       # build rust/target/release/motlc
-make rust-check                 # clippy, unit tests, a short fuzz run; part of make test
+make rust                       # build rust/target/release/motlc and motlc_fuzz
+make rust-check                 # clippy, unit tests, 2,000 fuzz cases; part of make check
 make fuzz-rust FUZZ_SECONDS=3600 SEED=7   # a longer fuzz run
+python3 -I tools/rust_target.py --report  # what is in rust/target
 ```
 
 `rust-toolchain.toml`, at the top of the repo, pins the toolchain. rustup installs Rust 1.97.0 with clippy and rustfmt on first use. Without rustup, use Rust 1.97 or newer.
@@ -46,8 +47,18 @@ Some `match`es are on syntax-tree types or on `Type`. These name every variant: 
 ## Tests
 
 - **Unit tests** (`cargo test`). Each pass has its own, from tokens to the order of C types. One more checks that the compiler has no dependencies.
-- **The corpus** (`make test`). Every program in `corpus/`, compared with the C and OCaml compilers.
+- **The corpus** (`tools/run_corpus.py`). Every program in `corpus/`, compared with the C and OCaml compilers.
 - **The fuzzer** (`motlc_fuzz`). See below.
+
+The tests come in two tiers. Times are warm, on a 2-core Linux machine.
+
+| Command | When | What | Time |
+|---|---|---|---|
+| `make check` | Every CI run, and before each commit | Clippy, the unit tests, 2,000 fuzz cases, the lexicon, grammar and stored-form checks, and the corpus against this compiler | 11 s; 15 s after an edit |
+| `make test-long` | Before a merge, and on a schedule in CI | What `check` leaves out: unit tests marked `#[ignore]`, 20,000 fuzz cases, the C and OCaml compilers against the corpus, and 1,000 differential mutants | 30 s |
+| `make test` | Before a release | Both | 45 s |
+
+A unit test slower than about 0.1 seconds goes in the long tier. Mark it `#[ignore = "long tier, ...: make test-long"]`. Keep a smaller copy in the fast tier if one can still catch the bug. The struct-chain test is an example. 100 levels check the order of the C types. 5,000 levels, in the long tier, check that no recursion is left.
 
 ## The fuzzer
 
@@ -64,10 +75,10 @@ Each mutant is compiled twice, in the same process. The fuzzer saves anything th
 Findings go to `build/fuzz/`. Each is a `finding-N.motl` with a `.txt` saying why. Each cause is saved once. The case being compiled is always in `build/fuzz/current.motl` too. So an abort still leaves its input behind.
 
 ```bash
-cargo run --profile fuzz --bin motlc_fuzz -- --seconds 600 --seed 7 corpus
+make fuzz-rust FUZZ_SECONDS=600 SEED=7
 ```
 
-The `fuzz` profile is a release build with debug assertions on. It runs thousands of cases a second.
+It runs from the release build, about 5,000 cases a second.
 
 The fuzzer checks this compiler alone. `tools/differential.py` checks the three compilers against each other. `targets/fuzz_http.py` checks a program the compiler built.
 
@@ -81,17 +92,52 @@ The exceptions:
 
 - None yet.
 
-The likely first is coverage-guided fuzzing (`cargo fuzz` with `libfuzzer-sys`). It needs nightly Rust, so it would get its own crate beside this one. `motlc_fuzz` would stay, for `make test`.
+The likely first is coverage-guided fuzzing (`cargo fuzz` with `libfuzzer-sys`). It needs nightly Rust, so it would get its own crate beside this one. `motlc_fuzz` would stay, for `make check`.
+
+## Builds
+
+`rust/target` holds every build, and Cargo never deletes from it. Left alone, it had grown past 600 MB. The settings below keep it near 200 MB, and keep rebuilds quick.
+
+- **Tests build with line numbers only** (`debug = "line-tables-only"`). Backtraces keep their lines. `target/debug` is half the size, and test builds are quicker. For a debugger, build with `CARGO_PROFILE_DEV_DEBUG=true`.
+- **The release build is incremental.** After an edit it takes 1 to 2 seconds, not 10. That costs about 65 MB. The fuzzer ran no slower.
+- **There is one optimized build.** The fuzzer runs from the release build. A separate `fuzz` profile cost a second optimized build: 11 seconds per edit. It bought nothing. The code has no `debug_assert!`, and release checks overflow too.
+- **There are no empty test builds.** The binaries have no tests (`test = false`). The library has no doc tests (`doctest = false`).
+- **The target has a budget.** `make` runs `tools/rust_target.py` before each Rust build. It cleans `rust/target` when another toolchain built it. It also cleans it past 500 MB (`make RUST_TARGET_MB=300`). A clean build takes about 15 seconds.
+- **CI builds without incremental files.** The Makefile sets `CARGO_INCREMENTAL=0` when `CI` is set. A CI build starts empty, so those files would only take disk. The whole target is then 21 MB.
+
+Measured on the same machine, before and after:
+
+| | Before | After |
+|---|---|---|
+| Clippy, tests and optimized builds, after an edit | 25 s | 5 s |
+| `rust/target` after a few edits | 282 MB | 195 MB |
+| `rust/target` here, with old toolchains' files | 622 MB | cleaned at the first `make` |
+
+A toolchain bump also leaves the old toolchain installed, about 600 MB. `tools/rust_target.py` names it when it cleans: `rustup toolchain uninstall 1.97.0`, say.
+
+Options tried or read about, and not used:
+
+- `build.build-dir` (Cargo 1.91) moves the intermediate files elsewhere. It doesn't make them smaller.
+- Cargo's garbage collection covers its download cache, not target directories. `cargo-sweep` does that, but it is a dependency, and the budget does the same job here.
+- Leaner build files (`-Zembed-metadata=no`), Cranelift and the parallel front end all need nightly Rust.
+- Faster linkers matter little here. Linux has used `lld` by default since Rust 1.90.
+- On a Mac, macOS scans each new program on its first run. Each test build is a new program. Adding Terminal as a developer tool in System Settings skips the scan, and speeds up builds. It turns off a security check, so it is your call.
 
 ## Glossary
 
 | Term | Meaning |
 |---|---|
+| CI | Continuous integration: a server that builds and tests each push |
 | Clippy | Rust's linter: it checks code for patterns to avoid |
 | Coverage-guided fuzzing | Fuzzing that keeps the mutants that reach new code |
+| Debug info | What a debugger needs to map machine code back to source |
 | Fuzzer | A program that feeds another one many changed inputs, looking for failures |
+| Incremental build | A build that reuses saved work, and redoes only what an edit changed |
 | Mutant | A seed with random changes |
 | Panic | Rust stopping a program on a broken assumption |
+| Profile | A named set of Cargo build settings, such as `dev` for tests and `release` |
 | Seed | An input a fuzzer starts from |
 | Syntax tree | The parsed program: items, statements, values and types |
+| Target directory | Where Cargo keeps builds: `rust/target` |
+| Toolchain | One Rust version: the compiler, Cargo and Clippy |
 | Watchdog | A thread that stops a run stuck on one case |
