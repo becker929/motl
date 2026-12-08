@@ -65,6 +65,7 @@ let table = [
   ({|bad_string.escape_too_big|}, (false, {|`\u{${hex}}` is past the last Unicode character, U+10FFFF.|}, {|Check the code point.|}));
   ({|bad_string.not_nfc|}, (false, {|This string isn't in NFC form: ${U} combines with what comes before it.|}, {|Write the combined character as one code point instead: for é, `\u{e9}`, not `e\u{301}`.|}));
   ({|literal_overflow|}, (false, {|The number `${text}` is too big for any integer type.|}, {|The largest integer type is `u64`, up to 18446744073709551615.|}));
+  ({|nesting_too_deep|}, (false, {|This is nested more than 200 levels deep.|}, {|Move the inner part into a function, or name an inner value with `let` first. Each block, each value or type inside another, and each `else if` is one level.|}));
   ({|syntax.program_foreign|}, (false, {|MotL functions start with `function`, not `${name}`.|}, {|Write `function main` to start the main function, and `end function` to end it.|}));
   ({|syntax.old_keyword|}, (false, {|MotL writes `${name}` as `${keyword}`.|}, {|Keywords are whole words: `function`, `public`, `constant`, `choice` and `mutable`.|}));
   ({|syntax.program_use_late|}, (false, {|`use` must come before everything else in the file.|}, {|Move every `use` line to the top of the file.|}));
@@ -292,4 +293,5 @@ let table = [
   ({|emitted_c_rejected|}, (false, {|The emitted C breaks the rule `${rule}`: `${text}`.|}, {|This is a compiler bug, not a mistake in your program. Report it with the program that caused it.|}));
   ({|stack_budget|}, (false, {|The deepest call path needs ${need} bytes of stack, over the budget of ${budget}: ${path}.|}, {|Raise `stack_budget` in `motl.toml`, or make the big local arrays on that path smaller.|}));
   ({|stack_budget.dynamic|}, (false, {|`${fn}` has a stack frame whose size isn't fixed.|}, {|This is a compiler bug: MotL's C never has variable-sized frames. Report it.|}));
+  ({|internal_error|}, (false, {|The compiler found a bug in itself, at `${where}`.|}, {|This is a compiler bug, not a mistake in your program. Report it with the program that caused it.|}));
 ]

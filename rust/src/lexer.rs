@@ -86,7 +86,7 @@ impl Lexer<'_> {
     }
 
     fn text(&self, start: usize, end: usize) -> String {
-        self.chars[start..end].iter().collect()
+        self.chars.get(start..end).unwrap_or_default().iter().collect()
     }
 
     /// `0|[1-9][0-9]*` at `i`.
@@ -144,7 +144,7 @@ impl Lexer<'_> {
 
     fn value(&self, start: usize, end: usize, radix: u32) -> Option<u64> {
         let mut value: u64 = 0;
-        for &c in &self.chars[start..end] {
+        for &c in self.chars.get(start..end)? {
             let digit = u64::from(c.to_digit(radix)?);
             value = value.checked_mul(u64::from(radix))?.checked_add(digit)?;
         }
@@ -155,9 +155,9 @@ impl Lexer<'_> {
     /// starts with a letter, has no `__` and does not end with `_`.
     fn ident(&self, i: usize) -> Option<usize> {
         let end = self.run(i, is_word);
-        let word = &self.chars[i..end];
+        let word = self.chars.get(i..end)?;
         let ok = (2..=31).contains(&word.len())
-            && word[0].is_ascii_lowercase()
+            && word.first().is_some_and(char::is_ascii_lowercase)
             && !word.iter().any(char::is_ascii_uppercase)
             && word.last() != Some(&'_')
             && !word.windows(2).any(|w| w == ['_', '_']);
@@ -198,8 +198,9 @@ impl Lexer<'_> {
         let decoded: Vec<char> = value.chars().collect();
         if let Some(i) = first_change(&decoded) {
             // The first combining mark at or after the first difference.
-            let at = (i..decoded.len()).find(|&k| crate::nfc::ccc(decoded[k] as u32) != 0).unwrap_or(i);
-            return fail("bad_string.not_nfc", &[("U", &code_point(decoded[at]))]);
+            let mark = decoded.iter().skip(i).find(|&&c| crate::nfc::ccc(c as u32) != 0).or(decoded.get(i));
+            let shown = mark.map(|&c| code_point(c)).unwrap_or_default();
+            return fail("bad_string.not_nfc", &[("U", &shown)]);
         }
         Ok((j + 1, value))
     }
@@ -207,7 +208,10 @@ impl Lexer<'_> {
     /// The escape after a backslash at `j`: its value and the index after it.
     fn escape(&self, j: usize, pos: Pos) -> Result<(char, usize)> {
         let fail = |key: &str, vars: &[(&str, &str)]| Err(CompileError::new(key, pos, vars));
-        let c = self.at(j).expect("the caller saw a printable character");
+        let Some(c) = self.at(j) else {
+            // The caller saw a printable character here.
+            return Err(CompileError::bug(pos));
+        };
         match c {
             'n' => return Ok(('\n', j + 1)),
             't' => return Ok(('\t', j + 1)),
@@ -244,8 +248,11 @@ impl Lexer<'_> {
             0xd800..=0xdfff => "bad_string.escape_surrogate",
             0x110000.. => "bad_string.escape_too_big",
             _ => {
-                let c = char::from_u32(value).expect("a valid code point");
-                return Ok((c, end + 1));
+                return match char::from_u32(value) {
+                    Some(c) => Ok((c, end + 1)),
+                    // Every other value up to 0x10ffff is a code point.
+                    None => Err(CompileError::bug(pos)),
+                };
             }
         };
         let c = char::from_u32(value).map(String::from).unwrap_or_default();
@@ -275,7 +282,7 @@ impl Lexer<'_> {
     /// The error when no pattern matches at `i` (SPEC.md section 3's table,
     /// then the situations of MESSAGES.md section 5).
     fn no_match(&self, i: usize, pos: Pos) -> CompileError {
-        let c = self.chars[i];
+        let Some(c) = self.at(i) else { return CompileError::bug(pos) };
         let ch = c.to_string();
         let simple = |key: &str| CompileError::new(key, pos, &[("ch", &ch)]);
         match c {
@@ -310,7 +317,8 @@ impl Lexer<'_> {
             '.' => simple("ascii_operator.dot_dot"),
             '0'..='9' => self.bad_number(i, pos),
             c if c.is_ascii_alphabetic() || c == '_' => self.bad_identifier(i, pos),
-            '"' => unreachable!("strings report their own errors"),
+            // Strings report their own errors.
+            '"' => CompileError::bug(pos),
             _ => CompileError::new("illegal_character.control", pos, &[("U", &code_point(c))]),
         }
     }
@@ -321,11 +329,12 @@ impl Lexer<'_> {
         let lower = run.to_ascii_lowercase();
         let bytes = run.as_bytes();
         let starts = |p: &str| run.starts_with(p);
-        let key = if bytes[0] == b'0' && bytes.get(1).is_some_and(u8::is_ascii_digit) {
+        let hex_digits = |rest: &str| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_hexdigit());
+        let key = if bytes.first() == Some(&b'0') && bytes.get(1).is_some_and(u8::is_ascii_digit) {
             "bad_number.leading_zero"
         } else if starts("0X") || starts("0O") || starts("0B") {
             "bad_number.uppercase_prefix"
-        } else if starts("0x") && lower.len() > 2 && lower[2..].bytes().all(|b| b.is_ascii_hexdigit()) {
+        } else if starts("0x") && lower.strip_prefix("0x").is_some_and(hex_digits) {
             "bad_number.uppercase_hex"
         } else if starts("0x") {
             "bad_number.hex"
@@ -398,9 +407,8 @@ pub fn lex(source: &Source) -> (Vec<Token>, Option<CompileError>) {
         tokens.push(Token { kind: TokenKind::Error, pos, text: String::new(), start: i, end: i });
         (std::mem::take(tokens), Some(e))
     };
-    while i < source.chars.len() {
+    while let Some(&c) = source.chars.get(i) {
         let pos = source.pos(i);
-        let c = source.chars[i];
         if c == ' ' || c == '\n' {
             i += 1;
             continue;
@@ -438,4 +446,73 @@ pub fn lex(source: &Source) -> (Vec<Token>, Option<CompileError>) {
     let n = source.chars.len();
     tokens.push(Token { kind: TokenKind::Eof, pos: source.end_pos(), text: String::new(), start: n, end: n });
     (tokens, None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kinds(text: &str) -> Vec<TokenKind> {
+        let source = crate::source::load(text.as_bytes()).expect("a valid file");
+        let (tokens, error) = lex(&source);
+        assert!(error.is_none(), "{error:?}");
+        tokens.into_iter().map(|t| t.kind).collect()
+    }
+
+    fn error(text: &str) -> (String, u32, u32) {
+        let source = crate::source::load(text.as_bytes()).expect("a valid file");
+        let (tokens, error) = lex(&source);
+        assert_eq!(tokens.last().map(|t| &t.kind), Some(&TokenKind::Error));
+        let e = error.expect("a lexing error");
+        (e.code, e.pos.line, e.pos.col)
+    }
+
+    #[test]
+    fn words_numbers_and_marks() {
+        use TokenKind::*;
+        assert_eq!(
+            kinds("let count: u8 = 0x1f; // note\n"),
+            vec![
+                Keyword("let"),
+                Ident("count".to_string()),
+                Punct(super::Punct::Colon),
+                Ident("u8".to_string()),
+                Punct(super::Punct::Assign),
+                Int(Some(31)),
+                Punct(super::Punct::Semicolon),
+                Eof
+            ]
+        );
+        assert_eq!(kinds("0b101 0o17 1.5 7\n"), vec![Int(Some(5)), Int(Some(15)), Float, Int(Some(7)), Eof]);
+        assert_eq!(kinds("18446744073709551616\n"), vec![Int(None), Eof], "past u64 is kept for literal_overflow");
+        assert_eq!(kinds("_ values from 0 to 2\n").len(), 7);
+    }
+
+    #[test]
+    fn strings_decode_their_escapes() {
+        assert_eq!(kinds("\"a\\n\\t\\\\\\\"\\u{e9}\"\n"), vec![TokenKind::Str("a\n\t\\\"é".to_string()), TokenKind::Eof]);
+    }
+
+    #[test]
+    fn each_bad_character_has_its_own_error() {
+        assert_eq!(error("ab\tcd\n"), ("bad_whitespace".to_string(), 1, 3));
+        assert_eq!(error("a\n"), ("bad_identifier".to_string(), 1, 1));
+        assert_eq!(error("xx + yy\n"), ("ascii_operator".to_string(), 1, 4));
+        assert_eq!(error("let xy = 007;\n"), ("bad_number".to_string(), 1, 10));
+        assert_eq!(error("Count\n"), ("bad_identifier".to_string(), 1, 1));
+        assert_eq!(error("é\n"), ("illegal_character".to_string(), 1, 1));
+        assert_eq!(error("\"\\u{D800}\"\n"), ("bad_string".to_string(), 1, 1));
+        assert_eq!(error("\"\\u{d800}\"\n"), ("bad_string".to_string(), 1, 1));
+        assert_eq!(error("\"open\n"), ("bad_string".to_string(), 1, 1));
+        assert_eq!(error("ok \"\\q\"\n"), ("bad_string".to_string(), 1, 4));
+    }
+
+    #[test]
+    fn spacing_follows_the_stored_form() {
+        use super::Punct::*;
+        assert!(no_space(&TokenKind::Ident("a".to_string()), &TokenKind::Punct(Comma)));
+        assert!(no_space(&TokenKind::Ident("print".to_string()), &TokenKind::Punct(LParen)));
+        assert!(no_space(&TokenKind::Keyword("array"), &TokenKind::Punct(LParen)));
+        assert!(!no_space(&TokenKind::Keyword("if"), &TokenKind::Punct(LParen)));
+    }
 }

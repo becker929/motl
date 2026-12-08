@@ -128,7 +128,13 @@ pub fn builtin(name: &str) -> Option<Builtin> {
         "add" | "subtract" | "multiply" => shared(Num, 2, Same),
         "negate" => shared(SignedOrFloat, 1, Same),
         "divide" => shared(Float, 2, Same),
-        "divide_truncate" | "divide_floor" | "remainder" | "modulo" | "wrap_add" | "wrap_subtract" | "wrap_multiply" => shared(Int, 2, Same),
+        "divide_truncate"
+        | "divide_floor"
+        | "remainder"
+        | "modulo"
+        | "wrap_add"
+        | "wrap_subtract"
+        | "wrap_multiply" => shared(Int, 2, Same),
         "bit_and" | "bit_or" | "bit_exclusive_or" | "shift_left" | "shift_right" => shared(Uint, 2, Same),
         "bit_not" => shared(Uint, 1, Same),
         "fused_multiply_add" => shared(Float, 3, Same),
@@ -180,7 +186,13 @@ pub fn signature(name: &str) -> String {
         "add" | "subtract" | "multiply" => {
             return format!("`{name}(..., ...)`, where both are the same number type")
         }
-        "wrap_add" | "wrap_subtract" | "wrap_multiply" | "divide_truncate" | "divide_floor" | "remainder" | "modulo" => {
+        "wrap_add"
+        | "wrap_subtract"
+        | "wrap_multiply"
+        | "divide_truncate"
+        | "divide_floor"
+        | "remainder"
+        | "modulo" => {
             return format!("`{name}(..., ...)`, where both are the same integer type")
         }
         "divide" => return format!("`{name}(..., ...)`, where both are the same float type"),
@@ -275,7 +287,7 @@ pub fn labels(name: &str) -> Vec<String> {
 pub fn special_arity(s: Special) -> usize {
     match s {
         Special::SwapElems => 3,
-        _ => 1,
+        Special::Print | Special::Len | Special::Fill | Special::BytesOf | Special::IsSome => 1,
     }
 }
 
@@ -333,4 +345,29 @@ pub fn is_operation(name: &str) -> bool {
             | "bit_not" | "shift_left" | "shift_right" | "fused_multiply_add" | "equal" | "not_equal" | "less"
             | "less_or_equal" | "greater" | "greater_or_equal" | "and" | "or" | "not"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_built_in_has_a_signature_and_labels() {
+        for name in BUILTIN_NAMES {
+            assert!(is_builtin(name), "{name}");
+            assert!(builtin(name).is_some(), "{name}");
+            assert!(!signature(name).is_empty(), "{name}");
+        }
+        assert!(!is_builtin("print_line"));
+    }
+
+    #[test]
+    fn operations_take_no_labels_and_keep_short_c_names() {
+        assert!(is_operation("add"));
+        assert!(!is_operation("print"));
+        assert_eq!(runtime_name("shift_left"), "shl");
+        assert_eq!(runtime_name("print_i64"), "print_i64");
+        assert_eq!(special_arity(Special::SwapElems), 3);
+        assert_eq!(special_arity(Special::Len), 1);
+    }
 }

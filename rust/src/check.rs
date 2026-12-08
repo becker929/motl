@@ -4,10 +4,11 @@
 //! leaves on expressions for the emitter.
 
 use std::collections::{HashMap, HashSet};
+use std::iter::once;
 
 use crate::ast::*;
 use crate::builtins::{is_builtin, is_future_word};
-use crate::error::{CompileError, Pos, Result};
+use crate::error::{At, CompileError, Lookup, Pos, Result};
 use crate::types::{builtin_type, Type, BUILTIN_ENUMS, BUILTIN_TYPE_NAMES};
 
 pub struct ModInfo {
@@ -152,7 +153,7 @@ pub fn rank(code: &str) -> usize {
 }
 
 /// Collects the errors of one unit (a statement) and reports the one at the
-/// smallest position, ties broken by rank.
+/// smallest position, ties broken by rank. A compiler bug comes first.
 #[derive(Default)]
 pub struct Errors {
     pub list: Vec<CompileError>,
@@ -163,12 +164,12 @@ impl Errors {
         self.list.push(e);
     }
     pub fn flush(&mut self) -> Result<()> {
-        if self.list.is_empty() {
-            return Ok(());
-        }
         let mut list = std::mem::take(&mut self.list);
-        list.sort_by_key(|e| (e.pos, rank(&e.code)));
-        Err(list.swap_remove(0))
+        list.sort_by_key(|e| (!e.is_bug(), e.pos, rank(&e.code)));
+        match list.into_iter().next() {
+            Some(first) => Err(first),
+            None => Ok(()),
+        }
     }
 }
 
@@ -179,15 +180,18 @@ pub fn err<T>(key: &str, pos: Pos, vars: &[(&str, &str)]) -> Result<T> {
 pub fn levenshtein(a: &[u8], b: &[u8]) -> usize {
     let mut row: Vec<usize> = (0..=b.len()).collect();
     for (i, &ca) in a.iter().enumerate() {
-        let mut diagonal = row[0];
-        row[0] = i + 1;
-        for (j, &cb) in b.iter().enumerate() {
-            let above = row[j + 1];
-            row[j + 1] = (above + 1).min(row[j] + 1).min(diagonal + usize::from(ca != cb));
+        let Some((first, rest)) = row.split_first_mut() else { break };
+        let mut diagonal = *first;
+        *first = i + 1;
+        let mut left = *first;
+        for (cell, &cb) in rest.iter_mut().zip(b) {
+            let above = *cell;
+            *cell = (above + 1).min(left + 1).min(diagonal + usize::from(ca != cb));
             diagonal = above;
+            left = *cell;
         }
     }
-    row[b.len()]
+    row.last().copied().unwrap_or(0)
 }
 
 /// The closest candidate within distance 2; ties go to byte order.
@@ -203,10 +207,10 @@ pub fn closest<'a>(name: &str, candidates: impl Iterator<Item = &'a str>) -> Opt
 /// `a`, `a` and `b`, `a`, `b` and `c`: each in backticks.
 pub fn list_and(items: &[String]) -> String {
     let quoted: Vec<String> = items.iter().map(|i| format!("`{i}`")).collect();
-    match quoted.len() {
-        0 => String::new(),
-        1 => quoted[0].clone(),
-        n => format!("{} and {}", quoted[..n - 1].join(", "), quoted[n - 1]),
+    match quoted.split_last() {
+        None => String::new(),
+        Some((last, [])) => last.clone(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
     }
 }
 
@@ -239,6 +243,12 @@ pub enum TypePlace {
 }
 
 impl Program {
+    /// Module `m`.
+    #[track_caller]
+    pub fn module(&self, m: usize) -> Result<&ModInfo> {
+        self.modules.at(m)
+    }
+
     /// A type as MotL writes it, from module `m`, without backticks.
     pub fn show_bare(&self, t: &Type, m: usize) -> String {
         match t {
@@ -249,10 +259,14 @@ impl Program {
             Type::Array(n, e) => format!("array {n} of {}", self.show_bare(e, m)),
             Type::Slice(e) => format!("slice of {}", self.show_bare(e, m)),
             Type::Optional(e) => format!("optional {}", self.show_bare(e, m)),
-            Type::Struct(id) => self.qualify(self.structs[*id].module, &self.structs[*id].name, m),
-            Type::Enum(id) => match self.enums[*id].module {
-                None => self.enums[*id].name.clone(),
-                Some(owner) => self.qualify(owner, &self.enums[*id].name, m),
+            Type::Struct(id) => match self.structs.get(*id) {
+                Some(s) => self.qualify(s.module, &s.name, m),
+                None => "unknown".to_string(),
+            },
+            Type::Enum(id) => match self.enums.get(*id) {
+                Some(EnumInfo { module: None, name, .. }) => name.clone(),
+                Some(EnumInfo { module: Some(owner), name, .. }) => self.qualify(*owner, name, m),
+                None => "unknown".to_string(),
             },
             Type::Handle(h) => h.name().to_string(),
             Type::Void => "void".to_string(),
@@ -269,7 +283,19 @@ impl Program {
     pub fn show(&self, t: &Type, m: usize) -> String {
         match t {
             Type::Str | Type::IntLit | Type::FloatLit | Type::FillLit => self.show_bare(t, m),
-            _ => format!("`{}`", self.show_bare(t, m)),
+            Type::Int(_)
+            | Type::F32
+            | Type::F64
+            | Type::Bool
+            | Type::Array(..)
+            | Type::Slice(_)
+            | Type::Optional(_)
+            | Type::Struct(_)
+            | Type::Enum(_)
+            | Type::Handle(_)
+            | Type::Void
+            | Type::NoneLit
+            | Type::Unknown => format!("`{}`", self.show_bare(t, m)),
         }
     }
 
@@ -277,19 +303,19 @@ impl Program {
         if owner == m {
             return name.to_string();
         }
-        let module = &self.modules[m];
+        let Some(module) = self.modules.get(m) else { return name.to_string() };
         let mut uses: Vec<(&String, &usize)> = module.use_names.iter().collect();
         uses.sort();
         if let Some((use_name, _)) = uses.iter().find(|(_, &target)| target == owner) {
             return format!("{use_name}.{name}");
         }
-        let last = self.modules[owner].path.rsplit('.').next().unwrap_or("").to_string();
+        let last = self.modules.get(owner).and_then(|o| o.path.rsplit('.').next()).unwrap_or("");
         format!("{last}.{name}")
     }
 
     /// A user function's signature, as messages show it.
     pub fn func_signature(&self, f: usize, shown_name: &str, m: usize) -> String {
-        let info = &self.funcs[f];
+        let Some(info) = self.funcs.get(f) else { return format!("`{shown_name}`") };
         // A type that didn't resolve is shown as written.
         let shown = |t: &Type, text: &str| if t.unknown() { text.to_string() } else { self.show_bare(t, m) };
         let params: Vec<String> = info
@@ -301,8 +327,11 @@ impl Program {
                 format!("{prefix}{name}: {}", shown(t, text))
             })
             .collect();
-        let result =
-            if info.result == Type::Void { String::new() } else { format!(" returns {}", shown(&info.result, &info.result_text)) };
+        let result = if info.result == Type::Void {
+            String::new()
+        } else {
+            format!(" returns {}", shown(&info.result, &info.result_text))
+        };
         let fails = match (info.fails, info.fails_text.is_empty()) {
             (Some(e), _) => format!(" fails {}", self.show_bare(&Type::Enum(e), m)),
             (None, false) => format!(" fails {}", info.fails_text),
@@ -387,13 +416,17 @@ impl Program {
         if let Some(t) = builtin_type(name) {
             return t;
         }
-        match self.modules[m].items.get(name) {
+        let Some(module) = self.modules.get(m) else {
+            errs.push(CompileError::bug(pos));
+            return Type::Unknown;
+        };
+        match module.items.get(name) {
             Some(ItemRef::Struct(id)) => return Type::Struct(*id),
             Some(ItemRef::Enum(id)) => return Type::Enum(*id),
-            _ => {}
+            Some(ItemRef::Func(_) | ItemRef::Const(_)) | None => {}
         }
         let mut candidates: Vec<&str> = BUILTIN_TYPE_NAMES.iter().copied().filter(|n| *n != "str").collect();
-        for (n, item) in &self.modules[m].items {
+        for (n, item) in &module.items {
             if matches!(item, ItemRef::Struct(_) | ItemRef::Enum(_)) {
                 candidates.push(n);
             }
@@ -415,15 +448,21 @@ impl Program {
     }
 
     fn qualified_type(&self, use_name: &str, use_pos: Pos, name: &str, pos: Pos, m: usize, errs: &mut Errors) -> Type {
-        let Some(&target) = self.modules[m].use_names.get(use_name) else {
+        let Some(&target) = self.modules.get(m).and_then(|md| md.use_names.get(use_name)) else {
             let modules = self.modules_sentence();
             errs.push(CompileError::new("unknown_module", use_pos, &[("module", use_name), ("modules", &modules)]));
             return Type::Unknown;
         };
-        let (t, public) = match self.modules[target].items.get(name) {
-            Some(ItemRef::Struct(id)) => (Type::Struct(*id), self.structs[*id].public),
-            Some(ItemRef::Enum(id)) => (Type::Enum(*id), self.enums[*id].public),
-            _ => {
+        let public = |public: Option<bool>, errs: &mut Errors| {
+            if public.is_none() {
+                errs.push(CompileError::bug(pos));
+            }
+            public.unwrap_or(false)
+        };
+        let (t, public) = match self.modules.get(target).and_then(|md| md.items.get(name)) {
+            Some(ItemRef::Struct(id)) => (Type::Struct(*id), public(self.structs.get(*id).map(|s| s.public), errs)),
+            Some(ItemRef::Enum(id)) => (Type::Enum(*id), public(self.enums.get(*id).map(|e| e.public), errs)),
+            Some(ItemRef::Func(_) | ItemRef::Const(_)) | None => {
                 errs.push(CompileError::new("unknown_type", pos, &[("name", &format!("{use_name}.{name}"))]));
                 return Type::Unknown;
             }
@@ -443,7 +482,7 @@ impl Program {
     }
 
     pub fn error_in(&self, m: usize, mut e: CompileError) -> CompileError {
-        e.path = self.modules[m].file.clone();
+        e.path = self.modules.get(m).and_then(|md| md.file.clone());
         e
     }
 }
@@ -489,9 +528,9 @@ pub fn check(modules: Vec<ModInfo>, single_file: bool, program: bool, testing: b
         let r = item_names(&mut p, m);
         in_module(&p, m, r)?;
     }
-    for m in 0..p.modules.len() {
+    for (m, module) in p.modules.iter().enumerate() {
         let mut seen: HashMap<&str, Pos> = HashMap::new();
-        for item in &p.modules[m].ast.items {
+        for item in &module.ast.items {
             if let Item::Test(t) = item {
                 if let Some(first) = seen.get(t.desc.as_str()) {
                     let line = first.line.to_string();
@@ -513,8 +552,8 @@ pub fn check(modules: Vec<ModInfo>, single_file: bool, program: bool, testing: b
     struct_literals(&mut p);
 
     // Signatures, quietly, so calls can be checked before their callee.
-    for m in 0..p.modules.len() {
-        for (i, item) in p.modules[m].ast.items.iter().enumerate() {
+    for (m, module) in p.modules.iter().enumerate() {
+        for (i, item) in module.ast.items.iter().enumerate() {
             if let Item::Function(f) = item {
                 let params = f.params.iter().map(|q| (q.mode, q.name.clone(), p.quiet_type(&q.ty, m, TypePlace::Param))).collect();
                 let result = f.result.as_ref().map_or(Type::Void, |t| p.quiet_type(t, m, TypePlace::Result));
@@ -544,49 +583,41 @@ pub fn check(modules: Vec<ModInfo>, single_file: bool, program: bool, testing: b
     let mut node = 0;
     let mut node_name: Vec<(usize, String)> = Vec::new();
     let mut func_node: HashMap<usize, usize> = HashMap::new();
-    for m in 0..p.modules.len() {
-        for i in 0..p.modules[m].ast.items.len() {
-            match &p.modules[m].ast.items[i] {
+    let mut units: Vec<(usize, usize)> = Vec::new();
+    for (m, module) in p.modules.iter().enumerate() {
+        for (i, item) in module.ast.items.iter().enumerate() {
+            match item {
                 Item::Function(_) => {
-                    func_node.insert(p.func_of[&(m, i)], node);
-                    node_name.push((m, p.modules[m].ast.items[i].name().map_or(String::new(), |n| n.0.to_string())));
-                    node += 1;
+                    func_node.insert(*p.func_of.lookup(&(m, i))?, node);
+                    node_name.push((m, item.name().map_or(String::new(), |n| n.0.to_string())));
                 }
                 Item::Test(_) => {
                     p.tests.push(TestInfo { module: m, item: i });
                     node_name.push((m, String::new()));
-                    node += 1;
                 }
-                _ => {}
+                Item::Struct(_) | Item::Enum(_) | Item::Const(_) => continue,
             }
+            node += 1;
+            units.push((m, i));
         }
     }
-    let mut current = 0;
-    for m in 0..p.modules.len() {
-        for i in 0..p.modules[m].ast.items.len() {
-            let is_fn = matches!(p.modules[m].ast.items[i], Item::Function(_));
-            let is_test = matches!(p.modules[m].ast.items[i], Item::Test(_));
-            if !is_fn && !is_test {
-                continue;
-            }
-            let mut fn_calls = Vec::new();
-            let r = crate::body::check_function(&mut p, m, i, &mut fn_calls);
-            in_module(&p, m, r)?;
-            for (callee, pos) in fn_calls {
-                calls.push((current, func_node[&callee], pos));
-            }
-            current += 1;
+    for (current, (m, i)) in units.into_iter().enumerate() {
+        let mut fn_calls = Vec::new();
+        let r = crate::body::check_function(&mut p, m, i, &mut fn_calls);
+        in_module(&p, m, r)?;
+        for (callee, pos) in fn_calls {
+            calls.push((current, *func_node.lookup(&callee)?, pos));
         }
     }
 
     // Step 8: unused uses.
-    for (m, names) in mentioned.iter_mut().enumerate() {
-        mentions(&p.modules[m].ast, names);
+    for (names, module) in mentioned.iter_mut().zip(&p.modules) {
+        mentions(&module.ast, names);
     }
-    for m in 0..p.modules.len() {
-        for u in &p.modules[m].ast.uses {
-            if !mentioned[m].contains(u.name()) {
-                let e = CompileError::new("unused_use", u.parts[0].1, &[("module", u.name())]);
+    for (m, (module, names)) in p.modules.iter().zip(&mentioned).enumerate() {
+        for u in &module.ast.uses {
+            if !names.contains(u.name()) {
+                let e = CompileError::new("unused_use", u.pos(), &[("module", u.name())]);
                 return Err(p.error_in(m, e));
             }
         }
@@ -594,14 +625,14 @@ pub fn check(modules: Vec<ModInfo>, single_file: bool, program: bool, testing: b
 
     // Step 9: main.
     let main_module = p.modules.iter().position(|md| md.path == "main");
-    let main_fn = main_module.and_then(|m| match p.modules[m].items.get("main") {
+    let main_fn = main_module.and_then(|m| p.modules.get(m)).and_then(|md| match md.items.get("main") {
         Some(ItemRef::Func(f)) => Some(*f),
-        _ => None,
+        Some(ItemRef::Struct(_) | ItemRef::Enum(_) | ItemRef::Const(_)) | None => None,
     });
     match main_fn {
         None if program && !testing => {
-            return match main_module {
-                Some(m) => Err(p.error_in(m, CompileError::new("missing_main", p.modules[m].ast.end, &[]))),
+            return match main_module.and_then(|m| p.modules.get(m).map(|md| (m, md))) {
+                Some((m, md)) => Err(p.error_in(m, CompileError::new("missing_main", md.ast.end, &[]))),
                 None => {
                     let mut e = CompileError::new("missing_main", Pos::START, &[]);
                     e.path = Some("motl.toml".to_string());
@@ -611,8 +642,8 @@ pub fn check(modules: Vec<ModInfo>, single_file: bool, program: bool, testing: b
         }
         None => {}
         Some(f) => {
-            let item = &p.modules[p.funcs[f].module].ast.items[p.funcs[f].item];
-            if let Item::Function(func) = item {
+            let info = p.funcs.at(f)?;
+            if let Item::Function(func) = p.module(info.module)?.ast.items.at(info.item)? {
                 let key = if !func.params.is_empty() {
                     Some("bad_main.parameters")
                 } else if func.result.is_some() {
@@ -623,7 +654,7 @@ pub fn check(modules: Vec<ModInfo>, single_file: bool, program: bool, testing: b
                     None
                 };
                 if let Some(key) = key {
-                    return Err(p.error_in(p.funcs[f].module, CompileError::new(key, func.name_pos, &[])));
+                    return Err(p.error_in(info.module, CompileError::new(key, func.name_pos, &[])));
                 }
             }
         }
@@ -631,7 +662,7 @@ pub fn check(modules: Vec<ModInfo>, single_file: bool, program: bool, testing: b
 
     // Step 10: recursion.
     if let Some((from, to, pos)) = find_recursion(node, &calls) {
-        let (m, caller) = &node_name[from];
+        let (m, caller) = node_name.at(from)?;
         let caller_shown = if caller.is_empty() { "this test".to_string() } else { caller.clone() };
         let in_test: &[(&str, &str)] = if caller.is_empty() { &[("in_test", "1")] } else { &[] };
         let e = if from == to {
@@ -639,7 +670,7 @@ pub fn check(modules: Vec<ModInfo>, single_file: bool, program: bool, testing: b
             vars.extend_from_slice(in_test);
             CompileError::new("recursion.self", pos, &vars)
         } else {
-            let callee = &node_name[to].1;
+            let callee = &node_name.at(to)?.1;
             let mut vars = vec![("fn", caller_shown.as_str()), ("callee", callee.as_str())];
             vars.extend_from_slice(in_test);
             CompileError::new("recursion.cycle", pos, &vars)
@@ -650,17 +681,20 @@ pub fn check(modules: Vec<ModInfo>, single_file: bool, program: bool, testing: b
 }
 
 fn check_uses(p: &mut Program, m: usize) -> Result<()> {
-    let n = p.modules[m].ast.uses.len();
+    let own_path = p.module(m)?.path.clone();
+    let uses: Vec<(String, Pos, String, Pos)> = p
+        .module(m)?
+        .ast
+        .uses
+        .iter()
+        .map(|decl| (decl.path(), decl.pos(), decl.name().to_string(), decl.parts.last().map_or(Pos::START, |x| x.1)))
+        .collect();
     let mut seen: HashMap<String, Pos> = HashMap::new();
-    for u in 0..n {
-        let (path, first_pos, name, last_pos) = {
-            let decl = &p.modules[m].ast.uses[u];
-            (decl.path(), decl.parts[0].1, decl.name().to_string(), decl.parts.last().map_or(Pos::START, |x| x.1))
-        };
+    for (path, first_pos, name, last_pos) in uses {
         if p.single_file {
             return err("unknown_module.single_file", first_pos, &[]);
         }
-        if path == p.modules[m].path {
+        if path == own_path {
             return err("unknown_module.self", first_pos, &[]);
         }
         let Some(target) = p.modules.iter().position(|md| md.path == path) else {
@@ -674,15 +708,16 @@ fn check_uses(p: &mut Program, m: usize) -> Result<()> {
             return Err(e);
         }
         seen.insert(name.clone(), first_pos);
-        p.modules[m].use_names.insert(name, target);
+        p.modules.at_mut(m)?.use_names.insert(name, target);
     }
     Ok(())
 }
 
 fn module_cycle(p: &Program) -> Option<(usize, CompileError)> {
-    let target_of = |m: usize, u: &Use| p.modules[m].use_names.get(u.name()).copied();
-    for m in 0..p.modules.len() {
-        for u in &p.modules[m].ast.uses {
+    let target_of = |m: usize, u: &Use| p.modules.get(m).and_then(|md| md.use_names.get(u.name())).copied();
+    let uses_of = |m: usize| p.modules.get(m).map_or(&[] as &[Use], |md| md.ast.uses.as_slice());
+    for (m, module) in p.modules.iter().enumerate() {
+        for u in &module.ast.uses {
             let Some(t) = target_of(m, u) else { continue };
             // Breadth-first from the target back to m.
             let mut prev: HashMap<usize, usize> = HashMap::new();
@@ -694,7 +729,7 @@ fn module_cycle(p: &Program) -> Option<(usize, CompileError)> {
                     found = true;
                     break;
                 }
-                for v in &p.modules[x].ast.uses {
+                for v in uses_of(x) {
                     if let Some(y) = target_of(x, v) {
                         if seen.insert(y) {
                             prev.insert(y, x);
@@ -704,21 +739,18 @@ fn module_cycle(p: &Program) -> Option<(usize, CompileError)> {
                 }
             }
             if found {
-                let mut chain = vec![m];
+                // From m back to t, then the cycle forward: m, t, ..., m.
+                let mut back = Vec::new();
                 let mut x = m;
                 while x != t {
-                    x = prev[&x];
-                    chain.push(x);
+                    let Some(&before) = prev.get(&x) else { return Some((m, CompileError::bug(u.pos()))) };
+                    x = before;
+                    back.push(x);
                 }
-                chain.push(m);
-                // chain is m, ..., t, m reversed from m back: rebuild forward.
-                let mut forward = vec![m];
-                let mut back: Vec<usize> = chain[1..chain.len() - 1].to_vec();
-                back.reverse();
-                forward.extend(back);
-                forward.push(m);
-                let path: Vec<String> = forward.iter().map(|&i| format!("`{}`", p.modules[i].path)).collect();
-                let e = CompileError::new("module_cycle", u.parts[0].1, &[("path", &path.join(" → "))]);
+                let forward = once(m).chain(back.into_iter().rev()).chain(once(m));
+                let path: Vec<String> =
+                    forward.map(|i| format!("`{}`", p.modules.get(i).map_or("", |md| md.path.as_str()))).collect();
+                let e = CompileError::new("module_cycle", u.pos(), &[("path", &path.join(" → "))]);
                 return Some((m, e));
             }
         }
@@ -728,11 +760,11 @@ fn module_cycle(p: &Program) -> Option<(usize, CompileError)> {
 
 fn item_names(p: &mut Program, m: usize) -> Result<()> {
     let mut names: HashMap<String, (&'static str, Pos)> = HashMap::new();
-    for u in &p.modules[m].ast.uses {
-        names.entry(u.name().to_string()).or_insert(("module name", u.parts[0].1));
+    for u in &p.module(m)?.ast.uses {
+        names.entry(u.name().to_string()).or_insert(("module name", u.pos()));
     }
     let mut items: HashMap<String, ItemRef> = HashMap::new();
-    for (i, item) in p.modules[m].ast.items.iter().enumerate() {
+    for item in &p.module(m)?.ast.items {
         let Some((name, pos)) = item.name() else { continue };
         let kind = item.kind();
         if let Some(e) = reserved(name, pos, kind) {
@@ -756,12 +788,12 @@ fn item_names(p: &mut Program, m: usize) -> Result<()> {
             Item::Const(_) => ItemRef::Const(usize::MAX),
             Item::Test(_) => continue,
         };
-        let _ = i;
         items.insert(name.to_string(), r);
     }
     // Assign table indices in module order and source order.
-    let mut func_count = p.funcs.len() + p.modules[..m].iter().map(|md| count_fns(&md.ast)).sum::<usize>();
-    for item in p.modules[m].ast.items.iter() {
+    let mut func_count = p.funcs.len() + p.modules.iter().take(m).map(|md| count_fns(&md.ast)).sum::<usize>();
+    let module = p.modules.at(m)?;
+    for item in module.ast.items.iter() {
         match item {
             Item::Function(f) => {
                 items.insert(f.name.clone(), ItemRef::Func(func_count));
@@ -787,22 +819,24 @@ fn item_names(p: &mut Program, m: usize) -> Result<()> {
             Item::Test(_) => {}
         }
     }
-    let mut ci = p.consts.len() - p.modules[m].ast.items.iter().filter(|i| matches!(i, Item::Const(_))).count();
-    for (i, item) in p.modules[m].ast.items.iter().enumerate() {
+    let const_count = module.ast.items.iter().filter(|i| matches!(i, Item::Const(_))).count();
+    let mut ci = p.consts.len().saturating_sub(const_count);
+    for (i, item) in module.ast.items.iter().enumerate() {
         if let Item::Const(_) = item {
-            p.consts[ci].item = i;
+            p.consts.at_mut(ci)?.item = i;
             p.const_of.insert((m, i), ci);
             ci += 1;
         }
     }
-    let mut si = p.structs.len() - p.modules[m].ast.items.iter().filter(|i| matches!(i, Item::Struct(_))).count();
-    for (i, item) in p.modules[m].ast.items.iter().enumerate() {
+    let struct_count = module.ast.items.iter().filter(|i| matches!(i, Item::Struct(_))).count();
+    let mut si = p.structs.len().saturating_sub(struct_count);
+    for (i, item) in module.ast.items.iter().enumerate() {
         if let Item::Struct(_) = item {
             p.struct_of.insert((m, i), si);
             si += 1;
         }
     }
-    p.modules[m].items = items;
+    p.modules.at_mut(m)?.items = items;
     Ok(())
 }
 
@@ -811,8 +845,8 @@ fn count_fns(module: &Module) -> usize {
 }
 
 fn declarations(p: &mut Program, m: usize) -> Result<()> {
-    for i in 0..p.modules[m].ast.items.len() {
-        match &p.modules[m].ast.items[i] {
+    for (i, item) in p.modules.at(m)?.ast.items.iter().enumerate() {
+        match item {
             Item::Struct(s) => {
                 let mut seen: HashSet<&str> = HashSet::new();
                 for (name, pos, _) in &s.fields {
@@ -830,8 +864,8 @@ fn declarations(p: &mut Program, m: usize) -> Result<()> {
                     errs.flush()?;
                     fields.push((name.clone(), t));
                 }
-                let id = p.struct_of[&(m, i)];
-                p.structs[id].fields = fields;
+                let id = *p.struct_of.lookup(&(m, i))?;
+                p.structs.at_mut(id)?.fields = fields;
             }
             Item::Enum(e) => {
                 let mut seen: HashSet<&str> = HashSet::new();
@@ -844,7 +878,7 @@ fn declarations(p: &mut Program, m: usize) -> Result<()> {
                     }
                 }
             }
-            _ => {}
+            Item::Function(_) | Item::Const(_) | Item::Test(_) => {}
         }
     }
     Ok(())
@@ -855,12 +889,40 @@ fn contained_structs(t: &Type, out: &mut Vec<usize>) {
     match t {
         Type::Struct(id) => out.push(*id),
         Type::Array(_, e) | Type::Optional(e) => contained_structs(e, out),
-        _ => {}
+        Type::Int(_)
+        | Type::F32
+        | Type::F64
+        | Type::Bool
+        | Type::Slice(_)
+        | Type::Enum(_)
+        | Type::Handle(_)
+        | Type::Void
+        | Type::Str
+        | Type::IntLit
+        | Type::FloatLit
+        | Type::NoneLit
+        | Type::FillLit
+        | Type::Unknown => {}
     }
 }
 
+/// Whether `goal` can be reached from `start` along `edges`.
+fn reaches(edges: &[Vec<usize>], start: usize, goal: usize) -> bool {
+    let mut seen = vec![false; edges.len()];
+    let mut stack = vec![start];
+    while let Some(x) = stack.pop() {
+        if x == goal {
+            return true;
+        }
+        let Some(visited) = seen.get_mut(x) else { continue };
+        if !std::mem::replace(visited, true) {
+            stack.extend(edges.get(x).into_iter().flatten());
+        }
+    }
+    false
+}
+
 fn recursive_types(p: &Program) -> Result<()> {
-    let n = p.structs.len();
     let edges: Vec<Vec<usize>> = p
         .structs
         .iter()
@@ -872,26 +934,13 @@ fn recursive_types(p: &Program) -> Result<()> {
             out
         })
         .collect();
-    let reaches = |start: usize, goal: usize| {
-        let mut seen = vec![false; n];
-        let mut stack = vec![start];
-        while let Some(x) = stack.pop() {
-            if x == goal {
-                return true;
-            }
-            if !std::mem::replace(&mut seen[x], true) {
-                stack.extend(&edges[x]);
-            }
-        }
-        false
-    };
     for (id, s) in p.structs.iter().enumerate() {
         let item_index = p.struct_of.iter().find(|(_, &v)| v == id).map(|(k, _)| k.1).unwrap_or(0);
-        let Item::Struct(decl) = &p.modules[s.module].ast.items[item_index] else { continue };
+        let Item::Struct(decl) = p.module(s.module)?.ast.items.at(item_index)? else { continue };
         for ((fname, _), (_, _, te)) in s.fields.iter().zip(&decl.fields) {
             let mut inner = Vec::new();
             contained_structs(&s.fields.iter().find(|f| &f.0 == fname).map_or(Type::Void, |f| f.1.clone()), &mut inner);
-            if inner.iter().any(|&t| reaches(t, id)) {
+            if inner.iter().any(|&t| reaches(&edges, t, id)) {
                 let e = CompileError::new("recursive_type", te.pos, &[("struct", &s.name), ("field", fname)]);
                 return Err(p.error_in(s.module, e));
             }
@@ -904,22 +953,11 @@ fn recursive_types(p: &Program) -> Result<()> {
 fn find_recursion(count: usize, calls: &[(usize, usize, Pos)]) -> Option<(usize, usize, Pos)> {
     let mut edges = vec![Vec::new(); count];
     for &(from, to, _) in calls {
-        edges[from].push(to);
-    }
-    let reaches = |start: usize, goal: usize| {
-        let mut seen = vec![false; count];
-        let mut stack = vec![start];
-        while let Some(f) = stack.pop() {
-            if f == goal {
-                return true;
-            }
-            if !std::mem::replace(&mut seen[f], true) {
-                stack.extend(&edges[f]);
-            }
+        if let Some(out) = edges.get_mut(from) {
+            out.push(to);
         }
-        false
-    };
-    calls.iter().find(|&&(from, to, _)| reaches(to, from)).copied()
+    }
+    calls.iter().find(|&&(from, to, _)| reaches(&edges, to, from)).copied()
 }
 
 /// Every name a module's code starts a path or a type with: the use names
@@ -927,7 +965,9 @@ fn find_recursion(count: usize, calls: &[(usize, usize, Pos)]) -> Option<(usize,
 fn mentions(module: &Module, out: &mut HashSet<String>) {
     fn ty(t: &TypeExpr, out: &mut HashSet<String>) {
         match &t.kind {
-            TypeExprKind::Array { elem, .. } | TypeExprKind::Slice(elem) | TypeExprKind::Optional(elem) => ty(elem, out),
+            TypeExprKind::Array { elem, .. }
+            | TypeExprKind::Slice(elem)
+            | TypeExprKind::Optional(elem) => ty(elem, out),
             TypeExprKind::Named { module: Some((m, _)), .. } => {
                 out.insert(m.clone());
             }
@@ -964,7 +1004,7 @@ fn mentions(module: &Module, out: &mut HashSet<String>) {
                 path(name, out);
                 fields.iter().for_each(|f| expr(&f.2, out));
             }
-            _ => {}
+            ExprKind::Int(_) | ExprKind::Float | ExprKind::Str(_) | ExprKind::Bool(_) | ExprKind::None => {}
         }
     }
     fn block(b: &Block, out: &mut HashSet<String>) {
@@ -1019,7 +1059,7 @@ fn mentions(module: &Module, out: &mut HashSet<String>) {
                     block(b, out);
                 }
             }
-            _ => {}
+            StatementKind::Return(None) | StatementKind::Break | StatementKind::Continue => {}
         }
     }
     for item in &module.items {
@@ -1065,31 +1105,32 @@ fn struct_literals(p: &mut Program) {
                 .collect()
         })
         .collect();
-    for m in 0..p.modules.len() {
-        let uses = p.modules[m].use_names.clone();
-        let items: HashSet<String> = p.modules[m].items.keys().cloned().collect();
+    for (m, module) in p.modules.iter_mut().enumerate() {
+        let uses = module.use_names.clone();
+        let items: HashSet<String> = module.items.keys().cloned().collect();
+        let own = kinds.get(m);
         let is_struct = |path: &Path| -> bool {
             match path.parts.as_slice() {
                 [] => {
-                    kinds[m].contains(&path.root)
+                    own.is_some_and(|k| k.contains(&path.root))
                         || (!items.contains(&path.root)
                             && path.root != "str"
                             && crate::types::BUILTIN_TYPE_NAMES.contains(&path.root.as_str()))
                 }
-                [PathPart::Field { name, .. }] => uses.get(&path.root).is_some_and(|&t| kinds[t].contains(name)),
+                [PathPart::Field { name, .. }] => {
+                    uses.get(&path.root).is_some_and(|&t| kinds.get(t).is_some_and(|k| k.contains(name)))
+                }
                 _ => false,
             }
         };
-        let mut ast = std::mem::replace(&mut p.modules[m].ast, Module { uses: Vec::new(), items: Vec::new(), end: Pos { line: 1, col: 1 } });
-        for item in &mut ast.items {
+        for item in &mut module.ast.items {
             match item {
                 Item::Function(f) => walk_block(&mut f.body, &is_struct),
                 Item::Test(t) => walk_block(&mut t.body, &is_struct),
                 Item::Const(c) => walk_expr(&mut c.value, &is_struct),
-                _ => {}
+                Item::Struct(_) | Item::Enum(_) => {}
             }
         }
-        p.modules[m].ast = ast;
     }
 
     fn walk_block(b: &mut Block, f: &dyn Fn(&Path) -> bool) {
@@ -1175,17 +1216,15 @@ fn struct_literals(p: &mut Program) {
                 }
             }
             ExprKind::Struct { fields, .. } => fields.iter_mut().for_each(|x| walk_expr(&mut x.2, f)),
-            _ => {}
+            ExprKind::Int(_) | ExprKind::Float | ExprKind::Str(_) | ExprKind::Bool(_) | ExprKind::None => {}
         }
-        if let ExprKind::Call { callee, .. } = &e.kind {
-            if !f(callee) {
-                return;
-            }
-        } else {
+        if !matches!(&e.kind, ExprKind::Call { callee, .. } if f(callee)) {
             return;
         }
-        let ExprKind::Call { callee, open, args, close } = std::mem::replace(&mut e.kind, ExprKind::None) else {
-            unreachable!("a call")
+        let kind = std::mem::replace(&mut e.kind, ExprKind::None);
+        let ExprKind::Call { callee, open, args, close } = kind else {
+            e.kind = kind;
+            return;
         };
         let modes = args.iter().map(|a| (a.mode, a.pos)).collect();
         // a value that is just a variable named like its field needs no label
@@ -1201,5 +1240,75 @@ fn struct_literals(p: &mut Program) {
             })
             .collect();
         e.kind = ExprKind::Struct { name: callee, open, fields, close, modes };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn levenshtein_distances() {
+        assert_eq!(levenshtein(b"", b""), 0);
+        assert_eq!(levenshtein(b"abc", b""), 3);
+        assert_eq!(levenshtein(b"", b"ab"), 2);
+        assert_eq!(levenshtein(b"kitten", b"sitting"), 3);
+        assert_eq!(levenshtein(b"print", b"prnit"), 2);
+    }
+
+    #[test]
+    fn closest_prefers_distance_then_byte_order() {
+        let names = ["count", "counts", "amount"];
+        assert_eq!(closest("cuont", names.iter().copied()), Some("count"));
+        assert_eq!(closest("count", names.iter().copied()), Some("counts"), "the name itself is skipped");
+        assert_eq!(closest("zzzzzz", names.iter().copied()), None);
+        assert_eq!(closest("ab", ["ac", "ab", "aa"].iter().copied()), Some("aa"));
+    }
+
+    #[test]
+    fn lists_with_and() {
+        let s = |v: &[&str]| list_and(&v.iter().map(|x| x.to_string()).collect::<Vec<_>>());
+        assert_eq!(s(&[]), "");
+        assert_eq!(s(&["a"]), "`a`");
+        assert_eq!(s(&["a", "b"]), "`a` and `b`");
+        assert_eq!(s(&["a", "b", "c"]), "`a`, `b` and `c`");
+    }
+
+    #[test]
+    fn errors_report_the_smallest_position_then_rank_and_bugs_first() {
+        let at = |line, col| Pos { line, col };
+        let mut errs = Errors::default();
+        assert!(errs.flush().is_ok());
+        errs.push(CompileError::new("type_mismatch.condition", at(2, 3), &[("kw", "if"), ("actual", "x")]));
+        errs.push(CompileError::new("unreachable_code", at(2, 3), &[]));
+        errs.push(CompileError::new("literal_overflow", at(1, 9), &[("text", "1")]));
+        assert_eq!(errs.flush().map_err(|e| e.code).err().as_deref(), Some("literal_overflow"));
+        errs.push(CompileError::new("type_mismatch.condition", at(2, 3), &[("kw", "if"), ("actual", "x")]));
+        errs.push(CompileError::new("unreachable_code", at(2, 3), &[]));
+        assert_eq!(errs.flush().map_err(|e| e.code).err().as_deref(), Some("unreachable_code"));
+        errs.push(CompileError::new("unreachable_code", at(1, 1), &[]));
+        errs.push(CompileError::bug(at(9, 9)));
+        assert!(errs.flush().is_err_and(|e| e.is_bug()));
+    }
+
+    #[test]
+    fn reachability_follows_edges() {
+        let edges = vec![vec![1], vec![2], vec![], vec![3]];
+        assert!(reaches(&edges, 0, 2));
+        assert!(!reaches(&edges, 2, 0));
+        assert!(reaches(&edges, 3, 3));
+        assert!(!reaches(&edges, 9, 0), "an unknown start reaches nothing");
+        let calls = [(0, 1, Pos::START), (1, 0, Pos { line: 2, col: 1 }), (2, 2, Pos { line: 3, col: 1 })];
+        assert_eq!(find_recursion(3, &calls).map(|c| c.0), Some(0));
+        assert_eq!(find_recursion(3, &calls[2..]).map(|c| c.0), Some(2));
+        assert_eq!(find_recursion(3, &[(0, 1, Pos::START)]), None);
+    }
+
+    #[test]
+    fn reserved_names() {
+        assert_eq!(reserved_key("i64"), Some("reserved_name.type"));
+        assert_eq!(reserved_key("loop"), Some("reserved_name.future"));
+        assert_eq!(reserved_key("print"), Some("reserved_name.builtin"));
+        assert_eq!(reserved_key("count"), None);
     }
 }

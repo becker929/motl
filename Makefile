@@ -1,8 +1,9 @@
 # MotL v0.2: three prototype compilers, one corpus, the runtime, the IDE.
+# Rust is the reference compiler and every tool's default (ROADMAP.md).
 
-.PHONY: all c ocaml rust test fuzz kernel play stop lexicon
+.PHONY: all c ocaml rust rust-check fuzz-rust test fuzz kernel play stop lexicon
 
-all: c ocaml rust
+all: rust c ocaml
 
 c:
 	$(MAKE) -C c
@@ -13,11 +14,24 @@ ocaml:
 rust:
 	cargo build --release --quiet --manifest-path rust/Cargo.toml
 
-# The lexicons and the tables built from them, the grammar (LL(1), and the
-# same as SPEC.md's), the stored form of every program and document, the
-# reading-aloud test, every compiler against the corpus, and the
-# differential fuzzer: where any two compilers disagree.
-test: all
+# The Rust compiler's own checks (rust/README.md): clippy with the lints in
+# rust/Cargo.toml as errors, the unit tests, and a short fuzz run seeded
+# from the corpus.
+rust-check:
+	cargo clippy --manifest-path rust/Cargo.toml --all-targets --quiet -- -D warnings
+	cargo test --manifest-path rust/Cargo.toml --quiet
+	cargo run --manifest-path rust/Cargo.toml --profile fuzz --quiet --bin motlc_fuzz -- --cases 20000 --seed 1 corpus
+
+# A longer run of the Rust compiler's fuzzer: make fuzz-rust FUZZ_SECONDS=3600 SEED=7
+FUZZ_SECONDS ?= 600
+fuzz-rust:
+	cargo run --manifest-path rust/Cargo.toml --profile fuzz --quiet --bin motlc_fuzz -- --seconds $(FUZZ_SECONDS) --seed $(SEED) corpus
+
+# The Rust compiler's own checks, the lexicons and the tables built from
+# them, the grammar (LL(1), and the same as SPEC.md's), the stored form of
+# every program and document, the reading-aloud test, every compiler against
+# the corpus, and the differential fuzzer: where any two compilers disagree.
+test: all rust-check
 	python3 -I tools/lexicon.py
 	python3 -I tools/grammar.py
 	python3 -I tools/format.py --check corpus

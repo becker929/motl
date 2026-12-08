@@ -5,13 +5,20 @@
 //! always temporaries. Inside function bodies every C line has its own
 //! `#line` directive. The compiler's own names start with `t_0` and a
 //! letter, so they never meet a test's `t_N`.
+//!
+//! The checker leaves nothing for the emitter to reject. Where a lookup
+//! that the checker guarantees still fails, the emitter records a compiler
+//! bug, keeps going with a placeholder, and `emit` reports the bug instead
+//! of the C (MESSAGES.md section 9).
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
+use std::rc::Rc;
 
 use crate::ast::*;
 use crate::body::is_literal;
 use crate::check::*;
+use crate::error::{At, CompileError, Pos, Result};
 use crate::types::{IntK, Type};
 
 /// A C string literal: printable ASCII stays as is except `"`, `\` and `?`;
@@ -38,7 +45,7 @@ fn int_c(v: i128, k: IntK) -> String {
         IntK::I16 => {
             return if v == i128::from(i16::MIN) { "(-32767 - 1)".to_string() } else { v.to_string() };
         }
-        _ => return v.to_string(),
+        IntK::I8 | IntK::U8 | IntK::U16 => return v.to_string(),
     };
     if v == min {
         format!("(-{macro_name}({}) - {macro_name}(1))", -(v + 1))
@@ -46,6 +53,31 @@ fn int_c(v: i128, k: IntK) -> String {
         format!("(-{macro_name}({}))", -v)
     } else {
         format!("{macro_name}({v})")
+    }
+}
+
+/// The `type_names` key of a type that needs a C definition: arrays (0),
+/// optionals (1), read-only slices by element type (2) and structs (3).
+/// Slices an `inout` parameter can write through are 4.
+fn type_key(t: &Type) -> Option<(u8, Type)> {
+    match t {
+        Type::Array(..) => Some((0, t.clone())),
+        Type::Optional(_) => Some((1, t.clone())),
+        Type::Slice(e) => Some((2, (**e).clone())),
+        Type::Struct(_) => Some((3, t.clone())),
+        Type::Int(_)
+        | Type::F32
+        | Type::F64
+        | Type::Bool
+        | Type::Enum(_)
+        | Type::Handle(_)
+        | Type::Void
+        | Type::Str
+        | Type::IntLit
+        | Type::FloatLit
+        | Type::NoneLit
+        | Type::FillLit
+        | Type::Unknown => None,
     }
 }
 
@@ -74,6 +106,8 @@ struct Em<'a> {
     /// The current function: its C result is an error code.
     fails: bool,
     result: Type,
+    /// The first compiler bug found, reported instead of the C.
+    bug: Option<CompileError>,
 }
 
 impl<'a> Em<'a> {
@@ -81,12 +115,53 @@ impl<'a> Em<'a> {
         &self.p.annot
     }
 
+    /// Records a compiler bug at the current line; the first one is kept.
+    #[track_caller]
+    fn bug(&mut self) {
+        if self.bug.is_none() {
+            let mut e = CompileError::bug(Pos { line: self.line, col: 1 });
+            e.path = self.p.modules.get(self.m).and_then(|md| md.file.clone());
+            self.bug = Some(e);
+        }
+    }
+
+    /// Entry `index` of one of the program's tables; a missing one is a
+    /// compiler bug.
+    #[track_caller]
+    fn entry<T>(&mut self, table: &'a [T], index: usize) -> Option<&'a T> {
+        let found = table.get(index);
+        if found.is_none() {
+            self.bug();
+        }
+        found
+    }
+
+    /// The module being emitted.
+    #[track_caller]
+    fn module(&mut self) -> Option<&'a ModInfo> {
+        let p = self.p;
+        self.entry(&p.modules, self.m)
+    }
+
+    /// The first argument of a built-in, which the checker made sure of.
+    #[track_caller]
+    fn first<'e>(&mut self, args: &'e [Arg]) -> Option<&'e Expr> {
+        let first = args.first().map(|a| &a.expr);
+        if first.is_none() {
+            self.bug();
+        }
+        first
+    }
+
     fn ty_of(&self, e: &Expr) -> Type {
         self.p.annot.ty.get(&addr(e)).cloned().unwrap_or(Type::Unknown)
     }
 
     fn line(&mut self, text: &str) {
-        let path = c_string_path(&self.p.modules[self.m].line_path);
+        let path = match self.module() {
+            Some(md) => c_string_path(&md.line_path),
+            None => c_string_path(""),
+        };
         let _ = writeln!(self.out, "#line {} {path}", self.line);
         for _ in 0..self.indent {
             self.out.push_str("    ");
@@ -108,7 +183,100 @@ impl<'a> Em<'a> {
 
     // ----- C types -----
 
+    /// The C type of `t`. Every array, optional, slice and struct type it
+    /// needs is defined first, innermost first, from a work list rather than
+    /// by recursion: structs can hold structs as deep as a program likes.
     fn cty(&mut self, t: &Type) -> String {
+        let mut work: Vec<(Type, bool)> = vec![(t.clone(), false)];
+        while let Some((t, parts_done)) = work.pop() {
+            let Some(key) = type_key(&t) else { continue };
+            if self.type_names.contains_key(&key) {
+                continue;
+            }
+            if parts_done {
+                self.define(&t, key);
+                continue;
+            }
+            let parts = self.parts(&t);
+            work.push((t, true));
+            work.extend(parts.into_iter().rev().map(|part| (part, false)));
+        }
+        self.name_of(t)
+    }
+
+    /// The types a type's C definition names.
+    fn parts(&mut self, t: &Type) -> Vec<Type> {
+        match t {
+            Type::Array(_, e) | Type::Optional(e) | Type::Slice(e) => vec![(**e).clone()],
+            Type::Struct(id) => {
+                let p = self.p;
+                self.entry(&p.structs, *id).map_or_else(Vec::new, |s| s.fields.iter().map(|f| f.1.clone()).collect())
+            }
+            Type::Int(_)
+            | Type::F32
+            | Type::F64
+            | Type::Bool
+            | Type::Enum(_)
+            | Type::Handle(_)
+            | Type::Void
+            | Type::Str
+            | Type::IntLit
+            | Type::FloatLit
+            | Type::NoneLit
+            | Type::FillLit
+            | Type::Unknown => Vec::new(),
+        }
+    }
+
+    /// Writes the C definition of `t`, whose parts are defined already.
+    fn define(&mut self, t: &Type, key: (u8, Type)) {
+        let name = match t {
+            Type::Array(n, e) => {
+                let elem = self.name_of(e);
+                let name = format!("struct t_0a{}", self.type_names.len() + 1);
+                let _ = writeln!(self.types, "{name} {{ {elem} e[{n}]; }};");
+                name
+            }
+            Type::Optional(e) => {
+                let elem = self.name_of(e);
+                let name = format!("struct t_0o{}", self.type_names.len() + 1);
+                let _ = writeln!(self.types, "{name} {{ bool has; {elem} value; }};");
+                name
+            }
+            Type::Slice(e) => {
+                let elem = self.name_of(e);
+                let name = format!("struct t_0s{}", self.type_names.len() + 1);
+                let _ = writeln!(self.types, "{name} {{ const {elem} *p; uint64_t n; }};");
+                name
+            }
+            Type::Struct(id) => {
+                let p = self.p;
+                let Some(s) = self.entry(&p.structs, *id) else { return };
+                let prefix = self.entry(&p.modules, s.module).map_or("", |md| md.c_prefix.as_str());
+                let name = format!("struct {prefix}{}", s.name);
+                let fields: Vec<String> = s.fields.iter().map(|(f, ft)| format!("{} v_{f};", self.name_of(ft))).collect();
+                let _ = writeln!(self.types, "{name} {{ {} }};", fields.join(" "));
+                name
+            }
+            Type::Int(_)
+            | Type::F32
+            | Type::F64
+            | Type::Bool
+            | Type::Enum(_)
+            | Type::Handle(_)
+            | Type::Void
+            | Type::Str
+            | Type::IntLit
+            | Type::FloatLit
+            | Type::NoneLit
+            | Type::FillLit
+            | Type::Unknown => return,
+        };
+        self.type_names.insert(key, name);
+    }
+
+    /// The C name of a type whose definition, if it needs one, exists.
+    fn name_of(&mut self, t: &Type) -> String {
         match t {
             Type::Int(k) => k.c_name().to_string(),
             Type::F32 => "float".to_string(),
@@ -116,62 +284,32 @@ impl<'a> Em<'a> {
             Type::Bool => "bool".to_string(),
             Type::Enum(_) => "uint32_t".to_string(),
             Type::Handle(h) => h.c_name().to_string(),
-            Type::Array(n, e) => {
-                let key = (0u8, t.clone());
-                if let Some(name) = self.type_names.get(&key) {
-                    return name.clone();
+            Type::Array(..) | Type::Optional(_) | Type::Slice(_) | Type::Struct(_) => {
+                match type_key(t).and_then(|key| self.type_names.get(&key)) {
+                    Some(name) => name.clone(),
+                    None => {
+                        self.bug();
+                        "void".to_string()
+                    }
                 }
-                let elem = self.cty(e);
-                let name = format!("struct t_0a{}", self.type_names.len() + 1);
-                let _ = writeln!(self.types, "{name} {{ {elem} e[{n}]; }};");
-                self.type_names.insert(key, name.clone());
-                name
             }
-            Type::Optional(e) => {
-                let key = (1u8, t.clone());
-                if let Some(name) = self.type_names.get(&key) {
-                    return name.clone();
-                }
-                let elem = self.cty(e);
-                let name = format!("struct t_0o{}", self.type_names.len() + 1);
-                let _ = writeln!(self.types, "{name} {{ bool has; {elem} value; }};");
-                self.type_names.insert(key, name.clone());
-                name
+            Type::Void | Type::Str | Type::IntLit | Type::FloatLit | Type::NoneLit | Type::FillLit | Type::Unknown => {
+                "void".to_string()
             }
-            Type::Slice(e) => self.slice_cty(e, false),
-            Type::Struct(id) => {
-                let key = (3u8, t.clone());
-                if let Some(name) = self.type_names.get(&key) {
-                    return name.clone();
-                }
-                let s = &self.p.structs[*id];
-                let name = format!("struct {}{}", self.p.modules[s.module].c_prefix, s.name);
-                let fields: Vec<String> = s
-                    .fields
-                    .clone()
-                    .iter()
-                    .map(|(f, ft)| {
-                        let c = self.cty(ft);
-                        format!("{c} v_{f};")
-                    })
-                    .collect();
-                let _ = writeln!(self.types, "{name} {{ {} }};", fields.join(" "));
-                self.type_names.insert(key, name.clone());
-                name
-            }
-            _ => "void".to_string(),
         }
     }
 
     fn slice_cty(&mut self, e: &Type, mutable: bool) -> String {
-        let key = (if mutable { 4u8 } else { 2u8 }, (*e).clone());
+        if !mutable {
+            return self.cty(&Type::Slice(Rc::new(e.clone())));
+        }
+        let key = (4u8, e.clone());
         if let Some(name) = self.type_names.get(&key) {
             return name.clone();
         }
         let elem = self.cty(e);
-        let (letter, konst) = if mutable { ("m", "") } else { ("s", "const ") };
-        let name = format!("struct t_0{letter}{}", self.type_names.len() + 1);
-        let _ = writeln!(self.types, "{name} {{ {konst}{elem} *p; uint64_t n; }};");
+        let name = format!("struct t_0m{}", self.type_names.len() + 1);
+        let _ = writeln!(self.types, "{name} {{ {elem} *p; uint64_t n; }};");
         self.type_names.insert(key, name.clone());
         name
     }
@@ -181,16 +319,40 @@ impl<'a> Em<'a> {
             Type::Int(_) | Type::Enum(_) => "0",
             Type::F32 | Type::F64 => "0.0",
             Type::Bool => "false",
-            _ => "{0}",
+            Type::Array(..)
+            | Type::Slice(_)
+            | Type::Optional(_)
+            | Type::Struct(_)
+            | Type::Handle(_)
+            | Type::Void
+            | Type::Str
+            | Type::IntLit
+            | Type::FloatLit
+            | Type::NoneLit
+            | Type::FillLit
+            | Type::Unknown => "{0}",
         }
     }
 
     // ----- expressions -----
 
-    fn literal(&self, e: &Expr, t: &Type) -> String {
+    fn literal(&mut self, e: &Expr, t: &Type) -> String {
         let text = match &e.kind {
-            ExprKind::Call { args, .. } => format!("-{}", args[0].expr.text),
-            _ => e.text.clone(),
+            // `negate` of a literal
+            ExprKind::Call { args, .. } => match self.first(args) {
+                Some(arg) => format!("-{}", arg.text),
+                None => String::new(),
+            },
+            ExprKind::Int(_)
+            | ExprKind::Float
+            | ExprKind::Str(_)
+            | ExprKind::Bool(_)
+            | ExprKind::None
+            | ExprKind::Some(_)
+            | ExprKind::Convert { .. }
+            | ExprKind::Array(_)
+            | ExprKind::Path(_)
+            | ExprKind::Struct { .. } => e.text.clone(),
         };
         match t {
             Type::Int(k) => {
@@ -198,7 +360,21 @@ impl<'a> Em<'a> {
                 int_c(v, *k)
             }
             Type::F32 => format!("{text}f"),
-            _ => text,
+            Type::F64
+            | Type::Bool
+            | Type::Array(..)
+            | Type::Slice(_)
+            | Type::Optional(_)
+            | Type::Struct(_)
+            | Type::Enum(_)
+            | Type::Handle(_)
+            | Type::Void
+            | Type::Str
+            | Type::IntLit
+            | Type::FloatLit
+            | Type::NoneLit
+            | Type::FillLit
+            | Type::Unknown => text,
         }
     }
 
@@ -252,7 +428,7 @@ impl<'a> Em<'a> {
         let mut out = Vec::new();
         for (k, e) in exprs.iter().enumerate() {
             let v = self.expr(e);
-            out.push(self.snapshot(v, e, exprs[k + 1..].iter().any(|x| contains_call(x))));
+            out.push(self.snapshot(v, e, exprs.iter().skip(k + 1).any(|x| contains_call(x))));
         }
         out
     }
@@ -287,7 +463,8 @@ impl<'a> Em<'a> {
                 } else {
                     self.temp("uint32_t", &format!("motl_as_{}_u32({v})", from.suffix()))
                 };
-                let count = self.p.enums[*e].variants.len();
+                let p = self.p;
+                let count = self.entry(&p.enums, *e).map_or(0, |info| info.variants.len());
                 let limit = self.temp("uint32_t", &format!("UINT32_C({count})"));
                 let ok = self.temp("bool", &format!("{raw} < {limit}"));
                 self.line(&format!("if (!{ok}) {{"));
@@ -307,25 +484,31 @@ impl<'a> Em<'a> {
     fn root_text(&mut self, path: &Path) -> (String, Type) {
         match self.an().path.get(&addr(path)) {
             Some(PathRoot::Local) | None => {
-                let l = self.locals.get(&path.root).cloned().expect("a declared local");
+                let Some(l) = self.locals.get(&path.root).cloned() else {
+                    // The checker declared every local it lets through.
+                    self.bug();
+                    return (format!("v_{}", path.root), Type::Unknown);
+                };
                 let text = if l.ptr { format!("(*v_{})", path.root) } else { format!("v_{}", path.root) };
                 (text, l.ty)
             }
             Some(PathRoot::Const(c)) => {
                 self.used_consts.insert(*c);
-                let info = &self.p.consts[*c];
-                (format!("{}{}", self.p.modules[info.module].c_prefix, info.name), info.ty.clone())
+                let p = self.p;
+                let Some(info) = self.entry(&p.consts, *c) else { return (String::new(), Type::Unknown) };
+                let prefix = self.entry(&p.modules, info.module).map_or("", |md| md.c_prefix.as_str());
+                (format!("{prefix}{}", info.name), info.ty.clone())
             }
             Some(PathRoot::Variant(e, ord)) => (format!("UINT32_C({ord})"), Type::Enum(*e)),
         }
     }
 
     /// The number of path parts the root resolution consumed.
-    fn root_parts(&self, path: &Path) -> usize {
+    fn root_parts(&mut self, path: &Path) -> usize {
         match self.an().path.get(&addr(path)) {
             Some(PathRoot::Variant(..)) => path.parts.len(),
-            Some(PathRoot::Const(_)) if self.p.modules[self.m].use_names.contains_key(&path.root) => 1,
-            _ => 0,
+            Some(PathRoot::Const(_)) if self.module().is_some_and(|md| md.use_names.contains_key(&path.root)) => 1,
+            Some(PathRoot::Local | PathRoot::Const(_)) | None => 0,
         }
     }
 
@@ -338,9 +521,25 @@ impl<'a> Em<'a> {
                 PathPart::Field { name, .. } => {
                     let ft = match &t {
                         Type::Struct(id) => {
-                            self.p.structs[*id].fields.iter().find(|f| &f.0 == name).map(|f| f.1.clone())
+                            let p = self.p;
+                            self.entry(&p.structs, *id).and_then(|s| s.fields.iter().find(|f| &f.0 == name)).map(|f| f.1.clone())
                         }
-                        _ => None,
+                        Type::Int(_)
+                        | Type::F32
+                        | Type::F64
+                        | Type::Bool
+                        | Type::Array(..)
+                        | Type::Slice(_)
+                        | Type::Optional(_)
+                        | Type::Enum(_)
+                        | Type::Handle(_)
+                        | Type::Void
+                        | Type::Str
+                        | Type::IntLit
+                        | Type::FloatLit
+                        | Type::NoneLit
+                        | Type::FillLit
+                        | Type::Unknown => None,
                     };
                     text = format!("{text}.v_{name}");
                     t = ft.unwrap_or(Type::Unknown);
@@ -363,7 +562,21 @@ impl<'a> Em<'a> {
         match t {
             Type::Array(n, e) => (format!("UINT64_C({n})"), (**e).clone(), "e"),
             Type::Slice(e) => (format!("{text}.n"), (**e).clone(), "p"),
-            _ => ("0".to_string(), Type::Unknown, "e"),
+            Type::Int(_)
+            | Type::F32
+            | Type::F64
+            | Type::Bool
+            | Type::Optional(_)
+            | Type::Struct(_)
+            | Type::Enum(_)
+            | Type::Handle(_)
+            | Type::Void
+            | Type::Str
+            | Type::IntLit
+            | Type::FloatLit
+            | Type::NoneLit
+            | Type::FillLit
+            | Type::Unknown => ("0".to_string(), Type::Unknown, "e"),
         }
     }
 
@@ -375,7 +588,7 @@ impl<'a> Em<'a> {
     fn slice_parts(&mut self, e: &Expr) -> (String, String) {
         if let ExprKind::Path(path) = &e.kind {
             if let Some(PathPart::Slice { lo, hi, .. }) = path.parts.last() {
-                let (base, t) = self.place(path, path.parts.len() - 1);
+                let (base, t) = self.place(path, path.parts.len().saturating_sub(1));
                 let lo = self.expr(lo);
                 let hi = self.expr(hi);
                 let hi = self.snapshot_u64(hi);
@@ -388,7 +601,22 @@ impl<'a> Em<'a> {
         let v = self.expr(e);
         match self.ty_of(e) {
             Type::Array(n, _) => (format!("{v}.e"), format!("UINT64_C({n})")),
-            _ => (format!("{v}.p"), format!("{v}.n")),
+            Type::Int(_)
+            | Type::F32
+            | Type::F64
+            | Type::Bool
+            | Type::Slice(_)
+            | Type::Optional(_)
+            | Type::Struct(_)
+            | Type::Enum(_)
+            | Type::Handle(_)
+            | Type::Void
+            | Type::Str
+            | Type::IntLit
+            | Type::FloatLit
+            | Type::NoneLit
+            | Type::FillLit
+            | Type::Unknown => (format!("{v}.p"), format!("{v}.n")),
         }
     }
 
@@ -402,10 +630,7 @@ impl<'a> Em<'a> {
 
     /// A slice argument as the struct a function takes.
     fn slice_arg(&mut self, e: &Expr, mutable: bool) -> String {
-        let elem = match self.ty_of(e) {
-            Type::Slice(el) => (*el).clone(),
-            _ => Type::Unknown,
-        };
+        let elem = self.ty_of(e).slice_elem().cloned().unwrap_or(Type::Unknown);
         let whole = matches!(&e.kind, ExprKind::Path(p) if !matches!(p.parts.last(), Some(PathPart::Slice { .. })));
         if whole {
             if let ExprKind::Path(p) = &e.kind {
@@ -422,8 +647,8 @@ impl<'a> Em<'a> {
         self.temp(&c, &format!("{{ {ptr}, {n} }}"))
     }
 
-    fn location(&self, pos: crate::error::Pos) -> String {
-        let place = match &self.p.modules[self.m].file {
+    fn location(&mut self, pos: Pos) -> String {
+        let place = match self.module().and_then(|md| md.file.as_ref()) {
             Some(f) => format!("{f}:{}:{}", pos.line, pos.col),
             None => format!("{}:{}", pos.line, pos.col),
         };
@@ -433,27 +658,30 @@ impl<'a> Em<'a> {
     /// Emits a call. Returns its operand (empty for void) and, for a
     /// failing call, the temporary holding its error code.
     fn call(&mut self, e: &Expr) -> (String, Option<String>) {
-        let ExprKind::Call { callee, args, .. } = &e.kind else { unreachable!("a call") };
+        let ExprKind::Call { callee, args, .. } = &e.kind else {
+            // Only calls come here.
+            self.bug();
+            return (String::new(), None);
+        };
         let t = self.ty_of(e);
         match self.an().call.get(&addr(e)).cloned() {
             Some(CallTarget::User(f)) => self.user_call(f, args),
             Some(CallTarget::NegLiteral) => (self.literal(e, &t), None),
-            _ => self.builtin_call(e, &callee.root, args, &t),
+            Some(CallTarget::Builtin) | None => self.builtin_call(e, &callee.root, args, &t),
         }
     }
 
     fn user_call(&mut self, f: usize, args: &[Arg]) -> (String, Option<String>) {
-        let info = &self.p.funcs[f];
-        let params = info.params.clone();
-        let result = info.result.clone();
-        let fails = info.fails.is_some();
-        let name = format!("{}{}", self.p.modules[info.module].c_prefix, info.name);
+        let p = self.p;
+        let Some(info) = self.entry(&p.funcs, f) else { return (String::new(), None) };
+        let prefix = self.entry(&p.modules, info.module).map_or("", |md| md.c_prefix.as_str());
+        let name = format!("{prefix}{}", info.name);
         let mut cargs = Vec::new();
-        for (k, (arg, (mode, _, pty))) in args.iter().zip(&params).enumerate() {
-            let later = args[k + 1..].iter().any(|a| contains_call(&a.expr));
+        for (k, (arg, (mode, _, pty))) in args.iter().zip(&info.params).enumerate() {
+            let later = args.iter().skip(k + 1).any(|a| contains_call(&a.expr));
             cargs.push(self.arg(arg, *mode, pty, later));
         }
-        self.finish_call(&name, cargs, &result, fails)
+        self.finish_call(&name, cargs, &info.result, info.fails.is_some())
     }
 
     fn arg(&mut self, arg: &Arg, mode: Mode, pty: &Type, later_call: bool) -> String {
@@ -461,7 +689,7 @@ impl<'a> Em<'a> {
             (Mode::Let, Type::Slice(_)) => self.slice_arg(&arg.expr, false),
             (Mode::Inout, Type::Slice(_)) => self.slice_arg(&arg.expr, true),
             (Mode::Inout, _) => format!("&{}", self.expr(&arg.expr)),
-            _ => {
+            (Mode::Let | Mode::Sink, _) => {
                 let v = self.expr(&arg.expr);
                 self.snapshot(v, &arg.expr, later_call)
             }
@@ -490,16 +718,31 @@ impl<'a> Em<'a> {
         }
     }
 
+    /// Two operands, which the checker made sure of.
+    #[track_caller]
+    fn pair(&mut self, vals: &[String]) -> (String, String) {
+        match vals {
+            [a, b, ..] => (a.clone(), b.clone()),
+            _ => {
+                self.bug();
+                (String::new(), String::new())
+            }
+        }
+    }
+
     fn builtin_call(&mut self, e: &Expr, name: &str, args: &[Arg], t: &Type) -> (String, Option<String>) {
         let operand = self.an().operand.get(&addr(e)).cloned().unwrap_or(Type::Unknown);
         let op = |sym: &str| sym.to_string();
+        let none = (String::new(), None);
         match name {
-            "add" | "subtract" | "multiply" | "negate" | "divide" | "divide_truncate" | "divide_floor" | "remainder" | "modulo" | "wrap_add"
-            | "wrap_subtract" | "wrap_multiply" | "bit_and" | "bit_or" | "bit_exclusive_or" | "bit_not" | "shift_left" | "shift_right" | "fused_multiply_add" => {
+            "add" | "subtract" | "multiply" | "negate" | "divide" | "divide_truncate" | "divide_floor" | "remainder"
+            | "modulo" | "wrap_add" | "wrap_subtract" | "wrap_multiply" | "bit_and" | "bit_or" | "bit_exclusive_or"
+            | "bit_not" | "shift_left" | "shift_right" | "fused_multiply_add" => {
                 let vals = self.arg_values(args);
                 let c = self.cty(t);
                 if operand.is_int() {
-                    let call = format!("motl_{}_{}({})", crate::builtins::runtime_name(name), operand.suffix(), vals.join(", "));
+                    let call =
+                        format!("motl_{}_{}({})", crate::builtins::runtime_name(name), operand.suffix(), vals.join(", "));
                     return (self.temp(&c, &call), None);
                 }
                 if name == "fused_multiply_add" {
@@ -508,7 +751,7 @@ impl<'a> Em<'a> {
                 }
                 let vals: Vec<String> = vals.into_iter().map(|v| self.as_temp(&operand, v)).collect();
                 let text = match name {
-                    "negate" => format!("-{}", vals[0]),
+                    "negate" => format!("-{}", vals.first().map_or("", String::as_str)),
                     _ => {
                         let sym = match name {
                             "add" => op("+"),
@@ -516,7 +759,8 @@ impl<'a> Em<'a> {
                             "multiply" => op("*"),
                             _ => op("/"),
                         };
-                        format!("{} {sym} {}", vals[0], vals[1])
+                        let (a, b) = self.pair(&vals);
+                        format!("{a} {sym} {b}")
                     }
                 };
                 (self.temp(&c, &text), None)
@@ -535,10 +779,12 @@ impl<'a> Em<'a> {
                     "and" => "&&",
                     _ => "||",
                 };
-                (self.temp("bool", &format!("{} {sym} {}", vals[0], vals[1])), None)
+                let (a, b) = self.pair(&vals);
+                (self.temp("bool", &format!("{a} {sym} {b}")), None)
             }
             "not" => {
-                let v = self.expr(&args[0].expr);
+                let Some(arg) = self.first(args) else { return none };
+                let v = self.expr(arg);
                 let v = self.as_temp(&Type::Bool, v);
                 (self.temp("bool", &format!("!{v}")), None)
             }
@@ -547,48 +793,78 @@ impl<'a> Em<'a> {
                 let suffix = match operand {
                     Type::Bool => "bool",
                     Type::Int(k) if k.signed() => "i64",
-                    _ => "u64",
+                    Type::Int(_)
+                    | Type::F32
+                    | Type::F64
+                    | Type::Array(..)
+                    | Type::Slice(_)
+                    | Type::Optional(_)
+                    | Type::Struct(_)
+                    | Type::Enum(_)
+                    | Type::Handle(_)
+                    | Type::Void
+                    | Type::Str
+                    | Type::IntLit
+                    | Type::FloatLit
+                    | Type::NoneLit
+                    | Type::FillLit
+                    | Type::Unknown => "u64",
                 };
                 let at = self.location(e.pos);
-                self.line(&format!("motl_expect_eq_{suffix}({}, {}, {at});", vals[0], vals[1]));
-                (String::new(), None)
+                let (a, b) = self.pair(&vals);
+                self.line(&format!("motl_expect_eq_{suffix}({a}, {b}, {at});"));
+                none
             }
             "expect" => {
-                let v = self.expr(&args[0].expr);
+                let Some(arg) = self.first(args) else { return none };
+                let v = self.expr(arg);
                 let at = self.location(e.pos);
                 self.line(&format!("motl_expect({v}, {at});"));
-                (String::new(), None)
+                none
             }
             "print" => {
-                let ExprKind::Str(text) = &args[0].expr.kind else { unreachable!("checked: a string") };
+                let Some(arg) = self.first(args) else { return none };
+                let ExprKind::Str(text) = &arg.kind else {
+                    // The checker allows only a string here.
+                    self.bug();
+                    return none;
+                };
                 self.line(&format!("motl_print({}, {});", c_string(text), text.len()));
-                (String::new(), None)
+                none
             }
             "print_i64" | "print_u64" | "print_bool" | "exit" | "sleep_milliseconds" => {
-                let v = self.expr(&args[0].expr);
+                let Some(arg) = self.first(args) else { return none };
+                let v = self.expr(arg);
                 self.line(&format!("motl_{}({v});", crate::builtins::runtime_name(name)));
-                (String::new(), None)
+                none
             }
             "connection_abort" => {
                 // The one runtime function that takes a handle and can't fail.
-                let v = self.expr(&args[0].expr);
+                let Some(arg) = self.first(args) else { return none };
+                let v = self.expr(arg);
                 self.line(&format!("motl_conn_abort({v});"));
-                (String::new(), None)
+                none
             }
             "clock_monotonic_nanoseconds" => (self.temp("uint64_t", "motl_clock_mono_ns()"), None),
             "print_bytes" => {
-                let (ptr, n) = self.slice_parts(&args[0].expr);
+                let Some(arg) = self.first(args) else { return none };
+                let (ptr, n) = self.slice_parts(arg);
                 self.line(&format!("motl_print_bytes({ptr}, {n});"));
-                (String::new(), None)
+                none
             }
             "bytes_of" => {
-                let ExprKind::Str(text) = &args[0].expr.kind else { unreachable!("checked: a string") };
+                let Some(arg) = self.first(args) else { return none };
+                let ExprKind::Str(text) = &arg.kind else {
+                    // The checker allows only a string here.
+                    self.bug();
+                    return none;
+                };
                 let bytes: Vec<String> = text.bytes().map(|b| b.to_string()).collect();
                 let c = self.cty(t);
                 (self.temp(&c, &format!("{{{{ {} }}}}", bytes.join(", "))), None)
             }
             "length" => {
-                let a = &args[0].expr;
+                let Some(a) = self.first(args) else { return none };
                 let at = self.ty_of(a);
                 let is_slice_expr =
                     matches!(&a.kind, ExprKind::Path(p) if matches!(p.parts.last(), Some(PathPart::Slice { .. })));
@@ -603,19 +879,38 @@ impl<'a> Em<'a> {
                         self.line(&format!("(void){v};"));
                         (format!("UINT64_C({n})"), None)
                     }
-                    _ => (self.temp("uint64_t", &format!("{v}.n")), None),
+                    Type::Int(_)
+                    | Type::F32
+                    | Type::F64
+                    | Type::Bool
+                    | Type::Slice(_)
+                    | Type::Optional(_)
+                    | Type::Struct(_)
+                    | Type::Enum(_)
+                    | Type::Handle(_)
+                    | Type::Void
+                    | Type::Str
+                    | Type::IntLit
+                    | Type::FloatLit
+                    | Type::NoneLit
+                    | Type::FillLit
+                    | Type::Unknown => (self.temp("uint64_t", &format!("{v}.n")), None),
                 }
             }
             "is_some" => {
-                let v = self.expr(&args[0].expr);
-                let ot = self.ty_of(&args[0].expr);
+                let Some(arg) = self.first(args) else { return none };
+                let v = self.expr(arg);
+                let ot = self.ty_of(arg);
                 let v = self.as_temp(&ot, v);
                 (self.temp("bool", &format!("{v}.has")), None)
             }
-            "fill" => (self.fill(&args[0].expr, t), None),
+            "fill" => {
+                let Some(arg) = self.first(args) else { return none };
+                (self.fill(arg, t), None)
+            }
             "swap_elements" => {
                 self.swap(args);
-                (String::new(), None)
+                none
             }
             _ => self.runtime_call(name, args, t),
         }
@@ -651,23 +946,26 @@ impl<'a> Em<'a> {
     }
 
     fn swap(&mut self, args: &[Arg]) {
-        let target = &args[0].expr;
-        let tt = self.ty_of(target);
-        let (base, field, len, elem) = match &target.kind {
-            ExprKind::Path(p) if matches!(p.parts.last(), Some(PathPart::Slice { .. })) => {
-                let elem = tt.array_elem().cloned().unwrap_or(Type::Unknown);
-                let s = self.slice_arg(target, true);
-                (s.clone(), "p", format!("{s}.n"), elem)
-            }
-            _ => {
-                let v = self.expr(target);
-                let (len, elem, field) = self.extent(&v, &tt);
-                (v, field, len, elem)
-            }
+        let [target, first, second, ..] = args else {
+            // The checker counted three arguments.
+            self.bug();
+            return;
         };
-        let i = self.expr(&args[1].expr);
-        let i = self.snapshot(i, &args[1].expr, contains_call(&args[2].expr));
-        let j = self.expr(&args[2].expr);
+        let (target, first, second) = (&target.expr, &first.expr, &second.expr);
+        let tt = self.ty_of(target);
+        let slice_expr = matches!(&target.kind, ExprKind::Path(p) if matches!(p.parts.last(), Some(PathPart::Slice { .. })));
+        let (base, field, len, elem) = if slice_expr {
+            let elem = tt.array_elem().cloned().unwrap_or(Type::Unknown);
+            let s = self.slice_arg(target, true);
+            (s.clone(), "p", format!("{s}.n"), elem)
+        } else {
+            let v = self.expr(target);
+            let (len, elem, field) = self.extent(&v, &tt);
+            (v, field, len, elem)
+        };
+        let i = self.expr(first);
+        let i = self.snapshot(i, first, contains_call(second));
+        let j = self.expr(second);
         let a = self.temp("uint64_t", &format!("motl_check_index({i}, {len})"));
         let b = self.temp("uint64_t", &format!("motl_check_index({j}, {len})"));
         let ce = self.cty(&elem);
@@ -682,7 +980,7 @@ impl<'a> Em<'a> {
         };
         let mut cargs = Vec::new();
         for (k, (arg, (mode, pty))) in args.iter().zip(&fx.params).enumerate() {
-            let later = args[k + 1..].iter().any(|a| contains_call(&a.expr));
+            let later = args.iter().skip(k + 1).any(|a| contains_call(&a.expr));
             match (mode, pty) {
                 (_, Type::Slice(_)) => {
                     let (ptr, n) = self.slice_parts(&arg.expr);
@@ -697,7 +995,7 @@ impl<'a> Em<'a> {
                         cargs.push(format!("{v}.e[{i}]"));
                     }
                 }
-                _ => {
+                (Mode::Let | Mode::Sink, _) => {
                     let v = self.expr(&arg.expr);
                     cargs.push(self.snapshot(v, &arg.expr, later));
                 }
@@ -759,7 +1057,7 @@ impl<'a> Em<'a> {
                             self.line("}");
                             format!("{v}.value")
                         }
-                        _ => {
+                        Some(ElseKind::Fallible) | None => {
                             let (v, code) = self.call(init);
                             let code = code.unwrap_or_else(|| "0".to_string());
                             self.else_block(oc, &code, true);
@@ -787,7 +1085,7 @@ impl<'a> Em<'a> {
                     self.else_block(oc, &code, true);
                 }
             }
-            StatementKind::If { .. } => self.if_statement(s),
+            StatementKind::If { cond, then, otherwise } => self.if_statement(s.pos.line, cond, then, otherwise),
             StatementKind::While { cond, body } => {
                 self.line("while (1) {");
                 self.indent += 1;
@@ -826,7 +1124,7 @@ impl<'a> Em<'a> {
                 self.line(&format!("(void){v};"));
                 let opened = self.arms(&v, &vt, arms, else_arm.as_ref().map(|e| &e.1), s.pos.line);
                 for _ in 0..opened {
-                    self.indent -= 1;
+                    self.indent = self.indent.saturating_sub(1);
                     self.line("}");
                 }
             }
@@ -867,12 +1165,36 @@ impl<'a> Em<'a> {
             for value in &arm.values {
                 let lit = match vt {
                     Type::Int(kk) => int_c(crate::body::int_literal_value(value).unwrap_or(0), *kk),
-                    _ => match &value.kind {
+                    Type::F32
+                    | Type::F64
+                    | Type::Bool
+                    | Type::Array(..)
+                    | Type::Slice(_)
+                    | Type::Optional(_)
+                    | Type::Struct(_)
+                    | Type::Enum(_)
+                    | Type::Handle(_)
+                    | Type::Void
+                    | Type::Str
+                    | Type::IntLit
+                    | Type::FloatLit
+                    | Type::NoneLit
+                    | Type::FillLit
+                    | Type::Unknown => match &value.kind {
                         ExprKind::Path(p) => match self.an().path.get(&addr(p)) {
                             Some(PathRoot::Variant(_, ord)) => format!("UINT32_C({ord})"),
-                            _ => "0".to_string(),
+                            Some(PathRoot::Local | PathRoot::Const(_)) | None => "0".to_string(),
                         },
-                        _ => "0".to_string(),
+                        ExprKind::Int(_)
+                        | ExprKind::Float
+                        | ExprKind::Str(_)
+                        | ExprKind::Bool(_)
+                        | ExprKind::None
+                        | ExprKind::Some(_)
+                        | ExprKind::Convert { .. }
+                        | ExprKind::Array(_)
+                        | ExprKind::Call { .. }
+                        | ExprKind::Struct { .. } => "0".to_string(),
                     },
                 };
                 let c = self.cty(vt);
@@ -905,18 +1227,17 @@ impl<'a> Em<'a> {
         self.line("}");
     }
 
-    fn if_statement(&mut self, s: &Statement) {
-        let StatementKind::If { cond, then, otherwise } = &s.kind else { unreachable!("an if") };
+    fn if_statement(&mut self, line: u32, cond: &Expr, then: &Block, otherwise: &Option<Else>) {
         let c = self.expr(cond);
         self.line(&format!("if ({c}) {{"));
         self.block(then);
-        self.line = s.pos.line;
+        self.line = line;
         match otherwise {
             None => self.line("}"),
             Some(Else::Block(b)) => {
                 self.line("} else {");
                 self.block(b);
-                self.line = s.pos.line;
+                self.line = line;
                 self.line("}");
             }
             Some(Else::If(nested)) => {
@@ -924,7 +1245,7 @@ impl<'a> Em<'a> {
                 self.indent += 1;
                 self.statement(nested);
                 self.indent -= 1;
-                self.line = s.pos.line;
+                self.line = line;
                 self.line("}");
             }
         }
@@ -933,31 +1254,37 @@ impl<'a> Em<'a> {
     // ----- functions -----
 
     fn prototype(&mut self, f: usize) -> String {
-        let info = &self.p.funcs[f];
+        let p = self.p;
+        let Some(info) = self.entry(&p.funcs, f) else { return String::new() };
         let fails = info.fails.is_some();
-        let ret = if fails { "uint32_t".to_string() } else { self.cty(&info.result.clone()) };
+        let ret = if fails { "uint32_t".to_string() } else { self.cty(&info.result) };
         let mut params: Vec<String> = Vec::new();
-        for (mode, name, t) in info.params.clone() {
-            let c = match (mode, &t) {
+        for (mode, name, t) in &info.params {
+            let c = match (mode, t) {
                 (Mode::Inout, Type::Slice(e)) => self.slice_cty(e, true),
-                (Mode::Inout, _) => format!("{} *", self.cty(&t)),
-                _ => self.cty(&t),
+                (Mode::Inout, _) => format!("{} *", self.cty(t)),
+                (Mode::Let | Mode::Sink, _) => self.cty(t),
             };
             let sep = if c.ends_with('*') { "" } else { " " };
             params.push(format!("{c}{sep}v_{name}"));
         }
         if fails && info.result != Type::Void {
-            let c = self.cty(&info.result.clone());
+            let c = self.cty(&info.result);
             params.push(format!("{c} *t_0out"));
         }
         let params = if params.is_empty() { "void".to_string() } else { params.join(", ") };
-        let info = &self.p.funcs[f];
-        format!("static {ret} {}{}({params})", self.p.modules[info.module].c_prefix, info.name)
+        let prefix = self.entry(&p.modules, info.module).map_or("", |md| md.c_prefix.as_str());
+        format!("static {ret} {prefix}{}({params})", info.name)
     }
 
     fn function(&mut self, f: usize, proto: &str) {
-        let info = &self.p.funcs[f];
-        let Item::Function(func) = &self.p.modules[info.module].ast.items[info.item] else { return };
+        let p = self.p;
+        let Some(info) = self.entry(&p.funcs, f) else { return };
+        let Some(Item::Function(func)) = self.entry(&p.modules, info.module).and_then(|md| md.ast.items.get(info.item))
+        else {
+            self.bug();
+            return;
+        };
         self.m = info.module;
         self.temps = 0;
         self.locals.clear();
@@ -999,8 +1326,12 @@ impl<'a> Em<'a> {
     }
 
     fn test(&mut self, index: usize) {
-        let info = &self.p.tests[index];
-        let Item::Test(t) = &self.p.modules[info.module].ast.items[info.item] else { return };
+        let p = self.p;
+        let Some(info) = self.entry(&p.tests, index) else { return };
+        let Some(Item::Test(t)) = self.entry(&p.modules, info.module).and_then(|md| md.ast.items.get(info.item)) else {
+            self.bug();
+            return;
+        };
         self.m = info.module;
         self.temps = 0;
         self.locals.clear();
@@ -1012,7 +1343,7 @@ impl<'a> Em<'a> {
         self.out.push_str("}\n");
     }
 
-    fn const_init(&self, e: &Expr, t: &Type) -> String {
+    fn const_init(&mut self, e: &Expr, t: &Type) -> String {
         if is_literal(e) {
             return self.literal(e, t);
         }
@@ -1020,14 +1351,27 @@ impl<'a> Em<'a> {
             ExprKind::Bool(b) => b.to_string(),
             ExprKind::Path(p) => match self.an().path.get(&addr(p)) {
                 Some(PathRoot::Variant(_, ord)) => format!("UINT32_C({ord})"),
-                _ => "0".to_string(),
+                Some(PathRoot::Local | PathRoot::Const(_)) | None => "0".to_string(),
             },
-            ExprKind::Call { args, .. } => match &args[0].expr.kind {
-                ExprKind::Str(text) => {
+            // `bytes_of` a string: the checker allows no other call here.
+            ExprKind::Call { args, .. } => match args.first().map(|a| &a.expr.kind) {
+                Some(ExprKind::Str(text)) => {
                     let bytes: Vec<String> = text.bytes().map(|b| b.to_string()).collect();
                     format!("{{{{ {} }}}}", bytes.join(", "))
                 }
-                _ => "{0}".to_string(),
+                Some(
+                    ExprKind::Int(_)
+                    | ExprKind::Float
+                    | ExprKind::Bool(_)
+                    | ExprKind::None
+                    | ExprKind::Some(_)
+                    | ExprKind::Convert { .. }
+                    | ExprKind::Array(_)
+                    | ExprKind::Path(_)
+                    | ExprKind::Call { .. }
+                    | ExprKind::Struct { .. },
+                )
+                | None => "{0}".to_string(),
             },
             ExprKind::Array(elems) => {
                 let et = t.array_elem().cloned().unwrap_or(Type::Unknown);
@@ -1036,12 +1380,20 @@ impl<'a> Em<'a> {
             }
             ExprKind::Struct { fields, .. } => {
                 let Type::Struct(id) = t else { return "{0}".to_string() };
-                let s = &self.p.structs[*id];
+                let p = self.p;
+                let Some(s) = self.entry(&p.structs, *id) else { return "{0}".to_string() };
                 let vals: Vec<String> =
                     fields.iter().zip(&s.fields).map(|((_, _, v), (_, ft))| self.const_init(v, ft)).collect();
                 format!("{{ {} }}", vals.join(", "))
             }
-            _ => "0".to_string(),
+            ExprKind::Int(_)
+            | ExprKind::Float
+            | ExprKind::Str(_)
+            | ExprKind::None
+            | ExprKind::Some(_)
+            | ExprKind::Convert { .. } => {
+                "0".to_string()
+            }
         }
     }
 }
@@ -1066,7 +1418,13 @@ fn statement_ends(s: &Statement) -> bool {
         StatementKind::Match { arms, else_arm, .. } => {
             arms.iter().all(|a| block_ends(&a.block)) && else_arm.as_ref().is_none_or(|(_, b)| block_ends(b))
         }
-        _ => false,
+        StatementKind::Declare { .. }
+        | StatementKind::Assign { .. }
+        | StatementKind::Discard(_)
+        | StatementKind::Call { .. }
+        | StatementKind::If { .. }
+        | StatementKind::While { .. }
+        | StatementKind::For { .. } => false,
     }
 }
 
@@ -1094,7 +1452,7 @@ fn contains_call(e: &Expr) -> bool {
             PathPart::Slice { lo, hi, .. } => contains_call(lo) || contains_call(hi),
             PathPart::Field { .. } => false,
         }),
-        _ => false,
+        ExprKind::Int(_) | ExprKind::Float | ExprKind::Str(_) | ExprKind::Bool(_) | ExprKind::None => false,
     }
 }
 
@@ -1103,13 +1461,25 @@ fn is_zero(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::Int(0) | ExprKind::Bool(false) => true,
         ExprKind::Float => e.text.bytes().all(|b| b == b'0' || b == b'.'),
-        ExprKind::Call { callee, args, .. } if callee.root == "fill" && args.len() == 1 => is_zero(&args[0].expr),
-        _ => false,
+        ExprKind::Call { callee, args, .. } if callee.root == "fill" => match args.as_slice() {
+            [arg] => is_zero(&arg.expr),
+            _ => false,
+        },
+        ExprKind::Int(_)
+        | ExprKind::Str(_)
+        | ExprKind::Bool(_)
+        | ExprKind::None
+        | ExprKind::Some(_)
+        | ExprKind::Convert { .. }
+        | ExprKind::Array(_)
+        | ExprKind::Path(_)
+        | ExprKind::Call { .. }
+        | ExprKind::Struct { .. } => false,
     }
 }
 
 /// Functions called from the given roots, through user calls.
-fn reachable(p: &Program, roots: &[(usize, usize)]) -> Vec<bool> {
+fn reachable(p: &Program, roots: &[(usize, usize)]) -> Result<Vec<bool>> {
     let mut seen = vec![false; p.funcs.len()];
     let mut stack: Vec<(usize, usize)> = roots.to_vec();
     let mut visited_items: HashSet<(usize, usize)> = HashSet::new();
@@ -1118,21 +1488,21 @@ fn reachable(p: &Program, roots: &[(usize, usize)]) -> Vec<bool> {
             continue;
         }
         if let Some(&f) = p.func_of.get(&(m, item)) {
-            seen[f] = true;
+            *seen.at_mut(f)? = true;
         }
-        let body = match &p.modules[m].ast.items[item] {
+        let body = match p.module(m)?.ast.items.at(item)? {
             Item::Function(f) => &f.body,
             Item::Test(t) => &t.body,
-            _ => continue,
+            Item::Struct(_) | Item::Enum(_) | Item::Const(_) => continue,
         };
         let mut callees = Vec::new();
         calls_in_block(p, body, &mut callees);
         for f in callees {
-            let info = &p.funcs[f];
+            let info = p.funcs.at(f)?;
             stack.push((info.module, info.item));
         }
     }
-    seen
+    Ok(seen)
 }
 
 fn calls_in_block(p: &Program, b: &Block, out: &mut Vec<usize>) {
@@ -1189,7 +1559,7 @@ fn calls_in_statement(p: &Program, s: &Statement, out: &mut Vec<usize>) {
                 calls_in_block(p, b, out);
             }
         }
-        _ => {}
+        StatementKind::Return(_) | StatementKind::Break | StatementKind::Continue => {}
     }
 }
 
@@ -1222,13 +1592,13 @@ fn calls_in_expr(p: &Program, e: &Expr, out: &mut Vec<usize>) {
         ExprKind::Array(elems) => elems.iter().for_each(|x| calls_in_expr(p, x, out)),
         ExprKind::Struct { fields, .. } => fields.iter().for_each(|f| calls_in_expr(p, &f.2, out)),
         ExprKind::Path(path) => calls_in_path(p, path, out),
-        _ => {}
+        ExprKind::Int(_) | ExprKind::Float | ExprKind::Str(_) | ExprKind::Bool(_) | ExprKind::None => {}
     }
 }
 
 /// The C program. `testing` emits the tests and the test harness instead of
 /// running `main`.
-pub fn emit(p: &Program, testing: bool) -> String {
+pub fn emit(p: &Program, testing: bool) -> Result<String> {
     let mut em = Em {
         p,
         types: String::new(),
@@ -1242,20 +1612,21 @@ pub fn emit(p: &Program, testing: bool) -> String {
         used_consts: HashSet::new(),
         fails: false,
         result: Type::Void,
+        bug: None,
     };
     let roots: Vec<(usize, usize)> = if testing {
         p.tests.iter().map(|t| (t.module, t.item)).collect()
     } else {
-        let main = p.modules.iter().position(|m| m.path == "main");
-        match main.and_then(|m| match p.modules[m].items.get("main") {
-            Some(ItemRef::Func(f)) => Some(*f),
-            _ => None,
-        }) {
-            Some(f) => vec![(p.funcs[f].module, p.funcs[f].item)],
-            None => Vec::new(),
+        let main = p.modules.iter().find(|m| m.path == "main");
+        match main.and_then(|m| m.items.get("main")) {
+            Some(ItemRef::Func(f)) => {
+                let info = p.funcs.at(*f)?;
+                vec![(info.module, info.item)]
+            }
+            Some(ItemRef::Struct(_) | ItemRef::Enum(_) | ItemRef::Const(_)) | None => Vec::new(),
         }
     };
-    let live = reachable(p, &roots);
+    let live = reachable(p, &roots)?;
     let mut protos = Vec::new();
     for (f, &is_live) in live.iter().enumerate() {
         if is_live {
@@ -1276,12 +1647,16 @@ pub fn emit(p: &Program, testing: bool) -> String {
     let mut used: Vec<usize> = em.used_consts.iter().copied().collect();
     used.sort_unstable();
     for c in used {
-        let info = &p.consts[c];
-        let Item::Const(decl) = &p.modules[info.module].ast.items[info.item] else { continue };
+        let info = p.consts.at(c)?;
+        let module = p.module(info.module)?;
+        let Item::Const(decl) = module.ast.items.at(info.item)? else { continue };
         let ty = info.ty.clone();
         let cty = em.cty(&ty);
         let init = em.const_init(&decl.value, &ty);
-        let _ = writeln!(consts, "static const {cty} {}{} = {init};", p.modules[info.module].c_prefix, info.name);
+        let _ = writeln!(consts, "static const {cty} {}{} = {init};", module.c_prefix, info.name);
+    }
+    if let Some(bug) = em.bug {
+        return Err(bug);
     }
 
     let mut out = String::new();
@@ -1305,14 +1680,12 @@ pub fn emit(p: &Program, testing: bool) -> String {
     out.push_str(&em.out);
     out.push('\n');
     if testing {
-        let names: Vec<String> = p
-            .tests
-            .iter()
-            .map(|t| {
-                let Item::Test(decl) = &p.modules[t.module].ast.items[t.item] else { return String::new() };
-                c_string(&format!("{}: {}", p.modules[t.module].path, decl.desc))
-            })
-            .collect();
+        let mut names = Vec::new();
+        for t in &p.tests {
+            let module = p.module(t.module)?;
+            let Item::Test(decl) = module.ast.items.at(t.item)? else { return Err(CompileError::bug(Pos::START)) };
+            names.push(c_string(&format!("{}: {}", module.path, decl.desc)));
+        }
         let count = names.len();
         let shown = if names.is_empty() { vec!["\"\"".to_string()] } else { names };
         let _ = writeln!(
@@ -1331,5 +1704,100 @@ pub fn emit(p: &Program, testing: bool) -> String {
     } else {
         out.push_str("int main(void) {\n    motl_start();\n    m_main();\n    return motl_finish();\n}\n");
     }
-    out
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn c_strings_escape_everything_unprintable() {
+        assert_eq!(c_string("hi"), "\"hi\"");
+        assert_eq!(c_string("a\"b\\c?"), "\"a\\042b\\134c\\077\"");
+        assert_eq!(c_string("\n"), "\"\\012\"");
+        assert_eq!(c_string("é"), "\"\\303\\251\"");
+    }
+
+    #[test]
+    fn integer_literals_stay_in_range_in_c() {
+        assert_eq!(int_c(5, IntK::I64), "INT64_C(5)");
+        assert_eq!(int_c(-5, IntK::I64), "(-INT64_C(5))");
+        assert_eq!(int_c(i128::from(i64::MIN), IntK::I64), "(-INT64_C(9223372036854775807) - INT64_C(1))");
+        assert_eq!(int_c(i128::from(i32::MIN), IntK::I32), "(-INT32_C(2147483647) - INT32_C(1))");
+        assert_eq!(int_c(-32768, IntK::I16), "(-32767 - 1)");
+        assert_eq!(int_c(7, IntK::U64), "UINT64_C(7)");
+        assert_eq!(int_c(7, IntK::U8), "7");
+    }
+
+    fn program(src: &str) -> Program {
+        crate::words::reset();
+        crate::words::single_file();
+        let module = crate::package::module(src.as_bytes(), "main".to_string(), None, "t.motl".to_string())
+            .expect("parses");
+        check(vec![module], true, true, false).expect("checks")
+    }
+
+    fn emitter(p: &Program) -> Em<'_> {
+        Em {
+            p,
+            types: String::new(),
+            type_names: HashMap::new(),
+            out: String::new(),
+            temps: 0,
+            m: 0,
+            line: 1,
+            indent: 0,
+            locals: HashMap::new(),
+            used_consts: HashSet::new(),
+            fails: false,
+            result: Type::Void,
+            bug: None,
+        }
+    }
+
+    #[test]
+    fn struct_types_are_defined_innermost_first_without_recursion() {
+        // Each struct holds the one before it: 5,000 deep, on a test
+        // thread's small stack.
+        let mut src = String::from("struct level_0\n value: array 2 of i64\nend struct\n");
+        for i in 1..5000 {
+            src.push_str(&format!("\nstruct level_{i}\n inner: level_{}\n extra: optional i64\nend struct\n", i - 1));
+        }
+        src.push_str("\nfunction main\nend function\n");
+        let p = program(&src);
+        let mut em = emitter(&p);
+        let name = em.cty(&Type::Struct(4999));
+        assert_eq!(name, "struct m_level_4999");
+        assert!(em.bug.is_none());
+        let first = |needle: &str| em.types.find(needle).expect(needle);
+        assert!(first("struct t_0a1 { int64_t e[2]; };") < first("struct m_level_0 {"));
+        // level_1's fields, in order, then level_1: its inner level_0, then
+        // its optional, which every later level shares.
+        assert!(first("struct m_level_0 {") < first("struct t_0o"));
+        assert!(first("struct t_0o") < first("struct m_level_1 {"));
+        assert!(first("struct m_level_1 {") < first("struct m_level_2 {"));
+        assert_eq!(em.types.matches("bool has; int64_t value;").count(), 1);
+        // Asking again defines nothing new.
+        let before = em.types.len();
+        assert_eq!(em.cty(&Type::Struct(4999)), "struct m_level_4999");
+        assert_eq!(em.types.len(), before);
+    }
+
+    #[test]
+    fn slices_and_scalars() {
+        let p = program("function main\nend function\n");
+        let mut em = emitter(&p);
+        let elem = Type::Int(IntK::U8);
+        assert_eq!(em.cty(&elem), "uint8_t");
+        assert_eq!(em.slice_cty(&elem, false), "struct t_0s1");
+        assert_eq!(em.slice_cty(&elem, true), "struct t_0m2");
+        assert_eq!(em.cty(&Type::Slice(Rc::new(elem))), "struct t_0s1");
+        assert_eq!(em.types, "struct t_0s1 { const uint8_t *p; uint64_t n; };\nstruct t_0m2 { uint8_t *p; uint64_t n; };\n");
+    }
+
+    #[test]
+    fn line_paths_escape_quotes_and_backslashes() {
+        assert_eq!(c_string_path("a\"b\\c"), "\"a\\\"b\\\\c\"");
+    }
 }

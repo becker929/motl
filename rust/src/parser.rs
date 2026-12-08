@@ -5,11 +5,18 @@
 //! with the smallest position. The layout (section 4.1) is checked as tokens
 //! are accepted: line starters by `starter`, every other token that begins a
 //! line by `advance`.
+//!
+//! Every statement, value and type is one level of nesting, and so is each
+//! `else if` (SPEC.md section 4.3). The parser stops past `MAX_LEVEL`, so
+//! every pass after it recurses at most that deep.
 
 use crate::ast::*;
 use crate::builtins::is_builtin;
 use crate::error::{CompileError, Pos, Result};
 use crate::lexer::{Punct, Token, TokenKind};
+
+/// The deepest level a statement, value or type may have (SPEC.md 4.3).
+pub const MAX_LEVEL: u32 = 200;
 
 /// Where a value is being parsed, for the error when there is none.
 #[derive(Clone, Copy)]
@@ -26,6 +33,10 @@ struct Parser<'a> {
     chars: &'a [char],
     lex_error: Option<CompileError>,
     next: usize,
+    /// The level of the innermost statement, value or type being parsed.
+    level: u32,
+    /// The last token, which `peek` returns if `next` is ever out of range.
+    last: Token,
 }
 
 /// `${found}`: how a token is shown in a message (MESSAGES.md section 3).
@@ -33,27 +44,37 @@ fn found(token: &Token) -> String {
     match token.kind {
         TokenKind::Str(_) => "a string".to_string(),
         TokenKind::Eof => "the end of the file".to_string(),
-        _ => format!("`{}`", token.text),
+        TokenKind::Int(_)
+        | TokenKind::Float
+        | TokenKind::Ident(_)
+        | TokenKind::Keyword(_)
+        | TokenKind::Punct(_)
+        | TokenKind::Error => format!("`{}`", token.text),
     }
 }
 
 impl Parser<'_> {
     fn peek(&self) -> &Token {
-        &self.tokens[self.next]
+        self.tokens.get(self.next).unwrap_or(&self.last)
+    }
+
+    /// The token `offset` after the next one, or the last token.
+    fn token_at(&self, offset: usize) -> &Token {
+        self.tokens.get(self.next.saturating_add(offset)).unwrap_or(&self.last)
     }
 
     fn kind_at(&self, offset: usize) -> &TokenKind {
-        let i = (self.next + offset).min(self.tokens.len() - 1);
-        &self.tokens[i].kind
+        &self.token_at(offset).kind
     }
 
+    /// The lexing error, reported at the `Error` token that marks it.
     fn lex_error<T>(&self) -> Result<T> {
-        Err(self.lex_error.clone().expect("an error token has an error"))
+        Err(self.lex_error.clone().unwrap_or_else(|| CompileError::bug(self.peek().pos)))
     }
 
     /// Accept the current token. Whitespace means nothing: SPEC.md section 4.1.
     fn advance(&mut self) -> Result<Token> {
-        let token = self.tokens[self.next].clone();
+        let token = self.peek().clone();
         if token.kind == TokenKind::Error {
             return self.lex_error();
         }
@@ -72,13 +93,27 @@ impl Parser<'_> {
         Ok(())
     }
 
+    /// One level deeper, for the statement, value or type that begins at
+    /// the current token (SPEC.md section 4.3).
+    fn enter(&mut self) -> Result<()> {
+        if self.level >= MAX_LEVEL {
+            let token = self.peek();
+            if token.kind == TokenKind::Error {
+                return self.lex_error();
+            }
+            return Err(CompileError::new("nesting_too_deep", token.pos, &[]));
+        }
+        self.level += 1;
+        Ok(())
+    }
+
+    fn leave(&mut self) {
+        self.level = self.level.saturating_sub(1);
+    }
+
     /// The end offset of the last token consumed.
     fn prev_end(&self) -> usize {
-        if self.next == 0 {
-            0
-        } else {
-            self.tokens[self.next - 1].end
-        }
+        self.next.checked_sub(1).and_then(|i| self.tokens.get(i)).map_or(0, |t| t.end)
     }
 
     /// The tokens from the one at `start` to the last consumed, spaced as
@@ -87,13 +122,16 @@ impl Parser<'_> {
         let end = self.prev_end().max(start);
         let mut out = String::new();
         let mut prev: Option<&Token> = None;
-        for t in self.tokens.iter().filter(|t| t.start >= start && t.end <= end && t.kind != TokenKind::Eof) {
+        // Tokens are in source order, so those from `start` to `end` are a run.
+        let first = self.tokens.partition_point(|t| t.start < start);
+        let run = self.tokens.get(first..).unwrap_or_default().iter().take_while(|t| t.end <= end);
+        for t in run.filter(|t| t.kind != TokenKind::Eof) {
             if let Some(p) = prev {
                 if !crate::lexer::no_space(&p.kind, &t.kind) {
                     out.push(' ');
                 }
             }
-            out.extend(&self.chars[t.start..t.end]);
+            out.extend(self.chars.get(t.start..t.end).unwrap_or_default());
             prev = Some(t);
         }
         out
@@ -104,7 +142,7 @@ impl Parser<'_> {
     fn error<T>(&self, key: &str, vars: &[(&str, &str)]) -> Result<T> {
         let token = self.peek();
         if token.kind == TokenKind::Error {
-            return Err(self.lex_error.clone().expect("an error token has an error"));
+            return self.lex_error();
         }
         let is_keyword = matches!(token.kind, TokenKind::Keyword(_));
         Err(CompileError::syntax(key, token.pos, &found(token), is_keyword, vars))
@@ -115,7 +153,7 @@ impl Parser<'_> {
     }
 
     fn is_kw(&self, k: &str) -> bool {
-        self.peek().kind == TokenKind::Keyword(kw_static(k))
+        matches!(self.peek().kind, TokenKind::Keyword(kw) if kw == k)
     }
 
     fn expect_punct(&mut self, p: Punct, key: &str, vars: &[(&str, &str)]) -> Result<Pos> {
@@ -182,29 +220,54 @@ impl Parser<'_> {
                 TokenKind::Keyword("struct") => Ok(Item::Struct(self.struct_decl(true)?)),
                 TokenKind::Keyword("choice") => Ok(Item::Enum(self.enum_decl(true)?)),
                 TokenKind::Keyword("constant") => Ok(Item::Const(self.const_decl(true)?)),
-                _ => self.error("syntax.pub_item", &[]),
+                TokenKind::Int(_)
+                | TokenKind::Float
+                | TokenKind::Str(_)
+                | TokenKind::Ident(_)
+                | TokenKind::Keyword(_)
+                | TokenKind::Punct(_)
+                | TokenKind::Eof
+                | TokenKind::Error => self.error("syntax.pub_item", &[]),
             };
         }
         match self.peek().kind.clone() {
-            TokenKind::Keyword("function" | "struct" | "choice" | "constant" | "test") => self.starter(0)?,
-            TokenKind::Keyword("use") => return self.error("syntax.program_use_late", &[]),
-            TokenKind::Ident(name) if old_keyword(&name).is_some() => {
-                return self
-                    .error("syntax.old_keyword", &[("name", &name), ("keyword", old_keyword(&name).unwrap_or(""))])
+            TokenKind::Keyword("function") => {
+                self.starter(0)?;
+                Ok(Item::Function(self.function(false)?))
             }
-            TokenKind::Ident(name)
-                if matches!(name.as_str(), "def" | "func" | "fun" | "proc" | "sub" | "int" | "void") =>
-            {
-                return self.error("syntax.program_foreign", &[("name", &name)])
+            TokenKind::Keyword("struct") => {
+                self.starter(0)?;
+                Ok(Item::Struct(self.struct_decl(false)?))
             }
-            _ => return self.error("syntax.program", &[]),
-        }
-        match self.peek().kind.clone() {
-            TokenKind::Keyword("function") => Ok(Item::Function(self.function(false)?)),
-            TokenKind::Keyword("struct") => Ok(Item::Struct(self.struct_decl(false)?)),
-            TokenKind::Keyword("choice") => Ok(Item::Enum(self.enum_decl(false)?)),
-            TokenKind::Keyword("constant") => Ok(Item::Const(self.const_decl(false)?)),
-            _ => Ok(Item::Test(self.test_decl()?)),
+            TokenKind::Keyword("choice") => {
+                self.starter(0)?;
+                Ok(Item::Enum(self.enum_decl(false)?))
+            }
+            TokenKind::Keyword("constant") => {
+                self.starter(0)?;
+                Ok(Item::Const(self.const_decl(false)?))
+            }
+            TokenKind::Keyword("test") => {
+                self.starter(0)?;
+                Ok(Item::Test(self.test_decl()?))
+            }
+            TokenKind::Keyword("use") => self.error("syntax.program_use_late", &[]),
+            TokenKind::Ident(name) => {
+                if let Some(keyword) = old_keyword(&name) {
+                    return self.error("syntax.old_keyword", &[("name", &name), ("keyword", keyword)]);
+                }
+                if matches!(name.as_str(), "def" | "func" | "fun" | "proc" | "sub" | "int" | "void") {
+                    return self.error("syntax.program_foreign", &[("name", &name)]);
+                }
+                self.error("syntax.program", &[])
+            }
+            TokenKind::Int(_)
+            | TokenKind::Float
+            | TokenKind::Str(_)
+            | TokenKind::Keyword(_)
+            | TokenKind::Punct(_)
+            | TokenKind::Eof
+            | TokenKind::Error => self.error("syntax.program", &[]),
         }
     }
 
@@ -316,37 +379,40 @@ impl Parser<'_> {
 
     fn test_decl(&mut self) -> Result<TestDecl> {
         let line = self.advance()?.pos.line;
-        let (desc, pos) = match &self.peek().kind {
-            TokenKind::Str(value) => {
-                let value = value.clone();
-                (value, self.advance()?.pos)
-            }
-            _ => return self.error("syntax.test_name", &[]),
+        let TokenKind::Str(desc) = self.peek().kind.clone() else {
+            return self.error("syntax.test_name", &[]);
         };
+        let pos = self.advance()?.pos;
         let mut body = self.body(1, "test", line, &[], pos)?;
         body.close = self.end(0, "test", line)?;
         Ok(TestDecl { desc, pos, body })
     }
 
-    /// type = "array" INT "of" type | "slice" "of" type | "optional" type | IDENT [ "." IDENT ]
+    /// A type, one level deeper than what holds it.
     fn type_expr(&mut self) -> Result<TypeExpr> {
+        self.enter()?;
+        let t = self.type_inner();
+        self.leave();
+        t
+    }
+
+    /// type = "array" INT "of" type | "slice" "of" type | "optional" type | IDENT [ "." IDENT ]
+    fn type_inner(&mut self) -> Result<TypeExpr> {
         let first = self.peek().start;
         let pos = self.peek().pos;
         let kind = if self.is_kw("array") {
             self.advance()?;
-            match self.peek().kind.clone() {
-                TokenKind::Int(value) => {
-                    let token = self.peek().clone();
-                    let Some(size) = value else {
-                        return Err(CompileError::new("literal_overflow", token.pos, &[("text", &token.text)]));
-                    };
-                    self.advance()?;
-                    self.expect_kw("of", "syntax.array_of", &[])?;
-                    let elem = self.type_expr()?;
-                    TypeExprKind::Array { size, size_pos: token.pos, size_text: token.text, elem: Box::new(elem) }
-                }
-                _ => return self.error("syntax.array_size", &[]),
-            }
+            let token = self.peek().clone();
+            let TokenKind::Int(value) = token.kind else {
+                return self.error("syntax.array_size", &[]);
+            };
+            let Some(size) = value else {
+                return Err(CompileError::new("literal_overflow", token.pos, &[("text", &token.text)]));
+            };
+            self.advance()?;
+            self.expect_kw("of", "syntax.array_of", &[])?;
+            let elem = self.type_expr()?;
+            TypeExprKind::Array { size, size_pos: token.pos, size_text: token.text, elem: Box::new(elem) }
         } else if self.is_kw("slice") {
             self.advance()?;
             self.expect_kw("of", "syntax.slice_of", &[])?;
@@ -385,7 +451,13 @@ impl Parser<'_> {
                 TokenKind::Keyword("struct" | "choice" | "use" | "public" | "test") => {
                     return self.error("syntax.block_item", v)
                 }
-                _ => statements.push(self.statement(depth)?),
+                TokenKind::Int(_)
+                | TokenKind::Float
+                | TokenKind::Str(_)
+                | TokenKind::Ident(_)
+                | TokenKind::Keyword(_)
+                | TokenKind::Punct(_)
+                | TokenKind::Error => statements.push(self.statement(depth)?),
             }
         }
         Ok(Block { statements, open, close: self.peek().pos })
@@ -404,7 +476,15 @@ impl Parser<'_> {
         self.expect_punct(Punct::Semicolon, "syntax.semicolon", &[])
     }
 
+    /// A statement, one level deeper than the statement whose block holds it.
     fn statement(&mut self, depth: u32) -> Result<Statement> {
+        self.enter()?;
+        let s = self.statement_inner(depth);
+        self.leave();
+        s
+    }
+
+    fn statement_inner(&mut self, depth: u32) -> Result<Statement> {
         let pos = self.peek().pos;
         match self.peek().kind.clone() {
             TokenKind::Ident(name) => return self.name_statement(name, pos, depth),
@@ -413,7 +493,13 @@ impl Parser<'_> {
                 "let" | "mutable" | "set" | "if" | "while" | "for" | "match" | "return" | "fail" | "break" | "continue",
             )
             | TokenKind::Punct(Punct::Underscore) => self.starter(depth)?,
-            _ => return self.error("syntax.statement", &[]),
+            TokenKind::Int(_)
+            | TokenKind::Float
+            | TokenKind::Str(_)
+            | TokenKind::Keyword(_)
+            | TokenKind::Punct(_)
+            | TokenKind::Eof
+            | TokenKind::Error => return self.error("syntax.statement", &[]),
         }
         let kind = match self.peek().kind.clone() {
             TokenKind::Keyword(kw @ ("let" | "mutable")) => self.declaration(kw == "mutable", depth)?,
@@ -476,7 +562,15 @@ impl Parser<'_> {
                 self.semicolon()?;
                 StatementKind::Continue
             }
-            _ => {
+            // The match above let only `_` through to here.
+            TokenKind::Int(_)
+            | TokenKind::Float
+            | TokenKind::Str(_)
+            | TokenKind::Ident(_)
+            | TokenKind::Keyword(_)
+            | TokenKind::Punct(_)
+            | TokenKind::Eof
+            | TokenKind::Error => {
                 self.advance()?;
                 self.expect_punct(Punct::Assign, "syntax.discard_equals", &[])?;
                 let value = self.expr(Ctx::Other)?;
@@ -547,7 +641,7 @@ impl Parser<'_> {
                 _ => {}
             }
             if is_builtin(&name) {
-                let token = self.tokens[(self.next + 1).min(self.tokens.len() - 1)].clone();
+                let token = self.token_at(1).clone();
                 if token.kind == TokenKind::Error {
                     return self.lex_error();
                 }
@@ -565,11 +659,8 @@ impl Parser<'_> {
         if !self.is_punct(Punct::LParen) {
             return self.error("syntax.after_name", &[("name", &last)]);
         }
+        let callee = path.text.clone();
         let call = self.call_rest(path, start, pos)?;
-        let callee = match &call.kind {
-            ExprKind::Call { callee, .. } => callee.text.clone(),
-            _ => unreachable!("call_rest returns a call"),
-        };
         let otherwise = if self.is_punct(Punct::Semicolon) {
             self.advance()?;
             None
@@ -592,16 +683,20 @@ impl Parser<'_> {
         Ok(stmt)
     }
 
-    /// The condition, statements and the rest of an `if` or `else if`.
+    /// The condition, statements and the rest of an `if` or `else if`. Each
+    /// `else if` is one level deeper than the branch before it.
     fn if_branch(&mut self, depth: u32, line: u32, pos: Pos, kw: &str) -> Result<Statement> {
         let cond = self.expr(Ctx::Other)?;
         self.expect_kw("then", "syntax.cond_then", &[("kw", kw)])?;
         let then = self.body(depth + 1, "if", line, &["else"], pos)?;
         let otherwise = if self.is_kw("else") && *self.kind_at(1) == TokenKind::Keyword("if") {
             self.starter(depth)?;
+            self.enter()?;
             let at = self.advance()?.pos;
             self.advance()?;
-            Some(Else::If(Box::new(self.if_branch(depth, line, at, "else if")?)))
+            let branch = self.if_branch(depth, line, at, "else if");
+            self.leave();
+            Some(Else::If(Box::new(branch?)))
         } else if self.is_kw("else") {
             self.starter(depth)?;
             let at = self.advance()?.pos;
@@ -649,17 +744,6 @@ impl Parser<'_> {
         Ok(StatementKind::Match { value, arms, else_arm, close })
     }
 
-    fn starts_value(&self) -> bool {
-        matches!(
-            self.peek().kind,
-            TokenKind::Int(_)
-                | TokenKind::Float
-                | TokenKind::Str(_)
-                | TokenKind::Ident(_)
-                | TokenKind::Keyword("true" | "false" | "none" | "some" | "convert" | "truncate" | "bitcast" | "array")
-        )
-    }
-
     fn value_error<T>(&self, ctx: Ctx) -> Result<T> {
         if self.is_punct(Punct::LParen) {
             if let Ctx::ModeValue(kw) = ctx {
@@ -675,10 +759,15 @@ impl Parser<'_> {
         }
     }
 
+    /// A value, one level deeper than what holds it.
     fn expr(&mut self, ctx: Ctx) -> Result<Expr> {
-        if !self.starts_value() {
-            return self.value_error(ctx);
-        }
+        self.enter()?;
+        let e = self.value(ctx);
+        self.leave();
+        e
+    }
+
+    fn value(&mut self, ctx: Ctx) -> Result<Expr> {
         let token = self.peek().clone();
         let start = token.start;
         let pos = token.pos;
@@ -753,16 +842,25 @@ impl Parser<'_> {
                 }
                 ExprKind::Path(path)
             }
-            _ => unreachable!("starts_value checked the token"),
+            TokenKind::Keyword(_) | TokenKind::Punct(_) | TokenKind::Eof | TokenKind::Error => {
+                return self.value_error(ctx)
+            }
         };
         Ok(Expr { pos, text: self.text_from(start), kind })
     }
 
-    /// index = INT | IDENT [ args ]
+    /// index = INT | IDENT [ args ]: a value, even when it is a name.
     fn index(&mut self) -> Result<Expr> {
+        self.enter()?;
+        let e = self.index_inner();
+        self.leave();
+        e
+    }
+
+    fn index_inner(&mut self) -> Result<Expr> {
         let token = self.peek().clone();
         match token.kind {
-            TokenKind::Int(_) => self.expr(Ctx::Other),
+            TokenKind::Int(_) => self.value(Ctx::Other),
             TokenKind::Ident(root) => {
                 self.advance()?;
                 let path = Path { root: root.clone(), root_pos: token.pos, parts: Vec::new(), text: root };
@@ -771,7 +869,12 @@ impl Parser<'_> {
                 }
                 Ok(Expr { pos: token.pos, text: token.text, kind: ExprKind::Path(path) })
             }
-            _ => self.error("syntax.index", &[]),
+            TokenKind::Float
+            | TokenKind::Str(_)
+            | TokenKind::Keyword(_)
+            | TokenKind::Punct(_)
+            | TokenKind::Eof
+            | TokenKind::Error => self.error("syntax.index", &[]),
         }
     }
 
@@ -820,21 +923,29 @@ impl Parser<'_> {
             close = self.advance()?.pos;
         } else {
             loop {
-                let (label, label_pos) = match (self.peek().kind.clone(), self.kind_at(1)) {
-                    (TokenKind::Ident(l), TokenKind::Punct(Punct::Colon)) => {
-                        let at = self.advance()?.pos;
-                        self.advance()?;
-                        (l, at)
-                    }
-                    (
-                        TokenKind::Ident(_) | TokenKind::Int(_) | TokenKind::Float | TokenKind::Str(_)
+                let labeled = matches!(
+                    (&self.peek().kind, self.kind_at(1)),
+                    (TokenKind::Ident(_), TokenKind::Punct(Punct::Colon))
+                );
+                let starts_arg = matches!(
+                    self.peek().kind,
+                    TokenKind::Ident(_)
+                        | TokenKind::Int(_)
+                        | TokenKind::Float
+                        | TokenKind::Str(_)
                         | TokenKind::Keyword(
                             "true" | "false" | "none" | "some" | "convert" | "truncate" | "bitcast" | "array"
-                            | "inout" | "sink",
-                        ),
-                        _,
-                    ) => (String::new(), self.peek().pos),
-                    _ => return self.error("syntax.argument", &[("name", &name)]),
+                                | "inout" | "sink",
+                        )
+                );
+                let (label, label_pos) = if labeled {
+                    let label = self.advance()?;
+                    self.advance()?;
+                    (label.text, label.pos)
+                } else if starts_arg {
+                    (String::new(), self.peek().pos)
+                } else {
+                    return self.error("syntax.argument", &[("name", &name)]);
                 };
                 let arg_pos = self.peek().pos;
                 let mode = if self.is_kw("inout") {
@@ -872,17 +983,21 @@ fn path_last_name(path: &Path) -> String {
         .rev()
         .find_map(|p| match p {
             PathPart::Field { name, .. } => Some(name.clone()),
-            _ => None,
+            PathPart::Index { .. } | PathPart::Slice { .. } => None,
         })
         .unwrap_or_else(|| path.root.clone())
 }
 
-fn kw_static(k: &str) -> &'static str {
-    crate::lexer::KEYWORDS.iter().find(|w| **w == k).copied().expect("a keyword")
-}
-
 pub fn parse(tokens: Vec<Token>, chars: &[char], lex_error: Option<CompileError>) -> Result<Module> {
-    Parser { tokens, chars, lex_error, next: 0 }.module()
+    let end = chars.len();
+    let last = tokens.last().cloned().unwrap_or(Token {
+        kind: TokenKind::Eof,
+        pos: Pos::START,
+        text: String::new(),
+        start: end,
+        end,
+    });
+    Parser { tokens, chars, lex_error, next: 0, level: 0, last }.module()
 }
 
 /// MotL's keywords before they became whole words, and what they are now.
@@ -894,5 +1009,110 @@ fn old_keyword(word: &str) -> Option<&'static str> {
         "enum" => Some("choice"),
         "var" => Some("mutable"),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Parses on the stack the compiler runs on: a test thread's own is too
+    /// small for 200 levels in a debug build.
+    fn parse_text(text: &str) -> Result<Module> {
+        let text = text.to_string();
+        crate::on_big_stack(move || {
+            let source = crate::source::load(text.as_bytes()).expect("a valid file");
+            let (tokens, lex_error) = crate::lexer::lex(&source);
+            parse(tokens, &source.chars, lex_error)
+        })
+        .expect("no panic")
+    }
+
+    fn error_at(text: &str) -> (String, u32, u32) {
+        let e = parse_text(text).err().expect("an error");
+        (e.code, e.pos.line, e.pos.col)
+    }
+
+    /// `print_i64(value: ...)` with `n` calls of `add` nested in it, the
+    /// innermost on `inner`.
+    fn nested_adds(n: usize, inner: &str) -> String {
+        format!("function main\n print_i64(value: {}{inner}{});\nend function\n", "add(1, ".repeat(n), ")".repeat(n))
+    }
+
+    #[test]
+    fn items_and_statements() {
+        let m = parse_text("use net.http;\n\nfunction main\n let count: i64 = 1;\n print_i64(value: count);\nend function\n")
+            .expect("parses");
+        assert_eq!(m.uses.len(), 1);
+        assert_eq!(m.uses.first().map(Use::path).as_deref(), Some("net.http"));
+        let Some(Item::Function(f)) = m.items.first() else { panic!("a function") };
+        assert_eq!(f.name, "main");
+        assert_eq!(f.body.statements.len(), 2);
+    }
+
+    #[test]
+    fn expression_text_is_in_the_stored_form() {
+        let m = parse_text("constant limit: i64 = add( 1 ,multiply(2,3) );\n").expect("parses");
+        let Some(Item::Const(c)) = m.items.first() else { panic!("a constant") };
+        assert_eq!(c.value.text, "add(1, multiply(2, 3))");
+    }
+
+    #[test]
+    fn syntax_errors_name_what_was_found() {
+        assert_eq!(error_at("function main\n let = 1;\nend function\n"), ("syntax_error".to_string(), 2, 6));
+        assert_eq!(error_at("function main\n"), ("syntax_error".to_string(), 1, 14));
+        assert_eq!(error_at("fn main\nend function\n"), ("syntax_error".to_string(), 1, 1));
+    }
+
+    #[test]
+    fn values_nest_up_to_the_limit() {
+        // print_i64's argument is level 2; 198 adds put the literals at 200.
+        assert!(parse_text(&nested_adds(198, "1")).is_ok());
+        let (code, line, col) = error_at(&nested_adds(199, "1"));
+        assert_eq!((code.as_str(), line), ("nesting_too_deep", 2));
+        // ` print_i64(value: ` is 18 columns, each `add(1, ` 7, and the
+        // innermost `add(` 4 more.
+        assert_eq!(col, 18 + 198 * 7 + 4 + 1, "at the innermost add's first argument");
+    }
+
+    #[test]
+    fn a_name_used_as_an_index_is_a_level() {
+        let deep = nested_adds(198, "values at index");
+        let (code, _, col) = error_at(&deep);
+        assert_eq!(code, "nesting_too_deep");
+        assert_eq!(col, 18 + 198 * 7 + "values at ".len() as u32 + 1);
+    }
+
+    #[test]
+    fn a_lexing_error_there_wins() {
+        let (code, _, _) = error_at(&nested_adds(198, "negate($1)"));
+        assert_eq!(code, "ascii_operator");
+    }
+
+    #[test]
+    fn blocks_and_else_if_chains_are_levels() {
+        let ifs = |n: usize| {
+            format!("function main\n{}return;\n{}end function\n", "if true then\n".repeat(n), "end if\n".repeat(n))
+        };
+        assert!(parse_text(&ifs(199)).is_ok());
+        assert_eq!(error_at(&ifs(200)).0, "nesting_too_deep");
+        let chain = |n: usize| {
+            format!("function main\nif false then\n{}end if\nend function\n", "else if false then\n".repeat(n))
+        };
+        // The k-th else if is at level 1 + k and its condition one deeper.
+        assert!(parse_text(&chain(198)).is_ok());
+        assert_eq!(error_at(&chain(199)).0, "nesting_too_deep");
+    }
+
+    #[test]
+    fn types_nest_too() {
+        let typed = |n: usize| format!("constant grid: {}i64 = 1;\n", "array 1 of ".repeat(n));
+        assert!(parse_text(&typed(199)).is_ok(), "the constant's type is level 1");
+        assert_eq!(error_at(&typed(200)), ("nesting_too_deep".to_string(), 1, 16 + 200 * 11));
+    }
+
+    #[test]
+    fn far_past_the_limit_is_still_an_error_not_a_crash() {
+        assert_eq!(error_at(&nested_adds(100_000, "1")).0, "nesting_too_deep");
     }
 }

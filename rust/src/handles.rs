@@ -52,8 +52,9 @@ fn same(a: &State, b: &State, upto: usize) -> Option<String> {
 }
 
 impl Walk<'_> {
-    fn find(state: &mut State, name: &str) -> Option<usize> {
-        state.iter().rposition(|h| h.name == name)
+    /// The innermost handle named `name`.
+    fn find<'s>(state: &'s mut State, name: &str) -> Option<&'s mut Handle> {
+        state.iter_mut().rev().find(|h| h.name == name)
     }
 
     /// Visits an expression's arguments: `sink` consumes, `inout` uses.
@@ -64,8 +65,8 @@ impl Walk<'_> {
                 for a in args {
                     if let (Mode::Sink | Mode::Inout, ExprKind::Path(p)) = (a.mode, &a.expr.kind) {
                         if p.parts.is_empty() && self.handles.contains_key(&p.root) {
-                            if let Some(i) = Self::find(state, &p.root) {
-                                if let Some(at) = state[i].consumed {
+                            if let Some(handle) = Self::find(state, &p.root) {
+                                if let Some(at) = handle.consumed {
                                     let line = at.line.to_string();
                                     return Err(CompileError::new(
                                         "handle_used_after_close",
@@ -74,7 +75,7 @@ impl Walk<'_> {
                                     ));
                                 }
                                 if a.mode == Mode::Sink {
-                                    state[i].consumed = Some(p.root_pos);
+                                    handle.consumed = Some(p.root_pos);
                                 }
                             }
                             continue;
@@ -99,7 +100,7 @@ impl Walk<'_> {
                 }
                 Ok(())
             }
-            _ => Ok(()),
+            ExprKind::Int(_) | ExprKind::Float | ExprKind::Str(_) | ExprKind::Bool(_) | ExprKind::None => Ok(()),
         }
     }
 
@@ -126,26 +127,25 @@ impl Walk<'_> {
                 None => return Ok(None),
             }
         }
-        for h in &state[depth..] {
-            if h.owned && h.consumed.is_none() {
-                return Err(not_closed(h, b.close));
-            }
+        if let Some(h) = state.iter().skip(depth).find(|h| h.owned && h.consumed.is_none()) {
+            return Err(not_closed(h, b.close));
         }
         state.truncate(depth);
         Ok(Some(state))
     }
 
     fn leave(&self, state: &State, from: usize, pos: Pos) -> Result<()> {
-        for h in &state[from..] {
-            if h.owned && h.consumed.is_none() {
-                return Err(not_closed(h, pos));
-            }
+        if let Some(h) = state.iter().skip(from).find(|h| h.owned && h.consumed.is_none()) {
+            return Err(not_closed(h, pos));
         }
         Ok(())
     }
 
     fn loop_check(&self, state: &State, pos: Pos) -> Result<()> {
-        let lp = self.loops.last().expect("inside a loop");
+        let Some(lp) = self.loops.last() else {
+            // Only called inside a loop.
+            return Err(CompileError::bug(pos));
+        };
         if let Some(name) = same(state, &lp.start, lp.outer) {
             return Err(CompileError::new("handle_closed_in_loop", pos, &[("name", &name)]));
         }
@@ -154,13 +154,14 @@ impl Walk<'_> {
 
     /// Merges branch results: they must agree on every handle from before.
     fn merge(&self, results: Vec<Option<State>>, upto: usize, pos: Pos) -> Result<Option<State>> {
-        let live: Vec<State> = results.into_iter().flatten().collect();
-        for other in live.iter().skip(1) {
-            if let Some(name) = same(&live[0], other, upto) {
+        let mut live = results.into_iter().flatten();
+        let Some(first) = live.next() else { return Ok(None) };
+        for other in live {
+            if let Some(name) = same(&first, &other, upto) {
                 return Err(CompileError::new("handle_maybe_closed", pos, &[("name", &name)]));
             }
         }
-        Ok(live.into_iter().next())
+        Ok(Some(first))
     }
 
     fn else_clause(&mut self, oc: &Option<ElseClause>, state: &State) -> Result<()> {
@@ -236,8 +237,8 @@ impl Walk<'_> {
                 if let Some(v) = value {
                     match &v.kind {
                         ExprKind::Path(p) if p.parts.is_empty() && self.handles.contains_key(&p.root) => {
-                            if let Some(i) = Self::find(&mut state, &p.root) {
-                                if let Some(at) = state[i].consumed {
+                            if let Some(handle) = Self::find(&mut state, &p.root) {
+                                if let Some(at) = handle.consumed {
                                     let line = at.line.to_string();
                                     return Err(CompileError::new(
                                         "handle_used_after_close",
@@ -245,10 +246,20 @@ impl Walk<'_> {
                                         &[("name", &p.root), ("line", &line)],
                                     ));
                                 }
-                                state[i].consumed = Some(p.root_pos);
+                                handle.consumed = Some(p.root_pos);
                             }
                         }
-                        _ => self.expr(v, &mut state)?,
+                        ExprKind::Int(_)
+                        | ExprKind::Float
+                        | ExprKind::Str(_)
+                        | ExprKind::Bool(_)
+                        | ExprKind::None
+                        | ExprKind::Some(_)
+                        | ExprKind::Convert { .. }
+                        | ExprKind::Array(_)
+                        | ExprKind::Path(_)
+                        | ExprKind::Call { .. }
+                        | ExprKind::Struct { .. } => self.expr(v, &mut state)?,
                     }
                 }
                 self.leave(&state, 0, s.pos)?;
@@ -300,7 +311,7 @@ pub fn walk(fx: &Fx, body: &Block) -> Result<()> {
         let owned = match local.kind {
             LocalKind::Var | LocalKind::Param(Mode::Sink) => true,
             LocalKind::Param(Mode::Inout) => false,
-            _ => continue,
+            LocalKind::Param(_) | LocalKind::Let | LocalKind::For | LocalKind::Binding => continue,
         };
         handles.insert(local.name.clone(), (owned, h.name()));
         if let LocalKind::Param(_) = local.kind {
@@ -320,14 +331,44 @@ pub fn walk(fx: &Fx, body: &Block) -> Result<()> {
             None => return Ok(()),
         }
     }
-    for h in &st[depth..] {
-        if h.owned && h.consumed.is_none() {
-            return Err(not_closed(h, body.close));
-        }
+    if let Some(h) = st.iter().skip(depth).find(|h| h.owned && h.consumed.is_none()) {
+        return Err(not_closed(h, body.close));
     }
     Ok(())
 }
 
 fn close_arg(label: &str, name: &str) -> String {
     if name == label { format!("sink {name}") } else { format!("{label}: sink {name}") }
+}
+
+#[cfg(test)]
+mod tests {
+    fn check(src: &str) -> String {
+        match crate::compile_file(src.as_bytes(), "t.motl", false) {
+            Ok(_) => "ok".to_string(),
+            Err(e) => format!("{} {}:{}", e.code, e.pos.line, e.pos.col),
+        }
+    }
+
+    const OPEN: &str = "constant path: array 5 of u8 = bytes_of(text: \"a.txt\");\n\nfunction main\n mutable document: file = file_open_read(path: path from 0 to 5) else\n  return;\n end else\n";
+
+    #[test]
+    fn a_handle_is_closed_once_on_every_path() {
+        let closed = format!("{OPEN} file_close(handle: sink document) else\n  return;\n end else\nend function\n");
+        assert_eq!(check(&closed), "ok");
+        let open = format!("{OPEN} print(text: \"x\");\nend function\n");
+        assert_eq!(check(&open), "handle_not_closed 8:1");
+        let twice = format!(
+            "{OPEN} file_close(handle: sink document) else\n  return;\n end else\n file_close(handle: sink document) else\n  return;\n end else\nend function\n"
+        );
+        assert_eq!(check(&twice), "handle_used_after_close 10:26");
+    }
+
+    #[test]
+    fn branches_must_agree() {
+        let maybe = format!(
+            "{OPEN} if true then\n  file_close(handle: sink document) else\n   return;\n  end else\n end if\n file_close(handle: sink document) else\n  return;\n end else\nend function\n"
+        );
+        assert_eq!(check(&maybe), "handle_maybe_closed 7:2");
+    }
 }

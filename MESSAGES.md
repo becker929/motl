@@ -417,6 +417,11 @@ H: Write the combined character as one code point instead: for é, `\u{e9}`, not
 # ${text} is the literal's source text.
 M: The number `${text}` is too big for any integer type.
 H: The largest integer type is `u64`, up to 18446744073709551615.
+
+[nesting_too_deep]
+# At the first token of the first statement, value or type deeper than level 200 (SPEC.md section 4.3).
+M: This is nested more than 200 levels deep.
+H: Move the inner part into a function, or name an inner value with `let` first. Each block, each value or type inside another, and each `else if` is one level.
 ```
 
 ### syntax_error
@@ -1652,4 +1657,15 @@ H: Raise `stack_budget` in `motl.toml`, or make the big local arrays on that pat
 [stack_budget.dynamic]
 M: `${fn}` has a stack frame whose size isn't fixed.
 H: This is a compiler bug: MotL's C never has variable-sized frames. Report it.
+```
+
+## 9. Compiler bugs
+
+A compiler checks its own work as it goes. When one of those checks fails, the bug is in the compiler, never in the program, and the compiler prints this error instead of crashing. `WHERE` is the position of what was being compiled when that is known, and 1:1 otherwise.
+
+```
+[internal_error]
+# ${where} is the place in the compiler's own source that found the bug, like `src/emitter.rs:955`.
+M: The compiler found a bug in itself, at `${where}`.
+H: This is a compiler bug, not a mistake in your program. Report it with the program that caused it.
 ```

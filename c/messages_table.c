@@ -185,6 +185,9 @@ const Template TEMPLATES[] = {
     {"literal_overflow",
      "The number `${text}` is too big for any integer type.",
      "The largest integer type is `u64`, up to 18446744073709551615."},
+    {"nesting_too_deep",
+     "This is nested more than 200 levels deep.",
+     "Move the inner part into a function, or name an inner value with `let` first. Each block, each value or type inside another, and each `else if` is one level."},
     {"syntax.program_foreign",
      "MotL functions start with `function`, not `${name}`.",
      "Write `function main` to start the main function, and `end function` to end it."},
@@ -866,6 +869,9 @@ const Template TEMPLATES[] = {
     {"stack_budget.dynamic",
      "`${fn}` has a stack frame whose size isn't fixed.",
      "This is a compiler bug: MotL's C never has variable-sized frames. Report it."},
+    {"internal_error",
+     "The compiler found a bug in itself, at `${where}`.",
+     "This is a compiler bug, not a mistake in your program. Report it with the program that caused it."},
     {NULL, NULL, NULL},
 };
 

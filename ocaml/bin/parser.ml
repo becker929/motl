@@ -96,6 +96,23 @@ let parse (src : Source.t) (toks : token array) : file =
     let t = peek () in
     match t.kind with Ident s -> advance (); (s, t.pos) | _ -> error ?vars key
   in
+  (* SPEC section 4.3: each statement, value and type is one level deeper
+     than what holds it, and each [else if] than the branch before it. One
+     deeper than [max_level] is nesting_too_deep at its first token, unless
+     lexing failed there. *)
+  let max_level = 200 in
+  let level = ref 0 in
+  let nested f =
+    let t = peek () in
+    if !level >= max_level then begin
+      (match t.kind with Lex_error e -> raise e | _ -> ());
+      fail "nesting_too_deep" t.pos []
+    end;
+    incr level;
+    let r = f () in
+    decr level;
+    r
+  in
   (* Tokens from [k] to the last consumed one, spaced as SPEC section 3 says. *)
   let span k =
     let b = Buffer.create 32 in
@@ -106,7 +123,8 @@ let parse (src : Source.t) (toks : token array) : file =
     Buffer.contents b
   in
 
-  let rec ty () : texpr =
+  let rec ty () : texpr = nested ty_inner
+  and ty_inner () : texpr =
     let k = !i in
     let t = peek () in
     let mk tk = { t = tk; tpos = t.pos; ttext = span k } in
@@ -142,7 +160,8 @@ let parse (src : Source.t) (toks : token array) : file =
     | _ -> error "type"
   in
 
-  let rec expr ctx : expr =
+  let rec expr ctx : expr = nested (fun () -> value ctx)
+  and value ctx : expr =
     let k = !i in
     let t = peek () in
     let mk e = mk_expr e t.pos (span k) in
@@ -200,12 +219,13 @@ let parse (src : Source.t) (toks : token array) : file =
     e
   and last_name p =
     List.fold_left (fun acc part -> match part with P_field (n, _) -> n | _ -> acc) p.root p.parts
-  (* {|index = INT | IDENT [ args ]|} *)
-  and index () : expr =
+  (* {|index = INT | IDENT [ args ]|}: a value, even when it is a name *)
+  and index () : expr = nested index_inner
+  and index_inner () : expr =
     let k = !i in
     let t = peek () in
     match t.kind with
-    | Int _ -> expr Value
+    | Int _ -> value Value
     | Ident n -> (
       advance ();
       let p = { root = n; rpos = t.pos; parts = []; ptext = n; res = R_none; skip = 0 } in
@@ -326,7 +346,8 @@ let parse (src : Source.t) (toks : token array) : file =
     let b = body (depth + 1) "else" else_pos.line [] else_pos in
     let close = end_ depth "else" else_pos.line in
     { else_pos; binding; eblock = { b with close }; blocal = None }
-  and statement depth : stmt =
+  and statement depth : stmt = nested (fun () -> statement_inner depth)
+  and statement_inner depth : stmt =
     let t = peek () in
     let mk s = { s; spos = t.pos } in
     (match t.kind with
@@ -479,10 +500,11 @@ let parse (src : Source.t) (toks : token array) : file =
         match (peek ()).kind, (peek2 ()).kind with
         | Keyword "else", Keyword "if" ->
           starter depth;
-          let ep = (peek ()).pos in
-          advance ();
-          advance ();
-          Some (Else_if (ep, branch "else if" ep))
+          nested (fun () ->
+              let ep = (peek ()).pos in
+              advance ();
+              advance ();
+              Some (Else_if (ep, branch "else if" ep)))
         | Keyword "else", _ ->
           starter depth;
           let ep = (peek ()).pos in

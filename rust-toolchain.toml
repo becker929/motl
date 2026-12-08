@@ -1,0 +1,7 @@
+# The Rust compiler (rust/) is built with exactly this toolchain: ROADMAP.md,
+# phase 1. rustup reads this file and installs the version on first use. To
+# move to a newer Rust, change the version, then run `make rust-check`.
+[toolchain]
+channel = "1.97.0"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

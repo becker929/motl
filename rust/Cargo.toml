@@ -2,12 +2,43 @@
 name = "motlc"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.97"
+
+[lib]
+path = "src/lib.rs"
 
 [[bin]]
 name = "motlc"
 path = "src/main.rs"
 
+[[bin]]
+name = "motlc_fuzz"
+path = "src/bin/motlc_fuzz.rs"
+
+# None. ROADMAP.md: the compiler has no dependencies, and any exception is
+# listed in rust/README.md first. `cargo test` checks this section is empty.
 [dependencies]
 
 [profile.release]
 debug = false
+# Arithmetic that overflows is a bug: stop and report it, never wrap.
+overflow-checks = true
+
+# What the fuzzer runs: release speed, with every check on.
+[profile.fuzz]
+inherits = "release"
+debug-assertions = true
+overflow-checks = true
+
+# ROADMAP.md, phase 1. A new node kind lists every match to update, and the
+# compiler never panics: what would panic is `internal_error` instead.
+[lints.clippy]
+wildcard_enum_match_arm = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"

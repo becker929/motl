@@ -1,7 +1,7 @@
 # MotL v0.2
 
 MotL is a language with no ambiguous words: every symbol has one meaning and every program has one behavior. Every name a program declares is made of words from a lexicon, and each word in the lexicon has one meaning. It compiles to a narrow, checked subset of C99. This repo holds:
-- three co-equal prototype compilers, in C, OCaml and Rust
+- three prototype compilers, in C, OCaml and Rust; Rust is the reference and every tool's default
 - one shared test corpus
 - the trusted runtime and the build driver
 - an IDE
@@ -14,7 +14,7 @@ The language is defined in [SPEC.md](SPEC.md), its grammar in [grammar.ebnf](gra
 Open the IDE: https://anthonys-mac-mini.tail771736.ts.net:8850/ on the tailnet, or http://127.0.0.1:8850/ on this Mac.
 
 - **Workspace:** your packages. Each has a `motl.toml` and a `src` folder of modules. **New program** and **New library** make one; **New module** adds a file to the open package.
-- **Run:** builds and runs the open file's package with every compiler, side by side. You see the output, the emitted C and the ARM64 assembly. If the compilers disagree, the spec has a gap.
+- **Run:** builds and runs the open file's package with the Rust compiler, or with every compiler side by side when you pick "All three". You see the output, the emitted C and the ARM64 assembly. If the compilers disagree, the spec has a gap.
 - **Test:** runs every `test "..."` block, each in its own process. A failure links to its line.
 - **Debug:** builds without optimization and stops in `main`. Tap a line number to set a breakpoint. Step over, into and out go by MotL line. Variables show with their MotL names.
 - **MotL source:** the language itself (spec, compilers, runtime, tools and corpus), with syntax highlighting for every language in it. You can edit any of it. **Build compilers** and **Run corpus** rebuild it and test it.
@@ -47,18 +47,20 @@ end function
 ## Commands
 
 ```bash
-make          # build all three compilers
-make test     # check the lexicon, the grammar and the stored form, run the corpus against all three, and fuzz for disagreements
-make fuzz     # a longer differential run: make fuzz SEED=7 N=5000
-make lexicon  # regenerate the compilers' word tables after editing lexicon/
-make play     # start the IDE in tmux session motl-ide
-make stop     # stop it
+make            # build all three compilers
+make test       # check the Rust compiler, the lexicon, the grammar and the stored form, run the corpus against all three, and fuzz for disagreements
+make rust-check # just the Rust compiler: clippy, unit tests and a short fuzz run (rust/README.md)
+make fuzz       # a longer differential run: make fuzz SEED=7 N=5000
+make fuzz-rust  # a longer run of the Rust compiler's fuzzer: make fuzz-rust FUZZ_SECONDS=3600
+make lexicon    # regenerate the compilers' word tables after editing lexicon/
+make play       # start the IDE in tmux session motl-ide
+make stop       # stop it
 ```
 
 ```bash
-python3 -I tools/motl.py run workspace/scratch          # build and run a package (or a .motl file)
+python3 -I tools/motl.py run workspace/scratch          # build and run a package (or a .motl file), with the Rust compiler
 python3 -I tools/motl.py test workspace/scratch         # run its tests
-python3 -I tools/motl.py build FILE --compiler rust --debug
+python3 -I tools/motl.py build FILE --compiler c --debug   # build with another compiler
 python3 -I targets/check.py http_server workspace/http_server
 ```
 
@@ -71,7 +73,8 @@ python3 -I targets/check.py http_server workspace/http_server
 | `MESSAGES.md` | the exact text of every error and its help line; all three compilers print it byte for byte |
 | `DECISIONS.md` | design decisions still open, each with its options and current lean, to settle by v0.3 |
 | `ROADMAP.md` | the plan from v0.2 to a ZPKT audio engine: one Rust compiler, a ladder of audio targets, then self-hosting |
-| `c/` `ocaml/` `rust/` | the three compilers; each reads `.motl` and writes C99 |
+| `c/` `ocaml/` `rust/` | the three compilers; each reads `.motl` and writes C99. `rust/README.md` says how the Rust one never panics, and how it is fuzzed |
+| `rust-toolchain.toml` | the Rust toolchain the Rust compiler is built with |
 | `runtime/` | the trusted C runtime: checked arithmetic and conversions (generated, with 2.1 million generated tests), output, files, sockets, time, the test harness |
 | `lexicon/` | the words names are made of: `core.txt` for every program, plus one file per domain (`net`, `audio`, `graph`, `parse`, `time`, `math`). Each word appears once, with what it means |
 | `unicode/` | Unicode 13.0.0 data for the NFC check |
@@ -83,7 +86,7 @@ python3 -I targets/check.py http_server workspace/http_server
 
 ## How the three are kept honest
 
-Each compiler is written from SPEC.md alone, without reading the other two. When they disagree, the spec is unclear. The fix goes into SPEC.md first, then a corpus program pins it, then the compilers change. Error messages work the same way: each compiler generates its message table from MESSAGES.md, and the runner flags any difference in wording.
+Rust is the reference compiler: every tool uses it unless told otherwise. C and OCaml are checked against it. Each compiler is written from SPEC.md alone, without reading the other two. When they disagree, the spec is unclear. The fix goes into SPEC.md first, then a corpus program pins it, then the compilers change. Error messages work the same way: each compiler generates its message table from MESSAGES.md, and the runner flags any difference in wording.
 
 Every program is built with the spec's fixed flags, including `-Werror` and UBSan plus ASan with recovery off. Before clang sees the C, the emitted-C checker rejects anything outside the allowed subset. After clang, the driver adds up the measured stack frames along the deepest call path and fails the build if they exceed the package's `stack_budget`.
 
@@ -103,4 +106,5 @@ To add a word to MotL, add a line to the right file in `lexicon/` (keep it sorte
 - A value of the wrong kind inside an array or struct literal (`none` in an `array 4 of i64`) gets the numeric-conversion help line, which doesn't fit. It needs its own MESSAGES.md entry.
 - `else` followed by `if` always continues the chain, so an `else` block can't begin with an `if`. Writing one leaves an extra `end if`, and the error is about the `end` after it, not the `else`. It needs its own MESSAGES.md entry.
 - `tools/format.py` keeps each comment where it was, except inside a statement: a comment after a token there moves to the end of the statement's line, and one on a line of its own moves below the statement.
+- A program nests at most 200 levels deep (SPEC.md section 4.3). Still, a `match` with more than about 250 arms, or a long `else if` chain inside deep code, is emitted as C nested deeper than clang's limit of 256 brackets, and clang rejects it.
 - Each compiler's `SPEC_NOTES.md` lists the readings it chose where the spec is silent and no corpus program tests the case. `tools/differential.py` finds such cases; `make test` runs 1,000 mutants, and the v0.2 release ran 18,000 with no disagreements.

@@ -8,7 +8,7 @@ use std::rc::Rc;
 use crate::ast::*;
 use crate::builtins::{builtin, signature, Builtin, Fixed, Group, Shared, SharedResult, Special, BUILTIN_NAMES};
 use crate::check::*;
-use crate::error::{CompileError, Pos, Result};
+use crate::error::{At, CompileError, Lookup, Pos, Result};
 use crate::types::{builtin_type, IntK, Type};
 
 const U64: Type = Type::Int(IntK::U64);
@@ -84,6 +84,8 @@ pub struct Fx<'a> {
     p: &'a Program,
     pub an: &'a mut Annot,
     m: usize,
+    /// Module `m`.
+    module: &'a ModInfo,
     fname: String,
     is_test: bool,
     result: Type,
@@ -137,7 +139,12 @@ fn collect_declared(params: &[Param], body: &Block) -> Vec<Declared> {
                     block(b, out);
                 }
             }
-            _ => {}
+            StatementKind::Assign { .. }
+            | StatementKind::Discard(_)
+            | StatementKind::Return(_)
+            | StatementKind::Fail(_)
+            | StatementKind::Break
+            | StatementKind::Continue => {}
         }
     }
     let mut out: Vec<Declared> =
@@ -191,7 +198,21 @@ fn range_text(t: &Type) -> String {
     match t {
         Type::Int(k) => format!("{} to {}", k.min_value(), k.max_value()),
         Type::F32 => "finite values up to about 3.4e38".to_string(),
-        _ => "finite values up to about 1.8e308".to_string(),
+        Type::F64
+        | Type::Bool
+        | Type::Array(..)
+        | Type::Slice(_)
+        | Type::Optional(_)
+        | Type::Struct(_)
+        | Type::Enum(_)
+        | Type::Handle(_)
+        | Type::Void
+        | Type::Str
+        | Type::IntLit
+        | Type::FloatLit
+        | Type::NoneLit
+        | Type::FillLit
+        | Type::Unknown => "finite values up to about 1.8e308".to_string(),
     }
 }
 
@@ -200,16 +221,34 @@ fn literal_of(e: &Expr) -> Option<Lit> {
     match &e.kind {
         ExprKind::Int(v) => Some(Lit::Int(i128::from(*v))),
         ExprKind::Float => Some(Lit::Float(e.text.clone())),
-        ExprKind::Call { callee, args, .. }
-            if callee.root == "negate" && callee.parts.is_empty() && args.len() == 1 && args[0].mode == Mode::Let =>
-        {
-            match &args[0].expr.kind {
+        ExprKind::Call { callee, args, .. } if callee.root == "negate" && callee.parts.is_empty() => {
+            let [arg] = args.as_slice() else { return None };
+            if arg.mode != Mode::Let {
+                return None;
+            }
+            match &arg.expr.kind {
                 ExprKind::Int(v) => Some(Lit::Int(-i128::from(*v))),
-                ExprKind::Float => Some(Lit::Float(format!("-{}", args[0].expr.text))),
-                _ => None,
+                ExprKind::Float => Some(Lit::Float(format!("-{}", arg.expr.text))),
+                ExprKind::Str(_)
+                | ExprKind::Bool(_)
+                | ExprKind::None
+                | ExprKind::Some(_)
+                | ExprKind::Convert { .. }
+                | ExprKind::Array(_)
+                | ExprKind::Path(_)
+                | ExprKind::Call { .. }
+                | ExprKind::Struct { .. } => None,
             }
         }
-        _ => None,
+        ExprKind::Str(_)
+        | ExprKind::Bool(_)
+        | ExprKind::None
+        | ExprKind::Some(_)
+        | ExprKind::Convert { .. }
+        | ExprKind::Array(_)
+        | ExprKind::Path(_)
+        | ExprKind::Call { .. }
+        | ExprKind::Struct { .. } => None,
     }
 }
 
@@ -237,17 +276,36 @@ fn needs_context(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::None | ExprKind::Array(_) => true,
         ExprKind::Call { callee, .. } => callee.root == "fill" && callee.parts.is_empty(),
-        _ => false,
+        ExprKind::Int(_)
+        | ExprKind::Float
+        | ExprKind::Str(_)
+        | ExprKind::Bool(_)
+        | ExprKind::Some(_)
+        | ExprKind::Convert { .. }
+        | ExprKind::Path(_)
+        | ExprKind::Struct { .. } => false,
     }
 }
 
 /// The default type of an untyped expression: its first literal's.
 fn default_of(e: &Expr) -> Option<Type> {
-    match (literal_of(e), &e.kind) {
-        (Some(Lit::Int(_)), _) => Some(Type::Int(IntK::I64)),
-        (Some(Lit::Float(_)), _) => Some(Type::F64),
-        (None, ExprKind::Call { args, .. }) if untyped(e) => default_of(&args[0].expr),
-        _ => None,
+    match literal_of(e) {
+        Some(Lit::Int(_)) => Some(Type::Int(IntK::I64)),
+        Some(Lit::Float(_)) => Some(Type::F64),
+        None => match &e.kind {
+            ExprKind::Call { args, .. } if untyped(e) => args.first().and_then(|a| default_of(&a.expr)),
+            ExprKind::Int(_)
+            | ExprKind::Float
+            | ExprKind::Str(_)
+            | ExprKind::Bool(_)
+            | ExprKind::None
+            | ExprKind::Some(_)
+            | ExprKind::Convert { .. }
+            | ExprKind::Array(_)
+            | ExprKind::Path(_)
+            | ExprKind::Call { .. }
+            | ExprKind::Struct { .. } => None,
+        },
     }
 }
 
@@ -264,17 +322,19 @@ pub fn int_literal_value(e: &Expr) -> Option<i128> {
 }
 
 impl<'a> Fx<'a> {
-    fn new(p: &'a Program, an: &'a mut Annot, m: usize) -> Self {
+    fn new(p: &'a Program, an: &'a mut Annot, m: usize) -> Result<Self> {
+        let module = p.module(m)?;
         let mut item_names = HashMap::new();
-        for item in &p.modules[m].ast.items {
+        for item in &module.ast.items {
             if let Some((name, pos)) = item.name() {
                 item_names.entry(name.to_string()).or_insert((item.kind(), pos));
             }
         }
-        Fx {
+        Ok(Fx {
             p,
             an,
             m,
+            module,
             fname: String::new(),
             is_test: false,
             result: Type::Void,
@@ -289,7 +349,34 @@ impl<'a> Fx<'a> {
             failing: HashMap::new(),
             item_names,
             void_calls: Default::default(),
+        })
+    }
+
+    /// A compiler bug, reported with this statement's errors.
+    #[track_caller]
+    fn bug(&mut self, pos: Pos) {
+        self.errs.push(CompileError::bug(pos));
+    }
+
+    /// Entry `index` of one of the program's tables; a missing one is a
+    /// compiler bug.
+    #[track_caller]
+    fn entry<T>(&mut self, table: &'a [T], index: usize, pos: Pos) -> Option<&'a T> {
+        let found = table.get(index);
+        if found.is_none() {
+            self.bug(pos);
         }
+        found
+    }
+
+    /// The local at `i`, an index `visible` gave; a missing one is a
+    /// compiler bug.
+    #[track_caller]
+    fn local_mut(&mut self, i: usize, pos: Pos) -> Option<&mut Local> {
+        if self.locals.get(i).is_none() {
+            self.bug(pos);
+        }
+        self.locals.get_mut(i)
     }
 
     fn report(&mut self, key: &str, pos: Pos, vars: &[(&str, &str)]) {
@@ -315,11 +402,11 @@ impl<'a> Fx<'a> {
     }
 
     fn visible(&self, name: &str) -> Option<usize> {
-        self.scopes.iter().flatten().copied().find(|&i| self.locals[i].name == name)
+        self.scopes.iter().flatten().copied().find(|&i| self.locals.get(i).is_some_and(|l| l.name == name))
     }
 
     fn is_function(&self, name: &str) -> bool {
-        crate::builtins::is_builtin(name) || matches!(self.p.modules[self.m].items.get(name), Some(ItemRef::Func(_)))
+        crate::builtins::is_builtin(name) || matches!(self.module.items.get(name), Some(ItemRef::Func(_)))
     }
 
     fn type_of(&mut self, te: &TypeExpr, place: TypePlace, owner: &str) -> Type {
@@ -338,7 +425,7 @@ impl<'a> Fx<'a> {
         } else if let Some((item_kind, item_pos)) = self.item_names.get(name).copied() {
             let line = item_pos.line.to_string();
             self.report("shadowing.function", pos, &[("name", name), ("kind", item_kind), ("line", &line)]);
-        } else if self.p.modules[self.m].use_names.contains_key(name) {
+        } else if self.module.use_names.contains_key(name) {
             self.report("shadowing.module", pos, &[("name", name)]);
         } else if let Some(earlier) = self.locals.iter().find(|l| l.name == name) {
             let line = earlier.pos.line.to_string();
@@ -352,7 +439,10 @@ impl<'a> Fx<'a> {
     }
 
     fn bring_into_scope(&mut self, index: usize) {
-        self.scopes.last_mut().expect("a scope is open").push(index);
+        match self.scopes.last_mut() {
+            Some(scope) => scope.push(index),
+            None => self.bug(Pos::START),
+        }
     }
 
     // ----- unknown names -----
@@ -374,7 +464,8 @@ impl<'a> Fx<'a> {
                 return self.report("unknown_name.out_of_scope", pos, &[n, ("line", &line)]);
             }
         }
-        let visible: Vec<String> = self.scopes.iter().flatten().map(|&i| self.locals[i].name.clone()).collect();
+        let visible: Vec<String> =
+            self.scopes.iter().flatten().filter_map(|&i| self.locals.get(i)).map(|l| l.name.clone()).collect();
         if let Some(s) = closest(name, visible.iter().map(String::as_str)) {
             let s = s.to_string();
             return self.report("unknown_name.suggest", pos, &[n, ("s", &s)]);
@@ -389,7 +480,7 @@ impl<'a> Fx<'a> {
             return self.report("unknown_name.call_variable", pos, &[n]);
         }
         let mut functions: Vec<&str> = BUILTIN_NAMES.to_vec();
-        for (item, r) in &self.p.modules[self.m].items {
+        for (item, r) in &self.module.items {
             if matches!(r, ItemRef::Func(_)) {
                 functions.push(item);
             }
@@ -404,8 +495,10 @@ impl<'a> Fx<'a> {
     /// An item of a used module, by name: reports a missing or non-`pub`
     /// one.
     fn module_item(&mut self, use_name: &str, target: usize, name: &str, pos: Pos) -> Option<ItemRef> {
-        let Some(&item) = self.p.modules[target].items.get(name) else {
-            let public: Vec<String> = self.p.modules[target]
+        let p = self.p;
+        let module = self.entry(&p.modules, target, pos)?;
+        let Some(&item) = module.items.get(name) else {
+            let public: Vec<String> = module
                 .items
                 .iter()
                 .filter(|(_, r)| self.item_public(**r))
@@ -429,19 +522,20 @@ impl<'a> Fx<'a> {
     }
 
     fn item_public(&self, r: ItemRef) -> bool {
+        let p = self.p;
         match r {
-            ItemRef::Func(f) => self.p.funcs[f].public,
-            ItemRef::Struct(s) => self.p.structs[s].public,
-            ItemRef::Enum(e) => self.p.enums[e].public,
-            ItemRef::Const(c) => self.p.consts[c].public,
+            ItemRef::Func(f) => p.funcs.get(f).is_some_and(|i| i.public),
+            ItemRef::Struct(s) => p.structs.get(s).is_some_and(|i| i.public),
+            ItemRef::Enum(e) => p.enums.get(e).is_some_and(|i| i.public),
+            ItemRef::Const(c) => p.consts.get(c).is_some_and(|i| i.public),
         }
     }
 
     // ----- literals -----
 
     fn int_lit(&mut self, value: i128, e: &Expr, expected: Option<&Type>) -> Type {
-        let t = match expected {
-            Some(Type::Int(k)) => Type::Int(*k),
+        let k = match expected {
+            Some(Type::Int(k)) => *k,
             Some(t @ (Type::F32 | Type::F64)) => {
                 let shown = self.show(t);
                 let bare = self.bare(t);
@@ -454,9 +548,9 @@ impl<'a> Fx<'a> {
             }
             Some(Type::Unknown) => return Type::Unknown,
             Some(_) => return Type::IntLit,
-            None => Type::Int(IntK::I64),
+            None => IntK::I64,
         };
-        let k = t.int().expect("an integer type");
+        let t = Type::Int(k);
         if value < k.min_value() || value > k.max_value() {
             let shown = self.show(&t);
             let range = range_text(&t);
@@ -484,7 +578,22 @@ impl<'a> Fx<'a> {
         };
         let infinite = match t {
             Type::F32 => digits.parse::<f32>().map_or(true, f32::is_infinite),
-            _ => digits.parse::<f64>().map_or(true, f64::is_infinite),
+            Type::Int(_)
+            | Type::F64
+            | Type::Bool
+            | Type::Array(..)
+            | Type::Slice(_)
+            | Type::Optional(_)
+            | Type::Struct(_)
+            | Type::Enum(_)
+            | Type::Handle(_)
+            | Type::Void
+            | Type::Str
+            | Type::IntLit
+            | Type::FloatLit
+            | Type::NoneLit
+            | Type::FillLit
+            | Type::Unknown => digits.parse::<f64>().map_or(true, f64::is_infinite),
         };
         if infinite {
             let shown = self.show(&t);
@@ -539,7 +648,17 @@ impl<'a> Fx<'a> {
                             ]);
                             Type::Unknown
                         }
-                        t => Type::Optional(Rc::new(t)),
+                        t @ (Type::Int(_)
+                        | Type::F32
+                        | Type::F64
+                        | Type::Bool
+                        | Type::Array(..)
+                        | Type::Struct(_)
+                        | Type::Enum(_)
+                        | Type::IntLit
+                        | Type::FloatLit
+                        | Type::NoneLit
+                        | Type::FillLit) => Type::Optional(Rc::new(t)),
                     }
                 }
             },
@@ -679,7 +798,8 @@ impl<'a> Fx<'a> {
             t = match part {
                 PathPart::Field { name, pos } => match &t {
                     Type::Struct(id) => {
-                        let s = &self.p.structs[*id];
+                        let p = self.p;
+                        let Some(s) = self.entry(&p.structs, *id, *pos) else { return Type::Unknown };
                         match s.fields.iter().find(|f| &f.0 == name) {
                             Some(f) => f.1.clone(),
                             None => {
@@ -695,7 +815,21 @@ impl<'a> Fx<'a> {
                         }
                     }
                     Type::Unknown => Type::Unknown,
-                    other => {
+                    other @ (Type::Int(_)
+                    | Type::F32
+                    | Type::F64
+                    | Type::Bool
+                    | Type::Array(..)
+                    | Type::Slice(_)
+                    | Type::Optional(_)
+                    | Type::Enum(_)
+                    | Type::Handle(_)
+                    | Type::Void
+                    | Type::Str
+                    | Type::IntLit
+                    | Type::FloatLit
+                    | Type::NoneLit
+                    | Type::FillLit) => {
                         let shown = self.show(other);
                         self.report("unknown_field.not_struct", *pos, &[("type", &shown), ("field", name)]);
                         Type::Unknown
@@ -706,7 +840,20 @@ impl<'a> Fx<'a> {
                     match &t {
                         Type::Array(_, e) | Type::Slice(e) => (**e).clone(),
                         Type::Unknown => Type::Unknown,
-                        other => {
+                        other @ (Type::Int(_)
+                        | Type::F32
+                        | Type::F64
+                        | Type::Bool
+                        | Type::Optional(_)
+                        | Type::Struct(_)
+                        | Type::Enum(_)
+                        | Type::Handle(_)
+                        | Type::Void
+                        | Type::Str
+                        | Type::IntLit
+                        | Type::FloatLit
+                        | Type::NoneLit
+                        | Type::FillLit) => {
                             let shown = self.show(other);
                             self.report("not_indexable", *open, &[("actual", &shown)]);
                             Type::Unknown
@@ -724,7 +871,20 @@ impl<'a> Fx<'a> {
                         _ if misplaced => Type::Unknown,
                         Type::Array(_, e) | Type::Slice(e) => Type::Slice(e.clone()),
                         Type::Unknown => Type::Unknown,
-                        other => {
+                        other @ (Type::Int(_)
+                        | Type::F32
+                        | Type::F64
+                        | Type::Bool
+                        | Type::Optional(_)
+                        | Type::Struct(_)
+                        | Type::Enum(_)
+                        | Type::Handle(_)
+                        | Type::Void
+                        | Type::Str
+                        | Type::IntLit
+                        | Type::FloatLit
+                        | Type::NoneLit
+                        | Type::FillLit) => {
                             let shown = self.show(other);
                             self.report("not_indexable", *open, &[("actual", &shown)]);
                             Type::Unknown
@@ -751,18 +911,19 @@ impl<'a> Fx<'a> {
         let name = path.root.as_str();
         let pos = path.root_pos;
         if let Some(i) = self.visible(name) {
-            self.locals[i].read = true;
-            let t = self.locals[i].ty.clone();
+            let local = self.local_mut(i, pos)?;
+            local.read = true;
+            let t = local.ty.clone();
             if t.is_handle() && !ex.handle_ok {
                 self.report("handle_copy", pos, &[("name", name)]);
             }
             self.an.path.insert(addr(path), PathRoot::Local);
             return Some((t, 0));
         }
-        let module = &self.p.modules[self.m];
-        if let Some(ItemRef::Const(c)) = module.items.get(name) {
-            self.an.path.insert(addr(path), PathRoot::Const(*c));
-            return Some((self.p.consts[*c].ty.clone(), 0));
+        let (p, module) = (self.p, self.module);
+        if let Some(&ItemRef::Const(c)) = module.items.get(name) {
+            self.an.path.insert(addr(path), PathRoot::Const(c));
+            return Some((self.entry(&p.consts, c, pos)?.ty.clone(), 0));
         }
         if let Some(&target) = module.use_names.get(name) {
             let Some(PathPart::Field { name: item, pos: item_pos }) = path.parts.first() else {
@@ -772,7 +933,7 @@ impl<'a> Fx<'a> {
             match self.module_item(name, target, item, *item_pos)? {
                 ItemRef::Const(c) => {
                     self.an.path.insert(addr(path), PathRoot::Const(c));
-                    return Some((self.p.consts[c].ty.clone(), 1));
+                    return Some((self.entry(&p.consts, c, *item_pos)?.ty.clone(), 1));
                 }
                 ItemRef::Enum(e) => return self.variant(path, e, 1),
                 ItemRef::Func(_) => {
@@ -801,7 +962,8 @@ impl<'a> Fx<'a> {
 
     /// `enum.variant` where the enum is named by the parts before `at`.
     fn variant(&mut self, path: &Path, e: usize, at: usize) -> Option<(Type, usize)> {
-        let info = &self.p.enums[e];
+        let p = self.p;
+        let info = self.entry(&p.enums, e, path.root_pos)?;
         let Some(PathPart::Field { name, pos }) = path.parts.get(at) else {
             let pos = path.root_pos;
             self.report("unknown_name.value", pos, &[("name", &path.text)]);
@@ -826,12 +988,12 @@ impl<'a> Fx<'a> {
         let name = path.root.as_str();
         let pos = path.root_pos;
         let Some(i) = self.visible(name) else {
-            let module = &self.p.modules[self.m];
-            if let Some(ItemRef::Const(c)) = module.items.get(name) {
-                let item = self.p.consts[*c].item;
-                let text = match &module.ast.items[item] {
-                    Item::Const(cd) => cd.ty.text.clone(),
-                    _ => String::new(),
+            let (p, module) = (self.p, self.module);
+            if let Some(&ItemRef::Const(c)) = module.items.get(name) {
+                let item = self.entry(&p.consts, c, pos).map(|info| info.item);
+                let text = match item.and_then(|item| module.ast.items.get(item)) {
+                    Some(Item::Const(cd)) => cd.ty.text.clone(),
+                    Some(Item::Function(_) | Item::Struct(_) | Item::Enum(_) | Item::Test(_)) | None => String::new(),
                 };
                 self.report("not_assignable.constant", pos, &[("name", name), ("t", &text)]);
             } else if self.is_function(name) {
@@ -842,7 +1004,7 @@ impl<'a> Fx<'a> {
             self.parts_quietly(path);
             return Type::Unknown;
         };
-        let local = &self.locals[i];
+        let Some(local) = self.local_mut(i, pos) else { return Type::Unknown };
         let line = local.pos.line.to_string();
         let vars: Vec<(&str, String)> = vec![("name", name.to_string()), ("t", local.ty_text.clone()), ("line", line)];
         let key = match local.kind {
@@ -856,12 +1018,13 @@ impl<'a> Fx<'a> {
             let v: Vec<(&str, &str)> = vars.iter().map(|(k, v)| (*k, v.as_str())).collect();
             self.report(key, pos, &v);
         }
-        self.locals[i].changed = true;
-        if self.locals[i].kind == LocalKind::Param(Mode::Inout) {
+        let Some(local) = self.local_mut(i, pos) else { return Type::Unknown };
+        local.changed = true;
+        if local.kind == LocalKind::Param(Mode::Inout) {
             // The caller reads what an inout parameter is given.
-            self.locals[i].read = true;
+            local.read = true;
         }
-        let t = self.locals[i].ty.clone();
+        let t = local.ty.clone();
         self.an.path.insert(addr(path), PathRoot::Local);
         self.parts(path, t, 0, false)
     }
@@ -882,7 +1045,9 @@ impl<'a> Fx<'a> {
             }
             return Type::Unknown;
         };
-        let decl: Vec<(String, Type)> = self.p.structs[id].fields.clone();
+        let p = self.p;
+        let Some(info) = self.entry(&p.structs, id, open) else { return Type::Unknown };
+        let decl: &[(String, Type)] = &info.fields;
         let names: Vec<String> = decl.iter().map(|f| f.0.clone()).collect();
         let all = list_and(&names);
         let sname = self.bare(&Type::Struct(id));
@@ -892,12 +1057,12 @@ impl<'a> Fx<'a> {
                 self.expr(value, None, Ex::default());
                 continue;
             }
-            match decl.iter().position(|f| &f.0 == fname) {
+            match decl.iter().enumerate().find(|(_, f)| &f.0 == fname) {
                 None => {
                     self.report("unknown_field", *fpos, &[("struct", &sname), ("field", fname), ("fields", &all)]);
                     self.expr(value, None, Ex::default());
                 }
-                Some(k) => {
+                Some((k, (_, t))) => {
                     if given.iter().any(|g| g.0 == k) {
                         self.report("duplicate_field", *fpos, &[("field", fname)]);
                     } else {
@@ -906,24 +1071,23 @@ impl<'a> Fx<'a> {
                     if *mode != Mode::Let {
                         self.report("mode_mismatch.field", *mode_pos, &[("struct", &sname), ("mode", mode.word())]);
                     }
-                    let t = decl[k].1.clone();
-                    self.value(value, &t, Want::Other, Ex::default());
+                    self.value(value, t, Want::Other, Ex::default());
                 }
             }
         }
-        if let Some(j) = (0..given.len()).find(|&j| given[j + 1..].iter().any(|g| g.0 < given[j].0)) {
-            let (_, fpos, fname) = given[j];
+        let out_of_order = given.iter().enumerate().find(|&(j, g)| given.iter().skip(j + 1).any(|h| h.0 < g.0));
+        if let Some(&(_, fpos, fname)) = out_of_order.map(|(_, g)| g) {
             self.report("field_order", fpos, &[("field", fname), ("fields", &all)]);
         }
-        if let Some(missing) = (0..decl.len()).find(|k| !given.iter().any(|g| g.0 == *k)) {
-            self.report("missing_field", close, &[("struct", &sname), ("field", &decl[missing].0), ("fields", &all)]);
+        if let Some((_, (missing, _))) = decl.iter().enumerate().find(|(k, _)| !given.iter().any(|g| g.0 == *k)) {
+            self.report("missing_field", close, &[("struct", &sname), ("field", missing), ("fields", &all)]);
         }
         Type::Struct(id)
     }
 
     /// The struct a struct literal names.
     fn struct_name(&mut self, name: &Path, open: Pos) -> Option<usize> {
-        let module = &self.p.modules[self.m];
+        let module = self.module;
         // SPEC.md section 8.2: the name names a struct; a built-in type or a
         // choice is not_struct, and any other name an unknown type.
         if name.parts.is_empty() {
@@ -959,7 +1123,7 @@ impl<'a> Fx<'a> {
                         self.report("unknown_type.not_struct", name.root_pos, &[("name", &text)]);
                         None
                     }
-                    _ => {
+                    ItemRef::Func(_) | ItemRef::Const(_) => {
                         self.report("unknown_type", name.root_pos, &[("name", &text)]);
                         None
                     }
@@ -992,22 +1156,28 @@ impl<'a> Fx<'a> {
     // ----- calls -----
 
     fn call(&mut self, e: &Expr, expected: Option<&Type>, ex: Ex) -> Type {
-        let ExprKind::Call { callee, open, args, .. } = &e.kind else { unreachable!("a call") };
+        let ExprKind::Call { callee, open, args, .. } = &e.kind else {
+            // Only calls come here.
+            self.bug(e.pos);
+            return Type::Unknown;
+        };
         if let Some(lit) = literal_of(e) {
             self.an.call.insert(addr(e), CallTarget::NegLiteral);
-            let inner = &args[0].expr;
             let t = match lit {
                 Lit::Int(v) => self.int_lit(v, e, expected),
                 Lit::Float(digits) => self.float_lit(&digits, e, expected),
             };
-            self.an.ty.insert(addr(inner), t.clone());
+            // A literal is `negate` of one argument.
+            if let Some(inner) = args.first() {
+                self.an.ty.insert(addr(&inner.expr), t.clone());
+            }
             if ex.stmt {
                 self.report("unused_result", callee.root_pos, &[("name", &callee.text)]);
             }
             return t;
         }
         let name_text = callee.text.as_str();
-        let module = &self.p.modules[self.m];
+        let module = self.module;
         // Resolve the callee: a user function, a built-in, or an error.
         let target: Option<CallTarget> = if callee.parts.is_empty() {
             if let Some(ItemRef::Func(f)) = module.items.get(&callee.root) {
@@ -1047,24 +1217,29 @@ impl<'a> Fx<'a> {
         let (result, fails) = match target {
             CallTarget::User(f) => {
                 self.calls.push((f, callee.root_pos));
-                let info = &self.p.funcs[f];
+                let p = self.p;
+                let Some(info) = self.entry(&p.funcs, f, callee.root_pos) else { return Type::Unknown };
                 let params: Vec<(Mode, Type)> = info.params.iter().map(|(m, _, t)| (*m, t.clone())).collect();
                 let (result, fails) = (info.result.clone(), info.fails);
                 let labels: Vec<String> = info.params.iter().map(|(_, n, _)| n.clone()).collect();
-                let sig = self.p.func_signature(f, name_text, self.m);
-                let texts = self.p.funcs[f].texts.clone();
-                self.fixed_args(name_text, callee.root_pos, &params, args, &sig, &texts, &labels);
+                let sig = p.func_signature(f, name_text, self.m);
+                self.fixed_args(name_text, callee.root_pos, &params, args, &sig, &info.texts, &labels);
                 (result, fails)
             }
-            _ => match builtin(&callee.root).expect("a built-in") {
-                Builtin::Shared(op) => (self.shared(e, &callee.root, op, args, expected), None),
-                Builtin::Fixed(Fixed { params, result, fails }) => {
+            CallTarget::Builtin | CallTarget::NegLiteral => match builtin(&callee.root) {
+                None => {
+                    // The callee resolved to a built-in above.
+                    self.bug(callee.root_pos);
+                    return Type::Unknown;
+                }
+                Some(Builtin::Shared(op)) => (self.shared(e, &callee.root, op, args, expected), None),
+                Some(Builtin::Fixed(Fixed { params, result, fails })) => {
                     let sig = signature(&callee.root);
                     let labels = crate::builtins::labels(&callee.root);
                     self.fixed_args(name_text, callee.root_pos, &params, args, &sig, &[], &labels);
                     (result, fails)
                 }
-                Builtin::Special(s) => (self.special(e, &callee.root, s, args, expected), None),
+                Some(Builtin::Special(s)) => (self.special(e, &callee.root, s, args, expected), None),
             },
         };
         let n = ("name", name_text);
@@ -1195,21 +1370,34 @@ impl<'a> Fx<'a> {
     fn arg_root(&self, arg: &Arg) -> Option<String> {
         match &arg.expr.kind {
             ExprKind::Path(p) if self.visible(&p.root).is_some() => Some(p.root.clone()),
-            _ => None,
+            ExprKind::Int(_)
+            | ExprKind::Float
+            | ExprKind::Str(_)
+            | ExprKind::Bool(_)
+            | ExprKind::None
+            | ExprKind::Some(_)
+            | ExprKind::Convert { .. }
+            | ExprKind::Array(_)
+            | ExprKind::Path(_)
+            | ExprKind::Call { .. }
+            | ExprKind::Struct { .. } => None,
         }
     }
 
     fn exclusive(&mut self, args: &[Arg]) {
-        let roots: Vec<Option<String>> = args.iter().map(|a| self.arg_root(a)).collect();
-        for j in 1..args.len() {
-            let Some(rj) = &roots[j] else { continue };
-            let clash = (0..j).any(|i| {
-                roots[i].as_ref() == Some(rj) && (args[i].mode != Mode::Let || args[j].mode != Mode::Let)
+        let roots: Vec<(&Arg, Option<String>)> = args.iter().map(|a| (a, self.arg_root(a))).collect();
+        let mut clashes = Vec::new();
+        for (j, (arg_j, root_j)) in roots.iter().enumerate().skip(1) {
+            let Some(rj) = root_j else { continue };
+            let clash = roots.iter().take(j).any(|(arg_i, root_i)| {
+                root_i.as_ref() == Some(rj) && (arg_i.mode != Mode::Let || arg_j.mode != Mode::Let)
             });
             if clash {
-                let rj = rj.clone();
-                self.report("exclusive_access", args[j].pos, &[("root", &rj)]);
+                clashes.push((rj.clone(), arg_j.pos));
             }
+        }
+        for (rj, pos) in clashes {
+            self.report("exclusive_access", pos, &[("root", &rj)]);
         }
     }
 
@@ -1222,14 +1410,14 @@ impl<'a> Fx<'a> {
             return;
         };
         let place = self.visible(&path.root).filter(|&i| {
-            matches!(self.locals[i].kind, LocalKind::Var | LocalKind::Param(Mode::Inout))
+            self.locals.get(i).is_some_and(|l| matches!(l.kind, LocalKind::Var | LocalKind::Param(Mode::Inout)))
         });
         if place.is_none() {
             self.report("not_a_place.inout", arg.expr.pos, &[]);
         }
         let t = self.expr(&arg.expr, Some(pty), Ex { slice_ok, handle_ok: true, ..Ex::default() });
-        if let Some(i) = place {
-            self.locals[i].changed = true;
+        if let Some(local) = place.and_then(|i| self.local_mut(i, arg.expr.pos)) {
+            local.changed = true;
         }
         if t != *pty && !t.unknown() && !pty.unknown() {
             self.mismatch_exact(&t, pty, want, arg.expr.pos);
@@ -1255,18 +1443,29 @@ impl<'a> Fx<'a> {
                 // An inout handle parameter is only borrowed: the caller
                 // still owns it, so it can't be consumed here.
                 self.visible(&p.root).filter(|&i| {
-                    self.locals[i].ty.is_handle()
-                        && matches!(self.locals[i].kind, LocalKind::Var | LocalKind::Param(Mode::Sink))
+                    self.locals
+                        .get(i)
+                        .is_some_and(|l| l.ty.is_handle() && matches!(l.kind, LocalKind::Var | LocalKind::Param(Mode::Sink)))
                 })
             }
-            _ => None,
+            ExprKind::Int(_)
+            | ExprKind::Float
+            | ExprKind::Str(_)
+            | ExprKind::Bool(_)
+            | ExprKind::None
+            | ExprKind::Some(_)
+            | ExprKind::Convert { .. }
+            | ExprKind::Array(_)
+            | ExprKind::Path(_)
+            | ExprKind::Call { .. }
+            | ExprKind::Struct { .. } => None,
         };
         if local.is_none() {
             self.report("not_a_place.sink", arg.expr.pos, &[]);
         }
         let t = self.expr(&arg.expr, Some(pty), Ex { handle_ok: true, ..Ex::default() });
-        if let Some(i) = local {
-            self.locals[i].changed = true;
+        if let Some(local) = local.and_then(|i| self.local_mut(i, arg.expr.pos)) {
+            local.changed = true;
         }
         if t != *pty && !t.unknown() && !pty.unknown() {
             self.mismatch_exact(&t, pty, want, arg.expr.pos);
@@ -1287,7 +1486,16 @@ impl<'a> Fx<'a> {
         let sig = signature(name);
         let pos = match &e.kind {
             ExprKind::Call { callee, .. } => callee.root_pos,
-            _ => e.pos,
+            ExprKind::Int(_)
+            | ExprKind::Float
+            | ExprKind::Str(_)
+            | ExprKind::Bool(_)
+            | ExprKind::None
+            | ExprKind::Some(_)
+            | ExprKind::Convert { .. }
+            | ExprKind::Array(_)
+            | ExprKind::Path(_)
+            | ExprKind::Struct { .. } => e.pos,
         };
         let failed = |op: Shared| match op.result {
             SharedResult::Void => Type::Void,
@@ -1305,53 +1513,56 @@ impl<'a> Fx<'a> {
         self.check_labels(args, &crate::builtins::labels(name), &sig, name);
         self.no_modes(args, name);
         let mut types: Vec<Option<Type>> = vec![None; args.len()];
-        let mut strings: Vec<usize> = Vec::new();
-        for (k, a) in args.iter().enumerate() {
+        // Each string argument: its argument number from 0, and the string.
+        let mut strings: Vec<(usize, &Expr)> = Vec::new();
+        for (k, (a, slot)) in args.iter().zip(types.iter_mut()).enumerate() {
             if let ExprKind::Str(_) = a.expr.kind {
-                strings.push(k);
+                strings.push((k, &a.expr));
                 self.an.ty.insert(addr(&a.expr), Type::Unknown);
-                types[k] = Some(Type::Unknown);
+                *slot = Some(Type::Unknown);
             }
         }
         let hint = match expected {
             Some(t) if op.result == SharedResult::Same && op.group.accepts(t) => Some(t.clone()),
             _ => None,
         };
-        let first = (0..args.len()).find(|&k| types[k].is_none() && !untyped(&args[k].expr));
-        let shared = match first {
-            Some(k) => {
+        let first = args.iter().zip(&types).position(|(a, t)| t.is_none() && !untyped(&a.expr));
+        let shared = match first.and_then(|k| args.get(k).map(|a| (k, &a.expr))) {
+            Some((k, value)) => {
                 // An operation's argument always has a context, so `none`,
                 // `fill` and array literals are a type_mismatch here, never
                 // no_type_context (SPEC.md section 6).
                 let context = match &hint {
-                    None if needs_context(&args[k].expr) => Some(Type::Int(IntK::I64)),
+                    None if needs_context(value) => Some(Type::Int(IntK::I64)),
                     h => h.clone(),
                 };
-                let t = self.expr(&args[k].expr, context.as_ref(), Ex { slice_ok: true, ..Ex::default() });
-                types[k] = Some(t.clone());
+                let t = self.expr(value, context.as_ref(), Ex { slice_ok: true, ..Ex::default() });
+                if let Some(slot) = types.get_mut(k) {
+                    *slot = Some(t.clone());
+                }
                 // The argument that sets the shared type is checked against
                 // the operation's group first, at its own position.
                 if !t.unknown() && !op.group.accepts(&t) {
                     let actual = self.show(&t);
                     if op.group == Group::Equatable && matches!(t, Type::Array(..) | Type::Struct(_) | Type::Optional(_)) {
-                        self.report("type_mismatch.not_comparable", args[k].expr.pos, &[("name", name), ("actual", &actual)]);
+                        self.report("type_mismatch.not_comparable", value.pos, &[("name", name), ("actual", &actual)]);
                     } else {
                         let i = (k + 1).to_string();
                         self.report(
                             "type_mismatch.argument",
-                            args[k].expr.pos,
+                            value.pos,
                             &[("i", &i), ("name", name), ("expected", op.group.phrase()), ("actual", &actual), ("signature", &sig)],
                         );
                     }
-                    for j in 0..args.len() {
-                        if types[j].is_none() {
-                            self.expr(&args[j].expr, Some(&Type::Unknown), Ex { slice_ok: true, ..Ex::default() });
+                    for (a, slot) in args.iter().zip(&types) {
+                        if slot.is_none() {
+                            self.expr(&a.expr, Some(&Type::Unknown), Ex { slice_ok: true, ..Ex::default() });
                         }
                     }
-                    for &j in &strings {
+                    for &(j, text) in &strings {
                         let expected = if j == 0 { op.group.phrase().to_string() } else { actual.clone() };
                         let i = (j + 1).to_string();
-                        self.report("type_mismatch.string_argument", args[j].expr.pos, &[("i", &i), ("name", name), ("expected", &expected)]);
+                        self.report("type_mismatch.string_argument", text.pos, &[("i", &i), ("name", name), ("expected", &expected)]);
                     }
                     // SPEC.md section 6: the call then has no type.
                     return Type::Unknown;
@@ -1362,52 +1573,53 @@ impl<'a> Fx<'a> {
             // type is the shared type (SPEC.md section 5.2).
             None => hint.or_else(|| args.first().and_then(|a| default_of(&a.expr))),
         };
-        for k in 0..args.len() {
-            if types[k].is_none() {
-                types[k] = Some(self.expr(&args[k].expr, shared.as_ref(), Ex { slice_ok: true, ..Ex::default() }));
+        for (a, slot) in args.iter().zip(types.iter_mut()) {
+            if slot.is_none() {
+                *slot = Some(self.expr(&a.expr, shared.as_ref(), Ex { slice_ok: true, ..Ex::default() }));
             }
         }
         // A string argument: ${expected} is the group for argument 1, and
         // argument 1's type for later ones (MESSAGES.md section 3).
-        for &k in &strings {
-            let expected = match (&shared, k) {
-                (Some(s), k) if k > 0 && !s.unknown() => self.show(s),
+        for &(k, text) in &strings {
+            let expected = match &shared {
+                Some(s) if k > 0 && !s.unknown() => self.show(s),
                 _ => op.group.phrase().to_string(),
             };
             let i = (k + 1).to_string();
-            self.report("type_mismatch.string_argument", args[k].expr.pos, &[("i", &i), ("name", name), ("expected", &expected)]);
+            self.report("type_mismatch.string_argument", text.pos, &[("i", &i), ("name", name), ("expected", &expected)]);
         }
         let types: Vec<Type> = types.into_iter().map(|t| t.unwrap_or(Type::Unknown)).collect();
         // With every argument untyped, the call has the shared type, even
         // when an untyped argument failed and so has no type of its own.
         let t1 = match (first, &shared) {
             (None, Some(s)) => s.clone(),
-            _ => types[0].clone(),
+            _ => types.first().cloned().unwrap_or(Type::Unknown),
         };
         if t1.unknown() {
             return failed(op);
         }
+        let first_pos = args.first().map_or(pos, |a| a.expr.pos);
         if !op.group.accepts(&t1) {
             let actual = self.show(&t1);
             if op.group == Group::Equatable && matches!(t1, Type::Array(..) | Type::Struct(_) | Type::Optional(_)) {
-                self.report("type_mismatch.not_comparable", args[0].expr.pos, &[("name", name), ("actual", &actual)]);
+                self.report("type_mismatch.not_comparable", first_pos, &[("name", name), ("actual", &actual)]);
             } else {
                 self.report(
                     "type_mismatch.argument",
-                    args[0].expr.pos,
+                    first_pos,
                     &[("i", "1"), ("name", name), ("expected", op.group.phrase()), ("actual", &actual), ("signature", &sig)],
                 );
             }
             return Type::Unknown;
         }
-        for (k, t) in types.iter().enumerate().skip(1) {
+        for (k, (t, a)) in types.iter().zip(args).enumerate().skip(1) {
             if *t != t1 && !t.unknown() {
-                let (a, x, xb) = (self.show(t), self.show(&t1), self.bare(&t1));
+                let (actual, x, xb) = (self.show(t), self.show(&t1), self.bare(&t1));
                 let i = (k + 1).to_string();
                 self.report(
                     "type_mismatch.operands",
-                    args[k].expr.pos,
-                    &[("i", &i), ("name", name), ("actual", &a), ("expected", &x), ("expected_bare", &xb)],
+                    a.expr.pos,
+                    &[("i", &i), ("name", name), ("actual", &actual), ("expected", &x), ("expected_bare", &xb)],
                 );
             }
         }
@@ -1435,11 +1647,15 @@ impl<'a> Fx<'a> {
                 Special::Print | Special::SwapElems => Type::Void,
                 Special::IsSome => Type::Bool,
                 Special::Len => U64,
-                _ => Type::Unknown,
+                Special::Fill | Special::BytesOf => Type::Unknown,
             };
         }
         self.check_labels(args, &crate::builtins::labels(name), &sig, name);
-        let arg = &args[0];
+        let Some(arg) = args.first() else {
+            // The arity check above saw at least one argument.
+            self.bug(pos);
+            return Type::Unknown;
+        };
         if !matches!(s, Special::Print | Special::BytesOf) {
             for (k, a) in args.iter().enumerate() {
                 if let ExprKind::Str(_) = a.expr.kind {
@@ -1456,7 +1672,7 @@ impl<'a> Fx<'a> {
                         Special::SwapElems => Type::Void,
                         Special::IsSome => Type::Bool,
                         Special::Len => U64,
-                        _ => Type::Unknown,
+                        Special::Print | Special::Fill | Special::BytesOf => Type::Unknown,
                     };
                 }
             }
@@ -1549,14 +1765,14 @@ impl<'a> Fx<'a> {
                     return Type::Void;
                 };
                 let place = self.visible(&path.root).filter(|&i| {
-                    matches!(self.locals[i].kind, LocalKind::Var | LocalKind::Param(Mode::Inout))
+                    self.locals.get(i).is_some_and(|l| matches!(l.kind, LocalKind::Var | LocalKind::Param(Mode::Inout)))
                 });
                 if place.is_none() {
                     self.report("not_a_place.inout", arg.expr.pos, &[]);
                 }
                 let t = self.expr(&arg.expr, NOT_A_NUMBER, Ex { slice_ok: true, ..Ex::default() });
-                if let Some(i) = place {
-                    self.locals[i].changed = true;
+                if let Some(local) = place.and_then(|i| self.local_mut(i, arg.expr.pos)) {
+                    local.changed = true;
                 }
                 if !matches!(t, Type::Array(..) | Type::Slice(_)) {
                     argument_error(self, "an array or slice", &t);
@@ -1569,10 +1785,10 @@ impl<'a> Fx<'a> {
     }
 
     fn swap_indexes(&mut self, args: &[Arg], sig: &str) {
-        for k in 1..3 {
-            self.mode_check(&args[k], Mode::Let, k + 1, "swap_elements");
+        for (k, arg) in args.iter().enumerate().skip(1).take(2) {
+            self.mode_check(arg, Mode::Let, k + 1, "swap_elements");
             let want = Want::Arg { callee: "swap_elements", index: k + 1, signature: sig, text: "" };
-            self.value(&args[k].expr, &U64, want, Ex { slice_ok: true, ..Ex::default() });
+            self.value(&arg.expr, &U64, want, Ex { slice_ok: true, ..Ex::default() });
         }
     }
 
@@ -1627,7 +1843,15 @@ impl<'a> Fx<'a> {
     fn callee_text(e: &Expr) -> String {
         match &e.kind {
             ExprKind::Call { callee, .. } | ExprKind::Struct { name: callee, .. } => callee.text.clone(),
-            _ => e.text.clone(),
+            ExprKind::Int(_)
+            | ExprKind::Float
+            | ExprKind::Str(_)
+            | ExprKind::Bool(_)
+            | ExprKind::None
+            | ExprKind::Some(_)
+            | ExprKind::Convert { .. }
+            | ExprKind::Array(_)
+            | ExprKind::Path(_) => e.text.clone(),
         }
     }
 
@@ -1801,14 +2025,15 @@ impl<'a> Fx<'a> {
                     (Some(_), Type::Void) => self.report("type_mismatch.return_extra", s.pos, &[]),
                     (Some(v), result) => {
                         let plain_name = matches!(&v.kind, ExprKind::Path(p) if p.parts.is_empty()
-                            && self.visible(&p.root).is_some_and(|i| self.locals[i].kind != LocalKind::Param(Mode::Inout)));
+                            && self.visible(&p.root).and_then(|i| self.locals.get(i))
+                                .is_some_and(|l| l.kind != LocalKind::Param(Mode::Inout)));
                         let ex = Ex { handle_ok: result.is_handle() && plain_name, ..top };
                         self.value(v, &result, Want::Return, ex);
                         // Returning a handle consumes it, as `sink` does.
                         if let ExprKind::Path(p) = &v.kind {
                             if let (true, Some(i)) = (plain_name, self.visible(&p.root)) {
-                                if self.locals[i].ty.is_handle() {
-                                    self.locals[i].changed = true;
+                                if let Some(local) = self.local_mut(i, v.pos).filter(|l| l.ty.is_handle()) {
+                                    local.changed = true;
                                 }
                             }
                         }
@@ -1876,14 +2101,29 @@ impl<'a> Fx<'a> {
         }
         match &t {
             Type::Enum(e) => {
-                let info = &self.p.enums[*e];
+                let info = self.p.enums.at(*e)?;
                 if let Some(missing) = info.variants.iter().find(|v| !seen.iter().any(|(k, _)| k == *v)) {
                     let shown = self.bare(&t);
                     return err("missing_arm", close, &[("enum", &shown), ("variant", missing)]);
                 }
             }
             Type::Int(_) if else_arm.is_none() => return err("match_else.missing", close, &[]),
-            _ => {}
+            Type::Int(_)
+            | Type::F32
+            | Type::F64
+            | Type::Bool
+            | Type::Array(..)
+            | Type::Slice(_)
+            | Type::Optional(_)
+            | Type::Struct(_)
+            | Type::Handle(_)
+            | Type::Void
+            | Type::Str
+            | Type::IntLit
+            | Type::FloatLit
+            | Type::NoneLit
+            | Type::FillLit
+            | Type::Unknown => {}
         }
         Ok(ends)
     }
@@ -1907,14 +2147,27 @@ impl<'a> Fx<'a> {
             }
             Type::Enum(_) => {
                 let got = self.expr(v, Some(t), Ex::default());
-                let variant = match (&v.kind, &got) {
-                    (ExprKind::Path(p), _) => match self.an.path.get(&addr(p)) {
+                let variant = match &v.kind {
+                    ExprKind::Path(p) => match self.an.path.get(&addr(p)) {
                         Some(PathRoot::Variant(e, ord)) if Type::Enum(*e) == *t => {
-                            Some(self.p.enums[*e].variants[*ord as usize].clone())
+                            let variant = self.p.enums.get(*e).and_then(|info| info.variants.get(*ord as usize)).cloned();
+                            if variant.is_none() {
+                                self.bug(v.pos);
+                            }
+                            variant
                         }
-                        _ => None,
+                        Some(PathRoot::Variant(..) | PathRoot::Local | PathRoot::Const(_)) | None => None,
                     },
-                    _ => None,
+                    ExprKind::Int(_)
+                    | ExprKind::Float
+                    | ExprKind::Str(_)
+                    | ExprKind::Bool(_)
+                    | ExprKind::None
+                    | ExprKind::Some(_)
+                    | ExprKind::Convert { .. }
+                    | ExprKind::Array(_)
+                    | ExprKind::Call { .. }
+                    | ExprKind::Struct { .. } => None,
                 };
                 if variant.is_none() && !got.unknown() {
                     let a = self.show(&got);
@@ -1922,7 +2175,21 @@ impl<'a> Fx<'a> {
                 }
                 variant
             }
-            _ => {
+            Type::F32
+            | Type::F64
+            | Type::Bool
+            | Type::Array(..)
+            | Type::Slice(_)
+            | Type::Optional(_)
+            | Type::Struct(_)
+            | Type::Handle(_)
+            | Type::Void
+            | Type::Str
+            | Type::IntLit
+            | Type::FloatLit
+            | Type::NoneLit
+            | Type::FillLit
+            | Type::Unknown => {
                 self.expr(v, None, Ex::default());
                 None
             }
@@ -1957,7 +2224,21 @@ impl<'a> Fx<'a> {
             match t {
                 Type::Enum(e) => self.fails = Some(e),
                 Type::Unknown => {}
-                other => {
+                other @ (Type::Int(_)
+                | Type::F32
+                | Type::F64
+                | Type::Bool
+                | Type::Array(..)
+                | Type::Slice(_)
+                | Type::Optional(_)
+                | Type::Struct(_)
+                | Type::Handle(_)
+                | Type::Void
+                | Type::Str
+                | Type::IntLit
+                | Type::FloatLit
+                | Type::NoneLit
+                | Type::FillLit) => {
                     let shown = self.show(&other);
                     self.report("type_mismatch.fails_type", te.pos, &[("type", &shown)]);
                     self.flush()?;
@@ -1968,17 +2249,18 @@ impl<'a> Fx<'a> {
     }
 
     fn finish(&mut self, body: &Block, ends: bool) -> Result<()> {
-        let mut order: Vec<usize> = (0..self.locals.len()).collect();
-        order.sort_by_key(|&i| self.locals[i].pos);
-        for i in order {
-            let local = &self.locals[i];
+        let mut order: Vec<&Local> = self.locals.iter().collect();
+        order.sort_by_key(|l| l.pos);
+        for local in order {
             let n = ("name", local.name.as_str());
             if !local.read {
                 let key = match local.kind {
                     LocalKind::Param(_) if local.ty.is_handle() => "unused_variable.handle_parameter",
                     LocalKind::Param(_) => "unused_variable.parameter",
-                    _ if local.changed => "unused_variable.write_only",
-                    _ => "unused_variable.local",
+                    LocalKind::Let | LocalKind::Var | LocalKind::For | LocalKind::Binding if local.changed => {
+                        "unused_variable.write_only"
+                    }
+                    LocalKind::Let | LocalKind::Var | LocalKind::For | LocalKind::Binding => "unused_variable.local",
                 };
                 return err(key, local.pos, &[n]);
             }
@@ -2046,9 +2328,7 @@ fn first_non_constant(p: &Program, m: usize, e: &Expr) -> Option<Pos> {
             }
             let bytes = callee.root == "bytes_of"
                 && callee.parts.is_empty()
-                && args.len() == 1
-                && args[0].mode == Mode::Let
-                && matches!(args[0].expr.kind, ExprKind::Str(_));
+                && matches!(args.as_slice(), [arg] if arg.mode == Mode::Let && matches!(arg.expr.kind, ExprKind::Str(_)));
             if bytes {
                 None
             } else {
@@ -2058,7 +2338,7 @@ fn first_non_constant(p: &Program, m: usize, e: &Expr) -> Option<Pos> {
         ExprKind::Array(elems) => elems.iter().find_map(|el| first_non_constant(p, m, el)),
         ExprKind::Struct { fields, .. } => fields.iter().find_map(|(_, _, v)| first_non_constant(p, m, v)),
         ExprKind::Path(path) => {
-            let module = &p.modules[m];
+            let Some(module) = p.modules.get(m) else { return Some(e.pos) };
             let is_enum = |md: &ModInfo, name: &str| {
                 matches!(md.items.get(name), Some(ItemRef::Enum(_))) || matches!(builtin_type(name), Some(Type::Enum(_)))
             };
@@ -2067,7 +2347,8 @@ fn first_non_constant(p: &Program, m: usize, e: &Expr) -> Option<Pos> {
                 [PathPart::Field { name, .. }, PathPart::Field { .. }] => module
                     .use_names
                     .get(&path.root)
-                    .is_some_and(|&t| matches!(p.modules[t].items.get(name), Some(ItemRef::Enum(_)))),
+                    .and_then(|&t| p.modules.get(t))
+                    .is_some_and(|target| matches!(target.items.get(name), Some(ItemRef::Enum(_)))),
                 _ => false,
             };
             if variant {
@@ -2076,7 +2357,7 @@ fn first_non_constant(p: &Program, m: usize, e: &Expr) -> Option<Pos> {
                 Some(e.pos)
             }
         }
-        _ => Some(e.pos),
+        ExprKind::Str(_) | ExprKind::None | ExprKind::Some(_) | ExprKind::Convert { .. } => Some(e.pos),
     }
 }
 
@@ -2087,18 +2368,18 @@ pub fn constants(p: &mut Program, m: usize) -> Result<()> {
     p.annot = an;
     let types = r?;
     for (c, t) in types {
-        p.consts[c].ty = t;
+        p.consts.at_mut(c)?.ty = t;
     }
     Ok(())
 }
 
 fn constants_in(p: &mut Program, an: &mut Annot, m: usize) -> Result<Vec<(usize, Type)>> {
     let mut out = Vec::new();
-    for i in 0..p.modules[m].ast.items.len() {
-        let Item::Const(c) = &p.modules[m].ast.items[i] else { continue };
-        let id = p.const_of[&(m, i)];
+    for i in 0..p.module(m)?.ast.items.len() {
+        let Item::Const(c) = p.module(m)?.ast.items.at(i)? else { continue };
+        let id = *p.const_of.lookup(&(m, i))?;
         let t = {
-            let mut fx = Fx::new(p, an, m);
+            let mut fx = Fx::new(p, an, m)?;
             let t = fx.type_of(&c.ty, TypePlace::Value, &c.name);
             fx.flush()?;
             if let Some(pos) = first_non_constant(p, m, &c.value) {
@@ -2109,7 +2390,7 @@ fn constants_in(p: &mut Program, an: &mut Annot, m: usize) -> Result<Vec<(usize,
             t
         };
         // Later constants of this module see this one's type (for C).
-        p.consts[id].ty = t.clone();
+        p.consts.at_mut(id)?.ty = t.clone();
         out.push((id, t));
     }
     Ok(out)
@@ -2125,8 +2406,8 @@ pub fn check_function(p: &mut Program, m: usize, item: usize, calls: &mut Vec<(u
 }
 
 fn check_function_in(p: &Program, an: &mut Annot, m: usize, item: usize, calls: &mut Vec<(usize, Pos)>) -> Result<()> {
-    let mut fx = Fx::new(p, an, m);
-    let (params, body): (&[Param], &Block) = match &p.modules[m].ast.items[item] {
+    let mut fx = Fx::new(p, an, m)?;
+    let (params, body): (&[Param], &Block) = match p.module(m)?.ast.items.at(item)? {
         Item::Function(f) => {
             fx.fname = f.name.clone();
             fx.signature(f)?;
@@ -2137,12 +2418,15 @@ fn check_function_in(p: &Program, an: &mut Annot, m: usize, item: usize, calls: 
             fx.is_test = true;
             (&[], &t.body)
         }
-        _ => return Ok(()),
+        Item::Struct(_) | Item::Enum(_) | Item::Const(_) => return Ok(()),
     };
     fx.declared = collect_declared(params, body);
     let ends = fx.statements(body)?;
+    // A compiler bug found after the last statement's errors were reported.
+    fx.flush()?;
     crate::handles::walk(&fx, body)?;
     fx.finish(body, ends)?;
+    fx.flush()?;
     calls.extend(fx.calls.iter().copied());
     Ok(())
 }
@@ -2151,6 +2435,66 @@ fn check_function_in(p: &Program, an: &mut Annot, m: usize, item: usize, calls: 
 pub fn bare_name(e: &Expr) -> Option<&str> {
     match &e.kind {
         ExprKind::Path(p) if p.parts.is_empty() => Some(p.root.as_str()),
-        _ => None,
+        ExprKind::Int(_)
+        | ExprKind::Float
+        | ExprKind::Str(_)
+        | ExprKind::Bool(_)
+        | ExprKind::None
+        | ExprKind::Some(_)
+        | ExprKind::Convert { .. }
+        | ExprKind::Array(_)
+        | ExprKind::Path(_)
+        | ExprKind::Call { .. }
+        | ExprKind::Struct { .. } => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// The error code and position for a file, or `ok`.
+    fn check(src: &str) -> String {
+        match crate::compile_file(src.as_bytes(), "t.motl", false) {
+            Ok(_) => "ok".to_string(),
+            Err(e) => format!("{} {}:{}", e.code, e.pos.line, e.pos.col),
+        }
+    }
+
+    fn main_with(body: &str) -> String {
+        check(&format!("function main\n{body}end function\n"))
+    }
+
+    #[test]
+    fn literals_take_the_expected_type() {
+        assert_eq!(main_with(" let small: u8 = add(1, 2);\n print_u64(value: convert small to u64);\n"), "ok");
+        assert_eq!(main_with(" let small: u8 = 300;\n print_u64(value: convert small to u64);\n"), "literal_range 2:18");
+        // All literals take `i64`, the type `print_i64` expects (SPEC.md 5.2).
+        assert_eq!(main_with(" print_i64(value: multiply(0.5, 2));\n"), "type_mismatch 2:28");
+    }
+
+    #[test]
+    fn names_must_be_declared_and_used() {
+        assert_eq!(main_with(" let count: i64 = 1;\n"), "unused_variable 2:6");
+        assert_eq!(main_with(" print_i64(value: cuont);\n"), "unknown_name 2:19");
+        assert_eq!(main_with(" mutable count: i64 = 1;\n print_i64(value: count);\n"), "var_never_assigned 2:10");
+    }
+
+    #[test]
+    fn flow_rules() {
+        assert_eq!(main_with(" return;\n print(text: \"x\");\n"), "unreachable_code 3:2");
+        assert_eq!(main_with(" break;\n"), "break_outside 2:2");
+        let missing = "function value returns i64\n if true then\n  return 1;\n end if\nend function\n\nfunction main\n print_i64(value: value());\nend function\n";
+        assert_eq!(check(missing), "missing_return 5:1");
+    }
+
+    #[test]
+    fn recursion_is_found_across_functions() {
+        let src = "function first\n second();\nend function\n\nfunction second\n first();\nend function\n\nfunction main\n first();\nend function\n";
+        assert_eq!(check(src), "recursion 2:2");
+    }
+
+    #[test]
+    fn match_needs_every_variant() {
+        let src = "choice level\n low\n high\nend choice\n\nfunction main\n let current: level = level.low;\n match current\n when level.low then\n  print(text: \"low\");\n end match\nend function\n";
+        assert_eq!(check(src), "missing_arm 11:2");
     }
 }

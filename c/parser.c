@@ -20,7 +20,11 @@ typedef struct {
     int nopen;
     int cap;
     Module *mod;
+    int level;        /* the level of the innermost statement, value or type */
 } Parser;
+
+/* SPEC.md section 4.3: the deepest level a statement, value or type may have. */
+enum { MAX_LEVEL = 200 };
 
 static Token *peek(Parser *p) { return &p->toks[p->i]; }
 static Token *peek_n(Parser *p, int n) {
@@ -68,6 +72,20 @@ static _Noreturn void syntax(const Token *t, const char *key, bool name_rule, co
     report(d);
 }
 
+/* One level deeper, for the statement, value or type that begins at the
+ * current token (SPEC.md section 4.3). A lexing error there is reported
+ * instead. */
+static void enter(Parser *p) {
+    Token *t = peek(p);
+    if (p->level >= MAX_LEVEL) {
+        if (t->kind == T_ERROR) report(*t->err);
+        fail("nesting_too_deep", t->pos, "nesting_too_deep", NULL);
+    }
+    p->level++;
+}
+
+static void leave(Parser *p) { p->level--; }
+
 #define SYN0(t, key) syntax((t), (key), false, NULL, NULL, NULL, NULL, NULL, NULL)
 #define SYN1(t, key, n1, v1) syntax((t), (key), false, (n1), (v1), NULL, NULL, NULL, NULL)
 #define SYN2(t, key, n1, v1, n2, v2) syntax((t), (key), false, (n1), (v1), (n2), (v2), NULL, NULL)
@@ -101,8 +119,18 @@ static Expr *new_expr(ExprKind k, Pos pos) {
 
 /* ---- types --------------------------------------------------------------- */
 
-/* type = "array" INT "of" type | "slice" "of" type | "optional" type | IDENT [ "." IDENT ] */
+static TypeExpr *parse_type_inner(Parser *p);
+
+/* A type, one level deeper than what holds it. */
 static TypeExpr *parse_type(Parser *p) {
+    enter(p);
+    TypeExpr *ty = parse_type_inner(p);
+    leave(p);
+    return ty;
+}
+
+/* type = "array" INT "of" type | "slice" "of" type | "optional" type | IDENT [ "." IDENT ] */
+static TypeExpr *parse_type_inner(Parser *p) {
     Token *t = peek(p);
     TypeExpr *ty = xalloc(sizeof *ty);
     ty->pos = t->pos;
@@ -191,18 +219,25 @@ static char *written(Parser *p, int from) {
 }
 
 static Expr *parse_args(Parser *p, Expr *e);
+static Expr *parse_value(Parser *p, ECtx ctx, const char *aux);
 
-/* index = INT | IDENT [ args ] */
+/* index = INT | IDENT [ args ]: a value, even when it is a name. */
 static Expr *parse_index(Parser *p) {
+    enter(p);
     Token *t = peek(p);
-    if (t->kind == T_INT) return parse_expr(p, EC_VALUE, NULL);
-    if (t->kind != T_IDENT) SYN0(t, "syntax.index");
-    advance(p);
-    Expr *e = new_expr(E_PATH, t->pos);
-    e->name = t->text;
-    e->text = t->text;
-    e->segs = xalloc(sizeof(Seg));
-    if (kind(p) == T_LPAREN) return parse_args(p, e);
+    Expr *e;
+    if (t->kind == T_INT) {
+        e = parse_value(p, EC_VALUE, NULL);
+    } else {
+        if (t->kind != T_IDENT) SYN0(t, "syntax.index");
+        advance(p);
+        e = new_expr(E_PATH, t->pos);
+        e->name = t->text;
+        e->text = t->text;
+        e->segs = xalloc(sizeof(Seg));
+        if (kind(p) == T_LPAREN) e = parse_args(p, e);
+    }
+    leave(p);
     return e;
 }
 
@@ -319,7 +354,15 @@ static _Noreturn void no_value(Parser *p, ECtx ctx, const char *aux) {
     SYN0(t, "syntax.value");
 }
 
+/* A value, one level deeper than what holds it. */
 static Expr *parse_expr(Parser *p, ECtx ctx, const char *aux) {
+    enter(p);
+    Expr *e = parse_value(p, ctx, aux);
+    leave(p);
+    return e;
+}
+
+static Expr *parse_value(Parser *p, ECtx ctx, const char *aux) {
     Token *t = peek(p);
     Expr *e;
     switch (t->kind) {
@@ -512,6 +555,7 @@ static Stmt *parse_if(Parser *p, int depth) {
     Token *kw = advance(p);
     int line = kw->pos.line;
     Stmt *s = new_stmt(S_IF, kw->pos), *cur = s;
+    int chain = 0; /* each `else if` is one level deeper (SPEC.md section 4.3) */
     for (;;) {
         cur->expr = parse_expr(p, EC_VALUE, NULL);
         if (kind(p) != T_THEN) SYN1(peek(p), "syntax.cond_then", "kw", cur == s ? "if" : "else if");
@@ -520,6 +564,8 @@ static Stmt *parse_if(Parser *p, int depth) {
         cur->then->open = cur->pos;
         if (kind(p) != T_ELSE || peek_n(p, 1)->kind != T_IF) break;
         starter(p, depth);
+        enter(p);
+        chain++;
         Stmt *next = new_stmt(S_IF, advance(p)->pos);
         advance(p);
         cur->elif = next;
@@ -531,6 +577,7 @@ static Stmt *parse_if(Parser *p, int depth) {
         cur->els = parse_body(p, depth + 1, "if", line, 0);
         cur->els->open = at;
     }
+    p->level -= chain;
     parse_end(p, depth, T_IF, "if", line);
     return s;
 }
@@ -672,7 +719,17 @@ static Stmt *parse_set(Parser *p) {
     return s;
 }
 
+static Stmt *parse_stmt_inner(Parser *p, int depth);
+
+/* A statement, one level deeper than the statement whose block holds it. */
 static Stmt *parse_stmt(Parser *p, int depth) {
+    enter(p);
+    Stmt *s = parse_stmt_inner(p, depth);
+    leave(p);
+    return s;
+}
+
+static Stmt *parse_stmt_inner(Parser *p, int depth) {
     Token *t = peek(p);
     Stmt *s;
     switch (t->kind) {

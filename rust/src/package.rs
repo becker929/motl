@@ -27,7 +27,7 @@ fn at(pos: Pos, key: &str, vars: &[(&str, &str)]) -> CompileError {
 pub fn is_ident(word: &str) -> bool {
     let b = word.as_bytes();
     (2..=31).contains(&b.len())
-        && b[0].is_ascii_lowercase()
+        && b.first().is_some_and(u8::is_ascii_lowercase)
         && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_')
         && !word.ends_with('_')
         && !word.contains("__")
@@ -37,7 +37,12 @@ fn config(dir: &Path, building: bool) -> Result<Config> {
     let Ok(bytes) = std::fs::read(dir.join("motl.toml")) else {
         return Err(at(Pos::START, "bad_config.missing", &[]));
     };
-    let source = crate::source::load(&bytes).map_err(|mut e| {
+    config_text(&bytes, building)
+}
+
+/// `motl.toml`, from its bytes.
+pub fn config_text(bytes: &[u8], building: bool) -> Result<Config> {
+    let source = crate::source::load(bytes).map_err(|mut e| {
         e.path = Some("motl.toml".to_string());
         e
     })?;
@@ -50,7 +55,7 @@ fn config(dir: &Path, building: bool) -> Result<Config> {
     let mut name = String::new();
     let mut name_pos = Pos::START;
     for (n, line) in text.split('\n').enumerate() {
-        let line_no = n as u32 + 1;
+        let line_no = u32::try_from(n).map_or(u32::MAX, |n| n.saturating_add(1));
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
@@ -64,24 +69,21 @@ fn config(dir: &Path, building: bool) -> Result<Config> {
         if !KEYS.contains(&key) {
             return Err(at(start, "bad_config.unknown_key", &[("key", key)]));
         }
-        if seen >= KEYS.len() {
+        let Some(&expected_key) = KEYS.get(seen) else {
             return Err(at(start, "bad_config.line", &[]));
+        };
+        if key != expected_key {
+            return Err(at(start, "bad_config.order", &[("expected_key", expected_key), ("key", key)]));
         }
-        if key != KEYS[seen] {
-            return Err(at(start, "bad_config.order", &[("expected_key", KEYS[seen]), ("key", key)]));
-        }
-        let value_pos = Pos { line: line_no, col: key.chars().count() as u32 + 4 };
+        let value_pos = Pos { line: line_no, col: col_after(key, 4) };
         match key {
             "name" => {
-                let ok = value.len() >= 2
-                    && value.starts_with('"')
-                    && value.ends_with('"')
-                    && is_ident(&value[1..value.len() - 1]);
-                if !ok {
+                let quoted = value.strip_prefix('"').and_then(|v| v.strip_suffix('"')).filter(|v| is_ident(v));
+                let Some(quoted) = quoted else {
                     return Err(at(value_pos, "bad_config.name", &[]));
-                }
-                name = value[1..value.len() - 1].to_string();
-                name_pos = Pos { line: line_no, col: value_pos.col + 1 };
+                };
+                name = quoted.to_string();
+                name_pos = Pos { line: line_no, col: value_pos.col.saturating_add(1) };
             }
             "lexicons" => lexicons(value, value_pos)?,
             "kind" => match value {
@@ -106,50 +108,49 @@ fn config(dir: &Path, building: bool) -> Result<Config> {
         }
         seen += 1;
     }
-    if seen < KEYS.len() {
-        return Err(at(source.end_pos(), "bad_config.missing_key", &[("expected_key", KEYS[seen])]));
+    if let Some(expected_key) = KEYS.get(seen) {
+        return Err(at(source.end_pos(), "bad_config.missing_key", &[("expected_key", expected_key)]));
     }
     Ok(Config { program, name, name_pos })
+}
+
+/// The column `offset` code points after the end of `text`, which starts
+/// at column 1.
+fn col_after(text: &str, offset: u32) -> u32 {
+    u32::try_from(text.chars().count()).map_or(u32::MAX, |n| n.saturating_add(offset))
 }
 
 /// The `lexicons` value (SPEC.md section 12.1): `[]` or `["a", "b"]`.
 fn lexicons(value: &str, value_pos: Pos) -> Result<()> {
     let bad = || Err(at(value_pos, "bad_config.lexicons", &[]));
-    let b = value.as_bytes();
-    let n = b.len();
-    if n < 2 || b[0] != b'[' || b[n - 1] != b']' {
+    let Some(inside) = value.strip_prefix('[').and_then(|v| v.strip_suffix(']')) else {
         return bad();
-    }
-    // (start, name) of each entry
+    };
+    // (offset in `value`, name) of each entry
     let mut entries: Vec<(usize, &str)> = Vec::new();
-    if n > 2 {
-        let mut k = 1;
-        loop {
-            if b[k] != b'"' {
-                return bad();
-            }
-            let s = k + 1;
-            let mut e = s;
-            while e < n - 1 && (b[e].is_ascii_lowercase() || b[e].is_ascii_digit()) {
-                e += 1;
-            }
-            if e == s || !b[s].is_ascii_lowercase() || b[e] != b'"' {
-                return bad();
-            }
-            entries.push((s, &value[s..e]));
-            k = e + 1;
-            if k == n - 1 {
-                break;
-            }
-            if k + 1 >= n || b[k] != b',' || b[k + 1] != b' ' {
-                return bad();
-            }
-            k += 2;
+    let mut rest = inside;
+    let mut offset = 1;
+    while !rest.is_empty() {
+        let Some(after_quote) = rest.strip_prefix('"') else { return bad() };
+        let len = after_quote.bytes().take_while(|b| b.is_ascii_lowercase() || b.is_ascii_digit()).count();
+        let (name, after_name) = after_quote.split_at_checked(len).unwrap_or(("", after_quote));
+        let starts_with_letter = name.bytes().next().is_some_and(|b| b.is_ascii_lowercase());
+        let Some(after_entry) = after_name.strip_prefix('"').filter(|_| starts_with_letter) else {
+            return bad();
+        };
+        entries.push((offset + 1, name));
+        offset += len + 2;
+        if after_entry.is_empty() {
+            break;
         }
+        let Some(next) = after_entry.strip_prefix(", ").filter(|n| !n.is_empty()) else { return bad() };
+        rest = next;
+        offset += 2;
     }
     let mut listed: Vec<&str> = Vec::new();
     for (s, lexicon) in entries {
-        let pos = Pos { line: value_pos.line, col: value_pos.col + s as u32 - 1 };
+        let col = u32::try_from(s).map_or(u32::MAX, |s| value_pos.col.saturating_add(s).saturating_sub(1));
+        let pos = Pos { line: value_pos.line, col };
         let Some(index) = crate::words::lexicon_index(lexicon) else {
             return Err(at(pos, "bad_config.unknown_lexicon", &[("lexicon", lexicon)]));
         };
@@ -167,31 +168,38 @@ fn glossary(dir: &Path) -> Result<()> {
     let Ok(bytes) = std::fs::read(dir.join("glossary.txt")) else {
         return Ok(());
     };
+    glossary_text(&bytes)
+}
+
+/// `glossary.txt`, from its bytes.
+pub fn glossary_text(bytes: &[u8]) -> Result<()> {
     let in_glossary = |mut e: CompileError| {
         e.path = Some("glossary.txt".to_string());
         e
     };
-    let source = crate::source::load(&bytes).map_err(in_glossary)?;
-    if let Some(i) = source.chars.iter().position(|&c| c == '\t' || c == '\r') {
-        let key = if source.chars[i] == '\t' { "bad_whitespace.tab" } else { "bad_whitespace.carriage_return" };
+    let source = crate::source::load(bytes).map_err(in_glossary)?;
+    if let Some((i, &c)) = source.chars.iter().enumerate().find(|(_, &c)| c == '\t' || c == '\r') {
+        let key = if c == '\t' { "bad_whitespace.tab" } else { "bad_whitespace.carriage_return" };
         return Err(in_glossary(CompileError::new(key, source.pos(i), &[])));
     }
     let text: String = source.chars.iter().collect();
     let mut defined: Vec<(String, u32)> = Vec::new();
     for (n, line) in text.split('\n').enumerate() {
-        let line_no = n as u32 + 1;
+        let line_no = u32::try_from(n).map_or(u32::MAX, |n| n.saturating_add(1));
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
         let start = Pos { line: line_no, col: 1 };
-        let b = line.as_bytes();
-        let w = b.iter().take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit()).count();
-        if w == 0 || w > 31 || !b[0].is_ascii_lowercase() || w + 2 >= b.len() || b[w] != b':' || b[w + 1] != b' ' || b[w + 2] == b' ' {
+        let w = line.bytes().take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit()).count();
+        let (word, after) = line.split_at_checked(w).unwrap_or(("", line));
+        // `word: meaning`, the meaning starting with something other than a space
+        let meaning = after.strip_prefix(": ").filter(|m| !m.is_empty() && !m.starts_with(' '));
+        let starts_with_letter = word.bytes().next().is_some_and(|b| b.is_ascii_lowercase());
+        if w > 31 || !starts_with_letter || meaning.is_none() {
             return Err(in_glossary(CompileError::new("bad_config.glossary_line", start, &[])));
         }
-        let word = &line[..w];
         if let Some(l) = crate::words::lexicon_of(word) {
-            let lexicon = crate::lexicon_data::NAMES[l];
+            let lexicon = crate::lexicon_data::NAMES.get(l).copied().unwrap_or("");
             return Err(in_glossary(CompileError::new("bad_config.glossary_known", start, &[("word", word), ("lexicon", lexicon)])));
         }
         if let Some((_, first)) = defined.iter().find(|(d, _)| d == word) {
@@ -204,8 +212,16 @@ fn glossary(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn collect(dir: &Path, rel: &str, out: &mut Vec<String>) {
+/// The `.motl` files under `dir`, as paths relative to it. A directory
+/// reached again through a link, inside itself, is not walked again: it
+/// would never end.
+fn collect(dir: &Path, rel: &str, out: &mut Vec<String>, open: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let real = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    if open.contains(&real) {
+        return;
+    }
+    open.push(real);
     let mut entries: Vec<_> = entries.flatten().collect();
     entries.sort_by_key(|e| e.file_name());
     for entry in entries {
@@ -213,11 +229,12 @@ fn collect(dir: &Path, rel: &str, out: &mut Vec<String>) {
         let path = entry.path();
         let child = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
         if path.is_dir() {
-            collect(&path, &child, out);
+            collect(&path, &child, out, open);
         } else if name.ends_with(".motl") {
             out.push(child);
         }
     }
+    open.pop();
 }
 
 /// Parses one source file into a module.
@@ -251,9 +268,11 @@ pub fn load(dir_text: &str, building: bool) -> Result<(Config, Vec<ModInfo>)> {
         return Err(e);
     }
     let mut files = Vec::new();
-    collect(&dir.join("src"), "", &mut files);
-    let mut named: Vec<(String, String)> =
-        files.into_iter().map(|f| (f[..f.len() - ".motl".len()].replace('/', "."), f)).collect();
+    collect(&dir.join("src"), "", &mut files, &mut Vec::new());
+    let mut named: Vec<(String, String)> = files
+        .into_iter()
+        .map(|f| (f.strip_suffix(".motl").unwrap_or(&f).replace('/', "."), f.clone()))
+        .collect();
     named.sort();
     for (module, file) in &named {
         if let Some(part) = module.split('.').find(|p| !is_ident(p) || KEYWORDS.contains(p)) {
@@ -276,4 +295,67 @@ pub fn load(dir_text: &str, building: bool) -> Result<(Config, Vec<ModInfo>)> {
         modules.push(module(&bytes, module_path, Some(rel), line_path)?);
     }
     Ok((cfg, modules))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config_error(text: &str) -> Option<(String, u32, u32)> {
+        crate::words::reset();
+        config_text(text.as_bytes(), true).err().map(|e| (e.code, e.pos.line, e.pos.col))
+    }
+
+    #[test]
+    fn a_good_config() {
+        crate::words::reset();
+        let cfg = config_text(b"# a package\nname = \"http_server\"\nkind = \"program\"\nstack_budget = 262144\nlexicons = [\"net\", \"time\"]\n", true)
+            .expect("valid");
+        assert!(cfg.program);
+        assert_eq!(cfg.name, "http_server");
+        assert_eq!(cfg.name_pos, Pos { line: 2, col: 9 });
+    }
+
+    #[test]
+    fn config_errors_point_at_the_problem() {
+        let base = "name = \"app\"\nkind = \"program\"\nstack_budget = 4096\n";
+        let bad = |code: &str, line: u32, col: u32| Some((code.to_string(), line, col));
+        assert_eq!(config_error(&format!("{base}lexicons = []\n")), None);
+        assert_eq!(config_error(base), bad("bad_config", 3, 20), "a missing key, at the last character");
+        assert_eq!(config_error("kind = \"program\"\n"), bad("bad_config", 1, 1), "out of order");
+        assert_eq!(config_error(&format!("{base}lexicons = [\"net\",\"time\"]\n")), bad("bad_config", 4, 12));
+        assert_eq!(config_error(&format!("{base}lexicons = [\"net\", \"nope\"]\n")), bad("bad_config", 4, 20));
+        assert_eq!(config_error(&format!("{base}lexicons = [\"net\", \"net\"]\n")), bad("bad_config", 4, 20));
+        assert_eq!(config_error(&format!("{base}lexicons = [\"net\", ]\n")), bad("bad_config", 4, 12));
+        assert_eq!(config_error("name = \"App\"\n"), bad("bad_config", 1, 8));
+        assert_eq!(config_error("name = \"\n"), bad("bad_config", 1, 8));
+        assert_eq!(config_error("name = \"app\"\nkind = \"library\"\n"), bad("bad_config", 2, 8), "can't build a library");
+        assert_eq!(config_error("name = \"app\"\nkind = \"program\"\nstack_budget = 99\n"), bad("bad_config", 3, 16));
+        assert_eq!(config_error("name=\"app\"\n"), bad("bad_config", 1, 1));
+    }
+
+    #[test]
+    fn glossary_lines() {
+        let error = |text: &str| {
+            crate::words::reset();
+            glossary_text(text.as_bytes()).err().map(|e| (e.code, e.pos.line))
+        };
+        assert_eq!(error("# words\nzorp: a made-up word\n\nquux: another\n"), None);
+        assert_eq!(error("zorp a word\n"), Some(("bad_config".to_string(), 1)));
+        assert_eq!(error("zorp:  two spaces\n"), Some(("bad_config".to_string(), 1)));
+        assert_eq!(error("zorp:\n"), Some(("bad_config".to_string(), 1)));
+        assert_eq!(error("value: already a word\n"), Some(("bad_config".to_string(), 1)));
+        assert_eq!(error("zorp: one\nzorp: two\n"), Some(("bad_config".to_string(), 2)));
+        assert_eq!(error("zorp:\tone\n"), Some(("bad_whitespace".to_string(), 1)));
+    }
+
+    #[test]
+    fn module_names_follow_the_ident_pattern() {
+        assert!(is_ident("http"));
+        assert!(is_ident("net_2"));
+        assert!(!is_ident("x"));
+        assert!(!is_ident("Http"));
+        assert!(!is_ident("a__b"));
+        assert!(!is_ident("trailing_"));
+    }
 }
