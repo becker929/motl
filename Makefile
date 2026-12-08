@@ -1,7 +1,7 @@
 # MotL v0.2: three prototype compilers, one corpus, the runtime, the IDE.
 # Rust is the reference compiler and every tool's default (ROADMAP.md).
 
-.PHONY: all c ocaml rust rust-target rust-check check test-long test fuzz-rust fuzz kernel play stop lexicon
+.PHONY: all c ocaml rust rust-target rust-check check check-steps test-long test-long-steps test fuzz-rust fuzz kernel play stop lexicon
 
 all: rust c ocaml
 
@@ -28,6 +28,20 @@ rust-target:
 # The tests come in two tiers. `make check` is the fast one: every CI run,
 # and before each commit. `make test-long` is what it leaves out: before a
 # merge, and on a schedule in CI. `make test` runs both.
+#
+# Each tier has a time budget. One that passes but runs over it fails, and
+# names its slowest steps (tools/time_budget.py; rust/README.md, "When it
+# gets slow"). make check-steps and make test-long-steps skip the budget.
+CHECK_SECONDS ?= 30
+LONG_SECONDS ?= 60
+BUDGET = python3 -I tools/time_budget.py
+TIMED = --no-print-directory SHELL=$(CURDIR)/tools/time_budget.py
+
+check:
+	@$(BUDGET) check $(CHECK_SECONDS) $(MAKE) $(TIMED) check-steps
+
+test-long:
+	@$(BUDGET) test-long $(LONG_SECONDS) $(MAKE) $(TIMED) test-long-steps
 
 # The Rust compiler's own fast checks (rust/README.md): clippy with the
 # lints in rust/Cargo.toml as errors, the unit tests, and 2,000 fuzz cases.
@@ -40,7 +54,7 @@ rust-check: rust
 # from them, the grammar (LL(1), and the same as SPEC.md's), the stored form of
 # every program and document, the reading-aloud test, and the corpus against
 # the Rust compiler.
-check: rust-check
+check-steps: rust-check
 	python3 -I tools/lexicon.py
 	python3 -I tools/grammar.py
 	python3 -I tools/format.py --check corpus
@@ -51,7 +65,7 @@ check: rust-check
 # The long tier: the unit tests marked #[ignore], 20,000 more fuzz cases, the
 # C and OCaml compilers against the corpus, and the differential fuzzer: where
 # any two compilers disagree.
-test-long: all
+test-long-steps: all
 	cargo test --manifest-path rust/Cargo.toml --quiet -- --ignored
 	rust/target/release/motlc_fuzz --cases 20000 --seed 2 corpus
 	python3 -I tools/run_corpus.py c ocaml

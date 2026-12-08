@@ -95,9 +95,11 @@ def main(argv):
                 print('rustup may still hold the old toolchain: rustup toolchain uninstall %s' % release_of(built_by))
         elif size > budget:
             clean('%d MB, over the %d MB budget' % (size, budget))
-    os.makedirs(TARGET, exist_ok=True)
-    with open(STAMP, 'w') as f:
-        f.write(version)
+    # Written only when new, so its time marks the last clean (time_budget.py).
+    if not os.path.exists(STAMP) or open(STAMP).read() != version:
+        os.makedirs(TARGET, exist_ok=True)
+        with open(STAMP, 'w') as f:
+            f.write(version)
     return 0
 
 

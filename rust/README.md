@@ -123,6 +123,20 @@ Options tried or read about, and not used:
 - Faster linkers matter little here. Linux has used `lld` by default since Rust 1.90.
 - On a Mac, macOS scans each new program on its first run. Each test build is a new program. Adding Terminal as a developer tool in System Settings skips the scan, and speeds up builds. It turns off a security check, so it is your call.
 
+## When it gets slow
+
+Each tier has a time budget in the Makefile. `make check` has 30 s, and `make test-long` 60 s. That is about twice what each takes now on a 2-core Linux machine. A tier that passes but runs over its budget fails. It prints its five slowest steps. A run that began with a clean Rust build isn't held to it. On a slower machine, such as a CI runner, pass a bigger one: `make check CHECK_SECONDS=60`.
+
+When it fires, find what grew:
+
+1. Read the slowest steps. `python3 -I tools/time_budget.py --report` shows each step of the last run. It also lists past runs. The logs are in `build/timings/`.
+2. For a slow build, `cargo build --release --timings` shows where compile time goes.
+3. For a slow unit test, make it smaller, or move it to the long tier (see Tests).
+4. The corpus run is most of `make check` now. Clang compiles each program at `-O2`, one per core. Caching each binary by a hash of its C would skip most of that work.
+5. Look again at the options in Builds that weren't used. Some may be stable by then.
+
+Raise a budget only with the reason in the commit message. `make check-steps` and `make test-long-steps` run a tier without its budget.
+
 ## Glossary
 
 | Term | Meaning |
