@@ -266,6 +266,12 @@ mod tests {
     }
 
     #[test]
+    fn a_value_is_32_bytes() {
+        // rust/README.md counts the array limit in bytes with this.
+        assert_eq!(std::mem::size_of::<Value>(), 32);
+    }
+
+    #[test]
     fn weight_counts_nested_elements() {
         let row = byte_array(&[0; 8]);
         let grid = Value::Array(Rc::new(vec![row; 4]));
