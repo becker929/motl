@@ -914,6 +914,8 @@ A debug build uses `-O0 -g` in place of `-O2`. Nothing else changes, and since t
 
 A profile build (section 15.3) keeps `-O2`, adds `-g`, and leaves out the three `-fsanitize` flags. It is the program that ships, plus line tables.
 
+The driver emits the C every time and runs clang only when the build would change: it keeps beside each program a key made from the C, clang's commands and version, the runtime objects, and the program file itself. An unchanged package builds without clang. A changed source, flag, runtime or program file builds again.
+
 ### 14.2 Rules
 
 - A function `name` in module `main` becomes the C function `m_name`. In another module `a.b` it becomes `m_a__b__name`. Tests become `t_` followed by their index in check order. Parameters, locals and struct fields `name` become `v_name`, except the fields of the built-in struct `midi_message`, which are the runtime's `motl_midi_message` and keep their names. The compiler's own names start with `t_` followed by a digit, or with `motl_` only when they come from the runtime. MotL names never contain `__` or start with `_`, so these never collide.
