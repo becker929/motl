@@ -18,6 +18,10 @@ $ song limit.txt limit.wav loud limit_loud.wav
 wrote 76800 frames
 exit 0
 
+$ song lineup.txt lineup.wav hits lineup_hits.wav crushed lineup_crushed.wav
+wrote 48000 frames
+exit 0
+
 $ song pads.txt pads.wav toms pads_toms.wav
 wrote 96000 frames
 exit 0

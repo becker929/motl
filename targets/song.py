@@ -583,6 +583,13 @@ def run_chain(song, owner, left, right, end, heard):
         left[n], right[n] = frame
 
 
+def compensation(song):
+    """The frames MIX is moved earlier by: 48 for each limiter on the main,
+    so that a limited mix lines up with its stems. A limiter anywhere else
+    is not made up for."""
+    return LOOKAHEAD * sum(1 for effect in song.main.chain if effect[0] == 'limit')
+
+
 def render(song, sounds, end):
     """Frames 0 to end - 1: (stems, returns, mix). A track's stem is its
     frames after its fader and balance; a return's, what it adds to the mix."""
@@ -673,6 +680,7 @@ COMMANDS = [
      'groups_outer.wav', 'empty', 'groups_empty.wav', 'space', 'groups_space.wav'],
     ['sidechain.txt', 'sidechain.wav', 'bass', 'sidechain_bass.wav', 'pads', 'sidechain_pads.wav'],
     ['limit.txt', 'limit.wav', 'loud', 'limit_loud.wav'],
+    ['lineup.txt', 'lineup.wav', 'hits', 'lineup_hits.wav', 'crushed', 'lineup_crushed.wav'],
     ['pads.txt', 'pads.wav', 'toms', 'pads_toms.wav'],
     ['automation.txt', 'automation.wav', 'scoop', 'automation_scoop.wav', 'spin', 'automation_spin.wav'],
     ['edge/edges.txt', 'edges.wav', 'main', 'edges_main.wav', 'hush', 'edges_hush.wav', 'echo', 'edges_echo.wav'],
@@ -771,12 +779,13 @@ def expected(folder, args):
         return out, status, None
     song, sounds, names, outputs, text = job
     start, end = song.bounced()
-    key = (os.path.abspath(os.path.join(folder, args[0])), text, end)
+    late = compensation(song)  # the render runs on past the window by it
+    key = (os.path.abspath(os.path.join(folder, args[0])), text, end + late)
     if key not in _renders:
         _renders.clear()
-        _renders[key] = render(song, sounds, end)
+        _renders[key] = render(song, sounds, end + late)
     stems, returns, mix = _renders[key]
-    files = {outputs[0]: engine.wav(mix, start, end)}
+    files = {outputs[0]: engine.wav(mix, start + late, end + late)}
     for path, name in zip(outputs[1:], names):
         files[path] = engine.wav(returns[name] if name in RETURNS else stems[song.by_name[name].index], start, end)
     return out, status, files

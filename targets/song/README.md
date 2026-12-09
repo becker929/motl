@@ -106,7 +106,7 @@ then the fade, as in the engine, and left = left + l, right = right + r
 
 An untuned sound stops after its last frame, as in the engine. A tuned one stops after its frame `k` if `(k + 1) × ratio` is at least the sample's length in frames. Either may stop sooner, when its fade ends. A pad with no settings, or with a tune of 0, a volume of 0 and a pan of 0, plays exactly as the engine's: `(VELOCITY / 127) × 1` and `x × 1` change nothing.
 
-**An audio track** plays its clips. A clip starts at the frame of its beat, `first`, and plays its file's frames in order, one a frame, to the file's end or the song's. Its gain is `g = 10^(GAIN / 20)`, or 0 at −70. Each frame `n`, `left` and `right` start at 0, and for each clip playing at `n`, in the order of the `clip` lines:
+**An audio track** plays its clips. A clip starts at the frame of its beat, `first`, and plays its file's frames in order, one a frame, to the file's end or the render's (which may run past the song's end; see [The output](#the-output)). Its gain is `g = 10^(GAIN / 20)`, or 0 at −70. Each frame `n`, `left` and `right` start at 0, and for each clip playing at `n`, in the order of the `clip` lines:
 
 ```
 left = left + file_left[n − first] × g
@@ -170,7 +170,9 @@ for each channel:
 at = (at + 1) modulo 48
 ```
 
-So it lets out each frame 48 frames late, times a gain that is no more than that frame's own target: no sample is above the ceiling but by the rounding of the last multiplication. The gain falls at once, 48 frames before a peak comes out, and comes back up toward 1 with the release's time constant once the peak has gone. Nothing makes up for its delay: a limited track is 48 frames late against the others.
+So it lets out each frame 48 frames late, times a gain that is no more than that frame's own target: no sample is above the ceiling but by the rounding of the last multiplication. The gain falls at once, 48 frames before a peak comes out, and comes back up toward 1 with the release's time constant once the peak has gone.
+
+On a track or a group, nothing makes up for its delay: a limited track's key frame, stem, sends and part of the main are 48 frames late against the others'. On the main, `MIX` is moved 48 frames earlier for each limiter, so that it lines up with the stems (see [The output](#the-output)).
 
 ## The output
 
@@ -179,7 +181,13 @@ As in the engine: 32-bit float stereo WAV files with a plain 44-byte header, hol
 - a track or a group: its stem frames, after its fader and balance, wherever it is routed;
 - `space` or `echo`: the return's frames, what it adds to the main.
 
-The main's own frames are `MIX`. A `NAME` may be given more than once.
+The main's own frames are `MIX`, moved to make up for its limiters. Let `L` be 48 times the number of `limit` effects in the main's chain, so 0 to 384, and let the window be frames `start` up to, not including, `end`: from beat `4 × (FIRST − 1)` to beat `4 × LAST`. Then `MIX` holds the mix frames `start + L` up to `end + L`, and its frame `f` is the main chain's output at frame `f + L`. Stems still hold `start` to `end`, and the line printed still counts `end − start` frames.
+
+So the render runs `L` frames past the window's end. Tracks, groups and returns make those frames as they make any other: when `LAST` is before the song's last bar they are the next bar's, notes and clips starting in it; past the song's last bar, sounds and tails ring on and nothing new starts. A limiter looks ahead into them, so a peak just after the window pulls the gain down in its last frames.
+
+Only `limit` on the main is made up for: not a limiter on a track or a group, and not any other effect anywhere. An engine project has no main chain, so its `L` is 0.
+
+A `NAME` may be given more than once.
 
 ## Errors
 
@@ -219,13 +227,14 @@ The checker first checks its reference. [song.py](../song.py) runs the effects o
 
 Then it runs the commands in [`output.expected`](fixtures/output.expected) in a fresh copy of the fixtures, and every command of the engine's checker in a fresh copy of the engine's, and compares what each prints, its exit status and every byte it writes, with the reference's (for the engine's commands, engine.py's). A command that fails must leave every file as it was, and one that works must write its outputs and nothing else. It takes about 40 seconds, most of them the reference.
 
-The projects are short, one or two bars each:
+The projects are short, one to three bars each:
 
 - `song.txt` has a bit of everything: groups two deep, tuned and panned hats with a choke, a bass and a group keyed by the kick, the kick's scooping EQ automated, a collage of clips, both returns, and a limiter on the main with its ceiling automated. Its stems are a track, two groups, a keyed track, an audio track and both returns.
 - `collage.txt` holds clips that overlap, start on one beat, run past the end, are empty, silent or loud, in each kind of file.
 - `groups.txt` nests groups three deep, with tracks declared before and after their groups, and an empty group.
 - `sidechain.txt` keys a bass declared before its kick, a group, a track by a panned group (the key is before the balance), a track by a silent one, and the main.
 - `limit.txt` limits a track, a kit with its release automated, and the main with its ceiling automated.
+- `lineup.txt` has two limiters on the main, so `MIX` is moved 96 frames and its hits line up with the unlimited `hits` stem. It bounces bar 2 of 3, so the hit that starts bar 3 comes in those 96 frames and pulls the main's gain down before the window ends. Its synth has a limiter of its own, not made up for.
 - `pads.txt` tunes pads up and down, by fractions, by four octaves, with chokes, volumes and pans.
 - `automation.txt` automates every number of every effect, a delay's time from 1 ms to 2000 among them, and bounces its second bar.
 - `edge/edges.txt` holds the edge cases, and reads its files from `../kit` and `../audio`: `main` as the main and then as a track, an empty group, keys on silence.

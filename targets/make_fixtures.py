@@ -996,6 +996,31 @@ automate main effect 2 1 2 -3
 automate main effect 2 1 2 -9
 '''
 
+SONG_LINEUP = '''# Three bars at 240 BPM, only the second bounced. Two limiters on the
+# main delay it 96 frames, and MIX is moved 96 frames earlier, so its
+# hits line up with the unlimited hits stem. The hit that starts bar 3
+# comes in those 96 frames: it pulls the main's gain down before the
+# window ends. The synth's own limiter is not made up for.
+tempo 240
+bars 3
+bounce 2 2
+track hits kit
+track bed audio
+track crushed synth
+sample hits 36 kit/kick.wav
+sample hits 38 kit/snare.wav
+volume hits 4
+clip bed 0 audio/pad.wav 0
+clip bed 4 audio/chop.wav -3
+clip bed 6.5 audio/riser.wav 0
+effect crushed saturate 12 1
+effect crushed limit -12 30
+volume crushed -3
+effect main limit -3 40
+effect main saturate 4 0.3
+effect main limit -6 150
+'''
+
 SONG_PADS = '''# One bar at 120 BPM: pads tuned up and down, turned down and panned.
 tempo 120
 bars 1
@@ -1254,6 +1279,10 @@ def song_fixtures():
     rows = [('loud', 0, 4, k, 127) for k in (45, 52, 57, 60, 64)]
     rows += [('drums', b, 0.25, 36, 127) for b in range(4)] + [('drums', b + 0.5, 0.25, 38, 120) for b in range(4)]
     write(d + 'limit.txt', SONG_LIMIT + notes(rows))
+
+    rows = [('hits', b, 0.25, 36, 127) for b in range(12)] + [('hits', b + 0.5, 0.25, 38, 110) for b in range(11)]
+    rows += [('crushed', b, 1.75, key, 120) for b, key in ((0, 45), (2, 48), (4, 52), (6, 50), (8, 45), (10, 57))]
+    write(d + 'lineup.txt', SONG_LINEUP + notes(rows))
 
     rows = [('toms', 0, 0.5, 41, 120), ('toms', 0.5, 0.5, 43, 110), ('toms', 0.502, 0.5, 41, 100),
             ('toms', 1, 0.5, 45, 127), ('toms', 1.25, 0.5, 47, 127), ('toms', 1.5, 0.5, 48, 127),
