@@ -1,0 +1,6 @@
+# Each kind of EQ once.
+eq high_pass 40 0 0.7
+eq low_shelf 100 3 0.7
+eq peak 2500 -4.5 1.4
+eq high_shelf 8000 2.5 0.707
+eq low_pass 16000 0 0.5

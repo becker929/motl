@@ -13,6 +13,7 @@ factorial: the product of all positive integers up to a number
 fibonacci: the sequence where each number is the sum of the two before
 geometry: the mathematics of points, lines and shapes
 greatest: largest of all
+mantissa: the digits of a number, apart from where its point goes
 natural: a whole number zero or above
 origin: the point where all coordinates are zero
 pi: the ratio of a circle's circumference to its diameter
@@ -20,5 +21,7 @@ point: a position in a plane
 powers: more than one power
 prime: a number above 1 divisible only by 1 and itself
 product: the result of multiplying
+ratio: one quantity divided by another
 shape: a figure in a plane
+slope: how fast one quantity changes with another
 squared: multiplied by itself

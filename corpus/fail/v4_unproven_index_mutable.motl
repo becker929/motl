@@ -1,0 +1,12 @@
+// expect: error unproven_index 7:15
+function main
+ mutable values: array 4 of u64 = fill(value: 0);
+ mutable count: u64 = 0;
+ while less(count, 4) do
+  if less(count, length(values)) then
+   set values at count to count;
+  end if
+  set count to add(count, 1);
+ end while
+ print_u64(value: values at 3);
+end function

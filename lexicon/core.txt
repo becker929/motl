@@ -5,11 +5,13 @@
 # Format: one entry per line, `word: what it means`, sorted by word.
 # Blank lines and lines starting with # are ignored.
 abort: end a connection at once with a reset, dropping what is unsent or unread
+above: higher than
 absolute: the size of a number without its sign
 accept: take the next waiting connection
 across: the horizontal coordinate on a screen, growing to the right
 add: put numbers together into their sum
 address: a number that names a machine on a network
+after: later than; next
 again: one more time
 all: every one, with none left out
 allowed: permitted by the rules
@@ -49,6 +51,7 @@ character: one letter, digit, space or symbol of text
 check: test whether something is right
 choice: a type whose value is one of a fixed list of variants
 class: a group that things are sorted into
+clear: set to zero, or empty
 clock: the source of the current time
 close: finish using a handle and give it back to the system
 closed: not open
@@ -69,6 +72,7 @@ create: make something new that did not exist
 current: the one in use now
 cycle: a chain that leads back to where it started
 data: the values a program reads, keeps or writes
+decimal: a number written in tens, maybe with a point
 denied: refused
 describe: say what something is
 destination: the place that data is moved to
@@ -167,15 +171,18 @@ key: the name of a setting
 kind: the category something belongs to
 label: a short text that names something
 last: coming after all others
+late: coming after its time; delayed
 later: coming after now
 left: the side toward the start
 length: the number of elements or bytes
+lengths: more than one length
 less: smaller in value
 letter: one alphabetic character
 level: a step in a series of increasing values
 library: a package with no main, used by tests or other code
 limit: the largest allowed value
 line: a sequence of characters ending at a newline
+lines: more than one line
 linger: keep reading and dropping what the other end sends, until it closes or time runs out
 listen: wait for connections on a port
 listener: a handle that accepts connections
@@ -204,6 +211,7 @@ module: a file of MotL source in a package
 modules: more than one module
 modulo: the remainder with the sign of the divisor
 monotonic: never going backward
+most: the greatest amount
 multiply: add a number to itself a given number of times
 mutable: able to change after it is declared
 name: the word or words that identify something
@@ -254,12 +262,15 @@ pick: choose one
 picked: chosen
 pipe: a channel that carries bytes between programs
 place: a position in a sequence
+places: positions; the digits after a decimal point
 port: a number that names a service on a machine
 position: an index into bytes or text
 positive: greater than zero
 power: a number multiplied by itself a given number of times
 previous: the one that came before
 print: write text to standard output
+problem: something that went wrong
+process: work through, step by step
 public: visible to other modules
 purple: the colour purple
 raw: not yet processed
@@ -282,8 +293,10 @@ root: the folder that served paths start from
 root: a number that gives another when multiplied by itself
 round: take the nearest whole number
 row: a line of cells across a grid
+run: carry out
 running: kept up to date as a loop goes
 same: equal, not different
+scaled: multiplied to a new size
 scratch: a temporary value used during work
 second: coming after the first
 seconds: units of time, sixty to a minute
@@ -318,6 +331,7 @@ stats: numbers that sum up a run
 status: the state that a code reports
 step: one move of a fixed size
 steps: more than one step
+store: a kept value
 subtract: take one number away from another
 sum: the result of adding
 swap: exchange two values

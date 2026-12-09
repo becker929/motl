@@ -1,0 +1,2 @@
+eq peak 1000 2 1
+saturate 6 0.2500

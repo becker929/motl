@@ -69,7 +69,8 @@ fn group_size(radix: u32) -> usize {
 }
 
 /// The stored form of a number token: its digits grouped from the right
-/// (SPEC.md section 3). A float's fraction is left as it is.
+/// (SPEC.md section 3). A float's fraction is never grouped, so any `_` in
+/// it goes.
 pub fn grouped(text: &str) -> String {
     let (prefix, rest, radix) = match text.get(..2) {
         Some("0x") => ("0x", text.get(2..).unwrap_or_default(), 16),
@@ -92,7 +93,7 @@ pub fn grouped(text: &str) -> String {
     }
     if let Some(f) = fraction {
         out.push('.');
-        out.push_str(f);
+        out.extend(f.chars().filter(|&c| c != '_'));
     }
     out
 }
@@ -614,6 +615,8 @@ mod tests {
         assert_eq!(super::grouped("0b10101"), "0b1_0101");
         assert_eq!(super::grouped("12345.678"), "12_345.678");
         assert_eq!(super::grouped("999"), "999");
+        assert_eq!(super::grouped("0.000_01"), "0.00001");
+        assert_eq!(super::grouped("1000_0.5_0"), "10_000.50");
         assert_eq!(kinds("18446744073709551616\n"), vec![Int(None), Eof], "past u64 is kept for literal_overflow");
         assert_eq!(kinds("_ values from 0 to 2\n").len(), 7);
     }

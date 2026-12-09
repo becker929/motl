@@ -1,15 +1,19 @@
-"""Time the render target in MotL against the same program written by hand
-in C (bench/render.c), on one long score.
+"""Time a target in MotL against the same program written by hand in C
+(bench/render.c, bench/effects.c), on one long input.
 
-    python3 -I bench/run.py PACKAGE_DIR
+    python3 -I bench/run.py render PACKAGE_DIR
+    python3 -I bench/run.py effects PACKAGE_DIR
 
-PACKAGE_DIR is a MotL package for the render target. Both programs are
-built with SPEC.md 14.1's flags (-O2 -ffp-contract=off) without the
-sanitizers; the MotL program is also timed as `motl build` makes it, with
-them. Each runs three times and the fastest counts. The renders must be
-byte for byte the same.
+PACKAGE_DIR is a MotL package for that target. Both programs are built
+with SPEC.md 14.1's flags (-O2 -ffp-contract=off) without the sanitizers;
+the MotL program is also timed as `motl build` makes it, with them. Each
+runs three times and the fastest counts. The outputs must be byte for
+byte the same.
 """
+import math
 import os
+import random
+import struct
 import subprocess
 import sys
 import tempfile
@@ -35,13 +39,41 @@ def score():
     return '\n'.join(lines) + '\n'
 
 
-def fastest(exe, work, name):
+CHAIN = """eq high_pass 30 0 0.7
+eq low_shelf 120 2 0.7
+eq peak 3000 -3 1.2
+eq high_shelf 9000 1.5 0.7
+compress -20 3 10 150 4
+saturate 4.5 0.25
+delay 375 0.3 0.15
+reverb 0.6 0.4 0.2
+"""
+
+
+def stem(path):
+    """60 s of stereo 24-bit audio at 48 kHz: a chord, a pulse and noise."""
+    rate, rng, frames = 48000, random.Random(5), 48000 * 60
+    body = bytearray()
+    for i in range(frames):
+        t = i / rate
+        beat = math.exp(-(t % 0.5) * 12.0)
+        chord = 0.2 * (math.sin(2 * math.pi * 110 * t) + math.sin(2 * math.pi * 165 * t))
+        for c in (0, 1):
+            v = 0.5 * beat * math.sin(2 * math.pi * (55 + 5 * c) * t) + chord + 0.05 * rng.uniform(-1, 1)
+            body += struct.pack('<i', max(-8388608, min(8388607, round(v * 8388608))))[:3]
+    fmt = struct.pack('<HHIIHH', 1, 2, rate, rate * 6, 6, 24)
+    head = b'RIFF' + struct.pack('<I', 36 + len(body)) + b'WAVEfmt ' + struct.pack('<I', 16) + fmt
+    open(path, 'wb').write(head + b'data' + struct.pack('<I', len(body)) + bytes(body))
+    return frames, rate
+
+
+def fastest(exe, work, name, inputs):
     best, out = None, os.path.join(work, name)
     for _ in range(3):
         if os.path.exists(out):
             os.remove(out)
         t = time.monotonic()
-        p = subprocess.run([exe, 'score.txt', name], cwd=work, capture_output=True, text=True)
+        p = subprocess.run([exe] + inputs + [name], cwd=work, capture_output=True, text=True)
         took = time.monotonic() - t
         if p.returncode != 0:
             sys.exit('%s failed: %s' % (exe, p.stdout + p.stderr))
@@ -50,9 +82,9 @@ def fastest(exe, work, name):
 
 
 def main(argv):
-    if len(argv) != 1:
+    if len(argv) != 2 or argv[0] not in ('render', 'effects'):
         sys.exit(__doc__)
-    pkg = os.path.abspath(argv[0])
+    target, pkg = argv[0], os.path.abspath(argv[1])
     p = subprocess.run([sys.executable, '-I', os.path.join(ROOT, 'tools', 'motl.py'), 'build', pkg],
                        capture_output=True, text=True)
     if p.returncode != 0:
@@ -60,22 +92,29 @@ def main(argv):
     sanitized = p.stdout.strip().splitlines()[-1]
     emitted = sanitized + '.c'
     with tempfile.TemporaryDirectory() as work:
-        open(os.path.join(work, 'score.txt'), 'w').write(score())
-        plain_c, plain_motl = os.path.join(work, 'render_c'), os.path.join(work, 'render_motl')
-        subprocess.run(FLAGS + [os.path.join(HERE, 'render.c'), '-o', plain_c, '-lm'], check=True)
+        if target == 'render':
+            open(os.path.join(work, 'score.txt'), 'w').write(score())
+            inputs, rate = ['score.txt'], 48000
+        else:
+            open(os.path.join(work, 'chain.txt'), 'w').write(CHAIN)
+            rate = stem(os.path.join(work, 'stem.wav'))[1]
+            inputs = ['chain.txt', 'stem.wav']
+        plain_c, plain_motl = os.path.join(work, target + '_c'), os.path.join(work, target + '_motl')
+        subprocess.run(FLAGS + [os.path.join(HERE, target + '.c'), '-o', plain_c, '-lm'], check=True)
         subprocess.run(FLAGS + ['-I', RUNTIME, emitted, os.path.join(RUNTIME, 'motl_rt.c'), '-o', plain_motl, '-lm'],
                        check=True)
-        c_time, c_out = fastest(plain_c, work, 'c.wav')
+        c_time, c_out = fastest(plain_c, work, 'c.wav', inputs)
         rows = [('C, by hand', c_time)]
         for label, exe in (('MotL', plain_motl), ('MotL, with sanitizers', sanitized)):
-            took, out = fastest(exe, work, 'motl.wav')
+            took, out = fastest(exe, work, 'motl.wav', inputs)
             if out != c_out:
                 sys.exit('%s rendered different bytes from the C' % label)
             rows.append((label, took))
-        frames = (len(c_out) - 44) // 4
-        print('%d frames (%.0f s of audio), the same bytes from all three' % (frames, frames / 48000))
+        channels = 1 if target == 'render' else 2
+        frames = (len(c_out) - 44) // 4 // channels
+        print('%s: %d frames (%.0f s of audio), the same bytes from all three' % (target, frames, frames / rate))
         for label, took in rows:
-            print('%-22s %6.2f s  %5.2fx C  %4.0fx real time' % (label, took, took / c_time, frames / 48000 / took))
+            print('%-22s %6.2f s  %5.2fx C  %4.0fx real time' % (label, took, took / c_time, frames / rate / took))
 
 
 if __name__ == '__main__':

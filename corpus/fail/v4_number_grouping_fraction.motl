@@ -1,0 +1,5 @@
+// expect: error bad_number 3:19
+function main
+ let small: f64 = 0.000_01;
+ print_f64(value: small);
+end function

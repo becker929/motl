@@ -1,0 +1,4 @@
+eq high_pass 90 0 0.7
+compress -26 3 2 80 8
+eq high_shelf 6000 3 0.7
+reverb 0.4 0.2 0.12

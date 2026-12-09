@@ -1,0 +1,59 @@
+$ effects eq.txt drums_24.wav eq_out.wav
+wrote 96000 frames
+exit 0
+
+$ effects compress.txt drums_24.wav compress_out.wav
+wrote 96000 frames
+exit 0
+
+$ effects saturate.txt drums_24.wav saturate_out.wav
+wrote 96000 frames
+exit 0
+
+$ effects delay.txt voice_16.wav delay_out.wav
+wrote 88200 frames
+exit 0
+
+$ effects reverb.txt drums_24.wav reverb_out.wav
+wrote 96000 frames
+exit 0
+
+$ effects master.txt drums_24.wav master_out.wav
+wrote 96000 frames
+exit 0
+
+$ effects vocal.txt voice_16.wav vocal_out.wav
+wrote 88200 frames
+exit 0
+
+$ effects bad_effect.txt drums_24.wav bad_out.wav
+bad chain at line 3
+exit 1
+
+$ effects bad_number.txt drums_24.wav bad_out.wav
+bad chain at line 2
+exit 1
+
+$ effects missing.txt drums_24.wav bad_out.wav
+can't open the chain
+exit 1
+
+$ effects eq.txt missing.wav bad_out.wav
+can't open the input
+exit 1
+
+$ effects eq.txt not_a_wav.wav bad_out.wav
+not a WAV file
+exit 1
+
+$ effects eq.txt low_rate.wav bad_out.wav
+unsupported format
+exit 1
+
+$ effects eq.txt drums_24.wav voice_16.wav
+can't write the output
+exit 1
+
+$ effects eq.txt drums_24.wav
+usage: effects CHAIN INPUT OUTPUT
+exit 2
