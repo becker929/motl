@@ -14,6 +14,7 @@ The language is defined in [SPEC.md](SPEC.md), its grammar in [grammar.ebnf](gra
 Open the IDE: https://anthonys-mac-mini.tail771736.ts.net:8850/ on the tailnet, or http://127.0.0.1:8850/ on this Mac.
 
 - **Workspace:** your packages. Each has a `motl.toml` and a `src` folder of modules. **New program** and **New library** make one; **New module** adds a file to the open package.
+- **Check:** errors show as you type, at their line, for the open file and the rest of its package. The page finds them itself, with the compiler built for WebAssembly. It also shows and saves code at your indent and width with no server. Tap the status line in the dock for the error's help.
 - **Run:** builds and runs the open file's package with the Rust compiler, or with every compiler side by side when you pick "All three". You see the output, the emitted C and the ARM64 assembly. If the compilers disagree, the spec has a gap.
 - **Test:** runs every `test "..."` block, each in its own process. A failure links to its line.
 - **Debug:** builds without optimization and stops in `main`. Tap a line number to set a breakpoint. Step over, into and out go by MotL line. Variables show with their MotL names.
@@ -50,10 +51,12 @@ end function
 make            # build the compiler
 make check      # the fast tier, for every commit and CI run: the Rust compiler, the lexicon, the grammar, the stored form, and the corpus against Rust
 make test-long  # the long tier: slow unit tests and more fuzzing
-make test       # both tiers (rust/README.md, "Tests")
+make test       # both tiers, then the WebAssembly build (rust/README.md, "Tests")
 make rust-check # just the Rust compiler: clippy, unit tests and a short fuzz run
 make fuzz-rust  # a longer run of the Rust compiler's fuzzer: make fuzz-rust FUZZ_SECONDS=3600
 make lexicon    # regenerate the compiler's word table after editing lexicon/
+make wasm       # build the compiler for the browser: build/motlc.wasm, which the IDE checks and formats with
+make check-wasm # check it against the native compiler, under node
 make play       # start the IDE in tmux session motl-ide
 make stop       # stop it
 ```
@@ -80,8 +83,8 @@ python3 -I targets/check.py http_server workspace/http_server   # check a target
 | `lexicon/` | the words names are made of: `core.txt` for every program, plus one file per domain (`net`, `audio`, `graph`, `parse`, `time`, `math`). Each word appears once, with what it means |
 | `unicode/` | Unicode 13.0.0 data for the NFC check |
 | `corpus/` | programs that must run, trap, fail with a named error, or pass and fail tests, plus packages (see `corpus/README.md`) |
-| `tools/` | the driver (`motl.py`), the emitted-C checker (`check_c.py`), the corpus runner, the snapshot tool, the grammar checker and the reading-aloud test |
-| `ide/` | the IDE: `server.py`, the lldb helper `debugger.py`, and the page. It shows MotL at the indent and width you pick, names each mark's job on hover and draws each level of indentation as a rail |
+| `tools/` | the driver (`motl.py`), the emitted-C checker (`check_c.py`), the corpus runner, the snapshot tool, the grammar checker, the reading-aloud test, and the check of the WebAssembly build (`wasm_check.js`) |
+| `ide/` | the IDE: `server.py`, the lldb helper `debugger.py`, and the page. It shows MotL at the indent and width you pick, names each mark's job on hover and draws each level of indentation as a rail. It checks and formats code in the browser, running the compiler built for WebAssembly on `wasi.js` and `motlc.js` |
 | `targets/` | the target programs (the five of v0.1, then the audio ones): briefs, fixtures, Python references and a checker, no solutions |
 | `bench/` | speed baselines: `render.c` and `effects.c`, two targets written by hand in C, and `run.py`, which times a MotL solution against one |
 | `docs/` | notes, such as `compcert.md`, which records that CompCert 3.18 compiles MotL's C on this Mac |

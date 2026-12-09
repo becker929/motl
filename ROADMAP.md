@@ -14,7 +14,7 @@ Read down a column to follow one track. ZPKT work starts at phase 3, once the co
 | 1. Harden Rust | v0.2 | No wildcards, no panics, default | | |
 | 2. v0.3 in Rust | v0.3: the decision log, settled 8 Dec | C, OCaml removed; `motlc fmt` | | |
 | 3. Offline audio | v0.4: regions, choices with data | Interpreter, language server | `wav_tools`, `render`, `effects` | |
-| 4. Real time | v0.5: `realtime`, threads, queues | WebAssembly | `realtime` | |
+| 4. Real time | v0.5: `realtime`, threads, queues | WebAssembly (built 9 Dec) | `realtime` | |
 | 5. Engine | v0.6: vectorizing, profiler | Incremental builds | `engine`; `hands` adapter | |
 | 6. Retire Live | Stable | Bootstrap for self-hosting | Clips, arrangement, export: no Live | MotL compiler written in MotL |
 
@@ -40,7 +40,7 @@ There are seven phases, from landing v0.2 to retiring Live. Each phase ends at a
 | 1. Harden Rust | Checked exhaustiveness, no panics, a fuzzed compiler, a pinned toolchain. Rust becomes the default | v0.2 | No wildcard arms on syntax-tree types; a long fuzz run finds no panic; every tool defaults to Rust |
 | 2. v0.3 in Rust only | v0.3 built 8 Dec (PR #18): every decision is in the compiler, SPEC, corpus and tutorial. Remove C and OCaml; the v0.2 corpus and both compilers live in git history (decided 8 Dec). Settle the decision log. `motlc fmt` replaces `format.py`. Built-in tables are generated | v0.3 | Every decision is Decided or Dropped; the corpus, upgraded to v0.3, passes |
 | 3. Offline audio | Running. v0.4 decided 8 Dec (DECISIONS.md, Claude's defaults); built: math, float printing, program arguments, choices with data (PR #20), regions (PR #21). `wav_tools` done 8 Dec: a reference solution passes its checker, and `ears` measures its normalized files at their targets to 0.001 LU. `render` done 8 Dec: a reference solution's renders are byte for byte the golden files, and as fast as the same program in hand-written C. `effects` done 8 Dec: a reference solution's outputs are byte for byte the Python reference's, and it runs at 1.07× the time of hand-written C. The language server is `motlc lsp` (PR #22). The interpreter runs all of v0.4 and agrees with the compiled C on every corpus program. Left: comparing `effects` with the third-party plugins' renders in Live. Targets `wav_tools`, `render` and `effects`. An interpreter as a second opinion. A language server | v0.4: regions, choices with data, `for value in values`, math library, WAV files | `ears` matches reference renders |
-| 4. Real time | Target `realtime`. A WebAssembly build of the compiler | v0.5: `realtime`, threads, lock-free queues, audio devices, MIDI | The checker proves the audio callback; a load test shows no dropouts |
+| 4. Real time | Target `realtime`. A WebAssembly build of the compiler: built 9 Dec, so the IDE checks and formats code in the browser (step 10) | v0.5: `realtime`, threads, lock-free queues, audio devices, MIDI | The checker proves the audio callback; a load test shows no dropouts |
 | 5. Engine | Target `engine`: tracks, graph, automation, project files. `hands` gets a MotL adapter | v0.6: vectorizable loops, a profiler, incremental builds | `hands` drives the engine with the intents it sends Live; `ears` needs no change |
 | 6. Retire Live | Clips, arrangement and export. Self-hosting opens | stable | One ZPKT track made end to end without Live |
 
@@ -73,7 +73,7 @@ Explicit match arms added most of the new lines. Phase 2's node table should mor
 7. **Smaller code (phase 2).** Done 8 Dec. The parser numbers every expression, statement and path (`ExprId`, `StmtId`, `PathId`, unique across modules), and the checker keeps its facts in tables by number instead of hash maps keyed by node addresses. `rust/src/walk.rs` is one walk, made in a borrowing and a changing form, that replaced four hand-written ones (mentions, struct literals, reachable calls, declared names). It saved less than hoped: 82 code lines net, and no `.clone()` calls, because those copy types and names, not node keys. The passes that follow control flow keep their own walks.
 8. **A second opinion (phase 3).** Done 8 Dec. `motlc run` checks a program as `motlc` does, then runs it from the checked tree with no C compiler; all 585 corpus programs, v0.4 included, give the same output, trap and status both ways, and the fuzzer compares the two. It brings back what three-way agreement gave, and later powers a step debugger.
 9. **Language server (phase 3).** Done 8 Dec. `motlc lsp` gives errors as you type, hover that shows `less(a, b)` as `a < b`, go-to-definition across a package, formatting, and fix-its from help texts (rust/README.md, "The language server").
-10. **WebAssembly (phase 4).** The IDE checks and formats code on the phone, with no server.
+10. **WebAssembly (phase 4).** Done 9 Dec. The IDE checks and formats code on the phone, with no server. `make wasm` builds `motlc_wasm` for `wasm32-wasip1`: 711 KB, or 272 KB gzipped. The page runs it on a WASI of its own, in plain JavaScript, with no new dependency. The IDE checks the open file's package as you type, in 1 to 4 ms, and the server is the fallback. `make check-wasm` compares it with the native compiler on every corpus program, package and document: all 1,815 agree (rust/README.md, "WebAssembly").
 
 ## ZPKT: from Live to one MotL engine
 
@@ -142,4 +142,5 @@ A self-hosted compiler is a MotL compiler written in MotL. It comes after the en
 | Region | Memory reserved up front, then never allocated again |
 | Self-hosting | A language's compiler written in that language |
 | Vectorization | One instruction working on several samples at once |
+| WASI | The system interface a WebAssembly program uses outside a browser: arguments, input and output, the clock |
 | WebAssembly | A portable format that runs compiled code in a browser |
