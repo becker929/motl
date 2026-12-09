@@ -1,0 +1,10 @@
+// expect: exit 0
+function main
+ if false then
+  print(text: "a");
+ else
+  if true then
+   print(text: "b\n");
+  end if
+ end if
+end function

@@ -11,8 +11,8 @@ function parse takes number: i64 returns u64 fails parse_error
 end function
 
 function main
- let value: u64 = parse(number: 1) else
+ let value: u64 = parse(number: 1) otherwise
   return;
- end else
+ end otherwise
  print_u64(value);
 end function

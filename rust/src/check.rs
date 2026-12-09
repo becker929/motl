@@ -1222,7 +1222,7 @@ fn struct_literals(p: &mut Program) {
             return;
         }
         let kind = std::mem::replace(&mut e.kind, ExprKind::None);
-        let ExprKind::Call { callee, open, args, close } = kind else {
+        let ExprKind::Call { callee, open, args, close, made } = kind else {
             e.kind = kind;
             return;
         };
@@ -1239,7 +1239,7 @@ fn struct_literals(p: &mut Program) {
                 (label, a.label_pos, a.expr)
             })
             .collect();
-        e.kind = ExprKind::Struct { name: callee, open, fields, close, modes };
+        e.kind = ExprKind::Struct { name: callee, open, fields, close, modes, made: made.is_some() };
     }
 }
 

@@ -1,2 +1,2 @@
 error: unhandled_error at 14:6: `parse` can fail with `parse_error`, and this call doesn't handle it.
-  help: Every error is handled where it happens: `parse(...) else as failure`. The handler must leave: `return`, `fail`, `break`, `continue` or `exit`.
+  help: Every error is handled where it happens: `parse(...) otherwise ...`. The handler must leave: `return`, `fail`, `break`, `continue` or `exit`.

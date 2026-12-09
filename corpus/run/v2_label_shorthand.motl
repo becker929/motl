@@ -17,7 +17,7 @@ function main
  let east: i64 = 5;
  mutable values: array 3 of i64 = array(1, 2, 3);
  bump(inout values);
- let place: point = point(east, north: 2);
+ let place: point = make point(east, north: 2);
  let value: i64 = area(width, height: 4);
  print_i64(value);
  print(text: " ");

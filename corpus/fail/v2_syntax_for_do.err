@@ -1,2 +1,2 @@
-error: syntax_error at 3:25: Expected `do` after the range of `for index`, found `then`.
-  help: Write `for index in 0 to 10 do`, with the statements on the lines after it, and close it with `end for`.
+error: syntax_error at 3:28: Expected `do` after the range of `for index`, found `then`.
+  help: Write `for index in 0 until 10 do`, with the statements on the lines after it, and close it with `end for`.

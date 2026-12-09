@@ -1,0 +1,2 @@
+error: syntax_error at 3:27: `failure` is only known inside an `otherwise` handler.
+  help: In `call(...) otherwise ... end otherwise`, `failure` holds the error the call failed with.

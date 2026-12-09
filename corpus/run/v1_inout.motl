@@ -14,17 +14,17 @@ end function
 
 function main
  mutable number: i64 = 0;
- bump(count: inout number);
- bump(count: inout number);
+ bump(inout count: number);
+ bump(inout count: number);
  print_i64(value: number);
  print(text: " ");
- mutable stats: counter = counter(hits: 0, misses: 10);
- bump(count: inout stats.misses);
+ mutable stats: counter = make counter(hits: 0, misses: 10);
+ bump(inout count: stats.misses);
  print_i64(value: stats.misses);
  print_i64(value: stats.hits);
  print(text: " ");
  mutable bytes: array 4 of u8 = array(9, 9, 9, 9);
- zero_first(buffer: inout bytes from 2 to 4);
+ zero_first(inout buffer: bytes from 2 until 4);
  print_u64(value: bytes at 2);
  print_u64(value: bytes at 3);
  print(text: "\n");

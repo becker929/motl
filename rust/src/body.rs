@@ -401,8 +401,10 @@ impl<'a> Fx<'a> {
         self.p.show_bare(t, self.m)
     }
 
+    /// The innermost local named `name`. Only a nested handler's `failure`
+    /// hides another: other names may not be declared twice.
     fn visible(&self, name: &str) -> Option<usize> {
-        self.scopes.iter().flatten().copied().find(|&i| self.locals.get(i).is_some_and(|l| l.name == name))
+        self.scopes.iter().rev().flat_map(|s| s.iter().rev()).copied().find(|&i| self.locals.get(i).is_some_and(|l| l.name == name))
     }
 
     fn is_function(&self, name: &str) -> bool {
@@ -704,7 +706,12 @@ impl<'a> Fx<'a> {
             },
             ExprKind::Path(path) => self.path_value(path, ex),
             ExprKind::Call { .. } => self.call(e, expected, ex),
-            ExprKind::Struct { name, open, fields, close, modes } => self.struct_lit(name, *open, fields, *close, modes),
+            ExprKind::Struct { name, open, fields, close, modes, made } => {
+                if !made {
+                    self.report("struct_needs_make", name.root_pos, &[("name", &name.text)]);
+                }
+                self.struct_lit(name, *open, fields, *close, modes)
+            }
         }
     }
 
@@ -1156,11 +1163,18 @@ impl<'a> Fx<'a> {
     // ----- calls -----
 
     fn call(&mut self, e: &Expr, expected: Option<&Type>, ex: Ex) -> Type {
-        let ExprKind::Call { callee, open, args, .. } = &e.kind else {
+        let ExprKind::Call { callee, open, args, made, .. } = &e.kind else {
             // Only calls come here.
             self.bug(e.pos);
             return Type::Unknown;
         };
+        if let Some(make) = made {
+            self.report("make_not_struct", *make, &[("name", &callee.text)]);
+            for a in args {
+                self.expr(&a.expr, None, Ex::default());
+            }
+            return Type::Unknown;
+        }
         if let Some(lit) = literal_of(e) {
             self.an.call.insert(addr(e), CallTarget::NegLiteral);
             let t = match lit {
@@ -1812,13 +1826,14 @@ impl<'a> Fx<'a> {
         Ok(ends)
     }
 
-    /// The `else` binding of a failing value, or the errors of a wrong one.
+    /// A handler's `failure`, when it uses it and the value can fail.
     fn else_binding(&mut self, oc: &ElseClause, fails: Option<usize>, _callee: &str) -> Option<usize> {
         let err_enum = fails?;
         match &oc.binding {
             Binding::None => None,
+            // `failure`, a keyword: it can't clash with a name, and a nested
+            // handler's hides the outer one (SPEC.md section 8.3).
             Binding::Name(name, pos) => {
-                self.name_check(name, *pos, "variable");
                 let t = Type::Enum(err_enum);
                 let text = self.bare(&t);
                 Some(self.add_local(name, *pos, LocalKind::Binding, t, text))
@@ -1893,8 +1908,8 @@ impl<'a> Fx<'a> {
                             if !inner.widens_to(&t) {
                                 self.mismatch(inner, &t, &Want::Decl(name), init.pos);
                             }
-                            if !matches!(oc.binding, Binding::None) {
-                                self.report("bad_else.binding_on_optional", oc.pos, &[]);
+                            if let Binding::Name(_, at) = &oc.binding {
+                                self.report("bad_else.binding_on_optional", *at, &[]);
                             }
                         } else if !got.unknown() {
                             self.report("bad_else.not_fallible", oc.pos, &[]);

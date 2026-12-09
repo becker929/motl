@@ -1,10 +1,10 @@
-// expect: error wrong_label 8:27
+// expect: error wrong_label 8:32
 struct point
  east: i64
  north: i64
 end struct
 
 function main
- let place: point = point(1, north: 2);
+ let place: point = make point(1, north: 2);
  print_i64(value: place.east);
 end function

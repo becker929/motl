@@ -37,7 +37,7 @@ struct Walk<'a> {
 fn close_text(name: &str, kind: &str) -> String {
     match kind {
         // the label is left out when the handle is named like the parameter (SPEC.md section 8.1)
-        "file" => format!("`file_close({}) else as failure`", close_arg("handle", name)),
+        "file" => format!("`file_close({}) otherwise ...`", close_arg("handle", name)),
         "connection" => format!("`connection_close({}, linger_milliseconds: 1000) ...`", close_arg("peer", name)),
         _ => format!("`listener_close({}) ...`", close_arg("server", name)),
     }
@@ -338,7 +338,7 @@ pub fn walk(fx: &Fx, body: &Block) -> Result<()> {
 }
 
 fn close_arg(label: &str, name: &str) -> String {
-    if name == label { format!("sink {name}") } else { format!("{label}: sink {name}") }
+    if name == label { format!("sink {name}") } else { format!("sink {label}: {name}") }
 }
 
 #[cfg(test)]
@@ -350,16 +350,16 @@ mod tests {
         }
     }
 
-    const OPEN: &str = "constant path: array 5 of u8 = bytes_of(text: \"a.txt\");\n\nfunction main\n mutable document: file = file_open_read(path: path from 0 to 5) else\n  return;\n end else\n";
+    const OPEN: &str = "constant path: array 5 of u8 = bytes_of(text: \"a.txt\");\n\nfunction main\n mutable document: file = file_open_read(path: path from 0 until 5) otherwise\n  return;\n end otherwise\n";
 
     #[test]
     fn a_handle_is_closed_once_on_every_path() {
-        let closed = format!("{OPEN} file_close(handle: sink document) else\n  return;\n end else\nend function\n");
+        let closed = format!("{OPEN} file_close(sink handle: document) otherwise\n  return;\n end otherwise\nend function\n");
         assert_eq!(check(&closed), "ok");
         let open = format!("{OPEN} print(text: \"x\");\nend function\n");
         assert_eq!(check(&open), "handle_not_closed 8:1");
         let twice = format!(
-            "{OPEN} file_close(handle: sink document) else\n  return;\n end else\n file_close(handle: sink document) else\n  return;\n end else\nend function\n"
+            "{OPEN} file_close(sink handle: document) otherwise\n  return;\n end otherwise\n file_close(sink handle: document) otherwise\n  return;\n end otherwise\nend function\n"
         );
         assert_eq!(check(&twice), "handle_used_after_close 10:26");
     }
@@ -367,7 +367,7 @@ mod tests {
     #[test]
     fn branches_must_agree() {
         let maybe = format!(
-            "{OPEN} if true then\n  file_close(handle: sink document) else\n   return;\n  end else\n end if\n file_close(handle: sink document) else\n  return;\n end else\nend function\n"
+            "{OPEN} if true then\n  file_close(sink handle: document) otherwise\n   return;\n  end otherwise\n end if\n file_close(sink handle: document) otherwise\n  return;\n end otherwise\nend function\n"
         );
         assert_eq!(check(&maybe), "handle_maybe_closed 7:2");
     }

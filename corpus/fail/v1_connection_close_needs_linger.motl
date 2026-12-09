@@ -2,22 +2,22 @@
 constant localhost: array 4 of u8 = array(127, 0, 0, 1);
 
 function main
- mutable server: listener = tcp_listen(address: localhost, port: 8090, backlog: 4) else
+ mutable server: listener = tcp_listen(address: localhost, port: 8090, backlog: 4) otherwise
   return;
- end else
- mutable peer: connection = tcp_accept(inout server) else
-  listener_close(sink server) else
+ end otherwise
+ mutable peer: connection = tcp_accept(inout server) otherwise
+  listener_close(sink server) otherwise
    return;
-  end else
+  end otherwise
   return;
- end else
- connection_close(sink peer) else
-  listener_close(sink server) else
+ end otherwise
+ connection_close(sink peer) otherwise
+  listener_close(sink server) otherwise
    return;
-  end else
+  end otherwise
   return;
- end else
- listener_close(sink server) else
+ end otherwise
+ listener_close(sink server) otherwise
   return;
- end else
+ end otherwise
 end function

@@ -2,7 +2,7 @@
 function sign takes value: i64 returns i64
  if less(value, 0) then
   return negate(1);
- else if equal(value, 0) then
+ else_if equal(value, 0) then
   return 0;
  else
   return 1;

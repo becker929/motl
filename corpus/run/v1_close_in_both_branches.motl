@@ -2,19 +2,19 @@
 constant path: array 9 of u8 = bytes_of(text: "notes.txt");
 
 function main
- mutable output: file = file_create(path: path from 0 to 9) else
+ mutable output: file = file_create(path: path from 0 until 9) otherwise
   return;
- end else
+ end otherwise
  let flag: bool = equal(length(values: path), 9);
  if flag then
-  file_close(handle: sink output) else
+  file_close(sink handle: output) otherwise
    return;
-  end else
+  end otherwise
   print(text: "then\n");
  else
   print(text: "else\n");
-  file_close(handle: sink output) else
+  file_close(sink handle: output) otherwise
    return;
-  end else
+  end otherwise
  end if
 end function

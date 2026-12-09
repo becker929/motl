@@ -76,7 +76,7 @@ These came up without options. Each was closed on 8 Dec with Claude's default; n
 - **Nested conversions.** `convert convert 200 to u8 to i16` is hard to pair up. Dropped: convert in two `let` steps.
 - **`until` in slices.** `greeting from word.low until word.high` is long on a phone. Dropped: the view wraps it.
 - **`make` inside arguments.** `step(make point(...))` hides the word mid-line. Dropped: highlighting is enough.
-- **The `else`-then-`if` error.** `else_if` is adopted. An `else` block that starts with `if` gets a message that suggests `else_if`.
+- **The `else`-then-`if` gap.** `else_if` is adopted, so an `else` block may now start with an `if` of its own, which closes the gap.
 
 ## Glossary
 

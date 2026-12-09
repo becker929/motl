@@ -1,2 +1,2 @@
 error: unused_result at 14:2: The result of `check` is thrown away.
-  help: `check` can fail, so `_ =` can't take it. Keep it and handle the error, then discard it: `let value: i64 = check(...) else as failure` and `_ = value;`.
+  help: `check` can fail, so `_ =` can't take it. Keep it and handle the error, then discard it: `let value: i64 = check(...) otherwise ...` and `_ = value;`.

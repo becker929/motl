@@ -1,10 +1,10 @@
-// expect: error unknown_field 8:30
+// expect: error unknown_field 8:35
 struct point
  east: i64
  north: i64
 end struct
 
 function main
- let location: point = point(gizmo: 1, north: 2, east: 1);
+ let location: point = make point(gizmo: 1, north: 2, east: 1);
  print_i64(value: location.east);
 end function

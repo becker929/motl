@@ -5,6 +5,6 @@ struct point
 end struct
 
 function main
- let location: point = point(east: 1, north: 2);
+ let location: point = make point(east: 1, north: 2);
  print_i64(value: location.altitude);
 end function

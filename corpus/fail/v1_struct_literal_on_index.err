@@ -1,2 +1,2 @@
 error: syntax_error at 4:34: Expected `;` to end the declaration of `total`, found `(`.
-  help: A declaration ends with `;`. If the value can fail, handle it with `else`: `let total: i64 = ... else as failure`.
+  help: A declaration ends with `;`. If the value can fail, handle it with `otherwise`: `let total: i64 = ... otherwise`.

@@ -2,7 +2,7 @@
 function main
  let digits: array 4 of i64 = array(3, 1, 4, 1);
  mutable total: i64 = 0;
- for index in 0 to length(values: digits) do
+ for index in 0 until length(values: digits) do
   set total to add(total, digits at index);
  end for
  print_i64(value: total);

@@ -5,5 +5,5 @@ end function
 
 function main
  let number: i64 = 0;
- bump(count: inout number);
+ bump(inout count: number);
 end function

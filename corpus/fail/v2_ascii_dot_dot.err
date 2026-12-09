@@ -1,2 +1,2 @@
 error: ascii_operator at 3:19: `..` has no meaning in MotL.
-  help: A range is written `low to high`: `for index in 0 to 10 do`. A slice is `items from low to high`.
+  help: A range is written `low until high`: `for index in 0 until 10 do`. A slice is `items from low until high`.

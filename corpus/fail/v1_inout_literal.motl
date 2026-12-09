@@ -4,5 +4,5 @@ function bump takes inout count: i64
 end function
 
 function main
- bump(count: inout 5);
+ bump(inout count: 5);
 end function

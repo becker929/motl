@@ -15,10 +15,10 @@ function length_squared takes location: point returns i64
 end function
 
 function main
- let location: point = point(east: 3, north: 4);
+ let location: point = make point(east: 3, north: 4);
  print_i64(value: length_squared(location));
  print(text: " ");
- mutable box: shape = shape(corner: location, sizes: array(10, 20), filled: false);
+ mutable box: shape = make shape(corner: location, sizes: array(10, 20), filled: false);
  set box.corner.east to 7;
  set box.sizes at 1 to 25;
  set box.filled to true;

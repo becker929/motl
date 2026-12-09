@@ -1,6 +1,0 @@
-// expect: error syntax_error 3:80
-function main
-    mutable document: file = file_open_read(path: bytes_of(text: "a")) else as 5
-        return;
-    end else
-end function

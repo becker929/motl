@@ -1,2 +1,2 @@
-error: syntax_error at 3:20: Expected `to` in the range of `for index`, found `4`.
-  help: A range is `low to high`, and stops before `high`: `for index in 0 to 10 do`.
+error: syntax_error at 3:20: Expected `until` in the range of `for index`, found `4`.
+  help: A range is `low until high`, and stops before `high`: `for index in 0 until 10 do`.

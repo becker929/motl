@@ -1,5 +1,5 @@
 // expect: error syntax_error 3:15
 function main
-    for index of 0 to 4 do
+    for index of 0 until 4 do
     end for
 end function

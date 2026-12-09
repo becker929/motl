@@ -10,7 +10,7 @@ the program there, and compares what it did with what the README asks for.
 
 `all` checks each target that has a package of its name in WORKSPACE_DIR.
 Both forms use the Rust compiler unless --compiler names another, or `all`
-for all three, one after another. The IDE's Check targets button runs it on the workspace.
+for every compiler, one after another. The IDE's Check targets button runs it on the workspace.
 """
 import math
 import os

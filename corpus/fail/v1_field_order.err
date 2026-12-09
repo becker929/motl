@@ -1,2 +1,2 @@
-error: field_order at 8:30: The field `north` is out of order.
+error: field_order at 8:35: The field `north` is out of order.
   help: Give the fields in the order they were declared: `east` and `north`.

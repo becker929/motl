@@ -148,7 +148,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "ascii_operator.brace",
         message: r#"`${ch}` has no meaning in MotL."#,
-        help: r#"Blocks are written with words: `if ready then`, the statements on the lines after it, then `end if`. A struct value is a call: `point(east: 1, north: 2)`."#,
+        help: r#"Blocks are written with words: `if ready then`, the statements on the lines after it, then `end if`. A struct value starts with `make`: `make point(east: 1, north: 2)`."#,
         names: false,
     },
     Template {
@@ -160,7 +160,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "ascii_operator.dot_dot",
         message: r#"`..` has no meaning in MotL."#,
-        help: r#"A range is written `low to high`: `for index in 0 to 10 do`. A slice is `items from low to high`."#,
+        help: r#"A range is written `low until high`: `for index in 0 until 10 do`. A slice is `items from low until high`."#,
         names: false,
     },
     Template {
@@ -376,7 +376,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "nesting_too_deep",
         message: r#"This is nested more than 200 levels deep."#,
-        help: r#"Move the inner part into a function, or name an inner value with `let` first. Each block, each value or type inside another, and each `else if` is one level."#,
+        help: r#"Move the inner part into a function, or name an inner value with `let` first. Each block, each value or type inside another, and each `else_if` is one level."#,
         names: false,
     },
     Template {
@@ -592,13 +592,13 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.foreign_loop",
         message: r#"MotL has no `${name}` loop."#,
-        help: r#"Loops are written `while condition do` or `for count in 0 to 10 do`, and close with `end while` or `end for`."#,
+        help: r#"Loops are written `while condition do` or `for count in 0 until 10 do`, and close with `end while` or `end for`."#,
         names: false,
     },
     Template {
         key: "syntax.foreign_switch",
         message: r#"MotL has no `${name}` statement."#,
-        help: r#"Use `match value`, with `when 1 then` for each case, or `if`, `else if` and `else`."#,
+        help: r#"Use `match value`, with `when 1 then` for each case, or `if`, `else_if` and `else`."#,
         names: false,
     },
     Template {
@@ -615,8 +615,8 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "syntax.foreign_elif",
-        message: r#"MotL writes `${name}` as `else if`."#,
-        help: r#"Write `else if condition then`, inside the `if`."#,
+        message: r#"MotL writes `${name}` as `else_if`."#,
+        help: r#"Write `else_if condition then`, inside the `if`."#,
         names: false,
     },
     Template {
@@ -651,8 +651,8 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "syntax.slice_to",
-        message: r#"Expected `to` in the slice, found ${found}."#,
-        help: r#"A slice is written `items from low to high`, and stops before `high`."#,
+        message: r#"Expected `until` in the slice, found ${found}."#,
+        help: r#"A slice is written `items from low until high`, and stops before `high`."#,
         names: false,
     },
     Template {
@@ -676,7 +676,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.decl_end",
         message: r#"Expected `;` to end the declaration of `${name}`, found ${found}."#,
-        help: r#"A declaration ends with `;`. If the value can fail, handle it with `else`: `${kw} ${name}: ${type} = ... else as failure`."#,
+        help: r#"A declaration ends with `;`. If the value can fail, handle it with `otherwise`: `${kw} ${name}: ${type} = ... otherwise`."#,
         names: false,
     },
     Template {
@@ -698,21 +698,15 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
-        key: "syntax.else_as",
-        message: r#"Expected a name after `else as`, found ${found}."#,
-        help: r#"`else as failure` handles an error, and `failure` holds it. Write `else` alone to handle it without a name."#,
-        names: true,
-    },
-    Template {
         key: "syntax.semicolon",
         message: r#"Expected `;` to end the statement, found ${found}."#,
-        help: r#"Every statement ends with `;`, except those that hold other statements: `if`, `while`, `for`, `match`, and those with an `else` handler."#,
+        help: r#"Every statement ends with `;`, except those that hold other statements: `if`, `while`, `for`, `match`, and those with an `otherwise` handler."#,
         names: false,
     },
     Template {
         key: "syntax.call_end",
         message: r#"Expected `;` after the call to `${name}`, found ${found}."#,
-        help: r#"A call statement ends with `;`. If the call can fail, handle it with `else`: `${name}(...) else as failure`."#,
+        help: r#"A call statement ends with `;`. If the call can fail, handle it with `otherwise`: `${name}(...) otherwise`."#,
         names: false,
     },
     Template {
@@ -730,25 +724,25 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.for_name",
         message: r#"Expected a name after `for`, found ${found}."#,
-        help: r#"Write `for count in 0 to 10 do`."#,
+        help: r#"Write `for count in 0 until 10 do`."#,
         names: true,
     },
     Template {
         key: "syntax.for_in",
         message: r#"Expected `in` after `for ${name}`, found ${found}."#,
-        help: r#"Write `for ${name} in 0 to 10 do`."#,
+        help: r#"Write `for ${name} in 0 until 10 do`."#,
         names: false,
     },
     Template {
         key: "syntax.for_range",
-        message: r#"Expected `to` in the range of `for ${name}`, found ${found}."#,
-        help: r#"A range is `low to high`, and stops before `high`: `for ${name} in 0 to 10 do`."#,
+        message: r#"Expected `until` in the range of `for ${name}`, found ${found}."#,
+        help: r#"A range is `low until high`, and stops before `high`: `for ${name} in 0 until 10 do`."#,
         names: false,
     },
     Template {
         key: "syntax.for_do",
         message: r#"Expected `do` after the range of `for ${name}`, found ${found}."#,
-        help: r#"Write `for ${name} in 0 to 10 do`, with the statements on the lines after it, and close it with `end for`."#,
+        help: r#"Write `for ${name} in 0 until 10 do`, with the statements on the lines after it, and close it with `end for`."#,
         names: false,
     },
     Template {
@@ -790,7 +784,13 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.mode_value",
         message: r#"Expected a variable after `${kw}`, found ${found}."#,
-        help: r#"Write `${kw}` before the variable you pass: `fill_buffer(buffer: ${kw} bytes);`."#,
+        help: r#"Write `${kw}` before the variable you pass: `fill_buffer(${kw} buffer: bytes);`."#,
+        names: false,
+    },
+    Template {
+        key: "syntax.mode_after_label",
+        message: r#"`${kw}` goes before the label, not after it."#,
+        help: r#"Write `${kw} ${label}: value`. The mode comes first, as in a parameter: `${kw} ${label}: buffer`."#,
         names: false,
     },
     Template {
@@ -815,6 +815,24 @@ pub const TEMPLATES: &[Template] = &[
         key: "syntax.array_after",
         message: r#"Expected `,` or `)` in the array, found ${found}."#,
         help: r#"Separate elements with commas and close the array with `)`: `array(1, 2, 3)`."#,
+        names: false,
+    },
+    Template {
+        key: "syntax.failure_outside",
+        message: r#"`failure` is only known inside an `otherwise` handler."#,
+        help: r#"In `call(...) otherwise ... end otherwise`, `failure` holds the error the call failed with."#,
+        names: false,
+    },
+    Template {
+        key: "syntax.make_name",
+        message: r#"Expected a struct's name after `make`, found ${found}."#,
+        help: r#"Write `make` and the struct's name, then its fields: `make point(east: 1, north: 2)`."#,
+        names: false,
+    },
+    Template {
+        key: "syntax.make_paren",
+        message: r#"Expected `(` after `make ${name}`, found ${found}."#,
+        help: r#"List the fields in parentheses: `make ${name}(field: value)`."#,
         names: false,
     },
     Template {
@@ -884,9 +902,21 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "struct_needs_make",
+        message: r#"`${name}(...)` makes a struct value, so it needs `make` before it."#,
+        help: r#"Write `make ${name}(...)`. The word tells a struct value from a call."#,
+        names: false,
+    },
+    Template {
+        key: "make_not_struct",
+        message: r#"`make` builds a struct value, but `${name}` is not a struct."#,
+        help: r#"To call a function, leave out `make`: `${name}(...)`."#,
+        names: false,
+    },
+    Template {
         key: "unknown_type.not_struct",
         message: r#"`${name}` is not a struct, so it has no fields to fill in."#,
-        help: r#"A struct value is written like a call, with a label for each field: `point(east: 1, north: 2)`."#,
+        help: r#"A struct value is written with `make`, with a label for each field: `make point(east: 1, north: 2)`."#,
         names: false,
     },
     Template {
@@ -1065,7 +1095,7 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "not_assignable.binding",
-        message: r#"`${name}` holds an error from `else`, so it can't change."#,
+        message: r#"`${name}` holds an error from `otherwise`, so it can't change."#,
         help: r#"Copy it into a variable if you need to change it."#,
         names: false,
     },
@@ -1180,7 +1210,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "type_mismatch.for_range",
         message: r#"The range of `for` must be two integers of the same type, but this is ${actual}."#,
-        help: r#"Write `for count in 0 to 10 do`, or with a variable bound, `for index in 0 to length(values: items) do`."#,
+        help: r#"Write `for count in 0 until 10 do`, or with a variable bound, `for index in 0 until length(values: items) do`."#,
         names: false,
     },
     Template {
@@ -1252,13 +1282,13 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "unused_result.fallible",
         message: r#"The result of `${name}` is thrown away."#,
-        help: r#"`${name}` can fail, so `_ =` can't take it. Keep it and handle the error, then discard it: `let value: ${t} = ${name}(...) else as failure` and `_ = value;`."#,
+        help: r#"`${name}` can fail, so `_ =` can't take it. Keep it and handle the error, then discard it: `let value: ${t} = ${name}(...) otherwise ...` and `_ = value;`."#,
         names: false,
     },
     Template {
         key: "unused_result.handle",
         message: r#"The `${t}` that `${name}` gives is thrown away."#,
-        help: r#"A handle is kept until it's closed. Keep it in a `mutable`, like `mutable value: ${t} = ${name}(...) else as failure`, and close it on every path."#,
+        help: r#"A handle is kept until it's closed. Keep it in a `mutable`, like `mutable value: ${t} = ${name}(...) otherwise ...`, and close it on every path."#,
         names: false,
     },
     Template {
@@ -1432,43 +1462,37 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "unhandled_error.nested",
         message: r#"`${name}` can fail, so it can't be used inside another expression."#,
-        help: r#"Call it on its own and handle the error: `let value: ${t} = ${name}(...) else as failure`."#,
+        help: r#"Call it on its own and handle the error: `let value: ${t} = ${name}(...) otherwise ...`."#,
         names: false,
     },
     Template {
         key: "unhandled_error.nested_void",
         message: r#"`${name}` can fail, so it can't be used inside another expression."#,
-        help: r#"It gives no value. Call it as a statement of its own and handle the error: `${name}(...) else as failure`."#,
+        help: r#"It gives no value. Call it as a statement of its own and handle the error: `${name}(...) otherwise ...`."#,
         names: false,
     },
     Template {
         key: "unhandled_error",
         message: r#"`${name}` can fail with ${type}, and this call doesn't handle it."#,
-        help: r#"Every error is handled where it happens: `${name}(...) else as failure`. The handler must leave: `return`, `fail`, `break`, `continue` or `exit`."#,
+        help: r#"Every error is handled where it happens: `${name}(...) otherwise ...`. The handler must leave: `return`, `fail`, `break`, `continue` or `exit`."#,
         names: false,
     },
     Template {
         key: "bad_else.not_fallible",
-        message: r#"This value can't fail and isn't optional, so it has nothing for `else` to handle."#,
-        help: r#"Remove the `else` block."#,
+        message: r#"This value can't fail and isn't optional, so it has nothing for `otherwise` to handle."#,
+        help: r#"Remove the `otherwise` block."#,
         names: false,
     },
     Template {
         key: "bad_else.binding_on_optional",
-        message: r#"An optional has no error to name, so `else` takes no name here."#,
-        help: r#"Write `else` with no name."#,
-        names: false,
-    },
-    Template {
-        key: "bad_else.missing_binding",
-        message: r#"`${name}` fails with ${type}, so `else` needs a name for the error."#,
-        help: r#"Write `else as failure` to name it, or `else` alone if you don't need it."#,
+        message: r#"An optional has no error, so `failure` means nothing here."#,
+        help: r#"When an optional is `none`, there is nothing more to know. To say why something failed, make the function `fails` with a choice."#,
         names: false,
     },
     Template {
         key: "else_not_ending",
-        message: r#"This `else` block can reach its end."#,
-        help: r#"The value doesn't exist if the `else` runs, so the block must leave: end it with `return`, `fail`, `break`, `continue` or `exit(code: ...)`."#,
+        message: r#"This `otherwise` block can reach its end."#,
+        help: r#"The value doesn't exist if the `otherwise` block runs, so the block must leave: end it with `return`, `fail`, `break`, `continue` or `exit(code: ...)`."#,
         names: false,
     },
     Template {
@@ -1480,7 +1504,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "handle_copy.source",
         message: r#"A handle variable can only be set by the call that opens it."#,
-        help: r#"Open it in the declaration: `mutable document: file = file_open_read(path: name) else as failure`."#,
+        help: r#"Open it in the declaration: `mutable document: file = file_open_read(path: name) otherwise ...`."#,
         names: false,
     },
     Template {

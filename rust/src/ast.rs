@@ -153,7 +153,8 @@ pub struct Statement {
 
 pub enum Binding {
     None,
-    /// `else as NAME`
+    /// The handler uses `failure`: the name it binds, and where it is
+    /// first used.
     Name(String, Pos),
 }
 
@@ -240,11 +241,13 @@ pub enum ExprKind {
     Convert { kind: Conversion, ty: TypeExpr, value: Box<Expr> },
     Array(Vec<Expr>),
     Path(Path),
-    /// `close` is the position of the `)`.
-    Call { callee: Path, open: Pos, args: Vec<Arg>, close: Pos },
-    /// A call on a struct's name (SPEC.md section 8.2). `modes` gives, for
+    /// `close` is the position of the `)`. `made` is the position of `make`
+    /// before it, if any: then it should name a struct.
+    Call { callee: Path, open: Pos, args: Vec<Arg>, close: Pos, made: Option<Pos> },
+    /// `make` and a struct's name (SPEC.md section 8.2). `modes` gives, for
     /// each field, the mode it was written with and that keyword's position.
-    Struct { name: Path, open: Pos, fields: Vec<(String, Pos, Expr)>, close: Pos, modes: Vec<(Mode, Pos)> },
+    /// `made` is false when `make` was left out.
+    Struct { name: Path, open: Pos, fields: Vec<(String, Pos, Expr)>, close: Pos, modes: Vec<(Mode, Pos)>, made: bool },
 }
 
 pub struct Path {

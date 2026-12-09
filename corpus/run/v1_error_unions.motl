@@ -10,7 +10,7 @@ function parse_digits takes text: slice of u8 returns u64 fails parse_error
   fail parse_error.empty;
  end if
  mutable value: u64 = 0;
- for index in 0 to length(values: text) do
+ for index in 0 until length(values: text) do
   let character: u8 = text at index;
   if or(less(character, 48), greater(character, 57)) then
    fail parse_error.bad_digit;
@@ -25,7 +25,7 @@ function parse_digits takes text: slice of u8 returns u64 fails parse_error
 end function
 
 function show takes text: slice of u8
- let value: u64 = parse_digits(text) else as failure
+ let value: u64 = parse_digits(text) otherwise
   match failure
    when parse_error.empty then
     print(text: "empty");
@@ -36,7 +36,7 @@ function show takes text: slice of u8
   end match
   print(text: "\n");
   return;
- end else
+ end otherwise
  print_u64(value);
  print(text: "\n");
 end function
@@ -46,8 +46,8 @@ constant good: array 4 of u8 = bytes_of(text: "1234");
 constant bad: array 3 of u8 = bytes_of(text: "1x3");
 
 function main
- show(text: good from 0 to 4);
- show(text: bad from 0 to 3);
- show(text: good from 0 to 0);
- show(text: good from 1 to 3);
+ show(text: good from 0 until 4);
+ show(text: bad from 0 until 3);
+ show(text: good from 0 until 0);
+ show(text: good from 1 until 3);
 end function

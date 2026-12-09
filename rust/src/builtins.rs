@@ -193,7 +193,7 @@ pub fn special_arity(s: Special) -> usize {
 pub fn is_future_word(name: &str) -> bool {
     matches!(
         name,
-        "loop" | "until" | "repeat" | "foreach" | "switch" | "case" | "select" | "elif" | "elsif" | "elseif"
+        "loop" | "repeat" | "foreach" | "switch" | "case" | "select" | "elif" | "elsif" | "elseif"
     )
 }
 

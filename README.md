@@ -1,4 +1,4 @@
-# MotL v0.2
+# MotL v0.3
 
 MotL is a language with no ambiguous words: every symbol has one meaning and every program has one behavior. Every name a program declares is made of words from a lexicon, and each word in the lexicon has one meaning. It compiles to a narrow, checked subset of C99. This repo holds:
 - the compiler, written in Rust (the C and OCaml prototypes were frozen at v0.2 and live in git history)
@@ -31,14 +31,14 @@ end struct
 
 function multiply_point takes origin: point, factor: i64 returns point
  mutable numbers: array 2 of i64 = array(origin.east, origin.north);
- for index in 0 to length(values: numbers) do
+ for index in 0 until length(values: numbers) do
   set numbers at index to multiply(numbers at index, factor);
  end for
- return point(east: numbers at 0, north: numbers at 1);
+ return make point(east: numbers at 0, north: numbers at 1);
 end function
 ```
 
-**Every mark has one job, and everything else is a word.** Parentheses hold a call's arguments, and nothing else: an array is `array(1, 2)`, a struct value is `point(east: 1, north: 2)`. An operation takes its arguments in order, `add(count, 1)`; every other call labels each argument with its parameter's name, `area(width: 3, height: 4)`, unless the argument is a variable of that name, `area(width, height: 4)`. Indexing is `values at index`, a slice is `buffer from 0 to count`, a type is `array 4 of u8`, `slice of u8` or `optional i64`, a conversion is `convert count to u8`, and a change is `set count to 1;`. Blocks open with a word (`then`, `do`, or the header itself) and close with `end` and the word they close: `end if`, `end while`, `end function`.
+**Every mark has one job, and everything else is a word.** Parentheses hold a call's arguments, and nothing else: an array is `array(1, 2)`, a struct value is `make point(east: 1, north: 2)`. An operation takes its arguments in order, `add(count, 1)`; every other call labels each argument with its parameter's name, `area(width: 3, height: 4)`, unless the argument is a variable of that name, `area(width, height: 4)`. Indexing is `values at index`, a slice is `buffer from 0 until count`, a type is `array 4 of u8`, `slice of u8` or `optional i64`, a conversion is `convert count to u8`, and a change is `set count to 1;`. Blocks open with a word (`then`, `do`, or the header itself) and close with `end` and the word they close: `end if`, `end while`, `end function`.
 
 **A program is stored one way and shown any way.** Whitespace means nothing to the compilers: the words and marks carry the structure. A file holds the stored form, which `motlc fmt` prints from the compiler's own syntax tree: 1 space of indentation a block, one statement a line, never wrapped, fixed spacing. `make check` fails on a program not in that form. The IDE shows code at the indent and width you pick (`1 space, fit` suits a phone) and saves the stored form, numbering the lines as the file does.
 
@@ -73,7 +73,7 @@ python3 -I targets/check.py http_server workspace/http_server   # check a target
 | `grammar.ebnf` | the grammar alone, as data, which `tools/grammar.py` checks is LL(1) and the same as SPEC.md's |
 | `MESSAGES.md` | the exact text of every error and its help line; the compiler prints it byte for byte |
 | `DECISIONS.md` | design decisions still open, each with its options and current lean, to settle by v0.3 |
-| `ROADMAP.md` | the plan from v0.2 to a ZPKT audio engine: one Rust compiler, a ladder of audio targets, then self-hosting |
+| `ROADMAP.md` | the plan from v0.3 to a ZPKT audio engine: one Rust compiler, a ladder of audio targets, then self-hosting |
 | `rust/` | the compiler; it reads `.motl` and writes C99. `rust/README.md` says how it never panics, and how it is fuzzed |
 | `rust-toolchain.toml` | the Rust toolchain the Rust compiler is built with |
 | `runtime/` | the trusted C runtime: checked arithmetic and conversions (generated, with 2.1 million generated tests), output, files, sockets, time, the test harness |
@@ -107,5 +107,5 @@ To add a word to MotL, add a line to the right file in `lexicon/` (keep it sorte
 - A value of the wrong kind inside an array or struct literal (`none` in an `array 4 of i64`) gets the numeric-conversion help line, which doesn't fit. It needs its own MESSAGES.md entry.
 - `else` followed by `if` always continues the chain, so an `else` block can't begin with an `if`. Writing one leaves an extra `end if`, and the error is about the `end` after it, not the `else`. It needs its own MESSAGES.md entry.
 - `motlc fmt` keeps each comment where it was, except inside a statement: a comment after a token there moves to the end of the statement's line, and one on a line of its own moves below the statement.
-- A program nests at most 200 levels deep (SPEC.md section 4.3). Still, a `match` with more than about 250 arms, or a long `else if` chain inside deep code, is emitted as C nested deeper than clang's limit of 256 brackets, and clang rejects it.
+- A program nests at most 200 levels deep (SPEC.md section 4.3). Still, a `match` with more than about 250 arms, or a long `else_if` chain inside deep code, is emitted as C nested deeper than clang's limit of 256 brackets, and clang rejects it.
 - With one compiler, nothing checks it against a second reading of SPEC.md until the interpreter arrives in phase 3.

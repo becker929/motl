@@ -1,5 +1,5 @@
 // expect: error syntax_error 3:9
 function main
-    for 5 in 0 to 4 do
+    for 5 in 0 until 4 do
     end for
 end function
