@@ -65,8 +65,8 @@ pub enum Flow {
     Break,
     Continue,
     Return(Value),
-    /// `fail`, with the error variant's ordinal.
-    Fail(u32),
+    /// `fail`, with the error: a variant of the function's error choice.
+    Fail(Value),
 }
 
 /// An open OS resource, behind a handle value.
@@ -180,7 +180,8 @@ fn stack_here() -> usize {
 impl<'p> Machine<'p> {
     pub fn new(p: &'p Program, out: Output, fuel: Option<u64>, sandbox: bool) -> Machine<'p> {
         let base = stack_here();
-        Machine { p, consts: Vec::new(), out, handles: Vec::new(), start: Instant::now(), fuel, sandbox, base }
+        let start = Instant::now();
+        Machine { p, consts: Vec::new(), out, handles: Vec::new(), start, fuel, sandbox, base }
     }
 
     /// Works out every constant's value. Constants are literals (SPEC.md
@@ -279,11 +280,11 @@ impl<'p> Machine<'p> {
     }
 
     /// A function's or test's body: its result, or its error.
-    fn body(&mut self, f: &mut Frame<'p>, b: &'p Block) -> Eval<Result<Value, u32>> {
+    fn body(&mut self, f: &mut Frame<'p>, b: &'p Block) -> Eval<Result<Value, Value>> {
         match self.block(f, b)? {
             Flow::Next => Ok(Ok(Value::Void)),
             Flow::Return(v) => Ok(Ok(v)),
-            Flow::Fail(code) => Ok(Err(code)),
+            Flow::Fail(error) => Ok(Err(error)),
             Flow::Break | Flow::Continue => Err(bug(b.close)),
         }
     }
@@ -342,7 +343,7 @@ impl<'p> Machine<'p> {
             },
             StatementKind::Call { call, otherwise } => match (self.call(f, call)?, otherwise) {
                 (Ok(_), _) => Ok(Flow::Next),
-                (Err(code), Some(oc)) => self.handler(f, oc, Some(code)),
+                (Err(error), Some(oc)) => self.handler(f, oc, Some(error)),
                 (Err(_), None) => Err(bug(call.pos)),
             },
             StatementKind::If { cond, then, otherwise } => {
@@ -410,7 +411,7 @@ impl<'p> Machine<'p> {
                 for arm in arms {
                     for candidate in &arm.values {
                         if same(&v, &self.expr(f, candidate)?) {
-                            return self.block(f, &arm.block);
+                            return self.arm(f, arm, v);
                         }
                     }
                 }
@@ -426,10 +427,33 @@ impl<'p> Machine<'p> {
                     Err(flow) => Ok(flow),
                 }
             }
-            StatementKind::Fail(e) => Ok(Flow::Fail(self.expr(f, e)?.choice().ok_or_else(|| bug(e.pos))?)),
+            StatementKind::Fail(e) => Ok(Flow::Fail(self.expr(f, e)?)),
             StatementKind::Break => Ok(Flow::Break),
             StatementKind::Continue => Ok(Flow::Continue),
         }
+    }
+
+    /// The arm a `match` chose, with `as NAME` bound to a copy of the
+    /// variant's data (SPEC.md section 8.4).
+    fn arm(&mut self, f: &mut Frame<'p>, arm: &'p Arm, v: Value) -> Eval<Flow> {
+        let Some((name, pos)) = &arm.binding else { return self.block(f, &arm.block) };
+        let variant = arm.values.first().and_then(|value| match &value.kind {
+            ExprKind::Path(path) => self.p.annot.path.get(path.id),
+            ExprKind::Int(_)
+            | ExprKind::Float
+            | ExprKind::Str(_)
+            | ExprKind::Bool(_)
+            | ExprKind::None
+            | ExprKind::Some(_)
+            | ExprKind::Convert { .. }
+            | ExprKind::Array(_)
+            | ExprKind::Call { .. }
+            | ExprKind::Struct { .. } => None,
+        });
+        let Some(PathRoot::Variant(e, ordinal)) = variant else { return Err(bug(*pos)) };
+        let id = self.p.enums.at(*e)?.data.get(*ordinal as usize).copied().flatten().ok_or_else(|| bug(*pos))?;
+        let Value::Choice(_, Some(data)) = v else { return Err(bug(*pos)) };
+        self.turn(f, name, Value::Struct(id, data), &arm.block)
     }
 
     /// One turn of a `for` loop, with its variable.
@@ -479,7 +503,7 @@ impl<'p> Machine<'p> {
                 | Value::F32(_)
                 | Value::F64(_)
                 | Value::Bool(_)
-                | Value::Choice(_)
+                | Value::Choice(..)
                 | Value::Array(_)
                 | Value::Slice(..)
                 | Value::Struct(..)
@@ -495,17 +519,17 @@ impl<'p> Machine<'p> {
             }
             Some(ElseKind::Fallible) | None => match self.call(f, init)? {
                 Ok(v) => Ok(Ok(v)),
-                Err(code) => Ok(Err(self.handler(f, oc, Some(code))?)),
+                Err(error) => Ok(Err(self.handler(f, oc, Some(error))?)),
             },
         }
     }
 
     /// Runs a handler, with `failure` bound to the error if it names it.
     /// A handler always leaves (SPEC.md section 8.3).
-    fn handler(&mut self, f: &mut Frame<'p>, oc: &'p ElseClause, failure: Option<u32>) -> Eval<Flow> {
+    fn handler(&mut self, f: &mut Frame<'p>, oc: &'p ElseClause, failure: Option<Value>) -> Eval<Flow> {
         let mark = f.locals.len();
-        if let (Binding::Name(name, _), Some(code)) = (&oc.binding, failure) {
-            f.locals.push((name, Value::Choice(code)));
+        if let (Binding::Name(name, _), Some(error)) = (&oc.binding, failure) {
+            f.locals.push((name, error));
         }
         let flow = self.block(f, &oc.block);
         f.locals.truncate(mark);
@@ -635,8 +659,17 @@ impl<'p> Machine<'p> {
                 // A call that can fail is always handled by its statement.
                 Err(_) => Err(bug(e.pos)),
             },
-            ExprKind::Struct { fields, .. } => {
-                let Type::Struct(id) = self.ty(e)? else { return Err(bug(e.pos)) };
+            ExprKind::Struct { name, fields, .. } => {
+                // A struct literal, or a variant literal: then its fields are
+                // those of the struct that holds the variant's data.
+                let (id, variant) = match (self.ty(e)?, self.p.annot.path.get(name.id)) {
+                    (Type::Struct(id), _) => (id, None),
+                    (Type::Enum(_), Some(PathRoot::Variant(enm, ordinal))) => {
+                        let data = self.p.enums.at(*enm)?.data.get(*ordinal as usize).copied().flatten();
+                        (data.ok_or_else(|| bug(e.pos))?, Some(*ordinal))
+                    }
+                    (_, _) => return Err(bug(e.pos)),
+                };
                 let names = &self.p.structs.at(id)?.fields;
                 let mut values = vec![Value::Void; names.len()];
                 for (name, _, value) in fields {
@@ -644,7 +677,10 @@ impl<'p> Machine<'p> {
                     let k = names.iter().position(|(n, _)| n == name).ok_or_else(|| bug(value.pos))?;
                     *values.get_mut(k).ok_or_else(|| bug(value.pos))? = v;
                 }
-                Ok(Value::Struct(id, Rc::new(values)))
+                match variant {
+                    None => Ok(Value::Struct(id, Rc::new(values))),
+                    Some(ordinal) => Ok(Value::Choice(ordinal, Some(Rc::new(values)))),
+                }
             }
             // A string is only ever the argument of `print` or `bytes_of`.
             ExprKind::Str(_) => Err(bug(e.pos)),
@@ -685,7 +721,7 @@ impl<'p> Machine<'p> {
     /// slice (`place from lo until hi`) is a view of the place.
     pub fn path_value(&mut self, f: &mut Frame<'p>, path: &'p Path) -> Eval<Value> {
         if let Some(PathRoot::Variant(_, ordinal)) = self.p.annot.path.get(path.id) {
-            return Ok(Value::Choice(*ordinal));
+            return Ok(Value::Choice(*ordinal, None));
         }
         if matches!(path.parts.last(), Some(PathPart::Slice { .. })) {
             let (place, lo, hi) = self.slice_range(f, path)?;
@@ -698,7 +734,7 @@ impl<'p> Machine<'p> {
     // ----- calls -----
 
     /// A call: its value, or the error it failed with.
-    pub fn call(&mut self, f: &mut Frame<'p>, e: &'p Expr) -> Eval<Result<Value, u32>> {
+    pub fn call(&mut self, f: &mut Frame<'p>, e: &'p Expr) -> Eval<Result<Value, Value>> {
         let ExprKind::Call { callee, args, .. } = &e.kind else { return Err(bug(e.pos)) };
         match self.p.annot.call.get(e.id) {
             Some(CallTarget::User(id)) => self.user_call(f, *id, args, e.pos),
@@ -707,7 +743,7 @@ impl<'p> Machine<'p> {
         }
     }
 
-    fn user_call(&mut self, f: &mut Frame<'p>, id: usize, args: &'p [Arg], pos: Pos) -> Eval<Result<Value, u32>> {
+    fn user_call(&mut self, f: &mut Frame<'p>, id: usize, args: &'p [Arg], pos: Pos) -> Eval<Result<Value, Value>> {
         self.tick()?;
         // MotL has no recursion, so only a very long chain of functions,
         // each calling the next, gets here.
@@ -871,7 +907,7 @@ fn into_view(v: Value, lo: usize, hi: usize) -> Option<(Value, Shape)> {
         | Value::F32(_)
         | Value::F64(_)
         | Value::Bool(_)
-        | Value::Choice(_)
+        | Value::Choice(..)
         | Value::Struct(..)
         | Value::Optional(_)
         | Value::Handle(_)
@@ -888,11 +924,12 @@ fn from_view(v: Value, shape: Shape) -> Option<Value> {
     }
 }
 
-/// Whether a `match` value equals an arm's value.
+/// Whether a `match` value equals an arm's value: for a choice, whether
+/// they are the same variant.
 fn same(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Int(x), Value::Int(y)) => x == y,
-        (Value::Choice(x), Value::Choice(y)) => x == y,
+        (Value::Choice(x, _), Value::Choice(y, _)) => x == y,
         _ => false,
     }
 }

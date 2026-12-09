@@ -19,8 +19,10 @@ pub enum Value {
     /// after widening; every reader takes either (`Value::f64`).
     F64(f64),
     Bool(bool),
-    /// A choice's variant, by its ordinal.
-    Choice(u32),
+    /// A choice's variant, by its ordinal, and the fields of its data in
+    /// declaration order when the variant carries data (SPEC.md section 5,
+    /// choices with data).
+    Choice(u32, Option<Rc<Vec<Value>>>),
     /// An array's elements.
     Array(Rc<Vec<Value>>),
     /// A slice: the elements from `lo` up to `hi` of an array.
@@ -43,7 +45,7 @@ impl Value {
             Value::F32(_)
             | Value::F64(_)
             | Value::Bool(_)
-            | Value::Choice(_)
+            | Value::Choice(..)
             | Value::Array(_)
             | Value::Slice(..)
             | Value::Struct(..)
@@ -59,7 +61,7 @@ impl Value {
             Value::Int(_)
             | Value::F32(_)
             | Value::F64(_)
-            | Value::Choice(_)
+            | Value::Choice(..)
             | Value::Array(_)
             | Value::Slice(..)
             | Value::Struct(..)
@@ -71,7 +73,7 @@ impl Value {
 
     pub fn choice(&self) -> Option<u32> {
         match self {
-            Value::Choice(o) => Some(*o),
+            Value::Choice(o, _) => Some(*o),
             Value::Int(_)
             | Value::F32(_)
             | Value::F64(_)
@@ -92,7 +94,7 @@ impl Value {
             | Value::F32(_)
             | Value::F64(_)
             | Value::Bool(_)
-            | Value::Choice(_)
+            | Value::Choice(..)
             | Value::Array(_)
             | Value::Slice(..)
             | Value::Struct(..)
@@ -108,7 +110,7 @@ impl Value {
             Value::Int(_)
             | Value::F64(_)
             | Value::Bool(_)
-            | Value::Choice(_)
+            | Value::Choice(..)
             | Value::Array(_)
             | Value::Slice(..)
             | Value::Struct(..)
@@ -125,7 +127,7 @@ impl Value {
             Value::F32(x) => Some(f64::from(*x)),
             Value::Int(_)
             | Value::Bool(_)
-            | Value::Choice(_)
+            | Value::Choice(..)
             | Value::Array(_)
             | Value::Slice(..)
             | Value::Struct(..)
@@ -144,7 +146,7 @@ impl Value {
             | Value::F32(_)
             | Value::F64(_)
             | Value::Bool(_)
-            | Value::Choice(_)
+            | Value::Choice(..)
             | Value::Struct(..)
             | Value::Optional(_)
             | Value::Handle(_)
@@ -162,7 +164,7 @@ impl Value {
             | Value::F32(_)
             | Value::F64(_)
             | Value::Bool(_)
-            | Value::Choice(_)
+            | Value::Choice(..)
             | Value::Struct(..)
             | Value::Optional(_)
             | Value::Handle(_)
@@ -202,7 +204,7 @@ impl Value {
             | Value::F32(_)
             | Value::F64(_)
             | Value::Bool(_)
-            | Value::Choice(_)
+            | Value::Choice(..)
             | Value::Struct(..)
             | Value::Optional(_)
             | Value::Handle(_)
@@ -221,13 +223,15 @@ impl Value {
                 let each = all.first().map_or(1, Value::weight);
                 each.saturating_mul(all.len() as u64)
             }
-            Value::Struct(_, fields) => fields.iter().map(Value::weight).fold(1, u64::saturating_add),
+            Value::Struct(_, fields) | Value::Choice(_, Some(fields)) => {
+                fields.iter().map(Value::weight).fold(1, u64::saturating_add)
+            }
             Value::Optional(Some(v)) => v.weight(),
             Value::Int(_)
             | Value::F32(_)
             | Value::F64(_)
             | Value::Bool(_)
-            | Value::Choice(_)
+            | Value::Choice(_, None)
             | Value::Optional(None)
             | Value::Handle(_)
             | Value::Void => 1,

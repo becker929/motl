@@ -138,7 +138,7 @@ fn compare(name: &str, args: &[Value]) -> Op<Value> {
     let ordering = match (a, b) {
         (Value::Int(x), Value::Int(y)) => x.partial_cmp(y),
         (Value::Bool(x), Value::Bool(y)) => x.partial_cmp(y),
-        (Value::Choice(x), Value::Choice(y)) => x.partial_cmp(y),
+        (Value::Choice(x, _), Value::Choice(y, _)) => x.partial_cmp(y),
         // Floats compare by IEEE: NaN is unordered, even with itself.
         // Widening to f64 changes no order.
         _ => f64_of(a)?.partial_cmp(&f64_of(b)?),
@@ -210,7 +210,7 @@ pub fn convert(kind: Conversion, from: &Type, to: &Type, v: &Value, variants: us
             if i < 0 || usize::try_from(i).map_or(true, |i| i >= variants) {
                 return Err(CONVERSION);
             }
-            Value::Choice(u32::try_from(i).map_err(|_| CONVERSION)?)
+            Value::Choice(u32::try_from(i).map_err(|_| CONVERSION)?, None)
         }
         (As, Type::Int(_), Type::Int(k)) => Value::Int(fit(*k, int(v)?, CONVERSION)?),
         (Truncate | Bitcast, Type::Int(_), Type::Int(k)) => Value::Int(wrap(*k, int(v)?)),
@@ -361,7 +361,7 @@ mod tests {
         assert_eq!(i(conv(As, Type::Int(I64), Type::Enum(9), Value::Int(3))).ok(), None);
         assert_eq!(conv(As, Type::Int(I64), Type::Enum(9), Value::Int(3)).err(), Some(CONVERSION));
         assert_eq!(conv(As, Type::Int(I64), Type::Enum(9), Value::Int(2)).unwrap().choice(), Some(2));
-        assert_eq!(i(conv(As, Type::Enum(9), Type::Int(U8), Value::Choice(2))), Ok(2));
+        assert_eq!(i(conv(As, Type::Enum(9), Type::Int(U8), Value::Choice(2, None))), Ok(2));
     }
 
     #[test]

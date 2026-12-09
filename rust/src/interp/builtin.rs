@@ -22,7 +22,7 @@ pub fn call<'p>(
     e: &'p Expr,
     name: &str,
     args: &'p [Arg],
-) -> Eval<Result<Value, u32>> {
+) -> Eval<Result<Value, Value>> {
     let pos = e.pos;
     let value = match name {
         "and" | "or" => {
@@ -75,7 +75,7 @@ pub fn call<'p>(
                 | Value::F32(_)
                 | Value::F64(_)
                 | Value::Bool(_)
-                | Value::Choice(_)
+                | Value::Choice(..)
                 | Value::Array(_)
                 | Value::Slice(..)
                 | Value::Struct(..)
@@ -268,9 +268,10 @@ fn outside(m: &Machine<'_>, name: &str) -> Eval<()> {
 
 /// A runtime function with plain parameters, on its arguments' values.
 /// `inout` arguments are changed in place and given back by the caller.
-fn runtime(m: &mut Machine<'_>, name: &str, values: &mut [Value], pos: Pos, module: usize) -> Eval<Result<Value, u32>> {
+fn runtime(m: &mut Machine<'_>, name: &str, values: &mut [Value], pos: Pos, module: usize) -> Eval<Result<Value, Value>> {
     let ok = |v: Value| Ok(Ok(v));
-    let either = |r: Result<Value, u32>| Ok(r);
+    // A runtime function's error is a variant of a choice with no data.
+    let either = |r: Result<Value, u32>| Ok(r.map_err(|code| Value::Choice(code, None)));
     match name {
         "print_i64" | "print_u64" => {
             print(m, int(values, 0, pos)?.to_string().as_bytes())?;
