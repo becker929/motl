@@ -201,3 +201,125 @@ fn tests(m: &mut Machine<'_>) -> (u8, Ending) {
     }
     (u8::from(failed != 0), Ending::Normal)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Ending, Options};
+
+    /// Runs a one-file program in memory: its status, standard output and
+    /// standard error, as text, and how it ended.
+    fn run(source: &str, testing: bool) -> (u8, String, String, Ending) {
+        let options = Options { memory: true, fuel: Some(100_000), sandbox: true };
+        let o = crate::run_file(source.as_bytes(), "t.motl", testing, options).expect("checks");
+        let text = |b: Vec<u8>| String::from_utf8(b).expect("text");
+        (o.status, text(o.stdout), text(o.stderr), o.ending)
+    }
+
+    fn normal(source: &str) -> (u8, String, String) {
+        let (status, out, err, ending) = run(source, false);
+        assert_eq!(ending, Ending::Normal, "{err}");
+        (status, out, err)
+    }
+
+    #[test]
+    fn prints_and_exits() {
+        let src = "function main\n print(text: \"hello\\n\");\n exit(code: 7);\nend function\n";
+        assert_eq!(normal(src), (7, "hello\n".to_string(), String::new()));
+    }
+
+    #[test]
+    fn a_trap_flushes_then_names_its_kind() {
+        let src = "function main\n print(text: \"before\\n\");\n let top: i64 = 9223372036854775807;\n \
+                   print_i64(value: add(top, 1));\nend function\n";
+        assert_eq!(normal(src), (101, "before\n".to_string(), "trap: overflow\n".to_string()));
+    }
+
+    #[test]
+    fn exit_codes_past_255_trap() {
+        let src = "function main\n exit(code: 256);\nend function\n";
+        assert_eq!(normal(src), (101, String::new(), "trap: exit_range\n".to_string()));
+    }
+
+    #[test]
+    fn and_stops_at_false() {
+        let src = "function main\n let zero: i64 = subtract(1, 1);\n \
+                   if and(less(1, 0), equal(divide_truncate(1, zero), 1)) then\n  print(text: \"yes\");\n \
+                   end if\n print(text: \"done\");\nend function\n";
+        assert_eq!(normal(src), (0, "done".to_string(), String::new()));
+    }
+
+    #[test]
+    fn an_index_handler_runs_when_out_of_range() {
+        let src = "function main\n let values: array 3 of i64 = array(1, 2, 3);\n let place: u64 = 5;\n \
+                   let got: i64 = values at place otherwise\n  print(text: \"out \");\n  return;\n end otherwise\n \
+                   print_i64(value: got);\nend function\n";
+        assert_eq!(normal(src), (0, "out ".to_string(), String::new()));
+    }
+
+    #[test]
+    fn inout_writes_back_even_on_failure() {
+        let src = "choice outcome\n bad\nend choice\n\n\
+                   function bump takes inout values: slice of i64 fails outcome\n \
+                   let first: i64 = values at 0 otherwise\n  fail outcome.bad;\n end otherwise\n \
+                   set values at 0 to add(first, 10) otherwise\n  fail outcome.bad;\n end otherwise\n \
+                   fail outcome.bad;\nend function\n\n\
+                   function main\n mutable values: array 3 of i64 = array(1, 2, 3);\n \
+                   bump(inout values: values from 1 until 3) otherwise\n  print(text: \"failed \");\n  \
+                   print_i64(value: values at 1);\n  return;\n end otherwise\nend function\n";
+        assert_eq!(normal(src), (0, "failed 12".to_string(), String::new()));
+    }
+
+    #[test]
+    fn copies_are_values() {
+        let src = "function main\n mutable first: array 2 of i64 = array(1, 2);\n \
+                   let second: array 2 of i64 = first;\n set first at 0 to 5;\n \
+                   print_i64(value: second at 0);\nend function\n";
+        assert_eq!(normal(src), (0, "1".to_string(), String::new()));
+    }
+
+    #[test]
+    fn the_harness_reports_each_test() {
+        let src = "function main\nend function\n\n\
+                   test \"adds\"\n expect_equal(got: add(1, 1), expected: 2);\nend test\n\n\
+                   test \"traps\"\n print(text: \"partial \");\n expect_equal(got: add(1, 1), expected: 3);\nend test\n\n\
+                   test \"exits with zero\"\n exit(code: 0);\nend test\n";
+        let (status, out, err, ending) = run(src, true);
+        assert_eq!(ending, Ending::Normal);
+        assert_eq!(status, 1);
+        assert_eq!(err, "");
+        let want = "ok   main: adds\npartial FAIL main: traps\n     trap: expect_equal at 10:2: got 2, expected 3\n\
+                    ok   main: exits with zero\n3 tests: 2 passed, 1 failed\n";
+        assert_eq!(out, want);
+    }
+
+    #[test]
+    fn one_test_is_singular() {
+        let src = "function main\nend function\n\ntest \"only\"\n expect(condition: true);\nend test\n";
+        let (status, out, _, _) = run(src, true);
+        assert_eq!((status, out.as_str()), (0, "ok   main: only\n1 test: 1 passed, 0 failed\n"));
+    }
+
+    #[test]
+    fn the_sandbox_stops_at_the_os() {
+        let src = "function main\n print(text: \"kept\");\n print_u64(value: clock_monotonic_nanoseconds());\nend function\n";
+        let (status, out, err, ending) = run(src, false);
+        assert_eq!((status, ending, out.as_str()), (2, Ending::Unsupported, "kept"));
+        assert!(err.starts_with("motlc run: "), "{err}");
+        assert_eq!(err.lines().count(), 1, "{err}");
+    }
+
+    #[test]
+    fn fuel_runs_out() {
+        let src = "function main\n while true do\n end while\nend function\n";
+        let (status, _, err, ending) = run(src, false);
+        assert_eq!((status, ending), (2, Ending::OutOfFuel));
+        assert_eq!(err, "motlc run: the step limit ran out\n");
+    }
+
+    #[test]
+    fn errors_are_the_compilers() {
+        let options = Options { memory: true, fuel: None, sandbox: true };
+        let e = crate::run_file(b"function main\nend function", "t.motl", false, options).expect_err("no final newline");
+        assert_eq!(e.code, "bad_whitespace");
+    }
+}
