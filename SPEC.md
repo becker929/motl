@@ -1,8 +1,8 @@
-# MotL v0.3
+# MotL v0.4
 
-This is the language the compiler implements: MotL v0.3. It is MotL v0.1 as described in the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB). v0.2 changed the syntax so every mark has one job and everything else is a word; v0.3 settles the decisions in DECISIONS.md (section 4). Where this file and the compilers disagree, this file wins. Where this file is unclear, fix this file first, then the compilers.
+This is the language the compiler implements: MotL v0.4, as far as it is built. It is MotL v0.1 as described in the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB). v0.2 changed the syntax so every mark has one job and everything else is a word; v0.3 settled the decisions in DECISIONS.md (section 4); v0.4 adds what offline audio needs. Built so far: math operations, float printing, program arguments and choices with data. Regions come next. Where this file and the compilers disagree, this file wins. Where this file is unclear, fix this file first, then the compilers.
 
-v0.3 has integer and float types, booleans, fixed arrays, slices (as parameters only), structs, closed choices, optionals, error unions, functions with parameter modes, move-only handles, modules and packages, tests, and a small runtime for output, files, sockets and time. Anything not described here is absent.
+v0.4 has integer and float types, booleans, fixed arrays, slices (as parameters only), structs, closed choices (whose variants may carry data), optionals, error unions, functions with parameter modes, move-only handles, modules and packages, tests, and a small runtime for output, files, sockets, time and program arguments. Anything not described here is absent.
 
 Section 16 lists where this file narrows the design doc, and why.
 
@@ -870,7 +870,7 @@ Clang writes each function's frame size to a `.su` file. The driver takes the ca
 
 - **No `set` mode, no allocators.** Values only means every array lives in a variable, so nothing needs allocating, and no program here needs a callee to initialize a caller's variable. Both come back with references.
 - **Printing** is `print` with a literal plus one function per type (`print_i64`, `print_u64`, `print_bool`, `print_f32`, `print_f64`, `print_bytes`). There is no format string, so a `{` in a string is always just a brace.
-- **Errors carry no payload.** `unexpected` doesn't carry the errno.
+- **The runtime's errors carry no payload.** `unexpected` doesn't carry the errno. A program's own error choices may carry data (section 5).
 - **Exits.** `exit` takes an `i64` (as in slice 1); `u8` values widen to it.
 - **`sleep_milliseconds`** is added to the runtime so a game loop doesn't spin.
 - **Words.** The design doc asks for a language without ambiguous words. Section 7.5 carries that to names: every declared name is made of words from a lexicon, each with one meaning. That is the rule. The norm, which the rule can't check, is that a name says what it is: MotL's keywords and built-ins are whole words for that reason. Only spelling is checked, against one definition per word; the compiler can't check that a program uses a word in its defined sense.
