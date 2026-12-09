@@ -1459,6 +1459,11 @@ H: Handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`
 M: Nothing shows that `${index}` is less than the length of `${values}`.
 H: Name it first, `let place: u64 = ${index};`, then check `if less(place, length(values: ${values})) then`. Or handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`.
 
+[unproven_index.constant]
+# As unproven_index, when the index is a constant or a field of one, which a guard proves but a loop can't name (SPEC.md section 7.3, rule 3).
+M: Nothing shows that `${index}` is less than the length of `${values}`.
+H: Check first with `if less(${index}, length(values: ${values})) then`, or leave first with `if not(less(${index}, length(values: ${values}))) then return; end if`. Or handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`.
+
 [unproven_index.changeable]
 # As unproven_index, when the index names a `mutable` or an `inout` parameter, which no check proves (SPEC.md section 7.3, rule 3).
 M: Nothing shows that `${index}` is less than the length of `${values}`.
@@ -1661,7 +1666,7 @@ M: `${name}` is opened outside this loop, and closed inside it.
 H: The loop could run again and use it after it's closed. Close it after the loop, or open it inside.
 ```
 
-`${close}` is `` `file_close(sink handle: ${name}) otherwise ...` `` for a `file`, `` `connection_close(sink peer: ${name}, linger_milliseconds: 1000) ...` `` for a `connection`, `` `listener_close(sink server: ${name}) ...` `` for a `listener`, `` `region_release(sink memory: ${name});` `` for a `region`, `` `queue_release(sink messages: ${name});` `` for a `queue of T`, `` `audio_close(sink device: ${name}) otherwise ...` `` for an `audio`, and `` `midi_close(sink input: ${name});` `` for a `midi`. The label is left out when `${name}` is the parameter's name.
+`${close}` is `` `file_close(sink handle: ${name}) otherwise ...` `` for a `file`, `` `file_table_close(sink table: ${name}) otherwise ...` `` for a `file_table`, `` `connection_close(sink peer: ${name}, linger_milliseconds: 1000) ...` `` for a `connection`, `` `listener_close(sink server: ${name}) ...` `` for a `listener`, `` `region_release(sink memory: ${name});` `` for a `region`, `` `queue_release(sink messages: ${name});` `` for a `queue of T`, `` `audio_close(sink device: ${name}) otherwise ...` `` for an `audio`, and `` `midi_close(sink input: ${name});` `` for a `midi`. The label is left out when `${name}` is the parameter's name.
 
 ### Modules
 

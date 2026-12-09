@@ -7,7 +7,7 @@ use std::net::{TcpListener, TcpStream};
 
 use std::rc::Rc;
 
-use super::eval::{bug, fault, place_mut, trap, Eval, Frame, Machine, Queue, Region, Resource, Stop};
+use super::eval::{bug, fault, place_mut, trap, Eval, FileTable, Frame, Machine, Queue, Region, Resource, Stop};
 use super::float;
 use super::ops;
 use super::system;
@@ -192,7 +192,9 @@ const MOST_REGION_BYTES: u64 = 1 << 40;
 /// `region_take(inout memory, count: n)` for the `slice of T` its
 /// `mutable` declares: `n` elements of T, every one zero. The region is
 /// charged as the runtime charges it, `n` times T's size in C from the next
-/// multiple of 16 bytes, so `no_room` comes exactly when it does there.
+/// multiple of 16 bytes of its newest block, or from the start of a new
+/// block as big as the first or the take. So it grows, and fails with
+/// `no_room` past 1 TiB in all, exactly when it does there.
 fn region_take<'p>(m: &mut Machine<'p>, f: &mut Frame<'p>, e: &'p Expr, args: &'p [Arg]) -> Eval<Result<Value, Value>> {
     let pos = e.pos;
     let (Type::Slice(elem), [memory, count]) = (m.ty(e)?, args) else { return Err(bug(pos)) };
@@ -206,25 +208,33 @@ fn region_take<'p>(m: &mut Machine<'p>, f: &mut Frame<'p>, e: &'p Expr, args: &'
             m.location(pos, Some(f.module))
         )));
     };
-    let Region { size, used } = *region(m, h, pos)?;
+    let Region { size, used, first, total } = *region(m, h, pos)?;
     let no_room = Ok(Err(Value::Choice(system::MEMORY_NO_ROOM, None)));
-    // As motl_region_take: align the start, then the bytes must fit.
-    let start = match used % 16 {
-        0 => used,
-        rest => match used.checked_add(16 - rest) {
-            Some(start) => start,
-            None => return no_room,
-        },
-    };
+    // As motl_region_take: the bytes, then the start in the newest block,
+    // aligned to 16, or a new block.
     let Some(bytes) = count.checked_mul(layout.size) else { return no_room };
-    if start > size || bytes > size - start {
-        return no_room;
-    }
+    let start = used.div_ceil(16).saturating_mul(16);
+    let grown = if bytes == 0 {
+        None
+    } else if size > 0 && start <= size && bytes <= size - start {
+        Some(Region { size, used: start + bytes, first, total })
+    } else {
+        let grow = bytes.max(first);
+        if grow > MOST_REGION_BYTES - total {
+            return no_room;
+        }
+        Some(Region { size: grow, used: bytes, first, total: total + grow })
+    };
     let n = m.room_for(count, layout.weight, pos)?;
     let values = if n == 0 { Vec::new() } else { vec![m.layouts.zero(m.p, &elem, pos)?; n] };
-    region(m, h, pos)?.used = start + bytes;
+    if let Some(grown) = grown {
+        *region(m, h, pos)? = grown;
+    }
     Ok(Ok(Value::Slice(Rc::new(values), 0, n)))
 }
+
+/// The most files a file table may hold (SPEC.md section 9.2).
+const MOST_TABLE_FILES: u64 = 65_536;
 
 /// The most messages a queue may hold (SPEC.md section 9.7).
 const MOST_QUEUE_MESSAGES: u64 = 16_777_216;
@@ -290,14 +300,14 @@ fn queue_use<'p>(
 fn queue<'a>(m: &'a mut Machine<'_>, h: usize, pos: Pos) -> Eval<&'a mut Queue> {
     match resource(m, h, pos)? {
         Resource::Queue(q) => Ok(q),
-        Resource::File(_) | Resource::Listener(_) | Resource::Conn(_) | Resource::Region(_) => Err(bug(pos)),
+        Resource::File(_) | Resource::Listener(_) | Resource::Conn(_) | Resource::Region(_) | Resource::FileTable(_) => Err(bug(pos)),
     }
 }
 
 fn region<'a>(m: &'a mut Machine<'_>, h: usize, pos: Pos) -> Eval<&'a mut Region> {
     match resource(m, h, pos)? {
         Resource::Region(region) => Ok(region),
-        Resource::File(_) | Resource::Listener(_) | Resource::Conn(_) | Resource::Queue(_) => Err(bug(pos)),
+        Resource::File(_) | Resource::Listener(_) | Resource::Conn(_) | Resource::Queue(_) | Resource::FileTable(_) => Err(bug(pos)),
     }
 }
 
@@ -354,21 +364,34 @@ fn resource<'a>(m: &'a mut Machine<'_>, h: usize, pos: Pos) -> Eval<&'a mut Reso
 fn file<'a>(m: &'a mut Machine<'_>, h: usize, pos: Pos) -> Eval<&'a mut File> {
     match resource(m, h, pos)? {
         Resource::File(file) => Ok(file),
-        Resource::Listener(_) | Resource::Conn(_) | Resource::Region(_) | Resource::Queue(_) => Err(bug(pos)),
+        Resource::Listener(_) | Resource::Conn(_) | Resource::Region(_) | Resource::Queue(_) | Resource::FileTable(_) => Err(bug(pos)),
+    }
+}
+
+/// The file in `place` of the file table `h`; a place that holds no file
+/// traps `bounds` (SPEC.md section 9.2).
+fn table_file<'a>(m: &'a mut Machine<'_>, h: usize, place: u64, pos: Pos) -> Eval<&'a mut File> {
+    match resource(m, h, pos)? {
+        Resource::FileTable(table) => {
+            usize::try_from(place).ok().and_then(|i| table.files.get_mut(i)).ok_or_else(|| trap("bounds"))
+        }
+        Resource::File(_) | Resource::Listener(_) | Resource::Conn(_) | Resource::Region(_) | Resource::Queue(_) => {
+            Err(bug(pos))
+        }
     }
 }
 
 fn listener<'a>(m: &'a mut Machine<'_>, h: usize, pos: Pos) -> Eval<&'a mut TcpListener> {
     match resource(m, h, pos)? {
         Resource::Listener(server) => Ok(server),
-        Resource::File(_) | Resource::Conn(_) | Resource::Region(_) | Resource::Queue(_) => Err(bug(pos)),
+        Resource::File(_) | Resource::Conn(_) | Resource::Region(_) | Resource::Queue(_) | Resource::FileTable(_) => Err(bug(pos)),
     }
 }
 
 fn conn<'a>(m: &'a mut Machine<'_>, h: usize, pos: Pos) -> Eval<&'a mut TcpStream> {
     match resource(m, h, pos)? {
         Resource::Conn(peer) => Ok(peer),
-        Resource::File(_) | Resource::Listener(_) | Resource::Region(_) | Resource::Queue(_) => Err(bug(pos)),
+        Resource::File(_) | Resource::Listener(_) | Resource::Region(_) | Resource::Queue(_) | Resource::FileTable(_) => Err(bug(pos)),
     }
 }
 
@@ -443,7 +466,7 @@ fn runtime(m: &mut Machine<'_>, name: &str, values: &mut [Value], pos: Pos, modu
             if size > MOST_REGION_BYTES {
                 return either(Err(system::MEMORY_NO_MEMORY));
             }
-            ok(open(m, Resource::Region(Region { size, used: 0 })))
+            ok(open(m, Resource::Region(Region { size, used: 0, first: size, total: size })))
         }
         "region_release" => {
             close(m, handle(values, 0, pos)?, pos)?;
@@ -546,7 +569,60 @@ fn runtime(m: &mut Machine<'_>, name: &str, values: &mut [Value], pos: Pos, modu
             outside(m, name)?;
             either(system::file_remove(&bytes(values, 0, pos)?).map(|()| Value::Void))
         }
-        "file_close" | "listener_close" => {
+        "file_table_create" => {
+            let capacity = u64_arg(values, 0, pos)?;
+            // As motl_file_table_create: 1 to 65536 places.
+            if !(1..=MOST_TABLE_FILES).contains(&capacity) {
+                return either(Err(system::MEMORY_NO_ROOM));
+            }
+            ok(open(m, Resource::FileTable(FileTable { files: Vec::new(), capacity })))
+        }
+        "file_table_create_file" | "file_table_open_read" => {
+            outside(m, name)?;
+            let path = bytes(values, 1, pos)?;
+            let h = handle(values, 0, pos)?;
+            let (held, capacity) = match resource(m, h, pos)? {
+                Resource::FileTable(table) => (table.files.len(), table.capacity),
+                Resource::File(_) | Resource::Listener(_) | Resource::Conn(_) | Resource::Region(_) | Resource::Queue(_) => {
+                    return Err(bug(pos))
+                }
+            };
+            if held as u64 >= capacity {
+                return either(Err(system::FILE_TOO_MANY_OPEN));
+            }
+            let opened =
+                if name == "file_table_create_file" { system::file_create(&path) } else { system::file_open_read(&path) };
+            match (opened, resource(m, h, pos)?) {
+                (Ok(file), Resource::FileTable(table)) => {
+                    table.files.push(file);
+                    ok(count(held))
+                }
+                (Err(code), _) => either(Err(code)),
+                (
+                    Ok(_),
+                    Resource::File(_) | Resource::Listener(_) | Resource::Conn(_) | Resource::Region(_) | Resource::Queue(_),
+                ) => Err(bug(pos)),
+            }
+        }
+        "file_table_write" => {
+            outside(m, name)?;
+            let b = bytes(values, 2, pos)?;
+            let (h, place) = (handle(values, 0, pos)?, u64_arg(values, 1, pos)?);
+            either(system::file_write(table_file(m, h, place, pos)?, &b).map(|()| count(b.len())))
+        }
+        "file_table_read" => {
+            outside(m, name)?;
+            let len = buffer(values, 2, pos)?.len();
+            let (h, place) = (handle(values, 0, pos)?, u64_arg(values, 1, pos)?);
+            match system::file_read(table_file(m, h, place, pos)?, len) {
+                Ok(data) => {
+                    fill_buffer(values, 2, &data, pos)?;
+                    ok(count(data.len()))
+                }
+                Err(code) => either(Err(code)),
+            }
+        }
+        "file_close" | "listener_close" | "file_table_close" => {
             // std closes without saying whether the close failed.
             close(m, handle(values, 0, pos)?, pos)?;
             ok(Value::Void)
@@ -589,7 +665,7 @@ fn runtime(m: &mut Machine<'_>, name: &str, values: &mut [Value], pos: Pos, modu
             let linger = u32_arg(values, 1, pos)?;
             match close(m, handle(values, 0, pos)?, pos)? {
                 Resource::Conn(peer) => either(system::connection_close(peer, linger).map(|()| Value::Void)),
-                Resource::File(_) | Resource::Listener(_) | Resource::Region(_) | Resource::Queue(_) => Err(bug(pos)),
+                Resource::File(_) | Resource::Listener(_) | Resource::Region(_) | Resource::Queue(_) | Resource::FileTable(_) => Err(bug(pos)),
             }
         }
         // Resetting a connection needs SO_LINGER with a zero time, which

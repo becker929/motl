@@ -1,0 +1,8 @@
+// expect: error handle_not_closed 8:1
+// A file table is a handle: it must be
+// closed, which closes its files.
+function main
+ mutable outputs: file_table = file_table_create(capacity: 2) otherwise
+  return;
+ end otherwise
+end function

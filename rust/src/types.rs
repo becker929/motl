@@ -80,6 +80,8 @@ impl IntK {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum HandleK {
     File,
+    /// Several open files, each in a numbered place (SPEC.md section 9.2).
+    FileTable,
     Listener,
     Conn,
     /// Memory reserved at run time (SPEC.md section 9.6).
@@ -94,6 +96,7 @@ impl HandleK {
     pub fn name(self) -> &'static str {
         match self {
             HandleK::File => "file",
+            HandleK::FileTable => "file_table",
             HandleK::Listener => "listener",
             HandleK::Conn => "connection",
             HandleK::Region => "region",
@@ -104,6 +107,7 @@ impl HandleK {
     pub fn c_name(self) -> &'static str {
         match self {
             HandleK::File => "motl_file",
+            HandleK::FileTable => "motl_file_table",
             HandleK::Listener => "motl_listener",
             HandleK::Conn => "motl_conn",
             HandleK::Region => "motl_region",
@@ -306,6 +310,7 @@ pub fn builtin_type(name: &str) -> Option<Type> {
         "f64" => Type::F64,
         "bool" => Type::Bool,
         "file" => Type::Handle(HandleK::File),
+        "file_table" => Type::Handle(HandleK::FileTable),
         "listener" => Type::Handle(HandleK::Listener),
         "connection" => Type::Handle(HandleK::Conn),
         "region" => Type::Handle(HandleK::Region),
@@ -328,7 +333,7 @@ pub fn builtin_type(name: &str) -> Option<Type> {
 
 /// The built-in type names (SPEC.md section 7.1), reserved.
 pub const BUILTIN_TYPE_NAMES: &[&str] = &[
-    "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64", "bool", "str", "file", "listener", "connection",
+    "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64", "bool", "str", "file", "file_table", "listener", "connection",
     "region", "audio", "midi", "midi_message", "io_error", "file_error", "net_error", "format_error", "argument_error",
     "memory_error", "queue_error", "input_error", "audio_error", "midi_error",
 ];

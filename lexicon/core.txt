@@ -362,6 +362,7 @@ store: a kept value
 subtract: take one number away from another
 sum: the result of adding
 swap: exchange two values
+table: things kept in numbered places, found by their number
 tag: a short label attached to a value
 tail: the part after the first
 take: remove and use

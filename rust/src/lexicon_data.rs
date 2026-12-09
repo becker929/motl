@@ -515,6 +515,7 @@ pub const WORDS: &[(&str, usize)] = &[
     ("swap", 0),
     ("sweep", 1),
     ("synthesis", 1),
+    ("table", 0),
     ("tag", 0),
     ("tail", 0),
     ("take", 0),

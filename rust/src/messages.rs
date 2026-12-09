@@ -1496,6 +1496,12 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "unproven_index.constant",
+        message: r#"Nothing shows that `${index}` is less than the length of `${values}`."#,
+        help: r#"Check first with `if less(${index}, length(values: ${values})) then`, or leave first with `if not(less(${index}, length(values: ${values}))) then return; end if`. Or handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`."#,
+        names: false,
+    },
+    Template {
         key: "unproven_index.changeable",
         message: r#"Nothing shows that `${index}` is less than the length of `${values}`."#,
         help: r#"`${index}` can change, so checking it proves nothing. Copy it first, `let place: u64 = ${index};`, then check `if less(place, length(values: ${values})) then`. Or handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`."#,

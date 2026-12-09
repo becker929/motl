@@ -87,7 +87,8 @@ def rust_type(ty):
     simple = {'u8': 'Type::Int(IntK::U8)', 'u16': 'Type::Int(IntK::U16)', 'u32': 'Type::Int(IntK::U32)',
               'u64': 'Type::Int(IntK::U64)', 'i64': 'Type::Int(IntK::I64)', 'bool': 'Type::Bool',
               'f32': 'Type::F32', 'f64': 'Type::F64',
-              'file': 'Type::Handle(HandleK::File)', 'listener': 'Type::Handle(HandleK::Listener)',
+              'file': 'Type::Handle(HandleK::File)', 'file_table': 'Type::Handle(HandleK::FileTable)',
+              'listener': 'Type::Handle(HandleK::Listener)',
               'connection': 'Type::Handle(HandleK::Conn)', 'region': 'Type::Handle(HandleK::Region)',
               'audio': 'Type::Handle(HandleK::Audio)', 'midi': 'Type::Handle(HandleK::Midi)',
               'midi_message': 'Type::Struct(MIDI_MESSAGE)'}

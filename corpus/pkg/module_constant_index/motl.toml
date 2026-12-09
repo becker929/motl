@@ -1,0 +1,4 @@
+name = "module_constant_index"
+kind = "program"
+stack_budget = 262144
+lexicons = []

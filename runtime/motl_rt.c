@@ -316,37 +316,71 @@ const char *__asan_default_options(void) {
     return "allocator_may_return_null=1";
 }
 
+/* more than 1 TiB in all is never given (SPEC.md section 9.6) */
+#define MOTL_REGION_MOST ((uint64_t)1 << 40)
+
+/* A zeroed block of bytes bytes after its header, which points to before;
+ * NULL if the system won't give it. */
+static uint8_t *region_block(uint64_t bytes, uint8_t *before) {
+    uint8_t *block;
+    if (bytes > (uint64_t)SIZE_MAX - MOTL_REGION_HEADER) return NULL;
+    block = calloc((size_t)bytes + MOTL_REGION_HEADER, 1);
+    if (block != NULL) memcpy(block, &before, sizeof before);
+    return block;
+}
+
 uint32_t motl_region_create(uint64_t bytes, motl_region *out) {
-    uint8_t *base = NULL;
+    uint8_t *block = NULL;
     if (bytes > 0) {
-        /* more than 1 TiB is never given (SPEC.md section 9.6) */
-        if (bytes > ((uint64_t)1 << 40) || bytes > (uint64_t)SIZE_MAX) return MOTL_MEMORY_NO_MEMORY + 1;
-        base = calloc((size_t)bytes, 1);
-        if (base == NULL) return MOTL_MEMORY_NO_MEMORY + 1;
+        if (bytes > MOTL_REGION_MOST) return MOTL_MEMORY_NO_MEMORY + 1;
+        block = region_block(bytes, NULL);
+        if (block == NULL) return MOTL_MEMORY_NO_MEMORY + 1;
     }
-    out->base = base;
+    out->block = block;
     out->size = bytes;
     out->used = 0;
+    out->first = bytes;
+    out->total = bytes;
     return 0;
 }
 
 uint32_t motl_region_take(motl_region *memory, uint64_t count, uint64_t size, void **out) {
-    uint64_t start = memory->used;
-    uint64_t bytes;
-    if (start % 16 != 0) {
-        if (start > UINT64_MAX - 16) return MOTL_MEMORY_NO_ROOM + 1;
-        start += 16 - start % 16;
-    }
+    /* used <= size <= 2^40, so rounding it up to 16 can't overflow */
+    uint64_t start = (memory->used + 15) / 16 * 16;
+    uint64_t bytes, grow;
+    uint8_t *block;
     if (size != 0 && count > UINT64_MAX / size) return MOTL_MEMORY_NO_ROOM + 1;
     bytes = count * size;
-    if (start > memory->size || bytes > memory->size - start) return MOTL_MEMORY_NO_ROOM + 1;
-    *out = memory->base == NULL ? NULL : memory->base + start;
-    memory->used = start + bytes;
+    if (bytes == 0) {
+        *out = NULL;
+        return 0;
+    }
+    if (memory->block != NULL && start <= memory->size && bytes <= memory->size - start) {
+        *out = memory->block + MOTL_REGION_HEADER + start;
+        memory->used = start + bytes;
+        return 0;
+    }
+    /* another block: as big as the first, or as the take */
+    grow = bytes > memory->first ? bytes : memory->first;
+    if (grow > MOTL_REGION_MOST - memory->total) return MOTL_MEMORY_NO_ROOM + 1;
+    block = region_block(grow, memory->block);
+    if (block == NULL) return MOTL_MEMORY_NO_ROOM + 1;
+    memory->block = block;
+    memory->size = grow;
+    memory->used = bytes;
+    memory->total += grow;
+    *out = block + MOTL_REGION_HEADER;
     return 0;
 }
 
 void motl_region_release(motl_region memory) {
-    free(memory.base);
+    uint8_t *block = memory.block;
+    while (block != NULL) {
+        uint8_t *before;
+        memcpy(&before, block, sizeof before);
+        free(block);
+        block = before;
+    }
 }
 
 /* queues */
@@ -857,6 +891,62 @@ uint32_t motl_file_remove(const uint8_t *path, uint64_t path_len) {
         return file_err(e);
     }
     return 0;
+}
+
+/* file tables */
+
+#define MOTL_FILE_TABLE_MOST 65536u
+
+uint32_t motl_file_table_create(uint64_t capacity, motl_file_table *out) {
+    motl_file *files;
+    if (capacity < 1 || capacity > MOTL_FILE_TABLE_MOST) return MOTL_MEMORY_NO_ROOM + 1;
+    files = calloc((size_t)capacity, sizeof *files);
+    if (files == NULL) return MOTL_MEMORY_NO_MEMORY + 1;
+    out->files = files;
+    out->count = 0;
+    out->capacity = capacity;
+    return 0;
+}
+
+/* Opens path with flags into the next place of table. */
+static uint32_t table_open(motl_file_table *table, const uint8_t *path, uint64_t len, int flags, uint64_t *place) {
+    uint32_t r;
+    if (table->count >= table->capacity) return MOTL_FILE_TOO_MANY_OPEN + 1;
+    r = open_path(path, len, flags, &table->files[table->count]);
+    if (r != 0) return r;
+    *place = table->count;
+    table->count += 1;
+    return 0;
+}
+
+uint32_t motl_file_table_create_file(motl_file_table *table, const uint8_t *path, uint64_t path_len, uint64_t *place) {
+    return table_open(table, path, path_len, O_WRONLY | O_CREAT | O_EXCL, place);
+}
+
+uint32_t motl_file_table_open_read(motl_file_table *table, const uint8_t *path, uint64_t path_len, uint64_t *place) {
+    return table_open(table, path, path_len, O_RDONLY, place);
+}
+
+uint32_t motl_file_table_write(motl_file_table *table, uint64_t place, const uint8_t *bytes, uint64_t len,
+                               uint64_t *count) {
+    if (place >= table->count) motl_trap(MOTL_TRAP_BOUNDS);
+    return motl_file_write(&table->files[place], bytes, len, count);
+}
+
+uint32_t motl_file_table_read(motl_file_table *table, uint64_t place, uint8_t *buf, uint64_t len, uint64_t *count) {
+    if (place >= table->count) motl_trap(MOTL_TRAP_BOUNDS);
+    return motl_file_read(&table->files[place], buf, len, count);
+}
+
+uint32_t motl_file_table_close(motl_file_table table) {
+    uint32_t first = 0;
+    uint64_t i;
+    for (i = 0; i < table.count; i++) {
+        uint32_t r = motl_file_close(table.files[i]);
+        if (first == 0) first = r;
+    }
+    free(table.files);
+    return first;
 }
 
 /* Sockets */

@@ -1,0 +1,9 @@
+// expect: error unproven_index 7:28
+// `minimum(count, 9)` is at most 9, which is more than the array holds.
+function main
+ let numbers: array 4 of u64 = array(1, 2, 3, 4);
+ let count: u64 = 3;
+ for index in 0 until minimum(count, 9) do
+  print_u64(value: numbers at index);
+ end for
+end function
