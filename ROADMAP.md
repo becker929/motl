@@ -72,7 +72,7 @@ Explicit match arms added most of the new lines. Phase 2's node table should mor
 6. **One parser (phase 2).** Done 8 Dec. `motlc fmt` prints the stored form from the compiler's own parser; `tools/format.py`, its separate parser and the v0.1 converter are gone. It printed the same text as `format.py` for every program, view and document it parses.
 7. **Smaller code (phase 2).** Done 8 Dec. The parser numbers every expression, statement and path (`ExprId`, `StmtId`, `PathId`, unique across modules), and the checker keeps its facts in tables by number instead of hash maps keyed by node addresses. `rust/src/walk.rs` is one walk, made in a borrowing and a changing form, that replaced four hand-written ones (mentions, struct literals, reachable calls, declared names). It saved less than hoped: 82 code lines net, and no `.clone()` calls, because those copy types and names, not node keys. The passes that follow control flow keep their own walks.
 8. **A second opinion (phase 3).** A reference interpreter runs programs; its results must match the compiled C. It brings back what three-way agreement gave, and later powers a step debugger.
-9. **Language server (phase 3).** Errors as you type, hover that shows `less(a, b)` as `a < b`, go-to-definition, fix-its from help texts.
+9. **Language server (phase 3).** Done 8 Dec. `motlc lsp` gives errors as you type, hover that shows `less(a, b)` as `a < b`, go-to-definition across a package, formatting, and fix-its from help texts (rust/README.md, "The language server").
 10. **WebAssembly (phase 4).** The IDE checks and formats code on the phone, with no server.
 
 ## ZPKT: from Live to one MotL engine
