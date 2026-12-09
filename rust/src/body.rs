@@ -1011,10 +1011,12 @@ impl<'a> Fx<'a> {
             let local = self.local_mut(i, pos)?;
             local.read = true;
             let t = local.ty.clone();
+            let fact = LocalRef { pos: local.pos, kind: local.kind, ty: t.clone() };
             if t.is_handle() && !ex.handle_ok {
                 self.report("handle_copy", pos, &[("name", name)]);
             }
             self.an.path.insert(path.id, PathRoot::Local);
+            self.an.local.insert(path.id, fact);
             return Some((t, 0));
         }
         let (p, module) = (self.p, self.module);
@@ -1131,7 +1133,9 @@ impl<'a> Fx<'a> {
             local.read = true;
         }
         let t = local.ty.clone();
+        let fact = LocalRef { pos: local.pos, kind: local.kind, ty: t.clone() };
         self.an.path.insert(path.id, PathRoot::Local);
+        self.an.local.insert(path.id, fact);
         self.parts(path, t, 0, false, handled)
     }
 
