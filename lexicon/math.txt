@@ -1,5 +1,6 @@
 # Mathematics: numbers, arithmetic and geometry.
 altitude: the height of a point above a plane
+angle: an amount of turning, in radians
 area: the size of a flat surface
 arithmetic: computing with numbers
 base: the number that is raised to a power

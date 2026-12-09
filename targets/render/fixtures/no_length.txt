@@ -1,0 +1,3 @@
+# no length
+tempo 120
+0 kick 50 100

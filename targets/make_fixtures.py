@@ -18,6 +18,7 @@ from collections import deque
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import bs1770  # noqa: E402
+import synth  # noqa: E402
 
 
 def write(rel, data):
@@ -392,9 +393,24 @@ def wav_fixtures():
     write(d + 'output.expected', '\n'.join(lines))
 
 
+def render_fixtures():
+    """The golden renders of the scores in render/fixtures (written by hand),
+    and output.expected."""
+    d = 'render/fixtures/'
+    for name in ('groove', 'slow'):
+        rate, samples = synth.render(open(os.path.join(HERE, d, name + '.txt'), encoding='utf-8').read())
+        synth.write(os.path.join(HERE, d, name + '.reference.wav'), rate, samples)
+    lines = []
+    for args in synth.COMMANDS:
+        out, status, _ = synth.expected(os.path.join(HERE, d), args)
+        lines.append('$ render %s\n%sexit %d\n' % (' '.join(args), out, status))
+    write(d + 'output.expected', '\n'.join(lines))
+
+
 parser_fixtures()
 graph_fixtures()
 game_fixtures()
 http_fixtures()
 wav_fixtures()
+render_fixtures()
 print('wrote the fixtures')

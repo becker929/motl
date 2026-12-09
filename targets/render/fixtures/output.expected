@@ -1,0 +1,35 @@
+$ render groove.txt groove.wav
+wrote 360000 frames
+exit 0
+
+$ render slow.txt slow.wav
+wrote 218226 frames
+exit 0
+
+$ render broken.txt broken.wav
+bad score at line 5
+exit 1
+
+$ render no_length.txt no_length.wav
+bad score: no length
+exit 1
+
+$ render past_end.txt past_end.wav
+bad score at line 3
+exit 1
+
+$ render odd_rate.txt odd_rate.wav
+bad score at line 2
+exit 1
+
+$ render missing.txt missing.wav
+can't open the score
+exit 1
+
+$ render groove.txt slow.txt
+can't write the output
+exit 1
+
+$ render groove.txt
+usage: render SCORE OUTPUT
+exit 2

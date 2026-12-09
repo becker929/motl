@@ -1,0 +1,5 @@
+tempo 120
+0 kick 50 100
+16 kick 50 100
+
+length 16
