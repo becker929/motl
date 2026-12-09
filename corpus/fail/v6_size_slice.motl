@@ -1,0 +1,15 @@
+// expect: error unproven_index 7:30
+// An array's size says nothing about a slice's length (SPEC.md section 7.3).
+function total takes values: slice of u64 returns u64
+ let counts: array 4 of u64 = fill(value: 1);
+ mutable sum: u64 = 0;
+ for index in 0 until length(values: counts) do
+  set sum to add(sum, values at index);
+ end for
+ return sum;
+end function
+
+function main
+ let numbers: array 6 of u64 = fill(value: 3);
+ print_u64(value: total(values: numbers));
+end function

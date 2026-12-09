@@ -351,20 +351,24 @@ impl<'p> Machine<'p> {
                 Err(flow) => Ok(flow),
             },
             StatementKind::Assign { target, value, otherwise, .. } => {
-                let place = match otherwise {
-                    Some(oc) if self.p.annot.else_kind.get(s.id) == Some(&ElseKind::Index) => {
+                // The target first, then the value (SPEC.md section 8.3).
+                let (place, value_handler) = match otherwise {
+                    Some(oc) if self.p.annot.else_kind.get(s.id) == Some(&ElseKind::Target) => {
                         match self.checked_place(f, target, oc)? {
-                            Ok(place) => place,
+                            Ok(place) => (place, None),
                             Err(flow) => return Ok(flow),
                         }
                     }
-                    Some(_) | None => self.place(f, target, target.parts.len())?,
+                    Some(_) | None => (self.place(f, target, target.parts.len())?, otherwise.as_ref()),
                 };
                 // The checker allows no whole slice to be set (SPEC.md section 7.1).
                 if place.steps.is_empty() && matches!(self.get(f, &place, s.pos)?, Value::Slice(..)) {
                     return Err(bug(s.pos));
                 }
-                let v = self.expr(f, value)?;
+                let v = match self.handled(f, s, value, value_handler)? {
+                    Ok(v) => v,
+                    Err(flow) => return Ok(flow),
+                };
                 *place_mut(self.p, f, &place, s.pos)? = v;
                 Ok(Flow::Next)
             }
@@ -521,8 +525,9 @@ impl<'p> Machine<'p> {
         Ok((Err(value), 0, count))
     }
 
-    /// The value of a `let`, `mutable`, `_ =` or `return`, unwrapped by its
-    /// handler (SPEC.md section 8.3): the value, or how the handler left.
+    /// The value of a `let`, `mutable`, `set`, `_ =` or `return`, unwrapped
+    /// by its handler (SPEC.md section 8.3): the value, or how the handler
+    /// left.
     fn handled(
         &mut self,
         f: &mut Frame<'p>,
@@ -553,6 +558,8 @@ impl<'p> Machine<'p> {
                     Err(flow) => Ok(Err(flow)),
                 }
             }
+            // A `set` target's handler: the value has none.
+            Some(ElseKind::Target) => Err(bug(init.pos)),
             Some(ElseKind::Fallible) | None => match self.call(f, init)? {
                 Ok(v) => Ok(Ok(v)),
                 Err(error) => Ok(Err(self.handler(f, oc, Some(error))?)),

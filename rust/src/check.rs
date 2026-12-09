@@ -123,6 +123,9 @@ pub enum ElseKind {
     Optional,
     /// The value's last index may be out of range (SPEC.md section 7.3).
     Index,
+    /// A `set` target's last index may be out of range: the handler is
+    /// that index's, not the value's (SPEC.md section 8.3).
+    Target,
 }
 
 /// A node number that indexes a `Table`.

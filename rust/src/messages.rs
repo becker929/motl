@@ -1486,7 +1486,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "unproven_index",
         message: r#"Nothing shows that `${index}` is less than the length of `${values}`."#,
-        help: r#"Handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`. Or prove it: loop `for ${index} in 0 until length(values: ${values}) do`, or check first with `if less(${index}, length(values: ${values})) then`."#,
+        help: r#"Handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`. Or prove it: loop `for ${index} in 0 until length(values: ${values}) do`, check first with `if less(${index}, length(values: ${values})) then`, or leave first with `if not(less(${index}, length(values: ${values}))) then return; end if`."#,
         names: false,
     },
     Template {
@@ -1631,6 +1631,12 @@ pub const TEMPLATES: &[Template] = &[
         key: "unhandled_error.nested_void",
         message: r#"`${name}` can fail, so it can't be used inside another expression."#,
         help: r#"It gives no value. Call it as a statement of its own and handle the error: `${name}(...) otherwise ...`."#,
+        names: false,
+    },
+    Template {
+        key: "unhandled_error.set_index",
+        message: r#"`${name}` can fail with ${type}, and the `otherwise` here handles the index, not this call."#,
+        help: r#"When nothing proves the target's index in range, a `set`'s handler is the index's. Handle the call first, `let value: ${t} = ${name}(...) otherwise ... end otherwise`, then set the target to `value`. Or prove the index, and the handler is the call's."#,
         names: false,
     },
     Template {

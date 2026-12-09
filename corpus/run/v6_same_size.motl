@@ -1,0 +1,33 @@
+// expect: exit 0
+// An array's length is its size, so an index less than one array's length
+// is in range in any array at least that long (SPEC.md section 7.3).
+constant scales: array 4 of u64 = array(1, 2, 3, 4);
+
+function main
+ let flags: array 4 of bool = array(true, false, true, false);
+ mutable totals: array 4 of u64 = fill(value: 0);
+ mutable bigger: array 6 of u64 = fill(value: 0);
+ for index in 0 until length(values: flags) do
+  if flags at index then
+   set totals at index to scales at index;
+  end if
+  set bigger at index to add(totals at index, 10);
+ end for
+ for value in bigger do
+  print_u64(value);
+  print(text: " ");
+ end for
+ print(text: "\n");
+ mutable grid: array 3 of array 4 of u64 = fill(value: fill(value: 0));
+ for row in 0 until length(values: grid) do
+  for column in 0 until length(values: grid at 0) do
+   set grid at row at column to multiply(add(row, 1), scales at column);
+  end for
+ end for
+ let place: u64 = 2;
+ if less(place, length(values: totals)) then
+  print_u64(value: add(grid at 1 at place, bigger at place));
+  print_bool(value: flags at place);
+ end if
+ print(text: "\n");
+end function

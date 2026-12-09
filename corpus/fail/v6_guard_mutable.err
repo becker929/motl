@@ -1,0 +1,2 @@
+error: unproven_index at 10:27: Nothing shows that `place` is less than the length of `numbers`.
+  help: `place` can change, so checking it proves nothing. Copy it first, `let place: u64 = place;`, then check `if less(place, length(values: numbers)) then`. Or handle it: `let value: T = numbers at place otherwise ... end otherwise`.

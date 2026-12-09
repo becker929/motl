@@ -1,0 +1,12 @@
+// expect: error unproven_index 9:31
+// A `let` proves only when its value is `length(values: V)` itself
+// (SPEC.md section 7.3).
+function main
+ let numbers: array 4 of u64 = array(1, 2, 3, 4);
+ let count: u64 = add(length(values: numbers), 1);
+ mutable sum: u64 = 0;
+ for index in 0 until count do
+  set sum to add(sum, numbers at index);
+ end for
+ print_u64(value: sum);
+end function

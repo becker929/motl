@@ -1,0 +1,2 @@
+error: type_mismatch at 17:45: `run` fails with `problem`, but this is `format_error`.
+  help: `fail` takes a variant of the error type: `fail problem.something;`.

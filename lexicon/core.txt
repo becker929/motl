@@ -301,6 +301,7 @@ red: the colour red
 region: a block of memory that values are taken from and given back all at once
 release: give back what was taken, such as a region's memory
 remainder: what is left after division
+remove: take away, so that it is no longer there, as a file from its directory
 repeat: do again
 require: demand that something holds
 reset: dropped by the other end

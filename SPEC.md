@@ -1,8 +1,8 @@
-# MotL v0.5
+# MotL v0.6
 
-This is the language the compiler implements: MotL v0.5, as far as it is built. It is MotL v0.1 as described in the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB). v0.2 changed the syntax so every mark has one job and everything else is a word; v0.3 settled the decisions in DECISIONS.md (section 4); v0.4 adds what offline audio needs. It adds math operations, float printing, program arguments, choices with data and regions. v0.5 adds what real-time audio needs: real-time functions (section 8.6), threads (section 8.7), queues (section 9.7), standard input (section 9.1), the audio device (section 9.8) and MIDI input (section 9.9). Where this file and the compilers disagree, this file wins. Where this file is unclear, fix this file first, then the compilers.
+This is the language the compiler implements: MotL v0.6, as far as it is built. It is MotL v0.1 as described in the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB). v0.2 changed the syntax so every mark has one job and everything else is a word; v0.3 settled the decisions in DECISIONS.md (section 4); v0.4 adds what offline audio needs. It adds math operations, float printing, program arguments, choices with data and regions. v0.5 adds what real-time audio needs: real-time functions (section 8.6), threads (section 8.7), queues (section 9.7), standard input (section 9.1), the audio device (section 9.8) and MIDI input (section 9.9). v0.6 adds what the engine's friction log asked for: handlers on `set` (section 8.3), more index proofs (section 7.3), `file_remove` (section 9.2) and `argument_length` (section 9.5). Where this file and the compilers disagree, this file wins. Where this file is unclear, fix this file first, then the compilers.
 
-v0.5 has integer and float types, booleans, fixed arrays, slices (as parameters only), structs, closed choices (whose variants may carry data), optionals, error unions, functions with parameter modes, move-only handles, threads that share only queues, modules and packages, tests, and a small runtime for standard input and output, files, sockets, memory, queues, time, program arguments, the audio device and MIDI. Anything not described here is absent.
+v0.6 has integer and float types, booleans, fixed arrays, slices (as parameters only), structs, closed choices (whose variants may carry data), optionals, error unions, functions with parameter modes, move-only handles, threads that share only queues, modules and packages, tests, and a small runtime for standard input and output, files, sockets, memory, queues, time, program arguments, the audio device and MIDI. Anything not described here is absent.
 
 Section 16 lists where this file narrows the design doc, and why.
 
@@ -465,10 +465,17 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 - Indexing: `values at index` on an array or slice, where `index` is `u64` (narrower unsigned types widen; a signed index is `type_mismatch`). Indexing anything else: `not_indexable` at the `at`.
 - **An index is proven or handled.** `values at index` is *proven* in range when one of these holds, where `values` is compared as written up to its `at`:
   1. `index` is an integer literal and `values` is an array longer than it.
-  2. `index` is the variable of a `for index in lo until hi do` that holds the indexing, and `hi` is `length(values: V)` with `V` written exactly as `values`, or an integer literal no larger than the length of the array `values`.
-  3. `index` is a plain name of a `let`, a `for` variable or a parameter that isn't `inout`, and the indexing is in the `then` block of `if less(index, B) then`, or in the second argument of `and(less(index, B), ...)`, where `B` is as `hi` in rule 2. An `if` whose condition is `and(C1, C2)` proves in its `then` block what `if C1` and `if C2` would each prove, and so on for an `and` inside either: `if and(less(place, length(values: line)), less(index, length(values: input))) then` proves both indexes. `or` and `not` prove nothing.
+  2. `index` is the variable of a `for index in lo until hi do` that holds the indexing, and `hi` is a **bound** of `values`:
+     - `length(values: V)` with `V` written exactly as `values`;
+     - when `values` is an array: an integer literal, or `length(values: V)` where `V` is an array, no larger than the length of `values`. An array's length is its size, so an index less than one array's length is in range in every array at least that long: `for index in 0 until length(values: flags) do` proves `totals at index` when `totals` has at least as many elements as `flags`;
+     - the name of a `let` declared `u64` whose value is `length(values: V)`, with no handler: it is a bound wherever `length(values: V)` would be, as long as it is visible. `let count: u64 = length(values: samples);` then `for index in 0 until count do` proves `samples at index`. Neither can change: a `let` is never set, an array's length is its size, and a slice is never set (section 7.1). A `mutable` copy proves nothing, nor does any other value, such as `add(length(values: samples), 0)` or a copy of the copy.
+  3. `index` is a plain name of a `let`, a `for` variable or a parameter that isn't `inout`, and a condition known where the indexing is says `less(index, B)`, where `B` is a bound of `values`.
 
-  No other fact counts, however true. An index that isn't proven must be the last index of the whole value of a `let`, `mutable`, `_ =` or `return`, or of a `set` target, with a handler: `let byte: u8 = bytes at place otherwise ... end otherwise`. The handler runs when the index is not less than the length, and has no `failure` (`bad_else` at a `failure` in it). Anywhere else: `unproven_index` at the `at`. A proven index is still checked at run time; it can't fail, so it never traps.
+  **Known conditions.** A condition `C` is known true in the `then` block of `if C then`, and in the second argument of `and(C, ...)`. It is known false in the `else` block of `if C then`, in an `else_if` after it (its condition and its block), and in the second argument of `or(C, ...)`, which runs only when `C` is false. After an `if` where one branch reaches its end and every other branch ends (section 8.4), the statements after it, to the end of its block, know what that branch knows. An `if` with no `else` has an empty one, which reaches its end. So after a **guard**, `if not(less(index, length(values: samples))) then fail ...; end if`, `samples at index` is proven.
+
+  **What a known condition says.** A true `less(index, B)` says that `index` is less than `B`. A true `and(C1, C2)` says what `C1` and `C2` each say when true, and a false `or(C1, C2)` what each says when false. `not(C)` says what `C` says when the opposite is known. Nothing else says anything: not a true `or`, a false `and`, or any other call. `if and(less(place, length(values: line)), less(index, length(values: input))) then` proves both indexes in its `then` block, and so does `if not(and(...)) then return; end if` after it.
+
+  No other fact counts, however true. An index that isn't proven must be the last index of the whole value of a `let`, `mutable`, `set`, `_ =` or `return`, or of a `set` target, with a handler: `let byte: u8 = bytes at place otherwise ... end otherwise`. The handler runs when the index is not less than the length, and has no `failure` (`bad_else` at a `failure` in it). Anywhere else: `unproven_index` at the `at`. A proven index is still checked at run time; it can't fail, so it never traps.
 
 ### 7.4 Handles
 
@@ -547,10 +554,11 @@ The compilers take the lexicons from these files when they are built, the way th
 
 - `some value` has the expected optional type `optional T`; with no expected type, it is `optional T` where T is the value's type. `none` needs an expected type.
 - A function declared `fails E` returns either its result or an error, a variant of the choice E. In its body, `fail value;` returns the error, which must be of type E. E may be a choice with data: `fail make parse_error.bad_byte(position: index);`. `fail` in a function without `fails`: `type_mismatch` at `fail`.
-- **Every call to a function that fails must be handled where it is made**, by a handler on the statement that contains it, and it must be the whole value of a `let`, `mutable`, `_ =` or `return` (`let value: T = call(...) otherwise ... end otherwise`, `return call(...) otherwise fail;`) or the whole statement (`call(...) otherwise ... end otherwise`). A failing call anywhere else, or with no handler: `unhandled_error` at the call's name.
+- **Every call to a function that fails must be handled where it is made**, by a handler on the statement that contains it, and it must be the whole value of a `let`, `mutable`, `set`, `_ =` or `return` (`let value: T = call(...) otherwise ... end otherwise`, `set total to call(...) otherwise fail;`, `return call(...) otherwise fail;`) or the whole statement (`call(...) otherwise ... end otherwise`). A failing call anywhere else, or with no handler: `unhandled_error` at the call's name.
+- A `set` has one handler. When nothing proves its target's last index in range (section 7.3), the handler is that index's, and the value has none: a failing call that is the whole value is then `unhandled_error` at its name (`unhandled_error.set_index`). Otherwise the handler is the value's, by the same rules as on a `let`. The target is evaluated first, then the value; when the handler runs, nothing is set.
 - Inside a handler, the keyword `failure` is the error value, of type E. In a handler inside another handler, `failure` is the inner one's; to use the outer one there, name it first: `let outer: E = failure;`. `failure` outside every handler: `syntax_error`.
 - `otherwise fail;` fails with the same error, in a function that `fails` the same choice. It is the stored form of a handler whose only statement is `fail failure;`.
-- An optional is unwrapped the same way: `let value: T = maybe otherwise ... end otherwise`. `maybe` is any expression of type `optional T`. Its handler has no `failure`: using it there is `bad_else` at it.
+- An optional is unwrapped the same way: `let value: T = maybe otherwise ... end otherwise`, or `set value to maybe otherwise ... end otherwise`. `maybe` is any expression of type `optional T`. Its handler has no `failure`: using it there is `bad_else` at it.
 - The handler **must end** (section 8.4): leave by `return`, `fail`, `break`, `continue` or `exit`. Otherwise `else_not_ending` at its `end`.
 - A handler on a value that neither fails nor is optional: `bad_else` at `otherwise`.
 
@@ -628,8 +636,11 @@ The runtime is the program's whole view of the OS. Each function below is a buil
 | `file_open_under` | `takes root: slice of u8, path: slice of u8 returns file fails file_error` — opens a regular file inside the directory `root`, by the rules below |
 | `file_size` | `takes inout handle: file returns u64 fails file_error` — the file's size in bytes at the time of the call |
 | `file_close` | `takes sink handle: file fails file_error` |
+| `file_remove` | `takes path: slice of u8 fails file_error` — removes the file at `path`, by the rules below |
 
 Paths are relative to the current directory or absolute. A path that is empty, longer than 1023 bytes, or contains a zero byte fails with `bad_path`.
+
+`file_remove(path)` removes the directory entry `path`, so the name is gone. It removes a file, or a symbolic link itself, never what the link points to. A directory fails with `is_directory`, and nothing is removed. A name that isn't there fails with `not_found`, and a name below something that isn't a directory with `not_directory`. A file that is open stays readable and writable through its handle until it is closed: the program that made a file can remove it when a later step fails, before or after closing it.
 
 `file_open_under(root, path)` never leaves `root`, and what it opens doesn't depend on the volume:
 
@@ -682,9 +693,10 @@ The variants, in ordinal order, and the errno values each maps from. Any other e
 | Function | Signature |
 |---|---|
 | `argument_count` | `returns u64` — how many arguments the program was started with, not counting its own name |
+| `argument_length` | `takes index: u64 returns u64 fails argument_error` — the length in bytes of argument `index`, counted from 0 |
 | `argument_copy` | `takes index: u64, inout buffer: slice of u8 returns u64 fails argument_error` — copies argument `index`, counted from 0, to the start of `buffer`, and returns its length in bytes |
 
-`argument_copy` fails with `missing` when `index` is not less than `argument_count()`, and with `no_room` when the argument is longer than `buffer`; then it copies nothing. An argument's bytes are the bytes the program was given, which need not be UTF-8. A test build (section 13) has no arguments.
+`argument_length` and `argument_copy` fail with `missing` when `index` is not less than `argument_count()`. `argument_copy` fails with `no_room` when the argument is longer than `buffer`; then it copies nothing. So a program can ask an argument's length first and take just that much from a region (section 9.6). An argument's bytes are the bytes the program was given, which need not be UTF-8. A test build (section 13) has no arguments.
 
 ### 9.6 Regions
 
@@ -1041,13 +1053,13 @@ A line's share is where `-O2` put the machine code, not what the line costs. A c
 - **Words.** The design doc asks for a language without ambiguous words. Section 7.5 carries that to names: every declared name is made of words from a lexicon, each with one meaning. That is the rule. The norm, which the rule can't check, is that a name says what it is: MotL's keywords and built-ins are whole words for that reason. Only spelling is checked, against one definition per word; the compiler can't check that a program uses a word in its defined sense.
 - **The stack budget** is declared in `motl.toml`, the package's source of truth, rather than in a `.motl` file.
 - **v0.2 and v0.3 syntax.** Every mark has one job (section 3), and everything else is a word: blocks close with `end` and the word they close, arrays are `array 4 of u8` and `array(1, 2)`, indexing is `values at index`, slices are `buffer from 0 until count`, struct values are `make point(...)`, errors are handled with `otherwise`, assignment is `set`, optionals are `optional T` and `some value`, conversions are `convert value to T`, and every argument of a function is labeled, unless it is a variable named like its parameter. Whitespace means nothing to the compilers. A program's files hold the one stored form that the formatter prints, and an editor may show it at any indent and width (section 4.1). A reader can say every program aloud in one way (`tools/read_aloud.py`).
-- **Kernel contracts.** `connection_close` takes a linger time and never resets; `connection_abort` resets on purpose; `file_open_under` and `file_size` are added, with two `file_error` variants (`is_link`, `not_regular`). Each runtime function promises an effect on the world, not a system call: a plain `close` on a socket with unread input, or `open` through a link or on a case-insensitive volume, does something the call doesn't say. `runtime/test/test_kernel.c` checks each promise against the real OS (`make kernel`).
+- **Kernel contracts.** `connection_close` takes a linger time and never resets; `connection_abort` resets on purpose; `file_open_under` and `file_size` are added, with two `file_error` variants (`is_link`, `not_regular`), and `file_remove`, which never removes a directory or follows a link. Each runtime function promises an effect on the world, not a system call: a plain `close` on a socket with unread input, or `open` through a link or on a case-insensitive volume, does something the call doesn't say. `runtime/test/test_kernel.c` checks each promise against the real OS (`make kernel`).
 
 ## 17. Style
 
 This section is advice, not rules: no compiler checks it. It describes the shape that MotL code reads best in, aloud and on a phone.
 
-- **Return early.** Handle the short case first and leave: `if equal(length(values: bytes), 0) then return none; end if`. The main path then stays at the left edge.
+- **Return early.** Handle the short case first and leave: `if equal(length(values: bytes), 0) then return none; end if`. The main path then stays at the left edge. A guard that leaves also proves an index for the rest of the block (section 7.3), so the indexing needs no `if` around it.
 - **Move a loop into a function.** A loop inside a loop is usually a function waiting to be named. `has_at` in the tutorial is the inner loop of `find`. Two levels of blocks is plenty. Past three, the IDE draws the rails darker.
 - **Keep handlers short.** An `otherwise` block says what to do instead, in a line or two: `return`, `fail`, `continue`, or a default value. If it needs more, move that into a function.
 - **Loop over values, not places.** `for value in values do` needs no index, so it needs no proof. Count with `for index in 0 until length(values: values) do` only when the index itself matters.

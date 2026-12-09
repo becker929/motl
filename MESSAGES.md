@@ -1452,7 +1452,7 @@ H: Call a function by its name: `name(...)` or `module.name(...)`. To index, put
 [unproven_index]
 # `values at index` where nothing proves the index in range (SPEC.md section 7.3), and no handler covers it. ${values} and ${index} are as written. At `at`.
 M: Nothing shows that `${index}` is less than the length of `${values}`.
-H: Handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`. Or prove it: loop `for ${index} in 0 until length(values: ${values}) do`, or check first with `if less(${index}, length(values: ${values})) then`.
+H: Handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`. Or prove it: loop `for ${index} in 0 until length(values: ${values}) do`, check first with `if less(${index}, length(values: ${values})) then`, or leave first with `if not(less(${index}, length(values: ${values}))) then return; end if`.
 
 [unproven_index.expression]
 # As unproven_index, when the index is not a plain name.
@@ -1590,6 +1590,11 @@ H: Call it on its own and handle the error: `let value: ${t} = ${name}(...) othe
 # A failing call with no result, used inside another expression.
 M: `${name}` can fail, so it can't be used inside another expression.
 H: It gives no value. Call it as a statement of its own and handle the error: `${name}(...) otherwise ...`.
+
+[unhandled_error.set_index]
+# A failing call that is the whole value of a `set` whose handler is its target's last index's, because nothing proves that index in range (SPEC.md section 8.3). ${t} is the call's result type.
+M: `${name}` can fail with ${type}, and the `otherwise` here handles the index, not this call.
+H: When nothing proves the target's index in range, a `set`'s handler is the index's. Handle the call first, `let value: ${t} = ${name}(...) otherwise ... end otherwise`, then set the target to `value`. Or prove the index, and the handler is the call's.
 
 [unhandled_error]
 # A failing call with no else clause.

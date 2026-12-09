@@ -1,0 +1,2 @@
+error: unhandled_error at 13:19: `value_of` can fail, so it can't be used inside another expression.
+  help: Call it on its own and handle the error: `let value: u64 = value_of(...) otherwise ...`.

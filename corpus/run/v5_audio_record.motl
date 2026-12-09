@@ -112,10 +112,7 @@ function main
  end otherwise
  mutable same: bool = equal(count, 428);
  for index in 0 until length(values: header) do
-  let byte: u8 = bytes at index otherwise
-   exit(code: 1);
-  end otherwise
-  set same to and(same, equal(byte, header at index));
+  set same to and(same, equal(bytes at index, header at index));
  end for
  print_bool(value: same);
  print(text: "\n");
