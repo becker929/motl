@@ -63,7 +63,7 @@ Anthony reads MotL on GitHub on his phone, where the code view doesn't wrap. On 
 
 | Decision | Options | Decided | Status |
 | --- | --- | --- | --- |
-| When MotL is stable | Now; after phase 6 | After phase 6's track is made and the formatter self-hosts. Stable means v1.0: the syntax, the built-ins and the corpus freeze, and any change needs a row here and a new major version | Leaning |
+| When MotL is stable | Now; after phase 6; much later | Much later. Phase 6 ended 9 Dec, and Anthony judged MotL nowhere close to v1.0. Stable will mean the syntax, the built-ins and the corpus freeze, and any change needs a row here and a new major version. The open rows, the self-hosted compiler and more real programs come first | Decided |
 
 **As built (9 Dec).** The brief pins what the rows leave open: a track is routed at most once; notes, points and clips are each capped at 65,536, and effect points count as points; clip gain is −70 to 24 dB and pad volume −70 to 6 dB, with −70 silent; a sidechain key hears its source after the source's fader and before its balance; an automated number replaces the value on its effect line; a track may still be named `main`, as in `engine`.
 
