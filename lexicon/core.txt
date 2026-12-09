@@ -28,6 +28,7 @@ audio: sound carried as a stream of samples
 back: the end of a sequence that items leave from last
 backlog: how many waiting connections are kept
 bad: wrong or not usable
+before: earlier than
 below: lower than a given value
 beta: the second in a series of trial versions or names
 big: large in size or value
@@ -40,6 +41,8 @@ block: a group of samples transformed or played together
 blue: the colour blue
 body: the main content that follows a header
 bool: the type of true and false
+both: the two together
+bottom: the lowest place or part
 box: a container that holds one value
 broken: no longer working
 buffer: an array that holds bytes while they are moved
@@ -77,6 +80,7 @@ count: how many there are
 counter: a variable that counts up
 create: make something new that did not exist
 current: the one in use now
+cut: make shorter by taking a part away
 cycle: a chain that leads back to where it started
 data: the values a program reads, keeps or writes
 decimal: a number written in tens, maybe with a point
@@ -125,6 +129,7 @@ fill: give every element the same value
 filled: given a value in every place
 find: search for and locate
 first: coming before all others
+fit: have room for; be small enough for
 flag: a bool that records whether something happened
 flags: more than one flag
 flipped: turned to the opposite value
@@ -157,13 +162,16 @@ has: holds or contains
 haystack: the bytes that are searched in
 header: the fixed fields at the start of a message or record
 height: the size from top to bottom
+held: kept, for now or until it is let go
 hello: a word of greeting
 helper: a function that does part of another's work
 helpers: more than one helper
+here: at this place
 high: the upper bound of a range
 hits: times a search found what it looked for
 hold: keep; how long something is kept
 holder: a struct that holds another value
+huge: very large
 hyperbolic: of the hyperbola, as the hyperbolic tangent is
 i16: the 16-bit signed integer type
 i32: the 32-bit signed integer type
@@ -179,12 +187,15 @@ io: input and output
 is: has the property that follows
 item: one thing in a collection
 items: things in a collection
+kept: held on to; not dropped
 key: the name of a setting
 kind: the category something belongs to
 label: a short text that names something
+largest: the biggest of several
 last: coming after all others
 late: coming after its time; delayed
 later: coming after now
+least: the smallest of several; at the minimum
 left: the side toward the start
 length: the number of elements or bytes
 lengths: more than one length
@@ -196,6 +207,7 @@ limit: the largest allowed value
 line: a sequence of characters ending at a newline
 lines: more than one line
 linger: keep reading and dropping what the other end sends, until it closes or time runs out
+list: values one after another, in order
 listen: wait for connections on a port
 listener: a handle that accepts connections
 location: a point given by its coordinates
@@ -204,6 +216,7 @@ logo: a small picture that stands for a name
 loop: code that runs again and again
 loud: printing a lot of output
 low: the lower bound of a range
+lower: nearer the bottom; smaller
 main: the function or module where a program starts
 many: a large number of
 match: a case where two values agree
@@ -216,9 +229,11 @@ message: a value sent from one place to another, such as through a queue or from
 messages: more than one message
 middle: the position halfway between the ends
 midi: the Musical Instrument Digital Interface, by which keyboards and music programs send notes to each other
+million: a thousand thousands
 millisecond: one thousandth of a second of time
 milliseconds: more than one millisecond
 minimum: the smallest of the values
+missed: not found or not reached in time
 misses: times a search did not find what it looked for
 missing: absent when it was expected
 mixed: made of more than one kind
@@ -226,6 +241,7 @@ module: a file of MotL source in a package
 modules: more than one module
 modulo: the remainder with the sign of the divisor
 monotonic: never going backward
+more: a larger amount; in addition
 most: the greatest amount
 multiply: add a number to itself a given number of times
 mutable: able to change after it is declared
@@ -250,12 +266,15 @@ north: the vertical coordinate of a point
 not: the opposite of a bool
 notes: short written remarks
 nothing: no value at all
+now: at this moment
 number: a numeric value
 numbers: more than one number
 numeric: made of numbers
 of: belonging to
+off: not running; not on
 offset: a distance from a start
 ok: success, with no error
+once: one time; as soon as
 one: the number 1
 oops: a deliberate mistake, in a test
 open: start using a file or connection, giving a handle
@@ -266,6 +285,7 @@ out: going from inside a program to outside it
 outcome: the result of something that may succeed or fail
 outer: the one outside another
 output: data that goes out of a program
+over: above; past; done
 paced: kept to a fixed rate, taking one step each period
 package: a directory of modules with a motl.toml
 pair: two values that belong together
@@ -303,6 +323,7 @@ release: give back what was taken, such as a region's memory
 remainder: what is left after division
 remove: take away, so that it is no longer there, as a file from its directory
 repeat: do again
+report: tell what was found
 require: demand that something holds
 reset: dropped by the other end
 rest: what is left over
@@ -333,10 +354,12 @@ setup: how something is set up: its settings
 seven: the number 7
 shade: a colour, as a value of an enum of colours
 shift: move bits left or right
+short: small in length
 show: print a value
 sign: whether a number is negative, zero or positive
 simple: having few parts
 sine: the trigonometric sine function
+six: the number 6
 size: how many bytes something takes
 sizes: more than one size
 sleep: pause the program for a time
@@ -345,6 +368,7 @@ slot: a place in an array that holds one value
 small: little in size or value
 smallest: least in size or value
 some: the optional value that holds one
+sort: put in order
 source: the place that data is moved from
 space: room to store data, or the character between words
 span: a stretch from a start to an end
@@ -401,12 +425,16 @@ under: inside a directory, and never leaving it
 unexpected: not one of the cases planned for
 unknown: not known
 unused: never used
+up: toward the top; higher
+upper: nearer the top; larger
 usage: how a program is meant to be started
 use: an act of using
 value: a piece of data
 values: more than one value
 want: what is required
+wanted: what was asked for or expected
 when: at the time that
+whole: all of it, with nothing left out
 wide: having many bits
 widened: converted to a type with more bits
 width: the size from side to side

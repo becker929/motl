@@ -93,7 +93,7 @@ fn breaks_before(p: &Piece) -> bool {
 }
 
 /// Splits one line's tokens into rows no wider than `width` where it can.
-/// A row may end after `(`, `,` or `=`, or before then, do, else, returns,
+/// A row may end after `(`, `,`, `=` or a `set`'s `to`, or before then, do, else, returns,
 /// fails or takes. If breaking after a top-level `=` lets the value fit on
 /// one row, that is the break. Otherwise it is, of the breaks that fit, the
 /// one before takes, returns or fails, the latest that fits; then the
@@ -106,6 +106,8 @@ fn wrap(pieces: &[Piece], lead: usize, cont: usize, width: usize) -> Vec<Vec<Pie
     while !rest.is_empty() && col + span(&rest) > width {
         let mut depth: i64 = 0;
         let (mut marks, mut words, mut equals) = (Vec::new(), Vec::new(), Vec::new());
+        let is_set = col == lead && rest.first().is_some_and(|p| p.kind == TokenKind::Keyword("set"));
+        let mut set_split = false;
         for (k, pair) in rest.windows(2).enumerate() {
             let [p, next] = pair else { continue };
             match p.kind {
@@ -121,7 +123,12 @@ fn wrap(pieces: &[Piece], lead: usize, cont: usize, width: usize) -> Vec<Vec<Pie
                 | TokenKind::Eof
                 | TokenKind::Error => {}
             }
-            if breaks_after(p) {
+            // `set place to value` may break after its `to` as after `=`
+            let set_to = is_set && depth == 0 && p.kind == TokenKind::Keyword("to") && !set_split;
+            if set_to {
+                set_split = true;
+                equals.push(k);
+            } else if breaks_after(p) {
                 marks.push((depth, k));
                 if p.kind == TokenKind::Punct(Punct::Assign) && depth == 0 {
                     equals.push(k);
