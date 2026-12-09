@@ -77,6 +77,18 @@ def run_exe(exe, timeout=TIMEOUT, cwd=None, args=()):
     return p.returncode, p.stdout, p.stderr.decode('utf-8', 'replace')
 
 
+def arguments(src):
+    """A single file's program arguments: its second line, if that is
+    `// arguments: A B ...` (words split at spaces). Packages have none."""
+    if os.path.isdir(src):
+        return []
+    with open(src, 'rb') as f:
+        f.readline()
+        second = f.readline().decode('ascii', 'replace').strip()
+    prefix = '// arguments: '
+    return second[len(prefix):].split() if second.startswith(prefix) else []
+
+
 def expectation(src):
     """Parse a corpus file's first line, or a package's `expect` file:
     ('exit', n) | ('error', code, line, col, path) | ('trap', kind) | ('test', status) | None."""

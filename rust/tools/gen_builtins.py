@@ -24,7 +24,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 # arguments share a type. `expect_equal` is the one that takes labels.
 SHARED_LABELS = {'expect_equal': ['got', 'expected']}
 
-ERRORS = ['io_error', 'file_error', 'net_error', 'format_error']
+ERRORS = ['io_error', 'file_error', 'net_error', 'format_error', 'argument_error']
 
 
 def section(spec, number):

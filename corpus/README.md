@@ -12,4 +12,6 @@ Programs every compiler must handle identically. `make test` runs them all again
 
 A package is built with `motlc test` when `expect` says `test`, and with `motlc build` otherwise.
 
+A single file's second line may be `// arguments: A B ...`: the program then runs with those arguments, split at spaces.
+
 Each program runs in a fresh empty directory, so programs that create files don't see each other. `.err` files are written by `tools/snapshot_errors.py`, and then lock the text.

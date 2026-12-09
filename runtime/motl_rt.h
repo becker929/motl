@@ -31,6 +31,12 @@ __attribute__((noreturn)) void motl_trap_internal(void);
 
 #include "motl_ops.h"
 
+/* A program's main passes its arguments here, after motl_start(). A test
+ * build doesn't, so it has none (SPEC.md section 9.5). */
+void motl_arguments(int argc, char **argv);
+uint64_t motl_argument_count(void);
+uint32_t motl_argument_copy(uint64_t index, uint8_t *buf, uint64_t len, uint64_t *count);
+
 /* Program start and end. main calls motl_start() first and returns
  * motl_finish(), which flushes stdout and returns 0. */
 void motl_start(void);
@@ -107,6 +113,10 @@ typedef struct { int32_t fd; } motl_conn;
 #define MOTL_NET_UNEXPECTED 6
 /* format_error ordinals */
 #define MOTL_FORMAT_NO_ROOM 0
+
+/* argument_error ordinals */
+#define MOTL_ARGUMENT_MISSING 0
+#define MOTL_ARGUMENT_NO_ROOM 1
 
 /* write_stdout: flushes the print buffer, then writes every byte. */
 uint32_t motl_write_stdout(const uint8_t *bytes, uint64_t len, uint64_t *count);

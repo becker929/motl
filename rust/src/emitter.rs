@@ -1711,7 +1711,9 @@ pub fn emit(p: &Program, testing: bool) -> Result<String> {
         }
         out.push_str("    default:\n        motl_trap_internal();\n    }\n    motl_test_pass();\n}\n");
     } else {
-        out.push_str("int main(void) {\n    motl_start();\n    m_main();\n    return motl_finish();\n}\n");
+        out.push_str(
+            "int main(int argc, char **argv) {\n    motl_start();\n    motl_arguments(argc, argv);\n    m_main();\n    return motl_finish();\n}\n",
+        );
     }
     Ok(out)
 }

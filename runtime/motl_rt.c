@@ -222,6 +222,30 @@ void motl_exit_now(int64_t code) {
 
 void motl_start(void) {}
 
+static uint64_t argument_total = 0;
+static char **argument_values = NULL;
+
+void motl_arguments(int argc, char **argv) {
+    if (argc > 1 && argv != NULL) {
+        argument_total = (uint64_t)(argc - 1);
+        argument_values = argv + 1;
+    }
+}
+
+uint64_t motl_argument_count(void) {
+    return argument_total;
+}
+
+uint32_t motl_argument_copy(uint64_t index, uint8_t *buf, uint64_t len, uint64_t *count) {
+    size_t n;
+    if (index >= argument_total || argument_values == NULL) return MOTL_ARGUMENT_MISSING + 1;
+    n = strlen(argument_values[index]);
+    if ((uint64_t)n > len) return MOTL_ARGUMENT_NO_ROOM + 1;
+    memcpy(buf, argument_values[index], n);
+    *count = (uint64_t)n;
+    return 0;
+}
+
 int motl_finish(void) {
     flush_out();
     return 0;

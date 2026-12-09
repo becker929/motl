@@ -133,6 +133,8 @@ pub const BUILTIN_NAMES: &[&str] = &[
     "clock_monotonic_nanoseconds",
     "sleep_milliseconds",
     "format_u64",
+    "argument_count",
+    "argument_copy",
 ];
 
 /// A built-in's signature as messages write it, without backticks.
@@ -170,6 +172,8 @@ pub const SIGNATURES: &[(&str, &str)] = &[
     ("clock_monotonic_nanoseconds", "clock_monotonic_nanoseconds returns u64"),
     ("sleep_milliseconds", "sleep_milliseconds takes milliseconds: u32"),
     ("format_u64", "format_u64 takes inout buffer: slice of u8, position: u64, value: u64 returns u64 fails format_error"),
+    ("argument_count", "argument_count returns u64"),
+    ("argument_copy", "argument_copy takes index: u64, inout buffer: slice of u8 returns u64 fails argument_error"),
 ];
 
 /// The labels of a built-in's arguments: its parameters' names.
@@ -208,6 +212,8 @@ pub const LABELS: &[(&str, &[&str])] = &[
     ("clock_monotonic_nanoseconds", &[]),
     ("sleep_milliseconds", &["milliseconds"]),
     ("format_u64", &["buffer", "position", "value"]),
+    ("argument_count", &[]),
+    ("argument_copy", &["index", "buffer"]),
 ];
 
 /// The C names that differ from the built-in's name (SPEC.md section 14.2).
@@ -288,6 +294,8 @@ pub fn fixed(name: &str) -> Option<Fixed> {
         "clock_monotonic_nanoseconds" => Some(Fixed { params: vec![], result: Type::Int(IntK::U64), fails: None }),
         "sleep_milliseconds" => Some(Fixed { params: vec![(Mode::Let, Type::Int(IntK::U32))], result: Type::Void, fails: None }),
         "format_u64" => Some(Fixed { params: vec![(Mode::Inout, Type::Slice(Rc::new(Type::Int(IntK::U8)))), (Mode::Let, Type::Int(IntK::U64)), (Mode::Let, Type::Int(IntK::U64))], result: Type::Int(IntK::U64), fails: Some(3) }),
+        "argument_count" => Some(Fixed { params: vec![], result: Type::Int(IntK::U64), fails: None }),
+        "argument_copy" => Some(Fixed { params: vec![(Mode::Let, Type::Int(IntK::U64)), (Mode::Inout, Type::Slice(Rc::new(Type::Int(IntK::U8))))], result: Type::Int(IntK::U64), fails: Some(4) }),
         _ => None,
     }
 }

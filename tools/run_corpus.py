@@ -53,7 +53,7 @@ def observe(compiler, src, work):
         return 'clang_failed', log[:800], None
     rundir = stem + '_cwd'
     os.makedirs(rundir, exist_ok=True)
-    status, out, errtext = motlkit.run_exe(stem, cwd=rundir)
+    status, out, errtext = motlkit.run_exe(stem, cwd=rundir, args=motlkit.arguments(src))
     if status is None:
         return 'timeout', '', None
     if mode == 'test':

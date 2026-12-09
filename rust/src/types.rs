@@ -292,6 +292,7 @@ pub fn builtin_type(name: &str) -> Option<Type> {
         "file_error" => Type::Enum(1),
         "net_error" => Type::Enum(2),
         "format_error" => Type::Enum(3),
+        "argument_error" => Type::Enum(4),
         _ => return None,
     })
 }
@@ -299,7 +300,7 @@ pub fn builtin_type(name: &str) -> Option<Type> {
 /// The built-in type names (SPEC.md section 7.1), reserved.
 pub const BUILTIN_TYPE_NAMES: &[&str] = &[
     "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64", "bool", "str", "file", "listener", "connection",
-    "io_error", "file_error", "net_error", "format_error",
+    "io_error", "file_error", "net_error", "format_error", "argument_error",
 ];
 
 /// The built-in error enums (SPEC.md section 9.4), in enum-table order.
@@ -335,6 +336,7 @@ pub const BUILTIN_ENUMS: &[(&str, &[&str])] = &[
         ],
     ),
     ("format_error", &["no_room"]),
+    ("argument_error", &["missing", "no_room"]),
 ];
 
 #[cfg(test)]
