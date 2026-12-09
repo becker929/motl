@@ -1172,6 +1172,12 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "not_assignable.slice_parameter",
+        message: r#"`${name}` is an `inout` slice, so its elements can change, but it can't be set to another slice."#,
+        help: r#"Set its elements one at a time: `set ${name} at index to value;`."#,
+        names: false,
+    },
+    Template {
         key: "not_assignable.arm_binding",
         message: r#"`${name}` is the data of the variant this `when` matched, so it can't change."#,
         help: r#"Copy the field you need into a variable first: `mutable value: f64 = ${name}.field;`."#,

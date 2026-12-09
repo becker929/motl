@@ -342,11 +342,9 @@ impl<'p> Machine<'p> {
                     }
                     Some(_) | None => self.place(f, target, target.parts.len())?,
                 };
+                // The checker allows no whole slice to be set (SPEC.md section 7.1).
                 if place.steps.is_empty() && matches!(self.get(f, &place, s.pos)?, Value::Slice(..)) {
-                    return Err(Stop::Unsupported(format!(
-                        "setting a whole slice parameter, at {}, has no meaning in SPEC.md section 7.3",
-                        self.location(s.pos, Some(f.module))
-                    )));
+                    return Err(bug(s.pos));
                 }
                 let v = self.expr(f, value)?;
                 *place_mut(self.p, f, &place, s.pos)? = v;

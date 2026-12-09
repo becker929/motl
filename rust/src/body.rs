@@ -1123,6 +1123,10 @@ impl<'a> Fx<'a> {
         let key = match local.kind {
             // a slice from a region is set element by element (SPEC.md section 9.6)
             LocalKind::Var if path.parts.is_empty() && matches!(local.ty, Type::Slice(_)) => Some("not_assignable.slice"),
+            // and so is an inout slice parameter: the caller's elements change, never which ones they are
+            LocalKind::Param(Mode::Inout) if path.parts.is_empty() && matches!(local.ty, Type::Slice(_)) => {
+                Some("not_assignable.slice_parameter")
+            }
             LocalKind::Var | LocalKind::Param(Mode::Inout) => None,
             LocalKind::Let => Some("not_assignable.let"),
             LocalKind::Param(_) => Some("not_assignable.parameter"),

@@ -432,6 +432,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 - Every parameter, local, `for` variable and handler's `failure` must be read at least once. Otherwise `unused_variable` at its declaration. Being assigned does not count as being read, except for an `inout` parameter: assigning it (as a whole or in part) passes a result back to the caller, so it counts as a use. `_ = name;` counts as a read; so does passing it as an argument in any mode.
 - A `mutable` must change at least once after its declaration: be assigned (as a whole, or one of its elements or fields), passed as `inout` or `sink`, or (a handle) returned. Otherwise `var_never_assigned`. Use `let` instead.
 - Assigning to (any part of) a `let`, a parameter that isn't `inout`, a constant, a `for` variable or `failure`: `not_assignable` at the path's first name.
+- Setting a whole `inout` slice parameter, `set values to ...;`: `not_assignable` at its name. `inout` lets a slice's elements change, not which elements they are. A slice variable is the same (section 9.6).
 
 `unused_variable` and `var_never_assigned` are checked when the function's body has been checked, in declaration order. If a declaration breaks both rules, report `unused_variable`.
 
