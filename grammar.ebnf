@@ -29,7 +29,7 @@ call_stmt     = IDENT { "." IDENT } args ( ";" | handler ) ;
 if_stmt       = "if" expr "then" { statement } { "else_if" expr "then" { statement } } [ "else" { statement } ]
                 "end" "if" ;
 while_stmt    = "while" expr "do" { statement } "end" "while" ;
-for_stmt      = "for" IDENT "in" expr "until" expr "do" { statement } "end" "for" ;
+for_stmt      = "for" IDENT "in" expr [ "until" expr ] "do" { statement } "end" "for" ;
 match_stmt    = "match" expr arm { arm } [ "else" { statement } ] "end" "match" ;
 arm           = "when" expr { "," expr } "then" { statement } ;
 return_stmt   = "return" ( ";" | expr ( ";" | handler ) ) ;

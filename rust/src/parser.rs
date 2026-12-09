@@ -566,8 +566,12 @@ impl Parser<'_> {
                 let n: &[(&str, &str)] = &[("name", &name)];
                 self.expect_kw("in", "syntax.for_in", n)?;
                 let lo = self.expr(Ctx::Other)?;
-                self.expect_kw("until", "syntax.for_range", n)?;
-                let hi = self.expr(Ctx::Other)?;
+                let hi = if self.is_kw("do") {
+                    None
+                } else {
+                    self.expect_kw("until", "syntax.for_range", n)?;
+                    Some(self.expr(Ctx::Other)?)
+                };
                 self.expect_kw("do", "syntax.for_do", n)?;
                 let mut body = self.body(depth + 1, "for", line, &[], pos)?;
                 body.close = self.end(depth, "for", line)?;

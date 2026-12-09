@@ -2055,7 +2055,34 @@ impl<'a> Fx<'a> {
                 self.loops -= 1;
                 Ok(false)
             }
-            StatementKind::For { name, name_pos, lo, hi, body } => {
+            StatementKind::For { name, name_pos, lo, hi: None, body } => {
+                // `for value in values do` (SPEC.md section 8.4)
+                self.name_check(name, *name_pos, "variable");
+                let tv = self.expr(lo, None, Ex { slice_ok: true, ..top });
+                let t = if let Type::Array(_, e) = &tv {
+                    (**e).clone()
+                } else if let Some(e) = tv.slice_elem() {
+                    e.clone()
+                } else {
+                    if !tv.unknown() {
+                        let a = self.show(&tv);
+                        self.report("type_mismatch.for_values", lo.pos, &[("actual", &a)]);
+                    }
+                    Type::Unknown
+                };
+                self.an.decl.insert(addr(s), t.clone());
+                let text = self.bare(&t);
+                let local = self.add_local(name, *name_pos, LocalKind::For, t, text);
+                self.flush()?;
+                self.scopes.push(vec![local]);
+                self.loops += 1;
+                let r = self.statements(body);
+                self.loops -= 1;
+                self.scopes.pop();
+                r?;
+                Ok(false)
+            }
+            StatementKind::For { name, name_pos, lo, hi: Some(hi), body } => {
                 self.name_check(name, *name_pos, "variable");
                 let (tl, th) = if !untyped(lo) {
                     let tl = self.expr(lo, None, top);

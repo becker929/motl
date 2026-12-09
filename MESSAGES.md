@@ -1238,6 +1238,11 @@ H: A `when` lists fixed values: choice variants like `color.red`, or numbers lik
 M: `match` works on integers and choices, but this is ${actual}.
 H: For a bool, use `if`.
 
+[type_mismatch.for_values]
+# `for name in values do` where values is not an array or slice.
+M: `for` with no `until` goes over an array or slice, but this is ${actual}.
+H: Write `for value in values do` over an array or slice, or `for index in 0 until 10 do` to count.
+
 [type_mismatch.for_range]
 # The range of a for is not two values of one integer type.
 M: The range of `for` must be two integers of the same type, but this is ${actual}.

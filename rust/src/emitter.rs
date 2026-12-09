@@ -1127,7 +1127,27 @@ impl<'a> Em<'a> {
                 self.line = s.pos.line;
                 self.line("}");
             }
-            StatementKind::For { name, lo, hi, body, .. } => {
+            StatementKind::For { name, lo, hi: None, body, .. } => {
+                // `for value in values do`: the values are read through a
+                // pointer, so the loop sees changes made to them.
+                let t = self.an().decl.get(&addr(s)).cloned().unwrap_or(Type::Unknown);
+                let c = self.cty(&t);
+                let (ptr, n) = self.slice_parts(lo);
+                let base = self.temp(&format!("const {c} *"), &ptr);
+                let count = self.temp("uint64_t", &n);
+                let next = self.temp("uint64_t", "UINT64_C(0)");
+                self.line("while (1) {");
+                self.indent += 1;
+                self.line(&format!("if (!({next} < {count})) break;"));
+                self.line(&format!("{c} v_{name} = {base}[{next}];"));
+                self.line(&format!("{next} = {next} + 1;"));
+                self.indent -= 1;
+                self.locals.insert(name.clone(), LocalE { ty: t, ptr: false, mutable_slice: false });
+                self.block(body);
+                self.line = s.pos.line;
+                self.line("}");
+            }
+            StatementKind::For { name, lo, hi: Some(hi), body, .. } => {
                 let t = self.an().decl.get(&addr(s)).cloned().unwrap_or(Type::Int(IntK::I64));
                 let c = self.cty(&t);
                 let lo_v = self.expr(lo);
@@ -1582,7 +1602,9 @@ fn calls_in_statement(p: &Program, s: &Statement, out: &mut Vec<usize>) {
         }
         StatementKind::For { lo, hi, body, .. } => {
             e(lo, out);
-            e(hi, out);
+            if let Some(hi) = hi {
+                e(hi, out);
+            }
             calls_in_block(p, body, out);
         }
         StatementKind::Match { value, arms, else_arm, .. } => {

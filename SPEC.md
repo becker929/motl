@@ -163,7 +163,7 @@ call_stmt     = IDENT { "." IDENT } args ( ";" | handler ) ;
 if_stmt       = "if" expr "then" { statement } { "else_if" expr "then" { statement } } [ "else" { statement } ]
                 "end" "if" ;
 while_stmt    = "while" expr "do" { statement } "end" "while" ;
-for_stmt      = "for" IDENT "in" expr "until" expr "do" { statement } "end" "for" ;
+for_stmt      = "for" IDENT "in" expr [ "until" expr ] "do" { statement } "end" "for" ;
 match_stmt    = "match" expr arm { arm } [ "else" { statement } ] "end" "match" ;
 arm           = "when" expr { "," expr } "then" { statement } ;
 return_stmt   = "return" ( ";" | expr ( ";" | handler ) ) ;
@@ -495,6 +495,7 @@ The compilers take the lexicons from these files when they are built, the way th
 - A function with a result type whose body does not end: `missing_return` at the function's `end`. (Ending by `break` or `continue` outside a loop can't happen, see below.)
 - `break` and `continue` outside a loop: `break_outside` at the keyword. They act on the innermost `while` or `for`.
 - `for name in lo until hi do`: `lo` and `hi` share one integer type (as an operation's arguments do), evaluated once, before the loop. `name` is a read-only variable of that type that takes `lo`, `lo + 1`, … up to but not including `hi`. If `hi ≤ lo` the body never runs.
+- `for name in values do`: `values` is an array or slice, evaluated once, before the loop. `name` is a read-only variable of its element type that takes each element in turn, from the first. An element changed in the loop before the loop reaches it is seen changed. Anything but an array or slice: `type_mismatch` at `values`.
 - `match value`: the value is an integer or a choice.
   - For a choice, every variant must appear in exactly one arm: a missing variant is `missing_arm` at the `match`'s `end`; a repeated one is `duplicate_arm`. A choice match may not have an `else` arm: `match_else` at that `else`.
   - For an integer, arm values are integer literals (or `negate` of one) of the value's type, each at most once (`duplicate_arm`), and the `else` arm is required: `match_else` at the `end` if it is missing.

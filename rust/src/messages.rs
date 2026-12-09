@@ -1244,6 +1244,12 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "type_mismatch.for_values",
+        message: r#"`for` with no `until` goes over an array or slice, but this is ${actual}."#,
+        help: r#"Write `for value in values do` over an array or slice, or `for index in 0 until 10 do` to count."#,
+        names: false,
+    },
+    Template {
         key: "type_mismatch.for_range",
         message: r#"The range of `for` must be two integers of the same type, but this is ${actual}."#,
         help: r#"Write `for count in 0 until 10 do`, or with a variable bound, `for index in 0 until length(values: items) do`."#,

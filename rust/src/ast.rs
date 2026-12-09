@@ -185,7 +185,9 @@ pub enum StatementKind {
     Call { call: Expr, otherwise: Option<ElseClause> },
     If { cond: Expr, then: Block, otherwise: Option<Else> },
     While { cond: Expr, body: Block },
-    For { name: String, name_pos: Pos, lo: Expr, hi: Expr, body: Block },
+    /// `for name in lo until hi do`, or with no `hi`, `for name in lo do`:
+    /// then `lo` is the array or slice whose values `name` takes.
+    For { name: String, name_pos: Pos, lo: Expr, hi: Option<Expr>, body: Block },
     Match { value: Expr, arms: Vec<Arm>, else_arm: Option<(Pos, Block)>, close: Pos },
     /// `return;`, `return value;`, or with a handler when the value can fail.
     Return { value: Option<Expr>, otherwise: Option<ElseClause> },

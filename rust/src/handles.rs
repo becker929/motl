@@ -251,7 +251,9 @@ impl Walk<'_> {
             }
             StatementKind::For { lo, hi, body, .. } => {
                 self.expr(lo, &mut state)?;
-                self.expr(hi, &mut state)?;
+                if let Some(hi) = hi {
+                    self.expr(hi, &mut state)?;
+                }
                 self.loop_body(body, state)
             }
             StatementKind::Return { value, otherwise } => {

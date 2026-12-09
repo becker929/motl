@@ -1052,7 +1052,9 @@ fn mentions(module: &Module, out: &mut HashSet<String>) {
             }
             StatementKind::For { lo, hi, body, .. } => {
                 expr(lo, out);
-                expr(hi, out);
+                if let Some(hi) = hi {
+                    expr(hi, out);
+                }
                 block(body, out);
             }
             StatementKind::Match { value, arms, else_arm, .. } => {
@@ -1183,7 +1185,9 @@ fn struct_literals(p: &mut Program) {
             }
             StatementKind::For { lo, hi, body, .. } => {
                 walk_expr(lo, f);
-                walk_expr(hi, f);
+                if let Some(hi) = hi {
+                    walk_expr(hi, f);
+                }
                 walk_block(body, f);
             }
             StatementKind::Match { value, arms, else_arm, .. } => {
