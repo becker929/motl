@@ -5,6 +5,7 @@
 //!   motlc build PACKAGE_DIR -o OUTPUT.c
 //!   motlc test INPUT.motl|PACKAGE_DIR -o OUTPUT.c
 //!   motlc fmt ...   (the stored form; `motlc fmt` alone says how)
+//!   motlc lsp       (the language server, on standard input and output)
 
 #![forbid(unsafe_code)]
 
@@ -13,7 +14,7 @@ use std::sync::Mutex;
 
 use motlc::{CompileError, Pos};
 
-const USAGE: &str = "usage: motlc INPUT.motl -o OUTPUT.c\n       motlc build PACKAGE_DIR -o OUTPUT.c\n       motlc test INPUT.motl|PACKAGE_DIR -o OUTPUT.c\n       motlc fmt ...";
+const USAGE: &str = "usage: motlc INPUT.motl -o OUTPUT.c\n       motlc build PACKAGE_DIR -o OUTPUT.c\n       motlc test INPUT.motl|PACKAGE_DIR -o OUTPUT.c\n       motlc fmt ...\n       motlc lsp";
 
 enum Failure {
     Error(CompileError),
@@ -54,6 +55,12 @@ fn main() -> ExitCode {
         print!("{out}");
         eprint!("{err}");
         return ExitCode::from(status);
+    }
+    // Some editors' clients add `--stdio`, the only way the server talks.
+    if let [first, rest @ ..] = args.as_slice() {
+        if first == "lsp" && (rest.is_empty() || rest == ["--stdio"]) {
+            return ExitCode::from(motlc::lsp());
+        }
     }
     let (input, output, mode) = match args.as_slice() {
         [mode, input, flag, output] if flag == "-o" && (mode == "build" || mode == "test") => {

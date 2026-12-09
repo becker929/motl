@@ -20,6 +20,7 @@ mod format;
 mod handles;
 mod lexer;
 mod lexicon_data;
+mod lsp;
 mod messages;
 mod nfc;
 mod nfc_data;
@@ -53,6 +54,12 @@ pub fn compile_package(dir: &str, testing: bool) -> Result<String, CompileError>
     let (cfg, modules) = package::load(dir, !testing)?;
     let program = check::check(modules, false, cfg.program, testing)?;
     emitter::emit(&program, testing)
+}
+
+/// `motlc lsp`: the language server, on standard input and output, until
+/// the client says to exit. Returns the exit status.
+pub fn lsp() -> u8 {
+    on_big_stack(|| lsp::serve(std::io::stdin().lock(), std::io::stdout().lock())).unwrap_or(1)
 }
 
 /// `motlc fmt ARGS`: what it prints to standard output and standard error,
