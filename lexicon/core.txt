@@ -275,6 +275,7 @@ public: visible to other modules
 purple: the colour purple
 raw: not yet processed
 read: take bytes in from a file or connection
+realtime: able to run on an audio thread, never waiting for the system
 record: a struct value with named fields
 red: the colour red
 region: a block of memory that values are taken from and given back all at once

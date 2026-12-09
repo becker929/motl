@@ -102,6 +102,8 @@ pub struct Fx<'a> {
     module: &'a ModInfo,
     fname: String,
     is_test: bool,
+    /// The function is declared `realtime` (SPEC.md section 8.6).
+    realtime: bool,
     result: Type,
     fails: Option<usize>,
     pub locals: Vec<Local>,
@@ -348,6 +350,7 @@ impl<'a> Fx<'a> {
             module,
             fname: String::new(),
             is_test: false,
+            realtime: false,
             result: Type::Void,
             fails: None,
             locals: Vec::new(),
@@ -988,6 +991,26 @@ impl<'a> Fx<'a> {
         self.bound(&p.root, &bound.expr)
     }
 
+    /// In a realtime function, a call of something that isn't real-time
+    /// (SPEC.md section 8.6).
+    fn realtime_call(&mut self, target: &CallTarget, callee: &Path) {
+        let name = callee.text.as_str();
+        match target {
+            CallTarget::User(f) => {
+                if self.p.funcs.get(*f).is_some_and(|info| !info.realtime) {
+                    self.report("not_realtime.function", callee.root_pos, &[("name", name)]);
+                }
+            }
+            CallTarget::Builtin => {
+                if !crate::builtins_data::REALTIME.contains(&callee.root.as_str()) {
+                    let key = if callee.root.starts_with("region_") { "not_realtime.memory" } else { "not_realtime" };
+                    self.report(key, callee.root_pos, &[("name", name)]);
+                }
+            }
+            CallTarget::NegLiteral => {}
+        }
+    }
+
     /// The proofs an `if` condition gives its `then` block: a guard's, or
     /// those of every guard joined by `and`, at any depth (SPEC.md 7.3).
     fn guards(&self, cond: &Expr) -> Vec<Proof> {
@@ -1454,6 +1477,9 @@ impl<'a> Fx<'a> {
             return Type::Unknown;
         };
         self.an.call.insert(e.id, target.clone());
+        if self.realtime {
+            self.realtime_call(&target, callee);
+        }
         let (result, fails) = match target {
             CallTarget::User(f) => {
                 self.calls.push((f, callee.root_pos));
@@ -2908,6 +2934,7 @@ fn check_function_in(p: &Program, an: &mut Annot, m: usize, item: usize, calls: 
     let (params, body): (&[Param], &Block) = match p.module(m)?.ast.items.at(item)? {
         Item::Function(f) => {
             fx.fname = f.name.clone();
+            fx.realtime = f.realtime;
             fx.signature(f)?;
             (&f.params, &f.body)
         }

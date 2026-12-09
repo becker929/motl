@@ -72,6 +72,8 @@ pub struct FuncInfo {
     pub item: usize,
     pub name: String,
     pub public: bool,
+    /// Declared `realtime` (SPEC.md section 8.6).
+    pub realtime: bool,
     pub params: Vec<(Mode, String, Type)>,
     /// Each parameter's type as written.
     pub texts: Vec<String>,
@@ -221,7 +223,7 @@ pub struct Program {
 const RANKS: &[&str] = &[
     "unreachable_code", "break_outside", "unknown_name", "unknown_module", "not_public", "unknown_field",
     "unknown_variant", "reserved_name", "unknown_word", "shadowing", "unknown_type", "bad_array_size", "slice_position",
-    "handle_in_value", "wrong_arity", "wrong_label", "not_callable", "not_indexable", "unproven_index", "mode_mismatch", "not_a_place",
+    "handle_in_value", "wrong_arity", "wrong_label", "not_callable", "not_realtime", "not_indexable", "unproven_index", "mode_mismatch", "not_a_place",
     "not_assignable", "exclusive_access", "handle_copy", "unhandled_error", "bad_else", "void_value",
     "unused_result", "no_type_context", "variant_data", "array_length", "missing_field", "duplicate_field", "field_order",
     "bad_conversion", "literal_range", "type_mismatch",
@@ -658,7 +660,7 @@ fn checks(p: &mut Program, program: bool, testing: bool) -> Result<()> {
                 let texts = f.params.iter().map(|q| q.ty.text.clone()).collect();
                 let result_text = f.result.as_ref().map_or(String::new(), |t| t.text.clone());
                 let fails_text = f.fails.as_ref().map_or(String::new(), |t| t.text.clone());
-                let info = FuncInfo { module: m, item: i, name: f.name.clone(), public: f.public, params, texts, result_text, fails_text, result, fails };
+                let info = FuncInfo { module: m, item: i, name: f.name.clone(), public: f.public, realtime: f.realtime, params, texts, result_text, fails_text, result, fails };
                 p.func_of.insert((m, i), p.funcs.len());
                 p.funcs.push(info);
             }

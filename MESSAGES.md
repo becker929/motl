@@ -499,7 +499,7 @@ H: Code goes inside functions, and every program starts in `main`. Write `functi
 
 [syntax.pub_item]
 # After public.
-M: Expected `function`, `struct`, `choice` or `constant` after `public`, found ${found}.
+M: Expected `function`, `realtime`, `struct`, `choice` or `constant` after `public`, found ${found}.
 H: `public` makes a declaration visible to other modules: `public function parse takes text: slice of u8`.
 
 [syntax.use_name] (name)
@@ -650,13 +650,18 @@ H: Each block closes with `end` and the word that opened it: `end ${word}`.
 M: The file ended inside the `${word}` that starts on line ${line}.
 H: Close it with `end ${word}`. Every block closes with `end` and its word.
 
+[syntax.realtime_item]
+# After realtime.
+M: Expected `function` after `realtime`, found ${found}.
+H: `realtime` marks a function that may run on an audio thread: `realtime function next_sample takes phase: f64 returns f64`. Only a function can be real-time.
+
 [syntax.block_fn]
 # A statement or end was expected, and ${found} is function.
 M: Found `function` inside the `${word}` that starts on line ${line}.
 H: Functions can't be nested. Close the block with `end ${word}` first.
 
 [syntax.block_item]
-# A statement or end was expected, and ${found} is one of struct choice use public test.
+# A statement or end was expected, and ${found} is one of struct choice use public test realtime.
 M: Found ${found} inside the `${word}` that starts on line ${line}.
 H: Declarations like this go at the top level of the file, outside every function.
 
@@ -1803,6 +1808,21 @@ H: Write `function main`. To end with a status code, call `exit(code: 1);`.
 [bad_main.fails]
 M: `main` can't fail.
 H: Handle every error inside `main`. To end with a status code, call `exit(code: 1);`.
+
+[not_realtime]
+# A call, in a realtime function, of a built-in that isn't real-time (SPEC.md section 8.6). ${name} is the built-in. At the call's name.
+M: `${name}` can't be called in a realtime function: it can wait for the system, and an audio thread must never wait.
+H: A realtime function calls only realtime functions, built-in operations and the real-time runtime functions listed in SPEC.md section 8.6. Call `${name}` before or after the real-time work, outside the realtime function.
+
+[not_realtime.memory]
+# As not_realtime, for region_create, region_take and region_release.
+M: `${name}` can't be called in a realtime function: taking or giving back memory can wait for the system.
+H: Take all the memory the real-time work needs before it starts, with `region_take` outside the realtime function, and pass the slices in as parameters.
+
+[not_realtime.function]
+# As not_realtime, for a user function not declared realtime. ${name} is as written in the call.
+M: `${name}` isn't declared `realtime`, so a realtime function can't call it.
+H: If it does only what a realtime function may, declare it `realtime function ${name}`. Then the compiler checks its body too.
 
 [recursion.self]
 # A function calling itself.

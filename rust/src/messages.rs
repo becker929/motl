@@ -441,7 +441,7 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "syntax.pub_item",
-        message: r#"Expected `function`, `struct`, `choice` or `constant` after `public`, found ${found}."#,
+        message: r#"Expected `function`, `realtime`, `struct`, `choice` or `constant` after `public`, found ${found}."#,
         help: r#"`public` makes a declaration visible to other modules: `public function parse takes text: slice of u8`."#,
         names: false,
     },
@@ -605,6 +605,12 @@ pub const TEMPLATES: &[Template] = &[
         key: "syntax.block_eof",
         message: r#"The file ended inside the `${word}` that starts on line ${line}."#,
         help: r#"Close it with `end ${word}`. Every block closes with `end` and its word."#,
+        names: false,
+    },
+    Template {
+        key: "syntax.realtime_item",
+        message: r#"Expected `function` after `realtime`, found ${found}."#,
+        help: r#"`realtime` marks a function that may run on an audio thread: `realtime function next_sample takes phase: f64 returns f64`. Only a function can be real-time."#,
         names: false,
     },
     Template {
@@ -1889,6 +1895,24 @@ pub const TEMPLATES: &[Template] = &[
         key: "bad_main.fails",
         message: r#"`main` can't fail."#,
         help: r#"Handle every error inside `main`. To end with a status code, call `exit(code: 1);`."#,
+        names: false,
+    },
+    Template {
+        key: "not_realtime",
+        message: r#"`${name}` can't be called in a realtime function: it can wait for the system, and an audio thread must never wait."#,
+        help: r#"A realtime function calls only realtime functions, built-in operations and the real-time runtime functions listed in SPEC.md section 8.6. Call `${name}` before or after the real-time work, outside the realtime function."#,
+        names: false,
+    },
+    Template {
+        key: "not_realtime.memory",
+        message: r#"`${name}` can't be called in a realtime function: taking or giving back memory can wait for the system."#,
+        help: r#"Take all the memory the real-time work needs before it starts, with `region_take` outside the realtime function, and pass the slices in as parameters."#,
+        names: false,
+    },
+    Template {
+        key: "not_realtime.function",
+        message: r#"`${name}` isn't declared `realtime`, so a realtime function can't call it."#,
+        help: r#"If it does only what a realtime function may, declare it `realtime function ${name}`. Then the compiler checks its body too."#,
         names: false,
     },
     Template {

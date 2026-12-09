@@ -6,6 +6,7 @@ SPEC.md is the one source. This reads:
 
 - section 6: the sentence naming the operations, and the table of the other
   built-ins' signatures;
+- section 8.6: which built-ins may be called in a realtime function;
 - section 9: the runtime functions' signatures;
 - section 14.2: the C names that differ from the built-in's name.
 
@@ -109,6 +110,28 @@ def load(spec):
     return operations, sigs, runtime, c_names
 
 
+def realtime(spec, operations, sigs, runtime):
+    """The built-ins a realtime function may call (SPEC.md section 8.6)."""
+    m = re.search(r'^### 8\.6 .*?$(.*?)(?=^##)', spec, re.S | re.M)
+    if not m:
+        sys.exit('gen_builtins: no section 8.6 in SPEC.md')
+    text = m.group(1)
+    left_out = re.search(r'a built-in of section 6, except [^:]*: (.*?);', text, re.S)
+    listed = re.search(r'\*\*real-time runtime functions\*\*: (.*?)\.\n', text, re.S)
+    if not left_out or not listed:
+        sys.exit('gen_builtins: SPEC.md section 8.6 lists no built-ins')
+    left_out = re.findall(r'`([a-z_0-9]+)`', left_out.group(1))
+    listed = re.findall(r'`([a-z_0-9]+)`', listed.group(1))
+    section6 = operations + list(SHARED_LABELS) + [n for n, _ in sigs]
+    for name in left_out:
+        if name not in section6:
+            sys.exit('gen_builtins: section 8.6 leaves out `%s`, which is not a built-in of section 6' % name)
+    for name in listed:
+        if name not in [n for n, _ in runtime]:
+            sys.exit('gen_builtins: section 8.6 lists `%s`, which is not a runtime function of section 9' % name)
+    return [n for n in section6 if n not in left_out] + listed
+
+
 def check_header(runtime, c_names):
     header = open(os.path.join(ROOT, 'runtime', 'motl_rt.h'), encoding='utf-8').read()
     for name, _ in runtime:
@@ -125,6 +148,7 @@ def rust_str(s):
 def generate(spec):
     operations, sigs, runtime, c_names = load(spec)
     check_header(runtime, c_names)
+    real_time = realtime(spec, operations, sigs, runtime)
     others = sigs + runtime
     names = operations + [n for n in SHARED_LABELS] + [n for n, _ in others]
     if len(set(names)) != len(names):
@@ -146,6 +170,8 @@ def generate(spec):
     out += ['    %s,' % rust_str(n) for n in operations]
     out += ['];', '', '/// Every built-in operation\'s and runtime function\'s name.', 'pub const BUILTIN_NAMES: &[&str] = &[']
     out += ['    %s,' % rust_str(n) for n in names]
+    out += ['];', '', '/// The built-ins a realtime function may call (SPEC.md section 8.6).', 'pub const REALTIME: &[&str] = &[']
+    out += ['    %s,' % rust_str(n) for n in real_time]
     out += ['];', '', '/// A built-in\'s signature as messages write it, without backticks.',
             'pub const SIGNATURES: &[(&str, &str)] = &[']
     out += ['    (%s, %s),' % (rust_str(n), rust_str('%s %s' % (n, sig))) for n, sig in others]

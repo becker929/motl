@@ -74,7 +74,7 @@ const PIECES: &[&str] = &[
     " then\n", "else\n", "else if ", "end if\n", "while ", " do\n", "end while\n", "for ", " in ", "end for\n",
     "match ", "when ", "end match\n", "return", "fail ", "break;", "continue;", "true", "false", "none", "some ",
     "public ", "use ", "struct ", "end struct\n", "choice ", "end choice\n", "constant ", "inout ", "sink ",
-    "test \"t\"\n", "end test\n", "convert ", "truncate ", "bitcast ", " as ", "array ", "array(", "slice of ",
+    "test \"t\"\n", "end test\n", "convert ", "truncate ", "bitcast ", "realtime ", " as ", "array ", "array(", "slice of ",
     "optional ", " of ", " at ", " from ", "(", ")", ",", ";", ":", ".", "..", "=", "_", " ", "\n", "// note\n",
     "value", "count", "main", "print", "print_i64", "add", "negate", "length", "fill", "file", "connection", "i64",
     "u8", "u64", "f32", "f64", "bool", "0", "1", "255", "256", "65535", "4294967296", "9223372036854775807",

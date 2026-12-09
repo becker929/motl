@@ -1,0 +1,11 @@
+// expect: error not_realtime 5:2
+// A realtime function can't print: printing can wait for the system.
+realtime function level takes value: f64 returns f64
+ let scaled: f64 = multiply(value, 2.0);
+ print_f64(value: scaled);
+ return scaled;
+end function
+
+function main
+ print_f64(value: level(value: 1.0));
+end function

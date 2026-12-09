@@ -410,6 +410,7 @@ pub const WORDS: &[(&str, usize)] = &[
     ("ratio", 3),
     ("raw", 0),
     ("read", 0),
+    ("realtime", 0),
     ("record", 0),
     ("red", 0),
     ("reduction", 1),

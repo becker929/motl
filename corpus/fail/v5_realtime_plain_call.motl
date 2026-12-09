@@ -1,0 +1,14 @@
+// expect: error not_realtime 8:20
+// A realtime function calls only realtime functions.
+function half takes value: f64 returns f64
+ return divide(value, 2.0);
+end function
+
+realtime function level takes value: f64 returns f64
+ let scaled: f64 = half(value);
+ return scaled;
+end function
+
+function main
+ print_f64(value: level(value: 1.0));
+end function

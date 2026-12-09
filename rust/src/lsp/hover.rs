@@ -130,7 +130,7 @@ fn item_text(p: &Program, m: usize, im: usize, i: usize) -> Option<String> {
                 Some(&fi) => p.func_signature(fi, &f.name, m).trim_matches('`').to_string(),
                 None => written_signature(f),
             };
-            Some(format!("{}\n{}unction{in_module}.", code(&signature), if f.public { "Public f" } else { "F" }))
+            Some(format!("{}\n{}{in_module}.", code(&signature), function_kind(f.public, f.realtime)))
         }
         Item::Struct(s) => {
             let id = p.struct_of.get(&(im, i)).copied();
@@ -232,7 +232,7 @@ fn call_text(p: &Program, m: usize, call: &Expr) -> Option<String> {
             let shown = callee.text.split_whitespace().collect::<String>();
             let signature = p.func_signature(*f, &shown, m);
             let in_module = if info.module == m { String::new() } else { format!(" in `{}`", p.modules.get(info.module)?.path) };
-            Some(format!("{}\n{}unction{in_module}.", code(signature.trim_matches('`')), if info.public { "Public f" } else { "F" }))
+            Some(format!("{}\n{}{in_module}.", code(signature.trim_matches('`')), function_kind(info.public, info.realtime)))
         }
         Some(CallTarget::Builtin | CallTarget::NegLiteral) | None => None,
     }
@@ -328,4 +328,14 @@ fn operation_text(p: &Program, m: usize, call: &Expr) -> Option<String> {
         text.push_str(&note);
     }
     Some(text)
+}
+
+/// How hover names a function: "Function", "Public real-time function" ...
+fn function_kind(public: bool, realtime: bool) -> &'static str {
+    match (public, realtime) {
+        (false, false) => "Function",
+        (true, false) => "Public function",
+        (false, true) => "Real-time function",
+        (true, true) => "Public real-time function",
+    }
 }

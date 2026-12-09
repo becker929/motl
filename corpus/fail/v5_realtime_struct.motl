@@ -1,0 +1,8 @@
+// expect: error syntax_error 3:10
+// Only a function can be realtime.
+realtime struct voice
+ phase: f64
+end struct
+
+function main
+end function
