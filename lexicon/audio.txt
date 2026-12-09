@@ -1,20 +1,30 @@
-# Audio: decoding MP3 and writing WAV.
+# Audio: decoding, measuring and processing sound, and WAV files.
+a1: a biquad's coefficient for its previous output
+a2: a biquad's coefficient for its output two samples back
 alias: a false frequency made by sampling
 attack: how fast a sound rises at its start
+b0: a biquad's coefficient for its current input
+b1: a biquad's coefficient for its previous input
+b2: a biquad's coefficient for its input two samples back
 beat: one count of the music's pulse
+biquad: a filter of two poles and two zeros, the building block of most equalizers
 block: a group of samples transformed together
 channel: one stream of samples, such as the left speaker's
 channels: more than one channel
+coefficient: a fixed number a filter multiplies by
 decay: how fast a sound falls after its attack
 decibel: a tenth of a bel, a ratio of levels on a log scale
 decode: turn encoded data back into samples
 decoder: the state that decoding keeps
 drum: an instrument that is struck
+encode: turn samples into stored data
 envelope: how a sound's level changes over its length
+filter: a process that changes a signal by frequency, or the state it keeps
 frame: one unit of an MP3 stream, with its own header
 frames: more than one frame
 frequency: how many cycles happen each second
 gain: an amount a signal is multiplied by
+gate: a level below which a measure ignores the signal, or the process that mutes it
 granule: half of an MP3 frame
 hat: a hi-hat, a pair of cymbals played together
 huffman: the Huffman code that compresses MP3 values
@@ -25,22 +35,30 @@ loudness: how loud a sound seems to a listener
 mid: the sum of two stereo channels
 mp3: the MPEG-1 Audio Layer III format
 mpeg: the Moving Picture Experts Group standards
+normalize: change a signal's level to reach a target
 note: a sound of one pitch, played for a time
 overlap: the part of a block that is added to the next
 pad: a long, soft sustained sound
 pcm: pulse-code modulation, raw samples
 peak: the largest absolute value of a signal
 pitch: how high or low a sound is
+quality: a filter's Q: its center frequency over its bandwidth
 rate: how many samples are taken each second
 reservoir: bits saved from earlier frames for later ones
 riff: the Resource Interchange File Format container
 sample: one measured value of a sound
 samples: more than one sample
 scale: the amount that values are multiplied by
+segment: a stretch of samples measured or processed together
+segments: more than one segment
+shelf: a filter that raises or lowers every frequency above or below its corner
 side: the difference of two stereo channels
+silent: holding no sound, or none above a threshold
 sound: vibration that can be heard
 stereo: having two channels
 synthesis: building output samples from frequency values
 tempo: how many beats happen each minute
+threshold: the level at which a process starts to act
 wav: the Waveform Audio File Format
+wave: a signal's shape over time; the form name in a WAV file's header
 window: weights applied across a block of samples

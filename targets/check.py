@@ -3,7 +3,8 @@
     python3 -I targets/check.py NAME PACKAGE_DIR [--compiler rust|all]
     python3 -I targets/check.py all WORKSPACE_DIR [--compiler rust|all]
 
-NAME is parser, graph_search, game_loop, mp3_to_wav or http_server.
+NAME is parser, graph_search, game_loop, mp3_to_wav, http_server or
+wav_tools.
 PACKAGE_DIR is your MotL package for it (with motl.toml). The checker
 builds it with the driver, copies the fixtures into a fresh directory, runs
 the program there, and compares what it did with what the README asks for.
@@ -14,6 +15,7 @@ for every compiler, one after another. The IDE's Check targets button runs it on
 """
 import math
 import os
+import re
 import shutil
 import socket
 import struct
@@ -26,6 +28,8 @@ import wave
 HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = 8089  # targets/http_server/README.md
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'tools'))
+sys.path.insert(0, HERE)
+import bs1770  # noqa: E402
 import motl  # noqa: E402
 import motlkit  # noqa: E402
 
@@ -220,7 +224,99 @@ def check_http(exe, work):
         proc.wait()
 
 
-TARGETS = ('parser', 'graph_search', 'game_loop', 'mp3_to_wav', 'http_server')
+def same_output(got, want):
+    """Whether wav_tools printed what the brief asks: the numbers within
+    0.05 of the reference's (0.02 for a peak), everything else exactly."""
+    number = r'(-?[0-9]+(?:\.[0-9]+)?)'
+    shapes = (('loudness %s LUFS, peak %s dBFS\n' % (number, number), (0.05, 0.02)),
+              ('gain %s dB(, limited|)\n' % number, (0.05, None)))
+    for shape, tolerances in shapes:
+        g, w = re.fullmatch(shape, got), re.fullmatch(shape, want)
+        if g and w:
+            for a, b, t in zip(g.groups(), w.groups(), tolerances):
+                if (t is None and a != b) or (t is not None and abs(float(a) - float(b)) > t):
+                    return False
+            return True
+    return got == want
+
+
+def check_wav(exe, work):
+    status = 0
+    for args in bs1770.COMMANDS:
+        line = 'wav_tools ' + ' '.join(args)
+        want, want_status = bs1770.expected(work, args)
+        output = args[2] if args[:1] == ['normalize'] and len(args) == 4 else None
+        before = open(os.path.join(work, output), 'rb').read() if output and os.path.exists(os.path.join(work, output)) else None
+        try:
+            p = subprocess.run([exe] + args, cwd=work, capture_output=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            print('FAIL %s: still running after 60 s' % line)
+            status = 1
+            continue
+        got = p.stdout.decode('utf-8', 'replace')
+        problems = []
+        if p.returncode != want_status:
+            problems.append('exit status %d, want %d' % (p.returncode, want_status))
+        if not same_output(got, want):
+            problems.append('printed %r, want %r' % (got, want))
+        if output:
+            problems += check_wav_output(work, args, output, before, want_status)
+        print('%s %s%s' % ('FAIL' if problems else 'PASS', line, ''.join('\n     ' + x for x in problems)))
+        status |= 1 if problems else 0
+    return status
+
+
+def check_wav_output(work, args, output, before, want_status):
+    """What a normalize run left in OUTPUT: the gained samples, or nothing."""
+    path = os.path.join(work, output)
+    if want_status != 0:
+        after = open(path, 'rb').read() if os.path.exists(path) else None
+        return [] if after == before else ['%s was %s' % (output, 'changed' if before else 'written')]
+    if not os.path.exists(path):
+        return ['%s was not written' % output]
+    source = bs1770.read_wav(os.path.join(work, args[1]))
+    try:
+        got = bs1770.read_wav(path)
+    except bs1770.WavError as e:
+        return ['%s: %s' % (output, e.kind)]
+    gain, limited, want = bs1770.normalize(source, int(args[3]))
+    shape = lambda w: (w.channels, w.rate, w.kind, w.bits, w.frames())  # noqa: E731
+    if shape(got) != shape(want):
+        return ['%s is (channels, rate, kind, bits, frames) %r, want %r' % (output, shape(got), shape(want))]
+    # the plain header, and the data padded to even
+    data = want.frames() * want.channels * want.bits // 8
+    raw = open(path, 'rb').read()
+    head = bs1770.header(want.channels, want.rate, want.kind, want.bits, data)
+    if raw[:len(head)] != head:
+        return ['%s: the header is %s, want %s' % (output, raw[:len(head)].hex(' '), head.hex(' '))]
+    if len(raw) != len(head) + data + (data & 1) or raw[len(head) + data:] not in (b'', b'\x00'):
+        return ['%s is %d bytes, want %d: the header, the data, and a zero byte if the data is odd' % (
+            output, len(raw), len(head) + data + (data & 1))]
+    # integers: exactly the reference's rounding, either neighbour only at a
+    # tie; floats: within float rounding
+    full = {16: 32768, 24: 8388608}.get(want.bits) if want.kind == 'int' else None
+    for c in range(want.channels):
+        for i, (a, b) in enumerate(zip(got.samples[c], want.samples[c])):
+            if full:
+                exact = b * full
+                q = round(a * full)
+                rounded = max(-full, min(full - 1, round(exact)))
+                tie = abs(abs(exact - math.floor(exact)) - 0.5) < 1e-6
+                good = q == rounded or (tie and abs(q - rounded) == 1)
+            else:
+                good = abs(a - b) <= 1e-6 * abs(b)
+            if not good:
+                return ['%s: sample %d of channel %d is %r, want %r' % (output, i, c, a, b)]
+    problems = []
+    loudness, peak = bs1770.integrated(got), bs1770.peak(got)
+    if limited and abs(peak + 1.0) > 0.01:
+        problems.append('%s peaks at %.3f dBFS, want -1.00' % (output, peak))
+    if not limited and abs(loudness - int(args[3])) > 0.05:
+        problems.append('%s measures %.3f LUFS, want %s' % (output, loudness, args[3]))
+    return problems
+
+
+TARGETS = ('parser', 'graph_search', 'game_loop', 'mp3_to_wav', 'http_server', 'wav_tools')
 
 
 def check_all(workspace, compilers):
@@ -279,6 +375,8 @@ def check_one(name, exe):
             return check_mp3(exe, work)
         if name == 'http_server':
             return check_http(exe, work)
+        if name == 'wav_tools':
+            return check_wav(exe, work)
         return run_text(name, exe, work, 2.0 if name == 'game_loop' else 0.0)
 
 
