@@ -1,0 +1,5 @@
+function main
+ let request_count: u64 = 2;
+ print_u64(value: request_count);
+ print(text: "\n");
+end function

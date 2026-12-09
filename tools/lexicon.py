@@ -62,8 +62,12 @@ def load():
             raise LexiconError('lexicon/%s.txt: the name must be a lowercase word' % name)
         previous = None
         for n, word, definition in read_entries(os.path.join(LEXICON_DIR, name + '.txt')):
-            if previous is not None and word <= previous:
-                raise LexiconError('lexicon/%s.txt:%d: `%s` is out of order or repeated' % (name, n, word))
+            if previous is not None and word < previous:
+                raise LexiconError('lexicon/%s.txt:%d: `%s` is out of order' % (name, n, word))
+            if word == previous:
+                # another meaning of the same word, on the next line
+                words[word] = (name, words[word][1] + '; ' + definition)
+                continue
             previous = word
             if word in words:
                 raise LexiconError('lexicon/%s.txt:%d: `%s` is already in lexicon/%s.txt' % (name, n, word, words[word][0]))
@@ -89,7 +93,8 @@ def doc_problems(words):
                 if ident in KEYWORDS:
                     continue
                 for part in ident.split('_'):
-                    if part and not part.isdigit() and part not in words:
+                    plural = len(part) > 2 and part.endswith('s') and part[:-1] in words
+                    if part and not part.isdigit() and part not in words and not plural:
                         problems.append('%s (block at line %d): `%s` in `%s` is not a word' % (rel, line, part, ident))
     return sorted(set(problems))
 

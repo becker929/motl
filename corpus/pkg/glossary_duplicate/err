@@ -1,2 +1,2 @@
-error: bad_config at glossary.txt:2:1: `gizmo` is already defined on line 1.
-  help: A word has one meaning. Keep one definition.
+error: bad_config at glossary.txt:3:1: `gizmo` is already defined on line 1.
+  help: Put every meaning of a word on adjacent lines, under its first.

@@ -76,7 +76,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "ascii_operator.percent",
         message: r#"`%` is not an operator in MotL."#,
-        help: r#"Write `remainder(total, count)` for a remainder with the sign of `left`, or `modulo(total, count)` for one with the sign of `right`."#,
+        help: r#"Write `remainder(total, count)` for a remainder with the sign of `total`, or `modulo(total, count)` for one with the sign of `count`."#,
         names: false,
     },
     Template {
@@ -1724,15 +1724,9 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
-        key: "bad_config.glossary_known",
-        message: r#"`${word}` is already a word of the `${lexicon}` lexicon."#,
-        help: r#"A word has one meaning in MotL. Use the lexicon's word, or pick another word for this meaning."#,
-        names: false,
-    },
-    Template {
         key: "bad_config.glossary_duplicate",
         message: r#"`${word}` is already defined on line ${line}."#,
-        help: r#"A word has one meaning. Keep one definition."#,
+        help: r#"Put every meaning of a word on adjacent lines, under its first."#,
         names: false,
     },
     Template {

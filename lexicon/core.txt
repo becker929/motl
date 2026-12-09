@@ -1,11 +1,12 @@
 # The core lexicon: MotL's own words and general programming words.
-# Every package can use these. Each word has exactly one meaning in MotL,
-# so a word in this file is in no other lexicon file.
+# Every package can use these. A word in this file is in no other lexicon
+# file. A word with several meanings has one line for each, adjacent.
 #
 # Format: one entry per line, `word: what it means`, sorted by word.
 # Blank lines and lines starting with # are ignored.
 abort: end a connection at once with a reset, dropping what is unsent or unread
 accept: take the next waiting connection
+across: the horizontal coordinate on a screen, growing to the right
 add: put numbers together into their sum
 address: a number that names a machine on a network
 again: one more time
@@ -75,6 +76,7 @@ document: an open file being read or written
 done: finished
 dot: the character .
 double: twice as much
+down: the vertical coordinate on a screen, growing toward the bottom
 duplicate: a second one that is the same as the first
 east: the horizontal coordinate of a point
 elapsed: how much time has passed
@@ -153,7 +155,7 @@ kind: the category something belongs to
 label: a short text that names something
 last: coming after all others
 later: coming after now
-left: the first of two operands, or the side toward the start
+left: the side toward the start
 length: the number of elements or bytes
 less: smaller in value
 letter: one alphabetic character
@@ -251,7 +253,8 @@ reset: dropped by the other end
 rest: what is left over
 result: the value that a computation gives
 returns: gives back, as a function gives its result
-right: the second of two operands, or the side toward the end
+right: the side toward the end
+right: correct, as it should be
 room: free space for more
 row: a line of cells across a grid
 running: kept up to date as a loop goes

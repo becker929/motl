@@ -447,7 +447,9 @@ This applies to the names of functions, structs, choices, constants, struct fiel
 word: what it means
 ```
 
-Each line is blank, a comment starting with `#`, or an entry: a word, `: `, and a definition of at least one character that doesn't start with a space. A word is a lowercase letter followed by lowercase letters and digits, 1 to 31 characters in all. Entries are sorted by word. **A word appears in exactly one entry across all the lexicon files**, so it has one meaning everywhere in MotL. A lexicon file follows the source file rules of section 2.
+Each line is blank, a comment starting with `#`, or an entry: a word, `: `, and a definition of at least one character that doesn't start with a space. A word is a lowercase letter followed by lowercase letters and digits, 1 to 31 characters in all. Entries are sorted by word. A word with several meanings has one entry for each, on adjacent lines. **A word is in exactly one lexicon file, and every meaning it has is written there**, or in a package's glossary, which may add meanings but never removes one.
+
+**Plurals.** A part that is a word followed by `s`, where the word has at least two letters, is a word too, with the same lexicon: `items`, `values`, `packets`. Other inflections (`indices`, `bodies`) are words only when they are listed. A lexicon file follows the source file rules of section 2.
 
 `lexicon/core.txt` always applies. It holds the language's own words, such as the parts of the built-in names, and general programming words. The other files are domains, such as `net` or `audio`. A single file uses every lexicon. A package uses `core` and the lexicons listed in its `motl.toml` (section 12.1).
 
@@ -687,8 +689,8 @@ A package may have a file `glossary.txt` next to `motl.toml`. It defines the pac
 
 - The file follows the source file rules of section 2 before anything else, and has no tabs or carriage returns: `bad_whitespace` at the first one.
 - A line that isn't blank, a comment or an entry: `bad_config` at the line's first character.
-- A word that is in any lexicon file, whether the package uses that lexicon or not: `bad_config` at the line's first character. A word has one meaning in MotL, so a package can't give a lexicon's word a second one.
-- A word defined twice: `bad_config` at the second entry's first character.
+- A word that is in a lexicon file adds a meaning to it, and the package may use it even if it doesn't use that lexicon.
+- A word with several meanings has one entry for each, on adjacent lines. A word defined again on a later, non-adjacent line: `bad_config` at that entry's first character.
 
 No `glossary.txt` means no words of the package's own.
 

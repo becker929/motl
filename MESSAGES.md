@@ -137,7 +137,7 @@ H: Write `divide_truncate(total, count)` to divide rounding toward zero, or `div
 [ascii_operator.percent]
 # %
 M: `%` is not an operator in MotL.
-H: Write `remainder(total, count)` for a remainder with the sign of `left`, or `modulo(total, count)` for one with the sign of `right`.
+H: Write `remainder(total, count)` for a remainder with the sign of `total`, or `modulo(total, count)` for one with the sign of `count`.
 
 [ascii_operator.less]
 # <
@@ -1651,15 +1651,10 @@ H: List each lexicon once.
 M: This line isn't a glossary entry.
 H: Each line is `word: what it means`. A word is a lowercase letter followed by lowercase letters and digits.
 
-[bad_config.glossary_known]
-# ${word} is already in the lexicon ${lexicon}.
-M: `${word}` is already a word of the `${lexicon}` lexicon.
-H: A word has one meaning in MotL. Use the lexicon's word, or pick another word for this meaning.
-
 [bad_config.glossary_duplicate]
 # ${word} is defined on an earlier line, ${line}.
 M: `${word}` is already defined on line ${line}.
-H: A word has one meaning. Keep one definition.
+H: Put every meaning of a word on adjacent lines, under its first.
 
 [bad_config.library_build]
 M: This package is a library, so it can't be built into a program.

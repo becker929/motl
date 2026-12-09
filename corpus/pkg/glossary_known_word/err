@@ -1,2 +1,0 @@
-error: bad_config at glossary.txt:2:1: `request` is already a word of the `net` lexicon.
-  help: A word has one meaning in MotL. Use the lexicon's word, or pick another word for this meaning.
