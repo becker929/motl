@@ -5,7 +5,9 @@
 use std::fs::File;
 use std::net::{TcpListener, TcpStream};
 
-use super::eval::{bug, fault, place_mut, trap, Eval, Frame, Machine, Resource, Stop};
+use std::rc::Rc;
+
+use super::eval::{bug, fault, place_mut, trap, Eval, Frame, Machine, Region, Resource, Stop};
 use super::float;
 use super::ops;
 use super::system;
@@ -94,6 +96,7 @@ pub fn call<'p>(
             swap(m, f, args, pos)?;
             Value::Void
         }
+        "region_take" => return region_take(m, f, e, args),
         _ => match builtin(name) {
             Some(Builtin::Shared(_)) => {
                 let mut values = Vec::with_capacity(args.len());
@@ -181,6 +184,53 @@ fn swap<'p>(m: &mut Machine<'p>, f: &mut Frame<'p>, args: &'p [Arg], pos: Pos) -
     Ok(())
 }
 
+/// The most bytes a region may have (SPEC.md section 9.6): 1 TiB.
+const MOST_REGION_BYTES: u64 = 1 << 40;
+
+/// `region_take(inout memory, count: n)` for the `slice of T` its
+/// `mutable` declares: `n` elements of T, every one zero. The region is
+/// charged as the runtime charges it, `n` times T's size in C from the next
+/// multiple of 16 bytes, so `no_room` comes exactly when it does there.
+fn region_take<'p>(m: &mut Machine<'p>, f: &mut Frame<'p>, e: &'p Expr, args: &'p [Arg]) -> Eval<Result<Value, Value>> {
+    let pos = e.pos;
+    let (Type::Slice(elem), [memory, count]) = (m.ty(e)?, args) else { return Err(bug(pos)) };
+    let ExprKind::Path(path) = &memory.expr.kind else { return Err(bug(pos)) };
+    let place = m.place(f, path, path.parts.len())?;
+    let count = u64::try_from(m.expr(f, &count.expr)?.int().ok_or_else(|| bug(pos))?).map_err(|_| bug(pos))?;
+    let h = m.get(f, &place, pos)?.handle().ok_or_else(|| bug(pos))?;
+    let Some(layout) = m.layouts.layout(m.p, &elem, pos)? else {
+        return Err(Stop::Unsupported(format!(
+            "the element type of the region_take at {} is too large for C to lay out",
+            m.location(pos, Some(f.module))
+        )));
+    };
+    let Region { size, used } = *region(m, h, pos)?;
+    let no_room = Ok(Err(Value::Choice(system::MEMORY_NO_ROOM, None)));
+    // As motl_region_take: align the start, then the bytes must fit.
+    let start = match used % 16 {
+        0 => used,
+        rest => match used.checked_add(16 - rest) {
+            Some(start) => start,
+            None => return no_room,
+        },
+    };
+    let Some(bytes) = count.checked_mul(layout.size) else { return no_room };
+    if start > size || bytes > size - start {
+        return no_room;
+    }
+    let n = m.room_for(count, layout.weight, pos)?;
+    let values = if n == 0 { Vec::new() } else { vec![m.layouts.zero(m.p, &elem, pos)?; n] };
+    region(m, h, pos)?.used = start + bytes;
+    Ok(Ok(Value::Slice(Rc::new(values), 0, n)))
+}
+
+fn region<'a>(m: &'a mut Machine<'_>, h: usize, pos: Pos) -> Eval<&'a mut Region> {
+    match resource(m, h, pos)? {
+        Resource::Region(region) => Ok(region),
+        Resource::File(_) | Resource::Listener(_) | Resource::Conn(_) => Err(bug(pos)),
+    }
+}
+
 // ----- the runtime functions (SPEC.md section 9) -----
 
 fn int(values: &[Value], k: usize, pos: Pos) -> Eval<i128> {
@@ -234,21 +284,21 @@ fn resource<'a>(m: &'a mut Machine<'_>, h: usize, pos: Pos) -> Eval<&'a mut Reso
 fn file<'a>(m: &'a mut Machine<'_>, h: usize, pos: Pos) -> Eval<&'a mut File> {
     match resource(m, h, pos)? {
         Resource::File(file) => Ok(file),
-        Resource::Listener(_) | Resource::Conn(_) => Err(bug(pos)),
+        Resource::Listener(_) | Resource::Conn(_) | Resource::Region(_) => Err(bug(pos)),
     }
 }
 
 fn listener<'a>(m: &'a mut Machine<'_>, h: usize, pos: Pos) -> Eval<&'a mut TcpListener> {
     match resource(m, h, pos)? {
         Resource::Listener(server) => Ok(server),
-        Resource::File(_) | Resource::Conn(_) => Err(bug(pos)),
+        Resource::File(_) | Resource::Conn(_) | Resource::Region(_) => Err(bug(pos)),
     }
 }
 
 fn conn<'a>(m: &'a mut Machine<'_>, h: usize, pos: Pos) -> Eval<&'a mut TcpStream> {
     match resource(m, h, pos)? {
         Resource::Conn(peer) => Ok(peer),
-        Resource::File(_) | Resource::Listener(_) => Err(bug(pos)),
+        Resource::File(_) | Resource::Listener(_) | Resource::Region(_) => Err(bug(pos)),
     }
 }
 
@@ -309,6 +359,18 @@ fn runtime(m: &mut Machine<'_>, name: &str, values: &mut [Value], pos: Pos, modu
                     ok(count(argument.len()))
                 }
             }
+        }
+        "region_create" => {
+            let size = u64_arg(values, 0, pos)?;
+            // The memory is made as it is taken, so only the limit can fail.
+            if size > MOST_REGION_BYTES {
+                return either(Err(system::MEMORY_NO_MEMORY));
+            }
+            ok(open(m, Resource::Region(Region { size, used: 0 })))
+        }
+        "region_release" => {
+            close(m, handle(values, 0, pos)?, pos)?;
+            ok(Value::Void)
         }
         "exit" => match u8::try_from(int(values, 0, pos)?) {
             Ok(code) => Err(Stop::Exit(code)),
@@ -434,7 +496,7 @@ fn runtime(m: &mut Machine<'_>, name: &str, values: &mut [Value], pos: Pos, modu
             let linger = u32_arg(values, 1, pos)?;
             match close(m, handle(values, 0, pos)?, pos)? {
                 Resource::Conn(peer) => either(system::connection_close(peer, linger).map(|()| Value::Void)),
-                Resource::File(_) | Resource::Listener(_) => Err(bug(pos)),
+                Resource::File(_) | Resource::Listener(_) | Resource::Region(_) => Err(bug(pos)),
             }
         }
         // Resetting a connection needs SO_LINGER with a zero time, which

@@ -10,11 +10,14 @@
 //! - `float.rs`: the math operations, and how floats print.
 //! - `eval.rs`: statements, expressions, places and calls.
 //! - `builtin.rs`: the built-ins, one arm each.
+//! - `layout.rs`: types as C lays them out, and their zero values, for
+//!   regions.
 //! - `system.rs`: the print buffer, files, sockets and time.
 
 mod builtin;
 mod eval;
 mod float;
+mod layout;
 mod ops;
 mod system;
 mod value;

@@ -10,6 +10,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use super::builtin;
+use super::layout::Layouts;
 use super::ops::{self, Fault};
 use super::system::Output;
 use super::value::Value;
@@ -74,6 +75,15 @@ pub enum Resource {
     File(File),
     Listener(TcpListener),
     Conn(TcpStream),
+    Region(Region),
+}
+
+/// A region (SPEC.md section 9.6): its size and how much of it is taken,
+/// in bytes, as the runtime counts them. The memory itself is made only
+/// when it is taken, as the values of the slice.
+pub struct Region {
+    pub size: u64,
+    pub used: u64,
 }
 
 /// One function's or test's variables, newest last. A block's variables
@@ -165,6 +175,8 @@ pub struct Machine<'p> {
     base: usize,
     /// The program's arguments (SPEC.md section 9.5).
     pub arguments: Vec<Vec<u8>>,
+    /// The C layouts and zero values `region_take` has needed.
+    pub layouts: Layouts,
 }
 
 /// How much stack the calls may use before the run stops: half of what
@@ -183,7 +195,8 @@ impl<'p> Machine<'p> {
     pub fn new(p: &'p Program, out: Output, fuel: Option<u64>, sandbox: bool, arguments: Vec<Vec<u8>>) -> Machine<'p> {
         let base = stack_here();
         let start = Instant::now();
-        Machine { p, consts: Vec::new(), out, handles: Vec::new(), start, fuel, sandbox, base, arguments }
+        let layouts = Layouts::default();
+        Machine { p, consts: Vec::new(), out, handles: Vec::new(), start, fuel, sandbox, base, arguments, layouts }
     }
 
     /// Works out every constant's value. Constants are literals (SPEC.md
