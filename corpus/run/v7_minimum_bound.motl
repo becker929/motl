@@ -1,0 +1,44 @@
+// expect: exit 0
+// `minimum(A, B)` is at most `A` and at most `B`, so as a loop's bound or
+// in a guard it proves an index below either (SPEC.md section 7.3).
+function show takes values: slice of u64, count: u64
+ for index in 0 until minimum(count, length(values)) do
+  print_u64(value: values at index);
+ end for
+ print(text: ";");
+end function
+
+function nested takes values: slice of u64, count: u64, numbers: array 4 of u64
+ // a minimum of a minimum, and a literal no larger than the array
+ for index in 0 until minimum(minimum(count, 3), length(values)) do
+  print_u64(value: add(values at index, numbers at index));
+ end for
+ print(text: ";");
+end function
+
+function show_one takes values: slice of u64, count: u64, index: u64
+ if not(less(index, minimum(length(values), count))) then
+  print(text: "-;");
+  return;
+ end if
+ print_u64(value: values at index);
+ print(text: ";");
+end function
+
+function main
+ let numbers: array 4 of u64 = array(1, 2, 3, 4);
+ show(values: numbers, count: 2);
+ show(values: numbers, count: 9);
+ show(values: numbers from 1 until 3, count: 9);
+ nested(values: numbers, count: 9, numbers);
+ nested(values: numbers from 0 until 2, count: 9, numbers);
+ show_one(values: numbers, count: 3, index: 2);
+ show_one(values: numbers, count: 2, index: 2);
+ show_one(values: numbers, count: 9, index: 4);
+ print(text: "\n");
+ // an array's own bound: a literal no larger than its size
+ for index in 0 until minimum(length(values: numbers), 2) do
+  print_u64(value: numbers at index);
+ end for
+ print(text: "\n");
+end function

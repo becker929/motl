@@ -975,33 +975,43 @@ impl<'a> Fx<'a> {
             return *v < n;
         }
         let ExprKind::Path(p) = &index.kind else { return false };
-        if !p.parts.is_empty() {
-            return false;
-        }
+        let Some(key) = self.fixed(p) else { return false };
         self.proofs.iter().any(|proof| {
-            proof.index == p.root
+            proof.index == key
                 && (proof.values.as_deref() == Some(values) || matches!((proof.upto, length), (Some(u), Some(n)) if u <= n))
         })
     }
 
-    /// The proof a condition `less(index, length(values: V))` or
-    /// `less(index, N)` gives inside what it guards, when `index` names a
-    /// value that can't change.
-    fn guard(&self, cond: &Expr) -> Option<Proof> {
-        let ExprKind::Call { callee, args, .. } = &cond.kind else { return None };
+    /// The name a proof knows an index by, when the index is a value that
+    /// can't change (SPEC.md section 7.3): a `let`, a `for` variable or a
+    /// parameter that isn't `inout`, by its name; or a constant, or a field
+    /// of one, as written (`place`, `layout.place`, `geometry.place`).
+    fn fixed(&self, p: &Path) -> Option<String> {
+        if let Some(i) = self.visible(&p.root) {
+            let l = self.locals.get(i)?;
+            let fixed = p.parts.is_empty() && matches!(l.kind, LocalKind::Let | LocalKind::For | LocalKind::Param(Mode::Let));
+            return fixed.then(|| p.root.clone());
+        }
+        let fields = p.parts.iter().all(|part| matches!(part, PathPart::Field { .. }));
+        match self.an.path.get(p.id) {
+            Some(PathRoot::Const(_)) if fields => Some(p.text.clone()),
+            Some(_) | None => None,
+        }
+    }
+
+    /// The proofs a condition `less(index, B)` gives inside what it guards,
+    /// when `index` is a value that can't change and `B` is a bound.
+    fn guard(&self, cond: &Expr) -> Vec<Proof> {
+        let ExprKind::Call { callee, args, .. } = &cond.kind else { return Vec::new() };
         if callee.root != "less" || !callee.parts.is_empty() || self.visible("less").is_some() {
-            return None;
+            return Vec::new();
         }
-        let [index, bound] = args.as_slice() else { return None };
-        let ExprKind::Path(p) = &index.expr.kind else { return None };
-        let fixed = p.parts.is_empty()
-            && self.visible(&p.root).and_then(|i| self.locals.get(i)).is_some_and(|l| {
-                matches!(l.kind, LocalKind::Let | LocalKind::For | LocalKind::Param(Mode::Let))
-            });
-        if !fixed {
-            return None;
+        let [index, bound] = args.as_slice() else { return Vec::new() };
+        let ExprKind::Path(p) = &index.expr.kind else { return Vec::new() };
+        match self.fixed(p) {
+            Some(key) => self.bound(&key, &bound.expr),
+            None => Vec::new(),
         }
-        self.bound(&p.root, &bound.expr)
     }
 
     /// In a realtime function, a call of something that isn't real-time
@@ -1050,15 +1060,29 @@ impl<'a> Fx<'a> {
             }
         }
         if holds {
-            self.guard(cond).into_iter().collect()
+            self.guard(cond)
         } else {
             Vec::new()
         }
     }
 
+    /// The proofs that `index` is less than `bound`: one if `bound` is
+    /// `length(values: V)` for a path V, a `let` copy of one, or an integer
+    /// literal; and for `minimum(A, B)`, those of `A` and of `B`, since the
+    /// minimum is at most each (SPEC.md section 7.3).
+    fn bound(&self, index: &str, bound: &Expr) -> Vec<Proof> {
+        if let ExprKind::Call { callee, args, .. } = &bound.kind {
+            if callee.root == "minimum" && callee.parts.is_empty() && self.visible("minimum").is_none() {
+                return args.iter().filter(|a| a.mode == Mode::Let).flat_map(|a| self.bound(index, &a.expr)).collect();
+            }
+        }
+        self.one_bound(index, bound).into_iter().collect()
+    }
+
     /// The proof that `index` is less than `bound`, if `bound` is
-    /// `length(values: V)` for a path V, or an integer literal.
-    fn bound(&self, index: &str, bound: &Expr) -> Option<Proof> {
+    /// `length(values: V)` for a path V, a `let` copy of one, or an integer
+    /// literal.
+    fn one_bound(&self, index: &str, bound: &Expr) -> Option<Proof> {
         let index = index.to_string();
         if let ExprKind::Int(n) = &bound.kind {
             return Some(Proof { index, values: None, upto: Some(*n) });
@@ -2604,15 +2628,13 @@ impl<'a> Fx<'a> {
                 self.flush()?;
                 self.scopes.push(vec![local]);
                 // the loop's bound proves its variable in range (SPEC.md section 7.3)
-                let proof = self.bound(name, hi);
-                let guarded = proof.is_some();
-                self.proofs.extend(proof);
+                let mark = self.proofs.len();
+                let proofs = self.bound(name, hi);
+                self.proofs.extend(proofs);
                 self.loops += 1;
                 let r = self.statements(body);
                 self.loops -= 1;
-                if guarded {
-                    self.proofs.pop();
-                }
+                self.proofs.truncate(mark);
                 self.scopes.pop();
                 r?;
                 Ok(false)

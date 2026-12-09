@@ -1,0 +1,12 @@
+// expect: error unproven_index 6:27
+// `maximum` is at least each of its values, so it proves nothing.
+function show takes values: slice of u64, count: u64
+ for index in 0 until maximum(count, length(values)) do
+  // `maximum(count, ...)` can be more than the length
+  print_u64(value: values at index);
+ end for
+end function
+
+function main
+ show(values: array(1, 2), count: 1);
+end function

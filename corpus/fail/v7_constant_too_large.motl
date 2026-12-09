@@ -1,0 +1,9 @@
+// expect: error unproven_index 8:27
+// A constant is proven only by a guard, not by its value: this one is
+// larger than the array (SPEC.md section 7.3).
+constant place: u64 = 5;
+
+function main
+ let numbers: array 4 of u64 = array(5, 6, 7, 8);
+ print_u64(value: numbers at place);
+end function

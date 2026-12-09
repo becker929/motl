@@ -1,0 +1,13 @@
+// expect: error unproven_index 7:27
+// A minimum of two values neither of which is a bound of `values` proves
+// nothing (SPEC.md section 7.3).
+function show takes values: slice of u64, count: u64, limit: u64
+ for index in 0 until minimum(count, limit) do
+  // neither `count` nor `limit` is the length of `values`
+  print_u64(value: values at index);
+ end for
+end function
+
+function main
+ show(values: array(1, 2), count: 1, limit: 2);
+end function
