@@ -62,8 +62,9 @@
 
     function checked(r) {
       if (r.status === 0) return { ok: true };
-      if (r.status === 1 && r.stderr.startsWith('error: ')) return { ok: false, error: parseError(r.stderr) };
-      // A request it can't read, or a trap: say so, as text.
+      // A panic traps right after its hook prints the internal_error.
+      if ((r.status === 1 || r.trap) && r.stderr.startsWith('error: ')) return { ok: false, error: parseError(r.stderr) };
+      // A request it can't read, or a trap with nothing said, such as a stack that ran out.
       throw new Error('motlc_wasm stopped with status ' + r.status + ': ' + (r.trap || r.stderr.trim()));
     }
 
