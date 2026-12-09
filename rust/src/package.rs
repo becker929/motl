@@ -198,9 +198,9 @@ pub fn glossary_text(bytes: &[u8]) -> Result<()> {
         if w > 31 || !starts_with_letter || meaning.is_none() {
             return Err(in_glossary(CompileError::new("bad_config.glossary_line", start, &[])));
         }
-        if let Some(l) = crate::words::lexicon_of(word) {
-            let lexicon = crate::lexicon_data::NAMES.get(l).copied().unwrap_or("");
-            return Err(in_glossary(CompileError::new("bad_config.glossary_known", start, &[("word", word), ("lexicon", lexicon)])));
+        // another meaning of the word just defined
+        if defined.last().is_some_and(|(d, _)| d == word) {
+            continue;
         }
         if let Some((_, first)) = defined.iter().find(|(d, _)| d == word) {
             let first = first.to_string();
@@ -344,8 +344,9 @@ mod tests {
         assert_eq!(error("zorp a word\n"), Some(("bad_config".to_string(), 1)));
         assert_eq!(error("zorp:  two spaces\n"), Some(("bad_config".to_string(), 1)));
         assert_eq!(error("zorp:\n"), Some(("bad_config".to_string(), 1)));
-        assert_eq!(error("value: already a word\n"), Some(("bad_config".to_string(), 1)));
-        assert_eq!(error("zorp: one\nzorp: two\n"), Some(("bad_config".to_string(), 2)));
+        assert_eq!(error("value: a meaning of a lexicon word\n"), None);
+        assert_eq!(error("zorp: one\nzorp: two\n"), None);
+        assert_eq!(error("zorp: one\nquux: two\nzorp: three\n"), Some(("bad_config".to_string(), 3)));
         assert_eq!(error("zorp:\tone\n"), Some(("bad_whitespace".to_string(), 1)));
     }
 

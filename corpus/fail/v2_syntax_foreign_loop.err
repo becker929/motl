@@ -1,2 +1,2 @@
 error: syntax_error at 3:5: MotL has no `loop` loop.
-  help: Loops are written `while condition do` or `for count in 0 to 10 do`, and close with `end while` or `end for`.
+  help: Loops are written `while condition do` or `for count in 0 until 10 do`, and close with `end while` or `end for`.

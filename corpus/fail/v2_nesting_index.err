@@ -1,2 +1,2 @@
 error: nesting_too_deep at 5:1415: This is nested more than 200 levels deep.
-  help: Move the inner part into a function, or name an inner value with `let` first. Each block, each value or type inside another, and each `else if` is one level.
+  help: Move the inner part into a function, or name an inner value with `let` first. Each block, each value or type inside another, and each `else_if` is one level.

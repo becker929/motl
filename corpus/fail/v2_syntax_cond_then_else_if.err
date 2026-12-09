@@ -1,2 +1,2 @@
-error: syntax_error at 5:19: Expected `then` after the condition of `else if`, found `do`.
-  help: Write `else if done then`, with the statements on the lines after it.
+error: syntax_error at 5:19: Expected `then` after the condition of `else_if`, found `do`.
+  help: Write `else_if done then`, with the statements on the lines after it.

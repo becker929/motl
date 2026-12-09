@@ -1,3 +1,0 @@
-function main
- print(text: "hello\n");
-end function

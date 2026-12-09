@@ -153,7 +153,8 @@ pub struct Statement {
 
 pub enum Binding {
     None,
-    /// `else as NAME`
+    /// The handler uses `failure`: the name it binds, and where it is
+    /// first used.
     Name(String, Pos),
 }
 
@@ -177,15 +178,21 @@ pub enum StatementKind {
         init: Expr,
         otherwise: Option<ElseClause>,
     },
-    Assign { target: Path, eq_pos: Pos, value: Expr },
-    Discard(Expr),
+    /// `set target to value;`, or with a handler when the target's last
+    /// index isn't proven in range.
+    Assign { target: Path, eq_pos: Pos, value: Expr, otherwise: Option<ElseClause> },
+    /// `_ = value;`, or with a handler when the value can fail.
+    Discard { value: Expr, otherwise: Option<ElseClause> },
     /// A call statement: `expr` is always `ExprKind::Call`.
     Call { call: Expr, otherwise: Option<ElseClause> },
     If { cond: Expr, then: Block, otherwise: Option<Else> },
     While { cond: Expr, body: Block },
-    For { name: String, name_pos: Pos, lo: Expr, hi: Expr, body: Block },
+    /// `for name in lo until hi do`, or with no `hi`, `for name in lo do`:
+    /// then `lo` is the array or slice whose values `name` takes.
+    For { name: String, name_pos: Pos, lo: Expr, hi: Option<Expr>, body: Block },
     Match { value: Expr, arms: Vec<Arm>, else_arm: Option<(Pos, Block)>, close: Pos },
-    Return(Option<Expr>),
+    /// `return;`, `return value;`, or with a handler when the value can fail.
+    Return { value: Option<Expr>, otherwise: Option<ElseClause> },
     Fail(Expr),
     Break,
     Continue,
@@ -240,11 +247,13 @@ pub enum ExprKind {
     Convert { kind: Conversion, ty: TypeExpr, value: Box<Expr> },
     Array(Vec<Expr>),
     Path(Path),
-    /// `close` is the position of the `)`.
-    Call { callee: Path, open: Pos, args: Vec<Arg>, close: Pos },
-    /// A call on a struct's name (SPEC.md section 8.2). `modes` gives, for
+    /// `close` is the position of the `)`. `made` is the position of `make`
+    /// before it, if any: then it should name a struct.
+    Call { callee: Path, open: Pos, args: Vec<Arg>, close: Pos, made: Option<Pos> },
+    /// `make` and a struct's name (SPEC.md section 8.2). `modes` gives, for
     /// each field, the mode it was written with and that keyword's position.
-    Struct { name: Path, open: Pos, fields: Vec<(String, Pos, Expr)>, close: Pos, modes: Vec<(Mode, Pos)> },
+    /// `made` is false when `make` was left out.
+    Struct { name: Path, open: Pos, fields: Vec<(String, Pos, Expr)>, close: Pos, modes: Vec<(Mode, Pos)>, made: bool },
 }
 
 pub struct Path {

@@ -11,7 +11,7 @@ function main
  let mixed: i64 = small;
  print_i64(value: mixed);
  print(text: "\n");
- let big: u64 = 18446744073709551615;
+ let big: u64 = 18_446_744_073_709_551_615;
  print_u64(value: big);
  print(text: "\n");
 end function

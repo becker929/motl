@@ -1,0 +1,2 @@
+error: type_mismatch at 24:37: Argument 2 of `equal` is `second_error`, but argument 1 is `first_error`.
+  help: Both sides of an operation must have the same type. Convert one with `convert value to first_error`.

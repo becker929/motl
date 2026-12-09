@@ -1,15 +1,18 @@
 // expect: exit 0
 function main
  mutable values: array 5 of i64 = array(5, 2, 9, 1, 7);
- for pass in 0 to 5 do
-  for index in 0 to subtract(length(values), 1) do
-   if greater(values at index, values at add(index, 1)) then
-    swap_elements(inout values, first: index, second: add(index, 1));
+ for pass in 0 until 5 do
+  for index in 0 until length(values) do
+   let next: u64 = add(index, 1);
+   if less(next, length(values)) then
+    if greater(values at index, values at next) then
+     swap_elements(inout values, first: index, second: next);
+    end if
    end if
   end for
   _ = pass;
  end for
- for place in 0 to length(values) do
+ for place in 0 until length(values) do
   print_i64(value: values at place);
   print(text: " ");
  end for

@@ -1,6 +1,6 @@
 """Fuzz an http_server package against a model of targets/http_server/README.md.
 
-    python3 -I targets/fuzz_http.py PACKAGE_DIR [-n CASES] [--seed N] [--compiler rust|c|ocaml] [--slow]
+    python3 -I targets/fuzz_http.py PACKAGE_DIR [-n CASES] [--seed N] [--compiler rust] [--slow]
 
 The fuzzer builds the package, starts it in a fresh copy of the fixtures
 (plus some extra files: empty, large, odd names), and sends generated and
@@ -371,7 +371,7 @@ def main(argv):
         sys.stderr.write(__doc__)
         return 2
     if opts['compiler'] not in motlkit.ORDER:
-        sys.stderr.write('Unknown compiler %r. Use rust, c or ocaml; run once per compiler.\n' % opts['compiler'])
+        sys.stderr.write('Unknown compiler %r. Use rust.\n' % opts['compiler'])
         return 2
     n = int(opts['n'])
     seed = int(opts['seed']) if opts['seed'] is not None else random.randrange(1 << 30)

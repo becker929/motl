@@ -8,13 +8,11 @@ BUILD = os.path.join(ROOT, 'build')
 RUNTIME = os.path.join(ROOT, 'runtime')
 
 COMPILERS = {
-    'c': os.path.join(ROOT, 'c', 'motlc'),
-    'ocaml': os.path.join(ROOT, 'ocaml', '_build', 'default', 'bin', 'motlc.exe'),
     'rust': os.path.join(ROOT, 'rust', 'target', 'release', 'motlc'),
 }
-# Rust is the reference compiler and every tool's default (ROADMAP.md,
-# phase 1). C and OCaml stay, checked against it.
-ORDER = ['rust', 'c', 'ocaml']
+# Rust is the one compiler (ROADMAP.md, phase 2). The C and OCaml
+# compilers, frozen at v0.2, live in git history.
+ORDER = ['rust']
 DEFAULT = 'rust'
 
 # SPEC.md section 14.1: the one fixed set of flags.

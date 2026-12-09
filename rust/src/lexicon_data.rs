@@ -5,6 +5,7 @@ pub const NAMES: &[&str] = &["core", "audio", "graph", "math", "net", "parse", "
 pub const WORDS: &[(&str, usize)] = &[
     ("abort", 0),
     ("accept", 0),
+    ("across", 0),
     ("add", 0),
     ("address", 0),
     ("again", 0),
@@ -100,6 +101,7 @@ pub const WORDS: &[(&str, usize)] = &[
     ("done", 0),
     ("dot", 0),
     ("double", 0),
+    ("down", 0),
     ("drain", 4),
     ("due", 6),
     ("duplicate", 0),

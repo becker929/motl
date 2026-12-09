@@ -11,7 +11,7 @@ end choice
 
 constant powers: array 5 of u16 = array(1, 2, 4, 8, 16);
 
-constant origin: point = point(east: 0, north: negate(3));
+constant origin: point = make point(east: 0, north: negate(3));
 
 constant favorite: color = color.green;
 

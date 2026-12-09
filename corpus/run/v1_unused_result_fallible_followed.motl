@@ -11,9 +11,9 @@ function check takes value: i64 returns i64 fails check_error
 end function
 
 function main
- let value: i64 = check(value: 1) else
+ let value: i64 = check(value: 1) otherwise
   return;
- end else
+ end otherwise
  _ = value;
  print(text: "kept\n");
 end function

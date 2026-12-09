@@ -1,9 +1,9 @@
 // expect: exit 0
 function main
- print_i64(value: wrap_add(9223372036854775807, 1));
+ print_i64(value: wrap_add(9_223_372_036_854_775_807, 1));
  print(text: " ");
- print_i64(value: wrap_multiply(4611686018427387904, 2));
+ print_i64(value: wrap_multiply(4_611_686_018_427_387_904, 2));
  print(text: " ");
- print_i64(value: wrap_subtract(negate(9223372036854775807), 2));
+ print_i64(value: wrap_subtract(negate(9_223_372_036_854_775_807), 2));
  print(text: "\n");
 end function

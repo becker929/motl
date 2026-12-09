@@ -39,7 +39,6 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import motl  # noqa: E402
 import motlkit  # noqa: E402
-import format as motl_format  # noqa: E402
 
 ROOTS = {'workspace': os.path.join(ROOT, 'workspace'), 'motl': ROOT}
 HIDDEN = {'.git', '.build', '_build', 'target', 'build', '__pycache__', '.DS_Store', 'workspace', 'node_modules'}
@@ -414,8 +413,6 @@ def reap_sessions():
 JOBS = {
     'build': ['make', 'all'],
     'test': ['make', 'test'],
-    'c': ['make', 'c'],
-    'ocaml': ['make', 'ocaml'],
     'rust': ['make', 'rust'],
     'runtime_test': ['python3', '-I', 'runtime/test/gen_tests.py'],
     'checker_test': ['python3', '-I', 'tools/test_check_c.py'],
@@ -461,15 +458,21 @@ def format_text(req):
         return {'parsed': False, 'text': text}
     try:
         if req.get('stored'):
-            return {'parsed': True, 'text': motl_format.stored(text)[0]}
-        indent = min(max(int(req.get('indent') or 1), 1), 8)
-        width = int(req.get('width') or 0)
-        out, lines = motl_format.view(text, indent, width if width >= 20 else None)
-        return {'parsed': True, 'text': out, 'lines': lines}
-    except motl_format.Unparsed:
-        return {'parsed': False, 'text': text}
+            args = ['--print', '-']
+        else:
+            indent = min(max(int(req.get('indent') or 1), 1), 8)
+            width = int(req.get('width') or 0)
+            args = ['--indent', str(indent), '--origins', '-'] + (['--width', str(width)] if width >= 20 else [])
     except (TypeError, ValueError):
         raise Bad('expected numbers for indent and width')
+    p = subprocess.run([motlkit.COMPILERS['rust'], 'fmt', *args], input=text, capture_output=True, text=True,
+                       timeout=30)
+    if p.returncode != 0 or not p.stdout:
+        return {'parsed': False, 'text': text}
+    if req.get('stored'):
+        return {'parsed': True, 'text': p.stdout}
+    origins, out = p.stdout.split('\n', 1)
+    return {'parsed': True, 'text': out, 'lines': [int(n) for n in origins.split()]}
 
 
 # ---------------------------------------------------------------- HTTP

@@ -62,8 +62,12 @@ def load():
             raise LexiconError('lexicon/%s.txt: the name must be a lowercase word' % name)
         previous = None
         for n, word, definition in read_entries(os.path.join(LEXICON_DIR, name + '.txt')):
-            if previous is not None and word <= previous:
-                raise LexiconError('lexicon/%s.txt:%d: `%s` is out of order or repeated' % (name, n, word))
+            if previous is not None and word < previous:
+                raise LexiconError('lexicon/%s.txt:%d: `%s` is out of order' % (name, n, word))
+            if word == previous:
+                # another meaning of the same word, on the next line
+                words[word] = (name, words[word][1] + '; ' + definition)
+                continue
             previous = word
             if word in words:
                 raise LexiconError('lexicon/%s.txt:%d: `%s` is already in lexicon/%s.txt' % (name, n, word, words[word][0]))
@@ -75,7 +79,7 @@ def load():
 DOCS = ['targets/http_server/TUTORIAL.md']
 KEYWORDS = set('function takes returns fails let mutable set to if then else while do for in match when end break '
                'continue return fail true false none some public use struct choice constant inout sink test convert '
-               'truncate bitcast as array slice optional of at from'.split())
+               'truncate bitcast array slice optional of at from until otherwise failure else_if make'.split())
 
 
 def doc_problems(words):
@@ -89,16 +93,16 @@ def doc_problems(words):
                 if ident in KEYWORDS:
                     continue
                 for part in ident.split('_'):
-                    if part and not part.isdigit() and part not in words:
+                    plural = len(part) > 2 and part.endswith('s') and part[:-1] in words
+                    if part and not part.isdigit() and part not in words and not plural:
                         problems.append('%s (block at line %d): `%s` in `%s` is not a word' % (rel, line, part, ident))
     return sorted(set(problems))
 
 
-# Each compiler's generator, and the table it writes.
+# The compiler's generated tables, and the generator that writes each.
 GENERATED = [
-    ('c/gen_lexicon.py', 'c/lexicon_table.c'),
-    ('ocaml/gen_lexicon.py', 'ocaml/bin/lexicon_data.ml'),
     ('rust/tools/gen_lexicon.py', 'rust/src/lexicon_data.rs'),
+    ('rust/tools/gen_builtins.py', 'rust/src/builtins_data.rs'),
 ]
 
 

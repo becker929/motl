@@ -2,7 +2,7 @@
 function main
     if true then
         print(text: "a");
-    else if false do
+    else_if false do
         print(text: "b");
     end if
 end function

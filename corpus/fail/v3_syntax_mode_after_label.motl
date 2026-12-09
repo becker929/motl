@@ -1,0 +1,5 @@
+// expect: error syntax_error 4:34
+function main
+ mutable values: array 2 of i64 = array(1, 2);
+ swap_elements(first: 0, values: inout values, second: 1);
+end function

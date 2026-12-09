@@ -343,8 +343,9 @@ impl<'a> Em<'a> {
                 Some(arg) => format!("-{}", arg.text),
                 None => String::new(),
             },
+            // digits may be grouped with `_`, which C doesn't allow
+            ExprKind::Float => e.text.replace('_', ""),
             ExprKind::Int(_)
-            | ExprKind::Float
             | ExprKind::Str(_)
             | ExprKind::Bool(_)
             | ExprKind::None
@@ -413,7 +414,9 @@ impl<'a> Em<'a> {
             }
             ExprKind::Path(path) => self.path(path),
             ExprKind::Call { .. } => self.call(e).0,
-            ExprKind::Str(_) | ExprKind::Int(_) | ExprKind::Float => e.text.clone(),
+            ExprKind::Str(_) => e.text.clone(),
+            // digits may be grouped with `_`, which C doesn't allow
+            ExprKind::Int(_) | ExprKind::Float => e.text.replace('_', ""),
         }
     }
 
@@ -630,8 +633,15 @@ impl<'a> Em<'a> {
 
     /// A slice argument as the struct a function takes.
     fn slice_arg(&mut self, e: &Expr, mutable: bool) -> String {
-        let elem = self.ty_of(e).slice_elem().cloned().unwrap_or(Type::Unknown);
-        let whole = matches!(&e.kind, ExprKind::Path(p) if !matches!(p.parts.last(), Some(PathPart::Slice { .. })));
+        let t = self.ty_of(e);
+        let elem = if let Type::Array(_, inner) = &t {
+            // an array passed whole (SPEC.md section 7.3)
+            (**inner).clone()
+        } else {
+            t.slice_elem().cloned().unwrap_or(Type::Unknown)
+        };
+        let whole = matches!(t, Type::Slice(_))
+            && matches!(&e.kind, ExprKind::Path(p) if !matches!(p.parts.last(), Some(PathPart::Slice { .. })));
         if whole {
             if let ExprKind::Path(p) = &e.kind {
                 if p.parts.is_empty() {
@@ -765,19 +775,34 @@ impl<'a> Em<'a> {
                 };
                 (self.temp(&c, &text), None)
             }
-            "equal" | "not_equal" | "less" | "less_or_equal" | "greater" | "greater_or_equal" | "and" | "or" => {
+            // `and` and `or` evaluate their second argument only when it
+            // decides the result (SPEC.md section 6).
+            "and" | "or" => {
+                let (Some(left), Some(right)) = (args.first(), args.get(1)) else {
+                    self.bug();
+                    return none;
+                };
+                let a = self.expr(&left.expr);
+                let result = self.temp("bool", &a);
+                let test = if name == "and" { result.clone() } else { format!("!{result}") };
+                self.line(&format!("if ({test}) {{"));
+                self.indent += 1;
+                let b = self.expr(&right.expr);
+                self.line(&format!("{result} = {b};"));
+                self.indent -= 1;
+                self.line("}");
+                (result, None)
+            }
+            "equal" | "not_equal" | "less" | "less_or_equal" | "greater" | "greater_or_equal" => {
                 let vals = self.arg_values(args);
-                let ot = if matches!(name, "and" | "or") { Type::Bool } else { operand };
-                let vals: Vec<String> = vals.into_iter().map(|v| self.as_temp(&ot, v)).collect();
+                let vals: Vec<String> = vals.into_iter().map(|v| self.as_temp(&operand, v)).collect();
                 let sym = match name {
                     "equal" => "==",
                     "not_equal" => "!=",
                     "less" => "<",
                     "less_or_equal" => "<=",
                     "greater" => ">",
-                    "greater_or_equal" => ">=",
-                    "and" => "&&",
-                    _ => "||",
+                    _ => ">=",
                 };
                 let (a, b) = self.pair(&vals);
                 (self.temp("bool", &format!("{a} {sym} {b}")), None)
@@ -1015,6 +1040,69 @@ impl<'a> Em<'a> {
         self.indent -= 1;
     }
 
+    /// The value of `init`, running the handler first if it failed or is
+    /// `none`.
+    fn handled_value(&mut self, s: &Statement, init: &Expr, otherwise: Option<&ElseClause>) -> String {
+        let Some(oc) = otherwise else {
+            return self.expr(init);
+        };
+        match self.an().else_kind.get(&addr(s)) {
+            Some(ElseKind::Optional) => {
+                let ot = self.ty_of(init);
+                let v = self.expr(init);
+                let v = self.as_temp(&ot, v);
+                self.line(&format!("if (!{v}.has) {{"));
+                let saved = self.line;
+                self.block(&oc.block);
+                self.line = saved;
+                self.line("}");
+                format!("{v}.value")
+            }
+            Some(ElseKind::Index) => match &init.kind {
+                ExprKind::Path(path) => self.checked_place(path, oc),
+                ExprKind::Int(_)
+                | ExprKind::Float
+                | ExprKind::Str(_)
+                | ExprKind::Bool(_)
+                | ExprKind::None
+                | ExprKind::Some(_)
+                | ExprKind::Convert { .. }
+                | ExprKind::Array(_)
+                | ExprKind::Call { .. }
+                | ExprKind::Struct { .. } => {
+                    self.bug();
+                    String::new()
+                }
+            },
+            Some(ElseKind::Fallible) | None => {
+                let (v, code) = self.call(init);
+                let code = code.unwrap_or_else(|| "0".to_string());
+                self.else_block(oc, &code, true);
+                v
+            }
+        }
+    }
+
+    /// A path whose last index runs the handler when out of range
+    /// (SPEC.md section 7.3), as a C place.
+    fn checked_place(&mut self, path: &Path, oc: &ElseClause) -> String {
+        let n = path.parts.len();
+        let (base, t) = self.place(path, n.saturating_sub(1));
+        let Some(PathPart::Index { index, .. }) = path.parts.last() else {
+            self.bug();
+            return base;
+        };
+        let i = self.expr(index);
+        let i = self.temp("uint64_t", &i);
+        let (len, _, field) = self.extent(&base, &t);
+        self.line(&format!("if (!({i} < {len})) {{"));
+        let saved = self.line;
+        self.block(&oc.block);
+        self.line = saved;
+        self.line("}");
+        format!("{base}.{field}[{i}]")
+    }
+
     fn else_block(&mut self, oc: &ElseClause, code: &str, binding: bool) {
         self.line(&format!("if ({code} != 0) {{"));
         self.indent += 1;
@@ -1043,38 +1131,20 @@ impl<'a> Em<'a> {
             StatementKind::Declare { name, init, otherwise, .. } => {
                 let t = self.an().decl.get(&addr(s)).cloned().unwrap_or(Type::Unknown);
                 let c = self.cty(&t);
-                let value = match otherwise {
-                    None => self.expr(init),
-                    Some(oc) => match self.an().else_kind.get(&addr(s)) {
-                        Some(ElseKind::Optional) => {
-                            let ot = self.ty_of(init);
-                            let v = self.expr(init);
-                            let v = self.as_temp(&ot, v);
-                            self.line(&format!("if (!{v}.has) {{"));
-                            let saved = self.line;
-                            self.block(&oc.block);
-                            self.line = saved;
-                            self.line("}");
-                            format!("{v}.value")
-                        }
-                        Some(ElseKind::Fallible) | None => {
-                            let (v, code) = self.call(init);
-                            let code = code.unwrap_or_else(|| "0".to_string());
-                            self.else_block(oc, &code, true);
-                            v
-                        }
-                    },
-                };
+                let value = self.handled_value(s, init, otherwise.as_ref());
                 self.line(&format!("{c} v_{name} = {value};"));
                 self.locals.insert(name.clone(), LocalE { ty: t, ptr: false, mutable_slice: false });
             }
-            StatementKind::Assign { target, value, .. } => {
-                let (place, _) = self.place(target, target.parts.len());
+            StatementKind::Assign { target, value, otherwise, .. } => {
+                let place = match otherwise {
+                    Some(oc) if self.an().else_kind.get(&addr(s)) == Some(&ElseKind::Index) => self.checked_place(target, oc),
+                    _ => self.place(target, target.parts.len()).0,
+                };
                 let v = self.expr(value);
                 self.line(&format!("{place} = {v};"));
             }
-            StatementKind::Discard(e) => {
-                let v = self.expr(e);
+            StatementKind::Discard { value, otherwise } => {
+                let v = self.handled_value(s, value, otherwise.as_ref());
                 if !v.is_empty() {
                     self.line(&format!("(void){v};"));
                 }
@@ -1096,7 +1166,27 @@ impl<'a> Em<'a> {
                 self.line = s.pos.line;
                 self.line("}");
             }
-            StatementKind::For { name, lo, hi, body, .. } => {
+            StatementKind::For { name, lo, hi: None, body, .. } => {
+                // `for value in values do`: the values are read through a
+                // pointer, so the loop sees changes made to them.
+                let t = self.an().decl.get(&addr(s)).cloned().unwrap_or(Type::Unknown);
+                let c = self.cty(&t);
+                let (ptr, n) = self.slice_parts(lo);
+                let base = self.temp(&format!("const {c} *"), &ptr);
+                let count = self.temp("uint64_t", &n);
+                let next = self.temp("uint64_t", "UINT64_C(0)");
+                self.line("while (1) {");
+                self.indent += 1;
+                self.line(&format!("if (!({next} < {count})) break;"));
+                self.line(&format!("{c} v_{name} = {base}[{next}];"));
+                self.line(&format!("{next} = {next} + 1;"));
+                self.indent -= 1;
+                self.locals.insert(name.clone(), LocalE { ty: t, ptr: false, mutable_slice: false });
+                self.block(body);
+                self.line = s.pos.line;
+                self.line("}");
+            }
+            StatementKind::For { name, lo, hi: Some(hi), body, .. } => {
                 let t = self.an().decl.get(&addr(s)).cloned().unwrap_or(Type::Int(IntK::I64));
                 let c = self.cty(&t);
                 let lo_v = self.expr(lo);
@@ -1128,8 +1218,8 @@ impl<'a> Em<'a> {
                     self.line("}");
                 }
             }
-            StatementKind::Return(value) => {
-                let v = value.as_ref().map(|v| self.expr(v));
+            StatementKind::Return { value, otherwise } => {
+                let v = value.as_ref().map(|v| self.handled_value(s, v, otherwise.as_ref()));
                 match (self.fails, v) {
                     (false, None) => self.line("return;"),
                     (false, Some(v)) => self.line(&format!("return {v};")),
@@ -1312,7 +1402,7 @@ impl<'a> Em<'a> {
         self.block(body);
         let c_non_void = self.fails || self.result != Type::Void;
         let last = body.statements.last().map(|s| &s.kind);
-        let returns = matches!(last, Some(StatementKind::Return(_) | StatementKind::Fail(_)));
+        let returns = matches!(last, Some(StatementKind::Return { .. } | StatementKind::Fail(_)));
         if c_non_void && !returns {
             self.line = body.close.line;
             self.indent += 1;
@@ -1404,7 +1494,7 @@ fn block_ends(b: &Block) -> bool {
 
 fn statement_ends(s: &Statement) -> bool {
     match &s.kind {
-        StatementKind::Return(_) | StatementKind::Fail(_) | StatementKind::Break | StatementKind::Continue => true,
+        StatementKind::Return { .. } | StatementKind::Fail(_) | StatementKind::Break | StatementKind::Continue => true,
         StatementKind::Call { call, otherwise: None } => {
             matches!(&call.kind, ExprKind::Call { callee, .. } if callee.root == "exit" && callee.parts.is_empty())
         }
@@ -1420,7 +1510,7 @@ fn statement_ends(s: &Statement) -> bool {
         }
         StatementKind::Declare { .. }
         | StatementKind::Assign { .. }
-        | StatementKind::Discard(_)
+        | StatementKind::Discard { .. }
         | StatementKind::Call { .. }
         | StatementKind::If { .. }
         | StatementKind::While { .. }
@@ -1523,11 +1613,16 @@ fn calls_in_statement(p: &Program, s: &Statement, out: &mut Vec<usize>) {
             e(init, out);
             oc(otherwise, out);
         }
-        StatementKind::Assign { target, value, .. } => {
+        StatementKind::Assign { target, value, otherwise, .. } => {
             calls_in_path(p, target, out);
             e(value, out);
+            oc(otherwise, out);
         }
-        StatementKind::Discard(x) | StatementKind::Fail(x) | StatementKind::Return(Some(x)) => e(x, out),
+        StatementKind::Discard { value: x, otherwise } | StatementKind::Return { value: Some(x), otherwise } => {
+            e(x, out);
+            oc(otherwise, out);
+        }
+        StatementKind::Fail(x) => e(x, out),
         StatementKind::Call { call, otherwise } => {
             e(call, out);
             oc(otherwise, out);
@@ -1547,7 +1642,9 @@ fn calls_in_statement(p: &Program, s: &Statement, out: &mut Vec<usize>) {
         }
         StatementKind::For { lo, hi, body, .. } => {
             e(lo, out);
-            e(hi, out);
+            if let Some(hi) = hi {
+                e(hi, out);
+            }
             calls_in_block(p, body, out);
         }
         StatementKind::Match { value, arms, else_arm, .. } => {
@@ -1559,7 +1656,7 @@ fn calls_in_statement(p: &Program, s: &Statement, out: &mut Vec<usize>) {
                 calls_in_block(p, b, out);
             }
         }
-        StatementKind::Return(_) | StatementKind::Break | StatementKind::Continue => {}
+        StatementKind::Return { value: None, .. } | StatementKind::Break | StatementKind::Continue => {}
     }
 }
 

@@ -1,9 +1,9 @@
 // expect: error type_mismatch 3:48
 function main
- mutable document: file = file_open_read(path: array(255)) else
+ mutable document: file = file_open_read(path: array(255)) otherwise
   return;
- end else
- file_close(handle: sink document) else
+ end otherwise
+ file_close(sink handle: document) otherwise
   return;
- end else
+ end otherwise
 end function

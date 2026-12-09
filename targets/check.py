@@ -1,7 +1,7 @@
 """Check a target program against its fixtures.
 
-    python3 -I targets/check.py NAME PACKAGE_DIR [--compiler rust|c|ocaml|all]
-    python3 -I targets/check.py all WORKSPACE_DIR [--compiler rust|c|ocaml|all]
+    python3 -I targets/check.py NAME PACKAGE_DIR [--compiler rust|all]
+    python3 -I targets/check.py all WORKSPACE_DIR [--compiler rust|all]
 
 NAME is parser, graph_search, game_loop, mp3_to_wav or http_server.
 PACKAGE_DIR is your MotL package for it (with motl.toml). The checker
@@ -10,7 +10,7 @@ the program there, and compares what it did with what the README asks for.
 
 `all` checks each target that has a package of its name in WORKSPACE_DIR.
 Both forms use the Rust compiler unless --compiler names another, or `all`
-for all three, one after another. The IDE's Check targets button runs it on the workspace.
+for every compiler, one after another. The IDE's Check targets button runs it on the workspace.
 """
 import math
 import os
@@ -260,7 +260,7 @@ def main(argv):
         compiler = argv[i + 1]
         argv = argv[:i] + argv[i + 2:]
     if compiler not in (None, 'all') and compiler not in motlkit.ORDER:
-        sys.stderr.write('Unknown compiler %r. Use rust, c, ocaml or all.\n' % compiler)
+        sys.stderr.write('Unknown compiler %r. Use rust or all.\n' % compiler)
         return 2
     compilers = motlkit.ORDER if compiler == 'all' else [compiler or motlkit.DEFAULT]
     if len(argv) == 2 and argv[0] == 'all':

@@ -1,2 +1,2 @@
 error: syntax_error at 4:15: Expected `;` to end the statement, found `1`.
-  help: Every statement ends with `;`, except those that hold other statements: `if`, `while`, `for`, `match`, and those with an `else` handler.
+  help: Every statement ends with `;`, except those that hold other statements: `if`, `while`, `for`, `match`, and those with an `otherwise` handler.

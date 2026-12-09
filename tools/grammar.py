@@ -21,7 +21,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CLASSES = {'IDENT', 'INT', 'FLOAT', 'STRING'}
+CLASSES = {'IDENT', 'INT', 'CHAR', 'FLOAT', 'STRING'}
 EOF = '$end'
 
 

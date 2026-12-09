@@ -1,0 +1,5 @@
+// expect: error bad_number 3:19
+function main
+ let large: u64 = 10_00;
+ print_u64(value: large);
+end function

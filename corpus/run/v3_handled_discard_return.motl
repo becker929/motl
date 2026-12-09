@@ -1,0 +1,53 @@
+// expect: exit 0
+// `_ =` and `return` take a handler too.
+choice check_error
+ negative
+end choice
+
+function check takes value: i64 returns i64 fails check_error
+ if less(value, 0) then
+  fail check_error.negative;
+ end if
+ return value;
+end function
+
+function double takes value: i64 returns i64 fails check_error
+ return check(value: multiply(value, 2)) otherwise fail;
+end function
+
+function first takes values: slice of i64 returns optional i64
+ let head: i64 = values at 0 otherwise
+  return none;
+ end otherwise
+ return some head;
+end function
+
+function first_or_zero takes values: slice of i64 returns i64
+ return first(values) otherwise
+  return 0;
+ end otherwise
+end function
+
+function show takes value: i64
+ _ = check(value) otherwise
+  print_bool(value: equal(failure, check_error.negative));
+  print(text: " ");
+  return;
+ end otherwise
+ print(text: "fine ");
+end function
+
+function main
+ show(value: negate(1));
+ show(value: 1);
+ let result: i64 = double(value: 4) otherwise
+  return;
+ end otherwise
+ print_i64(value: result);
+ print(text: " ");
+ let numbers: array 2 of i64 = array(7, 8);
+ print_i64(value: first_or_zero(values: numbers from 0 until 0));
+ print(text: " ");
+ print_i64(value: first_or_zero(values: numbers from 0 until 2));
+ print(text: "\n");
+end function

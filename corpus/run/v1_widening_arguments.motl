@@ -9,7 +9,7 @@ function wide takes value: u64 returns u64
 end function
 
 function main
- let small: u32 = 4000000000;
+ let small: u32 = 4_000_000_000;
  show(value: small);
  let byte: u8 = 255;
  print_u64(value: wide(value: byte));

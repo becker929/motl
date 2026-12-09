@@ -5,7 +5,7 @@ end function
 
 function main
  mutable answer: i64 = 0;
- fill_in(slot: inout answer);
+ fill_in(inout slot: answer);
  print_i64(value: answer);
  print(text: "\n");
 end function

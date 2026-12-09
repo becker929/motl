@@ -1,4 +1,0 @@
-// expect: error ascii_operator 3:17
-function main
-    print(text: 'hi');
-end function

@@ -1,6 +1,6 @@
 # The corpus
 
-Programs every compiler must handle identically. `make test` runs them all against every built compiler. The files themselves are the source: edit them directly. Files starting with `v1_` began in MotL v0.1, and `v2_` in v0.2; `tools/upgrade.py` converted the v0.1 programs to v0.2 syntax, and moved each expected error position to where the same token now stands.
+Programs every compiler must handle identically. `make test` runs them all against every built compiler. The files themselves are the source: edit them directly. Files starting with `v1_` began in MotL v0.1, and `v2_` in v0.2; a converter, now in git history, moved them to v0.2 syntax.
 
 | Directory | Built with | First line | Also |
 |---|---|---|---|
@@ -12,4 +12,4 @@ Programs every compiler must handle identically. `make test` runs them all again
 
 A package is built with `motlc test` when `expect` says `test`, and with `motlc build` otherwise.
 
-Each program runs in a fresh empty directory, so programs that create files don't see each other. `.err` files are written by `tools/snapshot_errors.py`, only where all three compilers already agree, and then lock the text.
+Each program runs in a fresh empty directory, so programs that create files don't see each other. `.err` files are written by `tools/snapshot_errors.py`, and then lock the text.

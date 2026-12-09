@@ -14,7 +14,7 @@
       ['com', /\/\/[^\n]*/y],
       ['str', /"(?:[^"\\\n]|\\.)*"?/y],
       ['num', /\b[0-9][A-Za-z0-9_.]*/y],
-      ['kw', words('function takes returns fails let mutable set to if then else while do for in match when end break continue return fail true false none some public use struct choice constant inout sink test convert truncate bitcast as array slice optional of at from')],
+      ['kw', words('function takes returns fails let mutable set to if then else while do for in match when end break continue return fail true false none some public use struct choice constant inout sink test convert truncate bitcast array slice optional of at from until otherwise failure else_if make')],
       ['ty', words('i8 i16 i32 i64 u8 u16 u32 u64 f32 f64 bool str file listener connection io_error file_error net_error format_error')],
       ['op', words(MOTL_OPS)],
       ['fn', /\b[a-z][a-z0-9_]*(?=\()/y],
@@ -140,7 +140,11 @@
   function rails(spaces, step) {
     let html = '';
     let k = 0;
-    for (; k + step <= spaces.length; k += step) html += '<span class="rail" title="depth ' + (k / step + 1) + '">' + ' '.repeat(step) + '</span>';
+    // Past depth 3 the rails darken: deep code looks heavy (SPEC.md section 17).
+    for (; k + step <= spaces.length; k += step) {
+      const depth = k / step + 1;
+      html += '<span class="rail' + (depth > 3 ? ' deep' : '') + '" title="depth ' + depth + '">' + ' '.repeat(step) + '</span>';
+    }
     return html + spaces.slice(k);
   }
 

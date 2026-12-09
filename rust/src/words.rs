@@ -68,17 +68,24 @@ fn one_letter_repeated(part: &str) -> bool {
 pub fn check(name: &str, pos: Pos) -> Option<CompileError> {
     STATE.with(|s| {
         let s = s.borrow();
+        let word = |part: &str| {
+            let glossary = !s.single_file && s.glossary.contains(part);
+            match lexicon_of(part) {
+                Some(l) => l == 0 || s.single_file || s.used.get(l).copied().unwrap_or(false) || glossary,
+                None => glossary,
+            }
+        };
         let ok = |part: &str| {
             if !part.is_empty() && part.bytes().all(|c| c.is_ascii_digit()) {
                 return true;
             }
-            match lexicon_of(part) {
-                Some(l) => l == 0 || s.single_file || s.used.get(l).copied().unwrap_or(false),
-                None => !s.single_file && s.glossary.contains(part),
-            }
+            // a plain plural: a word and `s` (SPEC.md section 7.5)
+            let stem = part.strip_suffix('s').filter(|stem| stem.len() > 1);
+            word(part) || stem.is_some_and(word)
         };
         let part = name.split('_').find(|p| !ok(p))?;
-        Some(match lexicon_of(part) {
+        let stem = part.strip_suffix('s').filter(|stem| stem.len() > 1 && lexicon_of(part).is_none());
+        Some(match lexicon_of(part).or_else(|| stem.and_then(lexicon_of)) {
             Some(l) => {
                 let lexicon = NAMES.get(l).copied().unwrap_or("");
                 CompileError::new("unknown_word.lexicon", pos, &[("word", part), ("lexicon", lexicon)])

@@ -12,9 +12,11 @@
 mod ast;
 mod body;
 mod builtins;
+mod builtins_data;
 mod check;
 mod emitter;
 mod error;
+mod format;
 mod handles;
 mod lexer;
 mod lexicon_data;
@@ -50,6 +52,12 @@ pub fn compile_package(dir: &str, testing: bool) -> Result<String, CompileError>
     let (cfg, modules) = package::load(dir, !testing)?;
     let program = check::check(modules, false, cfg.program, testing)?;
     emitter::emit(&program, testing)
+}
+
+/// `motlc fmt ARGS`: what it prints to standard output and standard error,
+/// and its exit status.
+pub fn fmt(args: &[String]) -> (String, String, u8) {
+    format::run(args)
 }
 
 /// Checks a `motl.toml` file's text and nothing else, for the fuzzer.

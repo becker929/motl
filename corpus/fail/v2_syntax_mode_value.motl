@@ -1,4 +1,4 @@
-// expect: error syntax_error 3:27
+// expect: error syntax_error 3:28
 function main
-    print_i64(value: inout);
+    print_i64(inout value: );
 end function

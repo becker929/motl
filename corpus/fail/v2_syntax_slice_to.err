@@ -1,2 +1,2 @@
-error: syntax_error at 4:38: Expected `to` in the slice, found `1`.
-  help: A slice is written `items from low to high`, and stops before `high`.
+error: syntax_error at 4:38: Expected `until` in the slice, found `1`.
+  help: A slice is written `items from low until high`, and stops before `high`.

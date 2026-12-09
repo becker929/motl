@@ -1,0 +1,5 @@
+// expect: error unknown_word 3:6
+function main
+ let xs: u64 = 1;
+ print_u64(value: xs);
+end function

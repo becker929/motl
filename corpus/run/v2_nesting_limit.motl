@@ -417,399 +417,399 @@ end function
 function pick takes count: i64
  if equal(count, 0) then
   print(text: "0\n");
- else if equal(count, 1) then
+ else_if equal(count, 1) then
   print(text: "1\n");
- else if equal(count, 2) then
+ else_if equal(count, 2) then
   print(text: "2\n");
- else if equal(count, 3) then
+ else_if equal(count, 3) then
   print(text: "3\n");
- else if equal(count, 4) then
+ else_if equal(count, 4) then
   print(text: "4\n");
- else if equal(count, 5) then
+ else_if equal(count, 5) then
   print(text: "5\n");
- else if equal(count, 6) then
+ else_if equal(count, 6) then
   print(text: "6\n");
- else if equal(count, 7) then
+ else_if equal(count, 7) then
   print(text: "7\n");
- else if equal(count, 8) then
+ else_if equal(count, 8) then
   print(text: "8\n");
- else if equal(count, 9) then
+ else_if equal(count, 9) then
   print(text: "9\n");
- else if equal(count, 10) then
+ else_if equal(count, 10) then
   print(text: "10\n");
- else if equal(count, 11) then
+ else_if equal(count, 11) then
   print(text: "11\n");
- else if equal(count, 12) then
+ else_if equal(count, 12) then
   print(text: "12\n");
- else if equal(count, 13) then
+ else_if equal(count, 13) then
   print(text: "13\n");
- else if equal(count, 14) then
+ else_if equal(count, 14) then
   print(text: "14\n");
- else if equal(count, 15) then
+ else_if equal(count, 15) then
   print(text: "15\n");
- else if equal(count, 16) then
+ else_if equal(count, 16) then
   print(text: "16\n");
- else if equal(count, 17) then
+ else_if equal(count, 17) then
   print(text: "17\n");
- else if equal(count, 18) then
+ else_if equal(count, 18) then
   print(text: "18\n");
- else if equal(count, 19) then
+ else_if equal(count, 19) then
   print(text: "19\n");
- else if equal(count, 20) then
+ else_if equal(count, 20) then
   print(text: "20\n");
- else if equal(count, 21) then
+ else_if equal(count, 21) then
   print(text: "21\n");
- else if equal(count, 22) then
+ else_if equal(count, 22) then
   print(text: "22\n");
- else if equal(count, 23) then
+ else_if equal(count, 23) then
   print(text: "23\n");
- else if equal(count, 24) then
+ else_if equal(count, 24) then
   print(text: "24\n");
- else if equal(count, 25) then
+ else_if equal(count, 25) then
   print(text: "25\n");
- else if equal(count, 26) then
+ else_if equal(count, 26) then
   print(text: "26\n");
- else if equal(count, 27) then
+ else_if equal(count, 27) then
   print(text: "27\n");
- else if equal(count, 28) then
+ else_if equal(count, 28) then
   print(text: "28\n");
- else if equal(count, 29) then
+ else_if equal(count, 29) then
   print(text: "29\n");
- else if equal(count, 30) then
+ else_if equal(count, 30) then
   print(text: "30\n");
- else if equal(count, 31) then
+ else_if equal(count, 31) then
   print(text: "31\n");
- else if equal(count, 32) then
+ else_if equal(count, 32) then
   print(text: "32\n");
- else if equal(count, 33) then
+ else_if equal(count, 33) then
   print(text: "33\n");
- else if equal(count, 34) then
+ else_if equal(count, 34) then
   print(text: "34\n");
- else if equal(count, 35) then
+ else_if equal(count, 35) then
   print(text: "35\n");
- else if equal(count, 36) then
+ else_if equal(count, 36) then
   print(text: "36\n");
- else if equal(count, 37) then
+ else_if equal(count, 37) then
   print(text: "37\n");
- else if equal(count, 38) then
+ else_if equal(count, 38) then
   print(text: "38\n");
- else if equal(count, 39) then
+ else_if equal(count, 39) then
   print(text: "39\n");
- else if equal(count, 40) then
+ else_if equal(count, 40) then
   print(text: "40\n");
- else if equal(count, 41) then
+ else_if equal(count, 41) then
   print(text: "41\n");
- else if equal(count, 42) then
+ else_if equal(count, 42) then
   print(text: "42\n");
- else if equal(count, 43) then
+ else_if equal(count, 43) then
   print(text: "43\n");
- else if equal(count, 44) then
+ else_if equal(count, 44) then
   print(text: "44\n");
- else if equal(count, 45) then
+ else_if equal(count, 45) then
   print(text: "45\n");
- else if equal(count, 46) then
+ else_if equal(count, 46) then
   print(text: "46\n");
- else if equal(count, 47) then
+ else_if equal(count, 47) then
   print(text: "47\n");
- else if equal(count, 48) then
+ else_if equal(count, 48) then
   print(text: "48\n");
- else if equal(count, 49) then
+ else_if equal(count, 49) then
   print(text: "49\n");
- else if equal(count, 50) then
+ else_if equal(count, 50) then
   print(text: "50\n");
- else if equal(count, 51) then
+ else_if equal(count, 51) then
   print(text: "51\n");
- else if equal(count, 52) then
+ else_if equal(count, 52) then
   print(text: "52\n");
- else if equal(count, 53) then
+ else_if equal(count, 53) then
   print(text: "53\n");
- else if equal(count, 54) then
+ else_if equal(count, 54) then
   print(text: "54\n");
- else if equal(count, 55) then
+ else_if equal(count, 55) then
   print(text: "55\n");
- else if equal(count, 56) then
+ else_if equal(count, 56) then
   print(text: "56\n");
- else if equal(count, 57) then
+ else_if equal(count, 57) then
   print(text: "57\n");
- else if equal(count, 58) then
+ else_if equal(count, 58) then
   print(text: "58\n");
- else if equal(count, 59) then
+ else_if equal(count, 59) then
   print(text: "59\n");
- else if equal(count, 60) then
+ else_if equal(count, 60) then
   print(text: "60\n");
- else if equal(count, 61) then
+ else_if equal(count, 61) then
   print(text: "61\n");
- else if equal(count, 62) then
+ else_if equal(count, 62) then
   print(text: "62\n");
- else if equal(count, 63) then
+ else_if equal(count, 63) then
   print(text: "63\n");
- else if equal(count, 64) then
+ else_if equal(count, 64) then
   print(text: "64\n");
- else if equal(count, 65) then
+ else_if equal(count, 65) then
   print(text: "65\n");
- else if equal(count, 66) then
+ else_if equal(count, 66) then
   print(text: "66\n");
- else if equal(count, 67) then
+ else_if equal(count, 67) then
   print(text: "67\n");
- else if equal(count, 68) then
+ else_if equal(count, 68) then
   print(text: "68\n");
- else if equal(count, 69) then
+ else_if equal(count, 69) then
   print(text: "69\n");
- else if equal(count, 70) then
+ else_if equal(count, 70) then
   print(text: "70\n");
- else if equal(count, 71) then
+ else_if equal(count, 71) then
   print(text: "71\n");
- else if equal(count, 72) then
+ else_if equal(count, 72) then
   print(text: "72\n");
- else if equal(count, 73) then
+ else_if equal(count, 73) then
   print(text: "73\n");
- else if equal(count, 74) then
+ else_if equal(count, 74) then
   print(text: "74\n");
- else if equal(count, 75) then
+ else_if equal(count, 75) then
   print(text: "75\n");
- else if equal(count, 76) then
+ else_if equal(count, 76) then
   print(text: "76\n");
- else if equal(count, 77) then
+ else_if equal(count, 77) then
   print(text: "77\n");
- else if equal(count, 78) then
+ else_if equal(count, 78) then
   print(text: "78\n");
- else if equal(count, 79) then
+ else_if equal(count, 79) then
   print(text: "79\n");
- else if equal(count, 80) then
+ else_if equal(count, 80) then
   print(text: "80\n");
- else if equal(count, 81) then
+ else_if equal(count, 81) then
   print(text: "81\n");
- else if equal(count, 82) then
+ else_if equal(count, 82) then
   print(text: "82\n");
- else if equal(count, 83) then
+ else_if equal(count, 83) then
   print(text: "83\n");
- else if equal(count, 84) then
+ else_if equal(count, 84) then
   print(text: "84\n");
- else if equal(count, 85) then
+ else_if equal(count, 85) then
   print(text: "85\n");
- else if equal(count, 86) then
+ else_if equal(count, 86) then
   print(text: "86\n");
- else if equal(count, 87) then
+ else_if equal(count, 87) then
   print(text: "87\n");
- else if equal(count, 88) then
+ else_if equal(count, 88) then
   print(text: "88\n");
- else if equal(count, 89) then
+ else_if equal(count, 89) then
   print(text: "89\n");
- else if equal(count, 90) then
+ else_if equal(count, 90) then
   print(text: "90\n");
- else if equal(count, 91) then
+ else_if equal(count, 91) then
   print(text: "91\n");
- else if equal(count, 92) then
+ else_if equal(count, 92) then
   print(text: "92\n");
- else if equal(count, 93) then
+ else_if equal(count, 93) then
   print(text: "93\n");
- else if equal(count, 94) then
+ else_if equal(count, 94) then
   print(text: "94\n");
- else if equal(count, 95) then
+ else_if equal(count, 95) then
   print(text: "95\n");
- else if equal(count, 96) then
+ else_if equal(count, 96) then
   print(text: "96\n");
- else if equal(count, 97) then
+ else_if equal(count, 97) then
   print(text: "97\n");
- else if equal(count, 98) then
+ else_if equal(count, 98) then
   print(text: "98\n");
- else if equal(count, 99) then
+ else_if equal(count, 99) then
   print(text: "99\n");
- else if equal(count, 100) then
+ else_if equal(count, 100) then
   print(text: "100\n");
- else if equal(count, 101) then
+ else_if equal(count, 101) then
   print(text: "101\n");
- else if equal(count, 102) then
+ else_if equal(count, 102) then
   print(text: "102\n");
- else if equal(count, 103) then
+ else_if equal(count, 103) then
   print(text: "103\n");
- else if equal(count, 104) then
+ else_if equal(count, 104) then
   print(text: "104\n");
- else if equal(count, 105) then
+ else_if equal(count, 105) then
   print(text: "105\n");
- else if equal(count, 106) then
+ else_if equal(count, 106) then
   print(text: "106\n");
- else if equal(count, 107) then
+ else_if equal(count, 107) then
   print(text: "107\n");
- else if equal(count, 108) then
+ else_if equal(count, 108) then
   print(text: "108\n");
- else if equal(count, 109) then
+ else_if equal(count, 109) then
   print(text: "109\n");
- else if equal(count, 110) then
+ else_if equal(count, 110) then
   print(text: "110\n");
- else if equal(count, 111) then
+ else_if equal(count, 111) then
   print(text: "111\n");
- else if equal(count, 112) then
+ else_if equal(count, 112) then
   print(text: "112\n");
- else if equal(count, 113) then
+ else_if equal(count, 113) then
   print(text: "113\n");
- else if equal(count, 114) then
+ else_if equal(count, 114) then
   print(text: "114\n");
- else if equal(count, 115) then
+ else_if equal(count, 115) then
   print(text: "115\n");
- else if equal(count, 116) then
+ else_if equal(count, 116) then
   print(text: "116\n");
- else if equal(count, 117) then
+ else_if equal(count, 117) then
   print(text: "117\n");
- else if equal(count, 118) then
+ else_if equal(count, 118) then
   print(text: "118\n");
- else if equal(count, 119) then
+ else_if equal(count, 119) then
   print(text: "119\n");
- else if equal(count, 120) then
+ else_if equal(count, 120) then
   print(text: "120\n");
- else if equal(count, 121) then
+ else_if equal(count, 121) then
   print(text: "121\n");
- else if equal(count, 122) then
+ else_if equal(count, 122) then
   print(text: "122\n");
- else if equal(count, 123) then
+ else_if equal(count, 123) then
   print(text: "123\n");
- else if equal(count, 124) then
+ else_if equal(count, 124) then
   print(text: "124\n");
- else if equal(count, 125) then
+ else_if equal(count, 125) then
   print(text: "125\n");
- else if equal(count, 126) then
+ else_if equal(count, 126) then
   print(text: "126\n");
- else if equal(count, 127) then
+ else_if equal(count, 127) then
   print(text: "127\n");
- else if equal(count, 128) then
+ else_if equal(count, 128) then
   print(text: "128\n");
- else if equal(count, 129) then
+ else_if equal(count, 129) then
   print(text: "129\n");
- else if equal(count, 130) then
+ else_if equal(count, 130) then
   print(text: "130\n");
- else if equal(count, 131) then
+ else_if equal(count, 131) then
   print(text: "131\n");
- else if equal(count, 132) then
+ else_if equal(count, 132) then
   print(text: "132\n");
- else if equal(count, 133) then
+ else_if equal(count, 133) then
   print(text: "133\n");
- else if equal(count, 134) then
+ else_if equal(count, 134) then
   print(text: "134\n");
- else if equal(count, 135) then
+ else_if equal(count, 135) then
   print(text: "135\n");
- else if equal(count, 136) then
+ else_if equal(count, 136) then
   print(text: "136\n");
- else if equal(count, 137) then
+ else_if equal(count, 137) then
   print(text: "137\n");
- else if equal(count, 138) then
+ else_if equal(count, 138) then
   print(text: "138\n");
- else if equal(count, 139) then
+ else_if equal(count, 139) then
   print(text: "139\n");
- else if equal(count, 140) then
+ else_if equal(count, 140) then
   print(text: "140\n");
- else if equal(count, 141) then
+ else_if equal(count, 141) then
   print(text: "141\n");
- else if equal(count, 142) then
+ else_if equal(count, 142) then
   print(text: "142\n");
- else if equal(count, 143) then
+ else_if equal(count, 143) then
   print(text: "143\n");
- else if equal(count, 144) then
+ else_if equal(count, 144) then
   print(text: "144\n");
- else if equal(count, 145) then
+ else_if equal(count, 145) then
   print(text: "145\n");
- else if equal(count, 146) then
+ else_if equal(count, 146) then
   print(text: "146\n");
- else if equal(count, 147) then
+ else_if equal(count, 147) then
   print(text: "147\n");
- else if equal(count, 148) then
+ else_if equal(count, 148) then
   print(text: "148\n");
- else if equal(count, 149) then
+ else_if equal(count, 149) then
   print(text: "149\n");
- else if equal(count, 150) then
+ else_if equal(count, 150) then
   print(text: "150\n");
- else if equal(count, 151) then
+ else_if equal(count, 151) then
   print(text: "151\n");
- else if equal(count, 152) then
+ else_if equal(count, 152) then
   print(text: "152\n");
- else if equal(count, 153) then
+ else_if equal(count, 153) then
   print(text: "153\n");
- else if equal(count, 154) then
+ else_if equal(count, 154) then
   print(text: "154\n");
- else if equal(count, 155) then
+ else_if equal(count, 155) then
   print(text: "155\n");
- else if equal(count, 156) then
+ else_if equal(count, 156) then
   print(text: "156\n");
- else if equal(count, 157) then
+ else_if equal(count, 157) then
   print(text: "157\n");
- else if equal(count, 158) then
+ else_if equal(count, 158) then
   print(text: "158\n");
- else if equal(count, 159) then
+ else_if equal(count, 159) then
   print(text: "159\n");
- else if equal(count, 160) then
+ else_if equal(count, 160) then
   print(text: "160\n");
- else if equal(count, 161) then
+ else_if equal(count, 161) then
   print(text: "161\n");
- else if equal(count, 162) then
+ else_if equal(count, 162) then
   print(text: "162\n");
- else if equal(count, 163) then
+ else_if equal(count, 163) then
   print(text: "163\n");
- else if equal(count, 164) then
+ else_if equal(count, 164) then
   print(text: "164\n");
- else if equal(count, 165) then
+ else_if equal(count, 165) then
   print(text: "165\n");
- else if equal(count, 166) then
+ else_if equal(count, 166) then
   print(text: "166\n");
- else if equal(count, 167) then
+ else_if equal(count, 167) then
   print(text: "167\n");
- else if equal(count, 168) then
+ else_if equal(count, 168) then
   print(text: "168\n");
- else if equal(count, 169) then
+ else_if equal(count, 169) then
   print(text: "169\n");
- else if equal(count, 170) then
+ else_if equal(count, 170) then
   print(text: "170\n");
- else if equal(count, 171) then
+ else_if equal(count, 171) then
   print(text: "171\n");
- else if equal(count, 172) then
+ else_if equal(count, 172) then
   print(text: "172\n");
- else if equal(count, 173) then
+ else_if equal(count, 173) then
   print(text: "173\n");
- else if equal(count, 174) then
+ else_if equal(count, 174) then
   print(text: "174\n");
- else if equal(count, 175) then
+ else_if equal(count, 175) then
   print(text: "175\n");
- else if equal(count, 176) then
+ else_if equal(count, 176) then
   print(text: "176\n");
- else if equal(count, 177) then
+ else_if equal(count, 177) then
   print(text: "177\n");
- else if equal(count, 178) then
+ else_if equal(count, 178) then
   print(text: "178\n");
- else if equal(count, 179) then
+ else_if equal(count, 179) then
   print(text: "179\n");
- else if equal(count, 180) then
+ else_if equal(count, 180) then
   print(text: "180\n");
- else if equal(count, 181) then
+ else_if equal(count, 181) then
   print(text: "181\n");
- else if equal(count, 182) then
+ else_if equal(count, 182) then
   print(text: "182\n");
- else if equal(count, 183) then
+ else_if equal(count, 183) then
   print(text: "183\n");
- else if equal(count, 184) then
+ else_if equal(count, 184) then
   print(text: "184\n");
- else if equal(count, 185) then
+ else_if equal(count, 185) then
   print(text: "185\n");
- else if equal(count, 186) then
+ else_if equal(count, 186) then
   print(text: "186\n");
- else if equal(count, 187) then
+ else_if equal(count, 187) then
   print(text: "187\n");
- else if equal(count, 188) then
+ else_if equal(count, 188) then
   print(text: "188\n");
- else if equal(count, 189) then
+ else_if equal(count, 189) then
   print(text: "189\n");
- else if equal(count, 190) then
+ else_if equal(count, 190) then
   print(text: "190\n");
- else if equal(count, 191) then
+ else_if equal(count, 191) then
   print(text: "191\n");
- else if equal(count, 192) then
+ else_if equal(count, 192) then
   print(text: "192\n");
- else if equal(count, 193) then
+ else_if equal(count, 193) then
   print(text: "193\n");
- else if equal(count, 194) then
+ else_if equal(count, 194) then
   print(text: "194\n");
- else if equal(count, 195) then
+ else_if equal(count, 195) then
   print(text: "195\n");
- else if equal(count, 196) then
+ else_if equal(count, 196) then
   print(text: "196\n");
- else if equal(count, 197) then
+ else_if equal(count, 197) then
   print(text: "197\n");
  else
   print(text: "more\n");

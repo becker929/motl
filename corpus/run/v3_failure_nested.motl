@@ -1,0 +1,33 @@
+// expect: exit 0
+// The innermost handler's failure is the one `failure` names; save the
+// outer one with `let` to use it inside.
+choice first_error
+ bad
+end choice
+
+choice second_error
+ worse
+end choice
+
+function first returns i64 fails first_error
+ fail first_error.bad;
+end function
+
+function second returns i64 fails second_error
+ fail second_error.worse;
+end function
+
+function main
+ let one: i64 = first() otherwise
+  let outer: first_error = failure;
+  let two: i64 = second() otherwise
+   print_bool(value: equal(failure, second_error.worse));
+   print_bool(value: equal(outer, first_error.bad));
+   print(text: "\n");
+   return;
+  end otherwise
+  print_i64(value: two);
+  return;
+ end otherwise
+ print_i64(value: one);
+end function

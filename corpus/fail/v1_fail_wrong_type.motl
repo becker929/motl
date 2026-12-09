@@ -12,7 +12,7 @@ function helper fails oops
 end function
 
 function main
- helper() else
+ helper() otherwise
   return;
- end else
+ end otherwise
 end function

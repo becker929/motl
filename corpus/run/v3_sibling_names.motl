@@ -1,0 +1,24 @@
+// expect: exit 0
+// Sibling blocks may reuse a name, even with another type.
+function main
+ if true then
+  let scratch: i64 = 1;
+  print_i64(value: scratch);
+ end if
+ if true then
+  let scratch: bool = true;
+  print_bool(value: scratch);
+ else
+  let scratch: u8 = 3;
+  print_u64(value: convert scratch to u64);
+ end if
+ for index in 0 until 2 do
+  let size: i64 = index;
+  print_i64(value: size);
+ end for
+ for index in 0 until 1 do
+  let size: bool = equal(index, 0);
+  print_bool(value: size);
+ end for
+ print(text: "\n");
+end function

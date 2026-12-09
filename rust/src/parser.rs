@@ -7,11 +7,11 @@
 //! line by `advance`.
 //!
 //! Every statement, value and type is one level of nesting, and so is each
-//! `else if` (SPEC.md section 4.3). The parser stops past `MAX_LEVEL`, so
+//! `else_if` (SPEC.md section 4.3). The parser stops past `MAX_LEVEL`, so
 //! every pass after it recurses at most that deep.
 
 use crate::ast::*;
-use crate::builtins::is_builtin;
+use crate::builtins::{is_builtin, is_operation};
 use crate::error::{CompileError, Pos, Result};
 use crate::lexer::{Punct, Token, TokenKind};
 
@@ -37,12 +37,30 @@ struct Parser<'a> {
     level: u32,
     /// The last token, which `peek` returns if `next` is ever out of range.
     last: Token,
+    /// Where each line of the stored form begins, for `motlc fmt`.
+    layout: Layout,
+    /// For each handler being parsed, innermost last: where it first uses
+    /// `failure`, if it does.
+    handlers: Vec<Option<Pos>>,
+}
+
+/// The stored form's lines, as the parser finds them (SPEC.md section 4.1).
+#[derive(Default)]
+pub struct Layout {
+    /// The token that begins each line, and the line's depth in blocks.
+    pub lines: Vec<(usize, u32)>,
+    /// The tokens that begin items: a blank line goes before each.
+    pub items: Vec<usize>,
+    /// Labels the stored form leaves out (SPEC.md section 8.1): the label
+    /// and its colon.
+    pub dropped: Vec<usize>,
 }
 
 /// `${found}`: how a token is shown in a message (MESSAGES.md section 3).
 fn found(token: &Token) -> String {
     match token.kind {
         TokenKind::Str(_) => "a string".to_string(),
+        TokenKind::Char(_) => format!("the character `{}`", token.text),
         TokenKind::Eof => "the end of the file".to_string(),
         TokenKind::Int(_)
         | TokenKind::Float
@@ -86,9 +104,12 @@ impl Parser<'_> {
 
     /// The current token begins a statement or item: only a lexing error
     /// here is reported.
-    fn starter(&mut self, _depth: u32) -> Result<()> {
+    fn starter(&mut self, depth: u32) -> Result<()> {
         if self.peek().kind == TokenKind::Error {
             return self.lex_error();
+        }
+        if self.layout.lines.last().map(|&(i, _)| i) != Some(self.next) {
+            self.layout.lines.push((self.next, depth));
         }
         Ok(())
     }
@@ -188,6 +209,7 @@ impl Parser<'_> {
         }
         let mut items = Vec::new();
         while self.peek().kind != TokenKind::Eof {
+            self.layout.items.push(self.next);
             items.push(self.item()?);
         }
         Ok(Module { uses, items, end: self.peek().pos })
@@ -223,6 +245,7 @@ impl Parser<'_> {
                 TokenKind::Int(_)
                 | TokenKind::Float
                 | TokenKind::Str(_)
+                | TokenKind::Char(_)
                 | TokenKind::Ident(_)
                 | TokenKind::Keyword(_)
                 | TokenKind::Punct(_)
@@ -264,6 +287,7 @@ impl Parser<'_> {
             TokenKind::Int(_)
             | TokenKind::Float
             | TokenKind::Str(_)
+            | TokenKind::Char(_)
             | TokenKind::Keyword(_)
             | TokenKind::Punct(_)
             | TokenKind::Eof
@@ -396,13 +420,21 @@ impl Parser<'_> {
         t
     }
 
-    /// type = "array" INT "of" type | "slice" "of" type | "optional" type | IDENT [ "." IDENT ]
+    /// type = "array" [ INT ] "of" type | "slice" "of" type | "optional" type | IDENT [ "." IDENT ]
     fn type_inner(&mut self) -> Result<TypeExpr> {
         let first = self.peek().start;
         let pos = self.peek().pos;
         let kind = if self.is_kw("array") {
             self.advance()?;
             let token = self.peek().clone();
+            if self.is_kw("of") {
+                // `array of T`: a constant's length comes from its value
+                // (SPEC.md section 8.5). An empty size text marks it.
+                self.advance()?;
+                let elem = self.type_expr()?;
+                let kind = TypeExprKind::Array { size: 0, size_pos: token.pos, size_text: String::new(), elem: Box::new(elem) };
+                return Ok(TypeExpr { pos, text: self.text_from(first), kind });
+            }
             let TokenKind::Int(value) = token.kind else {
                 return self.error("syntax.array_size", &[]);
             };
@@ -454,6 +486,7 @@ impl Parser<'_> {
                 TokenKind::Int(_)
                 | TokenKind::Float
                 | TokenKind::Str(_)
+                | TokenKind::Char(_)
                 | TokenKind::Ident(_)
                 | TokenKind::Keyword(_)
                 | TokenKind::Punct(_)
@@ -496,6 +529,7 @@ impl Parser<'_> {
             TokenKind::Int(_)
             | TokenKind::Float
             | TokenKind::Str(_)
+            | TokenKind::Char(_)
             | TokenKind::Keyword(_)
             | TokenKind::Punct(_)
             | TokenKind::Eof
@@ -514,8 +548,8 @@ impl Parser<'_> {
                 }
                 let eq_pos = self.advance()?.pos;
                 let value = self.expr(Ctx::Other)?;
-                self.semicolon()?;
-                StatementKind::Assign { target, eq_pos, value }
+                let otherwise = self.handled_end(depth)?;
+                StatementKind::Assign { target, eq_pos, value, otherwise }
             }
             TokenKind::Keyword("if") => return self.if_statement(depth),
             TokenKind::Keyword("while") => {
@@ -532,8 +566,12 @@ impl Parser<'_> {
                 let n: &[(&str, &str)] = &[("name", &name)];
                 self.expect_kw("in", "syntax.for_in", n)?;
                 let lo = self.expr(Ctx::Other)?;
-                self.expect_kw("to", "syntax.for_range", n)?;
-                let hi = self.expr(Ctx::Other)?;
+                let hi = if self.is_kw("do") {
+                    None
+                } else {
+                    self.expect_kw("until", "syntax.for_range", n)?;
+                    Some(self.expr(Ctx::Other)?)
+                };
                 self.expect_kw("do", "syntax.for_do", n)?;
                 let mut body = self.body(depth + 1, "for", line, &[], pos)?;
                 body.close = self.end(depth, "for", line)?;
@@ -542,9 +580,14 @@ impl Parser<'_> {
             TokenKind::Keyword("match") => self.match_statement(depth)?,
             TokenKind::Keyword("return") => {
                 self.advance()?;
-                let value = if self.is_punct(Punct::Semicolon) { None } else { Some(self.expr(Ctx::Return)?) };
-                self.semicolon()?;
-                StatementKind::Return(value)
+                if self.is_punct(Punct::Semicolon) {
+                    self.advance()?;
+                    StatementKind::Return { value: None, otherwise: None }
+                } else {
+                    let value = self.expr(Ctx::Return)?;
+                    let otherwise = self.handled_end(depth)?;
+                    StatementKind::Return { value: Some(value), otherwise }
+                }
             }
             TokenKind::Keyword("fail") => {
                 self.advance()?;
@@ -566,6 +609,7 @@ impl Parser<'_> {
             TokenKind::Int(_)
             | TokenKind::Float
             | TokenKind::Str(_)
+            | TokenKind::Char(_)
             | TokenKind::Ident(_)
             | TokenKind::Keyword(_)
             | TokenKind::Punct(_)
@@ -574,11 +618,20 @@ impl Parser<'_> {
                 self.advance()?;
                 self.expect_punct(Punct::Assign, "syntax.discard_equals", &[])?;
                 let value = self.expr(Ctx::Other)?;
-                self.semicolon()?;
-                StatementKind::Discard(value)
+                let otherwise = self.handled_end(depth)?;
+                StatementKind::Discard { value, otherwise }
             }
         };
         Ok(Statement { pos, kind })
+    }
+
+    /// The end of `_ =` or `return` with a value: `;`, or a handler.
+    fn handled_end(&mut self, depth: u32) -> Result<Option<ElseClause>> {
+        if self.is_kw("otherwise") {
+            return Ok(Some(self.handler(depth)?));
+        }
+        self.semicolon()?;
+        Ok(None)
     }
 
     fn declaration(&mut self, mutable: bool, depth: u32) -> Result<StatementKind> {
@@ -592,25 +645,49 @@ impl Parser<'_> {
         let otherwise = if self.is_punct(Punct::Semicolon) {
             self.advance()?;
             None
-        } else if self.is_kw("else") {
-            Some(self.else_clause(depth)?)
+        } else if self.is_kw("otherwise") {
+            Some(self.handler(depth)?)
         } else {
             return self.error("syntax.decl_end", v);
         };
         Ok(StatementKind::Declare { mutable, name, name_pos, ty, init, otherwise })
     }
 
-    fn else_clause(&mut self, depth: u32) -> Result<ElseClause> {
+    /// handler = "otherwise" ( "fail" ";" | { statement } "end" "otherwise" ),
+    /// which grammar.ebnf factors to keep LL(1). `otherwise fail;` fails with
+    /// the same failure, and is the stored form of a handler that does only
+    /// that (SPEC.md section 8.3).
+    fn handler(&mut self, depth: u32) -> Result<ElseClause> {
+        let at = self.next;
         let pos = self.advance()?.pos;
-        let binding = if self.is_kw("as") {
-            self.advance()?;
-            let (name, at) = self.expect_ident("syntax.else_as", &[])?;
-            Binding::Name(name, at)
-        } else {
-            Binding::None
+        if self.is_kw("fail") && *self.kind_at(1) == TokenKind::Punct(Punct::Semicolon) {
+            let fail = self.advance()?.pos;
+            let close = self.advance()?.pos;
+            let path = Path { root: "failure".to_string(), root_pos: fail, parts: Vec::new(), text: "failure".to_string() };
+            let value = Expr { pos: fail, text: "failure".to_string(), kind: ExprKind::Path(path) };
+            let statement = Statement { pos: fail, kind: StatementKind::Fail(value) };
+            let block = Block { statements: vec![statement], open: pos, close };
+            return Ok(ElseClause { pos, binding: Binding::Name("failure".to_string(), fail), block });
+        }
+        let lines = self.layout.lines.len();
+        self.handlers.push(None);
+        let body = self.body(depth + 1, "otherwise", pos.line, &[], pos);
+        let used = self.handlers.pop().flatten();
+        let mut block = body?;
+        block.close = self.end(depth, "otherwise", pos.line)?;
+        // The long form of `otherwise fail;` is stored short: `fail` and `;`
+        // join the `otherwise` line, and `failure`, `end` and `otherwise` go.
+        let only_passes_on = matches!(block.statements.as_slice(),
+            [Statement { kind: StatementKind::Fail(Expr { kind: ExprKind::Path(p), .. }), .. }]
+                if p.root == "failure" && p.parts.is_empty());
+        if only_passes_on && self.layout.lines.len() == lines + 2 {
+            self.layout.lines.truncate(lines);
+            self.layout.dropped.extend([at + 2, self.next - 2, self.next - 1]);
+        }
+        let binding = match used {
+            Some(at) => Binding::Name("failure".to_string(), at),
+            None => Binding::None,
         };
-        let mut block = self.body(depth + 1, "else", pos.line, &[], pos)?;
-        block.close = self.end(depth, "else", pos.line)?;
         Ok(ElseClause { pos, binding, block })
     }
 
@@ -622,7 +699,7 @@ impl Parser<'_> {
             return self.error("syntax.old_keyword", &[("name", &name), ("keyword", keyword)]);
         }
         let foreign = match name.as_str() {
-            "loop" | "until" | "repeat" | "foreach" => Some("syntax.foreign_loop"),
+            "loop" | "repeat" | "foreach" => Some("syntax.foreign_loop"),
             "switch" | "case" | "select" => Some("syntax.foreign_switch"),
             "elif" | "elsif" | "elseif" => Some("syntax.foreign_elif"),
             _ => None,
@@ -660,12 +737,12 @@ impl Parser<'_> {
             return self.error("syntax.after_name", &[("name", &last)]);
         }
         let callee = path.text.clone();
-        let call = self.call_rest(path, start, pos)?;
+        let call = self.call_rest(path, start, pos, None)?;
         let otherwise = if self.is_punct(Punct::Semicolon) {
             self.advance()?;
             None
-        } else if self.is_kw("else") {
-            Some(self.else_clause(depth)?)
+        } else if self.is_kw("otherwise") {
+            Some(self.handler(depth)?)
         } else {
             return self.error("syntax.call_end", &[("name", &callee)]);
         };
@@ -683,18 +760,17 @@ impl Parser<'_> {
         Ok(stmt)
     }
 
-    /// The condition, statements and the rest of an `if` or `else if`. Each
-    /// `else if` is one level deeper than the branch before it.
+    /// The condition, statements and the rest of an `if` or `else_if`. Each
+    /// `else_if` is one level deeper than the branch before it.
     fn if_branch(&mut self, depth: u32, line: u32, pos: Pos, kw: &str) -> Result<Statement> {
         let cond = self.expr(Ctx::Other)?;
         self.expect_kw("then", "syntax.cond_then", &[("kw", kw)])?;
-        let then = self.body(depth + 1, "if", line, &["else"], pos)?;
-        let otherwise = if self.is_kw("else") && *self.kind_at(1) == TokenKind::Keyword("if") {
+        let then = self.body(depth + 1, "if", line, &["else", "else_if"], pos)?;
+        let otherwise = if self.is_kw("else_if") {
             self.starter(depth)?;
             self.enter()?;
             let at = self.advance()?.pos;
-            self.advance()?;
-            let branch = self.if_branch(depth, line, at, "else if");
+            let branch = self.if_branch(depth, line, at, "else_if");
             self.leave();
             Some(Else::If(Box::new(branch?)))
         } else if self.is_kw("else") {
@@ -787,6 +863,11 @@ impl Parser<'_> {
                 self.advance()?;
                 ExprKind::Str(value)
             }
+            // A character literal is an integer of type u8 (SPEC.md section 3).
+            TokenKind::Char(value) => {
+                self.advance()?;
+                ExprKind::Int(u64::from(value))
+            }
             TokenKind::Keyword("true") => {
                 self.advance()?;
                 ExprKind::Bool(true)
@@ -798,6 +879,27 @@ impl Parser<'_> {
             TokenKind::Keyword("none") => {
                 self.advance()?;
                 ExprKind::None
+            }
+            TokenKind::Keyword("failure") => {
+                let Some(used) = self.handlers.last_mut() else {
+                    return self.error("syntax.failure_outside", &[]);
+                };
+                used.get_or_insert(pos);
+                self.advance()?;
+                let path = Path { root: "failure".to_string(), root_pos: pos, parts: Vec::new(), text: "failure".to_string() };
+                ExprKind::Path(path)
+            }
+            TokenKind::Keyword("make") => {
+                self.advance()?;
+                let name_pos = self.peek().pos;
+                if !matches!(self.peek().kind, TokenKind::Ident(_)) {
+                    return self.error("syntax.make_name", &[]);
+                }
+                let path = self.path(true)?;
+                if !self.is_punct(Punct::LParen) {
+                    return self.error("syntax.make_paren", &[("name", &path.text)]);
+                }
+                return self.call_rest(path, start, name_pos, Some(pos));
             }
             TokenKind::Keyword("some") => {
                 self.advance()?;
@@ -838,7 +940,7 @@ impl Parser<'_> {
                 let path = self.path(false)?;
                 let names = path.parts.iter().all(|p| matches!(p, PathPart::Field { .. }));
                 if names && self.is_punct(Punct::LParen) {
-                    return self.call_rest(path, start, pos);
+                    return self.call_rest(path, start, pos, None);
                 }
                 ExprKind::Path(path)
             }
@@ -861,16 +963,17 @@ impl Parser<'_> {
         let token = self.peek().clone();
         match token.kind {
             TokenKind::Int(_) => self.value(Ctx::Other),
-            TokenKind::Ident(root) => {
-                self.advance()?;
-                let path = Path { root: root.clone(), root_pos: token.pos, parts: Vec::new(), text: root };
+            TokenKind::Ident(_) => {
+                // A name, a field of it (`line.path_low`), or a call on them.
+                let path = self.path(true)?;
                 if self.is_punct(Punct::LParen) {
-                    return self.call_rest(path, token.start, token.pos);
+                    return self.call_rest(path, token.start, token.pos, None);
                 }
-                Ok(Expr { pos: token.pos, text: token.text, kind: ExprKind::Path(path) })
+                Ok(Expr { pos: token.pos, text: self.text_from(token.start), kind: ExprKind::Path(path) })
             }
             TokenKind::Float
             | TokenKind::Str(_)
+            | TokenKind::Char(_)
             | TokenKind::Keyword(_)
             | TokenKind::Punct(_)
             | TokenKind::Eof
@@ -901,7 +1004,7 @@ impl Parser<'_> {
         if self.is_kw("from") && !names_only {
             let open = self.advance()?.pos;
             let lo = self.expr(Ctx::Other)?;
-            if !self.is_kw("to") {
+            if !self.is_kw("until") {
                 return self.error("syntax.slice_to", &[]);
             }
             let dots = self.advance()?.pos;
@@ -912,9 +1015,9 @@ impl Parser<'_> {
     }
 
     /// args = "(" [ arg { "," arg } ] ")" ;
-    /// arg = IDENT ( ":" [ mode ] expr | name_tail ) | mode expr | value ;
-    /// a label not written is "".
-    fn call_rest(&mut self, callee: Path, start: usize, pos: Pos) -> Result<Expr> {
+    /// arg = mode IDENT ( ":" expr | name_tail ) | IDENT ( ":" expr | name_tail ) | value ;
+    /// a label not written is "". `made` is the position of `make`, if any.
+    fn call_rest(&mut self, callee: Path, start: usize, pos: Pos, made: Option<Pos>) -> Result<Expr> {
         let open = self.advance()?.pos;
         let name = callee.text.clone();
         let mut args = Vec::new();
@@ -923,6 +1026,15 @@ impl Parser<'_> {
             close = self.advance()?.pos;
         } else {
             loop {
+                let arg_pos = self.peek().pos;
+                let mode = if self.is_kw("inout") {
+                    Mode::Inout
+                } else if self.is_kw("sink") {
+                    Mode::Sink
+                } else {
+                    Mode::Let
+                };
+                let kw = if mode == Mode::Let { String::new() } else { self.advance()?.text };
                 let labeled = matches!(
                     (&self.peek().kind, self.kind_at(1)),
                     (TokenKind::Ident(_), TokenKind::Punct(Punct::Colon))
@@ -933,34 +1045,32 @@ impl Parser<'_> {
                         | TokenKind::Int(_)
                         | TokenKind::Float
                         | TokenKind::Str(_)
+                        | TokenKind::Char(_)
                         | TokenKind::Keyword(
                             "true" | "false" | "none" | "some" | "convert" | "truncate" | "bitcast" | "array"
-                                | "inout" | "sink",
+                                | "failure" | "make",
                         )
                 );
+                let label_at = self.next;
                 let (label, label_pos) = if labeled {
                     let label = self.advance()?;
                     self.advance()?;
                     (label.text, label.pos)
-                } else if starts_arg {
+                } else if starts_arg || mode != Mode::Let {
                     (String::new(), self.peek().pos)
                 } else {
                     return self.error("syntax.argument", &[("name", &name)]);
                 };
-                let arg_pos = self.peek().pos;
-                let mode = if self.is_kw("inout") {
-                    Mode::Inout
-                } else if self.is_kw("sink") {
-                    Mode::Sink
-                } else {
-                    Mode::Let
-                };
-                let expr = if mode == Mode::Let {
-                    self.expr(Ctx::Other)?
-                } else {
-                    let kw = self.advance()?.text;
-                    self.expr(Ctx::ModeValue(&kw))?
-                };
+                if labeled && matches!(self.peek().kind, TokenKind::Keyword("inout" | "sink")) {
+                    let kw = self.peek().text.clone();
+                    return self.error("syntax.mode_after_label", &[("kw", &kw), ("label", &label)]);
+                }
+                let arg_pos = if mode == Mode::Let { self.peek().pos } else { arg_pos };
+                let expr = if mode == Mode::Let { self.expr(Ctx::Other)? } else { self.expr(Ctx::ModeValue(&kw))? };
+                let same_name = matches!(&expr.kind, ExprKind::Path(p) if p.parts.is_empty() && p.root == label);
+                if labeled && (same_name || (callee.parts.is_empty() && is_operation(&callee.root))) {
+                    self.layout.dropped.extend([label_at, label_at + 1]);
+                }
                 args.push(Arg { mode, pos: arg_pos, expr, label, label_pos });
                 if self.is_punct(Punct::Comma) {
                     self.advance()?;
@@ -972,7 +1082,7 @@ impl Parser<'_> {
                 }
             }
         }
-        Ok(Expr { pos, text: self.text_from(start), kind: ExprKind::Call { callee, open, args, close } })
+        Ok(Expr { pos, text: self.text_from(start), kind: ExprKind::Call { callee, open, args, close, made } })
     }
 }
 
@@ -989,6 +1099,10 @@ fn path_last_name(path: &Path) -> String {
 }
 
 pub fn parse(tokens: Vec<Token>, chars: &[char], lex_error: Option<CompileError>) -> Result<Module> {
+    parser(tokens, chars, lex_error).module()
+}
+
+fn parser(tokens: Vec<Token>, chars: &[char], lex_error: Option<CompileError>) -> Parser<'_> {
     let end = chars.len();
     let last = tokens.last().cloned().unwrap_or(Token {
         kind: TokenKind::Eof,
@@ -997,8 +1111,17 @@ pub fn parse(tokens: Vec<Token>, chars: &[char], lex_error: Option<CompileError>
         start: end,
         end,
     });
-    Parser { tokens, chars, lex_error, next: 0, level: 0, last }.module()
+    Parser { tokens, chars, lex_error, next: 0, level: 0, last, layout: Layout::default(), handlers: Vec::new() }
 }
+
+/// The stored form's lines of a file that parses, for `motlc fmt`.
+pub fn layout(tokens: Vec<Token>, chars: &[char], lex_error: Option<CompileError>) -> Result<Layout> {
+    let mut p = parser(tokens, chars, lex_error);
+    p.module()?;
+    Ok(p.layout)
+}
+
+
 
 /// MotL's keywords before they became whole words, and what they are now.
 fn old_keyword(word: &str) -> Option<&'static str> {
@@ -1097,9 +1220,9 @@ mod tests {
         assert!(parse_text(&ifs(199)).is_ok());
         assert_eq!(error_at(&ifs(200)).0, "nesting_too_deep");
         let chain = |n: usize| {
-            format!("function main\nif false then\n{}end if\nend function\n", "else if false then\n".repeat(n))
+            format!("function main\nif false then\n{}end if\nend function\n", "else_if false then\n".repeat(n))
         };
-        // The k-th else if is at level 1 + k and its condition one deeper.
+        // The k-th else_if is at level 1 + k and its condition one deeper.
         assert!(parse_text(&chain(198)).is_ok());
         assert_eq!(error_at(&chain(199)).0, "nesting_too_deep");
     }

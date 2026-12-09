@@ -1,0 +1,2 @@
+error: handle_maybe_closed at 15:20: `document` is closed in the second argument of `or`, which runs only when the first doesn't decide the result.
+  help: Close it in a statement of its own, before or after the `or`.

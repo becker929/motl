@@ -472,7 +472,7 @@
     $('runBtn').disabled = true;
     try {
       const c = compilerChoice();
-      const d = await api('POST', '/api/run', { root: t.root, path: t.path, compilers: c === 'all' ? ['rust', 'c', 'ocaml'] : [c] });
+      const d = await api('POST', '/api/run', { root: t.root, path: t.path, compilers: c === 'all' ? ['rust'] : [c] });
       state.results = d;
       const err = d.results.find((x) => x.outcome === 'error');
       markError(err);

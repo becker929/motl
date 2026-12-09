@@ -1,0 +1,6 @@
+// expect: error type_mismatch 3:15
+function main
+ for value in add(1, 2) do
+  print_i64(value);
+ end for
+end function

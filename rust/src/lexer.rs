@@ -10,7 +10,7 @@ pub const KEYWORDS: &[&str] = &[
     "function", "takes", "returns", "fails", "let", "mutable", "set", "to", "if", "then", "else", "while", "do",
     "for", "in", "match", "when", "end", "break", "continue", "return", "fail", "true", "false", "none", "some",
     "public", "use", "struct", "choice", "constant", "inout", "sink", "test", "convert", "truncate", "bitcast",
-    "as", "array", "slice", "optional", "of", "at", "from",
+    "array", "slice", "optional", "of", "at", "from", "until", "otherwise", "failure", "else_if", "make",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +39,8 @@ pub enum TokenKind {
     Int(Option<u64>),
     Float,
     Str(String),
+    /// A character literal, `'0'`: one byte.
+    Char(u8),
     Ident(String),
     Keyword(&'static str),
     Punct(Punct),
@@ -60,6 +62,56 @@ pub struct Token {
 }
 
 /// `[A-Za-z0-9_]`, the class every lookahead uses.
+/// Digits per group: 3 for decimal and octal, 4 for hex and binary.
+fn group_size(radix: u32) -> usize {
+    if radix == 10 || radix == 8 { 3 } else { 4 }
+}
+
+/// The stored form of a number token: its digits grouped from the right
+/// (SPEC.md section 3). A float's fraction is left as it is.
+pub fn grouped(text: &str) -> String {
+    let (prefix, rest, radix) = match text.get(..2) {
+        Some("0x") => ("0x", text.get(2..).unwrap_or_default(), 16),
+        Some("0o") => ("0o", text.get(2..).unwrap_or_default(), 8),
+        Some("0b") => ("0b", text.get(2..).unwrap_or_default(), 2),
+        _ => ("", text, 10),
+    };
+    let (whole, fraction) = match rest.split_once('.') {
+        Some((w, f)) => (w, Some(f)),
+        None => (rest, None),
+    };
+    let digits: Vec<char> = whole.chars().filter(|&c| c != '_').collect();
+    let size = group_size(radix);
+    let mut out = String::from(prefix);
+    for (k, c) in digits.iter().enumerate() {
+        if k > 0 && (digits.len() - k).is_multiple_of(size) {
+            out.push('_');
+        }
+        out.push(*c);
+    }
+    if let Some(f) = fraction {
+        out.push('.');
+        out.push_str(f);
+    }
+    out
+}
+
+/// Whether `text` is an integer or float written without grouping.
+fn plain_number(text: &str) -> bool {
+    let all = |rest: &str, ok: fn(&u8) -> bool| !rest.is_empty() && rest.as_bytes().iter().all(ok);
+    if let Some(rest) = text.strip_prefix("0x") {
+        return all(rest, |b| b.is_ascii_digit() || (b'a'..=b'f').contains(b));
+    }
+    if let Some(rest) = text.strip_prefix("0o") {
+        return all(rest, |b| (b'0'..=b'7').contains(b));
+    }
+    if let Some(rest) = text.strip_prefix("0b") {
+        return all(rest, |b| *b == b'0' || *b == b'1');
+    }
+    let (whole, fraction) = text.split_once('.').unwrap_or((text, "0"));
+    all(whole, u8::is_ascii_digit) && all(fraction, u8::is_ascii_digit) && (whole == "0" || !whole.starts_with('0'))
+}
+
 fn is_word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
@@ -89,13 +141,38 @@ impl Lexer<'_> {
         self.chars.get(start..end).unwrap_or_default().iter().collect()
     }
 
-    /// `0|[1-9][0-9]*` at `i`.
+    /// `0|[1-9][0-9]*` at `i`, its digits grouped by threes or not at all.
     fn decimal(&self, i: usize) -> Option<usize> {
         match self.at(i)? {
             '0' => Some(i + 1),
-            '1'..='9' => Some(self.run(i + 1, |c| c.is_ascii_digit())),
+            '1'..='9' => self.digits(i, |c| c.is_ascii_digit(), 3),
             _ => None,
         }
+    }
+
+    /// Digits at `i`: a plain run, or groups joined by `_`, every group but
+    /// the first exactly `group` long and the first 1 to `group` long
+    /// (SPEC.md section 3). The end index, or `None` if there are none.
+    fn digits(&self, i: usize, digit: impl Fn(char) -> bool, group: usize) -> Option<usize> {
+        let first = self.run(i, &digit);
+        if first == i {
+            return None;
+        }
+        if self.at(first) != Some('_') {
+            return Some(first);
+        }
+        if first - i > group {
+            return None;
+        }
+        let mut j = first;
+        while self.at(j) == Some('_') {
+            let end = self.run(j + 1, &digit);
+            if end - (j + 1) != group {
+                return None;
+            }
+            j = end;
+        }
+        Some(j)
     }
 
     /// `float`: `(?:0|[1-9][0-9]*)\.[0-9]+(?![A-Za-z0-9_.])`.
@@ -115,11 +192,9 @@ impl Lexer<'_> {
     fn int(&self, i: usize) -> Option<(usize, Option<u64>)> {
         let prefixed = |prefix: char, radix: u32| -> Option<(usize, u32, usize)> {
             if self.at(i) == Some('0') && self.at(i + 1) == Some(prefix) {
-                let digits = |c: char| c.is_digit(radix) && !c.is_ascii_uppercase();
-                let end = self.run(i + 2, digits);
-                if end > i + 2 {
-                    return Some((i + 2, radix, end));
-                }
+                let digit = |c: char| c.is_digit(radix) && !c.is_ascii_uppercase();
+                let end = self.digits(i + 2, digit, group_size(radix))?;
+                return Some((i + 2, radix, end));
             }
             None
         };
@@ -144,7 +219,7 @@ impl Lexer<'_> {
 
     fn value(&self, start: usize, end: usize, radix: u32) -> Option<u64> {
         let mut value: u64 = 0;
-        for &c in self.chars.get(start..end)? {
+        for &c in self.chars.get(start..end)?.iter().filter(|&&c| c != '_') {
             let digit = u64::from(c.to_digit(radix)?);
             value = value.checked_mul(u64::from(radix))?.checked_add(digit)?;
         }
@@ -205,6 +280,31 @@ impl Lexer<'_> {
         Ok((j + 1, value))
     }
 
+    /// A character literal at the `'` at `i`: one printable ASCII character
+    /// other than `'` and `\`, or one escape of an ASCII character
+    /// (SPEC.md section 3). Its end index and byte.
+    fn character(&self, i: usize, pos: Pos) -> Result<(usize, u8)> {
+        let fail = |key: &str, vars: &[(&str, &str)]| Err(CompileError::new(key, pos, vars));
+        let (c, next) = match self.at(i + 1) {
+            None | Some('\n') | Some('\'') => return fail("bad_char.empty", &[]),
+            Some('\\') if self.at(i + 2) == Some('\'') => ('\'', i + 3),
+            Some('\\') if self.at(i + 2) == Some('"') => return fail("bad_char.escape_double_quote", &[]),
+            Some('\\') if self.at(i + 2).is_some_and(|c| (' '..='~').contains(&c)) => self.escape(i + 2, pos)?,
+            Some(c) if (' '..='~').contains(&c) && c != '\\' => (c, i + 2),
+            Some(c) if c as u32 >= 0x80 => {
+                return fail("bad_char.non_ascii", &[("c", &c.to_string()), ("hex", &hex(c))])
+            }
+            Some(c) => return fail("bad_char.control", &[("U", &code_point(c)), ("hex", &hex(c))]),
+        };
+        if self.at(next) != Some('\'') {
+            return fail("bad_char.unclosed", &[]);
+        }
+        let Ok(byte) = u8::try_from(c as u32).map_err(|_| ()).and_then(|b| if b < 0x80 { Ok(b) } else { Err(()) }) else {
+            return fail("bad_char.non_ascii", &[("c", &c.to_string()), ("hex", &hex(c))]);
+        };
+        Ok((next + 1, byte))
+    }
+
     /// The escape after a backslash at `j`: its value and the index after it.
     fn escape(&self, j: usize, pos: Pos) -> Result<(char, usize)> {
         let fail = |key: &str, vars: &[(&str, &str)]| Err(CompileError::new(key, pos, vars));
@@ -215,6 +315,7 @@ impl Lexer<'_> {
         match c {
             'n' => return Ok(('\n', j + 1)),
             't' => return Ok(('\t', j + 1)),
+            'r' => return Ok(('\r', j + 1)),
             '\\' => return Ok(('\\', j + 1)),
             '"' => return Ok(('"', j + 1)),
             'u' => {}
@@ -245,6 +346,7 @@ impl Lexer<'_> {
             0x20..=0x7e => "bad_string.escape_printable",
             0x9 => "bad_string.escape_tab",
             0xa => "bad_string.escape_newline",
+            0xd => "bad_string.escape_return",
             0xd800..=0xdfff => "bad_string.escape_surrogate",
             0x110000.. => "bad_string.escape_too_big",
             _ => {
@@ -308,7 +410,8 @@ impl Lexer<'_> {
             '&' => simple("ascii_operator.ampersand"),
             '|' => simple("ascii_operator.bar"),
             '^' | '~' => simple("ascii_operator.bits"),
-            '\'' => simple("ascii_operator.quote"),
+            // Character literals report their own errors.
+            '\'' => CompileError::bug(pos),
             '#' => simple("ascii_operator.hash"),
             '@' | '$' | '\\' | '`' => simple("ascii_operator.other"),
             '[' | ']' => simple("ascii_operator.bracket"),
@@ -330,7 +433,9 @@ impl Lexer<'_> {
         let bytes = run.as_bytes();
         let starts = |p: &str| run.starts_with(p);
         let hex_digits = |rest: &str| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_hexdigit());
-        let key = if bytes.first() == Some(&b'0') && bytes.get(1).is_some_and(u8::is_ascii_digit) {
+        let key = if run.contains('_') && plain_number(&run.replace('_', "")) {
+            "bad_number.grouping"
+        } else if bytes.first() == Some(&b'0') && bytes.get(1).is_some_and(u8::is_ascii_digit) {
             "bad_number.leading_zero"
         } else if starts("0X") || starts("0O") || starts("0B") {
             "bad_number.uppercase_prefix"
@@ -353,7 +458,7 @@ impl Lexer<'_> {
         CompileError::new(
             key,
             pos,
-            &[("run", &run), ("lower", &lower), ("stripped", stripped), ("before", before)],
+            &[("run", &run), ("lower", &lower), ("stripped", stripped), ("before", before), ("grouped", &grouped(&run))],
         )
     }
 
@@ -397,9 +502,23 @@ impl Lexer<'_> {
     }
 }
 
+/// A comment, for `motlc fmt`: the index of the token after it, its line,
+/// and its text.
+pub struct Comment {
+    pub before: usize,
+    pub line: u32,
+    pub text: String,
+}
+
 /// Splits the source into tokens, ending with `Eof` at the end position,
 /// or with an `Error` token at the first lexing error.
 pub fn lex(source: &Source) -> (Vec<Token>, Option<CompileError>) {
+    let mut comments = Vec::new();
+    lex_keeping_comments(source, &mut comments)
+}
+
+/// [`lex`], and the comments it skipped.
+pub fn lex_keeping_comments(source: &Source, comments: &mut Vec<Comment>) -> (Vec<Token>, Option<CompileError>) {
     let lexer = Lexer { chars: &source.chars };
     let mut tokens: Vec<Token> = Vec::new();
     let mut i = 0;
@@ -414,7 +533,9 @@ pub fn lex(source: &Source) -> (Vec<Token>, Option<CompileError>) {
             continue;
         }
         if c == '/' && lexer.at(i + 1) == Some('/') {
-            i = lexer.run(i + 2, |c| ('\x20'..='\x7e').contains(&c));
+            let end = lexer.run(i + 2, |c| ('\x20'..='\x7e').contains(&c));
+            comments.push(Comment { before: tokens.len(), line: pos.line, text: lexer.text(i, end) });
+            i = end;
             continue;
         }
         let result = if let Some(end) = lexer.float(i) {
@@ -430,6 +551,8 @@ pub fn lex(source: &Source) -> (Vec<Token>, Option<CompileError>) {
             Ok((end, kind))
         } else if c == '"' {
             lexer.string(i, pos).map(|(end, value)| (end, TokenKind::Str(value)))
+        } else if c == '\'' {
+            lexer.character(i, pos).map(|(end, value)| (end, TokenKind::Char(value)))
         } else if let Some((end, p)) = lexer.punct(i) {
             Ok((end, TokenKind::Punct(p)))
         } else {
@@ -484,6 +607,12 @@ mod tests {
             ]
         );
         assert_eq!(kinds("0b101 0o17 1.5 7\n"), vec![Int(Some(5)), Int(Some(15)), Float, Int(Some(7)), Eof]);
+        assert_eq!(kinds("1_000 0xdead_beef 0b1_0101 12_345.5\n"), vec![Int(Some(1000)), Int(Some(0xdead_beef)), Int(Some(21)), Float, Eof]);
+        assert_eq!(super::grouped("1000000"), "1_000_000");
+        assert_eq!(super::grouped("0x1f"), "0x1f");
+        assert_eq!(super::grouped("0b10101"), "0b1_0101");
+        assert_eq!(super::grouped("12345.678"), "12_345.678");
+        assert_eq!(super::grouped("999"), "999");
         assert_eq!(kinds("18446744073709551616\n"), vec![Int(None), Eof], "past u64 is kept for literal_overflow");
         assert_eq!(kinds("_ values from 0 to 2\n").len(), 7);
     }

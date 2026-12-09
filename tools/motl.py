@@ -1,6 +1,6 @@
 """The MotL driver (SPEC.md section 15): build, run and test programs.
 
-    python3 -I tools/motl.py build DIR_OR_FILE [--compiler rust|c|ocaml] [--debug] [-o PROGRAM]
+    python3 -I tools/motl.py build DIR_OR_FILE [--compiler rust] [--debug] [-o PROGRAM]
     python3 -I tools/motl.py run   DIR_OR_FILE [--compiler ...] [--debug]
     python3 -I tools/motl.py test  DIR_OR_FILE [--compiler ...] [--debug] [--one N]
     python3 -I tools/motl.py check-c FILE.c

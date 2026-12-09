@@ -2,10 +2,10 @@
 constant path: array 1 of u8 = bytes_of(text: "x");
 
 function main
- let document: file = file_open_read(path: path from 0 to 1) else
+ let document: file = file_open_read(path: path from 0 until 1) otherwise
   return;
- end else
- file_close(handle: sink document) else
+ end otherwise
+ file_close(sink handle: document) otherwise
   return;
- end else
+ end otherwise
 end function

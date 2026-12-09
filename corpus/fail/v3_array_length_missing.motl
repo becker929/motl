@@ -1,0 +1,5 @@
+// expect: error bad_array_size 3:21
+function main
+ let numbers: array of i64 = array(1, 2);
+ print_i64(value: numbers at 0);
+end function

@@ -1,0 +1,2 @@
+error: bad_number at 3:19: The digits of `10_00` are grouped wrongly.
+  help: Group digits from the right, by threes in decimal and octal and by fours in hex and binary: `1_000`. Or write them with no `_` at all.

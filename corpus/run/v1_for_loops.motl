@@ -1,15 +1,15 @@
 // expect: exit 0
 function main
  mutable total: u32 = 0;
- for index in 0 to 10 do
+ for index in 0 until 10 do
   set total to add(total, convert index to u32);
  end for
  print_u64(value: total);
  print(text: " ");
- for place in 5 to 5 do
+ for place in 5 until 5 do
   print_i64(value: place);
  end for
- for factor in 0 to 100 do
+ for factor in 0 until 100 do
   if equal(factor, 3) then
    break;
   end if
@@ -20,7 +20,7 @@ function main
  end for
  print(text: " ");
  let low: u8 = 250;
- for number in low to 255 do
+ for number in low until 255 do
   print_u64(value: number);
   print(text: ",");
  end for

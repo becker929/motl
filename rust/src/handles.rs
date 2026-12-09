@@ -37,7 +37,7 @@ struct Walk<'a> {
 fn close_text(name: &str, kind: &str) -> String {
     match kind {
         // the label is left out when the handle is named like the parameter (SPEC.md section 8.1)
-        "file" => format!("`file_close({}) else as failure`", close_arg("handle", name)),
+        "file" => format!("`file_close({}) otherwise ...`", close_arg("handle", name)),
         "connection" => format!("`connection_close({}, linger_milliseconds: 1000) ...`", close_arg("peer", name)),
         _ => format!("`listener_close({}) ...`", close_arg("server", name)),
     }
@@ -60,6 +60,26 @@ impl Walk<'_> {
     /// Visits an expression's arguments: `sink` consumes, `inout` uses.
     fn expr(&self, e: &Expr, state: &mut State) -> Result<()> {
         match &e.kind {
+            ExprKind::Call { callee, args, .. } if callee.parts.is_empty() && matches!(callee.root.as_str(), "and" | "or") => {
+                // The second argument may not run (SPEC.md section 6), so it
+                // must leave every handle as it found it.
+                let mut parts = args.iter();
+                if let Some(first) = parts.next() {
+                    self.expr(&first.expr, state)?;
+                }
+                let before = state.clone();
+                for a in parts {
+                    self.expr(&a.expr, state)?;
+                }
+                if let Some(name) = same(&before, state, before.len()) {
+                    return Err(CompileError::new(
+                        "handle_maybe_closed.short_circuit",
+                        callee.root_pos,
+                        &[("name", &name), ("op", &callee.root)],
+                    ));
+                }
+                Ok(())
+            }
             ExprKind::Call { callee, args, .. } => {
                 self.path(callee, state)?;
                 for a in args {
@@ -183,13 +203,15 @@ impl Walk<'_> {
                 }
                 Ok(Some(state))
             }
-            StatementKind::Assign { target, value, .. } => {
+            StatementKind::Assign { target, value, otherwise, .. } => {
                 self.path(target, &mut state)?;
                 self.expr(value, &mut state)?;
+                self.else_clause(otherwise, &state)?;
                 Ok(Some(state))
             }
-            StatementKind::Discard(e) => {
-                self.expr(e, &mut state)?;
+            StatementKind::Discard { value, otherwise } => {
+                self.expr(value, &mut state)?;
+                self.else_clause(otherwise, &state)?;
                 Ok(Some(state))
             }
             StatementKind::Call { call, otherwise } => {
@@ -230,10 +252,12 @@ impl Walk<'_> {
             }
             StatementKind::For { lo, hi, body, .. } => {
                 self.expr(lo, &mut state)?;
-                self.expr(hi, &mut state)?;
+                if let Some(hi) = hi {
+                    self.expr(hi, &mut state)?;
+                }
                 self.loop_body(body, state)
             }
-            StatementKind::Return(value) => {
+            StatementKind::Return { value, otherwise } => {
                 if let Some(v) = value {
                     match &v.kind {
                         ExprKind::Path(p) if p.parts.is_empty() && self.handles.contains_key(&p.root) => {
@@ -262,6 +286,7 @@ impl Walk<'_> {
                         | ExprKind::Struct { .. } => self.expr(v, &mut state)?,
                     }
                 }
+                self.else_clause(otherwise, &state)?;
                 self.leave(&state, 0, s.pos)?;
                 Ok(None)
             }
@@ -338,7 +363,7 @@ pub fn walk(fx: &Fx, body: &Block) -> Result<()> {
 }
 
 fn close_arg(label: &str, name: &str) -> String {
-    if name == label { format!("sink {name}") } else { format!("{label}: sink {name}") }
+    if name == label { format!("sink {name}") } else { format!("sink {label}: {name}") }
 }
 
 #[cfg(test)]
@@ -350,16 +375,16 @@ mod tests {
         }
     }
 
-    const OPEN: &str = "constant path: array 5 of u8 = bytes_of(text: \"a.txt\");\n\nfunction main\n mutable document: file = file_open_read(path: path from 0 to 5) else\n  return;\n end else\n";
+    const OPEN: &str = "constant path: array 5 of u8 = bytes_of(text: \"a.txt\");\n\nfunction main\n mutable document: file = file_open_read(path: path from 0 until 5) otherwise\n  return;\n end otherwise\n";
 
     #[test]
     fn a_handle_is_closed_once_on_every_path() {
-        let closed = format!("{OPEN} file_close(handle: sink document) else\n  return;\n end else\nend function\n");
+        let closed = format!("{OPEN} file_close(sink handle: document) otherwise\n  return;\n end otherwise\nend function\n");
         assert_eq!(check(&closed), "ok");
         let open = format!("{OPEN} print(text: \"x\");\nend function\n");
         assert_eq!(check(&open), "handle_not_closed 8:1");
         let twice = format!(
-            "{OPEN} file_close(handle: sink document) else\n  return;\n end else\n file_close(handle: sink document) else\n  return;\n end else\nend function\n"
+            "{OPEN} file_close(sink handle: document) otherwise\n  return;\n end otherwise\n file_close(sink handle: document) otherwise\n  return;\n end otherwise\nend function\n"
         );
         assert_eq!(check(&twice), "handle_used_after_close 10:26");
     }
@@ -367,7 +392,7 @@ mod tests {
     #[test]
     fn branches_must_agree() {
         let maybe = format!(
-            "{OPEN} if true then\n  file_close(handle: sink document) else\n   return;\n  end else\n end if\n file_close(handle: sink document) else\n  return;\n end else\nend function\n"
+            "{OPEN} if true then\n  file_close(sink handle: document) otherwise\n   return;\n  end otherwise\n end if\n file_close(sink handle: document) otherwise\n  return;\n end otherwise\nend function\n"
         );
         assert_eq!(check(&maybe), "handle_maybe_closed 7:2");
     }

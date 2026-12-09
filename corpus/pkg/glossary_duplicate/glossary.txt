@@ -1,2 +1,3 @@
 gizmo: a small device
-gizmo: a large device
+widget: a part
+gizmo: a second meaning, not next to the first

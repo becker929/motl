@@ -1,7 +1,7 @@
 // expect: error bad_else 3:29
 function main
- let value: i64 = add(1, 2) else
+ let value: i64 = add(1, 2) otherwise
   return;
- end else
+ end otherwise
  print_i64(value);
 end function

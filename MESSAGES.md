@@ -1,6 +1,6 @@
-# MotL v0.2: error messages
+# MotL v0.3: error messages
 
-Error messages are part of the spec. All three compilers print exactly the same text, so a person can learn MotL from the messages alone, starting from an empty file. SPEC.md section 1 says where the text goes; this file says what it is.
+Error messages are part of the spec. The compiler prints exactly this text, so a person can learn MotL from the messages alone, starting from an empty file. SPEC.md section 1 says where the text goes; this file says what it is.
 
 ## 1. Format
 
@@ -137,7 +137,7 @@ H: Write `divide_truncate(total, count)` to divide rounding toward zero, or `div
 [ascii_operator.percent]
 # %
 M: `%` is not an operator in MotL.
-H: Write `remainder(total, count)` for a remainder with the sign of `left`, or `modulo(total, count)` for one with the sign of `right`.
+H: Write `remainder(total, count)` for a remainder with the sign of `total`, or `modulo(total, count)` for one with the sign of `count`.
 
 [ascii_operator.less]
 # <
@@ -174,11 +174,6 @@ H: Write `or(ready, open)`. Both arguments are always evaluated.
 M: `${ch}` is not an operator in MotL.
 H: Bit operations aren't in MotL yet.
 
-[ascii_operator.quote]
-# '
-M: `'` has no meaning in MotL.
-H: Strings use double quotes: `"text"`.
-
 [ascii_operator.hash]
 # #
 M: `#` has no meaning in MotL.
@@ -197,7 +192,7 @@ H: MotL writes arrays with words: the type `array 4 of u8`, the value `array(1, 
 [ascii_operator.brace]
 # { or }
 M: `${ch}` has no meaning in MotL.
-H: Blocks are written with words: `if ready then`, the statements on the lines after it, then `end if`. A struct value is a call: `point(east: 1, north: 2)`.
+H: Blocks are written with words: `if ready then`, the statements on the lines after it, then `end if`. A struct value starts with `make`: `make point(east: 1, north: 2)`.
 
 [ascii_operator.question]
 # ?
@@ -207,7 +202,7 @@ H: An optional type is written `optional i64`, and a value in it `some count`.
 [ascii_operator.dot_dot]
 # . followed by .
 M: `..` has no meaning in MotL.
-H: A range is written `low to high`: `for index in 0 to 10 do`. A slice is `items from low to high`.
+H: A range is written `low until high`: `for index in 0 until 10 do`. A slice is `items from low until high`.
 ```
 
 ### illegal_character
@@ -265,6 +260,11 @@ H: After `0b`, use only the digits `0` and `1`.
 # ${run} contains a dot.
 M: `${run}` is not a valid number.
 H: A float has digits on both sides of its point and no exponent, like `1.0` or `0.25`. A whole number has no point: `${before}`.
+
+[bad_number.grouping]
+# Digits joined by _ in groups of the wrong size. ${grouped} is the run grouped as SPEC.md section 3 says.
+M: The digits of `${run}` are grouped wrongly.
+H: Group digits from the right, by threes in decimal and octal and by fours in hex and binary: `${grouped}`. Or write them with no `_` at all.
 
 [bad_number.letters]
 # Anything else: digits running into letters or _.
@@ -394,6 +394,11 @@ H: Each character has exactly one spelling in a string.
 M: Write a newline as `\n`, not as `\u{a}`.
 H: Each character has exactly one spelling in a string.
 
+[bad_string.escape_return]
+# The value is d.
+M: Write a carriage return as `\r`, not as `\u{d}`.
+H: Each character has exactly one spelling in a string.
+
 [bad_string.escape_surrogate]
 # The value is from d800 to dfff.
 M: `\u{${hex}}` is a surrogate, not a character.
@@ -410,6 +415,37 @@ M: This string isn't in NFC form: ${U} combines with what comes before it.
 H: Write the combined character as one code point instead: for é, `\u{e9}`, not `e\u{301}`.
 ```
 
+### bad_char
+
+Character literals (SPEC.md section 3). The error is at the opening `'`.
+
+```
+[bad_char.empty]
+# A ' followed by another ', a newline or the end of the file.
+M: A character literal holds exactly one character.
+H: Write one character between single quotes, like `'0'`, or an escape: `'\n'`, `'\''`. Strings use double quotes: `"text"`.
+
+[bad_char.unclosed]
+# One character or escape after ', then something other than '.
+M: This character literal has no closing `'` after its one character.
+H: A character literal is one character between single quotes, like `'0'`. For more than one, use a string: `"text"`.
+
+[bad_char.non_ascii]
+# A code point of U+0080 or above, written or escaped.
+M: `${c}` is not one byte, so it can't be a character literal.
+H: A character literal is one ASCII character, a `u8`. For other characters, use a string: `"\u{${hex}}"`.
+
+[bad_char.control]
+# A control character other than newline written directly.
+M: This character literal contains an invisible control character, ${U}.
+H: Write it as `'\u{${hex}}'`.
+
+[bad_char.escape_double_quote]
+# \" inside single quotes.
+M: Write a double quote as `'"'`, not as `'\"'`.
+H: Each character has exactly one spelling. Only `'` needs a backslash between single quotes: `'\''`.
+```
+
 ## 6. Parsing errors
 
 ```
@@ -421,12 +457,12 @@ H: The largest integer type is `u64`, up to 18446744073709551615.
 [nesting_too_deep]
 # At the first token of the first statement, value or type deeper than level 200 (SPEC.md section 4.3).
 M: This is nested more than 200 levels deep.
-H: Move the inner part into a function, or name an inner value with `let` first. Each block, each value or type inside another, and each `else if` is one level.
+H: Move the inner part into a function, or name an inner value with `let` first. Each block, each value or type inside another, and each `else_if` is one level.
 ```
 
 ### syntax_error
 
-Each place in the grammar where parsing can fail has its own entry. `${found}` is the token found (section 3). Where an entry names the function being called (`${name}` in `syntax.argument`, `syntax.call_after` and `syntax.call_end`), it is the callee's path as written: `print`, `http.parse`, `values at 0`. Where an entry names a block (`${word}` and `${line}`), it is the innermost block still open: its word (`function`, `test`, `if`, `while`, `for`, `match` or `else`) and the line of the token that opened it.
+Each place in the grammar where parsing can fail has its own entry. `${found}` is the token found (section 3). Where an entry names the function being called (`${name}` in `syntax.argument`, `syntax.call_after` and `syntax.call_end`), it is the callee's path as written: `print`, `http.parse`, `values at 0`. Where an entry names a block (`${word}` and `${line}`), it is the innermost block still open: its word (`function`, `test`, `if`, `while`, `for`, `match` or `otherwise`) and the line of the token that opened it.
 
 **Keyword rule.** For the entries marked `(name)`, if `${found}` is a keyword, the help line is instead:
 
@@ -629,12 +665,12 @@ H: A statement is a `let`, `mutable`, `set`, `if`, `while`, `for`, `match`, `ret
 # A statement starts with the identifier ${name}, and ${name} is one of: loop until repeat foreach. This applies whatever token comes next.
 # The error is at ${name} itself, as for every syntax.foreign_* entry.
 M: MotL has no `${name}` loop.
-H: Loops are written `while condition do` or `for count in 0 to 10 do`, and close with `end while` or `end for`.
+H: Loops are written `while condition do` or `for count in 0 until 10 do`, and close with `end while` or `end for`.
 
 [syntax.foreign_switch]
 # A statement starts with the identifier ${name}, and ${name} is one of: switch case select. This applies whatever token comes next.
 M: MotL has no `${name}` statement.
-H: Use `match value`, with `when 1 then` for each case, or `if`, `else if` and `else`.
+H: Use `match value`, with `when 1 then` for each case, or `if`, `else_if` and `else`.
 
 [syntax.foreign_const]
 # A statement starts with the identifier ${name}, the next token is none of (, =, . and at, and ${name} is one of: final static val.
@@ -648,8 +684,8 @@ H: Write `let count: i64 = 0;`. Use `mutable` instead of `let` if it will change
 
 [syntax.foreign_elif]
 # A statement starts with the identifier ${name}, and ${name} is one of: elif elsif elseif. This applies whatever token comes next.
-M: MotL writes `${name}` as `else if`.
-H: Write `else if condition then`, inside the `if`.
+M: MotL writes `${name}` as `else_if`.
+H: Write `else_if condition then`, inside the `if`.
 
 [syntax.old_assign]
 # A statement starts with names joined by . whose last part is ${name}, and the next token is =.
@@ -678,8 +714,8 @@ H: An index is a number, a name or a call: `items at 0`, `items at index`. To in
 
 [syntax.slice_to]
 # After the first value of a slice.
-M: Expected `to` in the slice, found ${found}.
-H: A slice is written `items from low to high`, and stops before `high`.
+M: Expected `until` in the slice, found ${found}.
+H: A slice is written `items from low until high`, and stops before `high`.
 
 [syntax.decl_name] (name)
 # After let or mutable; ${kw} is that keyword.
@@ -697,9 +733,9 @@ M: Expected `=` and a starting value after `${kw} ${name}: ${type}`, found ${fou
 H: Every variable starts with a value: `${kw} ${name}: ${type} = ...;`.
 
 [syntax.decl_end]
-# After the value of a let or mutable: ; or else was expected.
+# After the value of a let or mutable: ; or otherwise was expected.
 M: Expected `;` to end the declaration of `${name}`, found ${found}.
-H: A declaration ends with `;`. If the value can fail, handle it with `else`: `${kw} ${name}: ${type} = ... else as failure`.
+H: A declaration ends with `;`. If the value can fail, handle it with `otherwise`: `${kw} ${name}: ${type} = ... otherwise`.
 
 [syntax.set_target] (name)
 # After set: a variable was expected.
@@ -716,20 +752,15 @@ H: Write `set ${name} to value;`.
 M: Expected `=` after `_`, found ${found}.
 H: `_ = value;` discards a value you don't need.
 
-[syntax.else_as] (name)
-# After as in an else clause.
-M: Expected a name after `else as`, found ${found}.
-H: `else as failure` handles an error, and `failure` holds it. Write `else` alone to handle it without a name.
-
 [syntax.semicolon]
 # The ; at the end of a statement.
 M: Expected `;` to end the statement, found ${found}.
-H: Every statement ends with `;`, except those that hold other statements: `if`, `while`, `for`, `match`, and those with an `else` handler.
+H: Every statement ends with `;`, except those that hold other statements: `if`, `while`, `for`, `match`, and those with an `otherwise` handler.
 
 [syntax.call_end]
-# After the ) of a call statement: ; or else was expected.
+# After the ) of a call statement: ; or otherwise was expected.
 M: Expected `;` after the call to `${name}`, found ${found}.
-H: A call statement ends with `;`. If the call can fail, handle it with `else`: `${name}(...) else as failure`.
+H: A call statement ends with `;`. If the call can fail, handle it with `otherwise`: `${name}(...) otherwise`.
 
 [syntax.cond_then]
 # After the condition of if or else if; ${kw} is that keyword.
@@ -744,22 +775,22 @@ H: Write `while running do`, with the statements on the lines after it, and clos
 [syntax.for_name] (name)
 # After for.
 M: Expected a name after `for`, found ${found}.
-H: Write `for count in 0 to 10 do`.
+H: Write `for count in 0 until 10 do`.
 
 [syntax.for_in]
 # After for ${name}.
 M: Expected `in` after `for ${name}`, found ${found}.
-H: Write `for ${name} in 0 to 10 do`.
+H: Write `for ${name} in 0 until 10 do`.
 
 [syntax.for_range]
 # After the first value of a for range.
-M: Expected `to` in the range of `for ${name}`, found ${found}.
-H: A range is `low to high`, and stops before `high`: `for ${name} in 0 to 10 do`.
+M: Expected `until` in the range of `for ${name}`, found ${found}.
+H: A range is `low until high`, and stops before `high`: `for ${name} in 0 until 10 do`.
 
 [syntax.for_do]
 # After the range of a for.
 M: Expected `do` after the range of `for ${name}`, found ${found}.
-H: Write `for ${name} in 0 to 10 do`, with the statements on the lines after it, and close it with `end for`.
+H: Write `for ${name} in 0 until 10 do`, with the statements on the lines after it, and close it with `end for`.
 
 [syntax.match_open]
 # After the value of match: the first when was expected.
@@ -798,7 +829,12 @@ H: An argument is a value, or a parameter's name and a value: `add(count, 1)`, `
 [syntax.mode_value]
 # After inout or sink in an argument; ${kw} is that keyword.
 M: Expected a variable after `${kw}`, found ${found}.
-H: Write `${kw}` before the variable you pass: `fill_buffer(buffer: ${kw} bytes);`.
+H: Write `${kw}` before the variable you pass: `fill_buffer(${kw} buffer: bytes);`.
+
+[syntax.mode_after_label]
+# After a label and its : in an argument, the next token is inout or sink; ${kw} is that keyword and ${label} the label.
+M: `${kw}` goes before the label, not after it.
+H: Write `${kw} ${label}: value`. The mode comes first, as in a parameter: `${kw} ${label}: buffer`.
 
 [syntax.call_after]
 # After an argument of a call to ${name}: , or ) was expected.
@@ -819,6 +855,21 @@ H: An array value lists its elements in parentheses: `array(1, 2, 3)`.
 # After an element of an array literal: , or ) was expected.
 M: Expected `,` or `)` in the array, found ${found}.
 H: Separate elements with commas and close the array with `)`: `array(1, 2, 3)`.
+
+[syntax.failure_outside]
+# The keyword failure where a value was expected, outside every handler.
+M: `failure` is only known inside an `otherwise` handler.
+H: In `call(...) otherwise ... end otherwise`, `failure` holds the error the call failed with.
+
+[syntax.make_name]
+# After make: a struct's name was expected.
+M: Expected a struct's name after `make`, found ${found}.
+H: Write `make` and the struct's name, then its fields: `make point(east: 1, north: 2)`.
+
+[syntax.make_paren]
+# After make and the struct's name, ${name}.
+M: Expected `(` after `make ${name}`, found ${found}.
+H: List the fields in parentheses: `make ${name}(field: value)`.
 
 [syntax.value]
 # A value was expected anywhere else.
@@ -886,10 +937,20 @@ H: Did you mean `${s}`?
 M: An optional can't hold ${type}, another optional.
 H: Write ${type}, with one `?`. To tell two kinds of nothing apart, declare a choice.
 
+[struct_needs_make]
+# A call on a struct's name, ${name} as written, without make before it.
+M: `${name}(...)` makes a struct value, so it needs `make` before it.
+H: Write `make ${name}(...)`. The word tells a struct value from a call.
+
+[make_not_struct]
+# make before ${name}, which names no struct. The error is at make.
+M: `make` builds a struct value, but `${name}` is not a struct.
+H: To call a function, leave out `make`: `${name}(...)`.
+
 [unknown_type.not_struct]
 # A call ${name}(...) where ${name} is a built-in type or a choice: a type, but not a struct, so it can't make a struct value.
 M: `${name}` is not a struct, so it has no fields to fill in.
-H: A struct value is written like a call, with a label for each field: `point(east: 1, north: 2)`.
+H: A struct value is written with `make`, with a label for each field: `make point(east: 1, north: 2)`.
 
 [unknown_type]
 M: `${name}` is not a type.
@@ -920,9 +981,9 @@ M: `${name}` is already the name of a module this file uses.
 H: A name means one thing. Pick another name for this one.
 
 [shadowing.local]
-# The name is already a parameter or local in this function.
-M: `${name}` is already declared in this function, on line ${line}.
-H: A name means one thing within a function, even in separate blocks. Pick another name.
+# The name is a parameter or local still in reach here.
+M: `${name}` is already declared on line ${line}, and is still in reach here.
+H: While a name is in reach it means one thing. Pick another name, or move this into a block of its own after the first one ends.
 ```
 
 ### unknown_name
@@ -1080,7 +1141,7 @@ M: `${name}` is the counter of a `for` loop, so it can't change.
 H: `for` sets it on every pass. To count by hand, use `mutable` and `while`.
 
 [not_assignable.binding]
-M: `${name}` holds an error from `else`, so it can't change.
+M: `${name}` holds an error from `otherwise`, so it can't change.
 H: Copy it into a variable if you need to change it.
 ```
 
@@ -1177,10 +1238,15 @@ H: A `when` lists fixed values: choice variants like `color.red`, or numbers lik
 M: `match` works on integers and choices, but this is ${actual}.
 H: For a bool, use `if`.
 
+[type_mismatch.for_values]
+# `for name in values do` where values is not an array or slice.
+M: `for` with no `until` goes over an array or slice, but this is ${actual}.
+H: Write `for value in values do` over an array or slice, or `for index in 0 until 10 do` to count.
+
 [type_mismatch.for_range]
 # The range of a for is not two values of one integer type.
 M: The range of `for` must be two integers of the same type, but this is ${actual}.
-H: Write `for count in 0 to 10 do`, or with a variable bound, `for index in 0 to length(values: items) do`.
+H: Write `for count in 0 until 10 do`, or with a variable bound, `for index in 0 until length(values: items) do`.
 
 [type_mismatch.argument]
 M: Argument ${i} of `${name}` must be ${expected}, but this is ${actual}.
@@ -1233,14 +1299,14 @@ M: The result of `${name}` is thrown away.
 H: Use it, or discard it on purpose with `_ = ${name}(...);`.
 
 [unused_result.fallible]
-# The callee can fail, so `_ = call(...);` would be unhandled_error.
+# The callee can fail, so `_ = call(...);` would be unhandled_error; the help shows the handler form.
 M: The result of `${name}` is thrown away.
-H: `${name}` can fail, so `_ =` can't take it. Keep it and handle the error, then discard it: `let value: ${t} = ${name}(...) else as failure` and `_ = value;`.
+H: `${name}` can fail, so discard it with a handler: `_ = ${name}(...) otherwise ... end otherwise`.
 
 [unused_result.handle]
 # The result is a handle: it can't be discarded, only closed.
 M: The `${t}` that `${name}` gives is thrown away.
-H: A handle is kept until it's closed. Keep it in a `mutable`, like `mutable value: ${t} = ${name}(...) else as failure`, and close it on every path.
+H: A handle is kept until it's closed. Keep it in a `mutable`, like `mutable value: ${t} = ${name}(...) otherwise ...`, and close it on every path.
 
 [wrong_arity.convert]
 # as, truncate or bitcast with other than a type and one value cannot happen: the grammar requires both. This entry is unused.
@@ -1299,6 +1365,16 @@ H: ${conversion_help}
 [not_callable]
 M: Only functions can be called, and this is ${actual}.
 H: Call a function by its name: `name(...)` or `module.name(...)`. To index, put the index after `at`.
+
+[unproven_index]
+# `values at index` where nothing proves the index in range (SPEC.md section 7.3), and no handler covers it. ${values} and ${index} are as written. At `at`.
+M: Nothing shows that `${index}` is less than the length of `${values}`.
+H: Handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`. Or prove it: loop `for ${index} in 0 until length(values: ${values}) do`, or check first with `if less(${index}, length(values: ${values})) then`.
+
+[unproven_index.expression]
+# As unproven_index, when the index is not a plain name.
+M: Nothing shows that `${index}` is less than the length of `${values}`.
+H: Name it first, `let place: u64 = ${index};`, then check `if less(place, length(values: ${values})) then`. Or handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`.
 
 [not_indexable]
 M: Only arrays and slices can be indexed, and this is ${actual}.
@@ -1380,6 +1456,16 @@ H: Pass it straight to a function: `parse(text: buffer from 0 to count)`. To kee
 M: An array's length must be from 1 to 4294967295, and this is `${text}`.
 H: Write a positive whole number: `array 16 of u8`.
 
+[bad_array_size.missing]
+# `array of T` with no length, anywhere but a constant's type. At `of`.
+M: This array type has no length.
+H: Write its length: `array 16 of u8`. Only a constant may leave it out, and then its value gives it.
+
+[bad_array_size.not_inferred]
+# A constant `array of T` whose value is neither array(...) nor bytes_of(text: "..."). At `of`.
+M: This constant's length can't be read from its value.
+H: Leave the length out only when the value is `array(...)` or `bytes_of(text: "...")`. Otherwise write it: `array 16 of u8`.
+
 [handle_in_value]
 # A handle type inside an array, struct, optional or constant, or as a let.
 M: A ${type} handle can't be stored here.
@@ -1400,33 +1486,35 @@ H: Constants hold literals: numbers, `true`/`false`, choice variants, `bytes_of(
 [unhandled_error.nested]
 # A failing call used inside another expression.
 M: `${name}` can fail, so it can't be used inside another expression.
-H: Call it on its own and handle the error: `let value: ${t} = ${name}(...) else as failure`.
+H: Call it on its own and handle the error: `let value: ${t} = ${name}(...) otherwise ...`.
 
 [unhandled_error.nested_void]
 # A failing call with no result, used inside another expression.
 M: `${name}` can fail, so it can't be used inside another expression.
-H: It gives no value. Call it as a statement of its own and handle the error: `${name}(...) else as failure`.
+H: It gives no value. Call it as a statement of its own and handle the error: `${name}(...) otherwise ...`.
 
 [unhandled_error]
 # A failing call with no else clause.
 M: `${name}` can fail with ${type}, and this call doesn't handle it.
-H: Every error is handled where it happens: `${name}(...) else as failure`. The handler must leave: `return`, `fail`, `break`, `continue` or `exit`.
+H: Every error is handled where it happens: `${name}(...) otherwise ...`. The handler must leave: `return`, `fail`, `break`, `continue` or `exit`.
 
 [bad_else.not_fallible]
-M: This value can't fail and isn't optional, so it has nothing for `else` to handle.
-H: Remove the `else` block.
+M: This value can't fail and isn't optional, so it has nothing for `otherwise` to handle.
+H: Remove the `otherwise` block.
+
+[bad_else.binding_on_index]
+# `failure` inside the handler of an index that may be out of range. At the first `failure`.
+M: An index out of range has no error, so `failure` means nothing here.
+H: The handler runs when the index is past the end. There is nothing more to know.
 
 [bad_else.binding_on_optional]
-M: An optional has no error to name, so `else` takes no name here.
-H: Write `else` with no name.
-
-[bad_else.missing_binding]
-M: `${name}` fails with ${type}, so `else` needs a name for the error.
-H: Write `else as failure` to name it, or `else` alone if you don't need it.
+# `failure` inside the handler of an optional. The error is at the first `failure`.
+M: An optional has no error, so `failure` means nothing here.
+H: When an optional is `none`, there is nothing more to know. To say why something failed, make the function `fails` with a choice.
 
 [else_not_ending]
-M: This `else` block can reach its end.
-H: The value doesn't exist if the `else` runs, so the block must leave: end it with `return`, `fail`, `break`, `continue` or `exit(code: ...)`.
+M: This `otherwise` block can reach its end.
+H: The value doesn't exist if the `otherwise` block runs, so the block must leave: end it with `return`, `fail`, `break`, `continue` or `exit(code: ...)`.
 ```
 
 ### Handles
@@ -1441,7 +1529,7 @@ H: A handle is used only as `inout ${name}` and closed with `sink ${name}`. One 
 [handle_copy.source]
 # The initializer of a handle mutable isn't a call that returns a handle.
 M: A handle variable can only be set by the call that opens it.
-H: Open it in the declaration: `mutable document: file = file_open_read(path: name) else as failure`.
+H: Open it in the declaration: `mutable document: file = file_open_read(path: name) otherwise ...`.
 
 [handle_used_after_close]
 M: `${name}` was already closed, on line ${line}.
@@ -1455,12 +1543,17 @@ H: Close every handle on every path: ${close}. Even when leaving early on an err
 M: `${name}` is closed on one branch but not the other.
 H: After an `if` or `match`, each handle must be either open or closed on every path. Close it in both branches, or after them.
 
+[handle_maybe_closed.short_circuit]
+# A sink argument inside the second argument of `and` or `or`. ${op} is `and` or `or`.
+M: `${name}` is closed in the second argument of `${op}`, which runs only when the first doesn't decide the result.
+H: Close it in a statement of its own, before or after the `${op}`.
+
 [handle_closed_in_loop]
 M: `${name}` is opened outside this loop, and closed inside it.
 H: The loop could run again and use it after it's closed. Close it after the loop, or open it inside.
 ```
 
-`${close}` is `` `file_close(handle: sink ${name}) else as failure` `` for a `file`, `` `connection_close(peer: sink ${name}, linger_milliseconds: 1000) ...` `` for a `connection`, and `` `listener_close(server: sink ${name}) ...` `` for a `listener`.
+`${close}` is `` `file_close(sink handle: ${name}) otherwise ...` `` for a `file`, `` `connection_close(sink peer: ${name}, linger_milliseconds: 1000) ...` `` for a `connection`, and `` `listener_close(sink server: ${name}) ...` `` for a `listener`.
 
 ### Modules
 
@@ -1558,15 +1651,10 @@ H: List each lexicon once.
 M: This line isn't a glossary entry.
 H: Each line is `word: what it means`. A word is a lowercase letter followed by lowercase letters and digits.
 
-[bad_config.glossary_known]
-# ${word} is already in the lexicon ${lexicon}.
-M: `${word}` is already a word of the `${lexicon}` lexicon.
-H: A word has one meaning in MotL. Use the lexicon's word, or pick another word for this meaning.
-
 [bad_config.glossary_duplicate]
 # ${word} is defined on an earlier line, ${line}.
 M: `${word}` is already defined on line ${line}.
-H: A word has one meaning. Keep one definition.
+H: Put every meaning of a word on adjacent lines, under its first.
 
 [bad_config.library_build]
 M: This package is a library, so it can't be built into a program.

@@ -15,8 +15,8 @@ constant missing: array 7 of u8 = bytes_of(text: "missing");
 
 constant text: array 6 of u8 = bytes_of(text: "hello\n");
 
-function show takes failure: file_error
- match failure
+function show takes error: file_error
+ match error
   when file_error.not_found then
    print(text: "not_found\n");
   when file_error.bad_path then
@@ -29,42 +29,42 @@ function show takes failure: file_error
 end function
 
 function open_file takes folder: slice of u8, path: slice of u8
- mutable input: file = file_open_under(root: folder, path) else as failure
-  show(failure);
+ mutable input: file = file_open_under(root: folder, path) otherwise
+  show(error: failure);
   return;
- end else
- let size: u64 = file_size(handle: inout input) else
-  file_close(handle: sink input) else
+ end otherwise
+ let size: u64 = file_size(inout handle: input) otherwise
+  file_close(sink handle: input) otherwise
    return;
-  end else
+  end otherwise
   return;
- end else
+ end otherwise
  print_u64(value: size);
  print(text: "\n");
- file_close(handle: sink input) else
+ file_close(sink handle: input) otherwise
   return;
- end else
+ end otherwise
 end function
 
 function main
- mutable output: file = file_create(path: name from 0 to 9) else
+ mutable output: file = file_create(path: name from 0 until 9) otherwise
   return;
- end else
- let wrote: u64 = file_write(handle: inout output, bytes: text from 0 to 6) else
-  file_close(handle: sink output) else
+ end otherwise
+ let wrote: u64 = file_write(inout handle: output, bytes: text from 0 until 6) otherwise
+  file_close(sink handle: output) otherwise
    return;
-  end else
+  end otherwise
   return;
- end else
+ end otherwise
  _ = wrote;
- file_close(handle: sink output) else
+ file_close(sink handle: output) otherwise
   return;
- end else
- open_file(folder: root from 0 to 1, path: name from 0 to 9);
- open_file(folder: root from 0 to 1, path: loud_name from 0 to 9);
- open_file(folder: root from 0 to 1, path: dot_first from 0 to 11);
- open_file(folder: root from 0 to 1, path: slash_first from 0 to 10);
- open_file(folder: root from 0 to 1, path: slash_last from 0 to 10);
- open_file(folder: root from 0 to 1, path: missing from 0 to 7);
- open_file(folder: name from 0 to 9, path: name from 0 to 9);
+ end otherwise
+ open_file(folder: root from 0 until 1, path: name from 0 until 9);
+ open_file(folder: root from 0 until 1, path: loud_name from 0 until 9);
+ open_file(folder: root from 0 until 1, path: dot_first from 0 until 11);
+ open_file(folder: root from 0 until 1, path: slash_first from 0 until 10);
+ open_file(folder: root from 0 until 1, path: slash_last from 0 until 10);
+ open_file(folder: root from 0 until 1, path: missing from 0 until 7);
+ open_file(folder: name from 0 until 9, path: name from 0 until 9);
 end function

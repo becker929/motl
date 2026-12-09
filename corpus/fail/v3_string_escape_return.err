@@ -1,0 +1,2 @@
+error: bad_string at 3:44: Write a carriage return as `\r`, not as `\u{d}`.
+  help: Each character has exactly one spelling in a string.

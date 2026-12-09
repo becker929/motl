@@ -1,7 +1,7 @@
 // expect: exit 0
 function sum takes items: slice of i64 returns i64
  mutable total: i64 = 0;
- for index in 0 to length(values: items) do
+ for index in 0 until length(values: items) do
   set total to add(total, items at index);
  end for
  return total;
@@ -13,12 +13,12 @@ end function
 
 function main
  let values: array 6 of i64 = array(1, 2, 3, 4, 5, 6);
- print_i64(value: sum(items: values from 0 to 6));
+ print_i64(value: sum(items: values from 0 until 6));
  print(text: " ");
- print_i64(value: sum(items: values from 2 to 4));
+ print_i64(value: sum(items: values from 2 until 4));
  print(text: " ");
- print_i64(value: sum_again(items: values from 5 to 6));
+ print_i64(value: sum_again(items: values from 5 until 6));
  print(text: " ");
- print_i64(value: sum(items: values from 3 to 3));
+ print_i64(value: sum(items: values from 3 until 3));
  print(text: "\n");
 end function

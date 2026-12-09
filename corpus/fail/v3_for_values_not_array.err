@@ -1,0 +1,2 @@
+error: type_mismatch at 3:15: `for` with no `until` goes over an array or slice, but this is `i64`.
+  help: Write `for value in values do` over an array or slice, or `for index in 0 until 10 do` to count.
