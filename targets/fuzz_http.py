@@ -370,6 +370,9 @@ def main(argv):
     if len(args) != 1:
         sys.stderr.write(__doc__)
         return 2
+    if opts['compiler'] not in motlkit.ORDER:
+        sys.stderr.write('Unknown compiler %r. Use rust, c or ocaml; run once per compiler.\n' % opts['compiler'])
+        return 2
     n = int(opts['n'])
     seed = int(opts['seed']) if opts['seed'] is not None else random.randrange(1 << 30)
     rnd = random.Random(seed)
