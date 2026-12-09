@@ -1,8 +1,8 @@
-# MotL v0.4
+# MotL v0.5
 
-This is the language the compiler implements: MotL v0.4, as far as it is built. It is MotL v0.1 as described in the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB). v0.2 changed the syntax so every mark has one job and everything else is a word; v0.3 settled the decisions in DECISIONS.md (section 4); v0.4 adds what offline audio needs. It adds math operations, float printing, program arguments, choices with data and regions. Where this file and the compilers disagree, this file wins. Where this file is unclear, fix this file first, then the compilers.
+This is the language the compiler implements: MotL v0.5, as far as it is built. It is MotL v0.1 as described in the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB). v0.2 changed the syntax so every mark has one job and everything else is a word; v0.3 settled the decisions in DECISIONS.md (section 4); v0.4 adds what offline audio needs. It adds math operations, float printing, program arguments, choices with data and regions. v0.5 adds what real-time audio needs. So far it adds real-time functions (section 8.6). Where this file and the compilers disagree, this file wins. Where this file is unclear, fix this file first, then the compilers.
 
-v0.4 has integer and float types, booleans, fixed arrays, slices (as parameters only), structs, closed choices (whose variants may carry data), optionals, error unions, functions with parameter modes, move-only handles, modules and packages, tests, and a small runtime for output, files, sockets, time and program arguments. Anything not described here is absent.
+v0.5 has integer and float types, booleans, fixed arrays, slices (as parameters only), structs, closed choices (whose variants may carry data), optionals, error unions, functions with parameter modes, move-only handles, modules and packages, tests, and a small runtime for output, files, sockets, time and program arguments. Anything not described here is absent.
 
 Section 16 lists where this file narrows the design doc, and why.
 
@@ -140,7 +140,7 @@ These match `ident` but are keyword tokens, not identifiers:
 function takes returns fails let mutable set to if then else else_if while do for in until
 match when as end break continue return fail otherwise failure true false none some public use
 struct choice with constant inout sink test make convert truncate bitcast array slice optional
-of at from
+of at from realtime
 ```
 
 ### Integer literals
@@ -155,7 +155,7 @@ EBNF. `{ value }` is zero or more, `[ value ]` is optional. Quoted strings are t
 file          = { use_decl } { item } ;
 use_decl      = "use" IDENT { "." IDENT } ";" ;
 item          = [ "public" ] ( function | struct_decl | choice_decl | constant_decl ) | test_decl ;
-function      = "function" IDENT [ "takes" param { "," param } ] [ "returns" type ] [ "fails" type ]
+function      = [ "realtime" ] "function" IDENT [ "takes" param { "," param } ] [ "returns" type ] [ "fails" type ]
                 { statement } "end" "function" ;
 param         = [ mode ] IDENT ":" type ;
 mode          = "inout" | "sink" ;
@@ -357,7 +357,7 @@ The **operations** are `add`, `subtract`, `multiply`, `divide`, `divide_truncate
 
 In this table, `string` is a string literal, `array` any array or slice, `optional` any optional, and `fill`'s `value` any value of the expected array's element type.
 
-If an argument has a type the operation doesn't accept (`add(true, 1)`), the error is `type_mismatch` at that argument, and the call itself then has no type: it is accepted wherever it appears, so it causes no second error. That holds whatever the operation's result, so `print(text: less(array(1, 2), 3))` reports only the array, not a `bool` given to `print`. The same holds for a call to a function whose result type is unknown. (A wrong argument count is different: the call keeps its declared result type, section 8.1.) **Only that call loses its type.** An argument that merely differs from the shared type (`add(small, big)` with `small: u8` and `big: u32`, or a float literal where the shared type is `i64`) is a `type_mismatch` at that argument, but the call keeps the shared type. So does an operation whose arguments are all untyped (section 5.2) when one of them fails: in `truncate multiply(fused_multiply_add(2, 1.0, 1.0), 3) to i64`, `fused_multiply_add` has no type, `multiply` is still `i64`, and the error reported is the `bad_conversion` at `truncate`, the smallest position.
+If an argument has a type the operation doesn't accept (`add(true, 1)`), the error is `type_mismatch` at that argument, and the call itself then has no type: it is accepted wherever it appears, so it causes no second error. That holds whatever the operation's result, so `print(text: less(array(1, 2), 3))` reports only the array, not a `bool` given to `print`. The same holds for a call to a function whose result type is unknown. A void operation, `expect_equal`, stays `void`, so as a statement it is never a thrown-away result. (A wrong argument count is different: the call keeps its declared result type, section 8.1.) **Only that call loses its type.** An argument that merely differs from the shared type (`add(small, big)` with `small: u8` and `big: u32`, or a float literal where the shared type is `i64`) is a `type_mismatch` at that argument, but the call keeps the shared type. So does an operation whose arguments are all untyped (section 5.2) when one of them fails: in `truncate multiply(fused_multiply_add(2, 1.0, 1.0), 3) to i64`, `fused_multiply_add` has no type, `multiply` is still `i64`, and the error reported is the `bad_conversion` at `truncate`, the smallest position.
 
 In the table, `int` is any integer type, `sint` any signed integer type, `uint` any unsigned integer type, `float` `f32` or `f64`, and `num` any integer or float type. **All arguments of one call share one type** (after literals take it, section 5.2); widening does not apply between them. The shared type comes from the first argument that is not untyped and not a string. That argument is checked with the operation's expected type, when there is one the operation accepts; every other argument is then checked against the shared type. **An operation's argument is never without a context**: `none`, `fill(...)` or an array literal there is a `type_mismatch`, never `no_type_context`. As the argument that sets the shared type, its message names the operation's group (`less(none, count)`: "must be a number, but this is `none`"); as a later argument, it names the shared type (`less(count, none)`). If the argument that sets the shared type has no type, because of an error of its own, there is no shared type and the literals are not checked against anything. If it has a type the operation doesn't accept, the error is at that argument, whatever its position: in `divide(2, count)` with `count: i64`, it is argument 2. A mismatch is `type_mismatch` at the first argument whose type differs from the first argument's.
 
@@ -520,7 +520,7 @@ The compilers take the lexicons from these files when they are built, the way th
 - An argument that is just a variable's name, with or without `inout` or `sink`, needs no label when the name is the parameter's: `area(width, height: 4)`, `swap_elements(inout values, first: 0, second: 1)`. That is the stored form: `motlc fmt` leaves such labels out.
 - The count must match: otherwise `wrong_arity` at the call's name, and the call still has its declared result type. Then, left to right, the labels. On an operation, any label is `wrong_label` at it (`wrong_label.operation`). On any other call, a label that isn't the name of the parameter in its place is `wrong_label` at the label, and an argument with no label that isn't the parameter's name is `wrong_label` at the argument (`wrong_label.missing`). Then each argument must have the parameter's type (with widening): otherwise `type_mismatch` at that argument.
 - A `void` call used where a value is needed: `void_value` at the call's name.
-- An expression statement that is a call must have a `void` result: `unused_result` at the call's name. Use `_ = call(...);` to discard a value. A call that can fail is discarded with a handler: `_ = call(...) otherwise ... end otherwise`. A handle can't be discarded at all; it is kept in a `mutable` and closed.
+- An expression statement that is a call must have a `void` result: `unused_result` at the call's name. A void operation stays void when an argument is wrong (section 6), so `expect_equal(got: level, expected: 1.5);` with `level` an `f64` is `type_mismatch` at `level`, not `unused_result`. Use `_ = call(...);` to discard a value. A call that can fail is discarded with a handler: `_ = call(...) otherwise ... end otherwise`. A handle can't be discarded at all; it is kept in a `mutable` and closed.
 - `let` and `mutable` initializers, `set` values and `return` values must have the declared type (with widening): `type_mismatch` at the expression.
 - `if` and `while` conditions must be `bool`: `type_mismatch` at the condition.
 - `return;` in a function with a result type, or `return expr;` in one without: `type_mismatch` at `return`.
@@ -566,6 +566,16 @@ The compilers take the lexicons from these files when they are built, the way th
 `constant name: T = value;` at module level. The value is a literal: an integer, float, `true`/`false`, a choice variant, `negate` of a numeric literal, `bytes_of(text: "...")`, or an array, struct or variant literal made of these. Anything else, including another constant's name: `not_constant` at the first part of the value that isn't. Constants are read-only values; indexing and field access work on them.
 
 A constant's type may leave out an array's length, `array of T`, when the value is `array(...)` or `bytes_of(text: "...")`: the length is the number of elements or of bytes. `constant greeting: array of u8 = bytes_of(text: "hi\n");` is `array 3 of u8`. With any other value: `bad_array_size` at the `of`. Outside a constant's type, an array type with no length is `bad_array_size` at the `of`.
+
+### 8.6 Real-time functions
+
+`realtime function name ...` declares a **real-time** function: one that may run on an audio thread, which must never wait for the system. Its body may call only real-time functions:
+
+- a user function declared `realtime`;
+- a built-in of section 6, except the ones that print or exit: `print`, `print_i64`, `print_u64`, `print_bool`, `print_f32`, `print_f64`, `print_bytes` and `exit`;
+- one of the **real-time runtime functions**: `clock_monotonic_nanoseconds` and `format_u64`.
+
+Any other call in its body: `not_realtime` at the call's name. A real-time function may loop, fail, handle failures and trap like any function; it only can't take memory, open or close anything, print, read input, sleep or exit. Anything may call a real-time function. `public` goes before `realtime`: `public realtime function`.
 
 ## 9. Runtime functions
 
@@ -689,7 +699,7 @@ The compiler stops at the first error, in this order:
 6. Constants, each module in order, in source order: the type (as in step 5), then the value (`not_constant`, then the value's type rules).
 7. Each function and test, in module order, in source order:
     1. Its signature, left to right: each parameter's name (`reserved_name`, `unknown_word`, `shadowing`), mode and type (`unknown_type`, `not_public`, `bad_array_size`, `handle_in_value`, `mode_mismatch`), then the result type, then the `fails` type (must be a choice: `type_mismatch` at it).
-    2. Its body, one statement at a time in source order. For `if`, `while`, `for` and `match`, the statement is the keyword and its header (condition, range, value); the statements inside its blocks, and its arms, are checked afterwards in order. For a statement with a handler, the statement is everything before the handler's statements, including `otherwise`; the block's statements are checked afterwards, then `else_not_ending`. **Of all the errors in one statement, report the one at the smallest position.** When several share a position, report the first in this list: `unreachable_code`, `break_outside`, `unknown_name`, `unknown_module`, `not_public`, `unknown_field`, `unknown_variant`, `reserved_name`, `unknown_word`, `shadowing`, `unknown_type`, `bad_array_size`, `slice_position`, `handle_in_value`, `wrong_arity`, `wrong_label`, `not_callable`, `not_indexable`, `unproven_index`, `mode_mismatch`, `not_a_place`, `not_assignable`, `exclusive_access`, `handle_copy`, `unhandled_error`, `bad_else`, `void_value`, `unused_result`, `no_type_context`, `variant_data`, `array_length`, `missing_field`, `duplicate_field`, `field_order`, `bad_conversion`, `literal_range`, `type_mismatch`.
+    2. Its body, one statement at a time in source order. For `if`, `while`, `for` and `match`, the statement is the keyword and its header (condition, range, value); the statements inside its blocks, and its arms, are checked afterwards in order. For a statement with a handler, the statement is everything before the handler's statements, including `otherwise`; the block's statements are checked afterwards, then `else_not_ending`. **Of all the errors in one statement, report the one at the smallest position.** When several share a position, report the first in this list: `unreachable_code`, `break_outside`, `unknown_name`, `unknown_module`, `not_public`, `unknown_field`, `unknown_variant`, `reserved_name`, `unknown_word`, `shadowing`, `unknown_type`, `bad_array_size`, `slice_position`, `handle_in_value`, `wrong_arity`, `wrong_label`, `not_callable`, `not_realtime`, `not_indexable`, `unproven_index`, `mode_mismatch`, `not_a_place`, `not_assignable`, `exclusive_access`, `handle_copy`, `unhandled_error`, `bad_else`, `void_value`, `unused_result`, `no_type_context`, `variant_data`, `array_length`, `missing_field`, `duplicate_field`, `field_order`, `bad_conversion`, `literal_range`, `type_mismatch`.
     3. `match` arm rules (`duplicate_arm`, `arm_binding`, `missing_arm`, `match_else`) are checked with the arms, after the arm's values and before its block.
     4. The handle walk (section 11.3).
     5. `unused_variable` and `var_never_assigned`, in declaration order (parameters first).
@@ -712,7 +722,7 @@ The compiler stops at the first error, in this order:
 | declarations | `reserved_name` `duplicate_function` `duplicate_name` `duplicate_test` `duplicate_field` `duplicate_variant` `recursive_type` `not_constant` `bad_array_size` `slice_position` `handle_in_value` |
 | names | `unknown_word` `unknown_type` `unknown_name` `unknown_field` `unknown_variant` `shadowing` `unused_variable` `var_never_assigned` `not_assignable` |
 | values | `wrong_arity` `wrong_label` `type_mismatch` `void_value` `unused_result` `literal_range` `no_type_context` `array_length` `missing_field` `field_order` `bad_conversion` `not_callable` `not_indexable` `unproven_index` `variant_data` |
-| modes | `mode_mismatch` `not_a_place` `exclusive_access` |
+| modes | `mode_mismatch` `not_a_place` `exclusive_access` `not_realtime` |
 | errors | `unhandled_error` `bad_else` `else_not_ending` |
 | handles | `handle_copy` `handle_used_after_close` `handle_not_closed` `handle_maybe_closed` `handle_closed_in_loop` |
 | flow | `unreachable_code` `missing_return` `break_outside` `missing_arm` `duplicate_arm` `match_else` `arm_binding` |

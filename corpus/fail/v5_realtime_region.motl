@@ -1,0 +1,18 @@
+// expect: error not_realtime 5:31
+// A realtime function can't take memory: take it before the real-time
+// work starts, and pass the slice in.
+realtime function take_line takes inout memory: region
+ mutable line: slice of f32 = region_take(inout memory, count: 64) otherwise
+  return;
+ end otherwise
+ set line at 0 to 1.0 otherwise
+ end otherwise
+end function
+
+function main
+ mutable memory: region = region_create(bytes: 1_024) otherwise
+  exit(code: 1);
+ end otherwise
+ take_line(inout memory);
+ region_release(sink memory);
+end function

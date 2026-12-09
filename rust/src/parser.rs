@@ -240,7 +240,11 @@ impl Parser<'_> {
             self.starter(0)?;
             self.advance()?;
             return match &self.peek().kind {
-                TokenKind::Keyword("function") => Ok(Item::Function(self.function(true)?)),
+                TokenKind::Keyword("function") => Ok(Item::Function(self.function(true, false)?)),
+                TokenKind::Keyword("realtime") => {
+                    self.advance()?;
+                    self.realtime_function(true)
+                }
                 TokenKind::Keyword("struct") => Ok(Item::Struct(self.struct_decl(true)?)),
                 TokenKind::Keyword("choice") => Ok(Item::Enum(self.enum_decl(true)?)),
                 TokenKind::Keyword("constant") => Ok(Item::Const(self.const_decl(true)?)),
@@ -258,7 +262,12 @@ impl Parser<'_> {
         match self.peek().kind.clone() {
             TokenKind::Keyword("function") => {
                 self.starter(0)?;
-                Ok(Item::Function(self.function(false)?))
+                Ok(Item::Function(self.function(false, false)?))
+            }
+            TokenKind::Keyword("realtime") => {
+                self.starter(0)?;
+                self.advance()?;
+                self.realtime_function(false)
             }
             TokenKind::Keyword("struct") => {
                 self.starter(0)?;
@@ -297,7 +306,16 @@ impl Parser<'_> {
         }
     }
 
-    fn function(&mut self, public: bool) -> Result<Function> {
+    /// After `realtime`: only `function` may follow (SPEC.md section 8.6).
+    fn realtime_function(&mut self, public: bool) -> Result<Item> {
+        if self.is_kw("function") {
+            Ok(Item::Function(self.function(public, true)?))
+        } else {
+            self.error("syntax.realtime_item", &[])
+        }
+    }
+
+    fn function(&mut self, public: bool, realtime: bool) -> Result<Function> {
         let line = self.advance()?.pos.line;
         let (name, name_pos) = self.expect_ident("syntax.fn_name", &[])?;
         if self.is_punct(Punct::LParen) {
@@ -347,7 +365,7 @@ impl Parser<'_> {
         let open = self.peek().pos;
         let mut body = self.body(1, "function", line, &[], open)?;
         body.close = self.end(0, "function", line)?;
-        Ok(Function { public, name, name_pos, params, result, fails, body })
+        Ok(Function { public, realtime, name, name_pos, params, result, fails, body })
     }
 
     fn struct_decl(&mut self, public: bool) -> Result<StructDecl> {
@@ -496,7 +514,7 @@ impl Parser<'_> {
                 TokenKind::Keyword(k) if stops.contains(&k) => break,
                 TokenKind::Eof => return self.error("syntax.block_eof", v),
                 TokenKind::Keyword("function") => return self.error("syntax.block_fn", v),
-                TokenKind::Keyword("struct" | "choice" | "use" | "public" | "test") => {
+                TokenKind::Keyword("struct" | "choice" | "use" | "public" | "test" | "realtime") => {
                     return self.error("syntax.block_item", v)
                 }
                 TokenKind::Int(_)

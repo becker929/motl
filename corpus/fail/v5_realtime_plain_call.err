@@ -1,0 +1,2 @@
+error: not_realtime at 8:20: `half` isn't declared `realtime`, so a realtime function can't call it.
+  help: If it does only what a realtime function may, declare it `realtime function half`. Then the compiler checks its body too.

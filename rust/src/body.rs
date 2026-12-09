@@ -102,6 +102,8 @@ pub struct Fx<'a> {
     module: &'a ModInfo,
     fname: String,
     is_test: bool,
+    /// The function is declared `realtime` (SPEC.md section 8.6).
+    realtime: bool,
     result: Type,
     fails: Option<usize>,
     pub locals: Vec<Local>,
@@ -348,6 +350,7 @@ impl<'a> Fx<'a> {
             module,
             fname: String::new(),
             is_test: false,
+            realtime: false,
             result: Type::Void,
             fails: None,
             locals: Vec::new(),
@@ -988,6 +991,26 @@ impl<'a> Fx<'a> {
         self.bound(&p.root, &bound.expr)
     }
 
+    /// In a realtime function, a call of something that isn't real-time
+    /// (SPEC.md section 8.6).
+    fn realtime_call(&mut self, target: &CallTarget, callee: &Path) {
+        let name = callee.text.as_str();
+        match target {
+            CallTarget::User(f) => {
+                if self.p.funcs.get(*f).is_some_and(|info| !info.realtime) {
+                    self.report("not_realtime.function", callee.root_pos, &[("name", name)]);
+                }
+            }
+            CallTarget::Builtin => {
+                if !crate::builtins_data::REALTIME.contains(&callee.root.as_str()) {
+                    let key = if callee.root.starts_with("region_") { "not_realtime.memory" } else { "not_realtime" };
+                    self.report(key, callee.root_pos, &[("name", name)]);
+                }
+            }
+            CallTarget::NegLiteral => {}
+        }
+    }
+
     /// The proofs an `if` condition gives its `then` block: a guard's, or
     /// those of every guard joined by `and`, at any depth (SPEC.md 7.3).
     fn guards(&self, cond: &Expr) -> Vec<Proof> {
@@ -1454,6 +1477,9 @@ impl<'a> Fx<'a> {
             return Type::Unknown;
         };
         self.an.call.insert(e.id, target.clone());
+        if self.realtime {
+            self.realtime_call(&target, callee);
+        }
         let (result, fails) = match target {
             CallTarget::User(f) => {
                 self.calls.push((f, callee.root_pos));
@@ -1794,6 +1820,9 @@ impl<'a> Fx<'a> {
             SharedResult::Bool => Type::Bool,
             SharedResult::Same => Type::Unknown,
         };
+        // A wrong argument takes the call's type away, but a void operation
+        // stays void, so it is never a thrown-away result (SPEC.md section 6).
+        let no_type = |op: Shared| if op.result == SharedResult::Void { Type::Void } else { Type::Unknown };
         if args.len() != op.arity {
             let (n, m) = (count(op.arity), count(args.len()));
             self.report("wrong_arity", pos, &[("name", name), ("args_n", &n), ("args_m", &m), ("signature", &sig)]);
@@ -1858,7 +1887,7 @@ impl<'a> Fx<'a> {
                         self.report("type_mismatch.string_argument", text.pos, &[("i", &i), ("name", name), ("expected", &expected)]);
                     }
                     // SPEC.md section 6: the call then has no type.
-                    return Type::Unknown;
+                    return no_type(op);
                 }
                 Some(t)
             }
@@ -1904,7 +1933,7 @@ impl<'a> Fx<'a> {
                     &[("i", "1"), ("name", name), ("expected", op.group.phrase()), ("actual", &actual), ("signature", &sig)],
                 );
             }
-            return Type::Unknown;
+            return no_type(op);
         }
         for (k, (t, a)) in types.iter().zip(args).enumerate().skip(1) {
             if *t != t1 && !t.unknown() {
@@ -2905,6 +2934,7 @@ fn check_function_in(p: &Program, an: &mut Annot, m: usize, item: usize, calls: 
     let (params, body): (&[Param], &Block) = match p.module(m)?.ast.items.at(item)? {
         Item::Function(f) => {
             fx.fname = f.name.clone();
+            fx.realtime = f.realtime;
             fx.signature(f)?;
             (&f.params, &f.body)
         }

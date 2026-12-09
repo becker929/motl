@@ -122,6 +122,8 @@ impl Mode {
 
 pub struct Function {
     pub public: bool,
+    /// Declared `realtime function` (SPEC.md section 8.6).
+    pub realtime: bool,
     pub name: String,
     pub name_pos: Pos,
     pub params: Vec<Param>,
