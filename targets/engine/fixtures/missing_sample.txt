@@ -1,0 +1,7 @@
+tempo 120
+bars 1
+track d kit
+note d 3 1 36 100
+sample d 36 kit/kick.wav
+sample d 37 kit/nothing.wav
+sample d 38 bad/not_a_wav.wav

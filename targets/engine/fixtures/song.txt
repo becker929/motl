@@ -1,0 +1,122 @@
+# Two bars at 172.8 BPM: drums, percussion, a bass and keys, with
+# every effect, both returns and every kind of automation.
+# Only the second bar is bounced; the first still plays into it.
+# At 172.8 BPM the echo's three sixteenths are exactly 12500 frames.
+tempo 172.8
+bars 2
+bounce 2 2
+
+track drums kit
+sample drums 36 kit/kick.wav
+sample drums 38 kit/snare.wav
+sample drums 39 kit/clap.wav
+sample drums 42 kit/closed.wav
+sample drums 46 kit/open.wav
+choke drums 42 46
+effect drums eq high_pass 35 0 0.7
+effect drums compress -16 4 3 90 2.5
+send drums space 0.12
+automate drums volume 4 -2
+automate drums volume 7.5 -6.5
+
+track perc kit
+sample perc 37 kit/rim.wav
+sample perc 39 kit/clap.wav
+effect perc saturate 9 0.6
+effect perc eq low_shelf 300 -4 0.7
+send perc echo 0.35
+automate perc pan 0 -0.6
+automate perc pan 8 0.6
+
+track bass synth
+effect bass saturate 6 0.45
+effect bass eq low_pass 900 0 0.8
+volume bass -4.5
+pan bass -0.1
+automate bass cutoff 0 250
+automate bass cutoff 6 2400
+
+track keys synth
+effect keys eq peak 2500 -3 1.5
+effect keys delay 210 0.3 0.25
+effect keys reverb 0.55 0.4 0.2
+volume keys -3
+# The echo line counts, not the plain send.
+send keys echo 0.9
+automate keys echo 5 0.3
+automate keys space 4 0
+automate keys space 8 0.45
+automate keys cutoff 0 800
+automate keys cutoff 4.25 3500
+automate keys pan 2 0.3
+note drums 0 0.25 36 120
+note drums 0 0.25 42 70
+note drums 0.5 0.25 46 85
+note drums 1 0.25 36 112
+note drums 1 0.25 42 73
+note drums 1.5 0.25 46 85
+note drums 1 0.25 38 104
+note drums 2 0.25 36 120
+note drums 2 0.25 42 76
+note drums 2.5 0.25 46 85
+note drums 3 0.25 36 112
+note drums 3 0.25 42 79
+note drums 3.5 0.25 46 85
+note drums 3 0.25 38 104
+note drums 4 0.25 36 120
+note drums 4 0.25 42 82
+note drums 4.5 0.25 46 85
+note drums 5 0.25 36 112
+note drums 5 0.25 42 85
+note drums 5.5 0.25 46 85
+note drums 5 0.25 38 104
+note drums 6 0.25 36 120
+note drums 6 0.25 42 88
+note drums 6.5 0.25 46 85
+note drums 7 0.25 36 112
+note drums 7 0.25 42 91
+note drums 7 0.25 38 104
+note drums 7.5 0.25 46 85
+note drums 7.5 0.25 42 55
+note drums 7.667 0.167 42 60
+note drums 7.833 0.167 42 65
+note drums 6.75 0.25 42 60
+note drums 3 0.25 39 88
+note drums 7 0.25 39 88
+note perc 0.75 0.25 37 80
+note perc 1.5 0.25 37 85
+note perc 2.75 0.25 37 90
+note perc 3.25 0.25 37 95
+note perc 4.75 0.25 37 100
+note perc 5.5 0.25 37 105
+note perc 6.75 0.25 37 110
+note perc 7.25 0.25 37 115
+note perc 2.333 0.25 39 70
+note perc 6.333 0.25 39 76
+note bass 0 1 33 115
+note bass 1 0.5 33 100
+note bass 1.5 0.5 45 90
+note bass 2 1 33 110
+note bass 3 0.5 36 100
+note bass 3.5 0.5 38 100
+note bass 4 0.75 29 115
+note bass 5 0.5 29 100
+note bass 5.5 0.5 41 90
+note bass 6 1.5 31 110
+note bass 7.5 0.5 31 100
+note keys 0 1.75 57 70
+note keys 0 1.75 60 78
+note keys 0 1.75 64 86
+note keys 0 1.75 69 94
+note keys 2 1.75 55 70
+note keys 2 1.75 60 78
+note keys 2 1.75 64 86
+note keys 2 1.75 67 94
+note keys 4 1.75 53 70
+note keys 4 1.75 57 78
+note keys 4 1.75 60 86
+note keys 4 1.75 65 94
+note keys 6 2 55 70
+note keys 6 2 59 78
+note keys 6 2 62 86
+note keys 6 2 67 94

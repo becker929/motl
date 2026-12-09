@@ -19,6 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import bs1770  # noqa: E402
 import effects  # noqa: E402
+import engine  # noqa: E402
 import polysynth  # noqa: E402
 import synth  # noqa: E402
 
@@ -459,6 +460,291 @@ def realtime_fixtures():
     write(d + 'output.expected', '\n'.join(out))
 
 
+def drum_sounds(rate):
+    """Made-up drum sounds, from formulas, as {name: channels}: nothing
+    from Live's library goes in the repo."""
+    rng = random.Random(606)
+
+    def noise(n):
+        return [rng.uniform(-1.0, 1.0) for _ in range(n)]
+
+    def bright(x):
+        """White noise with its lows taken out: each sample less the last."""
+        return [0.5 * (v - (x[i - 1] if i else 0.0)) for i, v in enumerate(x)]
+
+    kick, n = [], int(0.3 * rate)
+    for i in range(n):
+        t = i / rate
+        phase = 2.0 * math.pi * (45.0 * t + 110.0 * 0.035 * (1.0 - math.exp(-t / 0.035)))
+        kick.append(0.9 * math.exp(-t / 0.08) * math.sin(phase) * min(1.0, i / 48.0))
+    snare, n = [[], []], int(0.2 * rate)
+    hiss = (noise(n), noise(n))
+    for i in range(n):
+        t = i / rate
+        tone = 0.5 * math.exp(-t / 0.05) * (math.sin(2 * math.pi * 185.0 * t) + 0.5 * math.sin(2 * math.pi * 330.0 * t))
+        for c in (0, 1):
+            snare[c].append(0.6 * tone + 0.45 * math.exp(-t / 0.07) * hiss[c][i])
+    n = int(0.06 * rate)
+    closed = [0.7 * math.exp(-i / rate / 0.012) * v for i, v in enumerate(bright(noise(n)))]
+    n = int(0.45 * rate)
+    opened = [[0.6 * math.exp(-i / rate / 0.12) * v for i, v in enumerate(bright(noise(n)))] for _ in (0, 1)]
+    clap, n = [], int(0.18 * rate)
+    burst = noise(n)
+    for i in range(n):
+        t = i / rate
+        hit = max((math.exp(-(t - at) / 0.004) for at in (0.0, 0.011, 0.022) if t >= at), default=0.0)
+        clap.append(0.8 * max(hit, 0.5 * math.exp(-t / 0.05)) * burst[i])
+    rim, n = [[], []], int(0.05 * rate)
+    for i in range(n):
+        t = i / rate
+        v = math.exp(-t / 0.01) * (math.sin(2 * math.pi * 1000.0 * t) + 0.6 * math.sin(2 * math.pi * 1720.0 * t))
+        rim[0].append(0.5 * v)
+        rim[1].append(0.35 * v)
+    return {'kick': [kick], 'snare': snare, 'closed': [closed], 'open': opened, 'clap': [clap], 'rim': rim}
+
+
+def beat_word(b):
+    """A beat as the shortest decimal with up to three places: 2, 0.5, 7.667."""
+    return ('%.3f' % b).rstrip('0').rstrip('.')
+
+
+ENGINE_SONG = '''# Two bars at 172.8 BPM: drums, percussion, a bass and keys, with
+# every effect, both returns and every kind of automation.
+# Only the second bar is bounced; the first still plays into it.
+# At 172.8 BPM the echo's three sixteenths are exactly 12500 frames.
+tempo 172.8
+bars 2
+bounce 2 2
+
+track drums kit
+sample drums 36 kit/kick.wav
+sample drums 38 kit/snare.wav
+sample drums 39 kit/clap.wav
+sample drums 42 kit/closed.wav
+sample drums 46 kit/open.wav
+choke drums 42 46
+effect drums eq high_pass 35 0 0.7
+effect drums compress -16 4 3 90 2.5
+send drums space 0.12
+automate drums volume 4 -2
+automate drums volume 7.5 -6.5
+
+track perc kit
+sample perc 37 kit/rim.wav
+sample perc 39 kit/clap.wav
+effect perc saturate 9 0.6
+effect perc eq low_shelf 300 -4 0.7
+send perc echo 0.35
+automate perc pan 0 -0.6
+automate perc pan 8 0.6
+
+track bass synth
+effect bass saturate 6 0.45
+effect bass eq low_pass 900 0 0.8
+volume bass -4.5
+pan bass -0.1
+automate bass cutoff 0 250
+automate bass cutoff 6 2400
+
+track keys synth
+effect keys eq peak 2500 -3 1.5
+effect keys delay 210 0.3 0.25
+effect keys reverb 0.55 0.4 0.2
+volume keys -3
+# The echo line counts, not the plain send.
+send keys echo 0.9
+automate keys echo 5 0.3
+automate keys space 4 0
+automate keys space 8 0.45
+automate keys cutoff 0 800
+automate keys cutoff 4.25 3500
+automate keys pan 2 0.3
+'''
+
+ENGINE_EDGES = '''# Edge cases, in one bar at 300 BPM. The samples are in ../kit, next to
+# this project's folder.
+tempo 300
+bars 1
+
+track hats kit
+sample  hats 42 ../kit/closed.wav
+sample hats 46   ../kit/open.wav
+# 44 has no sample: it is silent, but it still chokes 42 and 46.
+choke hats 42 44 46
+effect hats eq low_shelf 200 -6 0.7
+pan hats -1
+volume hats -3
+volume hats 2
+note hats 0 1 46 127
+note hats 0.5 0.25 44 100
+note hats 1 0.25 46 120
+note hats 1.004 0.25 42 90
+# Retriggered within 64 frames: each fading sound gives way to the next.
+note hats 2 0.1 42 80
+note hats 2.001 0.1 42 81
+note hats 2.002 0.1 42 82
+# Twice on one frame.
+note hats 2.5 0.1 46 100
+note hats 2.5 0.1 46 100
+# The last beat there is; the tail is cut at the end.
+note hats 3.999 1 46 127
+send hats echo 1
+
+track kicks kit
+sample kicks 36 ../kit/kick.wav
+sample kicks 35 ../kit/empty.wav
+note kicks 0 1 36 127
+note kicks 1 1 35 127
+note kicks 1.5 1 37 127
+note kicks 2 1 36 100
+note kicks 3.9 1 36 127
+# Out of order, before the first point and after the last, down to -70.
+automate kicks volume 3 6
+automate kicks volume 1 -70
+automate kicks volume 2 -70
+automate kicks volume 0.5 0
+automate kicks pan 1.5 -1
+automate kicks pan 1.5 1
+automate kicks pan 1.5 0.5
+automate kicks pan 3 -1
+send kicks space 0.3
+
+track quiet synth
+volume quiet -70
+pan quiet 1
+send quiet space 0.5
+note quiet 0 4 48 127
+note quiet 0 4 55 127
+
+track lead synth
+effect lead delay 1 0.95 0.5
+effect lead compress -60 20 0.1 1 24
+effect lead eq high_shelf 20000 24 10
+pan lead 0.4
+automate lead pan 1 1
+automate lead pan 3 -1
+automate lead cutoff 1 6000
+automate lead cutoff 2.5 20
+automate lead space 0 0.2
+send lead echo 0.6
+note lead 0 2 60 100
+note lead 1.5 10 67 120
+note lead 3.999 0.001 72 127'''
+
+ENGINE_ERRORS = {
+    # bad project at line N, each for its own reason
+    'bad_word.txt': 'tempo 120\nbars 1\ntrack d kit\nswing d 0.5\n',
+    'bad_number.txt': 'tempo 120\nbars 1\ntrack d kit\nnote d 0.1250 0.25 36 100\n',
+    'bad_range.txt': 'tempo 120\nbars 1\ntrack d kit\nnote d 0 0.25 36 0\n',
+    'bad_length.txt': 'tempo 120\nbars 1\ntrack d synth\nnote d 0 0 36 100\n',
+    'bad_order.txt': 'tempo 120\nbars 1\nnote d 0 0.25 36 100\ntrack d kit\n',
+    'bad_kind.txt': 'tempo 120\nbars 1\ntrack d kit\nautomate d cutoff 0 300\n',
+    'bad_name.txt': 'tempo 120\nbars 1\ntrack space kit\n',
+    'bad_twice.txt': 'tempo 120\nbars 1\ntrack d kit\nsample d 36 kit/kick.wav\nsample d 36 kit/snare.wav\n',
+    'bad_tracks.txt': 'tempo 120\nbars 1\n' + ''.join('track t%d synth\n' % i for i in range(1, 10)),
+    'bad_effect.txt': 'tempo 120\nbars 1\ntrack d synth\neffect d reverb 0.5 0.5\n',
+    'bad_effects.txt': 'tempo 120\nbars 1\ntrack d synth\n' + 'effect d saturate 1 0.5\n' * 9,
+    'bad_choke.txt': 'tempo 120\nbars 1\ntrack d kit\nchoke d 42 46\nchoke d 44 46\n',
+    'bad_crlf.txt': '# Lines that end in a carriage return and a newline.\r\ntempo 120\r\nbars 1\r\n',
+    'too_many_notes.txt': 'tempo 120\nbars 1\ntrack d kit\n' + 'note d 0 1 1 1\n' * 65537,
+    # found once every line is read: past the song's end
+    'past_end.txt': 'tempo 120\nbars 1\ntrack d kit\nnote d 3.999 1 36 100\nnote d 4 1 36 100\n',
+    'bad_bounce.txt': 'tempo 120\nbars 1\nbounce 1 2\n',
+    'first_error.txt': 'tempo 120\nbars 1\ntrack d kit\nnote d 4 1 36 100\nbars 2\nbars 1\nbars 0\n',
+    'no_tempo.txt': '# No tempo.\nbars 1\ntrack d kit\n',
+    'no_bars.txt': 'tempo 120\ntrack d kit\n',
+    # bad sample at line N
+    'missing_sample.txt': 'tempo 120\nbars 1\ntrack d kit\nnote d 3 1 36 100\nsample d 36 kit/kick.wav\n'
+                          'sample d 37 kit/nothing.wav\nsample d 38 bad/not_a_wav.wav\n',
+    'past_end_sample.txt': 'tempo 120\nbars 1\ntrack d kit\nsample d 37 kit/nothing.wav\nnote d 4 1 36 100\n',
+    'not_a_wav.txt': 'tempo 120\nbars 1\ntrack d kit\nsample d 36 bad/not_a_wav.wav\n',
+    'low_rate.txt': 'tempo 120\nbars 1\ntrack d kit\nsample d 36 bad/rate_44k.wav\n',
+    'eight_bit.txt': 'tempo 120\nbars 1\ntrack d kit\nsample d 36 bad/eight_bit.wav\n',
+}
+
+
+def engine_fixtures():
+    """The drum samples, the projects, and output.expected. Every project is
+    written here, from the text above and a few loops of notes."""
+    d = 'engine/fixtures/'
+    rate = 48000
+    sounds = drum_sounds(rate)
+
+    def f32(channels):
+        return [[struct.unpack('<f', struct.pack('<f', v))[0] for v in c] for c in channels]
+
+    write(d + 'kit/kick.wav', wav_bytes(bs1770.Wav(1, rate, 'int', 16, sounds['kick'])))
+    write(d + 'kit/snare.wav', wav_bytes(bs1770.Wav(2, rate, 'int', 24, sounds['snare'])))
+    write(d + 'kit/closed.wav', wav_bytes(bs1770.Wav(1, rate, 'float', 32, f32(sounds['closed']))))
+    info = chunk(b'LIST', b'INFO' + chunk(b'ISFT', b'make_fixtures.py\x00'))
+    write(d + 'kit/open.wav', wav_bytes(bs1770.Wav(2, rate, 'float', 32, f32(sounds['open'])), after=info))
+    extensible = struct.pack('<HHIIHHHHI', bs1770.EXTENSIBLE, 1, rate, rate * 3, 3, 24, 22, 24, 4) + \
+        struct.pack('<H', bs1770.PCM) + bs1770.GUID_TAIL
+    write(d + 'kit/clap.wav', wav_bytes(bs1770.Wav(1, rate, 'int', 24, sounds['clap']), fmt=extensible))
+    write(d + 'kit/rim.wav', wav_bytes(bs1770.Wav(2, rate, 'int', 16, sounds['rim'])))
+    write(d + 'kit/empty.wav', wav_bytes(bs1770.Wav(1, rate, 'int', 16, [[]])))
+    write(d + 'bad/not_a_wav.wav', b'RIFF, but not really.\n')
+    write(d + 'bad/rate_44k.wav', wav_bytes(bs1770.Wav(1, 44100, 'int', 16, [sounds['kick'][0][:4410]])))
+    eight = struct.pack('<HHIIHH', bs1770.PCM, 1, rate, rate, 1, 8)
+    write(d + 'bad/eight_bit.wav', b'RIFF' + struct.pack('<I', 4 + 24 + 8 + 480) + b'WAVE' + b'fmt ' +
+          struct.pack('<I', 16) + eight + b'data' + struct.pack('<I', 480) + bytes(128 for _ in range(480)))
+
+    notes = []
+    for b in range(8):
+        notes.append((b, 'drums', 0.25, 36, 120 if b % 2 == 0 else 112))
+        notes.append((b, 'drums', 0.25, 42, 70 + 3 * b))
+        if b < 7:
+            notes.append((b + 0.5, 'drums', 0.25, 46, 85))
+        if b % 2:
+            notes.append((b, 'drums', 0.25, 38, 104))
+    # an open hat and a closed one on one frame: the later line chokes the earlier
+    notes += [(7.5, 'drums', 0.25, 46, 85), (7.5, 'drums', 0.25, 42, 55), (7.667, 'drums', 0.167, 42, 60),
+              (7.833, 'drums', 0.167, 42, 65), (6.75, 'drums', 0.25, 42, 60), (3, 'drums', 0.25, 39, 88),
+              (7, 'drums', 0.25, 39, 88)]
+    for k, b in enumerate((0.75, 1.5, 2.75, 3.25, 4.75, 5.5, 6.75, 7.25)):
+        notes.append((b, 'perc', 0.25, 37, 80 + 5 * k))
+    notes += [(2.333, 'perc', 0.25, 39, 70), (6.333, 'perc', 0.25, 39, 76)]
+    for b, length, key, velocity in ((0, 1, 33, 115), (1, 0.5, 33, 100), (1.5, 0.5, 45, 90), (2, 1, 33, 110),
+                                     (3, 0.5, 36, 100), (3.5, 0.5, 38, 100), (4, 0.75, 29, 115), (5, 0.5, 29, 100),
+                                     (5.5, 0.5, 41, 90), (6, 1.5, 31, 110), (7.5, 0.5, 31, 100)):
+        notes.append((b, 'bass', length, key, velocity))
+    for b, chord in ((0, (57, 60, 64, 69)), (2, (55, 60, 64, 67)), (4, (53, 57, 60, 65)), (6, (55, 59, 62, 67))):
+        for k, key in enumerate(chord):
+            notes.append((b, 'keys', 2 if b == 6 else 1.75, key, 70 + 8 * k))
+    lines = ['note %s %s %s %d %d' % (track, beat_word(b), beat_word(length), key, velocity)
+             for b, track, length, key, velocity in notes]
+    write(d + 'song.txt', ENGINE_SONG + '\n'.join(lines) + '\n')
+
+    lines = ['# More than sixteen notes held on one synth: the oldest voices are taken over.',
+             'tempo 200', 'bars 1', 'track pad synth', 'volume pad -8',
+             'automate pad cutoff 0 1200', 'automate pad cutoff 2 1200', 'automate pad cutoff 2 4000']
+    for i in range(20):
+        lines.append('note pad %s %s %d %d' % (beat_word(i * 0.125), beat_word(3.75 - i * 0.125), 40 + 3 * i, 60 + 3 * i))
+    lines += ['# Again, while it is held: the voice keeps its phases, filter and envelope.',
+              'note pad 2.5 0.5 55 90',
+              '# One note ends on the frame the next one starts.',
+              'note pad 3 0.5 70 100', 'note pad 3.5 0.25 70 100', '']
+    write(d + 'steal.txt', '\n'.join(lines))
+    write(d + 'edge/edges.txt', ENGINE_EDGES)
+
+    lines = ['# One bar of drums with nothing set: no bounce, no effects, the defaults.',
+             'tempo 140', 'bars 1', 'track beat kit', 'sample beat 36 kit/kick.wav', 'sample beat 38 kit/snare.wav',
+             'sample beat 42 kit/closed.wav']
+    for k in range(8):
+        lines.append('note beat %s 0.5 42 %d' % (beat_word(k * 0.5), 60 + 5 * k))
+        if k % 2 == 0:
+            lines.append('note beat %s 0.5 %d %d' % (beat_word(k * 0.5), 36 if k % 4 == 0 else 38, 127 - 5 * k))
+    write(d + 'plain.txt', '\n'.join(lines))  # no newline at the end
+    for name, text in ENGINE_ERRORS.items():
+        write(d + name, text)
+
+    out = []
+    for args in engine.COMMANDS:
+        text, status, _ = engine.plan(os.path.join(HERE, d), args)
+        out.append('$ engine %s\n%sexit %d\n' % (' '.join(args), text, status))
+    write(d + 'output.expected', '\n'.join(out))
+
+
 parser_fixtures()
 graph_fixtures()
 game_fixtures()
@@ -467,4 +753,5 @@ wav_fixtures()
 render_fixtures()
 effects_fixtures()
 realtime_fixtures()
+engine_fixtures()
 print('wrote the fixtures')

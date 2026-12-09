@@ -1,0 +1,11 @@
+tempo 120
+bars 1
+track t1 synth
+track t2 synth
+track t3 synth
+track t4 synth
+track t5 synth
+track t6 synth
+track t7 synth
+track t8 synth
+track t9 synth
