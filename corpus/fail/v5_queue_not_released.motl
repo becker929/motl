@@ -1,0 +1,8 @@
+// expect: error handle_not_closed 8:1
+// A queue is released on every path.
+function main
+ mutable notes: queue of u8 = queue_create(capacity: 4) otherwise
+  return;
+ end otherwise
+ print(text: "made\n");
+end function

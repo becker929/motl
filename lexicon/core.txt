@@ -46,6 +46,7 @@ bump: increase by a small fixed step
 byte: eight bits, a u8
 bytes: more than one byte
 called: having been invoked as a function
+capacity: the most items something can hold
 ceiling: the smallest whole number not less than a value
 character: one letter, digit, space or symbol of text
 check: test whether something is right
@@ -200,6 +201,7 @@ maybe: possibly present, an optional
 measure: find a quantity's size; or the size found
 memory: storage a program reads and writes while it runs
 message: a piece of text that tells something
+messages: more than one message
 middle: the position halfway between the ends
 millisecond: one thousandth of a second of time
 milliseconds: more than one millisecond
@@ -273,6 +275,7 @@ problem: something that went wrong
 process: work through, step by step
 public: visible to other modules
 purple: the colour purple
+queue: a store where the first item added is the first taken out
 raw: not yet processed
 read: take bytes in from a file or connection
 realtime: able to run on an audio thread, never waiting for the system
@@ -355,6 +358,7 @@ timed: having a time limit that ran out
 timeout: the longest time to wait
 tiny: very small
 to: into, as when converting one form to another
+together: at the same time, each on its own thread
 too: more than allowed
 tool: a program or function used to make or change something
 tools: more than one tool

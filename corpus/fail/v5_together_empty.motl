@@ -1,0 +1,6 @@
+// expect: error syntax_error 5:2
+// A `together` block holds at least one call.
+function main
+ together
+ end together
+end function

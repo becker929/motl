@@ -1,0 +1,2 @@
+error: syntax_error at 9:18: Expected `;` after the call to `show`, found `otherwise`.
+  help: A call in a `together` block ends with `;` and has no handler: the function it calls can't fail. Handle failures inside that function.

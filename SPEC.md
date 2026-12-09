@@ -1,8 +1,8 @@
 # MotL v0.5
 
-This is the language the compiler implements: MotL v0.5, as far as it is built. It is MotL v0.1 as described in the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB). v0.2 changed the syntax so every mark has one job and everything else is a word; v0.3 settled the decisions in DECISIONS.md (section 4); v0.4 adds what offline audio needs. It adds math operations, float printing, program arguments, choices with data and regions. v0.5 adds what real-time audio needs. So far it adds real-time functions (section 8.6). Where this file and the compilers disagree, this file wins. Where this file is unclear, fix this file first, then the compilers.
+This is the language the compiler implements: MotL v0.5, as far as it is built. It is MotL v0.1 as described in the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB). v0.2 changed the syntax so every mark has one job and everything else is a word; v0.3 settled the decisions in DECISIONS.md (section 4); v0.4 adds what offline audio needs. It adds math operations, float printing, program arguments, choices with data and regions. v0.5 adds what real-time audio needs. So far it adds real-time functions (section 8.6), threads (section 8.7) and queues (section 9.7). Where this file and the compilers disagree, this file wins. Where this file is unclear, fix this file first, then the compilers.
 
-v0.5 has integer and float types, booleans, fixed arrays, slices (as parameters only), structs, closed choices (whose variants may carry data), optionals, error unions, functions with parameter modes, move-only handles, modules and packages, tests, and a small runtime for output, files, sockets, time and program arguments. Anything not described here is absent.
+v0.5 has integer and float types, booleans, fixed arrays, slices (as parameters only), structs, closed choices (whose variants may carry data), optionals, error unions, functions with parameter modes, move-only handles, threads that share only queues, modules and packages, tests, and a small runtime for output, files, sockets, memory, queues, time and program arguments. Anything not described here is absent.
 
 Section 16 lists where this file narrows the design doc, and why.
 
@@ -45,7 +45,7 @@ motlc run --test PACKAGE_DIR          run a package's tests
 
 It checks the input exactly as the forms above do. An error prints the same two lines and exits with status 1. Then it runs the program in its own process. The run must show what the compiled program shows: the same standard output, the same trap line on stderr, and the same exit status. With `--test`, it prints what the test harness prints (section 13). `ARGS` are the program's arguments (section 9.5); a test run has none.
 
-A runtime function the interpreter can't provide as section 9 says stops the run. It prints one line to stderr, `motlc run: ` and the reason, and exits with status 2. [rust/README.md](rust/README.md) lists these cases.
+A runtime function the interpreter can't provide as section 9 says stops the run. It prints one line to stderr, `motlc run: ` and the reason, and exits with status 2. So does reaching a `together` block: the interpreter runs one thread (DECISIONS.md, v0.5). [rust/README.md](rust/README.md) lists these cases.
 
 ## 2. Files
 
@@ -140,7 +140,7 @@ These match `ident` but are keyword tokens, not identifiers:
 function takes returns fails let mutable set to if then else else_if while do for in until
 match when as end break continue return fail otherwise failure true false none some public use
 struct choice with constant inout sink test make convert truncate bitcast array slice optional
-of at from realtime
+of at from realtime together queue
 ```
 
 ### Integer literals
@@ -166,7 +166,8 @@ variant       = IDENT [ "with" field { "," field } ] ;
 constant_decl = "constant" IDENT ":" type "=" expr ";" ;
 test_decl     = "test" STRING { statement } "end" "test" ;
 
-type          = "array" [ INT ] "of" type | "slice" "of" type | "optional" type | IDENT [ "." IDENT ] ;
+type          = "array" [ INT ] "of" type | "slice" "of" type | "optional" type | "queue" "of" type
+              | IDENT [ "." IDENT ] ;
 
 statement     = fail_stmt | fail_free ;
 let_stmt      = "let" IDENT ":" type "=" expr ( ";" | handler ) ;
@@ -174,7 +175,7 @@ mutable_stmt  = "mutable" IDENT ":" type "=" expr ( ";" | handler ) ;
 handler       = "otherwise" ( "fail" fail_rest | [ fail_free { statement } ] "end" "otherwise" ) ;
 fail_rest     = ";" | expr ";" { statement } "end" "otherwise" ;
 fail_free     = if_stmt | let_stmt | mutable_stmt | set_stmt | discard | while_stmt | for_stmt | match_stmt
-              | return_stmt | break_stmt | continue_stmt | call_stmt ;
+              | return_stmt | break_stmt | continue_stmt | call_stmt | together_stmt ;
 set_stmt      = "set" place "to" expr ( ";" | handler ) ;
 discard       = "_" "=" expr ( ";" | handler ) ;
 call_stmt     = IDENT { "." IDENT } args ( ";" | handler ) ;
@@ -188,6 +189,8 @@ return_stmt   = "return" ( ";" | expr ( ";" | handler ) ) ;
 fail_stmt     = "fail" expr ";" ;
 break_stmt    = "break" ";" ;
 continue_stmt = "continue" ";" ;
+together_stmt = "together" together_call { together_call } "end" "together" ;
+together_call = IDENT { "." IDENT } args ";" ;
 
 expr          = IDENT name_tail | value ;
 value         = INT | CHAR | FLOAT | STRING | "true" | "false" | "none" | "failure"
@@ -272,13 +275,14 @@ The first statement, value or type deeper than level 200 is `nesting_too_deep`, 
 | a struct name | a struct value | compiler's choice |
 | a choice name | one of the choice's variants | compiler's choice |
 | `file` `listener` `connection` `region` | move-only handles (section 7) | `motl_file` and so on |
+| `queue of T` | a move-only handle to a queue of messages of type T (section 9.7) | `motl_queue` |
 
 Every type except the handles is a **value type**: assigning or passing it copies it, and no two variables ever share storage.
 
 - `N` in `array N of T` is an `INT` from 1 to 4294967295. Otherwise `bad_array_size` at the `INT`.
-- `T` in `array N of T` and `slice of T` is any value type except a slice. `T` in `optional T` is any value type except a slice or an optional. A slice there is `slice_position`; an optional there is `unknown_type` at `T` (`optional optional i64` is at the second `optional`).
+- `T` in `array N of T`, `slice of T` and `queue of T` is any value type except a slice. `T` in `optional T` is any value type except a slice or an optional. A slice there is `slice_position`; an optional there is `unknown_type` at `T` (`optional optional i64` is at the second `optional`).
 - A slice type is legal only as the type of a parameter, or of a `mutable` whose value is `region_take(...)` (section 9.6). Anywhere else: `slice_position` at the `slice`.
-- A handle type is legal only as the type of a parameter, a function result, or a `mutable`. Inside an array, struct field, optional or constant, or as a `let`: `handle_in_value` at the type's name. A handle parameter must be `inout` or `sink`: otherwise `mode_mismatch` at the parameter's name.
+- A handle type is legal only as the type of a parameter, a function result, or a `mutable`. Inside an array, struct field, optional, queue or constant, or as a `let`: `handle_in_value` at the type's name. A handle parameter must be `inout` or `sink`: otherwise `mode_mismatch` at the parameter's name.
 - A struct may not contain itself, directly or through other structs, arrays, optionals or the data of a choice's variants: `recursive_type` at the type of the field that leads into the cycle, in the struct or variant declared first (in module order and source order) among those in the cycle; if it has several such fields, the first.
 - A type name is a built-in type, a struct or choice declared in this module, or `module.name` for a `public` struct or choice of a used module. Otherwise `unknown_type`.
 - A function result type may be any type except a slice. `fails E` names a choice type E, the error type.
@@ -294,7 +298,7 @@ end choice
 
 A variant's fields follow the rules of a struct's fields: names (`unknown_word`, `duplicate_field`), types (as for a struct field), and `recursive_type`, whose message names the variant as `choice.variant`. A choice holds the data of its variants: copying the choice copies the data. A choice some variant of which carries data is a **choice with data**: it has no equality (section 6) and no conversion (section 5.1). Its value is built with `make` (section 8.2) and its data is read in a `match` (section 8.4). A long list of fields goes in a struct, held in one field.
 
-The built-in error choices (section 9.4) are `io_error`, `file_error`, `net_error`, `format_error` and `argument_error`.
+The built-in error choices (section 9.4) are `io_error`, `file_error`, `net_error`, `format_error`, `argument_error`, `memory_error` and `queue_error`.
 
 ### 5.1 Conversions
 
@@ -426,7 +430,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 
 - Each module has one namespace for its items (functions, structs, choices, constants) and its `use` names. Two items with the same name: `duplicate_function` at the second if both are functions, otherwise `duplicate_name` at the second.
 - A parameter, local variable or `for` variable may not take a name that is visible where it is declared (section 7.1's next rule), nor the name of an item or `use` name of the module. Otherwise `shadowing` at the second declaration. Sibling blocks may reuse a name: the `then` and `else` blocks of an `if`, two arms of a `match`, or two loops one after the other may each declare `size`. A handler's `failure` is the one exception: it hides the `failure` of a handler around it (section 8.3).
-- The names of the built-in operations and runtime functions, the built-in type names (`i8` … `u64`, `f32`, `f64`, `bool`, `str`, `file`, `listener`, `connection`, `region`, `io_error`, `file_error`, `net_error`, `format_error`, `argument_error`, `memory_error`), and the words `loop until repeat foreach switch case select elif elsif elseif` are reserved. The last group is reserved so that habits from other languages get a clear message, and so that MotL can use them later. Declaring anything with a reserved name: `reserved_name`. Struct fields and choice variants are not names in this sense: they may be any identifier, reserved words included, except that two fields of one struct, or two variants of one choice, may not share a name (`duplicate_field`, `duplicate_variant`). They must still be made of words (section 7.5).
+- The names of the built-in operations and runtime functions, the built-in type names (`i8` … `u64`, `f32`, `f64`, `bool`, `str`, `file`, `listener`, `connection`, `region`, `io_error`, `file_error`, `net_error`, `format_error`, `argument_error`, `memory_error`, `queue_error`), and the words `loop until repeat foreach switch case select elif elsif elseif` are reserved. The last group is reserved so that habits from other languages get a clear message, and so that MotL can use them later. Declaring anything with a reserved name: `reserved_name`. Struct fields and choice variants are not names in this sense: they may be any identifier, reserved words included, except that two fields of one struct, or two variants of one choice, may not share a name (`duplicate_field`, `duplicate_variant`). They must still be made of words (section 7.5).
 - A local is visible from the statement after its declaration to the end of its block. A `for` variable and a handler's `failure` are visible in their block. Using a name that is not visible: `unknown_name`.
 - Items are visible everywhere in their module, before and after their definition. An item of another module is written `module.item`, where `module` is the last part of a `use` (section 12.2), and must be `public`: otherwise `not_public` at the item's name.
 - Every parameter, local, `for` variable and handler's `failure` must be read at least once. Otherwise `unused_variable` at its declaration. Being assigned does not count as being read, except for an `inout` parameter: assigning it (as a whole or in part) passes a result back to the caller, so it counts as a use. `_ = name;` counts as a read; so does passing it as an argument in any mode.
@@ -447,7 +451,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 - The mode written at the call must match the parameter's: otherwise `mode_mismatch` at the argument's `inout` or `sink` keyword if it has one, or at the start of its value if it has none.
 - An `inout` argument must be a **place**: a `mutable`, an `inout` parameter, or an element or field of one, or (for a slice parameter) a slice of one. Otherwise `not_a_place` at the start of the expression after `inout`.
 - A `sink` argument must be a plain variable name of a handle type. Otherwise `not_a_place` at the start of the expression after `sink`. `sink` parameters must have a handle type: otherwise `mode_mismatch` at the parameter's name.
-- **Exclusive access.** In one call, if two arguments have the same root variable (the first name of the path) and at least one of them is `inout` or `sink`, the error is `exclusive_access` at the later argument. `swap_elements(inout values: numbers, first: index, second: place)` swaps two elements of one array.
+- **Exclusive access.** In one call, if two arguments have the same root variable (the first name of the path) and at least one of them is `inout` or `sink`, the error is `exclusive_access` at the later argument. A `together` block (section 8.7) is checked as if its calls were one call, except that a `queue` may be passed `inout` to several of them: `exclusive_access.together`. `swap_elements(inout values: numbers, first: index, second: place)` swaps two elements of one array.
 
 ### 7.3 Slices
 
@@ -465,7 +469,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 
 ### 7.4 Handles
 
-`file`, `listener`, `connection` and `region` are move-only handles to OS resources: a region is memory (section 9.6). They come only from runtime functions, or from user functions that return one.
+`file`, `listener`, `connection`, `region` and `queue of T` are move-only handles to OS resources: a region is memory (section 9.6), a queue carries messages between threads (section 9.7). They come only from runtime functions, or from user functions that return one.
 
 - A handle is held only in a `mutable` declared with an initializer that is a call returning a handle (with its handler). Any other source, including another variable: `handle_copy` at the initializer. Assigning to a handle variable: `handle_copy` at the `to` of the `set`.
 - A handle is used only as an `inout` argument, a `sink` argument, or as `return name;` in a function whose result is that handle type. Any other use (`_ = document;`, `let duplicate: file = document;`, passing it without a mode): `handle_copy` at the name.
@@ -573,9 +577,29 @@ A constant's type may leave out an array's length, `array of T`, when the value 
 
 - a user function declared `realtime`;
 - a built-in of section 6, except the ones that print or exit: `print`, `print_i64`, `print_u64`, `print_bool`, `print_f32`, `print_f64`, `print_bytes` and `exit`;
-- one of the **real-time runtime functions**: `clock_monotonic_nanoseconds` and `format_u64`.
+- one of the **real-time runtime functions**: `clock_monotonic_nanoseconds`, `format_u64`, `queue_send` and `queue_receive`.
 
-Any other call in its body: `not_realtime` at the call's name. A real-time function may loop, fail, handle failures and trap like any function; it only can't take memory, open or close anything, print, read input, sleep or exit. Anything may call a real-time function. `public` goes before `realtime`: `public realtime function`.
+Any other call in its body: `not_realtime` at the call's name. A `together` block in its body (section 8.7): `not_realtime` at `together` (`not_realtime.together`). A real-time function may loop, fail, handle failures and trap like any function; it only can't take memory, open or close anything, print, read input, sleep or exit. Anything may call a real-time function. `public` goes before `realtime`: `public realtime function`.
+
+### 8.7 Threads
+
+A `together` block runs calls at the same time, each on its own thread, and ends when all of them have returned:
+
+```motl
+together
+ play(inout device: speakers, inout notes, inout lines);
+ steer(inout notes);
+end together
+```
+
+- Each statement in the block is a call of a user function that has no result type and no `fails`. A call of a built-in: `together_call` at its name (`together_call.builtin`). A function with a result type or `fails`: `together_call` at its name (`together_call.result`). Anything else in the block, a handler included, is a syntax error.
+- The arguments of every call are evaluated first, in source order, on the current thread. Then each call starts on a new thread, and the current thread waits until every call has returned. The statement after the block runs only then.
+- Exclusive access (section 7.2) holds across the block's calls as if they were one call, so no two threads share a variable that either may change. The one exception is a `queue`: several calls may take the same queue `inout`. Any other root passed `inout` or `sink` to one call and also to another: `exclusive_access` at the later argument (`exclusive_access.together`). A `let` argument is a copy, so any number of calls may take it.
+- Threads share nothing else. A queue (section 9.7) is how they pass values to each other while they run.
+- A call in the block may run its own `together`. `together` in a realtime function: `not_realtime` (section 8.6).
+- Text printed by different threads goes to stdout in an order that isn't specified, but each `print` call's text stays whole.
+- A trap on any thread ends the whole program as section 10 says. `exit` on any thread ends it too. If the system can't start a thread, the program traps with `thread`.
+- Each thread's stack is checked against the same budget as `main` (section 15.1).
 
 ## 9. Runtime functions
 
@@ -639,7 +663,8 @@ The variants, in ordinal order, and the errno values each maps from. Any other e
 | `net_error` | `address_in_use` (EADDRINUSE), `address_unavailable` (EADDRNOTAVAIL), `permission_denied` (EACCES, EPERM), `connection_reset` (ECONNRESET, EPIPE, ECONNABORTED), `timed_out` (a timeout, ETIMEDOUT, EAGAIN, EWOULDBLOCK), `too_many_open` (EMFILE, ENFILE), `unexpected` |
 | `format_error` | `no_room` |
 | `argument_error` | `missing`, `no_room` |
-| `memory_error` | `no_memory` (the system gives no memory), `no_room` (section 9.6) |
+| `memory_error` | `no_memory` (the system gives no memory), `no_room` (sections 9.6 and 9.7) |
+| `queue_error` | `full` |
 
 `EINTR` is retried inside the runtime, never returned.
 
@@ -670,12 +695,31 @@ Its memory belongs to the region. Once the region is released (or passed on with
 
 A region of more than 2^40 bytes (1 TiB) always fails with `no_memory`. The runtime aligns each take to 16 bytes. `count` times the element's size must fit in the rest of the region, after alignment, or the take fails with `no_room` and takes nothing.
 
+### 9.7 Queues
+
+A **queue** carries messages of one value type between threads. It holds at most a fixed number of them. Any thread that has it may send and receive, and none of these calls ever waits: a sender finds out at once that the queue is full, and a receiver that it is empty. `queue of T` is a handle (section 7): made once, released once, never copied.
+
+| Function | Signature |
+|---|---|
+| `queue_create` | `takes capacity: u64 returns queue of T fails memory_error` — room for `capacity` messages, from 1 to 16777216; otherwise it fails with `no_room` |
+| `queue_send` | `takes inout messages: queue of T, message: T fails queue_error` — adds a copy of `message`; fails with `full` when `capacity` messages are waiting |
+| `queue_receive` | `takes inout messages: queue of T returns optional T` — takes the oldest message, or gives `none` when there is none |
+| `queue_release` | `takes sink messages: queue of T` — gives the queue's memory back |
+
+`T` in `queue_create` comes from the queue type expected where the call is: the declared type of the `mutable` that holds it, `mutable notes: queue of note = queue_create(capacity: 64) otherwise ... end otherwise`, or the result type of the function, for `return queue_create(...)`. With no queue type expected: `no_type_context` at `queue_create` (`no_type_context.queue`). In `queue_send`, `message` is expected as `T`; in `queue_receive` the result is `optional T`.
+
+Messages from one thread arrive in the order that thread sent them. A message is received once, by one receiver. The queue is lock-free: no thread ever holds a lock that another waits for. `queue_create` and `queue_release` take and give back memory, so they are not real-time; `queue_send` and `queue_receive` are (section 8.6).
+
+On one thread, `full` means `capacity` messages are waiting, and `none` means no message is. With several threads, a call can see a send or receive that another thread is in the middle of, and then it answers early. A send may fail with `full` while another thread is still copying a message out. A receive may give `none` while another thread is still copying in the oldest message, even if newer messages are already in. Either lasts only as long as that copy.
+
+The runtime keeps each message in a cell of 8 bytes plus the message's size in C, rounded up to a multiple of 8. It keeps a power of two of cells, the smallest that is at least `capacity`. If the cells would take more than 2^40 bytes (1 TiB), `queue_create` fails with `no_memory`.
+
 ## 10. Programs
 
 - A program (a single file, or a package of kind `program`) must have a function `main` in its module `main`, with no parameters, no result type and no `fails`. None: `missing_main` at the end position of the main module's file (or `motl.toml:1:1` if the package has no `src/main.motl`). One with parameters, a result or `fails`: `bad_main` at its name. For `motlc test`, a missing `main` is not an error, but a `main` that exists must still be valid (`bad_main`). A library doesn't need `main`; if its module `main` has a function named `main`, the same rules apply to it.
 - The call graph (user functions and tests) must have no cycles, including a function calling itself. A call from F to G is part of a cycle if G can reach F through calls. Otherwise `recursion` at the name, in the call, of the first call in check order that is part of a cycle.
 - Output to stdout is buffered by the runtime and flushed at program end, at `exit`, before `write_standard_output`, and at a trap.
-- A trap flushes stdout, writes `trap: KIND\n` to stderr, and exits with status 101. `KIND` is `overflow`, `divide_by_zero`, `exit_range`, `bounds`, `shift_range`, `conversion` or `io`. For `expect` and `expect_equal` the line has a location and, for `expect_equal`, the values:
+- A trap flushes stdout, writes `trap: KIND\n` to stderr, and exits with status 101. `KIND` is `overflow`, `divide_by_zero`, `exit_range`, `bounds`, `shift_range`, `conversion`, `io` or `thread` (section 8.7). For `expect` and `expect_equal` the line has a location and, for `expect_equal`, the values:
 
 ```
 trap: expect at 12:2
@@ -699,7 +743,7 @@ The compiler stops at the first error, in this order:
 6. Constants, each module in order, in source order: the type (as in step 5), then the value (`not_constant`, then the value's type rules).
 7. Each function and test, in module order, in source order:
     1. Its signature, left to right: each parameter's name (`reserved_name`, `unknown_word`, `shadowing`), mode and type (`unknown_type`, `not_public`, `bad_array_size`, `handle_in_value`, `mode_mismatch`), then the result type, then the `fails` type (must be a choice: `type_mismatch` at it).
-    2. Its body, one statement at a time in source order. For `if`, `while`, `for` and `match`, the statement is the keyword and its header (condition, range, value); the statements inside its blocks, and its arms, are checked afterwards in order. For a statement with a handler, the statement is everything before the handler's statements, including `otherwise`; the block's statements are checked afterwards, then `else_not_ending`. **Of all the errors in one statement, report the one at the smallest position.** When several share a position, report the first in this list: `unreachable_code`, `break_outside`, `unknown_name`, `unknown_module`, `not_public`, `unknown_field`, `unknown_variant`, `reserved_name`, `unknown_word`, `shadowing`, `unknown_type`, `bad_array_size`, `slice_position`, `handle_in_value`, `wrong_arity`, `wrong_label`, `not_callable`, `not_realtime`, `not_indexable`, `unproven_index`, `mode_mismatch`, `not_a_place`, `not_assignable`, `exclusive_access`, `handle_copy`, `unhandled_error`, `bad_else`, `void_value`, `unused_result`, `no_type_context`, `variant_data`, `array_length`, `missing_field`, `duplicate_field`, `field_order`, `bad_conversion`, `literal_range`, `type_mismatch`.
+    2. Its body, one statement at a time in source order. For `if`, `while`, `for` and `match`, the statement is the keyword and its header (condition, range, value); the statements inside its blocks, and its arms, are checked afterwards in order. For `together`, the statement is the keyword, where `not_realtime` is checked; then each call is a statement of its own, in order, and `exclusive_access.together` belongs to the later call. For a statement with a handler, the statement is everything before the handler's statements, including `otherwise`; the block's statements are checked afterwards, then `else_not_ending`. **Of all the errors in one statement, report the one at the smallest position.** When several share a position, report the first in this list: `unreachable_code`, `break_outside`, `unknown_name`, `unknown_module`, `not_public`, `unknown_field`, `unknown_variant`, `reserved_name`, `unknown_word`, `shadowing`, `unknown_type`, `bad_array_size`, `slice_position`, `handle_in_value`, `together_call`, `wrong_arity`, `wrong_label`, `not_callable`, `not_realtime`, `not_indexable`, `unproven_index`, `mode_mismatch`, `not_a_place`, `not_assignable`, `exclusive_access`, `handle_copy`, `unhandled_error`, `bad_else`, `void_value`, `unused_result`, `no_type_context`, `variant_data`, `array_length`, `missing_field`, `duplicate_field`, `field_order`, `bad_conversion`, `literal_range`, `type_mismatch`.
     3. `match` arm rules (`duplicate_arm`, `arm_binding`, `missing_arm`, `match_else`) are checked with the arms, after the arm's values and before its block.
     4. The handle walk (section 11.3).
     5. `unused_variable` and `var_never_assigned`, in declaration order (parameters first).
@@ -722,7 +766,7 @@ The compiler stops at the first error, in this order:
 | declarations | `reserved_name` `duplicate_function` `duplicate_name` `duplicate_test` `duplicate_field` `duplicate_variant` `recursive_type` `not_constant` `bad_array_size` `slice_position` `handle_in_value` |
 | names | `unknown_word` `unknown_type` `unknown_name` `unknown_field` `unknown_variant` `shadowing` `unused_variable` `var_never_assigned` `not_assignable` |
 | values | `wrong_arity` `wrong_label` `type_mismatch` `void_value` `unused_result` `literal_range` `no_type_context` `array_length` `missing_field` `field_order` `bad_conversion` `not_callable` `not_indexable` `unproven_index` `variant_data` |
-| modes | `mode_mismatch` `not_a_place` `exclusive_access` `not_realtime` |
+| modes | `mode_mismatch` `not_a_place` `exclusive_access` `not_realtime` `together_call` |
 | errors | `unhandled_error` `bad_else` `else_not_ending` |
 | handles | `handle_copy` `handle_used_after_close` `handle_not_closed` `handle_maybe_closed` `handle_closed_in_loop` |
 | flow | `unreachable_code` `missing_return` `break_outside` `missing_arm` `duplicate_arm` `match_else` `arm_binding` |
@@ -740,6 +784,7 @@ For each function and test, walk the body in source order, keeping a state (live
 - `while` and `for`: walk the body from the state before the loop. A handle declared outside the loop must have its starting state at the body's end and at each `break` and `continue` inside it (not inside a nested loop): otherwise `handle_closed_in_loop` there.
 - At `return`, `fail`, `break` and `continue`: every handle that is live and declared in a scope this statement leaves (for `return` and `fail`: all of them) is `handle_not_closed` at the keyword. The handle returned by `return name;` is consumed first.
 - At the `end` of a block that doesn't end: every handle declared in that block and still live is `handle_not_closed` at the `end`. For an `if` or `match`, each branch's block ends at the token that follows it: the next `else_if`, `else` or `when`, or the `end`.
+- `together`: walk its calls in order, as if they were call statements one after another.
 - A path ending in a call to `exit` checks nothing.
 - The first error found in this walk is reported.
 
@@ -874,6 +919,7 @@ A debug build uses `-O0 -g` in place of `-O2`. Nothing else changes, and since t
 - A `while` condition is evaluated again before every iteration: `while (1) { /* condition */ if (!t_N) break; /* body */ }`.
 - The C must compile without warnings in every case. How to avoid them is up to the compiler.
 - A program defines `int main(int argc, char **argv)` that calls `motl_start()`, then `motl_arguments(argc, argv)`, then `m_main()`, then returns `motl_finish()`.
+- A `together` block becomes, for each call in order, a struct of the call's arguments as the callee's parameters take them, `struct t_0jobN`, filled on the current thread. Then an array of `motl_task`, each the task function `t_0taskN` and a pointer to its struct, and one call `motl_together(TASKS, COUNT, STACK)`, where STACK is the budget plus the reserve (section 15.1). The task function `static void t_0taskN(void *t_0p)` converts its pointer to the struct and makes the call. `N` counts the calls of all the program's `together` blocks, from 1.
 - The emitted C must pass the emitted-C checker (section 15.2).
 
 ### 14.3 Runtime interface
@@ -881,7 +927,8 @@ A debug build uses `-O0 -g` in place of `-O2`. Nothing else changes, and since t
 `runtime/motl_rt.h` is the complete interface. Its comments are part of this spec. In short:
 
 - Each fallible runtime function returns `uint32_t`: 0 for success, or the error variant's ordinal plus 1. Results come back through a final pointer parameter.
-- Handles are the structs `motl_file`, `motl_listener`, `motl_conn` and `motl_region`.
+- Handles are the structs `motl_file`, `motl_listener`, `motl_conn`, `motl_region` and `motl_queue`.
+- `together` passes the runtime an array of tasks, each a function of the emitted file and a pointer to its arguments, and the runtime runs each on its own thread (`motl_together`).
 - Slices passed to the runtime are a pointer and a length.
 
 ### 14.4 Test harness
@@ -903,7 +950,7 @@ It runs the compiler, then the emitted-C checker, then clang with the flags of s
 
 ### 15.1 Stack bound
 
-Clang writes each function's frame size to a `.su` file. The driver takes the call graph from the emitted C (calls between `m_` and `t_` functions, and calls into the runtime), adds each frame along every path from `main` (or from each test), adds the runtime's own worst case for each runtime function called (measured the same way from `motl_rt.c`) plus a fixed reserve of 16384 bytes for the C library, and fails with `stack_budget` if the largest total exceeds the budget. A frame clang reports as dynamic fails the build too. A single file's budget is 1048576 bytes.
+Clang writes each function's frame size to a `.su` file. The driver takes the call graph from the emitted C (calls between `m_` and `t_` functions, and calls into the runtime), adds each frame along every path from `main` (or from each test), adds the runtime's own worst case for each runtime function called (measured the same way from `motl_rt.c`) plus a fixed reserve of 16384 bytes for the C library, and fails with `stack_budget` if the largest total exceeds the budget. A frame clang reports as dynamic fails the build too. A single file's budget is 1048576 bytes. Each call in a `together` block runs on its own thread, so it is a root of its own: the driver checks the path from it (through the emitted task function that calls it) against the same budget, and the path from `main` does not go into it. The runtime gives each such thread a stack of at least the budget plus the reserve. It may be a little more: the system rounds it up to whole pages.
 
 ### 15.2 Emitted-C checker
 
@@ -912,7 +959,8 @@ Clang writes each function's frame size to a `.su` file. The driver takes the ca
 - Preprocessor lines: only `#include "motl_rt.h"` and `#line N "PATH"`.
 - Types: `void`, `bool`, `int8_t` … `uint64_t`, `float`, `double`, the runtime's `motl_` types, `struct` types the file defines, pointers to these, and fixed-size arrays with integer-literal sizes. `char` only as `const char *` in a `NAMES` table and `int main(int argc, char **argv)`. `int` only in `main`.
 - Statements: blocks, declarations with initializers, expression statements, `if`/`else`, `while (1)`, `break`, `continue`, `return`, and `switch` whose last label is `default:` followed by a call to `motl_trap_internal()`.
-- Not allowed anywhere: `goto`, `union`, `typedef` of anything but a struct, casts to a pointer type, the comma operator, `?:`, `++`/`--`, compound assignment (`+=` and so on), `sizeof` (except `sizeof(TYPE)` as the third argument of `motl_region_take`, section 9.6), `alloca`, variable-length arrays, `__builtin` anything, `asm`, `volatile`, `register`, `extern`, `static` local variables, string literals outside a call argument or the `NAMES` table, and calls to anything but `m_`, `t_` and `motl_` functions (the `<stdint.h>` constant macros `INT8_C` … `UINT64_C` are allowed).
+- Not allowed anywhere: `goto`, `union`, `typedef` of anything but a struct, casts to a pointer type, the comma operator, `?:`, `++`/`--`, compound assignment (`+=` and so on), `sizeof` (except `sizeof(TYPE)` as the third argument of `motl_region_take`, section 9.6, and as the second argument of `motl_queue_create`, section 9.7), `alloca`, variable-length arrays, `__builtin` anything, `asm`, `volatile`, `register`, `extern`, `static` local variables, string literals outside a call argument or the `NAMES` table, and calls to anything but `m_`, `t_` and `motl_` functions (the `<stdint.h>` constant macros `INT8_C` … `UINT64_C` are allowed).
+- Functions are only called, never used as values, with one exception for `together` (section 14.2). A task function, `static void NAME(void *P)`, may be named as the first value of an entry in a list of tasks: `motl_task LIST[N] = { { NAME, &ARGUMENTS }, ... };`, with exactly N entries. `motl_task` appears nowhere else. Function pointer types and calls through them, `(*NAME)(`, are not allowed anywhere.
 
 ## 16. Where this file narrows the design doc
 

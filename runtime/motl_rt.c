@@ -6,8 +6,10 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <netinet/in.h>
 #include <poll.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/socket.h>
@@ -41,13 +43,46 @@ static void write_err_str(const char *s) {
     write_err(s, strlen(s));
 }
 
+/* The threads of a together block (SPEC.md section 8.7) share the print
+ * buffer. One lock keeps each print call's text whole. A trap or exit takes
+ * it too and never gives it back, so it flushes a buffer that no other thread
+ * is writing, and other threads' output waits until the process is gone. It
+ * is recursive because a print that can't flush traps while it holds it. */
+static pthread_mutex_t out_lock;
+static pthread_once_t out_once = PTHREAD_ONCE_INIT;
+
+static void out_lock_init(void) {
+    pthread_mutexattr_t kind;
+    if (pthread_mutexattr_init(&kind) != 0 || pthread_mutexattr_settype(&kind, PTHREAD_MUTEX_RECURSIVE) != 0 ||
+        pthread_mutex_init(&out_lock, &kind) != 0) {
+        write_err_str("trap: internal\n");
+        _exit(101);
+    }
+    (void)pthread_mutexattr_destroy(&kind);
+}
+
+static void out_enter(void) {
+    if (pthread_once(&out_once, out_lock_init) != 0 || pthread_mutex_lock(&out_lock) != 0) {
+        write_err_str("trap: internal\n");
+        _exit(101);
+    }
+}
+
+static void out_leave(void) {
+    (void)pthread_mutex_unlock(&out_lock);
+}
+
 static bool flush_out_quiet(void) {
-    bool ok = write_fd_all(1, out_buf, out_len);
+    bool ok;
+    out_enter();
+    ok = write_fd_all(1, out_buf, out_len);
     out_len = 0;
+    out_leave();
     return ok;
 }
 
 static __attribute__((noreturn)) void trap_named(const char *name) {
+    out_enter();
     (void)flush_out_quiet();
     write_err("trap: ", 6);
     write_err_str(name);
@@ -70,6 +105,7 @@ void motl_trap_internal(void) {
 }
 
 void motl_print(const char *bytes, size_t len) {
+    out_enter();
     while (len > 0) {
         size_t room = sizeof out_buf - out_len;
         size_t take = len < room ? len : room;
@@ -79,10 +115,12 @@ void motl_print(const char *bytes, size_t len) {
         len -= take;
         if (out_len == sizeof out_buf) flush_out();
     }
+    out_leave();
 }
 
 void motl_print_bytes(const uint8_t *bytes, uint64_t len) {
     /* uint8_t and char have the same representation; print copies bytes. */
+    out_enter();
     while (len > 0) {
         size_t room = sizeof out_buf - out_len;
         size_t take = len < room ? (size_t)len : room;
@@ -92,6 +130,7 @@ void motl_print_bytes(const uint8_t *bytes, uint64_t len) {
         len -= take;
         if (out_len == sizeof out_buf) flush_out();
     }
+    out_leave();
 }
 
 /* Decimal digits of mag, most significant first, into digits[]; returns the count. */
@@ -115,12 +154,14 @@ void motl_print_u64(uint64_t value) {
 }
 
 void motl_print_i64(int64_t value) {
+    out_enter();
     if (value < 0) {
         motl_print("-", 1);
         motl_print_u64((uint64_t)0 - (uint64_t)value);  /* defined for INT64_MIN too */
     } else {
         motl_print_u64((uint64_t)value);
     }
+    out_leave();
 }
 
 void motl_print_bool(bool value) {
@@ -208,14 +249,19 @@ static void print_float(double x, bool single) {
 }
 
 void motl_print_f32(float value) {
+    out_enter();
     print_float((double)value, true);
+    out_leave();
 }
 
 void motl_print_f64(double value) {
+    out_enter();
     print_float(value, false);
+    out_leave();
 }
 
 void motl_exit_now(int64_t code) {
+    out_enter();
     flush_out();
     _exit((int)code);
 }
@@ -247,7 +293,9 @@ uint32_t motl_argument_copy(uint64_t index, uint8_t *buf, uint64_t len, uint64_t
 }
 
 int motl_finish(void) {
+    out_enter();
     flush_out();
+    out_leave();
     return 0;
 }
 
@@ -295,6 +343,149 @@ void motl_region_release(motl_region memory) {
     free(memory.base);
 }
 
+/* queues */
+
+/* Dmitry Vyukov's bounded multi-producer, multi-consumer queue. There are
+ * `slots` cells, a power of two, `stride` bytes apart: each is a sequence
+ * number and then a message's bytes. enqueue_pos and dequeue_pos count every
+ * send and receive ever claimed, and a cell's sequence number says whose
+ * turn it is: pos when it is free for the send at pos, pos + 1 when it holds
+ * that send's message, pos + slots when the receive at pos is done with it.
+ * A sender or receiver claims a position with a compare-and-swap, copies the
+ * message, then publishes the new sequence number with a release store that
+ * the next owner's acquire load sees. Nothing ever waits: a cell that isn't
+ * ready is full for a sender and empty for a receiver. capacity may be less
+ * than slots, so a sender also counts the messages waiting. The two
+ * positions sit on separate cache lines. */
+struct motl_queue_state {
+    uint64_t enqueue_pos;
+    uint8_t apart_1[120];
+    uint64_t dequeue_pos;
+    uint8_t apart_2[120];
+    uint64_t mask;
+    uint64_t capacity;
+    uint64_t size;
+    uint64_t stride;
+    uint8_t *cells;
+};
+
+#define MOTL_QUEUE_MOST 16777216u
+
+static uint64_t *queue_cell(motl_queue_state *q, uint64_t pos) {
+    return (uint64_t *)(void *)(q->cells + (pos & q->mask) * q->stride);
+}
+
+uint32_t motl_queue_create(uint64_t capacity, uint64_t size, motl_queue *out) {
+    motl_queue_state *q;
+    uint64_t slots = 1, stride, i;
+    if (capacity < 1 || capacity > MOTL_QUEUE_MOST) return MOTL_MEMORY_NO_ROOM + 1;
+    while (slots < capacity) slots = slots * 2;
+    /* more than 1 TiB is never given, as for a region (SPEC.md section 9.6) */
+    if (size > ((uint64_t)1 << 40)) return MOTL_MEMORY_NO_MEMORY + 1;
+    stride = 8 + (size + 7) / 8 * 8;
+    if (stride > ((uint64_t)1 << 40) / slots || slots * stride > (uint64_t)SIZE_MAX) return MOTL_MEMORY_NO_MEMORY + 1;
+    q = calloc(1, sizeof *q);
+    if (q == NULL) return MOTL_MEMORY_NO_MEMORY + 1;
+    q->cells = calloc((size_t)slots, (size_t)stride);
+    if (q->cells == NULL) {
+        free(q);
+        return MOTL_MEMORY_NO_MEMORY + 1;
+    }
+    q->mask = slots - 1;
+    q->capacity = capacity;
+    q->size = size;
+    q->stride = stride;
+    for (i = 0; i < slots; i++) __atomic_store_n(queue_cell(q, i), i, __ATOMIC_RELAXED);
+    out->state = q;
+    return 0;
+}
+
+uint32_t motl_queue_send(motl_queue *messages, const void *message) {
+    motl_queue_state *q = messages->state;
+    uint64_t pos = __atomic_load_n(&q->enqueue_pos, __ATOMIC_RELAXED);
+    uint64_t *cell;
+    for (;;) {
+        uint64_t seq, taken;
+        cell = queue_cell(q, pos);
+        seq = __atomic_load_n(cell, __ATOMIC_ACQUIRE);
+        if (seq == pos) {
+            /* free; but capacity messages may be waiting in the other cells */
+            taken = __atomic_load_n(&q->dequeue_pos, __ATOMIC_RELAXED);
+            if (pos >= taken && pos - taken >= q->capacity) return MOTL_QUEUE_FULL + 1;
+            if (__atomic_compare_exchange_n(&q->enqueue_pos, &pos, pos + 1, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) break;
+            /* another sender claimed pos first; pos is now the next position */
+        } else if (seq < pos) {
+            /* the message from a lap ago is still there, or still being copied out */
+            return MOTL_QUEUE_FULL + 1;
+        } else {
+            /* another sender claimed pos and filled it; start again from the newest position */
+            pos = __atomic_load_n(&q->enqueue_pos, __ATOMIC_RELAXED);
+        }
+    }
+    memcpy(cell + 1, message, (size_t)q->size);
+    __atomic_store_n(cell, pos + 1, __ATOMIC_RELEASE);
+    return 0;
+}
+
+bool motl_queue_receive(motl_queue *messages, void *out) {
+    motl_queue_state *q = messages->state;
+    uint64_t pos = __atomic_load_n(&q->dequeue_pos, __ATOMIC_RELAXED);
+    uint64_t *cell;
+    for (;;) {
+        uint64_t seq;
+        cell = queue_cell(q, pos);
+        seq = __atomic_load_n(cell, __ATOMIC_ACQUIRE);
+        if (seq == pos + 1) {
+            if (__atomic_compare_exchange_n(&q->dequeue_pos, &pos, pos + 1, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) break;
+            /* another receiver claimed pos first; pos is now the next position */
+        } else if (seq < pos + 1) {
+            /* empty, or the send at pos is still copying its message in */
+            return false;
+        } else {
+            pos = __atomic_load_n(&q->dequeue_pos, __ATOMIC_RELAXED);
+        }
+    }
+    memcpy(out, cell + 1, (size_t)q->size);
+    __atomic_store_n(cell, pos + q->mask + 1, __ATOMIC_RELEASE);
+    return true;
+}
+
+void motl_queue_release(motl_queue messages) {
+    if (messages.state == NULL) return;
+    free(messages.state->cells);
+    free(messages.state);
+}
+
+/* together */
+
+static void *task_main(void *task) {
+    motl_task *t = task;
+    t->run(t->args);
+    return NULL;
+}
+
+void motl_together(motl_task *tasks, uint64_t count, uint64_t stack) {
+    pthread_t *threads;
+    pthread_attr_t attr;
+    uint64_t i, page;
+    long got = sysconf(_SC_PAGESIZE);
+    if (count == 0) return;
+    /* a stack is a whole number of pages, and at least the system's least */
+    page = got > 0 ? (uint64_t)got : 16384;
+    if (stack < (uint64_t)PTHREAD_STACK_MIN) stack = (uint64_t)PTHREAD_STACK_MIN;
+    if (stack > ((uint64_t)1 << 40) || count > SIZE_MAX / sizeof *threads) trap_named("thread");
+    stack = (stack + page - 1) / page * page;
+    threads = calloc((size_t)count, sizeof *threads);
+    if (threads == NULL) trap_named("thread");
+    if (pthread_attr_init(&attr) != 0 || pthread_attr_setstacksize(&attr, (size_t)stack) != 0) trap_named("thread");
+    for (i = 0; i < count; i++) {
+        if (pthread_create(&threads[i], &attr, task_main, &tasks[i]) != 0) trap_named("thread");
+    }
+    (void)pthread_attr_destroy(&attr);
+    for (i = 0; i < count; i++) (void)pthread_join(threads[i], NULL);
+    free(threads);
+}
+
 /* expect */
 
 static void err_i64(int64_t value) {
@@ -320,6 +511,7 @@ static void err_bool(bool value) {
 }
 
 static void expect_head(const char *kind, const char *where) {
+    out_enter();
     (void)flush_out_quiet();
     write_err("trap: ", 6);
     write_err_str(kind);
@@ -403,14 +595,18 @@ static uint32_t net_err(int e) {
 
 uint32_t motl_write_stdout(const uint8_t *bytes, uint64_t len, uint64_t *count) {
     uint64_t done = 0;
-    if (!flush_out_quiet()) return io_err(errno);
-    while (done < len) {
+    uint32_t err = 0;
+    out_enter();
+    if (!flush_out_quiet()) err = io_err(errno);
+    while (err == 0 && done < len) {
         ssize_t n = write(1, bytes + done, (size_t)(len - done));
         if (n < 0 && errno == EINTR) continue;
-        if (n < 0) return io_err(errno);
-        if (n == 0) return MOTL_IO_IO + 1;
-        done += (uint64_t)n;
+        if (n < 0) err = io_err(errno);
+        else if (n == 0) err = MOTL_IO_IO + 1;
+        else done += (uint64_t)n;
     }
+    out_leave();
+    if (err != 0) return err;
     *count = len;
     return 0;
 }
@@ -900,6 +1096,7 @@ int64_t motl_test_next(void) {
 }
 
 void motl_test_pass(void) {
+    out_enter();
     flush_out();
     _exit(0);
 }

@@ -25,7 +25,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 # arguments share a type. `expect_equal` is the one that takes labels.
 SHARED_LABELS = {'expect_equal': ['got', 'expected']}
 
-ERRORS = ['io_error', 'file_error', 'net_error', 'format_error', 'argument_error', 'memory_error']
+ERRORS = ['io_error', 'file_error', 'net_error', 'format_error', 'argument_error', 'memory_error', 'queue_error']
 
 
 def section(spec, number):
@@ -64,7 +64,7 @@ def signature_text(cell):
 
 def params(sig):
     """[(mode, name, type or None)] and the result and failure types."""
-    m = re.match(r'(?:takes (.*?))?(?: ?returns (\S+(?: \d+ of \S+| of \S+)?))?(?: ?fails (\S+))?$', sig)
+    m = re.match(r'(?:takes (.*?))?(?: ?returns (optional \S+|\S+(?: \d+ of \S+| of \S+)?))?(?: ?fails (\S+))?$', sig)
     if not m:
         sys.exit('gen_builtins: cannot read the signature %r' % sig)
     out = []

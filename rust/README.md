@@ -173,6 +173,7 @@ Some rules it keeps, each as SPEC.md says:
 - Integers trap where `runtime/motl_ops.h` traps. Floats follow IEEE 754, with no fused multiply-add except `fused_multiply_add`.
 - `sine`, `power` and the other math operations that aren't exact call the C library's functions (`sinf`, `pow`, ...), as the runtime does, so the bits agree. The runtime calls them from `motl_rt.c`, not inline, so that clang can't fold them at compile time or merge a sine and a cosine into one `sincos`.
 - A region is charged as `motl_rt.c` charges it: each take from the next multiple of 16 bytes, at the element's size in C. So `no_room` comes exactly when it does there.
+- A queue is the list of messages waiting, and its capacity. It runs on one thread, so `full` and `none` come exactly when SPEC.md section 9.7 says they do on one thread. `queue_create` counts cells as `motl_rt.c` does, so it fails with `no_memory` for the same sizes.
 - `and` and `or` stop early.
 - Values are copied. An array is shared until one copy is written, so copies stay cheap.
 - An `inout` argument is written back to the caller's variable, even when the call fails. A slice is a view of the caller's array.
@@ -187,13 +188,14 @@ It is a tree walker, so it runs slower than the compiled program. But it needs n
 
 Some runtime contracts need more than Rust's standard library gives. These are the gaps:
 
+- **`together`** needs threads, and the interpreter runs one (SPEC.md section 1, DECISIONS.md v0.5). The run stops where it reaches the block: it prints `motlc run: together, at WHERE, runs its calls on threads, ...` to standard error and exits with status 2. It checks such a program as `motlc` does, so its errors still come out the same. The corpus runner counts these programs as compiled only.
 - **`connection_abort`** needs `SO_LINGER` set to 0, which stable Rust can't set. The run stops: it prints `motlc run: connection_abort, at WHERE, needs SO_LINGER, ...` to standard error and exits with status 2. A server that aborts a silent client, as an `http_server` target solution may, needs the compiled program.
 - **`tcp_listen`** ignores its backlog. The standard library picks its own.
 - **`file_close` and `listener_close`** never fail. The standard library closes without reporting errors.
 - **A closed pipe on standard output** gives `broken_pipe` from `write_standard_output`, or a trap `io` from `print`. Rust ignores the SIGPIPE signal, so the error comes back. The compiled program is killed by the signal instead, unless its parent ignores SIGPIPE too.
 - **The monotonic clock** starts at one hour when the run starts. SPEC.md doesn't fix where it starts. The compiled program reads the system's clock.
 - **Very large arrays.** A run stops with status 2 if a value would hold more than 2^24 plain values in all. Each takes 32 bytes, so that is 512 MiB. A slice from `region_take` counts too, so a region the compiled program fills with 100 million `f32` values stops the interpreter.
-- **Regions near 1 TiB.** The interpreter makes a region's memory as it is taken, so `region_create` fails only above 2^40 bytes, as SPEC.md section 9.6 says it must. The compiled program asks `calloc` for all of it at once, and the system may give less. On the Mac this was checked on, sizes from 2^39 to 4 KiB short of 2^40 were given. Above that, up to 2^40, AddressSanitizer refused: `no_memory`, and a warning on standard error.
+- **Regions and queues near 1 TiB.** The interpreter makes a region's memory as it is taken, and a queue's as messages are sent, so `region_create` and `queue_create` fail only above 2^40 bytes, as SPEC.md sections 9.6 and 9.7 say they must. The compiled program asks `calloc` for all of it at once, and the system may give less. On the Mac this was checked on, sizes from 2^39 to 4 KiB short of 2^40 were given. Above that, up to 2^40, AddressSanitizer refused: `no_memory`, and a warning on standard error.
 - **Very long call chains** stop with status 2, as Never panic says.
 
 Arguments after the input go to the program, byte for byte (`argument_count`, `argument_copy`). A test run has none.

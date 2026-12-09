@@ -187,6 +187,8 @@ pub enum TypeExprKind {
     Array { size: u64, size_pos: Pos, size_text: String, elem: Box<TypeExpr> },
     Slice(Box<TypeExpr>),
     Optional(Box<TypeExpr>),
+    /// `queue of T` (SPEC.md section 9.7).
+    Queue(Box<TypeExpr>),
     Named { module: Option<(String, Pos)>, name: String, name_pos: Pos },
 }
 
@@ -251,6 +253,10 @@ pub enum StatementKind {
     Fail(Expr),
     Break,
     Continue,
+    /// `together`, calls, `end together` (SPEC.md section 8.7). Each
+    /// statement of the block is a `Call` with no handler; the block opens
+    /// at `together` and closes at its `end`.
+    Together(Block),
 }
 
 pub enum Else {

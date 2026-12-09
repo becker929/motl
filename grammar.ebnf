@@ -15,7 +15,8 @@ variant       = IDENT [ "with" field { "," field } ] ;
 constant_decl = "constant" IDENT ":" type "=" expr ";" ;
 test_decl     = "test" STRING { statement } "end" "test" ;
 
-type          = "array" [ INT ] "of" type | "slice" "of" type | "optional" type | IDENT [ "." IDENT ] ;
+type          = "array" [ INT ] "of" type | "slice" "of" type | "optional" type | "queue" "of" type
+              | IDENT [ "." IDENT ] ;
 
 statement     = fail_stmt | fail_free ;
 let_stmt      = "let" IDENT ":" type "=" expr ( ";" | handler ) ;
@@ -23,7 +24,7 @@ mutable_stmt  = "mutable" IDENT ":" type "=" expr ( ";" | handler ) ;
 handler       = "otherwise" ( "fail" fail_rest | [ fail_free { statement } ] "end" "otherwise" ) ;
 fail_rest     = ";" | expr ";" { statement } "end" "otherwise" ;
 fail_free     = if_stmt | let_stmt | mutable_stmt | set_stmt | discard | while_stmt | for_stmt | match_stmt
-              | return_stmt | break_stmt | continue_stmt | call_stmt ;
+              | return_stmt | break_stmt | continue_stmt | call_stmt | together_stmt ;
 set_stmt      = "set" place "to" expr ( ";" | handler ) ;
 discard       = "_" "=" expr ( ";" | handler ) ;
 call_stmt     = IDENT { "." IDENT } args ( ";" | handler ) ;
@@ -37,6 +38,8 @@ return_stmt   = "return" ( ";" | expr ( ";" | handler ) ) ;
 fail_stmt     = "fail" expr ";" ;
 break_stmt    = "break" ";" ;
 continue_stmt = "continue" ";" ;
+together_stmt = "together" together_call { together_call } "end" "together" ;
+together_call = IDENT { "." IDENT } args ";" ;
 
 expr          = IDENT name_tail | value ;
 value         = INT | CHAR | FLOAT | STRING | "true" | "false" | "none" | "failure"

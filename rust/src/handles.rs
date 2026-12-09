@@ -43,6 +43,7 @@ fn close_text(name: &str, kind: &str) -> String {
         "file" => format!("`file_close({}) otherwise ...`", close_arg("handle", name)),
         "connection" => format!("`connection_close({}, linger_milliseconds: 1000) ...`", close_arg("peer", name)),
         "region" => format!("`region_release({});`", close_arg("memory", name)),
+        "queue" => format!("`queue_release({});`", close_arg("messages", name)),
         _ => format!("`listener_close({}) ...`", close_arg("server", name)),
     }
 }
@@ -245,6 +246,15 @@ impl Walk<'_> {
                 self.else_clause(otherwise, &state)?;
                 Ok(Some(state))
             }
+            // its calls, as call statements one after another (SPEC.md section 11.3)
+            StatementKind::Together(calls) => {
+                for c in &calls.statements {
+                    if let StatementKind::Call { call, .. } = &c.kind {
+                        self.expr(call, &mut state)?;
+                    }
+                }
+                Ok(Some(state))
+            }
             StatementKind::If { cond, then, otherwise } => {
                 self.expr(cond, &mut state)?;
                 let upto = state.len();
@@ -354,15 +364,21 @@ pub fn walk(fx: &Fx, body: &Block) -> Result<()> {
     let mut handles = HashMap::new();
     let mut state = State::new();
     for local in &fx.locals {
-        let Type::Handle(h) = local.ty else { continue };
+        let kind = if let Type::Handle(h) = &local.ty {
+            h.name()
+        } else if let Type::Queue(_) = &local.ty {
+            "queue"
+        } else {
+            continue;
+        };
         let owned = match local.kind {
             LocalKind::Var | LocalKind::Param(Mode::Sink) => true,
             LocalKind::Param(Mode::Inout) => false,
             LocalKind::Param(_) | LocalKind::Let | LocalKind::For | LocalKind::Binding | LocalKind::Arm => continue,
         };
-        handles.insert(local.name.clone(), (owned, h.name()));
+        handles.insert(local.name.clone(), (owned, kind));
         if let LocalKind::Param(_) = local.kind {
-            state.push(Handle { name: local.name.clone(), owned, kind: h.name(), consumed: None });
+            state.push(Handle { name: local.name.clone(), owned, kind, consumed: None });
         }
     }
     if handles.is_empty() {

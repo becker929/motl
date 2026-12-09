@@ -178,6 +178,7 @@ pub fn shared(name: &str, t: &Type, args: &[Value]) -> Op<Value> {
         | Type::Optional(_)
         | Type::Struct(_)
         | Type::Handle(_)
+        | Type::Queue(_)
         | Type::Void
         | Type::Str
         | Type::IntLit

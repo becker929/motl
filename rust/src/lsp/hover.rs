@@ -188,7 +188,7 @@ fn builtin_type_text(name: &str) -> Option<String> {
         Type::F32 => "Built-in float type: IEEE 754 binary32.".to_string(),
         Type::F64 => "Built-in float type: IEEE 754 binary64.".to_string(),
         Type::Bool => "Built-in type: `true` or `false`.".to_string(),
-        Type::Handle(_) => "Built-in handle type: moved, never copied, and closed exactly once.".to_string(),
+        Type::Handle(_) | Type::Queue(_) => "Built-in handle type: moved, never copied, and closed exactly once.".to_string(),
         Type::Enum(e) => {
             let variants = BUILTIN_ENUMS.get(e).map(|(_, v)| v.join(", ")).unwrap_or_default();
             format!("Built-in error choice: {variants}.")

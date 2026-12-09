@@ -1,0 +1,8 @@
+// expect: error handle_in_value 4:13
+// A queue is held by a `mutable`, never a `let`.
+function main
+ let notes: queue of u8 = queue_create(capacity: 4) otherwise
+  return;
+ end otherwise
+ queue_release(sink messages: notes);
+end function

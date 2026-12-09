@@ -1,0 +1,8 @@
+// expect: error no_type_context 5:6
+// queue_create takes its message type from the queue type expected; `_ =`
+// expects none.
+function main
+ _ = queue_create(capacity: 4) otherwise
+  return;
+ end otherwise
+end function

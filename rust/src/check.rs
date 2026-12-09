@@ -223,7 +223,7 @@ pub struct Program {
 const RANKS: &[&str] = &[
     "unreachable_code", "break_outside", "unknown_name", "unknown_module", "not_public", "unknown_field",
     "unknown_variant", "reserved_name", "unknown_word", "shadowing", "unknown_type", "bad_array_size", "slice_position",
-    "handle_in_value", "wrong_arity", "wrong_label", "not_callable", "not_realtime", "not_indexable", "unproven_index", "mode_mismatch", "not_a_place",
+    "handle_in_value", "together_call", "wrong_arity", "wrong_label", "not_callable", "not_realtime", "not_indexable", "unproven_index", "mode_mismatch", "not_a_place",
     "not_assignable", "exclusive_access", "handle_copy", "unhandled_error", "bad_else", "void_value",
     "unused_result", "no_type_context", "variant_data", "array_length", "missing_field", "duplicate_field", "field_order",
     "bad_conversion", "literal_range", "type_mismatch",
@@ -350,6 +350,7 @@ impl Program {
                 None => "unknown".to_string(),
             },
             Type::Handle(h) => h.name().to_string(),
+            Type::Queue(e) => format!("queue of {}", self.show_bare(e, m)),
             Type::Void => "void".to_string(),
             Type::Str => "a string".to_string(),
             Type::IntLit => "a whole number".to_string(),
@@ -374,6 +375,7 @@ impl Program {
             | Type::Struct(_)
             | Type::Enum(_)
             | Type::Handle(_)
+            | Type::Queue(_)
             | Type::Void
             | Type::NoneLit
             | Type::Unknown => format!("`{}`", self.show_bare(t, m)),
@@ -472,6 +474,26 @@ impl Program {
                     return Type::Unknown;
                 }
                 Type::Optional(std::rc::Rc::new(e))
+            }
+            TypeExprKind::Queue(inner) => {
+                // a handle, held where any handle may be (SPEC.md section 5)
+                let ok = top && matches!(place, TypePlace::Param | TypePlace::Result | TypePlace::Var | TypePlace::Convert);
+                let e = self.resolve(inner, m, place, false, owner, errs);
+                if e.unknown() {
+                    return Type::Unknown;
+                }
+                let t = Type::Queue(std::rc::Rc::new(e));
+                if !ok {
+                    let bare = self.show_bare(&t, m);
+                    let shown = format!("`{bare}`");
+                    let example = if owner.is_empty() { "messages" } else { owner };
+                    errs.push(CompileError::new(
+                        "handle_in_value",
+                        te.pos,
+                        &[("type", &shown), ("type_bare", &bare), ("example", example)],
+                    ));
+                }
+                t
             }
             TypeExprKind::Named { module, name, name_pos } => {
                 let t = match module {
@@ -1020,6 +1042,7 @@ fn contained_structs(enums: &[EnumInfo], t: &Type, out: &mut Vec<usize>) {
         | Type::Bool
         | Type::Slice(_)
         | Type::Handle(_)
+        | Type::Queue(_)
         | Type::Void
         | Type::Str
         | Type::IntLit

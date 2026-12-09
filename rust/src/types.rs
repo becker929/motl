@@ -119,6 +119,9 @@ pub enum Type {
     /// An enum, by its index in the program's enum table.
     Enum(usize),
     Handle(HandleK),
+    /// `queue of T`, a handle that carries messages of type T between
+    /// threads (SPEC.md section 9.7).
+    Queue(Rc<Type>),
     Void,
     /// A string literal.
     Str,
@@ -146,7 +149,7 @@ impl Type {
         self.is_int() || self.is_float()
     }
     pub fn is_handle(&self) -> bool {
-        matches!(self, Type::Handle(_))
+        matches!(self, Type::Handle(_) | Type::Queue(_))
     }
     pub fn int(&self) -> Option<IntK> {
         match self {
@@ -160,6 +163,7 @@ impl Type {
             | Type::Struct(_)
             | Type::Enum(_)
             | Type::Handle(_)
+            | Type::Queue(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -183,6 +187,7 @@ impl Type {
             | Type::Struct(_)
             | Type::Enum(_)
             | Type::Handle(_)
+            | Type::Queue(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -206,6 +211,7 @@ impl Type {
             | Type::Struct(_)
             | Type::Enum(_)
             | Type::Handle(_)
+            | Type::Queue(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -241,6 +247,7 @@ impl Type {
             | Type::Struct(_)
             | Type::Enum(_)
             | Type::Handle(_)
+            | Type::Queue(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -264,6 +271,7 @@ impl Type {
             | Type::Struct(_)
             | Type::Enum(_)
             | Type::Handle(_)
+            | Type::Queue(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -299,6 +307,7 @@ pub fn builtin_type(name: &str) -> Option<Type> {
         "format_error" => Type::Enum(3),
         "argument_error" => Type::Enum(4),
         "memory_error" => Type::Enum(5),
+        "queue_error" => Type::Enum(6),
         _ => return None,
     })
 }
@@ -306,7 +315,7 @@ pub fn builtin_type(name: &str) -> Option<Type> {
 /// The built-in type names (SPEC.md section 7.1), reserved.
 pub const BUILTIN_TYPE_NAMES: &[&str] = &[
     "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64", "bool", "str", "file", "listener", "connection",
-    "region", "io_error", "file_error", "net_error", "format_error", "argument_error", "memory_error",
+    "region", "io_error", "file_error", "net_error", "format_error", "argument_error", "memory_error", "queue_error",
 ];
 
 /// The built-in error enums (SPEC.md section 9.4), in enum-table order.
@@ -344,6 +353,7 @@ pub const BUILTIN_ENUMS: &[(&str, &[&str])] = &[
     ("format_error", &["no_room"]),
     ("argument_error", &["missing", "no_room"]),
     ("memory_error", &["no_memory", "no_room"]),
+    ("queue_error", &["full"]),
 ];
 
 #[cfg(test)]

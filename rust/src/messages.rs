@@ -496,7 +496,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.type",
         message: r#"Expected a type, found ${found}."#,
-        help: r#"Types are names like `i64`, `u8`, `f64` and `bool`, arrays like `array 16 of u8`, slices like `slice of u8` (parameters only), and optionals like `optional i64`."#,
+        help: r#"Types are names like `i64`, `u8`, `f64` and `bool`, arrays like `array 16 of u8`, slices like `slice of u8` (parameters only), optionals like `optional i64`, and queues like `queue of u64`."#,
         names: false,
     },
     Template {
@@ -515,6 +515,12 @@ pub const TEMPLATES: &[Template] = &[
         key: "syntax.slice_of",
         message: r#"Expected `of` after `slice`, found ${found}."#,
         help: r#"A slice type names its element type: `slice of u8`."#,
+        names: false,
+    },
+    Template {
+        key: "syntax.queue_of",
+        message: r#"Expected `of` after `queue`, found ${found}."#,
+        help: r#"A queue type names the type of its messages: `queue of u64`."#,
         names: false,
     },
     Template {
@@ -634,7 +640,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.statement",
         message: r#"Expected a statement or `end`, found ${found}."#,
-        help: r#"A statement is a `let`, `mutable`, `set`, `if`, `while`, `for`, `match`, `return`, `break`, `continue` or call, such as `print(text: "hi\n");`. A block closes with `end`."#,
+        help: r#"A statement is a `let`, `mutable`, `set`, `if`, `while`, `for`, `match`, `together`, `return`, `break`, `continue` or call, such as `print(text: "hi\n");`. A block closes with `end`."#,
         names: false,
     },
     Template {
@@ -748,13 +754,25 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.semicolon",
         message: r#"Expected `;` to end the statement, found ${found}."#,
-        help: r#"Every statement ends with `;`, except those that hold other statements: `if`, `while`, `for`, `match`, and those with an `otherwise` handler."#,
+        help: r#"Every statement ends with `;`, except those that hold other statements: `if`, `while`, `for`, `match`, `together`, and those with an `otherwise` handler."#,
         names: false,
     },
     Template {
         key: "syntax.call_end",
         message: r#"Expected `;` after the call to `${name}`, found ${found}."#,
         help: r#"A call statement ends with `;`. If the call can fail, handle it with `otherwise`: `${name}(...) otherwise`."#,
+        names: false,
+    },
+    Template {
+        key: "syntax.together_call",
+        message: r#"Expected a call in the `together` block, found ${found}."#,
+        help: r#"A `together` block holds only calls, each run on its own thread: `together`, then lines like `play(inout notes);`, then `end together`."#,
+        names: false,
+    },
+    Template {
+        key: "syntax.together_end",
+        message: r#"Expected `;` after the call to `${name}`, found ${found}."#,
+        help: r#"A call in a `together` block ends with `;` and has no handler: the function it calls can't fail. Handle failures inside that function."#,
         names: false,
     },
     Template {
@@ -1400,6 +1418,12 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "no_type_context.queue",
+        message: r#"The type of the messages `queue_create` makes room for isn't known here."#,
+        help: r#"Hold the queue in a `mutable` declared with its type, like `mutable notes: queue of u64 = queue_create(capacity: 64) otherwise ... end otherwise`, or return it from a function whose result is a queue."#,
+        names: false,
+    },
+    Template {
         key: "array_length",
         message: r#"This array has ${n} elements, but ${type} needs ${m}."#,
         help: r#"Give exactly ${m} values, or use `fill(value: ...)` to repeat one."#,
@@ -1535,6 +1559,12 @@ pub const TEMPLATES: &[Template] = &[
         key: "exclusive_access",
         message: r#"`${root}` is passed twice in this call, and one of them can change it."#,
         help: r#"While a call may change a variable, nothing else in the call may see it. To swap two elements, use `swap_elements(inout ${root}, index, place)`."#,
+        names: false,
+    },
+    Template {
+        key: "exclusive_access.together",
+        message: r#"`${root}` is passed to two calls in this `together` block, and one of them can change it."#,
+        help: r#"The calls run at the same time, so a variable that one of them may change can't go to another. Give each call its own variable. Threads pass values through a queue: several calls may take the same queue `inout`."#,
         names: false,
     },
     Template {
@@ -1906,7 +1936,25 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "not_realtime.memory",
         message: r#"`${name}` can't be called in a realtime function: taking or giving back memory can wait for the system."#,
-        help: r#"Take all the memory the real-time work needs before it starts, with `region_take` outside the realtime function, and pass the slices in as parameters."#,
+        help: r#"Take all the memory the real-time work needs before it starts, outside the realtime function, and pass it in as parameters: slices from `region_take`, and queues from `queue_create`."#,
+        names: false,
+    },
+    Template {
+        key: "not_realtime.together",
+        message: r#"A realtime function can't start threads: starting a thread can wait for the system."#,
+        help: r#"Start the threads outside the realtime function, then call it from one of them: a function that runs on its own thread may call a realtime function."#,
+        names: false,
+    },
+    Template {
+        key: "together_call.builtin",
+        message: r#"`${name}` is a built-in, and a `together` block runs only functions you write."#,
+        help: r#"Each call in a `together` block runs a function of yours on its own thread. Put the work in a function with no result and no `fails`, and call that function in the block."#,
+        names: false,
+    },
+    Template {
+        key: "together_call.result",
+        message: r#"`${name}` returns a value or can fail, so it can't run in a `together` block."#,
+        help: r#"A thread has nowhere to give a result or a failure. Call a function with no `returns` and no `fails`, and have it send what it finds through a queue: `queue_send(inout messages: results, message: total) otherwise ... end otherwise`."#,
         names: false,
     },
     Template {

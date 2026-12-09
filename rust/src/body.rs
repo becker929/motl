@@ -219,6 +219,7 @@ fn range_text(t: &Type) -> String {
         | Type::Struct(_)
         | Type::Enum(_)
         | Type::Handle(_)
+        | Type::Queue(_)
         | Type::Void
         | Type::Str
         | Type::IntLit
@@ -614,6 +615,7 @@ impl<'a> Fx<'a> {
             | Type::Struct(_)
             | Type::Enum(_)
             | Type::Handle(_)
+            | Type::Queue(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -669,7 +671,7 @@ impl<'a> Fx<'a> {
                     let t = self.expr(inner, None, nested);
                     match t {
                         Type::Unknown => Type::Unknown,
-                        Type::Optional(_) | Type::Slice(_) | Type::Void | Type::Str | Type::Handle(_) => {
+                        Type::Optional(_) | Type::Slice(_) | Type::Void | Type::Str | Type::Handle(_) | Type::Queue(_) => {
                             let shown = self.show(&t);
                             self.report("type_mismatch.argument", inner.pos, &[
                                 ("i", "1"), ("name", "some"), ("expected", "a value"), ("actual", &shown),
@@ -865,6 +867,7 @@ impl<'a> Fx<'a> {
                     | Type::Optional(_)
                     | Type::Enum(_)
                     | Type::Handle(_)
+                    | Type::Queue(_)
                     | Type::Void
                     | Type::Str
                     | Type::IntLit
@@ -906,6 +909,7 @@ impl<'a> Fx<'a> {
                         | Type::Struct(_)
                         | Type::Enum(_)
                         | Type::Handle(_)
+                        | Type::Queue(_)
                         | Type::Void
                         | Type::Str
                         | Type::IntLit
@@ -937,6 +941,7 @@ impl<'a> Fx<'a> {
                         | Type::Struct(_)
                         | Type::Enum(_)
                         | Type::Handle(_)
+                        | Type::Queue(_)
                         | Type::Void
                         | Type::Str
                         | Type::IntLit
@@ -1003,7 +1008,8 @@ impl<'a> Fx<'a> {
             }
             CallTarget::Builtin => {
                 if !crate::builtins_data::REALTIME.contains(&callee.root.as_str()) {
-                    let key = if callee.root.starts_with("region_") { "not_realtime.memory" } else { "not_realtime" };
+                    let memory = callee.root.starts_with("region_") || callee.root.starts_with("queue_");
+                    let key = if memory { "not_realtime.memory" } else { "not_realtime" };
                     self.report(key, callee.root_pos, &[("name", name)]);
                 }
             }
@@ -1331,6 +1337,7 @@ impl<'a> Fx<'a> {
             | Type::Optional(_)
             | Type::Struct(_)
             | Type::Handle(_)
+            | Type::Queue(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -1522,6 +1529,7 @@ impl<'a> Fx<'a> {
                         | Type::Optional(_)
                         | Type::Struct(_)
                         | Type::Handle(_)
+                        | Type::Queue(_)
                         | Type::Void
                         | Type::Str
                         | Type::IntLit
@@ -1540,6 +1548,9 @@ impl<'a> Fx<'a> {
                     };
                     (result, memory_error)
                 }
+                Some(Builtin::Special(
+                    s @ (Special::QueueCreate | Special::QueueSend | Special::QueueReceive | Special::QueueRelease),
+                )) => self.queue_call(callee, s, args, expected),
                 Some(Builtin::Special(s)) => (self.special(e, &callee.root, s, args, expected), None),
             },
         };
@@ -1682,6 +1693,73 @@ impl<'a> Fx<'a> {
             }
         }
         self.exclusive(args);
+    }
+
+    /// The queue built-ins (SPEC.md section 9.7): their result and error
+    /// choice. `queue of T` takes T from the queue the call is given, or for
+    /// `queue_create`, from the queue type expected.
+    fn queue_call(&mut self, callee: &Path, s: Special, args: &[Arg], expected: Option<&Type>) -> (Type, Option<usize>) {
+        let name = callee.text.as_str();
+        let sig = signature(&callee.root);
+        let labels = crate::builtins::labels(&callee.root);
+        let error_choice = |choice: &str| if let Some(Type::Enum(e)) = builtin_type(choice) { Some(e) } else { None };
+        if s == Special::QueueCreate {
+            self.fixed_args(name, callee.root_pos, &[(Mode::Let, U64)], args, &sig, &[], &labels);
+            let result = match expected {
+                Some(t @ Type::Queue(_)) => t.clone(),
+                Some(Type::Unknown) => Type::Unknown,
+                _ => {
+                    self.report("no_type_context.queue", callee.root_pos, &[]);
+                    Type::Unknown
+                }
+            };
+            return (result, error_choice("memory_error"));
+        }
+        // The queue's own type, if the first argument is a queue variable;
+        // anything else is checked against no type, then reported below.
+        let queue = match args.first().map(|a| &a.expr.kind) {
+            Some(ExprKind::Path(p)) if p.parts.is_empty() => self
+                .visible(&p.root)
+                .and_then(|i| self.locals.get(i))
+                .map(|l| l.ty.clone())
+                .filter(|t| matches!(t, Type::Queue(_)))
+                .unwrap_or(Type::Unknown),
+            _ => Type::Unknown,
+        };
+        let message = if let Type::Queue(t) = &queue { (**t).clone() } else { Type::Unknown };
+        let mode = if s == Special::QueueRelease { Mode::Sink } else { Mode::Inout };
+        let mut params = vec![(mode, queue.clone())];
+        if s == Special::QueueSend {
+            params.push((Mode::Let, message.clone()));
+        }
+        self.fixed_args(name, callee.root_pos, &params, args, &sig, &[], &labels);
+        if queue.unknown() && args.len() == params.len() {
+            if let Some(first) = args.first() {
+                let t = self.an.ty.get(first.expr.id).cloned().unwrap_or(Type::Unknown);
+                if !t.unknown() && !matches!(t, Type::Queue(_)) {
+                    let actual = self.show(&t);
+                    self.report(
+                        "type_mismatch.argument",
+                        first.expr.pos,
+                        &[("i", "1"), ("name", name), ("expected", "a queue"), ("actual", &actual), ("signature", &sig)],
+                    );
+                }
+            }
+        }
+        match s {
+            Special::QueueSend => (Type::Void, error_choice("queue_error")),
+            Special::QueueReceive if message.unknown() => (Type::Unknown, None),
+            Special::QueueReceive => (Type::Optional(Rc::new(message)), None),
+            Special::QueueRelease
+            | Special::QueueCreate
+            | Special::Print
+            | Special::Len
+            | Special::Fill
+            | Special::BytesOf
+            | Special::IsSome
+            | Special::SwapElems
+            | Special::RegionTake => (Type::Void, None),
+        }
     }
 
     /// The local an argument's path starts with, if it is a path.
@@ -1970,7 +2048,13 @@ impl<'a> Fx<'a> {
                 Special::Print | Special::SwapElems => Type::Void,
                 Special::IsSome => Type::Bool,
                 Special::Len => U64,
-                Special::Fill | Special::BytesOf | Special::RegionTake => Type::Unknown,
+                Special::Fill
+                | Special::BytesOf
+                | Special::RegionTake
+                | Special::QueueCreate
+                | Special::QueueSend
+                | Special::QueueReceive
+                | Special::QueueRelease => Type::Unknown,
             };
         }
         self.check_labels(args, &crate::builtins::labels(name), &sig, name);
@@ -1995,7 +2079,14 @@ impl<'a> Fx<'a> {
                         Special::SwapElems => Type::Void,
                         Special::IsSome => Type::Bool,
                         Special::Len => U64,
-                        Special::Print | Special::Fill | Special::BytesOf | Special::RegionTake => Type::Unknown,
+                        Special::Print
+                        | Special::Fill
+                        | Special::BytesOf
+                        | Special::RegionTake
+                        | Special::QueueCreate
+                        | Special::QueueSend
+                        | Special::QueueReceive
+                        | Special::QueueRelease => Type::Unknown,
                     };
                 }
             }
@@ -2012,7 +2103,11 @@ impl<'a> Fx<'a> {
         };
         match s {
             // checked with the fixed built-ins, in `call`
-            Special::RegionTake => {
+            Special::RegionTake
+            | Special::QueueCreate
+            | Special::QueueSend
+            | Special::QueueReceive
+            | Special::QueueRelease => {
                 self.bug(pos);
                 Type::Unknown
             }
@@ -2526,7 +2621,67 @@ impl<'a> Fx<'a> {
                 self.flush()?;
                 Ok(true)
             }
+            StatementKind::Together(calls) => {
+                self.together(s.pos, calls)?;
+                Ok(false)
+            }
         }
+    }
+
+    /// A `together` block (SPEC.md section 8.7): each call is a statement of
+    /// its own, checked in order. Exclusive access holds across the calls as
+    /// if they were one, except that several may take a queue `inout`.
+    fn together(&mut self, pos: Pos, calls: &Block) -> Result<()> {
+        if self.realtime {
+            self.report("not_realtime.together", pos, &[]);
+        }
+        self.flush()?;
+        let top = Ex { top: true, ..Ex::default() };
+        // (root, mode, whether it is a queue) of every earlier call's arguments
+        let mut earlier: Vec<(String, Mode, bool)> = Vec::new();
+        for s in &calls.statements {
+            // the parser makes every statement of the block a call
+            let StatementKind::Call { call, .. } = &s.kind else {
+                self.bug(s.pos);
+                return self.flush();
+            };
+            let t = self.expr(call, None, Ex { stmt: true, ..top });
+            match (&call.kind, self.an.call.get(call.id)) {
+                // a call on a struct's name is a struct literal (SPEC.md section 8.2)
+                (ExprKind::Struct { .. }, _) if !t.unknown() => {
+                    self.report("unused_result", call.pos, &[("name", &Self::callee_text(call))]);
+                }
+                (ExprKind::Call { callee, .. }, Some(CallTarget::User(f))) => {
+                    let has_result =
+                        self.p.funcs.get(*f).is_some_and(|info| info.result != Type::Void || info.fails.is_some());
+                    if has_result {
+                        self.report("together_call.result", callee.root_pos, &[("name", &callee.text)]);
+                    }
+                }
+                (ExprKind::Call { callee, .. }, Some(CallTarget::Builtin | CallTarget::NegLiteral)) => {
+                    self.report("together_call.builtin", callee.root_pos, &[("name", &callee.text)]);
+                }
+                _ => {}
+            }
+            let args: &[Arg] = if let ExprKind::Call { args, .. } = &call.kind { args } else { &[] };
+            let mut mine = Vec::new();
+            for arg in args {
+                let Some(root) = self.arg_root(arg) else { continue };
+                let queue = self.visible(&root).and_then(|i| self.locals.get(i)).is_some_and(|l| matches!(l.ty, Type::Queue(_)));
+                let clash = earlier.iter().any(|(r, mode, q)| {
+                    *r == root
+                        && (*mode != Mode::Let || arg.mode != Mode::Let)
+                        && !(*q && queue && *mode == Mode::Inout && arg.mode == Mode::Inout)
+                });
+                if clash {
+                    self.report("exclusive_access.together", arg.pos, &[("root", &root)]);
+                }
+                mine.push((root, arg.mode, queue));
+            }
+            earlier.extend(mine);
+            self.flush()?;
+        }
+        Ok(())
     }
 
     fn match_statement(&mut self, value: &Expr, arms: &[Arm], else_arm: &Option<(Pos, Block)>, close: Pos) -> Result<bool> {
@@ -2612,6 +2767,7 @@ impl<'a> Fx<'a> {
             | Type::Optional(_)
             | Type::Struct(_)
             | Type::Handle(_)
+            | Type::Queue(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -2678,6 +2834,7 @@ impl<'a> Fx<'a> {
             | Type::Optional(_)
             | Type::Struct(_)
             | Type::Handle(_)
+            | Type::Queue(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -2728,6 +2885,7 @@ impl<'a> Fx<'a> {
                 | Type::Optional(_)
                 | Type::Struct(_)
                 | Type::Handle(_)
+                | Type::Queue(_)
                 | Type::Void
                 | Type::Str
                 | Type::IntLit
@@ -2795,7 +2953,10 @@ pub fn conversion_allowed(kind: Conversion, from: &Type, to: &Type) -> bool {
 fn conversion_help(kind: Conversion, from: &Type, to: &Type, to_shown: &str) -> String {
     let is_enum = |t: &Type| matches!(t, Type::Enum(_));
     let not_number = |t: &Type| {
-        matches!(t, Type::Bool | Type::Array(..) | Type::Slice(_) | Type::Struct(_) | Type::Optional(_) | Type::Handle(_))
+        matches!(
+            t,
+            Type::Bool | Type::Array(..) | Type::Slice(_) | Type::Struct(_) | Type::Optional(_) | Type::Handle(_) | Type::Queue(_)
+        )
     };
     if from == to {
         format!("It is already {to_shown}. Remove the conversion.")
@@ -2903,6 +3064,7 @@ fn constants_in(p: &mut Program, an: &mut Annot, m: usize) -> Result<Vec<(usize,
                 TypeExprKind::Array { .. }
                 | TypeExprKind::Slice(_)
                 | TypeExprKind::Optional(_)
+                | TypeExprKind::Queue(_)
                 | TypeExprKind::Named { .. } => fx.type_of(&c.ty, TypePlace::Value, &c.name),
             };
             fx.flush()?;

@@ -49,25 +49,26 @@ fn check_file(bytes: &[u8], line_path: &str, testing: bool) -> Result<check::Pro
     check::check(vec![module], true, true, testing)
 }
 
-/// Checks the package in `dir` (SPEC.md section 12).
-fn check_package(dir: &str, testing: bool) -> Result<check::Program, CompileError> {
+/// Checks the package in `dir` (SPEC.md section 12). Also gives its stack
+/// budget.
+fn check_package(dir: &str, testing: bool) -> Result<(check::Program, u64), CompileError> {
     words::reset();
     let (cfg, modules) = package::load(dir, !testing)?;
-    check::check(modules, false, cfg.program, testing)
+    Ok((check::check(modules, false, cfg.program, testing)?, cfg.stack_budget))
 }
 
 /// Compiles one file, the module `main` (SPEC.md section 1). `line_path`
 /// is the path `#line` directives name. `testing` builds its tests.
 pub fn compile_file(bytes: &[u8], line_path: &str, testing: bool) -> Result<String, CompileError> {
     let program = check_file(bytes, line_path, testing)?;
-    emitter::emit(&program, testing)
+    emitter::emit(&program, testing, package::SINGLE_FILE_STACK_BUDGET)
 }
 
 /// Compiles the package in `dir` (SPEC.md section 12). `testing` builds
 /// its tests.
 pub fn compile_package(dir: &str, testing: bool) -> Result<String, CompileError> {
-    let program = check_package(dir, testing)?;
-    emitter::emit(&program, testing)
+    let (program, stack_budget) = check_package(dir, testing)?;
+    emitter::emit(&program, testing, stack_budget)
 }
 
 /// `motlc lsp`: the language server, on standard input and output, until
@@ -86,7 +87,7 @@ pub fn run_file(bytes: &[u8], line_path: &str, testing: bool, options: RunOption
 /// `motlc run` on a package: checks it exactly as `compile_package` does,
 /// then runs it, or with `testing`, runs its tests.
 pub fn run_package(dir: &str, testing: bool, options: RunOptions) -> Result<Outcome, CompileError> {
-    let program = check_package(dir, testing)?;
+    let (program, _) = check_package(dir, testing)?;
     Ok(interp::run(&program, testing, options))
 }
 

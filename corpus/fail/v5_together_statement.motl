@@ -1,0 +1,12 @@
+// expect: error syntax_error 5:3
+// A `together` block holds only calls.
+function main
+ together
+  let value: u64 = 1;
+  show(value);
+ end together
+end function
+
+function show takes value: u64
+ print_u64(value);
+end function

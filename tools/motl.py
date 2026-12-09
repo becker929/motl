@@ -129,6 +129,15 @@ def stack_bound(c_path, su_path, rt_su, budget, roots):
     return None
 
 
+def task_roots(c_path):
+    """The task functions of the `together` blocks in the emitted C. Each
+    runs on a thread of its own, so each is a root of the stack bound, and
+    `main`'s path doesn't go into them: the call graph sees only calls, and
+    `motl_together` reaches a task through a pointer (SPEC.md section 15.1)."""
+    src = open(c_path, encoding='utf-8').read()
+    return re.findall(r'^static void (t_0task[0-9]+)\(void \*t_0p\) \{$', src, re.M)
+
+
 def read_budget(pkg):
     for line in open(os.path.join(pkg, 'motl.toml'), encoding='utf-8'):
         m = re.fullmatch(r'stack_budget = ([0-9]+)\n?', line)
@@ -177,7 +186,7 @@ def build(target, compiler=motlkit.DEFAULT, mode='build', debug=False, exe=None)
         return result
     result['stage'] = 'stack'
     budget = read_budget(target) if is_pkg else SINGLE_FILE_BUDGET
-    over = stack_bound(c_path, obj[:-2] + '.su', rt_su, budget, ['main'])
+    over = stack_bound(c_path, obj[:-2] + '.su', rt_su, budget, ['main'] + task_roots(c_path))
     if over:
         need, path, dynamic = over
         if dynamic:

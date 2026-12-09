@@ -111,6 +111,8 @@ pub const ARGUMENT_NO_ROOM: u32 = 1;
 
 pub const MEMORY_NO_MEMORY: u32 = 0;
 pub const MEMORY_NO_ROOM: u32 = 1;
+/// queue_error's one variant.
+pub const QUEUE_FULL: u32 = 0;
 
 fn io_error(e: &std::io::Error) -> u32 {
     match e.raw_os_error() {

@@ -454,7 +454,7 @@ impl Parser<'_> {
         t
     }
 
-    /// type = "array" [ INT ] "of" type | "slice" "of" type | "optional" type | IDENT [ "." IDENT ]
+    /// type = "array" [ INT ] "of" type | "slice" "of" type | "optional" type | "queue" "of" type | IDENT [ "." IDENT ]
     fn type_inner(&mut self) -> Result<TypeExpr> {
         let first = self.peek().start;
         let pos = self.peek().pos;
@@ -486,6 +486,10 @@ impl Parser<'_> {
         } else if self.is_kw("optional") {
             self.advance()?;
             TypeExprKind::Optional(Box::new(self.type_expr()?))
+        } else if self.is_kw("queue") {
+            self.advance()?;
+            self.expect_kw("of", "syntax.queue_of", &[])?;
+            TypeExprKind::Queue(Box::new(self.type_expr()?))
         } else if let TokenKind::Ident(name) = self.peek().kind.clone() {
             let name_pos = self.advance()?.pos;
             if self.is_punct(Punct::Dot) {
@@ -557,7 +561,8 @@ impl Parser<'_> {
             TokenKind::Ident(name) => return self.name_statement(name, pos, depth),
             TokenKind::Keyword("constant") => return self.error("syntax.local_const", &[]),
             TokenKind::Keyword(
-                "let" | "mutable" | "set" | "if" | "while" | "for" | "match" | "return" | "fail" | "break" | "continue",
+                "let" | "mutable" | "set" | "if" | "while" | "for" | "match" | "return" | "fail" | "break" | "continue"
+                | "together",
             )
             | TokenKind::Punct(Punct::Underscore) => self.starter(depth)?,
             TokenKind::Int(_)
@@ -612,6 +617,7 @@ impl Parser<'_> {
                 StatementKind::For { name, name_pos, lo, hi, body }
             }
             TokenKind::Keyword("match") => self.match_statement(depth)?,
+            TokenKind::Keyword("together") => self.together(depth)?,
             TokenKind::Keyword("return") => {
                 self.advance()?;
                 if self.is_punct(Punct::Semicolon) {
@@ -760,6 +766,20 @@ impl Parser<'_> {
                 return Err(CompileError::syntax("syntax.after_builtin", token.pos, &found(&token), is_keyword, n));
             }
         }
+        let (call, callee) = self.call_head(pos, depth)?;
+        let otherwise = if self.is_punct(Punct::Semicolon) {
+            self.advance()?;
+            None
+        } else if self.is_kw("otherwise") {
+            Some(self.handler(depth)?)
+        } else {
+            return self.error("syntax.call_end", &[("name", &callee)]);
+        };
+        Ok(Statement { id: self.ids.stmt(), pos, kind: StatementKind::Call { call, otherwise } })
+    }
+
+    /// A call statement up to its `)`: the call, and the callee as written.
+    fn call_head(&mut self, pos: Pos, depth: u32) -> Result<(Expr, String)> {
         self.starter(depth)?;
         let start = self.peek().start;
         let path = self.path(true)?;
@@ -771,16 +791,42 @@ impl Parser<'_> {
             return self.error("syntax.after_name", &[("name", &last)]);
         }
         let callee = path.text.clone();
-        let call = self.call_rest(path, start, pos, None)?;
-        let otherwise = if self.is_punct(Punct::Semicolon) {
+        Ok((self.call_rest(path, start, pos, None)?, callee))
+    }
+
+    /// together_stmt = "together" together_call { together_call } "end" "together";
+    /// together_call = IDENT { "." IDENT } args ";". Each call is kept as a
+    /// call statement with no handler (SPEC.md section 8.7).
+    fn together(&mut self, depth: u32) -> Result<StatementKind> {
+        let open = self.advance()?.pos;
+        let ln = open.line.to_string();
+        let mut statements = Vec::new();
+        loop {
+            match self.peek().kind {
+                TokenKind::Keyword("end") if !statements.is_empty() => break,
+                TokenKind::Ident(_) => {}
+                TokenKind::Eof => return self.error("syntax.block_eof", &[("word", "together"), ("line", &ln)]),
+                TokenKind::Int(_)
+                | TokenKind::Float
+                | TokenKind::Str(_)
+                | TokenKind::Char(_)
+                | TokenKind::Keyword(_)
+                | TokenKind::Punct(_)
+                | TokenKind::Error => return self.error("syntax.together_call", &[]),
+            }
+            self.enter()?;
+            let pos = self.peek().pos;
+            let head = self.call_head(pos, depth + 1);
+            self.leave();
+            let (call, callee) = head?;
+            if !self.is_punct(Punct::Semicolon) {
+                return self.error("syntax.together_end", &[("name", &callee)]);
+            }
             self.advance()?;
-            None
-        } else if self.is_kw("otherwise") {
-            Some(self.handler(depth)?)
-        } else {
-            return self.error("syntax.call_end", &[("name", &callee)]);
-        };
-        Ok(Statement { id: self.ids.stmt(), pos, kind: StatementKind::Call { call, otherwise } })
+            statements.push(Statement { id: self.ids.stmt(), pos, kind: StatementKind::Call { call, otherwise: None } });
+        }
+        let close = self.end(depth, "together", open.line)?;
+        Ok(StatementKind::Together(Block { statements, open, close }))
     }
 
     /// if_stmt = "if" expr "then" { statement } [ "else" else_tail ] "end" "if";

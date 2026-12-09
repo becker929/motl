@@ -1,0 +1,2 @@
+error: not_realtime at 5:31: `queue_create` can't be called in a realtime function: taking or giving back memory can wait for the system.
+  help: Take all the memory the real-time work needs before it starts, outside the realtime function, and pass it in as parameters: slices from `region_take`, and queues from `queue_create`.

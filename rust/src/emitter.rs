@@ -71,6 +71,7 @@ fn type_key(t: &Type) -> Option<(u8, Type)> {
         | Type::F64
         | Type::Bool
         | Type::Handle(_)
+        | Type::Queue(_)
         | Type::Void
         | Type::Str
         | Type::IntLit
@@ -113,7 +114,17 @@ struct Em<'a> {
     result: Type,
     /// The first compiler bug found, reported instead of the C.
     bug: Option<CompileError>,
+    /// The task functions of `together` blocks (SPEC.md section 8.7), so
+    /// far: how many, and their definitions, which follow every function.
+    tasks: usize,
+    task_out: String,
+    /// The stack each task's thread gets: the budget plus the reserve
+    /// (SPEC.md section 15.1).
+    stack: u64,
 }
+
+/// The bytes the stack bound keeps for the C library (SPEC.md section 15.1).
+const STACK_RESERVE: u64 = 16384;
 
 impl<'a> Em<'a> {
     fn an(&self) -> &'a Annot {
@@ -226,6 +237,7 @@ impl<'a> Em<'a> {
             | Type::F64
             | Type::Bool
             | Type::Handle(_)
+            | Type::Queue(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -291,6 +303,7 @@ impl<'a> Em<'a> {
             | Type::F64
             | Type::Bool
             | Type::Handle(_)
+            | Type::Queue(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -311,6 +324,7 @@ impl<'a> Em<'a> {
             Type::Bool => "bool".to_string(),
             Type::Enum(e) if !self.p.enums.get(*e).is_some_and(crate::check::EnumInfo::has_data) => "uint32_t".to_string(),
             Type::Handle(h) => h.c_name().to_string(),
+            Type::Queue(_) => "motl_queue".to_string(),
             Type::Array(..) | Type::Optional(_) | Type::Slice(_) | Type::Struct(_) | Type::Enum(_) => {
                 match type_key(t).and_then(|key| self.type_names.get(&key)) {
                     Some(name) => name.clone(),
@@ -352,6 +366,7 @@ impl<'a> Em<'a> {
             | Type::Optional(_)
             | Type::Struct(_)
             | Type::Handle(_)
+            | Type::Queue(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -397,6 +412,7 @@ impl<'a> Em<'a> {
             | Type::Struct(_)
             | Type::Enum(_)
             | Type::Handle(_)
+            | Type::Queue(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -608,6 +624,7 @@ impl<'a> Em<'a> {
                         | Type::Optional(_)
                         | Type::Enum(_)
                         | Type::Handle(_)
+                        | Type::Queue(_)
                         | Type::Void
                         | Type::Str
                         | Type::IntLit
@@ -645,6 +662,7 @@ impl<'a> Em<'a> {
             | Type::Struct(_)
             | Type::Enum(_)
             | Type::Handle(_)
+            | Type::Queue(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -685,6 +703,7 @@ impl<'a> Em<'a> {
             | Type::Struct(_)
             | Type::Enum(_)
             | Type::Handle(_)
+            | Type::Queue(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -909,6 +928,7 @@ impl<'a> Em<'a> {
                     | Type::Struct(_)
                     | Type::Enum(_)
                     | Type::Handle(_)
+                    | Type::Queue(_)
                     | Type::Void
                     | Type::Str
                     | Type::IntLit
@@ -995,6 +1015,7 @@ impl<'a> Em<'a> {
                     | Type::Struct(_)
                     | Type::Enum(_)
                     | Type::Handle(_)
+                    | Type::Queue(_)
                     | Type::Void
                     | Type::Str
                     | Type::IntLit
@@ -1020,6 +1041,16 @@ impl<'a> Em<'a> {
                 none
             }
             "region_take" => self.region_take(args, t),
+            "queue_create" => self.queue_create(args, t),
+            "queue_send" => self.queue_send(args),
+            "queue_receive" => self.queue_receive(args, t),
+            "queue_release" => {
+                if let Some(messages) = self.first(args) {
+                    let v = self.expr(messages);
+                    self.line(&format!("motl_queue_release({v});"));
+                }
+                none
+            }
             _ => self.runtime_call(name, args, t),
         }
     }
@@ -1099,6 +1130,53 @@ impl<'a> Em<'a> {
         let cs = self.slice_cty(&elem, true);
         let out = self.temp(&cs, &format!("{{ {raw}, {count} }}"));
         (out, Some(code))
+    }
+
+    /// `queue_create(capacity: n)` for a `queue of T`: the runtime gets the
+    /// message size as `sizeof(T)` (SPEC.md section 9.7).
+    fn queue_create(&mut self, args: &[Arg], t: &Type) -> (String, Option<String>) {
+        let (Some(capacity), Type::Queue(message)) = (args.first(), t) else {
+            self.bug();
+            return (String::new(), None);
+        };
+        let capacity = self.expr(&capacity.expr);
+        let capacity = self.temp("uint64_t", &capacity);
+        let cm = self.cty(message);
+        let out = self.temp("motl_queue", "{0}");
+        let code = self.temp("uint32_t", &format!("motl_queue_create({capacity}, sizeof({cm}), &{out})"));
+        (out, Some(code))
+    }
+
+    /// `queue_send(inout messages, message: value)`: the runtime copies the
+    /// message from memory, so it is held in a temporary of the queue's
+    /// message type first, which also widens it.
+    fn queue_send(&mut self, args: &[Arg]) -> (String, Option<String>) {
+        let (Some(messages), Some(message)) = (args.first(), args.get(1)) else {
+            self.bug();
+            return (String::new(), None);
+        };
+        let Type::Queue(mt) = self.ty_of(&messages.expr) else {
+            self.bug();
+            return (String::new(), None);
+        };
+        let queue = format!("&{}", self.expr(&messages.expr));
+        let v = self.expr(&message.expr);
+        let cm = self.cty(&mt);
+        let held = self.temp(&cm, &v);
+        let code = self.temp("uint32_t", &format!("motl_queue_send({queue}, &{held})"));
+        (String::new(), Some(code))
+    }
+
+    /// `queue_receive(inout messages)`: an optional whose value the runtime
+    /// writes, and whose `has` says if it did.
+    fn queue_receive(&mut self, args: &[Arg], t: &Type) -> (String, Option<String>) {
+        let Some(messages) = self.first(args) else { return (String::new(), None) };
+        let queue = format!("&{}", self.expr(messages));
+        let co = self.cty(t);
+        let out = self.temp(&co, "{0}");
+        let got = self.temp("bool", &format!("motl_queue_receive({queue}, &{out}.value)"));
+        self.line(&format!("{out}.has = {got};"));
+        (out, None)
     }
 
     fn runtime_call(&mut self, name: &str, args: &[Arg], t: &Type) -> (String, Option<String>) {
@@ -1272,6 +1350,7 @@ impl<'a> Em<'a> {
                 }
             }
             StatementKind::If { cond, then, otherwise } => self.if_statement(s.pos.line, cond, then, otherwise),
+            StatementKind::Together(calls) => self.together(calls),
             StatementKind::While { cond, body } => {
                 self.line("while (1) {");
                 self.indent += 1;
@@ -1367,6 +1446,79 @@ impl<'a> Em<'a> {
 
     /// Emits a `match` as a chain of `if`s; returns how many blocks are
     /// left open.
+    /// A `together` block (SPEC.md section 8.7). Each call's arguments are
+    /// evaluated into a struct of its own, in source order; then the
+    /// runtime runs each call's task function on its own thread, and
+    /// returns when every one has returned.
+    fn together(&mut self, calls: &Block) {
+        let p = self.p;
+        let line = self.line;
+        let mut entries = Vec::new();
+        for s in &calls.statements {
+            self.line = s.pos.line;
+            let StatementKind::Call { call, .. } = &s.kind else {
+                self.bug();
+                return;
+            };
+            let (ExprKind::Call { args, .. }, Some(CallTarget::User(f))) = (&call.kind, self.an().call.get(call.id))
+            else {
+                self.bug();
+                return;
+            };
+            let Some(info) = self.entry(&p.funcs, *f) else { return };
+            // each member as the callee's parameter has it, by the same name
+            let mut fields = Vec::new();
+            let mut values = Vec::new();
+            for (k, (arg, (mode, name, pty))) in args.iter().zip(&info.params).enumerate() {
+                let c = match (mode, pty) {
+                    (Mode::Inout, Type::Slice(e)) => self.slice_cty(e, true),
+                    (Mode::Inout, _) => format!("{} *", self.cty(pty)),
+                    (Mode::Let | Mode::Sink, _) => self.cty(pty),
+                };
+                let sep = if c.ends_with('*') { "" } else { " " };
+                fields.push(format!("{c}{sep}v_{name};"));
+                let later = args.iter().skip(k + 1).any(|a| contains_call(&a.expr));
+                values.push(self.arg(arg, *mode, pty, later));
+            }
+            self.tasks += 1;
+            let n = self.tasks;
+            let job = format!("struct t_0job{n}");
+            if fields.is_empty() {
+                // C has no empty structs
+                fields.push("uint8_t t_0none;".to_string());
+                values.push("0".to_string());
+            }
+            let _ = writeln!(self.types, "{job} {{ {} }};", fields.join(" "));
+            let held = self.temp(&job, &format!("{{ {} }}", values.join(", ")));
+            let prefix = self.entry(&p.modules, info.module).map_or("", |md| md.c_prefix.as_str());
+            let callee = format!("{prefix}{}", info.name);
+            let cargs: Vec<String> = info.params.iter().map(|(_, name, _)| format!("t_0job->v_{name}")).collect();
+            self.task(n, &job, &format!("{callee}({});", cargs.join(", ")));
+            entries.push(format!("{{ t_0task{n}, &{held} }}"));
+        }
+        self.line = line;
+        let list = self.temp_name();
+        self.line(&format!("motl_task {list}[{}] = {{ {} }};", entries.len(), entries.join(", ")));
+        self.line(&format!("motl_together({list}, UINT64_C({}), UINT64_C({}));", entries.len(), self.stack));
+    }
+
+    /// Task function `n`: it takes its arguments' struct by a pointer,
+    /// which it may only convert (SPEC.md section 15.2), and makes the call.
+    fn task(&mut self, n: usize, job: &str, call: &str) {
+        let out = std::mem::take(&mut self.out);
+        let indent = std::mem::replace(&mut self.indent, 1);
+        let _ = write!(self.out, "\nstatic void t_0task{n}(void *t_0p) {{\n");
+        self.line(&format!("{job} *t_0job = t_0p;"));
+        if call.ends_with("();") {
+            self.line("(void)t_0job;");
+        }
+        self.line(call);
+        self.out.push_str("}\n");
+        let task = std::mem::replace(&mut self.out, out);
+        self.task_out.push_str(&task);
+        self.indent = indent;
+    }
+
     fn arms(&mut self, v: &str, vt: &Type, arms: &[Arm], else_arm: Option<&Block>, line: u32) -> usize {
         let mut opened = 0;
         // a choice with data is matched on its tag
@@ -1395,6 +1547,7 @@ impl<'a> Em<'a> {
                     | Type::Struct(_)
                     | Type::Enum(_)
                     | Type::Handle(_)
+                    | Type::Queue(_)
                     | Type::Void
                     | Type::Str
                     | Type::IntLit
@@ -1709,7 +1862,8 @@ fn statement_ends(s: &Statement) -> bool {
         | StatementKind::Call { .. }
         | StatementKind::If { .. }
         | StatementKind::While { .. }
-        | StatementKind::For { .. } => false,
+        | StatementKind::For { .. }
+        | StatementKind::Together(_) => false,
     }
 }
 
@@ -1803,8 +1957,8 @@ fn calls_in_block(p: &Program, b: &Block, out: &mut Vec<usize>) {
 }
 
 /// The C program. `testing` emits the tests and the test harness instead of
-/// running `main`.
-pub fn emit(p: &Program, testing: bool) -> Result<String> {
+/// running `main`. `stack_budget` is the package's (SPEC.md section 15.1).
+pub fn emit(p: &Program, testing: bool, stack_budget: u64) -> Result<String> {
     let mut em = Em {
         p,
         types: String::new(),
@@ -1821,6 +1975,9 @@ pub fn emit(p: &Program, testing: bool) -> Result<String> {
         fail_of: HashMap::new(),
         result: Type::Void,
         bug: None,
+        tasks: 0,
+        task_out: String::new(),
+        stack: stack_budget.saturating_add(STACK_RESERVE),
     };
     let roots: Vec<(usize, usize)> = if testing {
         p.tests.iter().map(|t| (t.module, t.item)).collect()
@@ -1885,7 +2042,11 @@ pub fn emit(p: &Program, testing: bool) -> Result<String> {
             let _ = writeln!(out, "static void t_{i}(void);");
         }
     }
+    for n in 1..=em.tasks {
+        let _ = writeln!(out, "static void t_0task{n}(void *t_0p);");
+    }
     out.push_str(&em.out);
+    out.push_str(&em.task_out);
     out.push('\n');
     if testing {
         let mut names = Vec::new();
@@ -1961,10 +2122,13 @@ mod tests {
             locals: HashMap::new(),
             used_consts: HashSet::new(),
             fails: false,
-        fail_data: false,
-        fail_of: HashMap::new(),
+            fail_data: false,
+            fail_of: HashMap::new(),
             result: Type::Void,
             bug: None,
+            tasks: 0,
+            task_out: String::new(),
+            stack: 1_048_576 + STACK_RESERVE,
         }
     }
 
