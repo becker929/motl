@@ -21,6 +21,13 @@ name = "motlc_fuzz"
 path = "src/bin/motlc_fuzz.rs"
 test = false
 
+# Checks and the stored form, for a page: `make wasm` builds it for
+# WebAssembly (rust/README.md, "WebAssembly").
+[[bin]]
+name = "motlc_wasm"
+path = "src/bin/motlc_wasm.rs"
+test = false
+
 # None. ROADMAP.md: the compiler has no dependencies, and any exception is
 # listed in rust/README.md first. `cargo test` checks this section is empty.
 [dependencies]
@@ -40,6 +47,17 @@ overflow-checks = true
 # Recompile only what an edit changed: about 1 second instead of 10. In CI
 # the Makefile turns this off with CARGO_INCREMENTAL=0.
 incremental = true
+
+# The WebAssembly build (`make wasm`): optimized for size, since a page
+# downloads it. Release's overflow checks stay on.
+[profile.wasm]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+incremental = false
+strip = true
 
 # ROADMAP.md, phase 1. A new node kind lists every match to update, and the
 # compiler never panics: what would panic is `internal_error` instead.

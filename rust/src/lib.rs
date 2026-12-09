@@ -2,6 +2,10 @@
 //! compiler and its reference interpreter (`interp/`); `main.rs` is its
 //! command line and `bin/motlc_fuzz.rs` its fuzzer.
 //!
+//! The compiler builds for WebAssembly too (`wasm32-wasip1`), without the
+//! interpreter, which needs a Unix: `bin/motlc_wasm.rs` checks and formats
+//! there (rust/README.md, "WebAssembly").
+//!
 //! The compiler never panics: every lookup that a correct compiler can't
 //! miss reports `internal_error` instead (MESSAGES.md section 9), and the
 //! parser bounds the nesting depth (SPEC.md section 4.3), so no input can
@@ -18,6 +22,7 @@ mod emitter;
 mod error;
 mod format;
 mod handles;
+#[cfg(unix)]
 mod interp;
 mod lexer;
 mod lexicon_data;
@@ -33,6 +38,7 @@ mod walk;
 mod words;
 
 pub use error::{CompileError, Pos};
+#[cfg(unix)]
 pub use interp::{Ending, Options as RunOptions, Outcome};
 
 /// The stack the compiler runs on. The deepest program the parser accepts
@@ -76,8 +82,25 @@ pub fn lsp() -> u8 {
     on_big_stack(|| lsp::serve(std::io::stdin().lock(), std::io::stdout().lock())).unwrap_or(1)
 }
 
+/// Checks one file as `compile_file` does, and writes no C.
+pub fn check_text(bytes: &[u8], testing: bool) -> Result<(), CompileError> {
+    check_file(bytes, "main.motl", testing).map(|_| ())
+}
+
+/// Checks a package held in memory as `compile_package` does, and writes
+/// no C. `files` are its `motl.toml`, its `glossary.txt` if it has one, and
+/// its modules under `src/`, each by its path in the package. Nothing is
+/// read from disk.
+pub fn check_package_files(files: Vec<(String, Vec<u8>)>, testing: bool) -> Result<(), CompileError> {
+    words::reset();
+    let files: package::Overlay = files.into_iter().map(|(path, bytes)| (std::path::PathBuf::from(path), bytes)).collect();
+    let (cfg, modules) = package::load_memory(&files, !testing)?;
+    check::check(modules, false, cfg.program, testing).map(|_| ())
+}
+
 /// `motlc run`: checks one file exactly as `compile_file` does, then runs
 /// it in the interpreter, or with `testing`, runs its tests.
+#[cfg(unix)]
 pub fn run_file(bytes: &[u8], line_path: &str, testing: bool, options: RunOptions) -> Result<Outcome, CompileError> {
     let program = check_file(bytes, line_path, testing)?;
     Ok(interp::run(&program, testing, options))
@@ -85,6 +108,7 @@ pub fn run_file(bytes: &[u8], line_path: &str, testing: bool, options: RunOption
 
 /// `motlc run` on a package: checks it exactly as `compile_package` does,
 /// then runs it, or with `testing`, runs its tests.
+#[cfg(unix)]
 pub fn run_package(dir: &str, testing: bool, options: RunOptions) -> Result<Outcome, CompileError> {
     let program = check_package(dir, testing)?;
     Ok(interp::run(&program, testing, options))
@@ -158,6 +182,32 @@ mod tests {
     fn reports_the_first_error() {
         let e = compile_file(b"function main\nend function", "x.motl", false).expect_err("no final newline");
         assert_eq!(e.code, "bad_whitespace");
+    }
+
+    /// A corpus package's files, as `check_package_files` takes them.
+    fn package_files(name: &str, paths: &[&str]) -> Vec<(String, Vec<u8>)> {
+        let dir = format!("{}/../corpus/pkg/{name}", env!("CARGO_MANIFEST_DIR"));
+        paths.iter().map(|p| (p.to_string(), std::fs::read(format!("{dir}/{p}")).expect("reads"))).collect()
+    }
+
+    #[test]
+    fn checks_a_package_held_in_memory_as_on_disk() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../corpus/pkg/error_in_module");
+        let on_disk = compile_package(dir, false).expect_err("a type error").to_string();
+        let files = package_files("error_in_module", &["motl.toml", "src/helpers.motl", "src/main.motl"]);
+        let in_memory = check_package_files(files, false).expect_err("a type error").to_string();
+        assert_eq!(in_memory, on_disk);
+        assert!(in_memory.starts_with("error: type_mismatch at src/helpers.motl:2:14: "), "{in_memory}");
+        let nested = package_files("nested_module", &["motl.toml", "src/main.motl", "src/net/http.motl"]);
+        assert!(check_package_files(nested, false).is_ok(), "src/net/http.motl is the module net.http");
+    }
+
+    #[test]
+    fn a_package_in_memory_reads_nothing_from_disk() {
+        let files = vec![("src/main.motl".to_string(), HELLO.as_bytes().to_vec())];
+        let e = check_package_files(files, false).expect_err("no motl.toml");
+        assert_eq!((e.code.as_str(), e.path.as_deref(), e.pos), ("bad_config", Some("motl.toml"), Pos::START));
+        assert!(check_text(HELLO.as_bytes(), false).is_ok());
     }
 
     #[test]
