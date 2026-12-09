@@ -1,0 +1,20 @@
+# Two bars at 97 BPM, where a step isn't a whole number of samples.
+rate 44100
+tempo 90
+tempo 97
+length 32
+   # an indented comment, then a line of spaces
+   
+0 hat closed 60
+0 hat open 60
+0 kick 60 100
+1 pad 72 1 90
+3 pad 36 12 127
+8 kick 200 127
+12 kick 20 1
+16 hat open 127
+17 hat open 127
+24 pad 127 1024 40
+24 pad 0 4 127
+31 kick 55 127
+31 hat closed 127

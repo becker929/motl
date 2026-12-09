@@ -1,6 +1,6 @@
 # Target programs
 
-The first five are the programs the design doc names as v0.1's proof; `wav_tools` is the first of phase 3's audio programs (ROADMAP.md). Each is yours to write by hand in MotL. This folder holds what you need to know you're done: a brief, input fixtures, and a checker. There are no MotL solutions here.
+The first five are the programs the design doc names as v0.1's proof; `wav_tools` and `render` are the first of phase 3's audio programs (ROADMAP.md). Each is yours to write by hand in MotL. This folder holds what you need to know you're done: a brief, input fixtures, and a checker. There are no MotL solutions here.
 
 | Program | What it exercises |
 |---|---|
@@ -10,6 +10,7 @@ The first five are the programs the design doc names as v0.1's proof; `wav_tools
 | [mp3_to_wav](mp3_to_wav/README.md) | bit-level parsing, Huffman tables, big constant tables, floats, the stack bound under load |
 | [http_server](http_server/README.md) ([tutorial](http_server/TUTORIAL.md)) | sockets, error unions on every call, move-only handles, timeouts, byte parsing |
 | [wav_tools](wav_tools/README.md) | regions, program arguments, the math library, choices with data, WAV files, BS.1770 loudness |
+| [render](render/README.md) | choices with data, the math library, sample-accurate sequencing, parsing text, regions |
 
 ## How to work on one
 
@@ -28,6 +29,6 @@ For the HTTP server there's also a fuzzer, [fuzz_http.py](fuzz_http.py), which s
 
 The checker builds the package with the driver (checker, stack bound and all), copies the fixtures into a fresh directory, runs the program there, and compares.
 
-The v0.1 programs read and write fixed file names in the current directory. `wav_tools` takes its files as arguments (SPEC.md section 9.5).
+The v0.1 programs read and write fixed file names in the current directory. `wav_tools` and `render` take their files as arguments (SPEC.md section 9.5).
 
-`python3 -I targets/make_fixtures.py` regenerates the fixtures for every program but `mp3_to_wav` from reference implementations written in Python (for `wav_tools`, [bs1770.py](bs1770.py)). The MP3 fixtures are made with ffmpeg (see that README).
+`python3 -I targets/make_fixtures.py` regenerates the fixtures for every program but `mp3_to_wav` from reference implementations written in Python (for `wav_tools`, [bs1770.py](bs1770.py); for `render`, [synth.py](synth.py)). The MP3 fixtures are made with ffmpeg (see that README).

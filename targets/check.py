@@ -3,8 +3,8 @@
     python3 -I targets/check.py NAME PACKAGE_DIR [--compiler rust|all]
     python3 -I targets/check.py all WORKSPACE_DIR [--compiler rust|all]
 
-NAME is parser, graph_search, game_loop, mp3_to_wav, http_server or
-wav_tools.
+NAME is parser, graph_search, game_loop, mp3_to_wav, http_server,
+wav_tools or render.
 PACKAGE_DIR is your MotL package for it (with motl.toml). The checker
 builds it with the driver, copies the fixtures into a fresh directory, runs
 the program there, and compares what it did with what the README asks for.
@@ -32,6 +32,7 @@ sys.path.insert(0, HERE)
 import bs1770  # noqa: E402
 import motl  # noqa: E402
 import motlkit  # noqa: E402
+import synth  # noqa: E402
 
 
 def fixtures(name, work):
@@ -316,7 +317,57 @@ def check_wav_output(work, args, output, before, want_status):
     return problems
 
 
-TARGETS = ('parser', 'graph_search', 'game_loop', 'mp3_to_wav', 'http_server', 'wav_tools')
+def check_render(exe, work):
+    status = 0
+    for args in synth.COMMANDS:
+        line = 'render ' + ' '.join(args)
+        want, want_status, golden = synth.expected(work, args)
+        output = args[1] if len(args) == 2 else None
+        before = open(os.path.join(work, output), 'rb').read() if output and os.path.exists(os.path.join(work, output)) else None
+        try:
+            p = subprocess.run([exe] + args, cwd=work, capture_output=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            print('FAIL %s: still running after 60 s' % line)
+            status = 1
+            continue
+        got = p.stdout.decode('utf-8', 'replace')
+        problems = []
+        if p.returncode != want_status:
+            problems.append('exit status %d, want %d' % (p.returncode, want_status))
+        if got != want:
+            problems.append('printed %r, want %r' % (got, want))
+        if output:
+            path = os.path.join(work, output)
+            if golden is None:
+                after = open(path, 'rb').read() if os.path.exists(path) else None
+                if after != before:
+                    problems.append('%s was %s' % (output, 'changed' if before else 'written'))
+            else:
+                problems += same_render(path, os.path.join(HERE, 'render', 'fixtures', golden), output)
+        print('%s %s%s' % ('FAIL' if problems else 'PASS', line, ''.join('\n     ' + x for x in problems)))
+        status |= 1 if problems else 0
+    return status
+
+
+def same_render(path, golden, output):
+    """A render's file against the golden one: the same header, and every
+    sample within 0.00001 (-100 dBFS)."""
+    if not os.path.exists(path):
+        return ['%s was not written' % output]
+    want_raw, raw = open(golden, 'rb').read(), open(path, 'rb').read()
+    if raw[:44] != want_raw[:44] or len(raw) != len(want_raw):
+        return ['%s starts %s and is %d bytes; want %s and %d bytes' % (
+            output, raw[:44].hex(' '), len(raw), want_raw[:44].hex(' '), len(want_raw))]
+    count = (len(raw) - 44) // 4
+    got, want = struct.unpack('<%df' % count, raw[44:]), struct.unpack('<%df' % count, want_raw[44:])
+    rate = struct.unpack('<I', want_raw[24:28])[0]
+    for i, (a, b) in enumerate(zip(got, want)):
+        if not abs(a - b) <= 1e-5:
+            return ['%s: sample %d (%.4f s) is %r, want %r' % (output, i, i / rate, a, b)]
+    return []
+
+
+TARGETS = ('parser', 'graph_search', 'game_loop', 'mp3_to_wav', 'http_server', 'wav_tools', 'render')
 
 
 def check_all(workspace, compilers):
@@ -377,6 +428,8 @@ def check_one(name, exe):
             return check_http(exe, work)
         if name == 'wav_tools':
             return check_wav(exe, work)
+        if name == 'render':
+            return check_render(exe, work)
         return run_text(name, exe, work, 2.0 if name == 'game_loop' else 0.0)
 
 

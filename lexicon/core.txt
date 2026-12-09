@@ -51,6 +51,7 @@ choice: a type whose value is one of a fixed list of variants
 class: a group that things are sorted into
 clock: the source of the current time
 close: finish using a handle and give it back to the system
+closed: not open
 code: a number that stands for a fixed meaning
 color: a kind of colour, as in red, green or blue
 column: a position across a line or grid, counted from one side
@@ -105,6 +106,7 @@ factor: a number that another is multiplied by
 failure: an error value returned by a call that failed
 false: the bool value that is not true
 favorite: the one liked best
+fifth: number five in order
 file: a named sequence of bytes kept by the system
 fill: give every element the same value
 filled: given a value in every place
@@ -119,6 +121,7 @@ folder: a directory in a file system
 forever: with no end
 format: write a value out as text
 found: located by a search
+fourth: number four in order
 from: starting at
 front: the end of a sequence that items leave from first
 full: holding as much as it can
@@ -143,6 +146,7 @@ helper: a function that does part of another's work
 helpers: more than one helper
 high: the upper bound of a range
 hits: times a search found what it looked for
+hold: keep; how long something is kept
 holder: a struct that holds another value
 hyperbolic: of the hyperbola, as the hyperbolic tangent is
 i16: the 16-bit signed integer type
@@ -227,6 +231,7 @@ number: a numeric value
 numbers: more than one number
 numeric: made of numbers
 of: belonging to
+offset: a distance from a start
 ok: success, with no error
 one: the number 1
 oops: a deliberate mistake, in a test
@@ -281,8 +286,11 @@ running: kept up to date as a loop goes
 same: equal, not different
 scratch: a temporary value used during work
 second: coming after the first
+seconds: units of time, sixty to a minute
 secret: kept from others
 set: give a variable a new value
+settings: the values that choose how something works
+setup: how something is set up: its settings
 seven: the number 7
 shade: a colour, as a value of an enum of colours
 shift: move bits left or right
@@ -300,6 +308,7 @@ smallest: least in size or value
 some: the optional value that holds one
 source: the place that data is moved from
 space: room to store data, or the character between words
+span: a stretch from a start to an end
 spot: the position where something was found
 square: a number times itself
 stack: a store where the last item added is the first taken out
@@ -326,6 +335,7 @@ text: a sequence of characters
 then: after that, as when a condition holds
 third: coming after the second
 three: the number 3
+time: when something happens, or how long it takes
 timed: having a time limit that ran out
 timeout: the longest time to wait
 tiny: very small
@@ -360,6 +370,7 @@ widened: converted to a type with more bits
 width: the size from side to side
 with: together with
 word: a sequence of letters
+words: more than one word
 world: everything, as in hello world
 worse: less good
 wrap: arithmetic that wraps around modulo a power of two
