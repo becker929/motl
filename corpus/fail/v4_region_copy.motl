@@ -1,0 +1,8 @@
+// expect: error handle_copy 6:26
+function main
+ mutable memory: region = region_create(bytes: 64) otherwise
+  return;
+ end otherwise
+ mutable other: region = memory;
+ region_release(sink other);
+end function

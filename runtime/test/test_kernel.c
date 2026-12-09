@@ -260,9 +260,32 @@ static void sockets(void) {
     check(s == 0, "conn_abort: the peer sees a reset");
 }
 
+/* Regions (SPEC.md section 9.6): zeroed, aligned to 16, no_room takes nothing. */
+static void regions(void) {
+    motl_region r;
+    void *a = NULL, *b = NULL, *c = NULL;
+    uint64_t i, zero = 1;
+    check(motl_region_create(100, &r) == 0, "region_create 100 bytes");
+    check(motl_region_take(&r, 3, 1, &a) == 0 && a == r.base, "a first take starts at the base");
+    check(motl_region_take(&r, 2, 8, &b) == 0 && (uint8_t *)b == r.base + 16, "the next take is aligned to 16");
+    for (i = 0; i < 16; i++) zero &= ((uint8_t *)b)[i] == 0;
+    check(zero == 1, "taken memory is zero");
+    check(motl_region_take(&r, 100, 1, &c) == IS(MOTL_MEMORY_NO_ROOM) && c == NULL, "too much is no_room");
+    check(r.used == 32, "no_room takes nothing");
+    check(motl_region_take(&r, UINT64_MAX, 8, &c) == IS(MOTL_MEMORY_NO_ROOM), "a size that overflows is no_room");
+    check(motl_region_take(&r, 68, 1, &c) == 0 && r.used == 100, "the last byte can be taken");
+    check(motl_region_take(&r, 0, 4, &c) == IS(MOTL_MEMORY_NO_ROOM) || r.used == 100, "an empty take at the end");
+    motl_region_release(r);
+    check(motl_region_create(0, &r) == 0 && r.base == NULL, "a region of 0 bytes");
+    check(motl_region_take(&r, 1, 1, &c) == IS(MOTL_MEMORY_NO_ROOM), "nothing fits in 0 bytes");
+    motl_region_release(r);
+    check(motl_region_create(UINT64_MAX, &r) == IS(MOTL_MEMORY_NO_MEMORY), "an impossible size is no_memory");
+}
+
 int main(void) {
     files();
     sockets();
+    regions();
     printf("%s\n", failures ? "FAIL" : "all passed");
     return failures ? 1 : 0;
 }

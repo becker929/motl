@@ -1,6 +1,6 @@
 # MotL v0.4
 
-This is the language the compiler implements: MotL v0.4, as far as it is built. It is MotL v0.1 as described in the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB). v0.2 changed the syntax so every mark has one job and everything else is a word; v0.3 settled the decisions in DECISIONS.md (section 4); v0.4 adds what offline audio needs. Built so far: math operations, float printing, program arguments and choices with data. Regions come next. Where this file and the compilers disagree, this file wins. Where this file is unclear, fix this file first, then the compilers.
+This is the language the compiler implements: MotL v0.4, as far as it is built. It is MotL v0.1 as described in the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB). v0.2 changed the syntax so every mark has one job and everything else is a word; v0.3 settled the decisions in DECISIONS.md (section 4); v0.4 adds what offline audio needs. It adds math operations, float printing, program arguments, choices with data and regions. Where this file and the compilers disagree, this file wins. Where this file is unclear, fix this file first, then the compilers.
 
 v0.4 has integer and float types, booleans, fixed arrays, slices (as parameters only), structs, closed choices (whose variants may carry data), optionals, error unions, functions with parameter modes, move-only handles, modules and packages, tests, and a small runtime for output, files, sockets, time and program arguments. Anything not described here is absent.
 
@@ -255,13 +255,13 @@ The first statement, value or type deeper than level 200 is `nesting_too_deep`, 
 | `optional T` | an optional: `some value` or `none` | compiler's choice |
 | a struct name | a struct value | compiler's choice |
 | a choice name | one of the choice's variants | compiler's choice |
-| `file` `listener` `connection` | move-only handles (section 7) | `motl_file` and so on |
+| `file` `listener` `connection` `region` | move-only handles (section 7) | `motl_file` and so on |
 
 Every type except the handles is a **value type**: assigning or passing it copies it, and no two variables ever share storage.
 
 - `N` in `array N of T` is an `INT` from 1 to 4294967295. Otherwise `bad_array_size` at the `INT`.
 - `T` in `array N of T` and `slice of T` is any value type except a slice. `T` in `optional T` is any value type except a slice or an optional. A slice there is `slice_position`; an optional there is `unknown_type` at `T` (`optional optional i64` is at the second `optional`).
-- A slice type is legal only as the type of a parameter. Anywhere else: `slice_position` at the `slice`.
+- A slice type is legal only as the type of a parameter, or of a `mutable` whose value is `region_take(...)` (section 9.6). Anywhere else: `slice_position` at the `slice`.
 - A handle type is legal only as the type of a parameter, a function result, or a `mutable`. Inside an array, struct field, optional or constant, or as a `let`: `handle_in_value` at the type's name. A handle parameter must be `inout` or `sink`: otherwise `mode_mismatch` at the parameter's name.
 - A struct may not contain itself, directly or through other structs, arrays, optionals or the data of a choice's variants: `recursive_type` at the type of the field that leads into the cycle, in the struct or variant declared first (in module order and source order) among those in the cycle; if it has several such fields, the first.
 - A type name is a built-in type, a struct or choice declared in this module, or `module.name` for a `public` struct or choice of a used module. Otherwise `unknown_type`.
@@ -410,7 +410,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 
 - Each module has one namespace for its items (functions, structs, choices, constants) and its `use` names. Two items with the same name: `duplicate_function` at the second if both are functions, otherwise `duplicate_name` at the second.
 - A parameter, local variable or `for` variable may not take a name that is visible where it is declared (section 7.1's next rule), nor the name of an item or `use` name of the module. Otherwise `shadowing` at the second declaration. Sibling blocks may reuse a name: the `then` and `else` blocks of an `if`, two arms of a `match`, or two loops one after the other may each declare `size`. A handler's `failure` is the one exception: it hides the `failure` of a handler around it (section 8.3).
-- The names of the built-in operations and runtime functions, the built-in type names (`i8` … `u64`, `f32`, `f64`, `bool`, `str`, `file`, `listener`, `connection`, `io_error`, `file_error`, `net_error`, `format_error`, `argument_error`), and the words `loop until repeat foreach switch case select elif elsif elseif` are reserved. The last group is reserved so that habits from other languages get a clear message, and so that MotL can use them later. Declaring anything with a reserved name: `reserved_name`. Struct fields and choice variants are not names in this sense: they may be any identifier, reserved words included, except that two fields of one struct, or two variants of one choice, may not share a name (`duplicate_field`, `duplicate_variant`). They must still be made of words (section 7.5).
+- The names of the built-in operations and runtime functions, the built-in type names (`i8` … `u64`, `f32`, `f64`, `bool`, `str`, `file`, `listener`, `connection`, `region`, `io_error`, `file_error`, `net_error`, `format_error`, `argument_error`, `memory_error`), and the words `loop until repeat foreach switch case select elif elsif elseif` are reserved. The last group is reserved so that habits from other languages get a clear message, and so that MotL can use them later. Declaring anything with a reserved name: `reserved_name`. Struct fields and choice variants are not names in this sense: they may be any identifier, reserved words included, except that two fields of one struct, or two variants of one choice, may not share a name (`duplicate_field`, `duplicate_variant`). They must still be made of words (section 7.5).
 - A local is visible from the statement after its declaration to the end of its block. A `for` variable and a handler's `failure` are visible in their block. Using a name that is not visible: `unknown_name`.
 - Items are visible everywhere in their module, before and after their definition. An item of another module is written `module.item`, where `module` is the last part of a `use` (section 12.2), and must be `public`: otherwise `not_public` at the item's name.
 - Every parameter, local, `for` variable and handler's `failure` must be read at least once. Otherwise `unused_variable` at its declaration. Being assigned does not count as being read, except for an `inout` parameter: assigning it (as a whole or in part) passes a result back to the caller, so it counts as a use. `_ = name;` counts as a read; so does passing it as an argument in any mode.
@@ -448,7 +448,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 
 ### 7.4 Handles
 
-`file`, `listener` and `connection` are move-only handles to OS resources. They come only from runtime functions, or from user functions that return one.
+`file`, `listener`, `connection` and `region` are move-only handles to OS resources: a region is memory (section 9.6). They come only from runtime functions, or from user functions that return one.
 
 - A handle is held only in a `mutable` declared with an initializer that is a call returning a handle (with its handler). Any other source, including another variable: `handle_copy` at the initializer. Assigning to a handle variable: `handle_copy` at the `to` of the `set`.
 - A handle is used only as an `inout` argument, a `sink` argument, or as `return name;` in a function whose result is that handle type. Any other use (`_ = document;`, `let duplicate: file = document;`, passing it without a mode): `handle_copy` at the name.
@@ -458,6 +458,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
   - The branches of an `if` or `match` that don't end (section 8.4) must leave every handle in the same state. Otherwise `handle_maybe_closed` at the `if` or `match` keyword. An `if` without `else` has an empty `else`.
   - The second argument of `and` or `or` may not run, so it must not close a handle: otherwise `handle_maybe_closed` at the `and` or `or`.
   - In a loop body, a handle declared outside the loop must have the same state at the end of the body, and at each `break` and `continue`, as at the start. Otherwise `handle_closed_in_loop` at the `end` of the body, or at the `break` or `continue`.
+  - Using a slice taken from a region after the region has been consumed: `handle_used_after_close` at the slice's name (`handle_used_after_close.slice`).
   - A path that ends with a call to `exit` needs no handle to be consumed.
 
 ### 7.5 Words
@@ -611,6 +612,7 @@ The variants, in ordinal order, and the errno values each maps from. Any other e
 | `net_error` | `address_in_use` (EADDRINUSE), `address_unavailable` (EADDRNOTAVAIL), `permission_denied` (EACCES, EPERM), `connection_reset` (ECONNRESET, EPIPE, ECONNABORTED), `timed_out` (a timeout, ETIMEDOUT, EAGAIN, EWOULDBLOCK), `too_many_open` (EMFILE, ENFILE), `unexpected` |
 | `format_error` | `no_room` |
 | `argument_error` | `missing`, `no_room` |
+| `memory_error` | `no_memory` (the system gives no memory), `no_room` (section 9.6) |
 
 `EINTR` is retried inside the runtime, never returned.
 
@@ -622,6 +624,24 @@ The variants, in ordinal order, and the errno values each maps from. Any other e
 | `argument_copy` | `takes index: u64, inout buffer: slice of u8 returns u64 fails argument_error` — copies argument `index`, counted from 0, to the start of `buffer`, and returns its length in bytes |
 
 `argument_copy` fails with `missing` when `index` is not less than `argument_count()`, and with `no_room` when the argument is longer than `buffer`; then it copies nothing. An argument's bytes are the bytes the program was given, which need not be UTF-8. A test build (section 13) has no arguments.
+
+### 9.6 Regions
+
+A **region** is memory reserved while the program runs, for data whose size is known only then, such as the samples of a WAV file. `region` is a handle (section 7): made once, released once, never copied.
+
+| Function | Signature |
+|---|---|
+| `region_create` | `takes bytes: u64 returns region fails memory_error` — reserves `bytes` bytes; fails with `no_memory` if the system won't give them |
+| `region_take` | `takes inout memory: region, count: u64 returns slice of T fails memory_error` — `count` elements of type T from the region, every one zero; fails with `no_room` if the region hasn't enough left |
+| `region_release` | `takes sink memory: region` — gives the region's memory back |
+
+`region_take` gives a slice, and a slice from a region is held by a `mutable` declared with its type: `mutable samples: slice of f32 = region_take(inout memory, count: frames) otherwise ... end otherwise`. The declared type gives T, any value type. That is the only place `region_take` may appear: anywhere else it is `slice_position` at its name (`slice_position.take`). A `mutable` declared `slice of T` with any other value is `slice_position` at `slice`, as before.
+
+Such a variable does what a slice parameter does: index it, `set` its elements, loop over it with `for`, take its `length`, take a slice of it with `from ... until`, and pass it on as a slice, `inout` to change its elements. It is never copied, returned or stored: `set samples to ...` is `not_assignable` at `samples` (`not_assignable.slice`), and a slice type is legal nowhere else. Every element starts at zero: integers 0, floats `0.0`, `false`, `none`, a choice's first variant with its data zero, and so on inside arrays and structs.
+
+Its memory belongs to the region. Once the region is released (or passed on with `sink`), using a slice taken from it is `handle_used_after_close` at the slice's name (`handle_used_after_close.slice`), by the handle walk (section 11.3). Memory is taken in order and never given back on its own: the whole region is released at once. A path that ends in `exit` releases nothing.
+
+A region of more than 2^40 bytes (1 TiB) always fails with `no_memory`. The runtime aligns each take to 16 bytes. `count` times the element's size must fit in the rest of the region, after alignment, or the take fails with `no_room` and takes nothing.
 
 ## 10. Programs
 
@@ -688,6 +708,7 @@ For each function and test, walk the body in source order, keeping a state (live
 
 - A `mutable` holding a handle starts live after its statement.
 - An argument `sink name`, labeled or not, or `return name;`: if `name` is consumed, `handle_used_after_close`; otherwise it becomes consumed. An argument `inout name` when consumed: `handle_used_after_close`.
+- A `mutable` whose value is `region_take(inout memory, ...)` is a slice of `memory`. Wherever a path starts with its name, if `memory` is consumed: `handle_used_after_close.slice` at the name.
 - `if`: walk the then-block, then the else-block (if any), each from the state before the `if`. Then merge the branches that don't end: if they disagree on any handle, `handle_maybe_closed` at `if`. If all branches end, the code after is unreachable anyway. `match` works the same over its arms, in order.
 - `while` and `for`: walk the body from the state before the loop. A handle declared outside the loop must have its starting state at the body's end and at each `break` and `continue` inside it (not inside a nested loop): otherwise `handle_closed_in_loop` there.
 - At `return`, `fail`, `break` and `continue`: every handle that is live and declared in a scope this statement leaves (for `return` and `fail`: all of them) is `handle_not_closed` at the keyword. The handle returned by `return name;` is consumed first.
@@ -833,7 +854,7 @@ A debug build uses `-O0 -g` in place of `-O2`. Nothing else changes, and since t
 `runtime/motl_rt.h` is the complete interface. Its comments are part of this spec. In short:
 
 - Each fallible runtime function returns `uint32_t`: 0 for success, or the error variant's ordinal plus 1. Results come back through a final pointer parameter.
-- Handles are the structs `motl_file`, `motl_listener` and `motl_conn`.
+- Handles are the structs `motl_file`, `motl_listener`, `motl_conn` and `motl_region`.
 - Slices passed to the runtime are a pointer and a length.
 
 ### 14.4 Test harness
@@ -864,7 +885,7 @@ Clang writes each function's frame size to a `.su` file. The driver takes the ca
 - Preprocessor lines: only `#include "motl_rt.h"` and `#line N "PATH"`.
 - Types: `void`, `bool`, `int8_t` … `uint64_t`, `float`, `double`, the runtime's `motl_` types, `struct` types the file defines, pointers to these, and fixed-size arrays with integer-literal sizes. `char` only as `const char *` in a `NAMES` table and `int main(int argc, char **argv)`. `int` only in `main`.
 - Statements: blocks, declarations with initializers, expression statements, `if`/`else`, `while (1)`, `break`, `continue`, `return`, and `switch` whose last label is `default:` followed by a call to `motl_trap_internal()`.
-- Not allowed anywhere: `goto`, `union`, `typedef` of anything but a struct, casts to a pointer type, the comma operator, `?:`, `++`/`--`, compound assignment (`+=` and so on), `sizeof`, `alloca`, variable-length arrays, `__builtin` anything, `asm`, `volatile`, `register`, `extern`, `static` local variables, string literals outside a call argument or the `NAMES` table, and calls to anything but `m_`, `t_` and `motl_` functions (the `<stdint.h>` constant macros `INT8_C` … `UINT64_C` are allowed).
+- Not allowed anywhere: `goto`, `union`, `typedef` of anything but a struct, casts to a pointer type, the comma operator, `?:`, `++`/`--`, compound assignment (`+=` and so on), `sizeof` (except `sizeof(TYPE)` as the third argument of `motl_region_take`, section 9.6), `alloca`, variable-length arrays, `__builtin` anything, `asm`, `volatile`, `register`, `extern`, `static` local variables, string literals outside a call argument or the `NAMES` table, and calls to anything but `m_`, `t_` and `motl_` functions (the `<stdint.h>` constant macros `INT8_C` … `UINT64_C` are allowed).
 
 ## 16. Where this file narrows the design doc
 

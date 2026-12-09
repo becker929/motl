@@ -24,7 +24,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 # arguments share a type. `expect_equal` is the one that takes labels.
 SHARED_LABELS = {'expect_equal': ['got', 'expected']}
 
-ERRORS = ['io_error', 'file_error', 'net_error', 'format_error', 'argument_error']
+ERRORS = ['io_error', 'file_error', 'net_error', 'format_error', 'argument_error', 'memory_error']
 
 
 def section(spec, number):
@@ -83,7 +83,7 @@ def rust_type(ty):
               'u64': 'Type::Int(IntK::U64)', 'i64': 'Type::Int(IntK::I64)', 'bool': 'Type::Bool',
               'f32': 'Type::F32', 'f64': 'Type::F64',
               'file': 'Type::Handle(HandleK::File)', 'listener': 'Type::Handle(HandleK::Listener)',
-              'connection': 'Type::Handle(HandleK::Conn)'}
+              'connection': 'Type::Handle(HandleK::Conn)', 'region': 'Type::Handle(HandleK::Region)'}
     if ty is None:
         return None
     if ty in simple:

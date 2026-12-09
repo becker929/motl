@@ -9,7 +9,7 @@ use crate::ast::*;
 use crate::builtins::{builtin, signature, Builtin, Fixed, Group, Shared, SharedResult, Special, BUILTIN_NAMES};
 use crate::check::*;
 use crate::error::{At, CompileError, Lookup, Pos, Result};
-use crate::types::{builtin_type, IntK, Type};
+use crate::types::{builtin_type, HandleK, IntK, Type};
 
 const U64: Type = Type::Int(IntK::U64);
 
@@ -105,6 +105,9 @@ pub struct Fx<'a> {
     scopes: Vec<Vec<usize>>,
     declared: Vec<Declared>,
     declaring: Option<String>,
+    /// The initializer of a `mutable` declared `slice of T` is being
+    /// checked: `region_take` may give its slice here.
+    taking: bool,
     loops: usize,
     /// What makes an index proven here (SPEC.md section 7.3), innermost last.
     proofs: Vec<Proof>,
@@ -348,6 +351,7 @@ impl<'a> Fx<'a> {
             scopes: vec![Vec::new()],
             declared: Vec::new(),
             declaring: None,
+            taking: false,
             loops: 0,
             proofs: Vec::new(),
             index_handled: false,
@@ -1107,6 +1111,8 @@ impl<'a> Fx<'a> {
         let line = local.pos.line.to_string();
         let vars: Vec<(&str, String)> = vec![("name", name.to_string()), ("t", local.ty_text.clone()), ("line", line)];
         let key = match local.kind {
+            // a slice from a region is set element by element (SPEC.md section 9.6)
+            LocalKind::Var if path.parts.is_empty() && matches!(local.ty, Type::Slice(_)) => Some("not_assignable.slice"),
             LocalKind::Var | LocalKind::Param(Mode::Inout) => None,
             LocalKind::Let => Some("not_assignable.let"),
             LocalKind::Param(_) => Some("not_assignable.parameter"),
@@ -1437,6 +1443,41 @@ impl<'a> Fx<'a> {
                     let labels = crate::builtins::labels(&callee.root);
                     self.fixed_args(name_text, callee.root_pos, &params, args, &sig, &[], &labels);
                     (result, fails)
+                }
+                Some(Builtin::Special(Special::RegionTake)) => {
+                    // `takes inout memory: region, count: u64 returns slice of T fails memory_error`
+                    let sig = signature(&callee.root);
+                    let labels = crate::builtins::labels(&callee.root);
+                    let params = vec![(Mode::Inout, Type::Handle(HandleK::Region)), (Mode::Let, U64)];
+                    self.fixed_args(name_text, callee.root_pos, &params, args, &sig, &[], &labels);
+                    let memory_error = builtin_type("memory_error").and_then(|t| match t {
+                        Type::Enum(e) => Some(e),
+                        Type::Int(_)
+                        | Type::F32
+                        | Type::F64
+                        | Type::Bool
+                        | Type::Array(..)
+                        | Type::Slice(_)
+                        | Type::Optional(_)
+                        | Type::Struct(_)
+                        | Type::Handle(_)
+                        | Type::Void
+                        | Type::Str
+                        | Type::IntLit
+                        | Type::FloatLit
+                        | Type::NoneLit
+                        | Type::FillLit
+                        | Type::Unknown => None,
+                    });
+                    let result = match expected {
+                        Some(t @ Type::Slice(_)) if self.taking => t.clone(),
+                        Some(Type::Unknown) if self.taking => Type::Unknown,
+                        _ => {
+                            self.report("slice_position.take", callee.root_pos, &[]);
+                            Type::Unknown
+                        }
+                    };
+                    (result, memory_error)
                 }
                 Some(Builtin::Special(s)) => (self.special(e, &callee.root, s, args, expected), None),
             },
@@ -1865,7 +1906,7 @@ impl<'a> Fx<'a> {
                 Special::Print | Special::SwapElems => Type::Void,
                 Special::IsSome => Type::Bool,
                 Special::Len => U64,
-                Special::Fill | Special::BytesOf => Type::Unknown,
+                Special::Fill | Special::BytesOf | Special::RegionTake => Type::Unknown,
             };
         }
         self.check_labels(args, &crate::builtins::labels(name), &sig, name);
@@ -1890,7 +1931,7 @@ impl<'a> Fx<'a> {
                         Special::SwapElems => Type::Void,
                         Special::IsSome => Type::Bool,
                         Special::Len => U64,
-                        Special::Print | Special::Fill | Special::BytesOf => Type::Unknown,
+                        Special::Print | Special::Fill | Special::BytesOf | Special::RegionTake => Type::Unknown,
                     };
                 }
             }
@@ -1906,6 +1947,11 @@ impl<'a> Fx<'a> {
             }
         };
         match s {
+            // checked with the fixed built-ins, in `call`
+            Special::RegionTake => {
+                self.bug(pos);
+                Type::Unknown
+            }
             Special::Print => {
                 self.no_modes(args, name);
                 if let ExprKind::Str(_) = arg.expr.kind {
@@ -2122,8 +2168,17 @@ impl<'a> Fx<'a> {
         match &s.kind {
             StatementKind::Declare { mutable, name, name_pos, ty, init, otherwise } => {
                 self.name_check(name, *name_pos, "variable");
-                let place = if *mutable { TypePlace::Var } else { TypePlace::Value };
+                // `mutable samples: slice of f32 = region_take(...)` (SPEC.md section 9.6)
+                let taking = *mutable && matches!(ty.kind, TypeExprKind::Slice(_)) && is_region_take(init);
+                let place = if taking {
+                    TypePlace::Param
+                } else if *mutable {
+                    TypePlace::Var
+                } else {
+                    TypePlace::Value
+                };
                 let t = self.type_of(ty, place, name);
+                self.taking = taking;
                 self.an.decl.insert(s.id, t.clone());
                 self.declaring = Some(name.clone());
                 let handle_var = *mutable && t.is_handle();
@@ -2181,6 +2236,7 @@ impl<'a> Fx<'a> {
                     }
                 }
                 self.declaring = None;
+                self.taking = false;
                 let kind = if *mutable { LocalKind::Var } else { LocalKind::Let };
                 let local = self.add_local(name, *name_pos, kind, t, ty.text.clone());
                 self.flush()?;
@@ -2641,7 +2697,8 @@ impl<'a> Fx<'a> {
                 };
                 return err(key, local.pos, &[n]);
             }
-            if local.kind == LocalKind::Var && !local.changed {
+            // a slice from a region changes through its elements
+            if local.kind == LocalKind::Var && !local.changed && !matches!(local.ty, Type::Slice(_)) {
                 return err("var_never_assigned", local.pos, &[n, ("t", &local.ty_text)]);
             }
         }
@@ -2837,6 +2894,11 @@ fn check_function_in(p: &Program, an: &mut Annot, m: usize, item: usize, calls: 
 }
 
 /// SPEC.md section 8.1: an argument that is just a variable's name.
+/// Whether `e` is a call of `region_take`.
+fn is_region_take(e: &Expr) -> bool {
+    matches!(&e.kind, ExprKind::Call { callee, .. } if callee.parts.is_empty() && callee.root == "region_take")
+}
+
 pub fn bare_name(e: &Expr) -> Option<&str> {
     match &e.kind {
         ExprKind::Path(p) if p.parts.is_empty() => Some(p.root.as_str()),

@@ -82,6 +82,8 @@ pub enum HandleK {
     File,
     Listener,
     Conn,
+    /// Memory reserved at run time (SPEC.md section 9.6).
+    Region,
 }
 
 impl HandleK {
@@ -90,6 +92,7 @@ impl HandleK {
             HandleK::File => "file",
             HandleK::Listener => "listener",
             HandleK::Conn => "connection",
+            HandleK::Region => "region",
         }
     }
     pub fn c_name(self) -> &'static str {
@@ -97,6 +100,7 @@ impl HandleK {
             HandleK::File => "motl_file",
             HandleK::Listener => "motl_listener",
             HandleK::Conn => "motl_conn",
+            HandleK::Region => "motl_region",
         }
     }
 }
@@ -288,11 +292,13 @@ pub fn builtin_type(name: &str) -> Option<Type> {
         "file" => Type::Handle(HandleK::File),
         "listener" => Type::Handle(HandleK::Listener),
         "connection" => Type::Handle(HandleK::Conn),
+        "region" => Type::Handle(HandleK::Region),
         "io_error" => Type::Enum(0),
         "file_error" => Type::Enum(1),
         "net_error" => Type::Enum(2),
         "format_error" => Type::Enum(3),
         "argument_error" => Type::Enum(4),
+        "memory_error" => Type::Enum(5),
         _ => return None,
     })
 }
@@ -300,7 +306,7 @@ pub fn builtin_type(name: &str) -> Option<Type> {
 /// The built-in type names (SPEC.md section 7.1), reserved.
 pub const BUILTIN_TYPE_NAMES: &[&str] = &[
     "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64", "bool", "str", "file", "listener", "connection",
-    "io_error", "file_error", "net_error", "format_error", "argument_error",
+    "region", "io_error", "file_error", "net_error", "format_error", "argument_error", "memory_error",
 ];
 
 /// The built-in error enums (SPEC.md section 9.4), in enum-table order.
@@ -337,6 +343,7 @@ pub const BUILTIN_ENUMS: &[(&str, &[&str])] = &[
     ),
     ("format_error", &["no_room"]),
     ("argument_error", &["missing", "no_room"]),
+    ("memory_error", &["no_memory", "no_room"]),
 ];
 
 #[cfg(test)]

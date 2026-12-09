@@ -1187,6 +1187,11 @@ H: `for` sets it on every pass. To count by hand, use `mutable` and `while`.
 M: `${name}` holds an error from `otherwise`, so it can't change.
 H: Copy it into a variable if you need to change it.
 
+[not_assignable.slice]
+# set on a whole slice taken from a region, ${name}.
+M: `${name}` holds memory taken from a region, so it can't be set to another slice.
+H: Set its elements one at a time: `set ${name} at index to value;`.
+
 [not_assignable.arm_binding]
 # A set on the name a when gives a variant's data with as.
 M: `${name}` is the data of the variant this `when` matched, so it can't change.
@@ -1493,12 +1498,17 @@ H: While a call may change a variable, nothing else in the call may see it. To s
 
 ```
 [slice_position.type]
-M: A slice type can only be a parameter's type.
-H: Slices are views into arrays, made for one call. Store data in an array: `array 64 of u8`.
+M: A slice type can only be a parameter's type, or that of a `mutable` that takes memory from a region.
+H: Slices are views into arrays, made for one call. Store data in an array, `array 64 of u8`, or take it from a region: `mutable samples: slice of f32 = region_take(inout memory, count: 64) otherwise ...`.
 
 [slice_position.value]
 M: A slice can only be made as an argument of a call.
-H: Pass it straight to a function: `parse(text: buffer from 0 to count)`. To keep the data, copy it into an array.
+H: Pass it straight to a function: `parse(text: buffer from 0 until count)`. To keep the data, copy it into an array.
+
+[slice_position.take]
+# region_take anywhere but the value of a mutable declared slice of T. The error is at region_take.
+M: `region_take` gives memory that only a `mutable` declared `slice of T` can hold.
+H: Take it into a variable first: `mutable samples: slice of f32 = region_take(inout memory, count: 64) otherwise ...`. Then pass `samples`.
 
 [bad_array_size]
 M: An array's length must be from 1 to 4294967295, and this is `${text}`.
@@ -1582,6 +1592,11 @@ H: Open it in the declaration: `mutable document: file = file_open_read(path: na
 [handle_used_after_close]
 M: `${name}` was already closed, on line ${line}.
 H: After `sink ${name}`, the handle is gone. Use it before you close it.
+
+[handle_used_after_close.slice]
+# A slice taken from the region ${region}, used after the region was released on line ${line}.
+M: `${name}` was taken from `${region}`, which was released on line ${line}.
+H: A slice's memory goes with its region. Use `${name}` before releasing `${region}`.
 
 [handle_not_closed]
 M: `${name}` is still open here, where it goes out of reach.

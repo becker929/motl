@@ -135,6 +135,9 @@ pub const BUILTIN_NAMES: &[&str] = &[
     "format_u64",
     "argument_count",
     "argument_copy",
+    "region_create",
+    "region_take",
+    "region_release",
 ];
 
 /// A built-in's signature as messages write it, without backticks.
@@ -174,6 +177,9 @@ pub const SIGNATURES: &[(&str, &str)] = &[
     ("format_u64", "format_u64 takes inout buffer: slice of u8, position: u64, value: u64 returns u64 fails format_error"),
     ("argument_count", "argument_count returns u64"),
     ("argument_copy", "argument_copy takes index: u64, inout buffer: slice of u8 returns u64 fails argument_error"),
+    ("region_create", "region_create takes bytes: u64 returns region fails memory_error"),
+    ("region_take", "region_take takes inout memory: region, count: u64 returns slice of T fails memory_error"),
+    ("region_release", "region_release takes sink memory: region"),
 ];
 
 /// The labels of a built-in's arguments: its parameters' names.
@@ -214,6 +220,9 @@ pub const LABELS: &[(&str, &[&str])] = &[
     ("format_u64", &["buffer", "position", "value"]),
     ("argument_count", &[]),
     ("argument_copy", &["index", "buffer"]),
+    ("region_create", &["bytes"]),
+    ("region_take", &["memory", "count"]),
+    ("region_release", &["memory"]),
 ];
 
 /// The C names that differ from the built-in's name (SPEC.md section 14.2).
@@ -296,6 +305,8 @@ pub fn fixed(name: &str) -> Option<Fixed> {
         "format_u64" => Some(Fixed { params: vec![(Mode::Inout, Type::Slice(Rc::new(Type::Int(IntK::U8)))), (Mode::Let, Type::Int(IntK::U64)), (Mode::Let, Type::Int(IntK::U64))], result: Type::Int(IntK::U64), fails: Some(3) }),
         "argument_count" => Some(Fixed { params: vec![], result: Type::Int(IntK::U64), fails: None }),
         "argument_copy" => Some(Fixed { params: vec![(Mode::Let, Type::Int(IntK::U64)), (Mode::Inout, Type::Slice(Rc::new(Type::Int(IntK::U8))))], result: Type::Int(IntK::U64), fails: Some(4) }),
+        "region_create" => Some(Fixed { params: vec![(Mode::Let, Type::Int(IntK::U64))], result: Type::Handle(HandleK::Region), fails: Some(5) }),
+        "region_release" => Some(Fixed { params: vec![(Mode::Sink, Type::Handle(HandleK::Region))], result: Type::Void, fails: None }),
         _ => None,
     }
 }

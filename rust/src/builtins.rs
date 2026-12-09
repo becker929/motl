@@ -78,6 +78,9 @@ pub enum Special {
     BytesOf,
     IsSome,
     SwapElems,
+    /// `region_take`: its slice's element type comes from the `mutable` it
+    /// initializes (SPEC.md section 9.6).
+    RegionTake,
 }
 
 pub enum Builtin {
@@ -131,6 +134,7 @@ pub fn builtin(name: &str) -> Option<Builtin> {
         "bytes_of" => Some(Builtin::Special(Special::BytesOf)),
         "is_some" => Some(Builtin::Special(Special::IsSome)),
         "swap_elements" => Some(Builtin::Special(Special::SwapElems)),
+        "region_take" => Some(Builtin::Special(Special::RegionTake)),
         _ => crate::builtins_data::fixed(name).map(Builtin::Fixed),
     }
 }
@@ -195,6 +199,7 @@ pub fn labels(name: &str) -> Vec<String> {
 pub fn special_arity(s: Special) -> usize {
     match s {
         Special::SwapElems => 3,
+        Special::RegionTake => 2,
         Special::Print | Special::Len | Special::Fill | Special::BytesOf | Special::IsSome => 1,
     }
 }

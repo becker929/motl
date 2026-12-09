@@ -49,6 +49,9 @@ BAD = {
     'no_goto': 'goto out;',
     'no_union': 'union { int64_t a; } u;',
     'no_sizeof': 'uint64_t n = sizeof(int64_t);',
+    'no_sizeof ': 'motl_region v_m = {0}; void *t_1 = 0; uint32_t t_2 = motl_region_take(&v_m, sizeof(double), 4, &t_1);',
+    'no_sizeof  ': 'motl_region v_m = {0}; void *t_1 = 0; uint32_t t_2 = motl_region_take(&v_m, 4, sizeof(double) + 1, &t_1);',
+    'no_sizeof   ': 'uint64_t n = m_f(1, sizeof(double), 2);',
     'loops_are_while_1': 'for (;;) { break; }',
     'no_increment': 'int64_t a = 0; a++;',
     'no_compound_assignment': 'int64_t a = 0; a += 1;',
@@ -88,6 +91,13 @@ def main():
     except check_c.Reject as r:
         print('FAIL a MotL name ending in _t was rejected: %s' % r.rule)
         failures += 1
+    take = ('motl_region v_m = {0}; void *t_1 = 0; '
+            'uint32_t t_2 = motl_region_take(&v_m, motl_add_u64(1, 2), sizeof(struct m_step), &t_1);')
+    try:
+        check_c.check(wrap(take))
+    except check_c.Reject as r:
+        print('FAIL sizeof as motl_region_take\'s size was rejected: %s' % r.rule)
+        failures += 1
     for rule, body in BAD.items():
         rule = rule.strip()
         try:
@@ -98,7 +108,7 @@ def main():
             if r.rule != rule:
                 print('FAIL %s: rejected as %s instead (%r)' % (rule, r.rule, body))
                 failures += 1
-    print('%d checks, %d failures' % (len(BAD) + 1, failures))
+    print('%d checks, %d failures' % (len(BAD) + 2, failures))
     return 1 if failures else 0
 
 
