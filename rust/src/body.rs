@@ -871,10 +871,8 @@ impl<'a> Fx<'a> {
                         if handled && k + 1 == n {
                             self.index_handled = true;
                         } else {
-                            let name = match &index.kind {
-                                ExprKind::Path(p) if p.parts.is_empty() => Some(p.root.as_str()),
-                                _ => None,
-                            };
+                            let name =
+                                if let ExprKind::Path(p) = &index.kind { p.parts.is_empty().then_some(p.root.as_str()) } else { None };
                             let changeable = name.and_then(|r| self.visible(r)).and_then(|i| self.locals.get(i)).is_some_and(|l| {
                                 matches!(l.kind, LocalKind::Var | LocalKind::Param(Mode::Inout))
                             });
