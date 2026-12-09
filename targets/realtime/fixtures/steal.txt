@@ -1,0 +1,28 @@
+# Twenty notes held at once take all sixteen voices, so the four oldest
+# are taken over. Key 60 ends and starts again at the same moment, and
+# key 72 is struck again while it still sounds.
+length 1.0
+cutoff 0 3000
+note 0 0.9 40 100
+note 0.01 0.9 43 100
+note 0.02 0.9 47 100
+note 0.03 0.9 50 100
+note 0.04 0.9 52 100
+note 0.05 0.9 55 100
+note 0.06 0.9 59 100
+note 0.07 0.9 62 100
+note 0.08 0.9 64 100
+note 0.09 0.9 67 100
+note 0.1 0.9 71 100
+note 0.11 0.9 74 100
+note 0.12 0.9 76 100
+note 0.13 0.9 79 100
+note 0.14 0.9 83 100
+note 0.15 0.9 86 100
+note 0.2 0.9 88 100
+note 0.21 0.9 91 100
+note 0.3 0.2 60 127
+note 0.5 0.3 60 64
+note 0.6 0.3 72 127
+note 0.7 0.2 72 50
+volume 0.8 3

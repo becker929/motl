@@ -1,0 +1,64 @@
+$ realtime render groove.txt groove.wav
+wrote 144000 frames
+exit 0
+
+$ realtime render steal.txt steal.wav
+wrote 48000 frames
+exit 0
+
+$ realtime render bad_line.txt bad_line.wav
+bad score at line 3
+exit 1
+
+$ realtime render no_length.txt no_length.wav
+bad score: no length
+exit 1
+
+$ realtime render past_end.txt past_end.wav
+bad score at line 4
+exit 1
+
+$ realtime render missing.txt missing.wav
+can't open the score
+exit 1
+
+$ realtime render groove.txt steal.txt
+can't write the output
+exit 1
+
+$ realtime play bad_line.txt bad_line.wav
+bad score at line 3
+exit 1
+
+$ realtime play missing.txt missing.wav
+can't open the score
+exit 1
+
+$ realtime play groove.txt steal.txt
+can't write the output
+exit 1
+
+$ realtime render groove.txt
+usage: realtime render SCORE OUTPUT
+       realtime play SCORE [OUTPUT]
+exit 2
+
+$ realtime play
+usage: realtime render SCORE OUTPUT
+       realtime play SCORE [OUTPUT]
+exit 2
+
+$ realtime play groove.txt a.wav b.wav
+usage: realtime render SCORE OUTPUT
+       realtime play SCORE [OUTPUT]
+exit 2
+
+$ realtime dance groove.txt groove.wav
+usage: realtime render SCORE OUTPUT
+       realtime play SCORE [OUTPUT]
+exit 2
+
+$ realtime 
+usage: realtime render SCORE OUTPUT
+       realtime play SCORE [OUTPUT]
+exit 2
