@@ -2,6 +2,42 @@
 
 Each row names a choice, the options, and what was decided. Status moves from Open to Leaning to Decided, or to Dropped. The project is early, so a decision can still be reversed if using it shows it is wrong.
 
+## v0.7: phase 6, retiring Live
+
+**Taken 9 Dec 2026.** Anthony asked Claude to go on through the plan on its own defaults (ROADMAP.md). Every v0.7 row below is Claude's default. Phase 6 asks for one zpkt track made end to end without Live. A survey of zpkt (9 Dec) ranked what its seven steps still need from Live: audio clips (step I, collage, and step III, arrange), insert effects with groups, buses and sidechain (steps IV and V), warping, a chain on the main (step VI), real instruments, each pad's own processing, more automation targets, larger limits, and resampling.
+
+### What the engine takes on
+
+| Decision | Options | Decided | Status |
+| --- | --- | --- | --- |
+| A new target or a bigger engine | Grow `engine`; a new target | A new target, `song`, whose project lines are a superset of `engine`'s: every `engine` project renders to the same bytes under `song`. `engine` stays a finished step of the tutorial | Decided |
+| Audio clips | Whole files; files with in and out points, fades and gain; warped clips | `track NAME audio` and `clip TRACK BEAT FILE GAIN`: a 48 kHz WAV played whole from beat `BEAT`, at `GAIN` dB. Clips on one track may overlap, and sum. zpkt already cuts, fades and reverses its collage material offline (`collage.prepare`, `lane.plan`), so the engine only plays files | Decided |
+| Warping | Stretch in the engine; play files as they are | Not in phase 6. Files play at 48 kHz as they are. The adapter refuses a clip that Live would stretch to another tempo, as `lane.put` already refuses regions at two tempos. Time-stretching is a later target of its own | Decided |
+| Groups and buses | None; groups of tracks; any routing | `track NAME group` and `route TRACK GROUP`. A group sums its tracks after their faders and pans, then runs its own effects, fader, pan and sends. Groups may hold groups, without cycles. Any track, group or return can be a stem | Decided |
+| Sidechain | None; a key on `compress` | `key SOURCE` at the end of a `compress` effect: its detector hears `SOURCE` after `SOURCE`'s own chain and fader, in place of its own input. `SOURCE` must not depend on the keyed track. zpkt's rumble ducks under the kick this way | Decided |
+| The main's chain | None; effects on the main; a fixed mastering chain | Effects on `main` as on any track, up to 8, plus one new effect, `limit CEILING RELEASE`: a lookahead peak limiter (48 frames, instant attack). The main has no fader, pan or sends. Its limiters are made up for, as Live makes up for delay: `MIX` is read 48 frames later for each one, so a limited mix lines up with its stems. A limiter on a track or group delays it, uncompensated. `ears` measures the true peak, as it does for a Live bounce, and the adapter lowers the ceiling and renders again if a render is over | Decided |
+| Instruments | Host plug-ins; more synth parameters; one synth | One synth still (v0.6). Kits gain each pad's `tune`, `volume` and `pan`, since step IV picks a kick by its sound | Decided |
+| Automation targets | The five of v0.6; any effect parameter | Also any effect's numeric parameter, by the effect's place in its track's chain and the parameter's place in the effect, read every 128 frames as the cutoff is. It covers the kick's scooping EQ | Decided |
+| Limits | Those of v0.6; larger | 64 tracks, groups included; 512 bars; any number of stems. Still 4/4 and one tempo | Decided |
+| Output | 32-bit float; 24-bit | 32-bit float still. zpkt's export makes the 24-bit master from it, as it does from a Live bounce | Decided |
+
+### Self-hosting opens
+
+| Decision | Options | Decided | Status |
+| --- | --- | --- | --- |
+| The first piece in MotL | The lexer; the formatter; the checker; the whole compiler | The formatter, `motlfmt`, which must print every corpus file byte for byte as `motlc fmt` does. It needs the whole parser and no types, so it is the smallest piece that shows MotL can hold its own syntax | Decided |
+| The Rust compiler's role | Replace it; keep it | Keep it as the reference and the bootstrap. Each piece written in MotL is checked against it on the corpus, as hidden solutions are checked against their references | Decided |
+
+### Stable
+
+| Decision | Options | Decided | Status |
+| --- | --- | --- | --- |
+| When MotL is stable | Now; after phase 6 | After phase 6's track is made and the formatter self-hosts. Stable means v1.0: the syntax, the built-ins and the corpus freeze, and any change needs a row here and a new major version | Leaning |
+
+**As built (9 Dec).** The brief pins what the rows leave open: a track is routed at most once; notes, points and clips are each capped at 65,536, and effect points count as points; clip gain is −70 to 24 dB and pad volume −70 to 6 dB, with −70 silent; a sidechain key hears its source after the source's fader and before its balance; an automated number replaces the value on its effect line; a track may still be named `main`, as in `engine`.
+
+The order: the `song` brief, its Python reference and checker; a MotL solution; zpkt's adapter, extended, and one track made end to end; then `motlfmt`.
+
 ## v0.6: phase 5, the engine
 
 **Taken 9 Dec 2026.** Anthony asked Claude to go on through the plan on its own defaults (ROADMAP.md). Every v0.6 row below is Claude's default, made while drawing the `engine` target (targets/engine/README.md) after a survey of what zpkt asks Live to do. A row says which PR builds it once one does. Rows marked Leaning wait for a measurement of the engine.

@@ -1,0 +1,4 @@
+tempo 120
+bars 1
+track g group
+automate g cutoff 0 300

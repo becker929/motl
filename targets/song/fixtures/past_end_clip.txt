@@ -1,0 +1,7 @@
+tempo 120
+bars 1
+track a audio
+track d kit
+clip a 3.999 audio/blip.wav 0
+clip a 4 audio/blip.wav 0
+note d 4 1 36 100

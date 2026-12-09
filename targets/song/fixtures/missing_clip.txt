@@ -1,0 +1,5 @@
+tempo 120
+bars 1
+track a audio
+clip a 0 audio/pad.wav 0
+clip a 1 audio/nothing.wav 0

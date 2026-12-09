@@ -1,0 +1,131 @@
+# Two bars at 150 BPM: a kick, hats and a snare in nested groups, a bass
+# that ducks under the kick, keys, a collage of clips, and a limited main.
+tempo 150
+bars 2
+
+track beat group
+track drums group
+track kick kit
+track hats kit
+track snare kit
+track bass synth
+track keys synth
+track collage audio
+track music group
+
+route drums beat
+route kick drums
+route hats drums
+route snare beat
+route bass music
+route keys music
+route collage music
+
+sample kick 36 kit/kick.wav
+# The kick's scooping EQ, automated: a dip that moves and deepens.
+effect kick eq peak 300 -6 1.2
+automate kick effect 1 1 0 200
+automate kick effect 1 1 4 500
+automate kick effect 1 2 0 -9
+automate kick effect 1 2 8 -2
+
+sample hats 42 kit/closed.wav
+sample hats 44 kit/closed.wav
+sample hats 46 kit/open.wav
+choke hats 42 44 46
+pad hats 42 pan -0.3
+pad hats 44 tune 5
+pad hats 44 pan 0.5
+pad hats 46 tune -2.5
+pad hats 46 volume -4
+effect hats eq high_pass 4000 0 0.7
+
+sample snare 38 kit/snare.wav
+pad snare 38 tune -1
+send snare space 0.2
+
+effect drums compress -18 3 5 80 2
+volume drums -1.5
+effect beat saturate 4 0.3
+pan beat 0.05
+
+# The bass hears the kick after the kick's EQ and fader.
+effect bass saturate 6 0.45
+effect bass compress -30 8 0.5 120 0 key kick
+volume bass -5
+
+effect keys delay 180 0.25 0.3
+send keys echo 0.4
+automate keys cutoff 0 600
+automate keys cutoff 6 3000
+
+clip collage 0 audio/pad.wav -6
+clip collage 2 audio/pad.wav -9
+clip collage 1.5 audio/chop.wav 0
+clip collage 1.75 audio/chop.wav -3
+clip collage 5 audio/riser.wav 2
+pan collage -0.25
+
+effect music compress -24 2 10 200 1 key kick
+volume music -2
+automate music space 0 0
+automate music space 8 0.3
+
+effect main eq high_shelf 8000 1.5 0.7
+effect main limit -1 60
+automate main effect 2 1 4 -1
+automate main effect 2 1 8 -3
+note kick 0 0.25 36 127
+note hats 0.5 0.25 42 80
+note hats 0.25 0.125 44 60
+note kick 1 0.25 36 118
+note hats 1.5 0.25 42 84
+note hats 1.25 0.125 44 60
+note snare 1 0.25 38 110
+note kick 2 0.25 36 127
+note hats 2.5 0.25 42 88
+note hats 2.25 0.125 44 60
+note kick 3 0.25 36 118
+note hats 3.5 0.25 46 92
+note hats 3.25 0.125 44 60
+note snare 3 0.25 38 110
+note kick 4 0.25 36 127
+note hats 4.5 0.25 42 96
+note hats 4.25 0.125 44 60
+note kick 5 0.25 36 118
+note hats 5.5 0.25 42 100
+note hats 5.25 0.125 44 60
+note snare 5 0.25 38 110
+note kick 6 0.25 36 127
+note hats 6.5 0.25 42 104
+note hats 6.25 0.125 44 60
+note kick 7 0.25 36 118
+note hats 7.5 0.25 46 108
+note hats 7.25 0.125 44 60
+note snare 7 0.25 38 110
+note hats 7.75 0.25 46 90
+note hats 7.75 0.25 42 70
+note kick 7.5 0.25 36 90
+note bass 0 0.75 33 120
+note bass 1 0.5 33 100
+note bass 1.5 0.5 40 95
+note bass 2 1 31 115
+note bass 3 0.5 36 100
+note bass 3.5 0.5 38 100
+note bass 4 0.75 29 120
+note bass 5 0.5 29 100
+note bass 5.5 0.5 41 90
+note bass 6 1.5 31 115
+note bass 7.5 0.5 33 100
+note keys 0.5 1.5 57 70
+note keys 0.5 1.5 60 80
+note keys 0.5 1.5 64 90
+note keys 2.5 1.5 55 70
+note keys 2.5 1.5 59 80
+note keys 2.5 1.5 64 90
+note keys 4.5 1.5 53 70
+note keys 4.5 1.5 57 80
+note keys 4.5 1.5 60 90
+note keys 6.5 1.5 55 70
+note keys 6.5 1.5 59 80
+note keys 6.5 1.5 62 90

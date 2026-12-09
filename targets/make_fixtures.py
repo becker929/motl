@@ -21,6 +21,7 @@ import bs1770  # noqa: E402
 import effects  # noqa: E402
 import engine  # noqa: E402
 import polysynth  # noqa: E402
+import song  # noqa: E402
 import synth  # noqa: E402
 
 
@@ -748,6 +749,575 @@ def engine_fixtures():
     write(d + 'output.expected', '\n'.join(out))
 
 
+def song_sounds(rate):
+    """Made-up sounds for the song target's clips and its tom, from
+    formulas, as {name: channels}: nothing from Live's library."""
+    rng = random.Random(707)
+    pad, n = [], int(0.75 * rate)
+    for i in range(n):
+        t = i / rate
+        envelope = min(1.0, t / 0.15) * min(1.0, (0.75 - t) / 0.2)
+        wobble = 1.0 + 0.004 * math.sin(2 * math.pi * 5.0 * t)
+        pad.append(0.3 * envelope * sum(math.sin(2 * math.pi * f * wobble * t) / (k + 1)
+                                       for k, f in enumerate((220.0, 261.63, 329.63, 440.0))))
+    chop, n = [[], []], int(0.25 * rate)
+    for i in range(n):
+        t = i / rate
+        envelope = min(1.0, t / 0.01) * math.exp(-t / 0.09)
+        v = 0.0
+        for h in range(1, 30):  # a buzz at 140 Hz, loudest near two formants
+            f = 140.0 * h
+            weight = math.exp(-((f - 700.0) / 180.0) ** 2) + 0.6 * math.exp(-((f - 1200.0) / 220.0) ** 2)
+            v += weight * math.sin(2 * math.pi * f * t)
+        chop[0].append(0.35 * envelope * v)
+        chop[1].append(0.3 * envelope * v * (1.0 - 0.2 * math.sin(2 * math.pi * 3.0 * t)))
+    riser, n = [], int(0.4 * rate)
+    low = 0.0
+    for i in range(n):
+        t = i / rate
+        a = 0.02 + 0.5 * (t / 0.4) ** 2  # a one-pole low-pass of noise, opening up
+        low += a * (rng.uniform(-1.0, 1.0) - low)
+        sweep = math.sin(2 * math.pi * (200.0 * t + 1500.0 * t * t))
+        riser.append((0.2 + 0.6 * t / 0.4) * (0.6 * low + 0.25 * sweep))
+    blip, n = [[], []], int(0.04 * rate)
+    for i in range(n):
+        v = math.sin(2 * math.pi * 1000.0 * i / rate) * math.sin(math.pi * i / n)
+        blip[0].append(0.5 * v)
+        blip[1].append(0.25 * v)
+    tom, n = [], int(0.3 * rate)
+    for i in range(n):
+        t = i / rate
+        phase = 2 * math.pi * (110.0 * t + 50.0 * 0.05 * (1.0 - math.exp(-t / 0.05)))
+        tom.append(0.8 * math.exp(-t / 0.09) * math.sin(phase) * min(1.0, i / 24.0))
+    return {'pad': [pad], 'chop': chop, 'riser': [riser], 'blip': blip, 'tom': [tom]}
+
+
+SONG_SONG = '''# Two bars at 150 BPM: a kick, hats and a snare in nested groups, a bass
+# that ducks under the kick, keys, a collage of clips, and a limited main.
+tempo 150
+bars 2
+
+track beat group
+track drums group
+track kick kit
+track hats kit
+track snare kit
+track bass synth
+track keys synth
+track collage audio
+track music group
+
+route drums beat
+route kick drums
+route hats drums
+route snare beat
+route bass music
+route keys music
+route collage music
+
+sample kick 36 kit/kick.wav
+# The kick's scooping EQ, automated: a dip that moves and deepens.
+effect kick eq peak 300 -6 1.2
+automate kick effect 1 1 0 200
+automate kick effect 1 1 4 500
+automate kick effect 1 2 0 -9
+automate kick effect 1 2 8 -2
+
+sample hats 42 kit/closed.wav
+sample hats 44 kit/closed.wav
+sample hats 46 kit/open.wav
+choke hats 42 44 46
+pad hats 42 pan -0.3
+pad hats 44 tune 5
+pad hats 44 pan 0.5
+pad hats 46 tune -2.5
+pad hats 46 volume -4
+effect hats eq high_pass 4000 0 0.7
+
+sample snare 38 kit/snare.wav
+pad snare 38 tune -1
+send snare space 0.2
+
+effect drums compress -18 3 5 80 2
+volume drums -1.5
+effect beat saturate 4 0.3
+pan beat 0.05
+
+# The bass hears the kick after the kick's EQ and fader.
+effect bass saturate 6 0.45
+effect bass compress -30 8 0.5 120 0 key kick
+volume bass -5
+
+effect keys delay 180 0.25 0.3
+send keys echo 0.4
+automate keys cutoff 0 600
+automate keys cutoff 6 3000
+
+clip collage 0 audio/pad.wav -6
+clip collage 2 audio/pad.wav -9
+clip collage 1.5 audio/chop.wav 0
+clip collage 1.75 audio/chop.wav -3
+clip collage 5 audio/riser.wav 2
+pan collage -0.25
+
+effect music compress -24 2 10 200 1 key kick
+volume music -2
+automate music space 0 0
+automate music space 8 0.3
+
+effect main eq high_shelf 8000 1.5 0.7
+effect main limit -1 60
+automate main effect 2 1 4 -1
+automate main effect 2 1 8 -3
+'''
+
+SONG_COLLAGE = '''# One bar at 120 BPM of clips: overlapping, at one beat, past the end,
+# empty, silent, loud, mono and stereo, 16-bit, 24-bit and float.
+tempo 120
+bars 1
+track layers audio
+track chops audio
+clip layers 0 audio/pad.wav 0
+clip layers 0.5 audio/pad.wav -6
+# Past the song's end: cut there.
+clip layers 3.5 audio/pad.wav -3
+clip layers 1 audio/riser.wav 24
+clip layers 0.25 kit/empty.wav 0
+clip layers 2 audio/blip.wav -70
+# Lines, not beats, say the order they are added in.
+clip chops 3 audio/chop.wav 0
+clip chops 0.333 audio/chop.wav -1.5
+clip chops 0.333 audio/blip.wav 6
+clip chops 2.5 audio/chop.wav -12.25
+clip chops 2.5 audio/chop.wav 0.001
+effect chops reverb 0.3 0.5 0.25
+volume chops -3
+pan layers 0.5
+send chops echo 0.5
+'''
+
+SONG_GROUPS = '''# One bar at 160 BPM: groups three deep, a group with nothing in it, and
+# tracks declared before and after the groups they are routed to.
+tempo 160
+bars 1
+track early synth
+track outer group
+track middle group
+track inner group
+track empty group
+track hat kit
+track bass synth
+track pad audio
+route inner middle
+route middle outer
+# A group sums its tracks in the order of the track lines: early, then hat.
+route hat inner
+route early inner
+route bass middle
+route pad outer
+route empty middle
+# A group sums its tracks after their balance.
+pan bass -0.35
+sample hat 42 kit/closed.wav
+sample hat 46 kit/open.wav
+choke hat 42 46
+clip pad 0 audio/pad.wav -6
+clip pad 2 audio/chop.wav -9
+effect inner saturate 12 0.5
+volume inner -2
+automate inner echo 1 0
+automate inner echo 3 0.6
+effect middle eq low_shelf 200 3 0.7
+automate middle volume 0 -6
+automate middle volume 2 0
+send middle space 0.3
+effect outer compress -12 4 2 50 3
+automate outer pan 0 -0.5
+automate outer pan 4 0.5
+effect empty reverb 0.5 0.5 1
+volume empty 6
+send empty space 1
+volume early -8
+'''
+
+SONG_SIDECHAIN = '''# One bar at 128 BPM: a bass, a group and the main duck under a kick.
+tempo 128
+bars 1
+# The bass is declared before the kick it hears.
+track bass synth
+track kick kit
+track pads synth
+track hats kit
+track duck group
+track lead synth
+track silent kit
+route pads duck
+route hats duck
+sample kick 36 kit/kick.wav
+sample hats 42 kit/closed.wav
+sample silent 36 kit/kick.wav
+effect kick eq low_pass 2000 0 0.7
+# The key is after the kick's fader, before its balance.
+automate kick volume 0 -12
+automate kick volume 3 0
+pan kick 0.6
+effect bass compress -36 10 0.3 150 2 key kick
+effect bass saturate 3 1
+effect duck compress -30 4 1 250 0 key kick
+# Keyed by a group, whose balance turns down its louder side: the key is
+# before that. And keyed by a track that never plays.
+effect lead compress -20 6 1 100 0 key duck
+pan duck -0.7
+effect pads compress -40 20 0.1 10 6 key silent
+effect main compress -10 2 5 100 0 key kick
+volume lead -6
+'''
+
+SONG_LIMIT = '''# One bar at 150 BPM, too loud: limiters on a track, on a kit with its
+# release automated, and on the main with its ceiling automated.
+tempo 150
+bars 1
+track loud synth
+track drums kit
+sample drums 36 kit/kick.wav
+sample drums 38 kit/snare.wav
+effect loud saturate 24 1
+effect loud limit -6 20
+volume loud 6
+send loud space 0.4
+effect drums limit -12 1
+automate drums effect 1 2 0 1
+automate drums effect 1 2 4 400
+volume drums 6
+effect main eq low_shelf 100 6 0.7
+effect main limit -0.5 80
+automate main effect 2 1 0 0
+automate main effect 2 1 2 -3
+automate main effect 2 1 2 -9
+'''
+
+SONG_LINEUP = '''# Three bars at 240 BPM, only the second bounced. Two limiters on the
+# main delay it 96 frames, and MIX is moved 96 frames earlier, so its
+# hits line up with the unlimited hits stem. The hit that starts bar 3
+# comes in those 96 frames: it pulls the main's gain down before the
+# window ends. The synth's own limiter is not made up for.
+tempo 240
+bars 3
+bounce 2 2
+track hits kit
+track bed audio
+track crushed synth
+sample hits 36 kit/kick.wav
+sample hits 38 kit/snare.wav
+volume hits 4
+clip bed 0 audio/pad.wav 0
+clip bed 4 audio/chop.wav -3
+clip bed 6.5 audio/riser.wav 0
+effect crushed saturate 12 1
+effect crushed limit -12 30
+volume crushed -3
+effect main limit -3 40
+effect main saturate 4 0.3
+effect main limit -6 150
+'''
+
+SONG_PADS = '''# One bar at 120 BPM: pads tuned up and down, turned down and panned.
+tempo 120
+bars 1
+track toms kit
+sample toms 41 kit/tom.wav
+sample toms 43 kit/tom.wav
+sample toms 45 kit/tom.wav
+sample toms 47 kit/tom.wav
+sample toms 48 kit/snare.wav
+sample toms 50 kit/empty.wav
+choke toms 41 43
+pad toms 41 tune -12
+pad toms 41 volume -6
+# The last line counts.
+pad toms 41 volume -3
+pad toms 43 tune -4.5
+pad toms 43 pan -1
+# A tune of 0 plays as engine plays.
+pad toms 45 tune 0
+pad toms 45 pan 0.75
+pad toms 47 tune 7.123
+pad toms 47 volume -70
+# Sixteen times as fast.
+pad toms 48 tune 48
+pad toms 48 pan 1
+pad toms 50 tune 3
+track deep kit
+sample deep 36 kit/kick.wav
+# Sixteen times as slow: still playing at the song's end.
+pad deep 36 tune -48
+pad deep 36 volume 6
+note deep 0 1 36 100
+'''
+
+SONG_AUTOMATION = '''# Two bars at 200 BPM, the second bounced: every number of every
+# effect automated, the kick's scooping EQ among them.
+tempo 200
+bars 2
+bounce 2 2
+track spin synth
+track scoop kit
+effect spin eq peak 1000 0 1
+effect spin compress -20 4 10 100 0
+effect spin saturate 0 0.5
+effect spin delay 100 0.5 0.5
+effect spin reverb 0.5 0.5 0.3
+effect spin limit -3 50
+automate spin effect 1 1 0 200
+automate spin effect 1 1 8 8000
+automate spin effect 1 2 0 -24
+automate spin effect 1 2 4 24
+automate spin effect 1 3 0 0.1
+automate spin effect 1 3 6 10
+automate spin effect 2 1 0 -60
+automate spin effect 2 1 8 0
+automate spin effect 2 2 0 20
+automate spin effect 2 2 7 1
+automate spin effect 2 3 0 0.1
+automate spin effect 2 3 5 500
+automate spin effect 2 4 1 1
+automate spin effect 2 4 6 5000
+automate spin effect 2 5 2 0
+automate spin effect 2 5 3 24
+automate spin effect 2 5 4 6
+automate spin effect 3 1 0 36
+automate spin effect 3 1 8 0
+automate spin effect 3 2 0 1
+automate spin effect 3 2 8 0
+# The delay's time, from 1 ms to 2000 and back.
+automate spin effect 4 1 0 1
+automate spin effect 4 1 3 2000
+automate spin effect 4 1 6 350.5
+automate spin effect 4 2 0 0.95
+automate spin effect 4 2 8 0
+automate spin effect 4 3 0 1
+automate spin effect 4 3 8 0.2
+# Out of order, two on one beat, and past the end.
+automate spin effect 5 1 10 1
+automate spin effect 5 1 2 0
+automate spin effect 5 1 4 0.2
+automate spin effect 5 1 4 0.9
+automate spin effect 5 2 0 1
+automate spin effect 5 3 0 0
+automate spin effect 5 3 8 1
+automate spin effect 6 1 0 -30
+automate spin effect 6 1 8 0
+automate spin effect 6 2 0 5000
+automate spin effect 6 2 8 1
+volume spin -6
+sample scoop 36 kit/kick.wav
+effect scoop eq peak 250 -8 2
+effect scoop eq high_pass 30 0 0.7
+automate scoop effect 1 1 0 120
+automate scoop effect 1 1 8 400
+automate scoop effect 1 2 4 0
+automate scoop effect 1 3 6 0.5
+automate scoop effect 2 1 0 20
+automate scoop effect 2 1 8 120
+'''
+
+SONG_EDGES = '''# Edge cases, in one bar at 300 BPM. The files are in ../kit and
+# ../audio, next to this project's folder.
+tempo 300
+bars 1
+# While no track is named main, main is the main.
+effect main limit -2 10
+automate main effect 1 2 0 5
+# engine takes a track named main, and so does song: from here on, main
+# is that track.
+track main kit
+sample main 36 ../kit/kick.wav
+effect main saturate 9 0.7
+automate main effect 1 1 0 0
+automate main effect 1 1 4 30
+note main 0 1 36 127
+note main 2 1 36 127
+send main echo 0.5
+# A group with nothing routed to it.
+track hush group
+effect hush reverb 1 0 1
+send hush echo 1
+track clips audio
+clip clips 0 ../audio/blip.wav 24
+clip clips 0 ../kit/empty.wav 0
+# The last beat there is: cut at the end.
+clip clips 3.999 ../audio/chop.wav 0
+track solo kit
+sample solo 50 ../kit/tom.wav
+sample solo 52 ../kit/empty.wav
+# Barely tuned: read between frames.
+pad solo 50 tune 0.001
+pad solo 52 tune -1
+note solo 1 1 50 64
+note solo 1.5 1 52 64
+note solo 3.999 1 50 127
+# Keyed by the track named main; then a key that is silent at the start.
+effect solo compress -60 20 0.1 1 24 key main
+effect solo compress -40 2 0.1 1 0 key clips
+track both group
+route solo both
+route clips both
+effect both limit 0 1
+pan both -1
+'''
+
+SONG_ERRORS = {
+    # bad project at line N, each for its own reason
+    'bad_audio_note.txt': 'tempo 120\nbars 1\ntrack a audio\nnote a 0 1 36 100\n',
+    'bad_clip_kind.txt': 'tempo 120\nbars 1\ntrack d kit\nclip d 0 audio/pad.wav 0\n',
+    'bad_clip_gain.txt': 'tempo 120\nbars 1\ntrack a audio\nclip a 0 audio/pad.wav 24.001\n',
+    'bad_group_note.txt': 'tempo 120\nbars 1\ntrack g group\nnote g 0 1 36 100\n',
+    'bad_group_cutoff.txt': 'tempo 120\nbars 1\ntrack g group\nautomate g cutoff 0 300\n',
+    'bad_route_kind.txt': 'tempo 120\nbars 1\ntrack a synth\ntrack b synth\nroute a b\n',
+    'bad_route_self.txt': 'tempo 120\nbars 1\ntrack g group\nroute g g\n',
+    'bad_route_twice.txt': 'tempo 120\nbars 1\ntrack g group\ntrack h group\ntrack a synth\nroute a g\nroute a h\n',
+    'bad_route_cycle.txt': 'tempo 120\nbars 1\ntrack a group\ntrack b group\ntrack c group\nroute a b\nroute b c\n'
+                           'route c a\n',
+    'bad_route_key.txt': '# The group would need the bass, and the bass the group.\ntempo 120\nbars 1\ntrack g group\n'
+                         'track b synth\neffect b compress -20 4 1 100 0 key g\nroute b g\n',
+    'bad_key_effect.txt': 'tempo 120\nbars 1\ntrack k kit\ntrack a synth\neffect a saturate 3 0.5 key k\n',
+    'bad_key_self.txt': 'tempo 120\nbars 1\ntrack a synth\neffect a compress -20 4 1 100 0 key a\n',
+    'bad_key_cycle.txt': '# A track keyed by its own group.\ntempo 120\nbars 1\ntrack g group\ntrack a synth\nroute a g\n'
+                         'effect a compress -20 4 1 100 0 key g\n',
+    'bad_key_order.txt': 'tempo 120\nbars 1\ntrack a synth\neffect a compress -20 4 1 100 0 key k\ntrack k kit\n',
+    'bad_key_return.txt': 'tempo 120\nbars 1\ntrack a synth\neffect a compress -20 4 1 100 0 key space\n',
+    'bad_key_main.txt': 'tempo 120\nbars 1\ntrack a synth\neffect a compress -20 4 1 100 0 key main\n',
+    'bad_main.txt': 'tempo 120\nbars 1\neffect main limit -1 50\nvolume main -3\n',
+    'bad_main_effects.txt': 'tempo 120\nbars 1\n' + 'effect main saturate 1 0.5\n' * 9,
+    'bad_limit.txt': 'tempo 120\nbars 1\neffect main limit 0.5 50\n',
+    'bad_pad_pitch.txt': 'tempo 120\nbars 1\ntrack d kit\nsample d 36 kit/kick.wav\npad d 38 tune 2\n',
+    'bad_pad_kind.txt': 'tempo 120\nbars 1\ntrack s synth\npad s 36 tune 2\n',
+    'bad_pad_word.txt': 'tempo 120\nbars 1\ntrack d kit\nsample d 36 kit/kick.wav\npad d 36 pitch 2\n',
+    'bad_pad_range.txt': 'tempo 120\nbars 1\ntrack d kit\nsample d 36 kit/kick.wav\npad d 36 tune 48.001\n',
+    'bad_automate_index.txt': 'tempo 120\nbars 1\ntrack a synth\neffect a eq peak 100 0 1\nautomate a effect 2 1 0 100\n',
+    'bad_automate_number.txt': '# An eq has three numbers; its type is not one.\ntempo 120\nbars 1\ntrack a synth\n'
+                               'effect a eq peak 100 0 1\nautomate a effect 1 4 0 1\n',
+    'bad_automate_order.txt': 'tempo 120\nbars 1\ntrack a synth\nautomate a effect 1 1 0 100\neffect a eq peak 100 0 1\n',
+    'bad_automate_range.txt': 'tempo 120\nbars 1\ntrack a synth\neffect a saturate 3 0.5\nautomate a effect 1 2 0 1.5\n',
+    'bad_automate_main.txt': 'tempo 120\nbars 1\nautomate main effect 1 1 0 0\neffect main limit -1 50\n',
+    'bad_bars.txt': 'tempo 120\nbars 513\n',
+    'too_many_tracks.txt': 'tempo 120\nbars 1\n' + ''.join('track t%d group\n' % i for i in range(1, 66)),
+    # found once every line is read: past the song's end
+    'past_end_clip.txt': 'tempo 120\nbars 1\ntrack a audio\ntrack d kit\nclip a 3.999 audio/blip.wav 0\n'
+                         'clip a 4 audio/blip.wav 0\nnote d 4 1 36 100\n',
+    # bad clip at line N
+    'missing_clip.txt': 'tempo 120\nbars 1\ntrack a audio\nclip a 0 audio/pad.wav 0\nclip a 1 audio/nothing.wav 0\n',
+    'clip_not_a_wav.txt': 'tempo 120\nbars 1\ntrack a audio\nclip a 0 bad/not_a_wav.wav 0\n',
+    'clip_low_rate.txt': 'tempo 120\nbars 1\ntrack a audio\nclip a 0 bad/rate_44k.wav 0\n',
+    'clip_first.txt': '# Samples and clips are read in the order of their lines.\ntempo 120\nbars 1\ntrack d kit\n'
+                      'track a audio\nsample d 36 kit/kick.wav\nclip a 0 audio/nothing.wav 0\n'
+                      'sample d 38 kit/nothing.wav\n',
+    'long.txt': '# The longest song there is, and a file that is missing.\ntempo 300\nbars 512\nbounce 512 512\n'
+                'track a audio\nclip a 2047.999 audio/blip.wav 0\nclip a 0 audio/missing.wav 0\n',
+}
+
+
+def song_fixtures():
+    """The song target's sounds, projects and output.expected. Its kit is
+    the engine's made-up drums, byte for byte, and a tom."""
+    d = 'song/fixtures/'
+    rate = 48000
+    drums, sounds = drum_sounds(rate), song_sounds(rate)
+
+    def f32(channels):
+        return [[struct.unpack('<f', struct.pack('<f', v))[0] for v in c] for c in channels]
+
+    write(d + 'kit/kick.wav', wav_bytes(bs1770.Wav(1, rate, 'int', 16, drums['kick'])))
+    write(d + 'kit/snare.wav', wav_bytes(bs1770.Wav(2, rate, 'int', 24, drums['snare'])))
+    write(d + 'kit/closed.wav', wav_bytes(bs1770.Wav(1, rate, 'float', 32, f32(drums['closed']))))
+    info = chunk(b'LIST', b'INFO' + chunk(b'ISFT', b'make_fixtures.py\x00'))
+    write(d + 'kit/open.wav', wav_bytes(bs1770.Wav(2, rate, 'float', 32, f32(drums['open'])), after=info))
+    write(d + 'kit/empty.wav', wav_bytes(bs1770.Wav(1, rate, 'int', 16, [[]])))
+    write(d + 'kit/tom.wav', wav_bytes(bs1770.Wav(1, rate, 'int', 24, sounds['tom'])))
+    write(d + 'audio/pad.wav', wav_bytes(bs1770.Wav(1, rate, 'int', 16, sounds['pad'])))
+    extensible = struct.pack('<HHIIHHHHI', bs1770.EXTENSIBLE, 2, rate, rate * 6, 6, 24, 22, 24, 3) + \
+        struct.pack('<H', bs1770.PCM) + bs1770.GUID_TAIL
+    write(d + 'audio/chop.wav', wav_bytes(bs1770.Wav(2, rate, 'int', 24, sounds['chop']), fmt=extensible))
+    write(d + 'audio/riser.wav', wav_bytes(bs1770.Wav(1, rate, 'float', 32, f32(sounds['riser']))))
+    write(d + 'audio/blip.wav', wav_bytes(bs1770.Wav(2, rate, 'int', 16, sounds['blip'])))
+    write(d + 'bad/not_a_wav.wav', b'RIFF, but not really.\n')
+    write(d + 'bad/rate_44k.wav', wav_bytes(bs1770.Wav(1, 44100, 'int', 16, [drums['kick'][0][:4410]])))
+
+    def notes(rows):
+        return '\n'.join('note %s %s %s %d %d' % (track, beat_word(b), beat_word(length), key, velocity)
+                         for track, b, length, key, velocity in rows) + '\n'
+
+    rows = []
+    for b in range(8):
+        rows.append(('kick', b, 0.25, 36, 127 if b % 2 == 0 else 118))
+        rows.append(('hats', b + 0.5, 0.25, 46 if b % 4 == 3 else 42, 80 + 4 * b))
+        rows.append(('hats', b + 0.25, 0.125, 44, 60))
+        if b % 2:
+            rows.append(('snare', b, 0.25, 38, 110))
+    rows += [('hats', 7.75, 0.25, 46, 90), ('hats', 7.75, 0.25, 42, 70), ('kick', 7.5, 0.25, 36, 90)]
+    for b, length, key, velocity in ((0, 0.75, 33, 120), (1, 0.5, 33, 100), (1.5, 0.5, 40, 95), (2, 1, 31, 115),
+                                     (3, 0.5, 36, 100), (3.5, 0.5, 38, 100), (4, 0.75, 29, 120), (5, 0.5, 29, 100),
+                                     (5.5, 0.5, 41, 90), (6, 1.5, 31, 115), (7.5, 0.5, 33, 100)):
+        rows.append(('bass', b, length, key, velocity))
+    for b, chord in ((0, (57, 60, 64)), (2, (55, 59, 64)), (4, (53, 57, 60)), (6, (55, 59, 62))):
+        for k, key in enumerate(chord):
+            rows.append(('keys', b + 0.5, 1.5, key, 70 + 10 * k))
+    write(d + 'song.txt', SONG_SONG + notes(rows))
+    write(d + 'collage.txt', SONG_COLLAGE)
+
+    rows = [('hat', b * 0.5, 0.25, 46 if b % 4 == 2 else 42, 70 + 5 * b) for b in range(8)]
+    rows += [('early', 0, 3, 64, 90), ('early', 1, 2, 67, 80), ('bass', 0, 1.5, 36, 120), ('bass', 2, 1.5, 34, 110)]
+    write(d + 'groups.txt', SONG_GROUPS + notes(rows))
+
+    rows = [('kick', b, 0.25, 36, 127) for b in range(4)] + [('kick', 3.5, 0.25, 36, 100)]
+    rows += [('hats', b * 0.5 + 0.25, 0.125, 42, 90) for b in range(8)]
+    rows += [('bass', 0, 4, 33, 127), ('bass', 2, 2, 45, 100)]
+    rows += [('pads', 0, 4, k, 100) for k in (57, 60, 64)]
+    rows += [('lead', 0.5, 0.5, 72, 120), ('lead', 1.5, 1, 76, 120), ('lead', 3, 1, 79, 127)]
+    write(d + 'sidechain.txt', SONG_SIDECHAIN + notes(rows))
+
+    rows = [('loud', 0, 4, k, 127) for k in (45, 52, 57, 60, 64)]
+    rows += [('drums', b, 0.25, 36, 127) for b in range(4)] + [('drums', b + 0.5, 0.25, 38, 120) for b in range(4)]
+    write(d + 'limit.txt', SONG_LIMIT + notes(rows))
+
+    rows = [('hits', b, 0.25, 36, 127) for b in range(12)] + [('hits', b + 0.5, 0.25, 38, 110) for b in range(11)]
+    rows += [('crushed', b, 1.75, key, 120) for b, key in ((0, 45), (2, 48), (4, 52), (6, 50), (8, 45), (10, 57))]
+    write(d + 'lineup.txt', SONG_LINEUP + notes(rows))
+
+    rows = [('toms', 0, 0.5, 41, 120), ('toms', 0.5, 0.5, 43, 110), ('toms', 0.502, 0.5, 41, 100),
+            ('toms', 1, 0.5, 45, 127), ('toms', 1.25, 0.5, 47, 127), ('toms', 1.5, 0.5, 48, 127),
+            ('toms', 1.5, 0.5, 50, 127), ('toms', 2, 0.25, 43, 90), ('toms', 2.001, 0.25, 43, 95),
+            ('toms', 2.75, 0.5, 48, 64), ('toms', 3, 1, 41, 127), ('toms', 3.25, 1, 47, 100)]
+    write(d + 'pads.txt', SONG_PADS + notes(rows))
+
+    rows = [('spin', b, 0.75, key, 100) for b, key in enumerate((48, 55, 60, 63, 67, 70, 72, 79))]
+    rows += [('scoop', b, 0.25, 36, 127) for b in range(8)] + [('scoop', 6.5, 0.25, 36, 90)]
+    write(d + 'automation.txt', SONG_AUTOMATION + notes(rows))
+    write(d + 'edge/edges.txt', SONG_EDGES)
+
+    lines = ['# 64 tracks, the most there may be: groups 63 deep, the outermost',
+             '# declared first, and a kit at the bottom.', 'tempo 300', 'bars 1']
+    lines += ['track g%d group' % i for i in range(1, 64)] + ['track t64 kit']
+    lines += ['route g%d g%d' % (i + 1, i) for i in range(1, 63)] + ['route t64 g63']
+    lines += ['sample t64 36 kit/kick.wav', 'sample t64 38 kit/snare.wav']
+    lines += ['volume g%d %s' % (i, '-0.1' if i % 2 else '0.1') for i in range(1, 64)]
+    lines += ['pan g32 0.5', 'effect g40 saturate 6 0.5', 'send g20 space 0.3']
+    lines += ['note t64 %s 0.25 %d 120' % (beat_word(b * 0.5), 36 if b % 2 == 0 else 38) for b in range(8)]
+    write(d + 'wide.txt', '\n'.join(lines) + '\n')
+    for name, text in SONG_ERRORS.items():
+        write(d + name, text)
+
+    out = []
+    for name, text in song.GENERATED.items():  # present only while the expected output is worked out
+        write(d + name, text)
+    for args in song.COMMANDS:
+        text, status, _ = song.plan(os.path.join(HERE, d), args)
+        out.append('$ song %s\n%sexit %d\n' % (' '.join(args), text, status))
+    for name in song.GENERATED:
+        os.remove(os.path.join(HERE, d, name))
+    write(d + 'output.expected', '\n'.join(out))
+
+
 parser_fixtures()
 graph_fixtures()
 game_fixtures()
@@ -757,4 +1327,5 @@ render_fixtures()
 effects_fixtures()
 realtime_fixtures()
 engine_fixtures()
+song_fixtures()
 print('wrote the fixtures')

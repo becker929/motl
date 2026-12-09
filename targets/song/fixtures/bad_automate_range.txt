@@ -1,0 +1,5 @@
+tempo 120
+bars 1
+track a synth
+effect a saturate 3 0.5
+automate a effect 1 2 0 1.5

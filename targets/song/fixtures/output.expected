@@ -1,0 +1,215 @@
+$ song song.txt song.wav kick song_kick.wav drums song_drums.wav beat song_beat.wav bass song_bass.wav collage song_collage.wav space song_space.wav echo song_echo.wav
+wrote 153600 frames
+exit 0
+
+$ song collage.txt collage.wav layers collage_layers.wav chops collage_chops.wav
+wrote 96000 frames
+exit 0
+
+$ song groups.txt groups.wav inner groups_inner.wav middle groups_middle.wav outer groups_outer.wav empty groups_empty.wav space groups_space.wav
+wrote 72000 frames
+exit 0
+
+$ song sidechain.txt sidechain.wav bass sidechain_bass.wav pads sidechain_pads.wav
+wrote 90000 frames
+exit 0
+
+$ song limit.txt limit.wav loud limit_loud.wav
+wrote 76800 frames
+exit 0
+
+$ song lineup.txt lineup.wav hits lineup_hits.wav crushed lineup_crushed.wav
+wrote 48000 frames
+exit 0
+
+$ song pads.txt pads.wav toms pads_toms.wav
+wrote 96000 frames
+exit 0
+
+$ song automation.txt automation.wav scoop automation_scoop.wav spin automation_spin.wav
+wrote 57600 frames
+exit 0
+
+$ song edge/edges.txt edges.wav main edges_main.wav hush edges_hush.wav echo edges_echo.wav
+wrote 38400 frames
+exit 0
+
+$ song wide.txt wide.wav g1 wide_g1.wav t64 wide_t64.wav
+wrote 38400 frames
+exit 0
+
+$ song bad_audio_note.txt bad.wav
+bad project at line 4
+exit 1
+
+$ song bad_clip_kind.txt bad.wav
+bad project at line 4
+exit 1
+
+$ song bad_clip_gain.txt bad.wav
+bad project at line 4
+exit 1
+
+$ song bad_group_note.txt bad.wav
+bad project at line 4
+exit 1
+
+$ song bad_group_cutoff.txt bad.wav
+bad project at line 4
+exit 1
+
+$ song bad_route_kind.txt bad.wav
+bad project at line 5
+exit 1
+
+$ song bad_route_self.txt bad.wav
+bad project at line 4
+exit 1
+
+$ song bad_route_twice.txt bad.wav
+bad project at line 7
+exit 1
+
+$ song bad_route_cycle.txt bad.wav
+bad project at line 8
+exit 1
+
+$ song bad_route_key.txt bad.wav
+bad project at line 7
+exit 1
+
+$ song bad_key_effect.txt bad.wav
+bad project at line 5
+exit 1
+
+$ song bad_key_self.txt bad.wav
+bad project at line 4
+exit 1
+
+$ song bad_key_cycle.txt bad.wav
+bad project at line 7
+exit 1
+
+$ song bad_key_order.txt bad.wav
+bad project at line 4
+exit 1
+
+$ song bad_key_return.txt bad.wav
+bad project at line 4
+exit 1
+
+$ song bad_key_main.txt bad.wav
+bad project at line 4
+exit 1
+
+$ song bad_main.txt bad.wav
+bad project at line 4
+exit 1
+
+$ song bad_main_effects.txt bad.wav
+bad project at line 11
+exit 1
+
+$ song bad_limit.txt bad.wav
+bad project at line 3
+exit 1
+
+$ song bad_pad_pitch.txt bad.wav
+bad project at line 5
+exit 1
+
+$ song bad_pad_kind.txt bad.wav
+bad project at line 4
+exit 1
+
+$ song bad_pad_word.txt bad.wav
+bad project at line 5
+exit 1
+
+$ song bad_pad_range.txt bad.wav
+bad project at line 5
+exit 1
+
+$ song bad_automate_index.txt bad.wav
+bad project at line 5
+exit 1
+
+$ song bad_automate_number.txt bad.wav
+bad project at line 6
+exit 1
+
+$ song bad_automate_order.txt bad.wav
+bad project at line 4
+exit 1
+
+$ song bad_automate_range.txt bad.wav
+bad project at line 5
+exit 1
+
+$ song bad_automate_main.txt bad.wav
+bad project at line 3
+exit 1
+
+$ song bad_bars.txt bad.wav
+bad project at line 2
+exit 1
+
+$ song too_many_tracks.txt bad.wav
+bad project at line 67
+exit 1
+
+$ song too_many_clips.txt bad.wav
+bad project at line 65541
+exit 1
+
+$ song too_many_points.txt bad.wav
+bad project at line 65542
+exit 1
+
+$ song past_end_clip.txt bad.wav
+bad project at line 6
+exit 1
+
+$ song missing_clip.txt bad.wav
+bad clip at line 5
+exit 1
+
+$ song clip_not_a_wav.txt bad.wav
+bad clip at line 4
+exit 1
+
+$ song clip_low_rate.txt bad.wav
+bad clip at line 4
+exit 1
+
+$ song clip_first.txt bad.wav
+bad clip at line 7
+exit 1
+
+$ song long.txt bad.wav
+bad clip at line 7
+exit 1
+
+$ song song.txt bad.wav main bad_main.wav
+no track main
+exit 1
+
+$ song song.txt bad.wav kick a.wav kick a.wav
+can't write a.wav
+exit 1
+
+$ song song.txt bad.wav kick song.txt
+can't write song.txt
+exit 1
+
+$ song song.txt
+usage: song PROJECT MIX [NAME STEM]...
+exit 2
+
+$ song song.txt bad.wav kick
+usage: song PROJECT MIX [NAME STEM]...
+exit 2
+
+$ song 
+usage: song PROJECT MIX [NAME STEM]...
+exit 2

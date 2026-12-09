@@ -1,0 +1,7 @@
+# The group would need the bass, and the bass the group.
+tempo 120
+bars 1
+track g group
+track b synth
+effect b compress -20 4 1 100 0 key g
+route b g

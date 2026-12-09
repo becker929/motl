@@ -1,0 +1,7 @@
+tempo 120
+bars 1
+track g group
+track h group
+track a synth
+route a g
+route a h

@@ -1,0 +1,81 @@
+# Two bars at 200 BPM, the second bounced: every number of every
+# effect automated, the kick's scooping EQ among them.
+tempo 200
+bars 2
+bounce 2 2
+track spin synth
+track scoop kit
+effect spin eq peak 1000 0 1
+effect spin compress -20 4 10 100 0
+effect spin saturate 0 0.5
+effect spin delay 100 0.5 0.5
+effect spin reverb 0.5 0.5 0.3
+effect spin limit -3 50
+automate spin effect 1 1 0 200
+automate spin effect 1 1 8 8000
+automate spin effect 1 2 0 -24
+automate spin effect 1 2 4 24
+automate spin effect 1 3 0 0.1
+automate spin effect 1 3 6 10
+automate spin effect 2 1 0 -60
+automate spin effect 2 1 8 0
+automate spin effect 2 2 0 20
+automate spin effect 2 2 7 1
+automate spin effect 2 3 0 0.1
+automate spin effect 2 3 5 500
+automate spin effect 2 4 1 1
+automate spin effect 2 4 6 5000
+automate spin effect 2 5 2 0
+automate spin effect 2 5 3 24
+automate spin effect 2 5 4 6
+automate spin effect 3 1 0 36
+automate spin effect 3 1 8 0
+automate spin effect 3 2 0 1
+automate spin effect 3 2 8 0
+# The delay's time, from 1 ms to 2000 and back.
+automate spin effect 4 1 0 1
+automate spin effect 4 1 3 2000
+automate spin effect 4 1 6 350.5
+automate spin effect 4 2 0 0.95
+automate spin effect 4 2 8 0
+automate spin effect 4 3 0 1
+automate spin effect 4 3 8 0.2
+# Out of order, two on one beat, and past the end.
+automate spin effect 5 1 10 1
+automate spin effect 5 1 2 0
+automate spin effect 5 1 4 0.2
+automate spin effect 5 1 4 0.9
+automate spin effect 5 2 0 1
+automate spin effect 5 3 0 0
+automate spin effect 5 3 8 1
+automate spin effect 6 1 0 -30
+automate spin effect 6 1 8 0
+automate spin effect 6 2 0 5000
+automate spin effect 6 2 8 1
+volume spin -6
+sample scoop 36 kit/kick.wav
+effect scoop eq peak 250 -8 2
+effect scoop eq high_pass 30 0 0.7
+automate scoop effect 1 1 0 120
+automate scoop effect 1 1 8 400
+automate scoop effect 1 2 4 0
+automate scoop effect 1 3 6 0.5
+automate scoop effect 2 1 0 20
+automate scoop effect 2 1 8 120
+note spin 0 0.75 48 100
+note spin 1 0.75 55 100
+note spin 2 0.75 60 100
+note spin 3 0.75 63 100
+note spin 4 0.75 67 100
+note spin 5 0.75 70 100
+note spin 6 0.75 72 100
+note spin 7 0.75 79 100
+note scoop 0 0.25 36 127
+note scoop 1 0.25 36 127
+note scoop 2 0.25 36 127
+note scoop 3 0.25 36 127
+note scoop 4 0.25 36 127
+note scoop 5 0.25 36 127
+note scoop 6 0.25 36 127
+note scoop 7 0.25 36 127
+note scoop 6.5 0.25 36 90

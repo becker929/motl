@@ -1,0 +1,4 @@
+tempo 120
+bars 1
+track a synth
+effect a compress -20 4 1 100 0 key a

@@ -1,0 +1,23 @@
+# One bar at 120 BPM of clips: overlapping, at one beat, past the end,
+# empty, silent, loud, mono and stereo, 16-bit, 24-bit and float.
+tempo 120
+bars 1
+track layers audio
+track chops audio
+clip layers 0 audio/pad.wav 0
+clip layers 0.5 audio/pad.wav -6
+# Past the song's end: cut there.
+clip layers 3.5 audio/pad.wav -3
+clip layers 1 audio/riser.wav 24
+clip layers 0.25 kit/empty.wav 0
+clip layers 2 audio/blip.wav -70
+# Lines, not beats, say the order they are added in.
+clip chops 3 audio/chop.wav 0
+clip chops 0.333 audio/chop.wav -1.5
+clip chops 0.333 audio/blip.wav 6
+clip chops 2.5 audio/chop.wav -12.25
+clip chops 2.5 audio/chop.wav 0.001
+effect chops reverb 0.3 0.5 0.25
+volume chops -3
+pan layers 0.5
+send chops echo 0.5

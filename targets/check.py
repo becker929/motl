@@ -4,7 +4,7 @@
     python3 -I targets/check.py all WORKSPACE_DIR [--compiler rust|all]
 
 NAME is parser, graph_search, game_loop, mp3_to_wav, http_server,
-wav_tools, render, effects, realtime or engine.
+wav_tools, render, effects, realtime, engine or song.
 PACKAGE_DIR is your MotL package for it (with motl.toml). The checker
 builds it with the driver, copies the fixtures into a fresh directory, runs
 the program there, and compares what it did with what the README asks for.
@@ -35,6 +35,7 @@ import effects  # noqa: E402
 import engine  # noqa: E402
 import motlkit  # noqa: E402
 import polysynth  # noqa: E402
+import song  # noqa: E402
 import synth  # noqa: E402
 
 
@@ -618,11 +619,18 @@ def play_midi(exe, work):
     return problems, line
 
 
-def check_streaming():
+def check_streaming(who='engine'):
     """engine.py streams the effects target's effects one frame at a time.
     Its results must be effects.py's, bit for bit, on every chain of the
     effects target that writes, or nothing the engine's checker compares
-    can be trusted."""
+    can be trusted. For song.py, the same, and again with every effect
+    worked out from its own numbers every 128 frames, as an automated one
+    is, and every delay keeping 96000 frames, as one with its time
+    automated does."""
+    reference = song if who == 'song' else engine
+    ways = [('streamed', lambda chain, w: reference.stream(chain, w))]
+    if who == 'song':
+        ways.append(('retuned every 128 frames', lambda chain, w: song.stream(chain, w, retune=True)))
     folder = os.path.join(HERE, 'effects', 'fixtures')
     status = 0
     pairs = []
@@ -637,18 +645,20 @@ def check_streaming():
             continue
         if w.rate < 44100:
             continue
-        whole, streamed = effects.run(chain, w), engine.stream(chain, w)
-        problem = None
-        for c, (a, b) in enumerate(zip(whole, streamed)):
-            if struct.pack('<%dd' % len(a), *a) != struct.pack('<%dd' % len(b), *b):
-                n = next(i for i in range(len(a)) if struct.pack('<d', a[i]) != struct.pack('<d', b[i]))
-                problem = 'sample %d of channel %d is %r streamed, %r whole' % (n, c, b[n], a[n])
-                break
-        line = "engine.py's streamed effects against effects.py's: %s on %s" % (args[0], args[1])
-        print('%s %s%s' % ('FAIL' if problem else 'PASS', line, '\n     ' + problem if problem else ''))
-        status |= 1 if problem else 0
+        whole = effects.run(chain, w)
+        for way, run in ways:
+            streamed = run(chain, w)
+            problem = None
+            for c, (a, b) in enumerate(zip(whole, streamed)):
+                if struct.pack('<%dd' % len(a), *a) != struct.pack('<%dd' % len(b), *b):
+                    n = next(i for i in range(len(a)) if struct.pack('<d', a[i]) != struct.pack('<d', b[i]))
+                    problem = 'sample %d of channel %d is %r %s, %r whole' % (n, c, b[n], way, a[n])
+                    break
+            line = "%s.py's effects, %s, against effects.py's: %s on %s" % (who, way, args[0], args[1])
+            print('%s %s%s' % ('FAIL' if problem else 'PASS', line, '\n     ' + problem if problem else ''))
+            status |= 1 if problem else 0
     if status:
-        print('FAIL: the reference itself is wrong. Fix targets/engine.py before trusting the checks below.')
+        print('FAIL: the reference itself is wrong. Fix targets/%s.py before trusting the checks below.' % who)
     return status
 
 
@@ -671,9 +681,62 @@ def check_engine(exe, work):
     for name, text in engine.GENERATED.items():
         with open(os.path.join(work, name), 'w') as f:
             f.write(text)
-    for args in engine.COMMANDS:
-        line = 'engine ' + ' '.join(args)
-        want, want_status, want_files = engine.expected(work, args)
+    return status | run_commands('engine', exe, work, engine.COMMANDS, engine.expected)
+
+
+def check_song(exe, work):
+    """song: the reference's own self-checks, then every command of its
+    own, then every command of the engine's in a fresh copy of the
+    engine's fixtures, wanting what engine.py says: every engine project
+    renders to the same bytes under song. engine.py and song.py must agree
+    on those commands but the ones song.ENGINE_CHANGES names, and the usage
+    line, which names song."""
+    status = check_streaming('song')
+    for name, text in song.GENERATED.items():
+        with open(os.path.join(work, name), 'w') as f:
+            f.write(text)
+    status |= run_commands('song', exe, work, song.COMMANDS, song.expected)
+    with tempfile.TemporaryDirectory() as old:
+        fixtures('engine', old)
+        for name, text in engine.GENERATED.items():
+            with open(os.path.join(old, name), 'w') as f:
+                f.write(text)
+        status |= run_commands("song (engine's)", exe, old, engine.COMMANDS, engine_under_song)
+    return status
+
+
+class WrongReference(Exception):
+    """The reference disagrees with itself: nothing it says can be trusted."""
+
+
+def engine_under_song(folder, args):
+    """What `song ARGS` must do with an engine command: engine.py's result,
+    and song.py's must be the same, but for the changes song makes on
+    purpose. A difference is the reference's fault, reported as such."""
+    want = engine.expected(folder, args)
+    got = song.expected(folder, args)
+    if tuple(args) in song.ENGINE_CHANGES:
+        return got
+    if want[0] == engine.USAGE + '\n':
+        want = (song.USAGE + '\n',) + want[1:]
+    if got != want:
+        raise WrongReference('song.py does not do what engine.py does: it prints %r, exit status %d, and writes %s'
+                             % (got[0], got[1], sorted(got[2] or [])))
+    return want
+
+
+def run_commands(name, exe, work, commands, expected):
+    """Each command in work, against what expected(work, args) says it
+    prints, its exit status and the files it writes."""
+    status = 0
+    for args in commands:
+        line = name + ' ' + ' '.join(args)
+        try:
+            want, want_status, want_files = expected(work, args)
+        except WrongReference as e:
+            print('FAIL %s\n     %s\nFAIL: the reference itself is wrong.' % (line, e))
+            status = 1
+            continue
         before = files_in(work)
         try:
             p = subprocess.run([exe] + args, cwd=work, capture_output=True, timeout=120)
@@ -730,7 +793,7 @@ def same_bytes(name, got, want):
 
 
 TARGETS = ('parser', 'graph_search', 'game_loop', 'mp3_to_wav', 'http_server', 'wav_tools', 'render', 'effects', 'realtime',
-           'engine')
+           'engine', 'song')
 
 
 def check_all(workspace, compilers):
@@ -799,6 +862,8 @@ def check_one(name, exe):
             return check_realtime(exe, work)
         if name == 'engine':
             return check_engine(exe, work)
+        if name == 'song':
+            return check_song(exe, work)
         return run_text(name, exe, work, 2.0 if name == 'game_loop' else 0.0)
 
 

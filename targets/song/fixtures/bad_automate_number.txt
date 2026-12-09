@@ -1,0 +1,6 @@
+# An eq has three numbers; its type is not one.
+tempo 120
+bars 1
+track a synth
+effect a eq peak 100 0 1
+automate a effect 1 4 0 1

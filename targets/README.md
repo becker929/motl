@@ -1,6 +1,6 @@
 # Target programs
 
-The first five are the programs the design doc names as v0.1's proof; `wav_tools`, `render` and `effects` are phase 3's audio programs, `realtime` is phase 4's, and `engine` is phase 5's (ROADMAP.md). Each is yours to write by hand in MotL. This folder holds what you need to know you're done: a brief, input fixtures, and a checker. There are no MotL solutions here.
+The first five are the programs the design doc names as v0.1's proof; `wav_tools`, `render` and `effects` are phase 3's audio programs, `realtime` is phase 4's, `engine` is phase 5's, and `song` is phase 6's (ROADMAP.md). Each is yours to write by hand in MotL. This folder holds what you need to know you're done: a brief, input fixtures, and a checker. There are no MotL solutions here.
 
 | Program | What it exercises |
 |---|---|
@@ -14,6 +14,7 @@ The first five are the programs the design doc names as v0.1's proof; `wav_tools
 | [effects](effects/README.md) | delay lines in regions, proven indexes in inner loops, filters, parsing decimals |
 | [realtime](realtime/README.md) | `realtime` functions, two threads in a `together` block, queues, an audio device, MIDI, standard input |
 | [engine](engine/README.md) | a project of tracks, effects, sends and automation; the largest package yet; the profiler |
+| [song](song/README.md) | the engine's projects and more: audio clips, groups, sidechains, a limiter on the main; streaming every track a frame at a time, in an order worked out without recursion |
 
 ## How to work on one
 
@@ -34,4 +35,4 @@ The checker builds the package with the driver (checker, stack bound and all), c
 
 The v0.1 programs read and write fixed file names in the current directory. The audio programs take their files as arguments (SPEC.md section 9.5).
 
-`python3 -I targets/make_fixtures.py` regenerates the fixtures for every program but `mp3_to_wav` from reference implementations written in Python (for `wav_tools`, [bs1770.py](bs1770.py); for `render`, [synth.py](synth.py); for `effects`, [effects.py](effects.py); for `realtime`, [polysynth.py](polysynth.py); for `engine`, [engine.py](engine.py)). The MP3 fixtures are made with ffmpeg (see that README).
+`python3 -I targets/make_fixtures.py` regenerates the fixtures for every program but `mp3_to_wav` from reference implementations written in Python (for `wav_tools`, [bs1770.py](bs1770.py); for `render`, [synth.py](synth.py); for `effects`, [effects.py](effects.py); for `realtime`, [polysynth.py](polysynth.py); for `engine`, [engine.py](engine.py); for `song`, [song.py](song.py)). The MP3 fixtures are made with ffmpeg (see that README).

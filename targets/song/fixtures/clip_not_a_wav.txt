@@ -1,0 +1,4 @@
+tempo 120
+bars 1
+track a audio
+clip a 0 bad/not_a_wav.wav 0
