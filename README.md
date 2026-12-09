@@ -87,7 +87,7 @@ python3 -I targets/check.py http_server workspace/http_server   # check a target
 
 ## How the compiler is kept honest
 
-Until v0.2, three compilers, in C, OCaml and Rust, were each written from SPEC.md alone and checked against each other. Phase 2 kept only Rust (ROADMAP.md). A change still goes into SPEC.md first, then a corpus program pins it, then the compiler changes. The compiler generates its message table from MESSAGES.md. A reference interpreter will bring back a second opinion in phase 3.
+Until v0.2, three compilers, in C, OCaml and Rust, were each written from SPEC.md alone and checked against each other. Phase 2 kept only Rust (ROADMAP.md). A change still goes into SPEC.md first, then a corpus program pins it, then the compiler changes. The compiler generates its message table from MESSAGES.md. Since 8 Dec, a reference interpreter, `motlc run`, is a second opinion: it was written from SPEC.md too, and `make check` runs the corpus through it and through the C.
 
 Every program is built with the spec's fixed flags, including `-Werror` and UBSan plus ASan with recovery off. Before clang sees the C, the emitted-C checker rejects anything outside the allowed subset. After clang, the driver adds up the measured stack frames along the deepest call path and fails the build if they exceed the package's `stack_budget`.
 
@@ -108,4 +108,4 @@ To add a word to MotL, add a line to the right file in `lexicon/` (keep it sorte
 - `else` followed by `if` always continues the chain, so an `else` block can't begin with an `if`. Writing one leaves an extra `end if`, and the error is about the `end` after it, not the `else`. It needs its own MESSAGES.md entry.
 - `motlc fmt` keeps each comment where it was, except inside a statement: a comment after a token there moves to the end of the statement's line, and one on a line of its own moves below the statement.
 - A program nests at most 200 levels deep (SPEC.md section 4.3). Still, a `match` with more than about 250 arms, or a long `else_if` chain inside deep code, is emitted as C nested deeper than clang's limit of 256 brackets, and clang rejects it.
-- With one compiler, nothing checks it against a second reading of SPEC.md until the interpreter arrives in phase 3.
+- The interpreter can't do everything the compiled program does. `connection_abort` stops it, for one. [rust/README.md](rust/README.md) lists the gaps.
