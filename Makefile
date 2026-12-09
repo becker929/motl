@@ -56,6 +56,7 @@ check-steps: rust-check
 	rust/target/release/motlc fmt --check --markdown README.md SPEC.md targets/http_server/TUTORIAL.md
 	python3 -I tools/read_aloud.py --check
 	python3 -I tools/lsp_check.py
+	python3 -I tools/test_build_cache.py
 	python3 -I tools/run_corpus.py rust interp
 
 # The long tier: the unit tests marked #[ignore] and 20,000 more fuzz cases.

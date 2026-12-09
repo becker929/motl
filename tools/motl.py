@@ -19,6 +19,7 @@ beside the others, then runs and samples it (tools/profiler.py; section 15.3).
 
 The IDE imports this file and calls build() directly.
 """
+import hashlib
 import os
 import re
 import subprocess
@@ -202,6 +203,38 @@ def read_budget(pkg):
     return SINGLE_FILE_BUDGET
 
 
+_CLANG_VERSION = []
+
+
+def build_key(c_text, commands, objects):
+    """What decides a build's program (DECISIONS v0.6, incremental builds):
+    the emitted C, clang's commands and version, and the runtime objects it
+    links. motlc takes about 0.02 s, so the C is made every time and only
+    clang, which takes the rest, is skipped when the key is unchanged."""
+    if not _CLANG_VERSION:
+        _CLANG_VERSION.append(subprocess.run(['clang', '--version'], capture_output=True, text=True).stdout)
+    h = hashlib.sha256()
+    for part in [c_text, _CLANG_VERSION[0], *('\0'.join(c) for c in commands)]:
+        h.update(part.encode('utf-8'))
+        h.update(b'\1')
+    for path in objects:
+        h.update(file_hash(path).encode('ascii'))
+    return h.hexdigest()
+
+
+def file_hash(path):
+    with open(path, 'rb') as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def read_text(path):
+    try:
+        with open(path, encoding='utf-8') as f:
+            return f.read()
+    except OSError:
+        return ''
+
+
 def build(target, compiler=motlkit.DEFAULT, mode='build', debug=False, exe=None, profile=False):
     """Build a file or package. mode is 'build' or 'test'. Returns a dict:
     ok, stage ('compile', 'check', 'clang', 'stack' or 'done'), error (text),
@@ -238,21 +271,32 @@ def build(target, compiler=motlkit.DEFAULT, mode='build', debug=False, exe=None,
                            else (None, None))
     audio = [audio_obj, *motlkit.AUDIO_FRAMEWORKS] if audio_obj else []
     obj = c_path[:-2] + '.o'
-    p = subprocess.run(['clang', *compiling(debug, profile), '-fstack-usage', '-I', motlkit.RUNTIME, '-c', c_path,
-                        '-o', obj], capture_output=True, text=True, cwd=out_dir)
-    if p.returncode != 0:
-        result['error'] = p.stderr
-        return result
-    p = subprocess.run(['clang', *flags(debug, profile), obj, rt_obj, *audio, '-o', exe], capture_output=True,
-                       text=True, cwd=out_dir)
-    if p.returncode != 0:
-        result['error'] = p.stderr
-        return result
-    if profile:
-        error = profile_finish(exe)
-        if error:
-            result['error'] = error
+    compile_command = ['clang', *compiling(debug, profile), '-fstack-usage', '-I', motlkit.RUNTIME, '-c', c_path,
+                       '-o', obj]
+    link_command = ['clang', *flags(debug, profile), obj, rt_obj, *audio, '-o', exe]
+    key = build_key(c_text, [compile_command, link_command], [o for o in (rt_obj, audio_obj) if o])
+    key_path = exe + '.key'
+    done = (os.path.exists(exe) and os.path.exists(obj[:-2] + '.su')
+            and read_text(key_path) == key + '\n' + file_hash(exe) + '\n')
+    result['cached'] = done
+    if not done:
+        if os.path.exists(key_path):
+            os.remove(key_path)
+        p = subprocess.run(compile_command, capture_output=True, text=True, cwd=out_dir)
+        if p.returncode != 0:
+            result['error'] = p.stderr
             return result
+        p = subprocess.run(link_command, capture_output=True, text=True, cwd=out_dir)
+        if p.returncode != 0:
+            result['error'] = p.stderr
+            return result
+        if profile:
+            error = profile_finish(exe)
+            if error:
+                result['error'] = error
+                return result
+        with open(key_path, 'w', encoding='utf-8') as f:
+            f.write(key + '\n' + file_hash(exe) + '\n')
     result['stage'] = 'stack'
     budget = read_budget(target) if is_pkg else SINGLE_FILE_BUDGET
     over = stack_bound(c_path, obj[:-2] + '.su', rt_su, budget, ['main'] + task_roots(c_path), audio_su)
