@@ -347,6 +347,8 @@ struct AgainstC {
 impl AgainstC {
     /// Builds the runtime once.
     fn new(runtime: PathBuf, dir: PathBuf) -> Result<AgainstC, String> {
+        // Each case runs in dir/cwd, where a relative path to it would miss.
+        let dir = dir.canonicalize().map_err(|e| format!("cannot find {}: {e}", dir.display()))?;
         let object = dir.join("motl_rt.o");
         let built = Command::new("clang")
             .args(CFLAGS)
