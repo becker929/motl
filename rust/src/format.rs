@@ -100,6 +100,7 @@ fn wrap(pieces: &[Piece], lead: usize, cont: usize, width: usize) -> Vec<Vec<Pie
                 TokenKind::Int(_)
                 | TokenKind::Float
                 | TokenKind::Str(_)
+                | TokenKind::Char(_)
                 | TokenKind::Ident(_)
                 | TokenKind::Keyword(_)
                 | TokenKind::Punct(_)

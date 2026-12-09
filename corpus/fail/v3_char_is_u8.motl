@@ -1,0 +1,4 @@
+// expect: error type_mismatch 3:17
+function main
+ let byte: i8 = 'a';
+end function

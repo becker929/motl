@@ -1,0 +1,4 @@
+// expect: error bad_string 3:44
+function main
+ let bytes: array 1 of u8 = bytes_of(text: "\u{d}");
+end function

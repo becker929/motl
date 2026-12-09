@@ -1,0 +1,2 @@
+error: bad_char at 3:17: Write a double quote as `'"'`, not as `'\"'`.
+  help: Each character has exactly one spelling. Only `'` needs a backslash between single quotes: `'\''`.

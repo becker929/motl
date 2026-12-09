@@ -1,0 +1,2 @@
+error: bad_char at 3:17: This character literal has no closing `'` after its one character.
+  help: A character literal is one character between single quotes, like `'0'`. For more than one, use a string: `"text"`.

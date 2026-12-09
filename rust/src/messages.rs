@@ -122,12 +122,6 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
-        key: "ascii_operator.quote",
-        message: r#"`'` has no meaning in MotL."#,
-        help: r#"Strings use double quotes: `"text"`."#,
-        names: false,
-    },
-    Template {
         key: "ascii_operator.hash",
         message: r#"`#` has no meaning in MotL."#,
         help: r#"Comments start with `//`."#,
@@ -350,6 +344,12 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "bad_string.escape_return",
+        message: r#"Write a carriage return as `\r`, not as `\u{d}`."#,
+        help: r#"Each character has exactly one spelling in a string."#,
+        names: false,
+    },
+    Template {
         key: "bad_string.escape_surrogate",
         message: r#"`\u{${hex}}` is a surrogate, not a character."#,
         help: r#"Use the character's own code point."#,
@@ -365,6 +365,36 @@ pub const TEMPLATES: &[Template] = &[
         key: "bad_string.not_nfc",
         message: r#"This string isn't in NFC form: ${U} combines with what comes before it."#,
         help: r#"Write the combined character as one code point instead: for é, `\u{e9}`, not `e\u{301}`."#,
+        names: false,
+    },
+    Template {
+        key: "bad_char.empty",
+        message: r#"A character literal holds exactly one character."#,
+        help: r#"Write one character between single quotes, like `'0'`, or an escape: `'\n'`, `'\''`. Strings use double quotes: `"text"`."#,
+        names: false,
+    },
+    Template {
+        key: "bad_char.unclosed",
+        message: r#"This character literal has no closing `'` after its one character."#,
+        help: r#"A character literal is one character between single quotes, like `'0'`. For more than one, use a string: `"text"`."#,
+        names: false,
+    },
+    Template {
+        key: "bad_char.non_ascii",
+        message: r#"`${c}` is not one byte, so it can't be a character literal."#,
+        help: r#"A character literal is one ASCII character, a `u8`. For other characters, use a string: `"\u{${hex}}"`."#,
+        names: false,
+    },
+    Template {
+        key: "bad_char.control",
+        message: r#"This character literal contains an invisible control character, ${U}."#,
+        help: r#"Write it as `'\u{${hex}}'`."#,
+        names: false,
+    },
+    Template {
+        key: "bad_char.escape_double_quote",
+        message: r#"Write a double quote as `'"'`, not as `'\"'`."#,
+        help: r#"Each character has exactly one spelling. Only `'` needs a backslash between single quotes: `'\''`."#,
         names: false,
     },
     Template {
@@ -1282,7 +1312,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "unused_result.fallible",
         message: r#"The result of `${name}` is thrown away."#,
-        help: r#"`${name}` can fail, so `_ =` can't take it. Keep it and handle the error, then discard it: `let value: ${t} = ${name}(...) otherwise ...` and `_ = value;`."#,
+        help: r#"`${name}` can fail, so discard it with a handler: `_ = ${name}(...) otherwise ... end otherwise`."#,
         names: false,
     },
     Template {

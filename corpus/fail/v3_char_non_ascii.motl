@@ -1,0 +1,4 @@
+// expect: error bad_char 3:17
+function main
+ let byte: u8 = '\u{e9}';
+end function

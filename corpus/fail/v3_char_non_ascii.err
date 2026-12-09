@@ -1,0 +1,2 @@
+error: bad_char at 3:17: `é` is not one byte, so it can't be a character literal.
+  help: A character literal is one ASCII character, a `u8`. For other characters, use a string: `"\u{e9}"`.

@@ -616,6 +616,8 @@ impl<'a> Fx<'a> {
     fn expr_inner(&mut self, e: &Expr, expected: Option<&Type>, ex: Ex) -> Type {
         let nested = Ex::default();
         match &e.kind {
+            // A character literal is a u8 wherever it is (SPEC.md section 3).
+            ExprKind::Int(_) if e.text.starts_with('\'') => Type::Int(IntK::U8),
             ExprKind::Int(v) => self.int_lit(i128::from(*v), e, expected),
             ExprKind::Float => self.float_lit(&e.text, e, expected),
             ExprKind::Str(_) => {

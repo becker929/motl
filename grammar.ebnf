@@ -38,7 +38,7 @@ break_stmt    = "break" ";" ;
 continue_stmt = "continue" ";" ;
 
 expr          = IDENT name_tail | value ;
-value         = INT | FLOAT | STRING | "true" | "false" | "none" | "failure"
+value         = INT | CHAR | FLOAT | STRING | "true" | "false" | "none" | "failure"
               | "some" expr
               | "make" IDENT { "." IDENT } args
               | ( "convert" | "truncate" | "bitcast" ) expr "to" type

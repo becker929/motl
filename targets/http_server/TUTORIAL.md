@@ -47,7 +47,7 @@ The first version answers every request with `404 Not Found`. Put this in `src/m
 ```motl
 constant localhost: array 4 of u8 = array(127, 0, 0, 1);
 
-constant reply: array 86 of u8 = bytes_of(text: "HTTP/1.0 404 Not Found\u{d}\nContent-Type: text/plain\u{d}\nContent-Length: 14\u{d}\n\u{d}\n404 Not Found\n");
+constant reply: array 86 of u8 = bytes_of(text: "HTTP/1.0 404 Not Found\r\nContent-Type: text/plain\r\nContent-Length: 14\r\n\r\n404 Not Found\n");
 
 function main
  mutable server: listener = tcp_listen(address: localhost, port: 8089, backlog: 16) otherwise
@@ -113,7 +113,7 @@ Look at `answer`'s early `return`s too. `answer` borrows the connection `inout` 
 error: type_mismatch at src/main.motl:3:34: `reply` is declared `array 80 of u8`, but its value is `array 86 of u8`.
 ```
 
-There's no `\r` escape. The escapes are `\n`, `\t`, `\\`, `\"` and `\u{...}`, so a carriage return is `\u{d}`.
+There's no `\r` escape. The escapes are `\n`, `\t`, `\\`, `\"` and `\u{...}`, so a carriage return is `\r`.
 
 **Slices are made at the call.** `buffer from 0 until 4096` and `reply from 0 until 86` are slices: views of part of an array, half-open, `u64` positions. In MotL a slice exists only as an argument. You can't keep one in a variable or a struct. That shapes the rest of this program: positions are kept as pairs of `u64`, and slices are made from them when a function needs one.
 
@@ -225,7 +225,7 @@ A request is a head (a request line and headers) that ends with a blank line: th
 // Reading a request and parsing its first line.
 use bytes;
 
-constant blank_line: array 4 of u8 = bytes_of(text: "\u{d}\n\u{d}\n");
+constant blank_line: array 4 of u8 = bytes_of(text: "\r\n\r\n");
 
 // Reads into buffer until the blank line that ends the head. Returns the
 // head's length, blank line included, or none if buffer filled up or the
@@ -258,7 +258,7 @@ end function
 The first line is `METHOD SP PATH SP VERSION CRLF`. The parser doesn't copy anything. It records where the path is:
 
 ```motl
-constant crlf: array 2 of u8 = bytes_of(text: "\u{d}\n");
+constant crlf: array 2 of u8 = bytes_of(text: "\r\n");
 
 constant space: array 1 of u8 = bytes_of(text: " ");
 
@@ -319,17 +319,17 @@ end function
 The tests use constants for whole requests. Count nothing: write any size and let the error tell you.
 
 ```motl
-constant simple: array 18 of u8 = bytes_of(text: "GET / HTTP/1.0\u{d}\n\u{d}\n");
+constant simple: array 18 of u8 = bytes_of(text: "GET / HTTP/1.0\r\n\r\n");
 
-constant posted: array 38 of u8 = bytes_of(text: "POST /docs/a.txt HTTP/1.1\u{d}\nHost: x\u{d}\n\u{d}\n");
+constant posted: array 38 of u8 = bytes_of(text: "POST /docs/a.txt HTTP/1.1\r\nHost: x\r\n\r\n");
 
-constant garbage: array 11 of u8 = bytes_of(text: "GARBAGE\u{d}\n\u{d}\n");
+constant garbage: array 11 of u8 = bytes_of(text: "GARBAGE\r\n\r\n");
 
-constant no_slash: array 27 of u8 = bytes_of(text: "GET index.html HTTP/1.0\u{d}\n\u{d}\n");
+constant no_slash: array 27 of u8 = bytes_of(text: "GET index.html HTTP/1.0\r\n\r\n");
 
-constant bad_version: array 18 of u8 = bytes_of(text: "GET / HTTP/2.0\u{d}\n\u{d}\n");
+constant bad_version: array 18 of u8 = bytes_of(text: "GET / HTTP/2.0\r\n\r\n");
 
-constant extra_space: array 19 of u8 = bytes_of(text: "GET / HTTP/1.0 \u{d}\n\u{d}\n");
+constant extra_space: array 19 of u8 = bytes_of(text: "GET / HTTP/1.0 \r\n\r\n");
 
 test "parses a GET"
  let line: request_line = parse_request_line(head: simple from 0 until 18) otherwise
@@ -431,11 +431,11 @@ The head is built by moving a position along, one piece at a time:
 ```motl
 constant version: array 9 of u8 = bytes_of(text: "HTTP/1.0 ");
 
-constant type_label: array 16 of u8 = bytes_of(text: "\u{d}\nContent-Type: ");
+constant type_label: array 16 of u8 = bytes_of(text: "\r\nContent-Type: ");
 
-constant length_label: array 18 of u8 = bytes_of(text: "\u{d}\nContent-Length: ");
+constant length_label: array 18 of u8 = bytes_of(text: "\r\nContent-Length: ");
 
-constant end_of_head: array 4 of u8 = bytes_of(text: "\u{d}\n\u{d}\n");
+constant end_of_head: array 4 of u8 = bytes_of(text: "\r\n\r\n");
 
 // Writes the response head into out:
 //     HTTP/1.0 STATUS\r\nContent-Type: TYPE\r\nContent-Length: N\r\n\r\n
@@ -519,9 +519,9 @@ constant logo: array 9 of u8 = bytes_of(text: "/logo.png");
 
 constant folder: array 5 of u8 = bytes_of(text: "/docs");
 
-constant ok_head: array 66 of u8 = bytes_of(text: "HTTP/1.0 200 OK\u{d}\nContent-Type: text/html\u{d}\nContent-Length: 1234\u{d}\n\u{d}\n");
+constant ok_head: array 66 of u8 = bytes_of(text: "HTTP/1.0 200 OK\r\nContent-Type: text/html\r\nContent-Length: 1234\r\n\r\n");
 
-constant missing: array 86 of u8 = bytes_of(text: "HTTP/1.0 404 Not Found\u{d}\nContent-Type: text/plain\u{d}\nContent-Length: 14\u{d}\n\u{d}\n404 Not Found\n");
+constant missing: array 86 of u8 = bytes_of(text: "HTTP/1.0 404 Not Found\r\nContent-Type: text/plain\r\nContent-Length: 14\r\n\r\n404 Not Found\n");
 
 function same takes left: slice of u8, right: slice of u8 returns bool
  return and(equal(length(values: left), length(values: right)), bytes.has_at(haystack: left, position: 0, needle: right));

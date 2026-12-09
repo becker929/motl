@@ -60,6 +60,7 @@ pub struct Layout {
 fn found(token: &Token) -> String {
     match token.kind {
         TokenKind::Str(_) => "a string".to_string(),
+        TokenKind::Char(_) => format!("the character `{}`", token.text),
         TokenKind::Eof => "the end of the file".to_string(),
         TokenKind::Int(_)
         | TokenKind::Float
@@ -244,6 +245,7 @@ impl Parser<'_> {
                 TokenKind::Int(_)
                 | TokenKind::Float
                 | TokenKind::Str(_)
+                | TokenKind::Char(_)
                 | TokenKind::Ident(_)
                 | TokenKind::Keyword(_)
                 | TokenKind::Punct(_)
@@ -285,6 +287,7 @@ impl Parser<'_> {
             TokenKind::Int(_)
             | TokenKind::Float
             | TokenKind::Str(_)
+            | TokenKind::Char(_)
             | TokenKind::Keyword(_)
             | TokenKind::Punct(_)
             | TokenKind::Eof
@@ -475,6 +478,7 @@ impl Parser<'_> {
                 TokenKind::Int(_)
                 | TokenKind::Float
                 | TokenKind::Str(_)
+                | TokenKind::Char(_)
                 | TokenKind::Ident(_)
                 | TokenKind::Keyword(_)
                 | TokenKind::Punct(_)
@@ -517,6 +521,7 @@ impl Parser<'_> {
             TokenKind::Int(_)
             | TokenKind::Float
             | TokenKind::Str(_)
+            | TokenKind::Char(_)
             | TokenKind::Keyword(_)
             | TokenKind::Punct(_)
             | TokenKind::Eof
@@ -592,6 +597,7 @@ impl Parser<'_> {
             TokenKind::Int(_)
             | TokenKind::Float
             | TokenKind::Str(_)
+            | TokenKind::Char(_)
             | TokenKind::Ident(_)
             | TokenKind::Keyword(_)
             | TokenKind::Punct(_)
@@ -845,6 +851,11 @@ impl Parser<'_> {
                 self.advance()?;
                 ExprKind::Str(value)
             }
+            // A character literal is an integer of type u8 (SPEC.md section 3).
+            TokenKind::Char(value) => {
+                self.advance()?;
+                ExprKind::Int(u64::from(value))
+            }
             TokenKind::Keyword("true") => {
                 self.advance()?;
                 ExprKind::Bool(true)
@@ -950,6 +961,7 @@ impl Parser<'_> {
             }
             TokenKind::Float
             | TokenKind::Str(_)
+            | TokenKind::Char(_)
             | TokenKind::Keyword(_)
             | TokenKind::Punct(_)
             | TokenKind::Eof
@@ -1021,6 +1033,7 @@ impl Parser<'_> {
                         | TokenKind::Int(_)
                         | TokenKind::Float
                         | TokenKind::Str(_)
+                        | TokenKind::Char(_)
                         | TokenKind::Keyword(
                             "true" | "false" | "none" | "some" | "convert" | "truncate" | "bitcast" | "array"
                                 | "failure" | "make",

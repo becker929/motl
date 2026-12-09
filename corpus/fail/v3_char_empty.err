@@ -1,0 +1,2 @@
+error: bad_char at 3:17: A character literal holds exactly one character.
+  help: Write one character between single quotes, like `'0'`, or an escape: `'\n'`, `'\''`. Strings use double quotes: `"text"`.

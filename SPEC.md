@@ -68,14 +68,18 @@ comment  //[\x20-\x7e]*
 float    (?:0|[1-9][0-9]*)\.[0-9]+(?![A-Za-z0-9_.])
 int      (?:0x[0-9a-f]+|0o[0-7]+|0b[01]+|0|[1-9][0-9]*)(?![A-Za-z0-9_])(?!\.(?!\.))
 ident    (?=[A-Za-z0-9_]{2,31}(?![A-Za-z0-9_]))[a-z][a-z0-9]*(?:_[a-z0-9]+)*(?![A-Za-z0-9_])
-string   "(?:[\x20\x21\x23-\x5b\x5d-\x7e]|\\[nt\\"]|\\u\{UHEX\})*"
-UHEX     [0-8b-f]|1[0-9a-f]|7f|[89a-f][0-9a-f]|[1-9a-f][0-9a-f]{2}|[1-9a-ce-f][0-9a-f]{3}|d[0-7][0-9a-f]{2}|[1-9a-f][0-9a-f]{4}|10[0-9a-f]{4}
+string   "(?:[\x20\x21\x23-\x5b\x5d-\x7e]|\\[ntr\\"]|\\u\{UHEX\})*"
+char     '(?:[\x20-\x26\x28-\x5b\x5d-\x7e]|\\[ntr\\']|\\u\{CHEX\})'
+UHEX     [0-8bcef]|1[0-9a-f]|7f|[89a-f][0-9a-f]|[1-9a-f][0-9a-f]{2}|[1-9a-ce-f][0-9a-f]{3}|d[0-7][0-9a-f]{2}|[1-9a-f][0-9a-f]{4}|10[0-9a-f]{4}
+CHEX     [0-8bcef]|1[0-9a-f]|7f
 punct    _(?![A-Za-z0-9_])|=(?!=)|\.(?!\.)|[(),:;]
 ```
 
 `space` and `comment` produce no token. The lookaheads include uppercase letters on purpose: `abC`, `12AB` and `0X1f` must fail as one piece, so the error points at the start of the whole word, not at its uppercase letter. A comment runs to the end of the line, so the `\n` after it is `space`.
 
-After a `string` matches, its value is decoded (`\n` newline, `\t` tab, `\\` backslash, `\"` quote, `\u{H}` code point H). If the decoded value is not in NFC (section 2.1), the error is `bad_string` at the string's opening quote.
+After a `string` matches, its value is decoded (`\n` newline, `\t` tab, `\r` carriage return, `\\` backslash, `\"` quote, `\u{H}` code point H).
+
+A `char` is a **character literal**: one ASCII character, the byte it is. Its escapes are those of a string, with `\'` for `'` in place of `\"` (a double quote is written `'"'`). It is an integer of type `u8` wherever it appears, never another type: `let zero: u8 = '0';` is 48, and `let zero: i64 = '0';` is `type_mismatch`. A `u8` widens as usual (section 5.1), so it may be passed where a `u64` is expected. If the decoded value is not in NFC (section 2.1), the error is `bad_string` at the string's opening quote.
 
 The marks are `( ) , : ; . = _`. Each has one job:
 
@@ -97,10 +101,11 @@ If no pattern matches at the current position, the error depends on the characte
 |---|---|
 | a tab (U+0009) or carriage return (U+000D) | `bad_whitespace` |
 | any other character outside U+0020 to U+007E and not `\n` | `illegal_character` |
-| one of `+ - * / % ! & \| ^ ~ < > @ # $ ' \` `` ` `` `[ ] { } ?`, or `=` followed by `=`, or `.` followed by `.` | `ascii_operator` |
+| one of `+ - * / % ! & \| ^ ~ < > @ # $ \` `` ` `` `[ ] { } ?`, or `=` followed by `=`, or `.` followed by `.` | `ascii_operator` |
 | a digit (`0`-`9`) | `bad_number` |
 | a lowercase letter, uppercase letter, or `_` | `bad_identifier` |
 | `"` | `bad_string` |
+| `'` | `bad_char` (`bad_string` for an escape a string would reject too) |
 | anything else | `illegal_character` |
 
 The error position is the current position. MESSAGES.md gives the message for each case; for `ascii_operator` it names the operation or the word to use instead. `[ ] { } ?` and `..` were MotL v0.1 marks, so their messages name the v0.2 words.
@@ -161,7 +166,7 @@ break_stmt    = "break" ";" ;
 continue_stmt = "continue" ";" ;
 
 expr          = IDENT name_tail | value ;
-value         = INT | FLOAT | STRING | "true" | "false" | "none" | "failure"
+value         = INT | CHAR | FLOAT | STRING | "true" | "false" | "none" | "failure"
               | "some" expr
               | "make" IDENT { "." IDENT } args
               | ( "convert" | "truncate" | "bitcast" ) expr "to" type
@@ -602,7 +607,7 @@ The compiler stops at the first error, in this order:
 |---|---|
 | package | `bad_config` `bad_module_name` |
 | file | `not_utf8` `not_nfc` `bad_whitespace` |
-| lexing | `bad_whitespace` `illegal_character` `ascii_operator` `bad_number` `bad_identifier` `bad_string` |
+| lexing | `bad_whitespace` `illegal_character` `ascii_operator` `bad_number` `bad_identifier` `bad_string` `bad_char` |
 | parsing | `syntax_error` `literal_overflow` `nesting_too_deep` |
 | modules | `unknown_module` `duplicate_use` `module_cycle` `unused_use` `not_public` |
 | declarations | `reserved_name` `duplicate_function` `duplicate_name` `duplicate_test` `duplicate_field` `duplicate_variant` `recursive_type` `not_constant` `bad_array_size` `slice_position` `handle_in_value` |

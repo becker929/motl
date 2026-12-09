@@ -13,9 +13,8 @@ built-in or a word of any lexicon, so a listener can't take it for a name:
     ;  stop       =  equals     _  discard  .  's  (point's east)
 
 Blocks need no marks: every block already ends with `end` and the word it
-closes. `else if` always continues an `if` (an `else` block never starts
-with `if`), so it is said as the two words. Comments are left out; strings
-are said as written.
+closes. `else_if` is said "else-if", like any name with `_`. Comments are
+left out; strings and character literals are said as written.
 
 The test checks two things: that no mark's word can be a name, and that
 every program in the corpus comes back token for token from its spoken form.
@@ -34,6 +33,7 @@ TOKEN = re.compile(r'''
     (?P<space>[ \n]+)
   | (?P<comment>//[^\n]*)
   | (?P<string>"(?:[^"\\\n]|\\.)*")
+  | (?P<char>'(?:[^'\\\n]|\\.[^']*)')
   | (?P<number>[0-9][0-9a-z.]*)
   | (?P<word>[a-z][a-z0-9_]*)
   | (?P<mark>[(),:;=._])
@@ -41,7 +41,7 @@ TOKEN = re.compile(r'''
 
 
 def lex(text):
-    """The tokens of a v0.2 program, or None if it doesn't lex this simply."""
+    """The tokens of a program, or None if it doesn't lex this simply."""
     out, pos = [], 0
     while pos < len(text):
         m = TOKEN.match(text, pos)
@@ -62,6 +62,8 @@ def speak(tokens):
             words[-1] += POSSESSIVE
         elif t in SPOKEN:
             words.append(SPOKEN[t])
+        elif t.startswith(('"', "'")):
+            words.append(t)
         else:
             words.append(t.replace('_', '-'))
     return ' '.join(words)
@@ -69,14 +71,16 @@ def speak(tokens):
 
 def hear(spoken):
     tokens = []
-    for m in re.finditer(r'"(?:[^"\\\n]|\\.)*"|\S+', spoken):
+    for m in re.finditer(r'"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.[^\']*)\'|\S+', spoken):
         w = m.group()
         dots = 0
-        while w.endswith(POSSESSIVE) and not w.startswith('"'):
+        while w.endswith(POSSESSIVE) and not w.startswith(('"', "'")):
             w = w[:-len(POSSESSIVE)]
             dots += 1
         if w in HEARD:
             tokens.append(HEARD[w])
+        elif w.startswith(('"', "'")):
+            tokens.append(w)
         else:
             tokens.append(w.replace('-', '_'))
         tokens.extend(['.'] * dots)

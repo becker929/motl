@@ -174,11 +174,6 @@ H: Write `or(ready, open)`. Both arguments are always evaluated.
 M: `${ch}` is not an operator in MotL.
 H: Bit operations aren't in MotL yet.
 
-[ascii_operator.quote]
-# '
-M: `'` has no meaning in MotL.
-H: Strings use double quotes: `"text"`.
-
 [ascii_operator.hash]
 # #
 M: `#` has no meaning in MotL.
@@ -394,6 +389,11 @@ H: Each character has exactly one spelling in a string.
 M: Write a newline as `\n`, not as `\u{a}`.
 H: Each character has exactly one spelling in a string.
 
+[bad_string.escape_return]
+# The value is d.
+M: Write a carriage return as `\r`, not as `\u{d}`.
+H: Each character has exactly one spelling in a string.
+
 [bad_string.escape_surrogate]
 # The value is from d800 to dfff.
 M: `\u{${hex}}` is a surrogate, not a character.
@@ -408,6 +408,37 @@ H: Check the code point.
 # After decoding, the string's value is not in NFC (SPEC.md section 2.1). Find the first position where the value and its NFC form differ; ${U} is the first code point of the value, at or after that position, whose canonical combining class is not 0. If there is none, ${U} is the code point at that position. (For `e\u{301}` it is U+0301.)
 M: This string isn't in NFC form: ${U} combines with what comes before it.
 H: Write the combined character as one code point instead: for é, `\u{e9}`, not `e\u{301}`.
+```
+
+### bad_char
+
+Character literals (SPEC.md section 3). The error is at the opening `'`.
+
+```
+[bad_char.empty]
+# A ' followed by another ', a newline or the end of the file.
+M: A character literal holds exactly one character.
+H: Write one character between single quotes, like `'0'`, or an escape: `'\n'`, `'\''`. Strings use double quotes: `"text"`.
+
+[bad_char.unclosed]
+# One character or escape after ', then something other than '.
+M: This character literal has no closing `'` after its one character.
+H: A character literal is one character between single quotes, like `'0'`. For more than one, use a string: `"text"`.
+
+[bad_char.non_ascii]
+# A code point of U+0080 or above, written or escaped.
+M: `${c}` is not one byte, so it can't be a character literal.
+H: A character literal is one ASCII character, a `u8`. For other characters, use a string: `"\u{${hex}}"`.
+
+[bad_char.control]
+# A control character other than newline written directly.
+M: This character literal contains an invisible control character, ${U}.
+H: Write it as `'\u{${hex}}'`.
+
+[bad_char.escape_double_quote]
+# \" inside single quotes.
+M: Write a double quote as `'"'`, not as `'\"'`.
+H: Each character has exactly one spelling. Only `'` needs a backslash between single quotes: `'\''`.
 ```
 
 ## 6. Parsing errors

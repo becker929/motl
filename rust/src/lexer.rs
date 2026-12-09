@@ -39,6 +39,8 @@ pub enum TokenKind {
     Int(Option<u64>),
     Float,
     Str(String),
+    /// A character literal, `'0'`: one byte.
+    Char(u8),
     Ident(String),
     Keyword(&'static str),
     Punct(Punct),
@@ -205,6 +207,31 @@ impl Lexer<'_> {
         Ok((j + 1, value))
     }
 
+    /// A character literal at the `'` at `i`: one printable ASCII character
+    /// other than `'` and `\`, or one escape of an ASCII character
+    /// (SPEC.md section 3). Its end index and byte.
+    fn character(&self, i: usize, pos: Pos) -> Result<(usize, u8)> {
+        let fail = |key: &str, vars: &[(&str, &str)]| Err(CompileError::new(key, pos, vars));
+        let (c, next) = match self.at(i + 1) {
+            None | Some('\n') | Some('\'') => return fail("bad_char.empty", &[]),
+            Some('\\') if self.at(i + 2) == Some('\'') => ('\'', i + 3),
+            Some('\\') if self.at(i + 2) == Some('"') => return fail("bad_char.escape_double_quote", &[]),
+            Some('\\') if self.at(i + 2).is_some_and(|c| (' '..='~').contains(&c)) => self.escape(i + 2, pos)?,
+            Some(c) if (' '..='~').contains(&c) && c != '\\' => (c, i + 2),
+            Some(c) if c as u32 >= 0x80 => {
+                return fail("bad_char.non_ascii", &[("c", &c.to_string()), ("hex", &hex(c))])
+            }
+            Some(c) => return fail("bad_char.control", &[("U", &code_point(c)), ("hex", &hex(c))]),
+        };
+        if self.at(next) != Some('\'') {
+            return fail("bad_char.unclosed", &[]);
+        }
+        let Ok(byte) = u8::try_from(c as u32).map_err(|_| ()).and_then(|b| if b < 0x80 { Ok(b) } else { Err(()) }) else {
+            return fail("bad_char.non_ascii", &[("c", &c.to_string()), ("hex", &hex(c))]);
+        };
+        Ok((next + 1, byte))
+    }
+
     /// The escape after a backslash at `j`: its value and the index after it.
     fn escape(&self, j: usize, pos: Pos) -> Result<(char, usize)> {
         let fail = |key: &str, vars: &[(&str, &str)]| Err(CompileError::new(key, pos, vars));
@@ -215,6 +242,7 @@ impl Lexer<'_> {
         match c {
             'n' => return Ok(('\n', j + 1)),
             't' => return Ok(('\t', j + 1)),
+            'r' => return Ok(('\r', j + 1)),
             '\\' => return Ok(('\\', j + 1)),
             '"' => return Ok(('"', j + 1)),
             'u' => {}
@@ -245,6 +273,7 @@ impl Lexer<'_> {
             0x20..=0x7e => "bad_string.escape_printable",
             0x9 => "bad_string.escape_tab",
             0xa => "bad_string.escape_newline",
+            0xd => "bad_string.escape_return",
             0xd800..=0xdfff => "bad_string.escape_surrogate",
             0x110000.. => "bad_string.escape_too_big",
             _ => {
@@ -308,7 +337,8 @@ impl Lexer<'_> {
             '&' => simple("ascii_operator.ampersand"),
             '|' => simple("ascii_operator.bar"),
             '^' | '~' => simple("ascii_operator.bits"),
-            '\'' => simple("ascii_operator.quote"),
+            // Character literals report their own errors.
+            '\'' => CompileError::bug(pos),
             '#' => simple("ascii_operator.hash"),
             '@' | '$' | '\\' | '`' => simple("ascii_operator.other"),
             '[' | ']' => simple("ascii_operator.bracket"),
@@ -446,6 +476,8 @@ pub fn lex_keeping_comments(source: &Source, comments: &mut Vec<Comment>) -> (Ve
             Ok((end, kind))
         } else if c == '"' {
             lexer.string(i, pos).map(|(end, value)| (end, TokenKind::Str(value)))
+        } else if c == '\'' {
+            lexer.character(i, pos).map(|(end, value)| (end, TokenKind::Char(value)))
         } else if let Some((end, p)) = lexer.punct(i) {
             Ok((end, TokenKind::Punct(p)))
         } else {
