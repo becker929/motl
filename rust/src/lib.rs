@@ -27,6 +27,7 @@ mod package;
 mod parser;
 mod source;
 mod types;
+mod walk;
 mod words;
 
 pub use error::{CompileError, Pos};
@@ -40,7 +41,7 @@ pub const STACK_BYTES: usize = 64 << 20;
 pub fn compile_file(bytes: &[u8], line_path: &str, testing: bool) -> Result<String, CompileError> {
     words::reset();
     words::single_file();
-    let module = package::module(bytes, "main".to_string(), None, line_path.to_string())?;
+    let module = package::module(bytes, "main".to_string(), None, line_path.to_string(), ast::Ids::default())?;
     let program = check::check(vec![module], true, true, testing)?;
     emitter::emit(&program, testing)
 }

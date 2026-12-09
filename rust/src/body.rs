@@ -110,11 +110,11 @@ pub struct Fx<'a> {
     index_handled: bool,
     errs: Errors,
     pub calls: Vec<(usize, Pos)>,
-    /// Calls that fail, by address, with their error enum.
-    failing: HashMap<usize, usize>,
+    /// Calls that fail, with their error enum.
+    failing: Table<ExprId, usize>,
     item_names: HashMap<String, (&'static str, Pos)>,
-    /// Void calls used as values, by address.
-    void_calls: std::collections::HashSet<usize>,
+    /// Void calls used as values.
+    void_calls: std::collections::HashSet<ExprId>,
 }
 
 /// A plain place, not a slice of one: it may be passed whole as a slice.
@@ -128,53 +128,19 @@ fn array_of(t: &Type, to: &Type) -> bool {
 }
 
 fn collect_declared(params: &[Param], body: &Block) -> Vec<Declared> {
-    fn block(b: &Block, out: &mut Vec<Declared>) {
-        for s in &b.statements {
-            statement(s, b.close, out);
+    struct Names(Vec<Declared>);
+    impl crate::walk::read::Visit for Names {
+        fn statement(&mut self, s: &Statement, close: Pos) {
+            if let StatementKind::Declare { name, name_pos, .. } = &s.kind {
+                self.0.push(Declared { name: name.clone(), pos: *name_pos, block_close: Some(close) });
+            }
         }
     }
-    fn else_clause(o: &Option<ElseClause>, out: &mut Vec<Declared>) {
-        if let Some(oc) = o {
-            block(&oc.block, out);
-        }
-    }
-    fn statement(s: &Statement, close: Pos, out: &mut Vec<Declared>) {
-        match &s.kind {
-            StatementKind::Declare { name, name_pos, otherwise, .. } => {
-                else_clause(otherwise, out);
-                out.push(Declared { name: name.clone(), pos: *name_pos, block_close: Some(close) });
-            }
-            StatementKind::Call { otherwise, .. }
-            | StatementKind::Assign { otherwise, .. }
-            | StatementKind::Discard { otherwise, .. }
-            | StatementKind::Return { otherwise, .. } => else_clause(otherwise, out),
-            StatementKind::If { then, otherwise, .. } => {
-                block(then, out);
-                match otherwise {
-                    Some(Else::Block(b)) => block(b, out),
-                    Some(Else::If(s)) => statement(s, close, out),
-                    None => {}
-                }
-            }
-            StatementKind::While { body, .. } | StatementKind::For { body, .. } => block(body, out),
-            StatementKind::Match { arms, else_arm, .. } => {
-                for arm in arms {
-                    block(&arm.block, out);
-                }
-                if let Some((_, b)) = else_arm {
-                    block(b, out);
-                }
-            }
-            StatementKind::Fail(_)
-            | StatementKind::Break
-            | StatementKind::Continue => {}
-        }
-    }
-    let mut out: Vec<Declared> =
-        params.iter().map(|p| Declared { name: p.name.clone(), pos: p.pos, block_close: None }).collect();
-    block(body, &mut out);
-    out.sort_by_key(|d| d.pos);
-    out
+    let mut names =
+        Names(params.iter().map(|p| Declared { name: p.name.clone(), pos: p.pos, block_close: None }).collect());
+    crate::walk::read::block(&mut names, body);
+    names.0.sort_by_key(|d| d.pos);
+    names.0
 }
 
 /// The alias table of MESSAGES.md section 7, for calls.
@@ -371,7 +337,7 @@ impl<'a> Fx<'a> {
             index_handled: false,
             errs: Errors::default(),
             calls: Vec::new(),
-            failing: HashMap::new(),
+            failing: Table::default(),
             item_names,
             void_calls: Default::default(),
         })
@@ -637,7 +603,7 @@ impl<'a> Fx<'a> {
 
     fn expr(&mut self, e: &Expr, expected: Option<&Type>, ex: Ex) -> Type {
         let t = self.expr_inner(e, expected, ex);
-        self.an.ty.insert(addr(e), t.clone());
+        self.an.ty.insert(e.id, t.clone());
         t
     }
 
@@ -756,7 +722,7 @@ impl<'a> Fx<'a> {
                     e.pos,
                     &[("i", &i), ("name", callee), ("expected", &expected)],
                 );
-                self.an.ty.insert(addr(e), Type::Unknown);
+                self.an.ty.insert(e.id, Type::Unknown);
                 return Type::Unknown;
             }
         }
@@ -1028,12 +994,12 @@ impl<'a> Fx<'a> {
             if t.is_handle() && !ex.handle_ok {
                 self.report("handle_copy", pos, &[("name", name)]);
             }
-            self.an.path.insert(addr(path), PathRoot::Local);
+            self.an.path.insert(path.id, PathRoot::Local);
             return Some((t, 0));
         }
         let (p, module) = (self.p, self.module);
         if let Some(&ItemRef::Const(c)) = module.items.get(name) {
-            self.an.path.insert(addr(path), PathRoot::Const(c));
+            self.an.path.insert(path.id, PathRoot::Const(c));
             return Some((self.entry(&p.consts, c, pos)?.ty.clone(), 0));
         }
         if let Some(&target) = module.use_names.get(name) {
@@ -1043,7 +1009,7 @@ impl<'a> Fx<'a> {
             };
             match self.module_item(name, target, item, *item_pos)? {
                 ItemRef::Const(c) => {
-                    self.an.path.insert(addr(path), PathRoot::Const(c));
+                    self.an.path.insert(path.id, PathRoot::Const(c));
                     return Some((self.entry(&p.consts, c, *item_pos)?.ty.clone(), 1));
                 }
                 ItemRef::Enum(e) => return self.variant(path, e, 1),
@@ -1082,7 +1048,7 @@ impl<'a> Fx<'a> {
         };
         match info.variants.iter().position(|v| v == name) {
             Some(ordinal) => {
-                self.an.path.insert(addr(path), PathRoot::Variant(e, ordinal as u32));
+                self.an.path.insert(path.id, PathRoot::Variant(e, ordinal as u32));
                 Some((Type::Enum(e), at + 1))
             }
             None => {
@@ -1136,7 +1102,7 @@ impl<'a> Fx<'a> {
             local.read = true;
         }
         let t = local.ty.clone();
-        self.an.path.insert(addr(path), PathRoot::Local);
+        self.an.path.insert(path.id, PathRoot::Local);
         self.parts(path, t, 0, false, handled)
     }
 
@@ -1280,14 +1246,14 @@ impl<'a> Fx<'a> {
             return Type::Unknown;
         }
         if let Some(lit) = literal_of(e) {
-            self.an.call.insert(addr(e), CallTarget::NegLiteral);
+            self.an.call.insert(e.id, CallTarget::NegLiteral);
             let t = match lit {
                 Lit::Int(v) => self.int_lit(v, e, expected),
                 Lit::Float(digits) => self.float_lit(&digits, e, expected),
             };
             // A literal is `negate` of one argument.
             if let Some(inner) = args.first() {
-                self.an.ty.insert(addr(&inner.expr), t.clone());
+                self.an.ty.insert(inner.expr.id, t.clone());
             }
             if ex.stmt {
                 self.report("unused_result", callee.root_pos, &[("name", &callee.text)]);
@@ -1331,7 +1297,7 @@ impl<'a> Fx<'a> {
             }
             return Type::Unknown;
         };
-        self.an.call.insert(addr(e), target.clone());
+        self.an.call.insert(e.id, target.clone());
         let (result, fails) = match target {
             CallTarget::User(f) => {
                 self.calls.push((f, callee.root_pos));
@@ -1362,7 +1328,7 @@ impl<'a> Fx<'a> {
         };
         let n = ("name", name_text);
         if let Some(err_enum) = fails {
-            self.failing.insert(addr(e), err_enum);
+            self.failing.insert(e.id, err_enum);
             if !ex.handled {
                 if ex.top {
                     let shown = self.show(&Type::Enum(err_enum));
@@ -1380,7 +1346,7 @@ impl<'a> Fx<'a> {
                 return Type::Void;
             }
             let key = if ex.discard { "void_value.discard" } else { "void_value" };
-            self.void_calls.insert(addr(e));
+            self.void_calls.insert(e.id);
             self.report(key, callee.root_pos, &[n]);
             return Type::Unknown;
         }
@@ -1653,7 +1619,7 @@ impl<'a> Fx<'a> {
         for (k, (a, slot)) in args.iter().zip(types.iter_mut()).enumerate() {
             if let ExprKind::Str(_) = a.expr.kind {
                 strings.push((k, &a.expr));
-                self.an.ty.insert(addr(&a.expr), Type::Unknown);
+                self.an.ty.insert(a.expr.id, Type::Unknown);
                 *slot = Some(Type::Unknown);
             }
         }
@@ -1758,7 +1724,7 @@ impl<'a> Fx<'a> {
                 );
             }
         }
-        self.an.operand.insert(addr(e), t1.clone());
+        self.an.operand.insert(e.id, t1.clone());
         match op.result {
             SharedResult::Same => t1,
             SharedResult::Bool => Type::Bool,
@@ -1802,7 +1768,7 @@ impl<'a> Fx<'a> {
                     };
                     let i = (k + 1).to_string();
                     self.report("type_mismatch.string_argument", a.expr.pos, &[("i", &i), ("name", name), ("expected", expected)]);
-                    self.an.ty.insert(addr(&a.expr), Type::Unknown);
+                    self.an.ty.insert(a.expr.id, Type::Unknown);
                     return match s {
                         Special::SwapElems => Type::Void,
                         Special::IsSome => Type::Bool,
@@ -1826,7 +1792,7 @@ impl<'a> Fx<'a> {
             Special::Print => {
                 self.no_modes(args, name);
                 if let ExprKind::Str(_) = arg.expr.kind {
-                    self.an.ty.insert(addr(&arg.expr), Type::Str);
+                    self.an.ty.insert(arg.expr.id, Type::Str);
                 } else {
                     let t = self.expr(&arg.expr, NOT_A_NUMBER, Ex { slice_ok: true, ..Ex::default() });
                     if !t.unknown() {
@@ -1839,7 +1805,7 @@ impl<'a> Fx<'a> {
             Special::BytesOf => {
                 self.no_modes(args, name);
                 if let ExprKind::Str(text) = &arg.expr.kind {
-                    self.an.ty.insert(addr(&arg.expr), Type::Str);
+                    self.an.ty.insert(arg.expr.id, Type::Str);
                     let n = text.len() as u64;
                     if n == 0 {
                         self.report("bad_array_size", arg.expr.pos, &[("text", "0")]);
@@ -1966,9 +1932,9 @@ impl<'a> Fx<'a> {
     /// The handler on `_ =` or `return`: what it handles, and the local
     /// `failure` names in it. `want` is the type the value must have, if any.
     fn handled(&mut self, s: &Statement, value: &Expr, oc: &ElseClause, got: &Type, want: Option<&Type>) -> Option<usize> {
-        let fails = self.failing.get(&addr(value)).copied();
+        let fails = self.failing.get(value.id).copied();
         if std::mem::take(&mut self.index_handled) {
-            self.an.else_kind.insert(addr(s), ElseKind::Index);
+            self.an.else_kind.insert(s.id, ElseKind::Index);
             if let Some(t) = want.filter(|t| !got.widens_to(t)) {
                 self.mismatch(got, t, &Want::Return, value.pos);
             }
@@ -1976,14 +1942,14 @@ impl<'a> Fx<'a> {
             return None;
         }
         if fails.is_some() {
-            self.an.else_kind.insert(addr(s), ElseKind::Fallible);
+            self.an.else_kind.insert(s.id, ElseKind::Fallible);
             if let Some(t) = want.filter(|t| !got.widens_to(t)) {
                 self.mismatch(got, t, &Want::Return, value.pos);
             }
             return self.else_binding(oc, fails, &Self::callee_text(value));
         }
         if let Type::Optional(inner) = got {
-            self.an.else_kind.insert(addr(s), ElseKind::Optional);
+            self.an.else_kind.insert(s.id, ElseKind::Optional);
             if let Some(t) = want.filter(|t| !inner.widens_to(t)) {
                 self.mismatch(inner, t, &Want::Return, value.pos);
             }
@@ -2041,7 +2007,7 @@ impl<'a> Fx<'a> {
                 self.name_check(name, *name_pos, "variable");
                 let place = if *mutable { TypePlace::Var } else { TypePlace::Value };
                 let t = self.type_of(ty, place, name);
-                self.an.decl.insert(addr(s), t.clone());
+                self.an.decl.insert(s.id, t.clone());
                 self.declaring = Some(name.clone());
                 let handle_var = *mutable && t.is_handle();
                 let is_call = matches!(init.kind, ExprKind::Call { .. });
@@ -2061,21 +2027,21 @@ impl<'a> Fx<'a> {
                         let ex = Ex { handled: true, handle_ok: handle_var && !is_call, ..top };
                         self.index_handled = false;
                         let got = self.expr(init, Some(&t), ex);
-                        let fails = self.failing.get(&addr(init)).copied();
+                        let fails = self.failing.get(init.id).copied();
                         if std::mem::take(&mut self.index_handled) {
-                            self.an.else_kind.insert(addr(s), ElseKind::Index);
+                            self.an.else_kind.insert(s.id, ElseKind::Index);
                             if !got.widens_to(&t) {
                                 self.mismatch(&got, &t, &Want::Decl(name), init.pos);
                             }
                             self.no_failure(oc);
                         } else if fails.is_some() {
-                            self.an.else_kind.insert(addr(s), ElseKind::Fallible);
+                            self.an.else_kind.insert(s.id, ElseKind::Fallible);
                             if !got.widens_to(&t) {
                                 self.mismatch(&got, &t, &Want::Decl(name), init.pos);
                             }
                             binding = self.else_binding(oc, fails, &Self::callee_text(init));
                         } else if let Type::Optional(inner) = &got {
-                            self.an.else_kind.insert(addr(s), ElseKind::Optional);
+                            self.an.else_kind.insert(s.id, ElseKind::Optional);
                             if !inner.widens_to(&t) {
                                 self.mismatch(inner, &t, &Want::Decl(name), init.pos);
                             }
@@ -2092,8 +2058,8 @@ impl<'a> Fx<'a> {
                 }
                 if handle_var && is_call {
                     // A call that returns something other than a handle.
-                    let got = self.an.ty.get(&addr(init)).cloned().unwrap_or(Type::Unknown);
-                    if !got.is_handle() && (!got.unknown() || self.void_calls.contains(&addr(init))) {
+                    let got = self.an.ty.get(init.id).cloned().unwrap_or(Type::Unknown);
+                    if !got.is_handle() && (!got.unknown() || self.void_calls.contains(&init.id)) {
                         self.report("handle_copy.source", init.pos, &[]);
                     }
                 }
@@ -2117,7 +2083,7 @@ impl<'a> Fx<'a> {
                 self.value(value, &t, Want::Assign(&target.text), top);
                 if let Some(oc) = otherwise {
                     if unproven {
-                        self.an.else_kind.insert(addr(s), ElseKind::Index);
+                        self.an.else_kind.insert(s.id, ElseKind::Index);
                         self.no_failure(oc);
                     } else {
                         self.report("bad_else.not_fallible", oc.pos, &[]);
@@ -2152,10 +2118,10 @@ impl<'a> Fx<'a> {
                 }
                 let mut binding = None;
                 if let Some(oc) = otherwise {
-                    let fails = self.failing.get(&addr(call)).copied();
-                    let known = self.an.call.contains_key(&addr(call)) || literal;
+                    let fails = self.failing.get(call.id).copied();
+                    let known = self.an.call.contains(call.id) || literal;
                     if fails.is_some() {
-                        self.an.else_kind.insert(addr(s), ElseKind::Fallible);
+                        self.an.else_kind.insert(s.id, ElseKind::Fallible);
                         binding = self.else_binding(oc, fails, &Self::callee_text(call));
                     } else if known {
                         self.report("bad_else.not_fallible", oc.pos, &[]);
@@ -2210,7 +2176,7 @@ impl<'a> Fx<'a> {
                     }
                     Type::Unknown
                 };
-                self.an.decl.insert(addr(s), t.clone());
+                self.an.decl.insert(s.id, t.clone());
                 let text = self.bare(&t);
                 let local = self.add_local(name, *name_pos, LocalKind::For, t, text);
                 self.flush()?;
@@ -2244,7 +2210,7 @@ impl<'a> Fx<'a> {
                     self.report("type_mismatch.for_range", hi.pos, &[("actual", &a)]);
                 }
                 let t = if tl.is_int() { tl } else { Type::Unknown };
-                self.an.decl.insert(addr(s), t.clone());
+                self.an.decl.insert(s.id, t.clone());
                 let text = self.bare(&t);
                 let local = self.add_local(name, *name_pos, LocalKind::For, t, text);
                 self.flush()?;
@@ -2410,7 +2376,7 @@ impl<'a> Fx<'a> {
             Type::Enum(_) => {
                 let got = self.expr(v, Some(t), Ex::default());
                 let variant = match &v.kind {
-                    ExprKind::Path(p) => match self.an.path.get(&addr(p)) {
+                    ExprKind::Path(p) => match self.an.path.get(p.id) {
                         Some(PathRoot::Variant(e, ord)) if Type::Enum(*e) == *t => {
                             let variant = self.p.enums.get(*e).and_then(|info| info.variants.get(*ord as usize)).cloned();
                             if variant.is_none() {

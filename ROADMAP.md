@@ -57,7 +57,7 @@ Rust becomes the one reference compiler. It was chosen for checked exhaustivenes
 | Code lines (no generated tables, tests, blanks or comments) | 7,170 | 7,840 | about 6,000 | 2 |
 | Wildcard `_ =>` arms | 129 | 0 on syntax-tree types; clippy denies them on every enum | 0 on syntax-tree types | 1 |
 | `unwrap`, `expect`, `panic!` | 27 | 0, enforced by lint, with indexing | 0, enforced by lint | 1 |
-| `.clone()` calls | 158 | 150 | Most gone with typed ids | 2 |
+| `.clone()` calls | 158 | 164 | Fewer; typed ids didn't remove them (they copy types and names) | 2 |
 | Unit tests | 1 | 61 (2 in the long tier), plus a fuzzer | Per pass, plus fuzzing | 1 |
 
 Explicit match arms added most of the new lines. Phase 2's node table should more than win them back.
@@ -70,7 +70,7 @@ Explicit match arms added most of the new lines. Phase 2's node table should mor
 4. **Remove the others (phase 2).** Done 8 Dec. C, OCaml and the differential fuzzer are gone; git history keeps them, with the v0.2 corpus they agreed on.
 5. **One source for built-ins (phase 2).** Done 8 Dec. `rust/tools/gen_builtins.py` writes the names, signatures, labels, C names and parameter types from SPEC.md's tables, and checks each runtime function against `motl_rt.h`. `make check` fails if the table is stale. Hand-copied tables drifted during the #4 merge.
 6. **One parser (phase 2).** Done 8 Dec. `motlc fmt` prints the stored form from the compiler's own parser; `tools/format.py`, its separate parser and the v0.1 converter are gone. It printed the same text as `format.py` for every program, view and document it parses.
-7. **Smaller code (phase 2).** Not started. One node table with typed ids, and one shared walker for the passes. v0.3 added three walkers' worth of arms (handlers on `set`, `for value in values`, index proofs), which this would fold together.
+7. **Smaller code (phase 2).** Done 8 Dec. The parser numbers every expression, statement and path (`ExprId`, `StmtId`, `PathId`, unique across modules), and the checker keeps its facts in tables by number instead of hash maps keyed by node addresses. `rust/src/walk.rs` is one walk, made in a borrowing and a changing form, that replaced four hand-written ones (mentions, struct literals, reachable calls, declared names). It saved less than hoped: 82 code lines net, and no `.clone()` calls, because those copy types and names, not node keys. The passes that follow control flow keep their own walks.
 8. **A second opinion (phase 3).** A reference interpreter runs programs; its results must match the compiled C. It brings back what three-way agreement gave, and later powers a step debugger.
 9. **Language server (phase 3).** Errors as you type, hover that shows `less(a, b)` as `a < b`, go-to-definition, fix-its from help texts.
 10. **WebAssembly (phase 4).** The IDE checks and formats code on the phone, with no server.
