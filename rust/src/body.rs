@@ -1046,7 +1046,16 @@ impl<'a> Fx<'a> {
         if let ExprKind::Int(n) = &bound.kind {
             return Some(Proof { index, values: None, upto: Some(*n) });
         }
-        let ExprKind::Call { callee, args, .. } = &bound.kind else { return None };
+        let (values, upto) = self.length_of(bound)?;
+        Some(Proof { index, values: Some(values), upto })
+    }
+
+    /// `length(values: V)` for a path V: V as written, and when V is an
+    /// array, its size. An array's length is its size, so an index less
+    /// than it is in range in any array at least that long (SPEC.md
+    /// section 7.3).
+    fn length_of(&self, e: &Expr) -> Option<(String, Option<u64>)> {
+        let ExprKind::Call { callee, args, .. } = &e.kind else { return None };
         if callee.root != "length" || !callee.parts.is_empty() {
             return None;
         }
@@ -1055,7 +1064,11 @@ impl<'a> Fx<'a> {
         if v.parts.iter().any(|part| matches!(part, PathPart::Slice { .. })) {
             return None;
         }
-        Some(Proof { index, values: Some(v.text.clone()), upto: None })
+        let size = match self.an.ty.get(values.expr.id) {
+            Some(Type::Array(n, _)) => Some(*n),
+            Some(_) | None => None,
+        };
+        Some((v.text.clone(), size))
     }
 
     /// Checks an index or slice bound; whether it has an unsigned type.
