@@ -18,6 +18,7 @@ from collections import deque
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import bs1770  # noqa: E402
+import effects  # noqa: E402
 import synth  # noqa: E402
 
 
@@ -407,10 +408,32 @@ def render_fixtures():
     write(d + 'output.expected', '\n'.join(lines))
 
 
+def effects_fixtures():
+    """Two stems, two inputs that fail, and output.expected. The chains in
+    effects/fixtures are written by hand."""
+    d = 'effects/fixtures/'
+    left = synth.render('rate 48000\nlength 16\n0 kick 52 127\n4 kick 52 110\n8 kick 52 127\n12 kick 52 110\n'
+                        + ''.join('%d hat %s %d\n' % (k, 'open' if k % 8 == 6 else 'closed', 70 + 4 * k) for k in range(2, 16, 2)))[1]
+    right = synth.render('rate 48000\nlength 16\n0 kick 52 127\n4 kick 52 110\n8 kick 52 127\n12 kick 52 110\n'
+                         '0 pad 45 8 110\n8 pad 48 8 110\n3 hat closed 60\n11 hat closed 60\n')[1]
+    drums = bs1770.Wav(2, 48000, 'int', 24, scaled([left, right], -18.0, 48000))
+    write(d + 'drums_24.wav', wav_bytes(drums))
+    write(d + 'voice_16.wav', wav_bytes(bs1770.Wav(1, 44100, 'int', 16, scaled(voice(44100, 2)[:1], -20.0, 44100))))
+    low = [0.25 * math.sin(2 * math.pi * 440.0 * i / 22050) for i in range(11025)]
+    write(d + 'low_rate.wav', wav_bytes(bs1770.Wav(1, 22050, 'int', 16, [low])))
+    write(d + 'not_a_wav.wav', b'RIFF, but not really.\n')
+    lines = []
+    for args in effects.COMMANDS:
+        out, status, _ = effects.expected(os.path.join(HERE, d), args)
+        lines.append('$ effects %s\n%sexit %d\n' % (' '.join(args), out, status))
+    write(d + 'output.expected', '\n'.join(lines))
+
+
 parser_fixtures()
 graph_fixtures()
 game_fixtures()
 http_fixtures()
 wav_fixtures()
 render_fixtures()
+effects_fixtures()
 print('wrote the fixtures')

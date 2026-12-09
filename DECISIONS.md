@@ -42,7 +42,7 @@ Each row names a choice, the options, and what was decided. Status moves from Op
 | Memory taken from a region | A new `buffer of T`; a slice held by a `mutable` | A slice: `mutable samples: slice of f32 = region_take(inout memory, count: frames) otherwise ...`. No new type or keyword (`buffer` is a common name). Every element starts at zero | Decided |
 | What such a slice can do | What an array can; what a slice parameter can | What a slice parameter can: index, set, `for`, `length`, pass on as a slice. It is never copied, returned or stored, so it never outlives its region | Decided |
 | Freeing part of a region | Never; reset all at once; marks | Never, in v0.4. Real-time code will take all its memory before it starts | Decided |
-| Cleanup when leaving (from v0.3) | `defer`; release by hand | By hand. A region is passed `inout` to the functions that take from it, so only `main` releases it, and `exit` needs no release. Reopen if `wav_tools` or `effects` shows otherwise | Decided |
+| Cleanup when leaving (from v0.3) | `defer`; release by hand | By hand. A region is passed `inout` to the functions that take from it, so only `main` releases it, and `exit` needs no release. Reopen if `wav_tools` or `effects` shows otherwise. **8 Dec:** both worked by hand. Each resource gets an owner function that creates it, calls one inner function, and releases it on both paths. `effects` holds two files and three regions in three owner functions, each calling the next, each with the same shape. It is verbose but never wrong; `defer` would save lines, not bugs. Kept | Decided |
 
 ## v0.3: settled 8 Dec 2026
 

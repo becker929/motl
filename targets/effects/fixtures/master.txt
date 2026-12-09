@@ -1,0 +1,10 @@
+# A bus chain: clean up, glue, warm, echo, room.
+eq high_pass 30 0 0.7
+eq low_shelf 120 2 0.7
+  eq peak 3000 -3 1.2
+
+   # then glue it together
+compress -20 3 10 150 4
+saturate 4.5 0.25
+delay 375 0.3 0.15
+reverb 0.6 0.4 0.2
