@@ -102,6 +102,8 @@ pub enum CallTarget {
 pub enum ElseKind {
     Fallible,
     Optional,
+    /// The value's last index may be out of range (SPEC.md section 7.3).
+    Index,
 }
 
 /// What the checker learned, keyed by the address of the syntax node.
@@ -142,7 +144,7 @@ pub struct Program {
 const RANKS: &[&str] = &[
     "unreachable_code", "break_outside", "unknown_name", "unknown_module", "not_public", "unknown_field",
     "unknown_variant", "reserved_name", "unknown_word", "shadowing", "unknown_type", "bad_array_size", "slice_position",
-    "handle_in_value", "wrong_arity", "wrong_label", "not_callable", "not_indexable", "mode_mismatch", "not_a_place",
+    "handle_in_value", "wrong_arity", "wrong_label", "not_callable", "not_indexable", "unproven_index", "mode_mismatch", "not_a_place",
     "not_assignable", "exclusive_access", "handle_copy", "unhandled_error", "bad_else", "void_value",
     "unused_result", "no_type_context", "array_length", "missing_field", "duplicate_field", "field_order",
     "bad_conversion", "literal_range", "type_mismatch",
@@ -1024,9 +1026,10 @@ fn mentions(module: &Module, out: &mut HashSet<String>) {
                 expr(init, out);
                 oc(otherwise, out);
             }
-            StatementKind::Assign { target, value, .. } => {
+            StatementKind::Assign { target, value, otherwise, .. } => {
                 path(target, out);
                 expr(value, out);
+                oc(otherwise, out);
             }
             StatementKind::Discard { value: x, otherwise } | StatementKind::Return { value: Some(x), otherwise } => {
                 expr(x, out);
@@ -1157,9 +1160,10 @@ fn struct_literals(p: &mut Program) {
                 walk_expr(init, f);
                 walk_else(otherwise, f);
             }
-            StatementKind::Assign { target, value, .. } => {
+            StatementKind::Assign { target, value, otherwise, .. } => {
                 walk_path(target, f);
                 walk_expr(value, f);
+                walk_else(otherwise, f);
             }
             StatementKind::Discard { value: e, otherwise } | StatementKind::Return { value: Some(e), otherwise } => {
                 walk_expr(e, f);

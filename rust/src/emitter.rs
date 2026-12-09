@@ -1058,6 +1058,22 @@ impl<'a> Em<'a> {
                 self.line("}");
                 format!("{v}.value")
             }
+            Some(ElseKind::Index) => match &init.kind {
+                ExprKind::Path(path) => self.checked_place(path, oc),
+                ExprKind::Int(_)
+                | ExprKind::Float
+                | ExprKind::Str(_)
+                | ExprKind::Bool(_)
+                | ExprKind::None
+                | ExprKind::Some(_)
+                | ExprKind::Convert { .. }
+                | ExprKind::Array(_)
+                | ExprKind::Call { .. }
+                | ExprKind::Struct { .. } => {
+                    self.bug();
+                    String::new()
+                }
+            },
             Some(ElseKind::Fallible) | None => {
                 let (v, code) = self.call(init);
                 let code = code.unwrap_or_else(|| "0".to_string());
@@ -1065,6 +1081,26 @@ impl<'a> Em<'a> {
                 v
             }
         }
+    }
+
+    /// A path whose last index runs the handler when out of range
+    /// (SPEC.md section 7.3), as a C place.
+    fn checked_place(&mut self, path: &Path, oc: &ElseClause) -> String {
+        let n = path.parts.len();
+        let (base, t) = self.place(path, n.saturating_sub(1));
+        let Some(PathPart::Index { index, .. }) = path.parts.last() else {
+            self.bug();
+            return base;
+        };
+        let i = self.expr(index);
+        let i = self.temp("uint64_t", &i);
+        let (len, _, field) = self.extent(&base, &t);
+        self.line(&format!("if (!({i} < {len})) {{"));
+        let saved = self.line;
+        self.block(&oc.block);
+        self.line = saved;
+        self.line("}");
+        format!("{base}.{field}[{i}]")
     }
 
     fn else_block(&mut self, oc: &ElseClause, code: &str, binding: bool) {
@@ -1099,8 +1135,11 @@ impl<'a> Em<'a> {
                 self.line(&format!("{c} v_{name} = {value};"));
                 self.locals.insert(name.clone(), LocalE { ty: t, ptr: false, mutable_slice: false });
             }
-            StatementKind::Assign { target, value, .. } => {
-                let (place, _) = self.place(target, target.parts.len());
+            StatementKind::Assign { target, value, otherwise, .. } => {
+                let place = match otherwise {
+                    Some(oc) if self.an().else_kind.get(&addr(s)) == Some(&ElseKind::Index) => self.checked_place(target, oc),
+                    _ => self.place(target, target.parts.len()).0,
+                };
                 let v = self.expr(value);
                 self.line(&format!("{place} = {v};"));
             }
@@ -1574,9 +1613,10 @@ fn calls_in_statement(p: &Program, s: &Statement, out: &mut Vec<usize>) {
             e(init, out);
             oc(otherwise, out);
         }
-        StatementKind::Assign { target, value, .. } => {
+        StatementKind::Assign { target, value, otherwise, .. } => {
             calls_in_path(p, target, out);
             e(value, out);
+            oc(otherwise, out);
         }
         StatementKind::Discard { value: x, otherwise } | StatementKind::Return { value: Some(x), otherwise } => {
             e(x, out);

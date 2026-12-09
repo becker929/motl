@@ -129,7 +129,10 @@ public function has_at takes haystack: slice of u8, position: u64, needle: slice
   return false;
  end if
  for index in 0 until length(values: needle) do
-  if not_equal(haystack at add(position, index), needle at index) then
+  let byte: u8 = haystack at add(position, index) otherwise
+   return false;
+  end otherwise
+  if not_equal(byte, needle at index) then
    return false;
   end if
  end for
@@ -138,16 +141,14 @@ end function
 ```
 
 - `public` makes it visible to other modules. Without it, other modules get `not_public`.
-- `for index in 0 to length(values: needle) do` counts from 0 up to, but not including, `length(values: needle)`. The literal `0` takes the type of `length(...)`, which is `u64`. Names need at least two characters, so `index` instead of `i`.
-- Indexing takes a `u64`. An index out of range traps `bounds`.
+- `for index in 0 until length(values: needle) do` counts from 0 up to, but not including, `length(values: needle)`. The literal `0` takes the type of `length(...)`, which is `u64`. Names need at least two characters, so `index` instead of `i`.
+- **An index must be proven in range, or handled.** `needle at index` is proven by the loop: `index` stops before `length(values: needle)`. Nothing proves that `add(position, index)` is inside `haystack`, so that index gets a handler. Its `otherwise` block runs when the index is past the end. Leave the handler off and you get `unproven_index`, whose help shows both ways.
 
-**There's no short-circuit evaluation.** `and(..., ...)` always evaluates both arguments. So this traps on an empty slice, even though it looks guarded:
+**`and` and `or` stop early.** `and` runs its second argument only when the first is `true`, and a `less` check on an index proves it there:
 
 ```motl
-return and(greater(length(values: haystack), 0), equal(haystack at 0, want));
+return and(less(index, length(values: haystack)), equal(haystack at index, want));
 ```
-
-That's why `has_at` checks the length first with an early `return`. Guard with an `if`, not with `and`.
 
 Tests sit next to the code. Add these to `bytes.motl` and tap **Test**:
 
@@ -314,7 +315,7 @@ end function
 - A struct literal names every field, in declaration order. A field out of order is `field_order`, and a missing one is `missing_field`.
 - Searching `head from 0 until line_end` keeps the spaces from being found in the headers.
 - The version check covers a third space too. `GET / HTTP/1.0 ` leaves 9 bytes after the second space, not 8.
-- `and(equal(first_space, 3), bytes.has_at(...))` is safe without short-circuiting, because `has_at` checks its own bounds.
+- `and(equal(first_space, 3), bytes.has_at(...))` is safe either way, because `has_at` handles its own indexes.
 
 The tests use constants for whole requests, typed `array of u8`, so there is nothing to count.
 

@@ -203,9 +203,10 @@ impl Walk<'_> {
                 }
                 Ok(Some(state))
             }
-            StatementKind::Assign { target, value, .. } => {
+            StatementKind::Assign { target, value, otherwise, .. } => {
                 self.path(target, &mut state)?;
                 self.expr(value, &mut state)?;
+                self.else_clause(otherwise, &state)?;
                 Ok(Some(state))
             }
             StatementKind::Discard { value, otherwise } => {

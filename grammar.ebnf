@@ -23,7 +23,7 @@ handler       = "otherwise" ( "fail" fail_rest | [ fail_free { statement } ] "en
 fail_rest     = ";" | expr ";" { statement } "end" "otherwise" ;
 fail_free     = if_stmt | let_stmt | mutable_stmt | set_stmt | discard | while_stmt | for_stmt | match_stmt
               | return_stmt | break_stmt | continue_stmt | call_stmt ;
-set_stmt      = "set" place "to" expr ";" ;
+set_stmt      = "set" place "to" expr ( ";" | handler ) ;
 discard       = "_" "=" expr ( ";" | handler ) ;
 call_stmt     = IDENT { "." IDENT } args ( ";" | handler ) ;
 if_stmt       = "if" expr "then" { statement } { "else_if" expr "then" { statement } } [ "else" { statement } ]

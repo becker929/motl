@@ -548,8 +548,8 @@ impl Parser<'_> {
                 }
                 let eq_pos = self.advance()?.pos;
                 let value = self.expr(Ctx::Other)?;
-                self.semicolon()?;
-                StatementKind::Assign { target, eq_pos, value }
+                let otherwise = self.handled_end(depth)?;
+                StatementKind::Assign { target, eq_pos, value, otherwise }
             }
             TokenKind::Keyword("if") => return self.if_statement(depth),
             TokenKind::Keyword("while") => {

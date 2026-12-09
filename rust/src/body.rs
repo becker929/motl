@@ -45,6 +45,15 @@ struct Declared {
     block_close: Option<Pos>,
 }
 
+/// A fact that proves an index in range (SPEC.md section 7.3): `index` is
+/// less than the length of `values`, a path as written, or than `upto`.
+#[derive(Clone)]
+struct Proof {
+    index: String,
+    values: Option<String>,
+    upto: Option<u64>,
+}
+
 /// How an expression is used.
 #[derive(Clone, Copy, Default)]
 struct Ex {
@@ -95,6 +104,10 @@ pub struct Fx<'a> {
     declared: Vec<Declared>,
     declaring: Option<String>,
     loops: usize,
+    /// What makes an index proven here (SPEC.md section 7.3), innermost last.
+    proofs: Vec<Proof>,
+    /// Set when the last index of a handled value was not proven.
+    index_handled: bool,
     errs: Errors,
     pub calls: Vec<(usize, Pos)>,
     /// Calls that fail, by address, with their error enum.
@@ -132,6 +145,7 @@ fn collect_declared(params: &[Param], body: &Block) -> Vec<Declared> {
                 out.push(Declared { name: name.clone(), pos: *name_pos, block_close: Some(close) });
             }
             StatementKind::Call { otherwise, .. }
+            | StatementKind::Assign { otherwise, .. }
             | StatementKind::Discard { otherwise, .. }
             | StatementKind::Return { otherwise, .. } => else_clause(otherwise, out),
             StatementKind::If { then, otherwise, .. } => {
@@ -151,8 +165,7 @@ fn collect_declared(params: &[Param], body: &Block) -> Vec<Declared> {
                     block(b, out);
                 }
             }
-            StatementKind::Assign { .. }
-            | StatementKind::Fail(_)
+            StatementKind::Fail(_)
             | StatementKind::Break
             | StatementKind::Continue => {}
         }
@@ -354,6 +367,8 @@ impl<'a> Fx<'a> {
             declared: Vec::new(),
             declaring: None,
             loops: 0,
+            proofs: Vec::new(),
+            index_handled: false,
             errs: Errors::default(),
             calls: Vec::new(),
             failing: HashMap::new(),
@@ -795,7 +810,7 @@ impl<'a> Fx<'a> {
             self.parts_quietly(path);
             return Type::Unknown;
         };
-        self.parts(path, t, start, ex.slice_ok)
+        self.parts(path, t, start, ex.slice_ok, ex.handled)
     }
 
     /// Checks the index expressions of a path whose root failed.
@@ -814,9 +829,16 @@ impl<'a> Fx<'a> {
         }
     }
 
-    fn parts(&mut self, path: &Path, mut t: Type, start: usize, slice_ok: bool) -> Type {
+    fn parts(&mut self, path: &Path, mut t: Type, start: usize, slice_ok: bool, handled: bool) -> Type {
         let n = path.parts.len();
+        let mut written = path.root.clone();
         for (k, part) in path.parts.iter().enumerate().skip(start) {
+            let before = written.clone();
+            match part {
+                PathPart::Field { name, .. } => written = format!("{written}.{name}"),
+                PathPart::Index { index, .. } => written = format!("{written} at {}", index.text),
+                PathPart::Slice { .. } => {}
+            }
             t = match part {
                 PathPart::Field { name, pos } => match &t {
                     Type::Struct(id) => {
@@ -858,7 +880,16 @@ impl<'a> Fx<'a> {
                     }
                 },
                 PathPart::Index { index, open } => {
-                    self.index_expr(index);
+                    let typed = self.index_expr(index);
+                    if typed && !t.unknown() && !self.proven(index, &before, &t) {
+                        if handled && k + 1 == n {
+                            self.index_handled = true;
+                        } else {
+                            let named = matches!(&index.kind, ExprKind::Path(p) if p.parts.is_empty());
+                            let key = if named { "unproven_index" } else { "unproven_index.expression" };
+                            self.report(key, *open, &[("values", &before), ("index", &index.text)]);
+                        }
+                    }
                     match &t {
                         Type::Array(_, e) | Type::Slice(e) => (**e).clone(),
                         Type::Unknown => Type::Unknown,
@@ -918,13 +949,71 @@ impl<'a> Fx<'a> {
         t
     }
 
-    fn index_expr(&mut self, e: &Expr) {
+    /// Whether `values at index` is proven in range (SPEC.md section 7.3):
+    /// `values` is the path as written up to `at`, of type `t`.
+    fn proven(&self, index: &Expr, values: &str, t: &Type) -> bool {
+        let length = if let Type::Array(n, _) = t { Some(*n) } else { None };
+        if let (ExprKind::Int(v), Some(n)) = (&index.kind, length) {
+            return *v < n;
+        }
+        let ExprKind::Path(p) = &index.kind else { return false };
+        if !p.parts.is_empty() {
+            return false;
+        }
+        self.proofs.iter().any(|proof| {
+            proof.index == p.root
+                && (proof.values.as_deref() == Some(values) || matches!((proof.upto, length), (Some(u), Some(n)) if u <= n))
+        })
+    }
+
+    /// The proof a condition `less(index, length(values: V))` or
+    /// `less(index, N)` gives inside what it guards, when `index` names a
+    /// value that can't change.
+    fn guard(&self, cond: &Expr) -> Option<Proof> {
+        let ExprKind::Call { callee, args, .. } = &cond.kind else { return None };
+        if callee.root != "less" || !callee.parts.is_empty() || self.visible("less").is_some() {
+            return None;
+        }
+        let [index, bound] = args.as_slice() else { return None };
+        let ExprKind::Path(p) = &index.expr.kind else { return None };
+        let fixed = p.parts.is_empty()
+            && self.visible(&p.root).and_then(|i| self.locals.get(i)).is_some_and(|l| {
+                matches!(l.kind, LocalKind::Let | LocalKind::For | LocalKind::Param(Mode::Let))
+            });
+        if !fixed {
+            return None;
+        }
+        self.bound(&p.root, &bound.expr)
+    }
+
+    /// The proof that `index` is less than `bound`, if `bound` is
+    /// `length(values: V)` for a path V, or an integer literal.
+    fn bound(&self, index: &str, bound: &Expr) -> Option<Proof> {
+        let index = index.to_string();
+        if let ExprKind::Int(n) = &bound.kind {
+            return Some(Proof { index, values: None, upto: Some(*n) });
+        }
+        let ExprKind::Call { callee, args, .. } = &bound.kind else { return None };
+        if callee.root != "length" || !callee.parts.is_empty() {
+            return None;
+        }
+        let [values] = args.as_slice() else { return None };
+        let ExprKind::Path(v) = &values.expr.kind else { return None };
+        if v.parts.iter().any(|part| matches!(part, PathPart::Slice { .. })) {
+            return None;
+        }
+        Some(Proof { index, values: Some(v.text.clone()), upto: None })
+    }
+
+    /// Checks an index or slice bound; whether it has an unsigned type.
+    fn index_expr(&mut self, e: &Expr) -> bool {
         let t = self.expr(e, Some(&U64), Ex::default());
         let ok = t.unknown() || t.int().is_some_and(|k| !k.signed());
         if !ok {
             let shown = self.show(&t);
             self.report("type_mismatch.index", e.pos, &[("actual", &shown)]);
         }
+        ok && !t.unknown()
     }
 
     /// Resolves a path's first name (and, for modules and enums, the parts
@@ -1006,7 +1095,7 @@ impl<'a> Fx<'a> {
     }
 
     /// An assignment's target: its type, after the assignability rules.
-    fn target(&mut self, path: &Path) -> Type {
+    fn target(&mut self, path: &Path, handled: bool) -> Type {
         let name = path.root.as_str();
         let pos = path.root_pos;
         let Some(i) = self.visible(name) else {
@@ -1048,7 +1137,7 @@ impl<'a> Fx<'a> {
         }
         let t = local.ty.clone();
         self.an.path.insert(addr(path), PathRoot::Local);
-        self.parts(path, t, 0, false)
+        self.parts(path, t, 0, false, handled)
     }
 
     // ----- struct literals and conversions -----
@@ -1380,6 +1469,11 @@ impl<'a> Fx<'a> {
         }
         self.check_labels(args, labels, sig, name);
         for (k, (arg, (pmode, pty))) in args.iter().zip(params).enumerate() {
+            // `and(less(index, length(values: V)), ...)` guards its second
+            // argument (SPEC.md section 7.3).
+            let proof = if name == "and" && k == 1 { args.first().and_then(|a| self.guard(&a.expr)) } else { None };
+            let guarded = proof.is_some();
+            self.proofs.extend(proof);
             self.mode_check(arg, *pmode, k + 1, name);
             let text = texts.get(k).map_or("", String::as_str);
             let want = Want::Arg { callee: name, index: k + 1, signature: sig, text };
@@ -1399,6 +1493,9 @@ impl<'a> Fx<'a> {
                     let ex = Ex { slice_ok: true, ..Ex::default() };
                     self.value(&arg.expr, pty, want, ex);
                 }
+            }
+            if guarded {
+                self.proofs.pop();
             }
         }
         self.exclusive(args);
@@ -1870,6 +1967,14 @@ impl<'a> Fx<'a> {
     /// `failure` names in it. `want` is the type the value must have, if any.
     fn handled(&mut self, s: &Statement, value: &Expr, oc: &ElseClause, got: &Type, want: Option<&Type>) -> Option<usize> {
         let fails = self.failing.get(&addr(value)).copied();
+        if std::mem::take(&mut self.index_handled) {
+            self.an.else_kind.insert(addr(s), ElseKind::Index);
+            if let Some(t) = want.filter(|t| !got.widens_to(t)) {
+                self.mismatch(got, t, &Want::Return, value.pos);
+            }
+            self.no_failure(oc);
+            return None;
+        }
         if fails.is_some() {
             self.an.else_kind.insert(addr(s), ElseKind::Fallible);
             if let Some(t) = want.filter(|t| !got.widens_to(t)) {
@@ -1892,6 +1997,13 @@ impl<'a> Fx<'a> {
             }
         }
         None
+    }
+
+    /// An index handler has no error value: `failure` there is an error.
+    fn no_failure(&mut self, oc: &ElseClause) {
+        if let Binding::Name(_, at) = &oc.binding {
+            self.report("bad_else.binding_on_index", *at, &[]);
+        }
     }
 
     fn else_block(&mut self, oc: &ElseClause, binding: Option<usize>) -> Result<()> {
@@ -1947,9 +2059,16 @@ impl<'a> Fx<'a> {
                     }
                     Some(oc) => {
                         let ex = Ex { handled: true, handle_ok: handle_var && !is_call, ..top };
+                        self.index_handled = false;
                         let got = self.expr(init, Some(&t), ex);
                         let fails = self.failing.get(&addr(init)).copied();
-                        if fails.is_some() {
+                        if std::mem::take(&mut self.index_handled) {
+                            self.an.else_kind.insert(addr(s), ElseKind::Index);
+                            if !got.widens_to(&t) {
+                                self.mismatch(&got, &t, &Want::Decl(name), init.pos);
+                            }
+                            self.no_failure(oc);
+                        } else if fails.is_some() {
                             self.an.else_kind.insert(addr(s), ElseKind::Fallible);
                             if !got.widens_to(&t) {
                                 self.mismatch(&got, &t, &Want::Decl(name), init.pos);
@@ -1988,17 +2107,31 @@ impl<'a> Fx<'a> {
                 self.bring_into_scope(local);
                 Ok(false)
             }
-            StatementKind::Assign { target, eq_pos, value } => {
-                let t = self.target(target);
+            StatementKind::Assign { target, eq_pos, value, otherwise } => {
+                self.index_handled = false;
+                let t = self.target(target, otherwise.is_some());
+                let unproven = std::mem::take(&mut self.index_handled);
                 if t.is_handle() {
                     self.report("handle_copy", *eq_pos, &[("name", &target.root)]);
                 }
                 self.value(value, &t, Want::Assign(&target.text), top);
+                if let Some(oc) = otherwise {
+                    if unproven {
+                        self.an.else_kind.insert(addr(s), ElseKind::Index);
+                        self.no_failure(oc);
+                    } else {
+                        self.report("bad_else.not_fallible", oc.pos, &[]);
+                    }
+                }
                 self.flush()?;
+                if let Some(oc) = otherwise {
+                    self.else_block(oc, None)?;
+                }
                 Ok(false)
             }
             StatementKind::Discard { value, otherwise } => {
                 let ex = Ex { discard: true, handled: otherwise.is_some(), ..top };
+                self.index_handled = false;
                 let got = self.expr(value, None, ex);
                 let binding = match otherwise {
                     Some(oc) => self.handled(s, value, oc, &got, None),
@@ -2039,7 +2172,14 @@ impl<'a> Fx<'a> {
             StatementKind::If { cond, then, otherwise } => {
                 self.value(cond, &Type::Bool, Want::Cond("if"), top);
                 self.flush()?;
-                let then_ends = self.block(then)?;
+                let proof = self.guard(cond);
+                let guarded = proof.is_some();
+                self.proofs.extend(proof);
+                let then_ends = self.block(then);
+                if guarded {
+                    self.proofs.pop();
+                }
+                let then_ends = then_ends?;
                 let else_ends = match otherwise {
                     None => false,
                     Some(Else::Block(b)) => self.block(b)?,
@@ -2109,9 +2249,16 @@ impl<'a> Fx<'a> {
                 let local = self.add_local(name, *name_pos, LocalKind::For, t, text);
                 self.flush()?;
                 self.scopes.push(vec![local]);
+                // the loop's bound proves its variable in range (SPEC.md section 7.3)
+                let proof = self.bound(name, hi);
+                let guarded = proof.is_some();
+                self.proofs.extend(proof);
                 self.loops += 1;
                 let r = self.statements(body);
                 self.loops -= 1;
+                if guarded {
+                    self.proofs.pop();
+                }
                 self.scopes.pop();
                 r?;
                 Ok(false)
@@ -2123,6 +2270,7 @@ impl<'a> Fx<'a> {
                     self.report("type_mismatch.return_extra", s.pos, &[]);
                 }
                 let expected = if result == Type::Void { None } else { Some(&result) };
+                self.index_handled = false;
                 let got = self.expr(v, expected, Ex { handled: true, ..top });
                 let binding = self.handled(s, v, oc, &got, expected);
                 self.flush()?;

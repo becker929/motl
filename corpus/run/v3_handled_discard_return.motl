@@ -16,10 +16,10 @@ function double takes value: i64 returns i64 fails check_error
 end function
 
 function first takes values: slice of i64 returns optional i64
- if equal(length(values), 0) then
+ let head: i64 = values at 0 otherwise
   return none;
- end if
- return some values at 0;
+ end otherwise
+ return some head;
 end function
 
 function first_or_zero takes values: slice of i64 returns i64

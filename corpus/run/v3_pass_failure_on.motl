@@ -5,10 +5,9 @@ choice parse_error
 end choice
 
 function first_byte takes bytes: slice of u8 returns u8 fails parse_error
- if equal(length(values: bytes), 0) then
+ return bytes at 0 otherwise
   fail parse_error.empty;
- end if
- return bytes at 0;
+ end otherwise
 end function
 
 function second_byte takes bytes: slice of u8 returns u8 fails parse_error

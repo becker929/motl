@@ -1366,6 +1366,16 @@ H: ${conversion_help}
 M: Only functions can be called, and this is ${actual}.
 H: Call a function by its name: `name(...)` or `module.name(...)`. To index, put the index after `at`.
 
+[unproven_index]
+# `values at index` where nothing proves the index in range (SPEC.md section 7.3), and no handler covers it. ${values} and ${index} are as written. At `at`.
+M: Nothing shows that `${index}` is less than the length of `${values}`.
+H: Handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`. Or prove it: loop `for ${index} in 0 until length(values: ${values}) do`, or check first with `if less(${index}, length(values: ${values})) then`.
+
+[unproven_index.expression]
+# As unproven_index, when the index is not a plain name.
+M: Nothing shows that `${index}` is less than the length of `${values}`.
+H: Name it first, `let place: u64 = ${index};`, then check `if less(place, length(values: ${values})) then`. Or handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`.
+
 [not_indexable]
 M: Only arrays and slices can be indexed, and this is ${actual}.
 H: Indexing is written `items at index`.
@@ -1491,6 +1501,11 @@ H: Every error is handled where it happens: `${name}(...) otherwise ...`. The ha
 [bad_else.not_fallible]
 M: This value can't fail and isn't optional, so it has nothing for `otherwise` to handle.
 H: Remove the `otherwise` block.
+
+[bad_else.binding_on_index]
+# `failure` inside the handler of an index that may be out of range. At the first `failure`.
+M: An index out of range has no error, so `failure` means nothing here.
+H: The handler runs when the index is past the end. There is nothing more to know.
 
 [bad_else.binding_on_optional]
 # `failure` inside the handler of an optional. The error is at the first `failure`.

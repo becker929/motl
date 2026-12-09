@@ -1406,6 +1406,18 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "unproven_index",
+        message: r#"Nothing shows that `${index}` is less than the length of `${values}`."#,
+        help: r#"Handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`. Or prove it: loop `for ${index} in 0 until length(values: ${values}) do`, or check first with `if less(${index}, length(values: ${values})) then`."#,
+        names: false,
+    },
+    Template {
+        key: "unproven_index.expression",
+        message: r#"Nothing shows that `${index}` is less than the length of `${values}`."#,
+        help: r#"Name it first, `let place: u64 = ${index};`, then check `if less(place, length(values: ${values})) then`. Or handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`."#,
+        names: false,
+    },
+    Template {
         key: "not_indexable",
         message: r#"Only arrays and slices can be indexed, and this is ${actual}."#,
         help: r#"Indexing is written `items at index`."#,
@@ -1535,6 +1547,12 @@ pub const TEMPLATES: &[Template] = &[
         key: "bad_else.not_fallible",
         message: r#"This value can't fail and isn't optional, so it has nothing for `otherwise` to handle."#,
         help: r#"Remove the `otherwise` block."#,
+        names: false,
+    },
+    Template {
+        key: "bad_else.binding_on_index",
+        message: r#"An index out of range has no error, so `failure` means nothing here."#,
+        help: r#"The handler runs when the index is past the end. There is nothing more to know."#,
         names: false,
     },
     Template {

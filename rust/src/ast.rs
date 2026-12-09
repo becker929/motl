@@ -178,7 +178,9 @@ pub enum StatementKind {
         init: Expr,
         otherwise: Option<ElseClause>,
     },
-    Assign { target: Path, eq_pos: Pos, value: Expr },
+    /// `set target to value;`, or with a handler when the target's last
+    /// index isn't proven in range.
+    Assign { target: Path, eq_pos: Pos, value: Expr, otherwise: Option<ElseClause> },
     /// `_ = value;`, or with a handler when the value can fail.
     Discard { value: Expr, otherwise: Option<ElseClause> },
     /// A call statement: `expr` is always `ExprKind::Call`.

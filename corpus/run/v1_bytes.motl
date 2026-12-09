@@ -18,7 +18,9 @@ function main
   return;
  end otherwise
  set position to add(position, digits);
- set buffer at position to 10;
+ set buffer at position to 10 otherwise
+  return;
+ end otherwise
  print_bytes(bytes: buffer from 0 until add(position, 1));
  let tiny: array 2 of u8 = array(0, 0);
  mutable room: array 2 of u8 = tiny;

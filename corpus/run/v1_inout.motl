@@ -9,7 +9,9 @@ function bump takes inout count: i64
 end function
 
 function zero_first takes inout buffer: slice of u8
- set buffer at 0 to 0;
+ set buffer at 0 to 0 otherwise
+  return;
+ end otherwise
 end function
 
 function main

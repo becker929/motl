@@ -1,4 +1,4 @@
-// expect: trap bounds
+// expect: error unproven_index 6:27
 function main
  let values: array 4 of i64 = array(1, 2, 3, 4);
  mutable index: u64 = 0;
