@@ -12,7 +12,8 @@ import re
 import struct
 import sys
 
-import bs1770
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # bs1770, under python3 -I
+import bs1770  # noqa: E402
 
 
 class ScoreError(Exception):
