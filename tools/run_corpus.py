@@ -4,7 +4,7 @@ The corpus (SPEC.md section 11 of the corpus format, in corpus/README.md):
 run/, trap/ and fail/ hold single files; test/ holds single files built
 with `motlc test`; pkg/ holds packages, one directory each.
 
-    python3 -I tools/run_corpus.py              # every compiler that is built
+    python3 -I tools/run_corpus.py              # every compiler that is built, and the interpreter
     python3 -I tools/run_corpus.py rust interp  # the C path and the interpreter
     python3 -I tools/run_corpus.py -k shadow    # only corpus files whose name contains "shadow"
 
@@ -22,6 +22,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import motlkit  # noqa: E402
+
+# The ways to run a program: each compiler, and the interpreter.
+RUNNERS = dict(motlkit.COMPILERS, interp=motlkit.INTERPRETER)
 
 
 def corpus_name(src):
@@ -56,7 +59,7 @@ def observe(compiler, src, work):
     stem = os.path.join(work, compiler + '_' + corpus_name(src).replace('.motl', ''))
     mode = mode_of(src)
     rundir = stem + '_cwd'
-    if compiler in motlkit.INTERPRETERS:
+    if compiler == 'interp':
         os.makedirs(rundir, exist_ok=True)
         status, out, errtext = motlkit.interpret(os.path.abspath(src), mode, cwd=rundir, args=motlkit.arguments(src))
         err = motlkit.parse_error(errtext) if status == 1 else None
@@ -104,8 +107,8 @@ def main(argv):
         i = argv.index('-k')
         pattern = argv[i + 1]
         argv = argv[:i] + argv[i + 2:]
-    compilers = argv or motlkit.available()
-    missing = [c for c in compilers if c not in motlkit.COMPILERS or not os.path.exists(motlkit.COMPILERS[c])]
+    compilers = argv or motlkit.available() + (['interp'] if os.path.exists(motlkit.INTERPRETER) else [])
+    missing = [c for c in compilers if c not in RUNNERS or not os.path.exists(RUNNERS[c])]
     if missing:
         print('not built: ' + ', '.join(missing))
         return 2
