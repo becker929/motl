@@ -426,6 +426,7 @@ pub const WORDS: &[(&str, usize)] = &[
     ("region", 0),
     ("release", 0),
     ("remainder", 0),
+    ("remove", 0),
     ("render", 1),
     ("repeat", 0),
     ("reply", 4),

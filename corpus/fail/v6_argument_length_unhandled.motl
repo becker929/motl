@@ -1,0 +1,7 @@
+// expect: error unhandled_error 5:18
+// argument_length fails with argument_error.missing, which must be handled
+// (SPEC.md section 9.5).
+function main
+ let size: u64 = argument_length(index: 0);
+ print_u64(value: size);
+end function

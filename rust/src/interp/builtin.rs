@@ -417,6 +417,13 @@ fn runtime(m: &mut Machine<'_>, name: &str, values: &mut [Value], pos: Pos, modu
             ok(Value::Void)
         }
         "argument_count" => ok(count(m.arguments.len())),
+        "argument_length" => {
+            let index = u64_arg(values, 0, pos)?;
+            match usize::try_from(index).ok().and_then(|i| m.arguments.get(i)) {
+                Some(argument) => ok(count(argument.len())),
+                None => either(Err(system::ARGUMENT_MISSING)),
+            }
+        }
         "argument_copy" => {
             let index = u64_arg(values, 0, pos)?;
             let len = buffer(values, 1, pos)?.len();
@@ -534,6 +541,10 @@ fn runtime(m: &mut Machine<'_>, name: &str, values: &mut [Value], pos: Pos, modu
             outside(m, name)?;
             let h = handle(values, 0, pos)?;
             either(system::file_size(file(m, h, pos)?).map(|size| Value::Int(i128::from(size))))
+        }
+        "file_remove" => {
+            outside(m, name)?;
+            either(system::file_remove(&bytes(values, 0, pos)?).map(|()| Value::Void))
         }
         "file_close" | "listener_close" => {
             // std closes without saying whether the close failed.

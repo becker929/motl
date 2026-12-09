@@ -74,9 +74,13 @@ struct Ex {
     handle_ok: bool,
     /// A `when` value: a variant with data may be named without `make`.
     arm: bool,
+    /// The value of a `set` whose handler is its target's index's: a
+    /// failing call here is `unhandled_error.set_index`.
+    set_index: bool,
 }
 
 /// What a value check is for, to pick the `type_mismatch` entry.
+#[derive(Clone, Copy)]
 enum Want<'a> {
     Decl(&'a str),
     Assign(&'a str),
@@ -116,6 +120,9 @@ pub struct Fx<'a> {
     loops: usize,
     /// What makes an index proven here (SPEC.md section 7.3), innermost last.
     proofs: Vec<Proof>,
+    /// The `let` locals whose value is `length(values: V)`, by index: what
+    /// `length_of` gives for that call, which the local stands for.
+    lengths: HashMap<usize, (String, Option<u64>)>,
     /// Set when the last index of a handled value was not proven.
     index_handled: bool,
     errs: Errors,
@@ -361,6 +368,7 @@ impl<'a> Fx<'a> {
             taking: false,
             loops: 0,
             proofs: Vec::new(),
+            lengths: HashMap::new(),
             index_handled: false,
             errs: Errors::default(),
             calls: Vec::new(),
@@ -1024,15 +1032,28 @@ impl<'a> Fx<'a> {
         }
     }
 
-    /// The proofs an `if` condition gives its `then` block: a guard's, or
-    /// those of every guard joined by `and`, at any depth (SPEC.md 7.3).
-    fn guards(&self, cond: &Expr) -> Vec<Proof> {
+    /// What a condition proves where it is known to be `holds` (SPEC.md
+    /// section 7.3): `less(index, B)` true is a guard; `and` true and `or`
+    /// false say what both their conditions say; `not` turns true to false.
+    fn facts(&self, cond: &Expr, holds: bool) -> Vec<Proof> {
         if let ExprKind::Call { callee, args, .. } = &cond.kind {
-            if callee.root == "and" && callee.parts.is_empty() && self.visible("and").is_none() {
-                return args.iter().flat_map(|a| self.guards(&a.expr)).collect();
+            if callee.parts.is_empty() && self.visible(&callee.root).is_none() {
+                match (callee.root.as_str(), holds, args.as_slice()) {
+                    ("and", true, [first, second]) | ("or", false, [first, second]) => {
+                        let mut facts = self.facts(&first.expr, holds);
+                        facts.extend(self.facts(&second.expr, holds));
+                        return facts;
+                    }
+                    ("not", _, [inner]) => return self.facts(&inner.expr, !holds),
+                    _ => {}
+                }
             }
         }
-        self.guard(cond).into_iter().collect()
+        if holds {
+            self.guard(cond).into_iter().collect()
+        } else {
+            Vec::new()
+        }
     }
 
     /// The proof that `index` is less than `bound`, if `bound` is
@@ -1042,7 +1063,34 @@ impl<'a> Fx<'a> {
         if let ExprKind::Int(n) = &bound.kind {
             return Some(Proof { index, values: None, upto: Some(*n) });
         }
-        let ExprKind::Call { callee, args, .. } = &bound.kind else { return None };
+        // the name of a `let` copy of `length(values: V)`
+        let copy = match &bound.kind {
+            ExprKind::Path(p) if p.parts.is_empty() => self.visible(&p.root).and_then(|i| self.lengths.get(&i)).cloned(),
+            ExprKind::Path(_)
+            | ExprKind::Int(_)
+            | ExprKind::Float
+            | ExprKind::Str(_)
+            | ExprKind::Bool(_)
+            | ExprKind::None
+            | ExprKind::Some(_)
+            | ExprKind::Convert { .. }
+            | ExprKind::Array(_)
+            | ExprKind::Call { .. }
+            | ExprKind::Struct { .. } => None,
+        };
+        let (values, upto) = match copy {
+            Some(length) => length,
+            None => self.length_of(bound)?,
+        };
+        Some(Proof { index, values: Some(values), upto })
+    }
+
+    /// `length(values: V)` for a path V: V as written, and when V is an
+    /// array, its size. An array's length is its size, so an index less
+    /// than it is in range in any array at least that long (SPEC.md
+    /// section 7.3).
+    fn length_of(&self, e: &Expr) -> Option<(String, Option<u64>)> {
+        let ExprKind::Call { callee, args, .. } = &e.kind else { return None };
         if callee.root != "length" || !callee.parts.is_empty() {
             return None;
         }
@@ -1051,7 +1099,11 @@ impl<'a> Fx<'a> {
         if v.parts.iter().any(|part| matches!(part, PathPart::Slice { .. })) {
             return None;
         }
-        Some(Proof { index, values: Some(v.text.clone()), upto: None })
+        let size = match self.an.ty.get(values.expr.id) {
+            Some(Type::Array(n, _)) => Some(*n),
+            Some(_) | None => None,
+        };
+        Some((v.text.clone(), size))
     }
 
     /// Checks an index or slice bound; whether it has an unsigned type.
@@ -1571,7 +1623,12 @@ impl<'a> Fx<'a> {
             if !ex.handled {
                 if ex.top {
                     let shown = self.show(&Type::Enum(err_enum));
-                    self.report("unhandled_error", callee.root_pos, &[n, ("type", &shown)]);
+                    if ex.set_index {
+                        let t = self.bare(&result);
+                        self.report("unhandled_error.set_index", callee.root_pos, &[n, ("type", &shown), ("t", &t)]);
+                    } else {
+                        self.report("unhandled_error", callee.root_pos, &[n, ("type", &shown)]);
+                    }
                 } else if result == Type::Void {
                     self.report("unhandled_error.nested_void", callee.root_pos, &[n]);
                 } else {
@@ -1675,10 +1732,13 @@ impl<'a> Fx<'a> {
         self.check_labels(args, labels, sig, name);
         for (k, (arg, (pmode, pty))) in args.iter().zip(params).enumerate() {
             // `and(less(index, length(values: V)), ...)` guards its second
-            // argument (SPEC.md section 7.3).
-            let proof = if name == "and" && k == 1 { args.first().and_then(|a| self.guard(&a.expr)) } else { None };
-            let guarded = proof.is_some();
-            self.proofs.extend(proof);
+            // argument, and `or` its second where the first is false
+            // (SPEC.md section 7.3).
+            let mark = self.proofs.len();
+            if k == 1 && matches!(name, "and" | "or") {
+                let facts = args.first().map(|a| self.facts(&a.expr, name == "and")).unwrap_or_default();
+                self.proofs.extend(facts);
+            }
             self.mode_check(arg, *pmode, k + 1, name);
             let text = texts.get(k).map_or("", String::as_str);
             let want = Want::Arg { callee: name, index: k + 1, signature: sig, text };
@@ -1699,9 +1759,7 @@ impl<'a> Fx<'a> {
                     self.value(&arg.expr, pty, want, ex);
                 }
             }
-            if guarded {
-                self.proofs.pop();
-            }
+            self.proofs.truncate(mark);
         }
         self.exclusive(args);
     }
@@ -2235,15 +2293,22 @@ impl<'a> Fx<'a> {
         r
     }
 
+    /// A block's statements: whether the block ends. What a guard proves
+    /// lasts to the end of the block (SPEC.md section 7.3).
     fn statements(&mut self, b: &Block) -> Result<bool> {
-        let mut ends = false;
+        let mark = self.proofs.len();
+        let mut ends = Ok(false);
         for s in &b.statements {
-            if ends {
-                return err("unreachable_code", s.pos, &[]);
+            if matches!(ends, Ok(true)) {
+                ends = err("unreachable_code", s.pos, &[]);
             }
-            ends = self.statement(s)?;
+            if ends.is_err() {
+                break;
+            }
+            ends = self.statement(s);
         }
-        Ok(ends)
+        self.proofs.truncate(mark);
+        ends
     }
 
     /// A handler's `failure`, when it uses it and the value can fail.
@@ -2261,15 +2326,16 @@ impl<'a> Fx<'a> {
         }
     }
 
-    /// The `else` block, with its binding in scope, then `else_not_ending`.
-    /// The handler on `_ =` or `return`: what it handles, and the local
-    /// `failure` names in it. `want` is the type the value must have, if any.
-    fn handled(&mut self, s: &Statement, value: &Expr, oc: &ElseClause, got: &Type, want: Option<&Type>) -> Option<usize> {
+    /// The handler on a `let`, `mutable`, `set`, `_ =` or `return` value
+    /// (SPEC.md section 8.3): what it handles, and the local `failure`
+    /// names in it. `want` is the type the value must have, if any, and
+    /// `why` what it is for.
+    fn handled(&mut self, s: &Statement, value: &Expr, oc: &ElseClause, got: &Type, want: Option<&Type>, why: Want) -> Option<usize> {
         let fails = self.failing.get(value.id).copied();
         if std::mem::take(&mut self.index_handled) {
             self.an.else_kind.insert(s.id, ElseKind::Index);
             if let Some(t) = want.filter(|t| !got.widens_to(t)) {
-                self.mismatch(got, t, &Want::Return, value.pos);
+                self.mismatch(got, t, &why, value.pos);
             }
             self.no_failure(oc);
             return None;
@@ -2277,14 +2343,14 @@ impl<'a> Fx<'a> {
         if fails.is_some() {
             self.an.else_kind.insert(s.id, ElseKind::Fallible);
             if let Some(t) = want.filter(|t| !got.widens_to(t)) {
-                self.mismatch(got, t, &Want::Return, value.pos);
+                self.mismatch(got, t, &why, value.pos);
             }
             return self.else_binding(oc, fails, &Self::callee_text(value));
         }
         if let Type::Optional(inner) = got {
             self.an.else_kind.insert(s.id, ElseKind::Optional);
             if let Some(t) = want.filter(|t| !inner.widens_to(t)) {
-                self.mismatch(inner, t, &Want::Return, value.pos);
+                self.mismatch(inner, t, &why, value.pos);
             }
             if let Binding::Name(_, at) = &oc.binding {
                 self.report("bad_else.binding_on_optional", *at, &[]);
@@ -2292,7 +2358,7 @@ impl<'a> Fx<'a> {
         } else if !got.unknown() {
             self.report("bad_else.not_fallible", oc.pos, &[]);
             if let Some(t) = want.filter(|t| !got.widens_to(t)) {
-                self.mismatch(got, t, &Want::Return, value.pos);
+                self.mismatch(got, t, &why, value.pos);
             }
         }
         None
@@ -2369,33 +2435,7 @@ impl<'a> Fx<'a> {
                         let ex = Ex { handled: true, handle_ok: handle_var && !is_call, ..top };
                         self.index_handled = false;
                         let got = self.expr(init, Some(&t), ex);
-                        let fails = self.failing.get(init.id).copied();
-                        if std::mem::take(&mut self.index_handled) {
-                            self.an.else_kind.insert(s.id, ElseKind::Index);
-                            if !got.widens_to(&t) {
-                                self.mismatch(&got, &t, &Want::Decl(name), init.pos);
-                            }
-                            self.no_failure(oc);
-                        } else if fails.is_some() {
-                            self.an.else_kind.insert(s.id, ElseKind::Fallible);
-                            if !got.widens_to(&t) {
-                                self.mismatch(&got, &t, &Want::Decl(name), init.pos);
-                            }
-                            binding = self.else_binding(oc, fails, &Self::callee_text(init));
-                        } else if let Type::Optional(inner) = &got {
-                            self.an.else_kind.insert(s.id, ElseKind::Optional);
-                            if !inner.widens_to(&t) {
-                                self.mismatch(inner, &t, &Want::Decl(name), init.pos);
-                            }
-                            if let Binding::Name(_, at) = &oc.binding {
-                                self.report("bad_else.binding_on_optional", *at, &[]);
-                            }
-                        } else if !got.unknown() {
-                            self.report("bad_else.not_fallible", oc.pos, &[]);
-                            if !got.widens_to(&t) {
-                                self.mismatch(&got, &t, &Want::Decl(name), init.pos);
-                            }
-                        }
+                        binding = self.handled(s, init, oc, &got, Some(&t), Want::Decl(name));
                     }
                 }
                 if handle_var && is_call {
@@ -2408,7 +2448,13 @@ impl<'a> Fx<'a> {
                 self.declaring = None;
                 self.taking = false;
                 let kind = if *mutable { LocalKind::Var } else { LocalKind::Let };
+                // `let count: u64 = length(values: V);` stands for the call
+                // in index proofs: neither can change (SPEC.md section 7.3).
+                let length = if *mutable || otherwise.is_some() || t != U64 { None } else { self.length_of(init) };
                 let local = self.add_local(name, *name_pos, kind, t, ty.text.clone());
+                if let Some(length) = length {
+                    self.lengths.insert(local, length);
+                }
                 self.flush()?;
                 if let Some(oc) = otherwise {
                     self.else_block(oc, binding)?;
@@ -2419,22 +2465,32 @@ impl<'a> Fx<'a> {
             StatementKind::Assign { target, eq_pos, value, otherwise } => {
                 self.index_handled = false;
                 let t = self.target(target, otherwise.is_some());
-                let unproven = std::mem::take(&mut self.index_handled);
+                // A handler is the target's last index's when nothing proves
+                // it (SPEC.md section 7.3), and the value's otherwise, by the
+                // rules of a `let` (section 8.3).
+                let on_target = std::mem::take(&mut self.index_handled);
                 if t.is_handle() {
                     self.report("handle_copy", *eq_pos, &[("name", &target.root)]);
                 }
-                self.value(value, &t, Want::Assign(&target.text), top);
-                if let Some(oc) = otherwise {
-                    if unproven {
-                        self.an.else_kind.insert(s.id, ElseKind::Index);
+                let why = Want::Assign(&target.text);
+                let mut binding = None;
+                match otherwise {
+                    Some(oc) if !on_target => {
+                        let got = self.expr(value, Some(&t), Ex { handled: true, ..top });
+                        binding = self.handled(s, value, oc, &got, Some(&t), why);
+                    }
+                    Some(oc) => {
+                        self.value(value, &t, why, Ex { set_index: true, ..top });
+                        self.an.else_kind.insert(s.id, ElseKind::Target);
                         self.no_failure(oc);
-                    } else {
-                        self.report("bad_else.not_fallible", oc.pos, &[]);
+                    }
+                    None => {
+                        self.value(value, &t, why, top);
                     }
                 }
                 self.flush()?;
                 if let Some(oc) = otherwise {
-                    self.else_block(oc, None)?;
+                    self.else_block(oc, binding)?;
                 }
                 Ok(false)
             }
@@ -2443,7 +2499,7 @@ impl<'a> Fx<'a> {
                 self.index_handled = false;
                 let got = self.expr(value, None, ex);
                 let binding = match otherwise {
-                    Some(oc) => self.handled(s, value, oc, &got, None),
+                    Some(oc) => self.handled(s, value, oc, &got, None, Want::Return),
                     None => None,
                 };
                 self.flush()?;
@@ -2479,20 +2535,11 @@ impl<'a> Fx<'a> {
                 Ok(is_exit)
             }
             StatementKind::If { cond, then, otherwise } => {
-                self.value(cond, &Type::Bool, Want::Cond("if"), top);
-                self.flush()?;
-                let proofs = self.guards(cond);
-                let guarded = proofs.len();
-                self.proofs.extend(proofs);
-                let then_ends = self.block(then);
-                self.proofs.truncate(self.proofs.len().saturating_sub(guarded));
-                let then_ends = then_ends?;
-                let else_ends = match otherwise {
-                    None => false,
-                    Some(Else::Block(b)) => self.block(b)?,
-                    Some(Else::If(nested)) => self.statement(nested)?,
-                };
-                Ok(then_ends && else_ends)
+                let (ends, after) = self.if_statement(cond, then, otherwise)?;
+                // what the branch that reaches the end knows, the rest of
+                // the block knows (SPEC.md section 7.3)
+                self.proofs.extend(after);
+                Ok(ends)
             }
             StatementKind::While { cond, body } => {
                 self.value(cond, &Type::Bool, Want::Cond("while"), top);
@@ -2579,7 +2626,7 @@ impl<'a> Fx<'a> {
                 let expected = if result == Type::Void { None } else { Some(&result) };
                 self.index_handled = false;
                 let got = self.expr(v, expected, Ex { handled: true, ..top });
-                let binding = self.handled(s, v, oc, &got, expected);
+                let binding = self.handled(s, v, oc, &got, expected, Want::Return);
                 self.flush()?;
                 self.else_block(oc, binding)?;
                 Ok(true)
@@ -2693,6 +2740,51 @@ impl<'a> Fx<'a> {
             self.flush()?;
         }
         Ok(())
+    }
+
+    /// An `if`: whether it ends, and what is known after it (SPEC.md
+    /// section 7.3). Its `then` block knows the condition true, and its
+    /// `else`, or the `if` of an `else_if`, knows it false. When one
+    /// branch reaches its end and the others end, the statements after
+    /// the `if` know what that branch knows. An `if` with no `else` has
+    /// an empty one, which reaches its end.
+    fn if_statement(&mut self, cond: &Expr, then: &Block, otherwise: &Option<Else>) -> Result<(bool, Vec<Proof>)> {
+        self.value(cond, &Type::Bool, Want::Cond("if"), Ex { top: true, ..Ex::default() });
+        self.flush()?;
+        let (yes, no) = (self.facts(cond, true), self.facts(cond, false));
+        let mark = self.proofs.len();
+        self.proofs.extend(yes.iter().cloned());
+        let then_ends = self.block(then);
+        self.proofs.truncate(mark);
+        let then_ends = then_ends?;
+        self.proofs.extend(no.iter().cloned());
+        let rest = match otherwise {
+            None => Ok((false, Vec::new())),
+            Some(Else::Block(b)) => self.block(b).map(|ends| (ends, Vec::new())),
+            Some(Else::If(nested)) => match &nested.kind {
+                StatementKind::If { cond, then, otherwise } => self.if_statement(cond, then, otherwise),
+                StatementKind::Declare { .. }
+                | StatementKind::Assign { .. }
+                | StatementKind::Discard { .. }
+                | StatementKind::Call { .. }
+                | StatementKind::While { .. }
+                | StatementKind::For { .. }
+                | StatementKind::Match { .. }
+                | StatementKind::Return { .. }
+                | StatementKind::Fail(_)
+                | StatementKind::Break
+                | StatementKind::Continue
+                | StatementKind::Together(_) => Err(CompileError::bug(nested.pos)),
+            },
+        };
+        self.proofs.truncate(mark);
+        let (else_ends, else_after) = rest?;
+        let after = match (then_ends, else_ends) {
+            (true, false) => no.into_iter().chain(else_after).collect(),
+            (false, true) => yes,
+            (true, true) | (false, false) => Vec::new(),
+        };
+        Ok((then_ends && else_ends, after))
     }
 
     fn match_statement(&mut self, value: &Expr, arms: &[Arm], else_arm: &Option<(Pos, Block)>, close: Pos) -> Result<bool> {

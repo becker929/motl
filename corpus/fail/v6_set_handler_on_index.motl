@@ -1,0 +1,23 @@
+// expect: error unhandled_error 13:25
+// When nothing proves a `set` target's last index, the handler is the
+// index's, so a failing call in the value is unhandled (SPEC.md section 8.3).
+function value_of takes number: u64 returns u64 fails format_error
+ if equal(number, 0) then
+  fail format_error.no_room;
+ end if
+ return number;
+end function
+
+function run takes place: u64 returns u64 fails format_error
+ mutable totals: array 4 of u64 = fill(value: 0);
+ set totals at place to value_of(number: 3) otherwise
+  return 0;
+ end otherwise
+ return totals at 0;
+end function
+
+function main
+ _ = run(place: 2) otherwise
+  return;
+ end otherwise
+end function

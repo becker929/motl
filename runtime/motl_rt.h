@@ -58,6 +58,8 @@ double motl_pow_f64(double a, double b);
  * build doesn't, so it has none (SPEC.md section 9.5). */
 void motl_arguments(int argc, char **argv);
 uint64_t motl_argument_count(void);
+/* The length of argument index in bytes; missing when there is no such argument. */
+uint32_t motl_argument_length(uint64_t index, uint64_t *length);
 uint32_t motl_argument_copy(uint64_t index, uint8_t *buf, uint64_t len, uint64_t *count);
 
 /* Program start and end. main calls motl_start() first and returns
@@ -214,6 +216,9 @@ uint32_t motl_file_open_under(const uint8_t *root, uint64_t root_len, const uint
                               motl_file *out);
 uint32_t motl_file_size(motl_file *handle, uint64_t *size);
 uint32_t motl_file_close(motl_file handle);
+/* SPEC.md section 9.2: removes the entry path, a file or a symbolic link
+ * itself. A directory fails with is_directory and is left as it was. */
+uint32_t motl_file_remove(const uint8_t *path, uint64_t path_len);
 
 /* address is a.b.c.d. SO_REUSEADDR and SO_NOSIGPIPE are set. */
 uint32_t motl_tcp_listen(uint8_t a, uint8_t b, uint8_t c, uint8_t d, uint16_t port, uint32_t backlog, motl_listener *out);

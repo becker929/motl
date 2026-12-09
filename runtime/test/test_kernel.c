@@ -1,6 +1,6 @@
 /* Tests of the runtime's kernel contracts (SPEC.md sections 9.1, 9.2, 9.3
- * and 9.6) against the real OS: file_open_under, file_size, conn_close,
- * conn_abort, regions and read_standard_input.
+ * and 9.6) against the real OS: file_open_under, file_size, file_remove,
+ * conn_close, conn_abort, regions and read_standard_input.
  *
  *     make -C runtime/test kernel
  *
@@ -44,6 +44,7 @@ static uint32_t open_under(const char *root, const char *path, size_t path_len) 
 }
 
 #define OPEN(root, path) open_under(root, path, strlen(path))
+#define REMOVE(path) motl_file_remove((const uint8_t *)(path), strlen(path))
 #define IS(err) ((err) + 1)
 
 static void files(void) {
@@ -110,6 +111,36 @@ static void files(void) {
     check(OPEN(p, "x") == IS(MOTL_FILE_NOT_DIRECTORY), "a root that is a file is not_directory");
     snprintf(p, sizeof p, "%s/nope", base);
     check(OPEN(p, "x") == IS(MOTL_FILE_NOT_FOUND), "a missing root is not_found");
+
+    /* file_remove: a file or a link itself, never a directory. */
+    snprintf(p, sizeof p, "%s/link.txt", root);
+    check(REMOVE(p) == 0, "file_remove removes a symlink");
+    snprintf(p, sizeof p, "%s/a.txt", root);
+    check(access(p, F_OK) == 0, "and leaves the file it pointed to");
+    motl_file open_file;
+    r = motl_file_open_read((const uint8_t *)p, strlen(p), &open_file);
+    check(r == 0, "a.txt opens before it is removed");
+    check(REMOVE(p) == 0, "file_remove removes a.txt while it is open");
+    check(access(p, F_OK) != 0, "a.txt is gone");
+    if (r == 0) {
+        char got[8] = {0};
+        check(read(open_file.fd, got, 5) == 5 && memcmp(got, "hello", 5) == 0, "and still reads through the open handle");
+        close(open_file.fd);
+    }
+    check(REMOVE(p) == IS(MOTL_FILE_NOT_FOUND), "removing it again is not_found");
+    snprintf(p, sizeof p, "%s/sub", root);
+    check(REMOVE(p) == IS(MOTL_FILE_IS_DIRECTORY), "a folder is is_directory");
+    check(access(p, F_OK) == 0, "and is still there");
+    snprintf(p, sizeof p, "%s/linkdir", root);
+    check(REMOVE(p) == 0, "a symlink to a folder is removed itself");
+    snprintf(p, sizeof p, "%s/sub/b.txt", root);
+    check(access(p, F_OK) == 0, "and the folder's file is still there");
+    snprintf(p, sizeof p, "%s/Upper.txt/x", root);
+    check(REMOVE(p) == IS(MOTL_FILE_NOT_DIRECTORY), "a file on the way is not_directory");
+    check(motl_file_remove((const uint8_t *)"", 0) == IS(MOTL_FILE_BAD_PATH), "an empty path is bad_path");
+    check(motl_file_remove((const uint8_t *)"a\0b", 3) == IS(MOTL_FILE_BAD_PATH), "a zero byte is bad_path");
+    snprintf(p, sizeof p, "%s/fifo", root);
+    check(REMOVE(p) == 0, "a FIFO is removed without being opened");
 
     char cmd[1200];
     snprintf(cmd, sizeof cmd, "rm -rf '%s'", base);

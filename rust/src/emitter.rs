@@ -1292,6 +1292,11 @@ impl<'a> Em<'a> {
                     String::new()
                 }
             },
+            // A `set` target's handler: the value has none.
+            Some(ElseKind::Target) => {
+                self.bug();
+                String::new()
+            }
             Some(ElseKind::Fallible) | None => {
                 let (v, code) = self.call(init);
                 let code = code.unwrap_or_else(|| "0".to_string());
@@ -1368,11 +1373,14 @@ impl<'a> Em<'a> {
                 self.locals.insert(name.clone(), LocalE { ty: t, ptr: false, mutable_slice });
             }
             StatementKind::Assign { target, value, otherwise, .. } => {
-                let place = match otherwise {
-                    Some(oc) if self.an().else_kind.get(s.id) == Some(&ElseKind::Index) => self.checked_place(target, oc),
-                    _ => self.place(target, target.parts.len()).0,
+                // The target first, then the value (SPEC.md section 8.3).
+                let (place, value_handler) = match otherwise {
+                    Some(oc) if self.an().else_kind.get(s.id) == Some(&ElseKind::Target) => {
+                        (self.checked_place(target, oc), None)
+                    }
+                    _ => (self.place(target, target.parts.len()).0, otherwise.as_ref()),
                 };
-                let v = self.expr(value);
+                let v = self.handled_value(s, value, value_handler);
                 self.line(&format!("{place} = {v};"));
             }
             StatementKind::Discard { value, otherwise } => {

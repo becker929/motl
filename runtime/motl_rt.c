@@ -282,6 +282,12 @@ uint64_t motl_argument_count(void) {
     return argument_total;
 }
 
+uint32_t motl_argument_length(uint64_t index, uint64_t *length) {
+    if (index >= argument_total || argument_values == NULL) return MOTL_ARGUMENT_MISSING + 1;
+    *length = (uint64_t)strlen(argument_values[index]);
+    return 0;
+}
+
 uint32_t motl_argument_copy(uint64_t index, uint8_t *buf, uint64_t len, uint64_t *count) {
     size_t n;
     if (index >= argument_total || argument_values == NULL) return MOTL_ARGUMENT_MISSING + 1;
@@ -831,6 +837,25 @@ uint32_t motl_file_size(motl_file *handle, uint64_t *size) {
 uint32_t motl_file_close(motl_file handle) {
     /* close is not retried on EINTR: on macOS the descriptor is gone either way. */
     if (close(handle.fd) != 0 && errno != EINTR) return file_err(errno);
+    return 0;
+}
+
+uint32_t motl_file_remove(const uint8_t *path, uint64_t path_len) {
+    char cpath[1024];
+    int r;
+    if (!c_path(path, path_len, cpath)) return MOTL_FILE_BAD_PATH + 1;
+    do {
+        r = unlink(cpath);
+    } while (r != 0 && errno == EINTR);
+    if (r != 0) {
+        int e = errno;
+        /* unlink refuses a directory with EPERM on macOS and EISDIR on Linux. */
+        if (e == EPERM || e == EISDIR) {
+            struct stat st;
+            if (lstat(cpath, &st) == 0 && S_ISDIR(st.st_mode)) return MOTL_FILE_IS_DIRECTORY + 1;
+        }
+        return file_err(e);
+    }
     return 0;
 }
 
