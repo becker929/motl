@@ -2,6 +2,60 @@
 
 Each row names a choice, the options, and what was decided. Status moves from Open to Leaning to Decided, or to Dropped. The project is early, so a decision can still be reversed if using it shows it is wrong.
 
+## v0.5: phase 4, real time
+
+**Taken 9 Dec 2026.** Anthony asked Claude to go on through the plan on its own defaults (ROADMAP.md). Every v0.5 row below is Claude's default, made while drawing the `realtime` target in the proposed syntax. A row says which PR builds it once one does.
+
+### Real-time code
+
+| Decision | Options | Decided | Status |
+| --- | --- | --- | --- |
+| How code says it is real-time | A keyword; a package setting; a naming rule | A keyword, `realtime`, written before `function`: `realtime function voice_step takes ...` | Decided |
+| What `realtime` rules out | A fixed list of banned calls; an effect system; time bounds | A fixed list, as ROADMAP's risk row said. A `realtime` function calls only `realtime` functions, built-in operations, and the runtime functions SPEC marks real-time: sending and receiving on a queue, `midi_receive`, `audio_write`, the clock and `format_u64`. It can't take memory, open or close anything, print, read input, sleep or start threads. Loops, failing calls and traps stay | Decided |
+| Proving it takes bounded time | Loop bounds; a cost model; measure | Measure. Loops stay allowed, and the target's load test is the check. Reopen if a dropout comes from something a rule could have caught | Decided |
+| A trap on the audio thread | Trap as anywhere; play silence and count it | Trap as anywhere. A trap is a bug, and nothing is silent: the program ends | Decided |
+| Who may call a `realtime` function | Anyone; only other `realtime` functions | Anyone. A test calls a filter directly, and an offline render calls the audio loop on the main thread | Decided |
+
+### Threads
+
+| Decision | Options | Decided | Status |
+| --- | --- | --- | --- |
+| How threads start | `spawn` with a handle to `join`; a block that waits for all; only the audio callback | A block: `together`, call statements, `end together`. Each call runs on its own thread, and the block ends when every call has returned. Nothing outlives the block, so what the calls borrow needs no lifetimes | Decided |
+| What threads may share | Anything behind a lock; only queues | Only queues. Exclusive access (SPEC 7.2) holds across all the calls of a `together`: a variable passed `inout` or `sink` to one call can't appear in another. `let` arguments are copies. The one exception is a `queue`, which several calls may have `inout` | Decided |
+| What a call in `together` may be | Any call; a call of a function with no result and no `fails` | A call statement of a user function with no result and no `fails`. A failure on another thread would need a rule for where it goes, and the target doesn't need one | Decided |
+| Locks | Mutexes; none | None. Queues only. Reopen at `engine` if a shared structure needs one | Decided |
+| Stack | One size for every thread; a size per call | One budget, 1 MiB, the same as `main`'s. The driver checks each call of a `together` against it, from that call down | Decided |
+| Threads in the interpreter | Real threads; one at a time; not yet | Not yet. `motlc run` stops on `together` with a clear message, and the corpus runs those programs compiled only. An audio program can't run there anyway, with no device. Reopen at phase 5 | Decided |
+
+### Queues
+
+| Decision | Options | Decided | Status |
+| --- | --- | --- | --- |
+| Shape | One sender and one receiver; many of each; a channel with two ends | One handle, `queue of T`, that any number of threads may send on and receive from. So one handle can go to several calls, and no new rule says which end is which. Bounded and lock-free: Vyukov's bounded multi-producer, multi-consumer ring | Decided |
+| When it is full or empty | Wait; fail; drop | Never wait. `queue_send` fails with `full`; `queue_receive` gives `none`. A real-time thread must not wait, and a dropped message would be silent | Decided |
+| What it carries | Any value type; bytes | Any value type, copied in and out. The declared type gives it, as for `region_take`: `mutable notes: queue of note = queue_create(capacity: 64) otherwise ... end otherwise` | Decided |
+| Its memory | Taken from a region; its own | Its own, taken by `queue_create` and given back by `queue_release`. Neither of those is real-time | Decided |
+
+### Audio and MIDI
+
+| Decision | Options | Decided | Status |
+| --- | --- | --- | --- |
+| Who calls whom | The device calls a MotL function for each block; MotL writes each block and waits | MotL writes. A `realtime` loop calls `audio_write` once per block, and the call waits while the device has no room. That needs no function values and no new kind of call, and the loop keeps its state in ordinary variables. It costs one block of latency: 2.7 ms at 128 frames and 48 kHz | Decided |
+| Scheduling | Ordinary threads; real-time threads | Real-time. The first `audio_write` from a thread joins it to the device's audio workgroup, so macOS schedules it like the device's own thread | Decided |
+| Which device | The default output; by name | The system's default output. A recording device writes to a WAV file instead, paced in real time or as fast as it can, for tests and load tests that make no sound | Decided |
+| Samples | `f32` interleaved; one slice per channel | `f32`, interleaved, as in a WAV file | Decided |
+| Dropouts | Silent; counted | Counted. When the device needs a block and none is ready, it plays silence and `audio_late_blocks` counts one | Decided |
+| MIDI in | Hardware sources; a virtual destination | Both. `midi_open` listens to every source present when it is called, and makes a virtual destination with the given name, so Live can send to it. Channel messages only, as three bytes in a `midi_message` | Decided |
+| MIDI timing | Timestamps in frames; the next block | The next block: a message counts from the start of the block after it arrives. Sample-accurate MIDI waits for phase 5 | Decided |
+| Input for a control thread | None; `read_standard_input` | `read_standard_input`, so a control thread can take typed commands | Decided |
+| Platforms | CoreAudio only; also ALSA, JACK or PipeWire | CoreAudio and CoreMIDI only. ROADMAP's open question stays open | Decided |
+
+### New words
+
+| Decision | Options | Decided | Status |
+| --- | --- | --- | --- |
+| Keywords | — | `realtime`, `together` and `queue`. `queue` is a type word like `slice`, so it is no longer a name, but `work_queue` still is | Decided |
+
 ## v0.4: phase 3, offline audio
 
 **Taken 8 Dec 2026.** Anthony asked Claude to go through phase 3 on its own defaults (ROADMAP.md). Every v0.4 row below is Claude's default, made while drawing `wav_tools`, `render` and `effects` in the proposed syntax. A row says which PR builds it once one does.
