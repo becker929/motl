@@ -1,0 +1,12 @@
+// expect: error type_mismatch 9:20
+// A bound with `negate` keeps the loop
+// in `i64`, and an `i64` is no `u64`.
+function main
+ let numbers: array 4 of u64 =
+   array(7, 8, 9, 10);
+ for offset in negate(1) until 3 do
+  // `offset` is an `i64`
+  print_u64(value: offset);
+ end for
+ _ = numbers;
+end function

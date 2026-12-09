@@ -6,8 +6,8 @@
 // comes, then the counts. The input is
 // v5_standard_input.in
 // (corpus/README.md); a pipe that is
-// closed never times out.
-// How many newlines `bytes` holds.
+// closed never times out. How many
+// newlines `bytes` holds.
 function count_lines
   takes bytes: slice of u8 returns u64
  mutable lines: u64 = 0;

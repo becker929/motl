@@ -1,7 +1,6 @@
 // expect: exit 0
 // One pass swaps each pair that is out
-// of
-// order.
+// of order.
 function swap_pass
   takes inout values: slice of i64
  let count: u64 = length(values);

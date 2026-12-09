@@ -1,14 +1,14 @@
 bytes: 1
 steps: 2 0,0.0,false 0,0.0,false
-steps: no room
-bytes: no room
+steps: 1 0,0.0,false
+bytes: 1
 bytes: 0
 bytes: no room
-sounds: no room
+sounds: 4 rest rest rest rest
 sounds: 3 rest rest rest
 sounds: 0
-sounds: no room
+sounds: 3 rest rest rest
 sounds: 2 rest rest
 steps: no room
 bytes: 0
-bytes: no room
+bytes: 1

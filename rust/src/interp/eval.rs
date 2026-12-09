@@ -74,10 +74,18 @@ pub enum Flow {
 /// An open OS resource, behind a handle value.
 pub enum Resource {
     File(File),
+    FileTable(FileTable),
     Listener(TcpListener),
     Conn(TcpStream),
     Region(Region),
     Queue(Queue),
+}
+
+/// A file table (SPEC.md section 9.2): the files it holds, in place order,
+/// and how many it may hold.
+pub struct FileTable {
+    pub files: Vec<File>,
+    pub capacity: u64,
 }
 
 /// A queue (SPEC.md section 9.7): the messages waiting, oldest first, and
@@ -88,12 +96,15 @@ pub struct Queue {
     pub messages: VecDeque<Value>,
 }
 
-/// A region (SPEC.md section 9.6): its size and how much of it is taken,
-/// in bytes, as the runtime counts them. The memory itself is made only
-/// when it is taken, as the values of the slice.
+/// A region (SPEC.md section 9.6), counted in bytes as the runtime counts
+/// it: its newest block's size and how much of that is taken, the first
+/// block's size, and every block's together. The memory itself is made
+/// only when it is taken, as the values of the slice.
 pub struct Region {
     pub size: u64,
     pub used: u64,
+    pub first: u64,
+    pub total: u64,
 }
 
 /// One function's or test's variables, newest last. A block's variables

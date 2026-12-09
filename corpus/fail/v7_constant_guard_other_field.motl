@@ -1,0 +1,29 @@
+// expect: error unproven_index 22:16
+// A guard on one field of a constant
+// proves that field, not another.
+struct span
+ first: u64
+ last: u64
+end struct
+
+constant ends: span =
+  make span(first: 1, last: 6);
+
+function last_of
+  takes values: slice of u64 returns u64
+ if not(
+   less(ends.first,
+   length(values))) then
+  return 0;
+ end if
+ // proven
+ _ = values at ends.first;
+ // not proven
+ return values at ends.last;
+end function
+
+function main
+ print_u64(
+   value: last_of(
+   values: array(1, 2, 3)));
+end function

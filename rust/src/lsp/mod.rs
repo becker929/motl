@@ -761,7 +761,7 @@ function main
  mutable spot: point = make point(east: 1, north: 2);
  shift(inout place: spot, amount: 3);
  for index in 0 until 3 do
-  print_i64(value: index);
+  print_u64(value: index);
  end for
  let shade: color = color.green;
  let count: i64 = 7;
@@ -879,7 +879,7 @@ end function
         let asks = [
             ("place.east", 1, 0, "inout place: point", "Parameter of `shift`"),
             ("spot", 1, 0, "mutable spot: point", "Local"),
-            ("index", 1, 0, "index: i64", "`for` loop"),
+            ("index", 1, 0, "index: u64", "`for` loop"),
             ("shade", 1, 0, "let shade: color", "Local"),
             ("east", 1, 0, "east: i64", "Field of `point`"),
             ("green", 1, 0, "color.green", "Variant 1"),

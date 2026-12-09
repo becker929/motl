@@ -1,2 +1,2 @@
-error: type_mismatch at 21:25: `run` fails with `problem`, but this is `format_error`.
+error: type_mismatch at 21:34: `run` fails with `problem`, but this is `format_error`.
   help: `fail` takes a variant of the error type: `fail problem.something;`.

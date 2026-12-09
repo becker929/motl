@@ -103,11 +103,19 @@ static inline uint64_t motl_check_slice(uint64_t lo, uint64_t hi, uint64_t len) 
 
 /* Handles. Move-only in MotL; plain structs here. */
 typedef struct { int32_t fd; } motl_file;
+/* A file table (SPEC.md section 9.2): up to capacity open files, held in
+ * places numbered from 0 in the order they were opened; count are held. */
+typedef struct { motl_file *files; uint64_t count; uint64_t capacity; } motl_file_table;
 typedef struct { int32_t fd; } motl_listener;
 typedef struct { int32_t fd; } motl_conn;
-/* A region (SPEC.md section 9.6): memory reserved at run time, taken from in
- * order and released all at once. base is NULL for a region of 0 bytes. */
-typedef struct { uint8_t *base; uint64_t size; uint64_t used; } motl_region;
+/* A region (SPEC.md section 9.6): memory reserved at run time in blocks,
+ * taken from in order and released all at once. block is the newest block,
+ * or NULL while a region of 0 bytes has none. Each block begins with a
+ * header of MOTL_REGION_HEADER bytes that points to the block before it,
+ * and its memory follows: size bytes, of which used are taken. first is
+ * the first block's size, and total the size of every block together. */
+typedef struct { uint8_t *block; uint64_t size; uint64_t used; uint64_t first; uint64_t total; } motl_region;
+#define MOTL_REGION_HEADER 16
 /* A queue (SPEC.md section 9.7): messages of one value type passed between
  * threads. The state lives on the heap, so every thread that has a pointer
  * to the handle sees the same queue. */
@@ -163,8 +171,15 @@ typedef struct { motl_queue_state *state; } motl_queue;
 /* Regions (SPEC.md section 9.6). The memory starts zeroed and is never reused
  * before the region is released, so everything taken starts at zero.
  * motl_region_take takes count elements of size bytes each, aligned to 16
- * bytes; *out is written only on success. The emitted C passes the element
- * size as sizeof(T), the one sizeof the emitted-C checker allows. */
+ * bytes from the start of the newest block's memory. When they don't fit
+ * there, it takes a new block from the system, as big as the first block
+ * or as the take, whichever is bigger, and they start it; the rest of the
+ * old block is never used. A take of no bytes gives NULL and changes
+ * nothing. no_room: count * size overflows, the blocks would hold more
+ * than 2^40 bytes in all, or the system gives no block; the region is as
+ * it was. *out is written only on success. The emitted C passes the
+ * element size as sizeof(T), the one sizeof the emitted-C checker allows.
+ * motl_region_release frees every block. */
 uint32_t motl_region_create(uint64_t bytes, motl_region *out);
 uint32_t motl_region_take(motl_region *memory, uint64_t count, uint64_t size, void **out);
 void motl_region_release(motl_region memory);
@@ -219,6 +234,22 @@ uint32_t motl_file_close(motl_file handle);
 /* SPEC.md section 9.2: removes the entry path, a file or a symbolic link
  * itself. A directory fails with is_directory and is left as it was. */
 uint32_t motl_file_remove(const uint8_t *path, uint64_t path_len);
+
+/* File tables (SPEC.md section 9.2). capacity is from 1 to 65536
+ * (otherwise memory_error no_room). create_file and open_read open a file
+ * as motl_file_create and motl_file_open_read do, put it in the next
+ * place and give that place's number; a full table is too_many_open, and
+ * then nothing is opened or created. write and read are motl_file_write
+ * and motl_file_read on the file in place; a place that holds no file
+ * traps "bounds". close closes every file, in place order, and frees the
+ * table, whatever fails; it fails with the first file's error. */
+uint32_t motl_file_table_create(uint64_t capacity, motl_file_table *out);
+uint32_t motl_file_table_create_file(motl_file_table *table, const uint8_t *path, uint64_t path_len, uint64_t *place);
+uint32_t motl_file_table_open_read(motl_file_table *table, const uint8_t *path, uint64_t path_len, uint64_t *place);
+uint32_t motl_file_table_write(motl_file_table *table, uint64_t place, const uint8_t *bytes, uint64_t len,
+                               uint64_t *count);
+uint32_t motl_file_table_read(motl_file_table *table, uint64_t place, uint8_t *buf, uint64_t len, uint64_t *count);
+uint32_t motl_file_table_close(motl_file_table table);
 
 /* address is a.b.c.d. SO_REUSEADDR and SO_NOSIGPIPE are set. */
 uint32_t motl_tcp_listen(uint8_t a, uint8_t b, uint8_t c, uint8_t d, uint16_t port, uint32_t backlog, motl_listener *out);

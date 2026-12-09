@@ -1,0 +1,2 @@
+error: unproven_index at 10:27: Nothing shows that `index` is less than the length of `second`.
+  help: Handle it: `let value: T = second at index otherwise ... end otherwise`. Or prove it: loop `for index in 0 until length(values: second) do`, check first with `if less(index, length(values: second)) then`, or leave first with `if not(less(index, length(values: second))) then return; end if`.

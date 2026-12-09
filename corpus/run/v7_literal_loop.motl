@@ -1,0 +1,34 @@
+// expect: exit 0
+// A loop over two literals counts, and
+// counts are `u64`; one with a `negate`
+// in a bound counts in `i64` (SPEC.md
+// section 5.2).
+function twice takes number: u64
+  returns u64
+ return multiply(number, 2);
+end function
+
+function main
+ for number in 1 until 6 do
+  print_u64(value: twice(number));
+  print(text: " ");
+ end for
+ print(text: "\n");
+ // a `u64` index needs no conversion,
+ // and a literal bound proves it
+ let numbers: array 4 of u64 =
+   array(7, 8, 9, 10);
+ for index in 0 until 4 do
+  print_u64(value: numbers at index);
+  print(text: " ");
+ end for
+ print(text: "\n");
+ for offset in negate(2) until 2 do
+  print_i64(value: offset);
+  print(text: " ");
+ end for
+ print(text: "\n");
+ for nothing in 3 until 1 do
+  print_u64(value: nothing);
+ end for
+end function

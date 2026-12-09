@@ -1,2 +1,2 @@
-error: unhandled_error at 19:25: `value_of` can fail with `format_error`, and the `otherwise` here handles the index, not this call.
+error: unhandled_error at 20:4: `value_of` can fail with `format_error`, and the `otherwise` here handles the index, not this call.
   help: When nothing proves the target's index in range, a `set`'s handler is the index's. Handle the call first, `let value: u64 = value_of(...) otherwise ... end otherwise`, then set the target to `value`. Or prove the index, and the handler is the call's.

@@ -1,0 +1,55 @@
+// expect: exit 0
+// A region of 0 bytes has no block
+// until a take: then it gets one just
+// the take's size, and each take after
+// that one of its own (SPEC.md section
+// 9.6). A take of nothing takes
+// nothing.
+function main
+ mutable memory: region =
+   region_create(bytes: 0) otherwise
+  print(text: "no memory\n");
+  return;
+ end otherwise
+ mutable nothing: slice of u32 =
+   region_take(inout memory,
+   count: 0) otherwise
+  print(text: "no room\n");
+  region_release(sink memory);
+  return;
+ end otherwise
+ mutable words: slice of u32 =
+   region_take(inout memory,
+   count: 3) otherwise
+  print(text: "no room\n");
+  region_release(sink memory);
+  return;
+ end otherwise
+ mutable flags: slice of bool =
+   region_take(inout memory,
+   count: 2) otherwise
+  print(text: "no room\n");
+  region_release(sink memory);
+  return;
+ end otherwise
+ for index in 0 until length(
+   values: words) do
+  set words at index to 9;
+ end for
+ for index in 0 until length(
+   values: flags) do
+  set flags at index to true;
+ end for
+ print_u64(
+   value: length(values: nothing));
+ print(text: " ");
+ for word in words do
+  print_u64(value: word);
+ end for
+ print(text: " ");
+ for flag in flags do
+  print_bool(value: flag);
+ end for
+ print(text: "\n");
+ region_release(sink memory);
+end function

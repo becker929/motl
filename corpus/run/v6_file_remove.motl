@@ -44,8 +44,8 @@ function remove takes name: slice of u8
  print(text: "removed\n");
 end function
 
-// Makes the file again, then removes
-// it and names that are not files.
+// Makes the file again, then removes it
+// and names that are not files.
 function remove_again
  mutable handle: file =
    file_create(path) otherwise

@@ -1,0 +1,8 @@
+// expect: error reserved_name 4:10
+// `file_table` is a built-in type, so
+// it is reserved.
+function file_table
+end function
+
+function main
+end function

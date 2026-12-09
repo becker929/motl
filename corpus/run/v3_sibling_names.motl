@@ -14,8 +14,8 @@ function main
   print_u64(value: scratch);
  end if
  for index in 0 until 2 do
-  let size: i64 = index;
-  print_i64(value: size);
+  let size: u64 = index;
+  print_u64(value: size);
  end for
  for index in 0 until 1 do
   let size: bool = equal(index, 0);

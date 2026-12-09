@@ -1,0 +1,61 @@
+// expect: exit 0
+// A guard proves a constant as it
+// proves a `let`: a constant can't
+// change (SPEC.md section 7.3). So does
+// a field of one, written the same way.
+constant place: u64 = 3;
+
+struct span
+ first: u64
+ last: u64
+end struct
+
+constant ends: span =
+  make span(first: 1, last: 6);
+
+function pick takes values: slice of u64
+  returns u64
+ if not(
+   less(place, length(values))) then
+  return 0;
+ end if
+ return values at place;
+end function
+
+function pair_sum
+  takes values: slice of u64 returns u64
+ if and(
+   less(ends.first, length(values)),
+   less(ends.last, length(values))) then
+  return add(values at ends.first,
+    values at ends.last);
+ end if
+ return 0;
+end function
+
+function main
+ let numbers: array 4 of u64 =
+   array(5, 6, 7, 8);
+ let big: array 8 of u64 =
+   array(1, 2, 3, 4, 5, 6, 7, 8);
+ print_u64(
+   value: pick(values: numbers));
+ print(text: " ");
+ print_u64(
+   value: pick(
+   values: numbers from 0 until 2));
+ print(text: " ");
+ print_u64(
+   value: pair_sum(values: numbers));
+ print(text: " ");
+ print_u64(
+   value: pair_sum(values: big));
+ print(text: "\n");
+ // An array's length is its size, so a
+ // guard on one proves the other.
+ if less(place,
+   length(values: numbers)) then
+  print_u64(value: big at place);
+  print(text: "\n");
+ end if
+end function
