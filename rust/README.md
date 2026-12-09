@@ -1,17 +1,19 @@
 # The Rust compiler
 
-This is MotL's compiler, and since phase 2 its only one (ROADMAP.md). It reads `.motl` files and writes C99. It can also run them itself, in a reference interpreter (`motlc run`). This file says how both stay safe on any input.
+This is MotL's compiler, and since phase 2 its only one (ROADMAP.md). It reads `.motl` files and writes C99. It can also run them itself, in a reference interpreter (`motlc run`). Built for WebAssembly, it checks and formats code in a browser. This file says how it all stays safe on any input.
 
 ## Commands
 
 ```bash
-make rust                       # build rust/target/release/motlc and motlc_fuzz
+make rust                       # build rust/target/release/motlc, motlc_fuzz and motlc_wasm
 make rust-check                 # clippy, unit tests, 2,000 fuzz cases; part of make check
 make fuzz-rust FUZZ_SECONDS=3600 SEED=7   # a longer fuzz run
 make fuzz-interp FUZZ_SECONDS=600 SEED=7  # fuzz, comparing the interpreter with clang's build
 rust/target/release/motlc run hello.motl  # run a program in the interpreter
 python3 -I tools/rust_target.py --report  # what is in rust/target
 rust/target/release/motlc lsp   # the language server, for an editor (below)
+make wasm                       # build/motlc.wasm: checks and formatting, for a browser (below)
+make check-wasm                 # it against the native compiler, under node
 ```
 
 `rust-toolchain.toml`, at the top of the repo, pins the toolchain. rustup installs Rust 1.97.0 with clippy and rustfmt on first use. Without rustup, use Rust 1.97 or newer.
@@ -23,6 +25,7 @@ rust/target/release/motlc lsp   # the language server, for an editor (below)
 | `src/lib.rs` | The compiler as a library, and the big stack it runs on |
 | `src/main.rs` | The command line of SPEC.md section 1 |
 | `src/bin/motlc_fuzz.rs` | The fuzzer |
+| `src/bin/motlc_wasm.rs` | Checks and the stored form, on standard input and output: the WebAssembly build |
 | `src/source.rs` `lexer.rs` `parser.rs` `ast.rs` | File checks, tokens, the syntax tree, whose nodes are numbered |
 | `src/walk.rs` | One walk over the tree, for passes that only need to see every node |
 | `src/package.rs` `words.rs` | `motl.toml`, `glossary.txt`, modules, names made of words |
@@ -112,6 +115,7 @@ Some `match`es are on syntax-tree types or on `Type`. These name every variant: 
 - **The corpus** (`tools/run_corpus.py`). Every program in `corpus/`, with its expected output or error. It runs twice: compiled with clang, and in the interpreter. The two must agree.
 - **The fuzzer** (`motlc_fuzz`). See below.
 - **The language server** (`tools/lsp_check.py`). It starts `motlc lsp` and talks to it as an editor would.
+- **The WebAssembly build** (`tools/wasm_check.js`). It must agree with the native compiler, byte for byte (see WebAssembly).
 
 The tests come in two tiers. Times are warm, on a 2-core Linux machine.
 
@@ -119,7 +123,8 @@ The tests come in two tiers. Times are warm, on a 2-core Linux machine.
 |---|---|---|---|
 | `make check` | Every CI run, and before each commit | Clippy, the unit tests, 2,000 fuzz cases, the lexicon, grammar and stored-form checks, the language server, and the corpus through this compiler and the interpreter | 11 s; 15 s after an edit |
 | `make test-long` | Before a merge, and on a schedule in CI | What `check` leaves out: unit tests marked `#[ignore]` and 20,000 fuzz cases | 30 s |
-| `make test` | Before a release | Both | 45 s |
+| `make test` | Before a release | Both, then `make check-wasm` | 45 s |
+| `make check-wasm` | After a change to the compiler, and in `make test` | The WebAssembly build against the native compiler (below) | 1 s, after a 7 s build |
 
 A unit test slower than about 0.1 seconds goes in the long tier. Mark it `#[ignore = "long tier, ...: make test-long"]`. Keep a smaller copy in the fast tier if one can still catch the bug. The struct-chain test is an example. 100 levels check the order of the C types. 5,000 levels, in the long tier, check that no recursion is left.
 
@@ -202,6 +207,34 @@ Some runtime contracts need more than Rust's standard library gives. These are t
 
 Arguments after the input go to the program, byte for byte (`argument_count`, `argument_copy`). A test run has none.
 
+## WebAssembly
+
+The IDE checks and formats code in the browser, with no server (ROADMAP.md, step 10). `src/bin/motlc_wasm.rs` is a small program for that. `make wasm` builds it for WebAssembly, into `build/motlc.wasm`. It builds natively too, as `target/release/motlc_wasm`.
+
+```
+motlc_wasm check [--test]             one file, its bytes on standard input
+motlc_wasm check [--test] --package   a package's files on standard input
+motlc_wasm fmt ...                    motlc fmt; - reads standard input
+```
+
+`check` finds the first error as `motlc INPUT.motl -o OUTPUT.c` and `motlc build` do, or with `--test` as `motlc test` does. It writes no C. An error prints the two lines of SPEC.md section 1 to standard error, with status 1. No error prints nothing, with status 0.
+
+A package comes as each of its files in turn: the file's path in the package, a newline, its length in bytes, a newline, then its bytes. The paths are `motl.toml`, `glossary.txt` and the modules under `src/`, such as `src/net/http.motl`. Nothing is read from disk (`package::load_memory`).
+
+**How a browser runs it.** The target is `wasm32-wasip1`: WebAssembly with WASI, the system interface for programs outside a browser. `ide/wasi.js` gives that interface in one file of plain JavaScript. It passes the arguments, standard input, output and error as bytes, the clock and random bytes. There is no file system, so the program can't reach one. `ide/motlc.js` runs the compiler on it. It compiles the module once, then starts a fresh instance for each call, as a command line starts a fresh process. The IDE page and `tools/wasm_check.js` both use these two files. There is no wasm-bindgen and no npm package.
+
+**What it leaves out.** The interpreter needs a Unix for its files and sockets, so the WebAssembly build leaves it out (`#[cfg(unix)]`). The linker drops the emitter and the language server, since `motlc_wasm` doesn't call them.
+
+**Size and speed.** `build/motlc.wasm` is 711 KB, and 272 KB gzipped, as the IDE server sends it. It is built for size (`[profile.wasm]` in `Cargo.toml`), with overflow checks still on. On the Mac mini, a 100-line file checks in 0.3 ms under node, a fresh instance included. The native `motlc` takes 1.5 ms, most of it to start the process. An 825-line file takes 3.2 ms in WebAssembly and 5.6 ms natively. In the IDE, a corpus file checks in 1 to 7 ms, in WebKit and in Chrome.
+
+**The stack.** WebAssembly can't start a thread here, so `on_big_stack` runs the compiler on the main one. That stack is in the module's own memory, and `make wasm` makes it 8 MiB (`WASM_STACK`). A program 199 blocks deep, at the nesting limit, needs between 0.5 and 0.75 MiB of it. Its compiled frames also take 200 to 300 KB of the engine's own stack, which node and browsers make about 1 MB. A stack that runs out stops the program with a trap. The IDE then asks the server.
+
+**A panic.** WebAssembly can't unwind, so a panic ends the program at once. `motlc_wasm`'s panic hook prints the `internal_error` first, as `motlc` would.
+
+**In the IDE.** The IDE server sends `build/motlc.wasm` at `/motlc.wasm`. The page checks the open file as you type, with its package and the unsaved text of open tabs. It also formats views and saved files. Until the module loads, or if it can't, the server does both: `/api/format`, and `/api/check`, which runs the native `motlc_wasm` on the same files.
+
+**Tests.** `make check-wasm` runs `tools/wasm_check.js` under node. It gives each input to the WebAssembly build, through the page's own `wasi.js` and `motlc.js`, and to the native compiler as a process. The bytes and the exit status must match. The inputs are every corpus program and package to check, every corpus program to format and to view at 4 spaces and 40 columns, and every Markdown file's code blocks. That is 1,815 comparisons, in about a second. It is part of `make test`, not `make check`, since the WebAssembly build takes about 7 seconds after an edit.
+
 ## Dependencies
 
 There are none. `cargo test` fails if `Cargo.toml` lists one. It also fails if `Cargo.lock` holds another package. So the compiler builds from this repo alone. Nothing outside it can change the C it writes.
@@ -267,6 +300,7 @@ Raise a budget only with the reason in the commit message. `make check-steps` an
 | Debug info | What a debugger needs to map machine code back to source |
 | Fix-it | An edit an editor offers that removes an error |
 | Fuzzer | A program that feeds another one many changed inputs, looking for failures |
+| Gzip | A common compression, which browsers undo as they download |
 | Incremental build | A build that reuses saved work, and redoes only what an edit changed |
 | Interpreter | A program that runs another program directly, without compiling it first |
 | JSON-RPC | A way to call a program's methods with JSON messages; the Language Server Protocol is built on it |
@@ -276,9 +310,13 @@ Raise a budget only with the reason in the commit message. `make check-steps` an
 | Panic | Rust stopping a program on a broken assumption |
 | Profile | A named set of Cargo build settings, such as `dev` for tests and `release` |
 | Seed | An input a fuzzer starts from |
+| Shim | A small piece of code that gives a program the interface it expects |
 | Step limit | How many loop turns and calls the fuzzer lets a made-up program take in the interpreter |
 | Syntax tree | The parsed program: items, statements, values and types |
 | Tree walker | An interpreter that runs a program by visiting its syntax tree, node by node |
 | Target directory | Where Cargo keeps builds: `rust/target` |
 | Toolchain | One Rust version: the compiler, Cargo and Clippy |
+| Trap | WebAssembly stopping a program, as on a stack that runs out |
 | Watchdog | A thread that stops a run stuck on one case |
+| WASI | The WebAssembly System Interface: how a WebAssembly program reads its arguments, input and clock outside a browser |
+| WebAssembly | A portable format for compiled code, which browsers and node run |

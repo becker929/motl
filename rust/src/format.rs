@@ -380,7 +380,7 @@ fn motl_files(path: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
 }
 
 pub const USAGE: &str = "usage: motlc fmt [--check [--strict]] [--print] PATH...      the stored form (- reads standard input)
-       motlc fmt --markdown [--check] FILE.md...           the ```motl blocks of documents
+       motlc fmt --markdown [--check | --print] FILE.md... the ```motl blocks of documents
        motlc fmt --indent N [--width W] [--origins] FILE   a view: N spaces a block, lines up to W";
 
 struct Options {
@@ -460,7 +460,9 @@ pub fn run(args: &[String]) -> (String, String, u8) {
         for path in &o.paths {
             let Ok(src) = read(path) else { return (out, format!("motlc: cannot read {path}\n"), 2) };
             let text = format_markdown(&src);
-            if text != src {
+            if o.print {
+                out.push_str(&text);
+            } else if text != src {
                 if o.check {
                     out.push_str(&format!("{path}: a code block is not in the stored form\n"));
                     bad += 1;

@@ -1,5 +1,5 @@
-// MotL IDE: files, tabs, a highlighted editor, and a dock that runs, tests
-// and debugs the open package.
+// MotL IDE: files, tabs, a highlighted editor that checks as you type, and a
+// dock that runs, tests and debugs the open package.
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -21,9 +21,10 @@
     active: -1,
     collapsed: new Set(),
     breakpoints: {},     // "root:path" -> [lines]
-    errorAt: null,       // {root, path, line}
+    errorAt: null,       // {root, path, line, view}: view if line is a row of the tab's view
     debugAt: null,       // {root, path, line}
     panel: 'output',
+    check: null,         // the open file's last check: {name, error, ms, where}
     results: null, tests: null, debug: null, jobs: {}, view: 'output', resultCompiler: null,
   };
 
@@ -39,6 +40,40 @@
     return data;
   }
 
+  // ---------------------------------------------------------------- compiler
+  // Checking and formatting run in this page, on the compiler built for
+  // WebAssembly (/motlc.wasm, run by motlc.js and wasi.js). Until it has
+  // loaded, or if it can't, the server does them (/api/check, /api/format).
+
+  const compiler = { local: null };
+  if (window.MotLC && window.WebAssembly) {
+    MotLC.load(fetch('/motlc.wasm')).then((m) => { compiler.local = m; scheduleCheck(0); },
+      (e) => console.info('motlc.wasm did not load, so the server checks and formats: ' + e.message));
+  }
+  const parseError = window.MotLC ? MotLC.parseError : (raw) => ({ raw, message: raw.split('\n')[0], help: '', code: '', path: '', line: 0, col: 0 });
+
+  // The stored form of `text`, or with `display` a view of it: {parsed, text, lines}.
+  async function formatText(text, display) {
+    if (compiler.local) {
+      try { return display ? await compiler.local.view(text, display.indent, display.width) : await compiler.local.format(text); } catch (e) { /* the server's turn */ }
+    }
+    return api('POST', '/api/format', display ? { text, indent: display.indent, width: display.width } : { text, stored: true });
+  }
+
+  // The first error in one file, or in a package's files: {ok, error, where}.
+  async function checkFiles(files, isPackage, test) {
+    if (compiler.local) {
+      try {
+        const r = isPackage ? await compiler.local.checkPackage(files, { test }) : await compiler.local.checkFile(Object.values(files)[0], { test });
+        return Object.assign(r, { where: 'browser' });
+      } catch (e) { /* the server's turn */ }
+    }
+    const r = await api('POST', '/api/check', { files, package: isPackage, test });
+    if (r.status === 0) return { ok: true, where: 'server' };
+    if (r.status === 1 && r.stderr.startsWith('error: ')) return { ok: false, error: parseError(r.stderr), where: 'server' };
+    throw new Error(r.stderr.trim() || 'The check failed.');
+  }
+
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const fmt = (text) => esc(text).replace(/`([^`]+)`/g, '<code>$1</code>');
   const key = (root, path) => root + ':' + path;
@@ -48,6 +83,7 @@
 
   async function loadTree(root) {
     state.trees[root] = (await api('GET', '/api/tree?root=' + root)).tree;
+    for (const k of Object.keys(savedTexts)) if (k.startsWith(root + ':')) delete savedTexts[k];
     renderTree(root);
   }
 
@@ -101,6 +137,7 @@
     renderTree('motl');
     store('tabs', state.tabs.map((x) => [x.root, x.path]));
     store('active', state.active);
+    scheduleCheck(0);
   }
 
   function closeTab(i) {
@@ -122,7 +159,8 @@
     $('saveBtn').disabled = !t || t.text === t.saved;
   }
 
-  // MotL files must end with a newline and have no trailing spaces (SPEC.md section 2).
+  // MotL files must end with a newline and have no trailing spaces (SPEC.md
+  // section 2). Saving and checking both tidy them; neither moves a token.
   function tidy(t) {
     if (!t.path.endsWith('.motl') && !t.path.endsWith('motl.toml')) return t.text;
     const trimmed = t.text.split('\n').map((l) => l.replace(/ +$/, '')).join('\n').replace(/\n*$/, '');
@@ -143,7 +181,7 @@
     t.lines = null;
     if (!isMotl(t)) return;
     let v;
-    try { v = await api('POST', '/api/format', { text: stored, indent: state.display.indent, width: state.display.width }); } catch (e) { return; }
+    try { v = await formatText(stored, state.display); } catch (e) { return; }
     if (!v.parsed) return;
     t.text = t.saved = v.text;
     t.lines = v.lines;
@@ -178,6 +216,7 @@
     }
     if (tab()) $('source').value = tab().text;
     renderEditor();
+    scheduleCheck(0);
   }
 
   async function save(t) {
@@ -186,10 +225,11 @@
     if (t === tab()) t.text = $('source').value;
     let text = tidy(t);
     if (isMotl(t)) {
-      const r = await api('POST', '/api/format', { text: t.text, stored: true });
+      const r = await formatText(t.text);
       if (r.parsed) text = r.text;
     }
     await api('PUT', '/api/file', { root: t.root, path: t.path, text });
+    savedTexts[key(t.root, t.path)] = text;
     t.text = t.saved = text;
     await present(t, text);
     if (t === tab() && $('source').value !== t.text) {
@@ -222,7 +262,8 @@
     const bps = new Set(state.breakpoints[k] || []);
     // a view's line numbers are the file's, once the view is edited its own
     if (t.lines && t.lines.length !== n - (text.endsWith('\n') ? 1 : 0)) t.lines = null;
-    const err = viewRow(t, state.errorAt && key(state.errorAt.root, state.errorAt.path) === k ? state.errorAt.line : 0);
+    const at = state.errorAt && key(state.errorAt.root, state.errorAt.path) === k ? state.errorAt : null;
+    const err = at ? (at.view ? at.line : viewRow(t, at.line)) : 0;
     const cur = viewRow(t, state.debugAt && key(state.debugAt.root, state.debugAt.path) === k ? state.debugAt.line : 0);
     let g = '';
     for (let i = 1; i <= n; i++) {
@@ -245,9 +286,12 @@
   }
 
   src.addEventListener('input', () => {
-    if (state.errorAt && tab() && key(state.errorAt.root, state.errorAt.path) === key(tab().root, tab().path)) state.errorAt = null;
+    // A run's error is gone once its line changes; the next check marks the text as it is now.
+    const at = state.errorAt;
+    if (at && !at.view && tab() && key(at.root, at.path) === key(tab().root, tab().path)) state.errorAt = null;
     cancelAnimationFrame(pending);
     pending = requestAnimationFrame(renderEditor);
+    scheduleCheck();
   });
   src.addEventListener('scroll', () => { $('hl').scrollLeft = src.scrollLeft; });
   src.addEventListener('keydown', (e) => {
@@ -302,14 +346,17 @@
   function fitDock() { $('dockSpace').style.height = $('dock').offsetHeight + 'px'; }
   new ResizeObserver(fitDock).observe($('dock'));
 
-  function setSummary(kind, text) {
+  // The one-line status. `panel` is the dock panel that says more about it:
+  // the one showing, unless a check set it.
+  function setSummary(kind, text, panel) {
     $('summary').className = kind || '';
     $('summary').textContent = text;
+    state.summaryPanel = panel || state.panel;
   }
 
   function showPanel(name) {
     state.panel = name;
-    $('dockTitle').textContent = { output: 'Output', tests: 'Tests', debug: 'Debug', jobs: 'Jobs' }[name];
+    $('dockTitle').textContent = { check: 'Check', output: 'Output', tests: 'Tests', debug: 'Debug', jobs: 'Jobs' }[name];
     document.querySelectorAll('[data-panel]').forEach((b) => b.setAttribute('aria-selected', b.dataset.panel === name));
     renderPanel();
     fitDock();
@@ -317,27 +364,37 @@
 
   function renderPanel() {
     const p = $('panel');
-    if (state.panel === 'output') p.innerHTML = outputHtml();
+    if (state.panel === 'check') p.innerHTML = checkHtml();
+    else if (state.panel === 'output') p.innerHTML = outputHtml();
     else if (state.panel === 'tests') p.innerHTML = testsHtml();
     else if (state.panel === 'debug') p.innerHTML = debugHtml();
     else p.innerHTML = jobsHtml();
     fitDock();
   }
 
+  // An error's line as the gutter numbers it: the file's. A check's error
+  // in an open tab is at a row of its view (e.view).
+  function fileLine(e) {
+    const t = e.view && state.tabs.find((x) => x.root === e.root && x.path === e.path);
+    if (!t || !t.lines) return e.line;
+    for (let i = Math.min(e.line, t.lines.length) - 1; i >= 0; i--) if (t.lines[i]) return t.lines[i];
+    return e.line;
+  }
+
   function where(e) {
-    if (!e.path) return esc('line ' + e.line + ', column ' + e.col);
-    return esc(e.path.split('/').slice(-2).join('/') + ':' + e.line + ':' + e.col);
+    if (!e.path) return esc('line ' + fileLine(e) + ', column ' + e.col);
+    return esc(e.path.split('/').slice(-2).join('/') + ':' + fileLine(e) + ':' + e.col);
   }
 
   function errorCard(e) {
     let snippet = '';
     const t = e.root && state.tabs.find((x) => x.root === e.root && x.path === e.path);
-    const text = t ? t.text.split('\n')[e.line - 1] : undefined;
+    const text = t ? t.text.split('\n')[(e.view ? e.line : viewRow(t, e.line)) - 1] : undefined;
     if (text !== undefined && e.line) {
-      const num = String(e.line);
+      const num = String(fileLine(e));
       snippet = '<pre class="snippet">' + esc(num + ' | ' + text) + '\n' + ' '.repeat(num.length) + ' | ' + ' '.repeat(Math.max(0, e.col - 1)) + '^</pre>';
     }
-    const link = e.root ? '<a href="#" data-goto="' + esc(e.root + ':' + e.path + ':' + e.line) + '">' + where(e) + '</a>' : where(e);
+    const link = e.root ? '<a href="#" data-goto="' + esc(e.root + ':' + e.path + ':' + fileLine(e)) + '">' + where(e) + '</a>' : where(e);
     return '<div class="errcard"><div class="what">' + fmt(e.message) + '</div><div class="where">' + link + ' · ' + esc(e.code) + '</div>' +
       snippet + (e.help ? '<div class="help"><b>Help</b>' + fmt(e.help) + '</div>' : '') + '</div>';
   }
@@ -351,6 +408,15 @@
       case 'build_failed': return '<div class="outcome bad">The build failed at the ' + esc(r.stage) + ' step.</div><pre class="box">' + esc(r.message) + '</pre>';
       default: return '<div class="outcome bad">' + esc(r.outcome) + '</div>' + (r.message ? '<pre class="box">' + esc(r.message) + '</pre>' : '');
     }
+  }
+
+  function checkHtml() {
+    const c = state.check;
+    if (!c) return '<p class="hint">A MotL file is checked as you type, with the rest of its package.</p>';
+    if (c.failed) return '<div class="outcome bad">The check could not run: ' + esc(c.failed) + '</div>';
+    const how = '<p class="hint">Checked ' + (c.where === 'browser' ? 'in this browser' : 'on the server') + ' in ' + c.ms + ' ms.</p>';
+    if (!c.error) return '<div class="strip ok">No errors in ' + esc(c.name) + '.</div>' + how;
+    return errorCard(c.error) + how;
   }
 
   function outputHtml() {
@@ -444,6 +510,111 @@
       const st = j.status === 'running' ? 'running' : (j.exit === 0 ? 'done' : 'failed with status ' + j.exit);
       return '<div class="dbgsec"><h3>' + esc(j.command) + ' · ' + esc(st) + '</h3></div><div class="res"><pre>' + esc(j.output.slice(-20000) || ' ') + '</pre></div>';
     }).join('');
+  }
+
+  // ---------------------------------------------------------------- checking
+  // The open file is checked as you type: a file in a package's src, its
+  // motl.toml or its glossary.txt with the whole package, any other .motl
+  // file on its own. Open tabs give their unsaved text; the rest of the
+  // package comes from the server once, then from memory.
+
+  const savedTexts = {}; // "root:path" -> the file's text on disk
+  let checkTimer = 0;
+  let checkCount = 0;
+
+  function scheduleCheck(delay) {
+    clearTimeout(checkTimer);
+    checkTimer = setTimeout(() => checkNow().catch((e) => {
+      // Say so in the Check panel only: the status line keeps the last run.
+      state.check = { failed: e.message };
+      if (state.panel === 'check') renderPanel();
+    }), delay === undefined ? 250 : delay);
+  }
+
+  // The package folder holding root:path, and its tree node, or null.
+  function packageOf(root, path) {
+    const parts = path.split('/');
+    let nodes = state.trees[root];
+    let found = null;
+    for (let i = 0; i < parts.length - 1 && nodes; i++) {
+      const n = nodes.find((x) => x.dir && x.name === parts[i]);
+      if (!n) break;
+      if (n.package) found = { dir: parts.slice(0, i + 1).join('/'), node: n };
+      nodes = n.children;
+    }
+    return found;
+  }
+
+  // A package's files, by path in the package, as the compiler reads them.
+  function packagePaths(node) {
+    const out = [];
+    const walk = (n, rel) => {
+      for (const c of n.children) {
+        if (c.dir) walk(c, rel + '/' + c.name);
+        else if (c.name.endsWith('.motl')) out.push(rel + '/' + c.name);
+      }
+    };
+    for (const c of node.children) {
+      if (!c.dir && (c.name === 'motl.toml' || c.name === 'glossary.txt')) out.push(c.name);
+      else if (c.dir && c.name === 'src') walk(c, 'src');
+    }
+    return out;
+  }
+
+  // What a check reads for root:path: an open tab's text, tidied as saving
+  // would, or the saved file's; {text, view} or null.
+  async function textFor(root, path) {
+    const t = state.tabs.find((x) => x.root === root && x.path === path);
+    if (t) {
+      if (t === tab()) t.text = src.value;
+      return { text: tidy(t), view: true };
+    }
+    const k = key(root, path);
+    if (!(k in savedTexts)) {
+      const data = await api('GET', '/api/file?root=' + root + '&path=' + encodeURIComponent(path)).catch(() => ({}));
+      savedTexts[k] = typeof data.text === 'string' ? data.text : null;
+    }
+    return savedTexts[k] === null ? null : { text: savedTexts[k], view: false };
+  }
+
+  async function checkNow() {
+    const t = tab();
+    if (!t) return;
+    const pkg = packageOf(t.root, t.path);
+    const rel = pkg ? t.path.slice(pkg.dir.length + 1) : '';
+    const inPackage = pkg && (rel === 'motl.toml' || rel === 'glossary.txt' || (rel.startsWith('src/') && rel.endsWith('.motl')));
+    if (!inPackage && !isMotl(t)) return;
+    const n = ++checkCount;
+    const files = {};
+    const views = {};
+    const paths = inPackage ? packagePaths(pkg.node) : [t.path.split('/').pop()];
+    await Promise.all(paths.map(async (p) => {
+      const full = inPackage ? pkg.dir + '/' + p : t.path;
+      const got = await textFor(t.root, full);
+      if (got) { files[p] = got.text; views[p] = got.view; }
+    }));
+    // A library has no main, and can't be built: check it as its tests are.
+    const test = !!inPackage && /^kind = "library"$/m.test(files['motl.toml'] || '');
+    const started = performance.now();
+    const r = await checkFiles(files, !!inPackage, test);
+    if (n !== checkCount) return; // a newer check has started
+    const ms = Math.max(1, Math.round(performance.now() - started));
+    let error = null;
+    if (!r.ok) {
+      const p = inPackage ? r.error.path || 'motl.toml' : paths[0];
+      const path = inPackage ? pkg.dir + '/' + p : t.path;
+      error = Object.assign({}, r.error, { root: t.root, path, view: !!views[p] });
+    }
+    state.check = { name: inPackage ? pkg.dir.split('/').pop() : t.path.split('/').pop(), error, ms, where: r.where };
+    if (error) {
+      state.errorAt = { root: error.root, path: error.path, line: error.line, view: error.view };
+      setSummary('bad', (inPackage ? error.path.split('/').pop() + ':' : 'line ') + fileLine(error) + ': ' + error.message.replace(/`/g, ''), 'check');
+    } else {
+      state.errorAt = null;
+      setSummary('ok', 'No errors', 'check');
+    }
+    renderEditor();
+    if (state.panel === 'check') renderPanel();
   }
 
   // ---------------------------------------------------------------- actions
@@ -688,6 +859,10 @@
   $('display').value = state.display.choice || '1/0';
   $('display').addEventListener('change', () => setView($('display').value).catch((x) => toast(x.message)));
   $('dockToggle').addEventListener('click', () => setDock(!$('dock').classList.contains('open')));
+  $('summary').addEventListener('click', () => {
+    setDock(true);
+    if (state.summaryPanel) showPanel(state.summaryPanel);
+  });
   $('runBtn').addEventListener('click', run);
   $('testBtn').addEventListener('click', test);
   $('debugBtn').addEventListener('click', () => debugStart());

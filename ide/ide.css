@@ -129,7 +129,7 @@ pre.hl {
 @media (min-width: 960px) { #dock { left: 280px; right: 12px; } }
 #dockHead { display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 4px; flex-wrap: wrap; }
 @media (max-width: 520px) {
-  #summary { order: 9; flex-basis: 100%; padding: 0 8px; }
+  #dockHead #summary { order: 9; flex-basis: 100%; padding: 0 8px; }
   #dockTitle { display: none; }
   #dockHead select { max-width: 84px; }
   #dockHead { row-gap: 2px; }
@@ -139,7 +139,7 @@ pre.hl {
 .toggle { border: 0; background: transparent; font-weight: 600; padding: 0 6px; gap: 2px; }
 .toggle svg { width: 18px; height: 18px; transform: rotate(-90deg); transition: transform 0.15s; }
 #dock.open .toggle svg { transform: none; }
-#summary { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+#summary { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; cursor: pointer; }
 #summary.ok { color: var(--ok); } #summary.warn { color: var(--warn); } #summary.bad { color: var(--bad); }
 #dockBody { display: none; max-height: min(55vh, 560px); overflow: auto; border-top: 1px solid var(--line); }
 #dock.open #dockBody { display: block; }
