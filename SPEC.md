@@ -147,7 +147,7 @@ fail_rest     = ";" | expr ";" { statement } "end" "otherwise" ;
 fail_free     = if_stmt | let_stmt | mutable_stmt | set_stmt | discard | while_stmt | for_stmt | match_stmt
               | return_stmt | break_stmt | continue_stmt | call_stmt ;
 set_stmt      = "set" place "to" expr ";" ;
-discard       = "_" "=" expr ";" ;
+discard       = "_" "=" expr ( ";" | handler ) ;
 call_stmt     = IDENT { "." IDENT } args ( ";" | handler ) ;
 if_stmt       = "if" expr "then" { statement } { "else_if" expr "then" { statement } } [ "else" { statement } ]
                 "end" "if" ;
@@ -155,7 +155,7 @@ while_stmt    = "while" expr "do" { statement } "end" "while" ;
 for_stmt      = "for" IDENT "in" expr "until" expr "do" { statement } "end" "for" ;
 match_stmt    = "match" expr arm { arm } [ "else" { statement } ] "end" "match" ;
 arm           = "when" expr { "," expr } "then" { statement } ;
-return_stmt   = "return" [ expr ] ";" ;
+return_stmt   = "return" ( ";" | expr ( ";" | handler ) ) ;
 fail_stmt     = "fail" expr ";" ;
 break_stmt    = "break" ";" ;
 continue_stmt = "continue" ";" ;
@@ -450,7 +450,7 @@ The compilers take the lexicons from these files when they are built, the way th
 - An argument that is just a variable's name, with or without `inout` or `sink`, needs no label when the name is the parameter's: `area(width, height: 4)`, `swap_elements(inout values, first: 0, second: 1)`. That is the stored form: `motlc fmt` leaves such labels out.
 - The count must match: otherwise `wrong_arity` at the call's name, and the call still has its declared result type. Then, left to right, the labels. On an operation, any label is `wrong_label` at it (`wrong_label.operation`). On any other call, a label that isn't the name of the parameter in its place is `wrong_label` at the label, and an argument with no label that isn't the parameter's name is `wrong_label` at the argument (`wrong_label.missing`). Then each argument must have the parameter's type (with widening): otherwise `type_mismatch` at that argument.
 - A `void` call used where a value is needed: `void_value` at the call's name.
-- An expression statement that is a call must have a `void` result: `unused_result` at the call's name. Use `_ = call(...);` to discard a value. A call that can fail can't be the value of `_ =`: keep its result with `let` and `otherwise`, then discard that name. A handle can't be discarded at all; it is kept in a `mutable` and closed.
+- An expression statement that is a call must have a `void` result: `unused_result` at the call's name. Use `_ = call(...);` to discard a value. A call that can fail is discarded with a handler: `_ = call(...) otherwise ... end otherwise`. A handle can't be discarded at all; it is kept in a `mutable` and closed.
 - `let` and `mutable` initializers, `set` values and `return` values must have the declared type (with widening): `type_mismatch` at the expression.
 - `if` and `while` conditions must be `bool`: `type_mismatch` at the condition.
 - `return;` in a function with a result type, or `return expr;` in one without: `type_mismatch` at `return`.
@@ -469,7 +469,7 @@ The compilers take the lexicons from these files when they are built, the way th
 
 - `some value` has the expected optional type `optional T`; with no expected type, it is `optional T` where T is the value's type. `none` needs an expected type.
 - A function declared `fails E` returns either its result or an error, a variant of the choice E. In its body, `fail value;` returns the error, which must be of type E. `fail` in a function without `fails`: `type_mismatch` at `fail`.
-- **Every call to a function that fails must be handled where it is made**, by a handler on the statement that contains it, and it must be the whole initializer (`let value: T = call(...) otherwise ... end otherwise`) or the whole statement (`call(...) otherwise ... end otherwise`). A failing call anywhere else, or with no handler: `unhandled_error` at the call's name.
+- **Every call to a function that fails must be handled where it is made**, by a handler on the statement that contains it, and it must be the whole value of a `let`, `mutable`, `_ =` or `return` (`let value: T = call(...) otherwise ... end otherwise`, `return call(...) otherwise fail;`) or the whole statement (`call(...) otherwise ... end otherwise`). A failing call anywhere else, or with no handler: `unhandled_error` at the call's name.
 - Inside a handler, the keyword `failure` is the error value, of type E. In a handler inside another handler, `failure` is the inner one's; to use the outer one there, name it first: `let outer: E = failure;`. `failure` outside every handler: `syntax_error`.
 - `otherwise fail;` fails with the same error, in a function that `fails` the same choice. It is the stored form of a handler whose only statement is `fail failure;`.
 - An optional is unwrapped the same way: `let value: T = maybe otherwise ... end otherwise`. `maybe` is any expression of type `optional T`. Its handler has no `failure`: using it there is `bad_else` at it.

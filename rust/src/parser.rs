@@ -563,9 +563,14 @@ impl Parser<'_> {
             TokenKind::Keyword("match") => self.match_statement(depth)?,
             TokenKind::Keyword("return") => {
                 self.advance()?;
-                let value = if self.is_punct(Punct::Semicolon) { None } else { Some(self.expr(Ctx::Return)?) };
-                self.semicolon()?;
-                StatementKind::Return(value)
+                if self.is_punct(Punct::Semicolon) {
+                    self.advance()?;
+                    StatementKind::Return { value: None, otherwise: None }
+                } else {
+                    let value = self.expr(Ctx::Return)?;
+                    let otherwise = self.handled_end(depth)?;
+                    StatementKind::Return { value: Some(value), otherwise }
+                }
             }
             TokenKind::Keyword("fail") => {
                 self.advance()?;
@@ -595,11 +600,20 @@ impl Parser<'_> {
                 self.advance()?;
                 self.expect_punct(Punct::Assign, "syntax.discard_equals", &[])?;
                 let value = self.expr(Ctx::Other)?;
-                self.semicolon()?;
-                StatementKind::Discard(value)
+                let otherwise = self.handled_end(depth)?;
+                StatementKind::Discard { value, otherwise }
             }
         };
         Ok(Statement { pos, kind })
+    }
+
+    /// The end of `_ =` or `return` with a value: `;`, or a handler.
+    fn handled_end(&mut self, depth: u32) -> Result<Option<ElseClause>> {
+        if self.is_kw("otherwise") {
+            return Ok(Some(self.handler(depth)?));
+        }
+        self.semicolon()?;
+        Ok(None)
     }
 
     fn declaration(&mut self, mutable: bool, depth: u32) -> Result<StatementKind> {

@@ -1015,6 +1015,33 @@ impl<'a> Em<'a> {
         self.indent -= 1;
     }
 
+    /// The value of `init`, running the handler first if it failed or is
+    /// `none`.
+    fn handled_value(&mut self, s: &Statement, init: &Expr, otherwise: Option<&ElseClause>) -> String {
+        let Some(oc) = otherwise else {
+            return self.expr(init);
+        };
+        match self.an().else_kind.get(&addr(s)) {
+            Some(ElseKind::Optional) => {
+                let ot = self.ty_of(init);
+                let v = self.expr(init);
+                let v = self.as_temp(&ot, v);
+                self.line(&format!("if (!{v}.has) {{"));
+                let saved = self.line;
+                self.block(&oc.block);
+                self.line = saved;
+                self.line("}");
+                format!("{v}.value")
+            }
+            Some(ElseKind::Fallible) | None => {
+                let (v, code) = self.call(init);
+                let code = code.unwrap_or_else(|| "0".to_string());
+                self.else_block(oc, &code, true);
+                v
+            }
+        }
+    }
+
     fn else_block(&mut self, oc: &ElseClause, code: &str, binding: bool) {
         self.line(&format!("if ({code} != 0) {{"));
         self.indent += 1;
@@ -1043,28 +1070,7 @@ impl<'a> Em<'a> {
             StatementKind::Declare { name, init, otherwise, .. } => {
                 let t = self.an().decl.get(&addr(s)).cloned().unwrap_or(Type::Unknown);
                 let c = self.cty(&t);
-                let value = match otherwise {
-                    None => self.expr(init),
-                    Some(oc) => match self.an().else_kind.get(&addr(s)) {
-                        Some(ElseKind::Optional) => {
-                            let ot = self.ty_of(init);
-                            let v = self.expr(init);
-                            let v = self.as_temp(&ot, v);
-                            self.line(&format!("if (!{v}.has) {{"));
-                            let saved = self.line;
-                            self.block(&oc.block);
-                            self.line = saved;
-                            self.line("}");
-                            format!("{v}.value")
-                        }
-                        Some(ElseKind::Fallible) | None => {
-                            let (v, code) = self.call(init);
-                            let code = code.unwrap_or_else(|| "0".to_string());
-                            self.else_block(oc, &code, true);
-                            v
-                        }
-                    },
-                };
+                let value = self.handled_value(s, init, otherwise.as_ref());
                 self.line(&format!("{c} v_{name} = {value};"));
                 self.locals.insert(name.clone(), LocalE { ty: t, ptr: false, mutable_slice: false });
             }
@@ -1073,8 +1079,8 @@ impl<'a> Em<'a> {
                 let v = self.expr(value);
                 self.line(&format!("{place} = {v};"));
             }
-            StatementKind::Discard(e) => {
-                let v = self.expr(e);
+            StatementKind::Discard { value, otherwise } => {
+                let v = self.handled_value(s, value, otherwise.as_ref());
                 if !v.is_empty() {
                     self.line(&format!("(void){v};"));
                 }
@@ -1128,8 +1134,8 @@ impl<'a> Em<'a> {
                     self.line("}");
                 }
             }
-            StatementKind::Return(value) => {
-                let v = value.as_ref().map(|v| self.expr(v));
+            StatementKind::Return { value, otherwise } => {
+                let v = value.as_ref().map(|v| self.handled_value(s, v, otherwise.as_ref()));
                 match (self.fails, v) {
                     (false, None) => self.line("return;"),
                     (false, Some(v)) => self.line(&format!("return {v};")),
@@ -1312,7 +1318,7 @@ impl<'a> Em<'a> {
         self.block(body);
         let c_non_void = self.fails || self.result != Type::Void;
         let last = body.statements.last().map(|s| &s.kind);
-        let returns = matches!(last, Some(StatementKind::Return(_) | StatementKind::Fail(_)));
+        let returns = matches!(last, Some(StatementKind::Return { .. } | StatementKind::Fail(_)));
         if c_non_void && !returns {
             self.line = body.close.line;
             self.indent += 1;
@@ -1404,7 +1410,7 @@ fn block_ends(b: &Block) -> bool {
 
 fn statement_ends(s: &Statement) -> bool {
     match &s.kind {
-        StatementKind::Return(_) | StatementKind::Fail(_) | StatementKind::Break | StatementKind::Continue => true,
+        StatementKind::Return { .. } | StatementKind::Fail(_) | StatementKind::Break | StatementKind::Continue => true,
         StatementKind::Call { call, otherwise: None } => {
             matches!(&call.kind, ExprKind::Call { callee, .. } if callee.root == "exit" && callee.parts.is_empty())
         }
@@ -1420,7 +1426,7 @@ fn statement_ends(s: &Statement) -> bool {
         }
         StatementKind::Declare { .. }
         | StatementKind::Assign { .. }
-        | StatementKind::Discard(_)
+        | StatementKind::Discard { .. }
         | StatementKind::Call { .. }
         | StatementKind::If { .. }
         | StatementKind::While { .. }
@@ -1527,7 +1533,11 @@ fn calls_in_statement(p: &Program, s: &Statement, out: &mut Vec<usize>) {
             calls_in_path(p, target, out);
             e(value, out);
         }
-        StatementKind::Discard(x) | StatementKind::Fail(x) | StatementKind::Return(Some(x)) => e(x, out),
+        StatementKind::Discard { value: x, otherwise } | StatementKind::Return { value: Some(x), otherwise } => {
+            e(x, out);
+            oc(otherwise, out);
+        }
+        StatementKind::Fail(x) => e(x, out),
         StatementKind::Call { call, otherwise } => {
             e(call, out);
             oc(otherwise, out);
@@ -1559,7 +1569,7 @@ fn calls_in_statement(p: &Program, s: &Statement, out: &mut Vec<usize>) {
                 calls_in_block(p, b, out);
             }
         }
-        StatementKind::Return(_) | StatementKind::Break | StatementKind::Continue => {}
+        StatementKind::Return { value: None, .. } | StatementKind::Break | StatementKind::Continue => {}
     }
 }
 

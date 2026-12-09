@@ -1,0 +1,6 @@
+// expect: error bad_else 3:30
+function main
+ _ = add(convert 1 to u8, 2) otherwise
+  return;
+ end otherwise
+end function

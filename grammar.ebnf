@@ -24,7 +24,7 @@ fail_rest     = ";" | expr ";" { statement } "end" "otherwise" ;
 fail_free     = if_stmt | let_stmt | mutable_stmt | set_stmt | discard | while_stmt | for_stmt | match_stmt
               | return_stmt | break_stmt | continue_stmt | call_stmt ;
 set_stmt      = "set" place "to" expr ";" ;
-discard       = "_" "=" expr ";" ;
+discard       = "_" "=" expr ( ";" | handler ) ;
 call_stmt     = IDENT { "." IDENT } args ( ";" | handler ) ;
 if_stmt       = "if" expr "then" { statement } { "else_if" expr "then" { statement } } [ "else" { statement } ]
                 "end" "if" ;
@@ -32,7 +32,7 @@ while_stmt    = "while" expr "do" { statement } "end" "while" ;
 for_stmt      = "for" IDENT "in" expr "until" expr "do" { statement } "end" "for" ;
 match_stmt    = "match" expr arm { arm } [ "else" { statement } ] "end" "match" ;
 arm           = "when" expr { "," expr } "then" { statement } ;
-return_stmt   = "return" [ expr ] ";" ;
+return_stmt   = "return" ( ";" | expr ( ";" | handler ) ) ;
 fail_stmt     = "fail" expr ";" ;
 break_stmt    = "break" ";" ;
 continue_stmt = "continue" ";" ;

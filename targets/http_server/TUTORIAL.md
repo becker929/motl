@@ -105,7 +105,7 @@ Look at `answer`'s early `return`s too. `answer` borrows the connection `inout` 
 
 **A failed accept or close doesn't end the server.** `continue` goes back to the top of the loop. The `listener` was only borrowed by `tcp_accept`, so it's in the same state at every `continue`, and the compiler checks that too (`handle_closed_in_loop`).
 
-**Values that come back must be used.** `connection_read` and `connection_write` return a byte count. A call statement must return nothing (`unused_result`), and a failing call must be the whole initializer of a `let` with a handler. So you name the count and then discard it with `_ = sent;`. `_ = connection_write(...);` wouldn't work, because `_ = ...` takes no handler, and the `unused_result` help says so and shows the `let` form.
+**Values that come back must be used.** `connection_read` and `connection_write` return a byte count. A call statement must return nothing (`unused_result`), and a failing call must be the whole value of a `let`, `_ =` or `return`, with a handler. So you name the count and then discard it with `_ = sent;`. `_ = connection_write(...) otherwise ... end otherwise` would discard it directly. Without the handler, `_ = connection_write(...);` is `unused_result`, and its help shows the handler form.
 
 **Strings exist only inside `print` and `bytes_of`.** `bytes_of` makes an `array N of u8` constant, and N must be exactly right. You don't have to count: write any size and the error tells you the real one.
 
@@ -408,40 +408,23 @@ constant not_allowed_text: array 22 of u8 = bytes_of(text: "405 Method Not Allow
 public function write_status takes inout out: slice of u8, position: u64, outcome: status returns u64 fails format_error
  match outcome
   when status.ok then
-   let ok_length: u64 = copy_bytes(inout destination: out, position, source: ok_text from 0 until 6) otherwise
-    fail format_error.no_room;
-   end otherwise
-   return ok_length;
+   return copy_bytes(inout destination: out, position, source: ok_text from 0 until 6) otherwise fail;
   when status.bad_request then
-   let bad_length: u64 = copy_bytes(inout destination: out, position, source: bad_request_text from 0 until 15) otherwise
-    fail format_error.no_room;
-   end otherwise
-   return bad_length;
+   return copy_bytes(inout destination: out, position, source: bad_request_text from 0 until 15) otherwise fail;
   when status.not_found then
-   let missing_length: u64 = copy_bytes(inout destination: out, position, source: not_found_text from 0 until 13) otherwise
-    fail format_error.no_room;
-   end otherwise
-   return missing_length;
+   return copy_bytes(inout destination: out, position, source: not_found_text from 0 until 13) otherwise fail;
   when status.not_allowed then
-   let method_length: u64 = copy_bytes(inout destination: out, position, source: not_allowed_text from 0 until 22) otherwise
-    fail format_error.no_room;
-   end otherwise
-   return method_length;
+   return copy_bytes(inout destination: out, position, source: not_allowed_text from 0 until 22) otherwise fail;
  end match
 end function
 ```
 
-Three things here are MotL being strict on purpose:
+Two things to notice:
 
 - **A `match` on a choice names every variant, and has no `else`.** Add a variant to `status` later and every `match` on it fails to compile (`missing_arm`) until you handle it.
-- **`return copy_bytes(...) otherwise` doesn't parse.** A call that can fail must be the whole initializer of a `let`, or a statement of its own. So each arm has a `let`.
-- **Each arm's `let` has its own name.** A name means one thing in the whole function, even in separate blocks. Reusing one gives, for example:
+- **`otherwise fail;` passes the error on.** `copy_bytes` fails with a `format_error`, and so does `write_status`, so each arm returns what `copy_bytes` returns, or fails with what it failed with.
 
-```
-error: shadowing at src/main.motl:6:9: `size` is already declared in this function, on line 3.
-```
-
-Since the only `format_error` is `no_room`, `otherwise fail;` would pass it on just the same. Writing the error out says which one it is.
+`write_head` below writes the error out instead, with `fail format_error.no_room;`. Since `no_room` is the only `format_error`, both forms fail the same way.
 
 The head is built by moving a position along, one piece at a time:
 

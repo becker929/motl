@@ -1258,9 +1258,9 @@ M: The result of `${name}` is thrown away.
 H: Use it, or discard it on purpose with `_ = ${name}(...);`.
 
 [unused_result.fallible]
-# The callee can fail, so `_ = call(...);` would be unhandled_error.
+# The callee can fail, so `_ = call(...);` would be unhandled_error; the help shows the handler form.
 M: The result of `${name}` is thrown away.
-H: `${name}` can fail, so `_ =` can't take it. Keep it and handle the error, then discard it: `let value: ${t} = ${name}(...) otherwise ...` and `_ = value;`.
+H: `${name}` can fail, so discard it with a handler: `_ = ${name}(...) otherwise ... end otherwise`.
 
 [unused_result.handle]
 # The result is a handle: it can't be discarded, only closed.

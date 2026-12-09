@@ -188,8 +188,9 @@ impl Walk<'_> {
                 self.expr(value, &mut state)?;
                 Ok(Some(state))
             }
-            StatementKind::Discard(e) => {
-                self.expr(e, &mut state)?;
+            StatementKind::Discard { value, otherwise } => {
+                self.expr(value, &mut state)?;
+                self.else_clause(otherwise, &state)?;
                 Ok(Some(state))
             }
             StatementKind::Call { call, otherwise } => {
@@ -233,7 +234,7 @@ impl Walk<'_> {
                 self.expr(hi, &mut state)?;
                 self.loop_body(body, state)
             }
-            StatementKind::Return(value) => {
+            StatementKind::Return { value, otherwise } => {
                 if let Some(v) = value {
                     match &v.kind {
                         ExprKind::Path(p) if p.parts.is_empty() && self.handles.contains_key(&p.root) => {
@@ -262,6 +263,7 @@ impl Walk<'_> {
                         | ExprKind::Struct { .. } => self.expr(v, &mut state)?,
                     }
                 }
+                self.else_clause(otherwise, &state)?;
                 self.leave(&state, 0, s.pos)?;
                 Ok(None)
             }

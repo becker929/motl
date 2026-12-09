@@ -179,14 +179,16 @@ pub enum StatementKind {
         otherwise: Option<ElseClause>,
     },
     Assign { target: Path, eq_pos: Pos, value: Expr },
-    Discard(Expr),
+    /// `_ = value;`, or with a handler when the value can fail.
+    Discard { value: Expr, otherwise: Option<ElseClause> },
     /// A call statement: `expr` is always `ExprKind::Call`.
     Call { call: Expr, otherwise: Option<ElseClause> },
     If { cond: Expr, then: Block, otherwise: Option<Else> },
     While { cond: Expr, body: Block },
     For { name: String, name_pos: Pos, lo: Expr, hi: Expr, body: Block },
     Match { value: Expr, arms: Vec<Arm>, else_arm: Option<(Pos, Block)>, close: Pos },
-    Return(Option<Expr>),
+    /// `return;`, `return value;`, or with a handler when the value can fail.
+    Return { value: Option<Expr>, otherwise: Option<ElseClause> },
     Fail(Expr),
     Break,
     Continue,

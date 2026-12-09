@@ -1026,7 +1026,11 @@ fn mentions(module: &Module, out: &mut HashSet<String>) {
                 path(target, out);
                 expr(value, out);
             }
-            StatementKind::Discard(x) | StatementKind::Fail(x) | StatementKind::Return(Some(x)) => expr(x, out),
+            StatementKind::Discard { value: x, otherwise } | StatementKind::Return { value: Some(x), otherwise } => {
+                expr(x, out);
+                oc(otherwise, out);
+            }
+            StatementKind::Fail(x) => expr(x, out),
             StatementKind::Call { call, otherwise } => {
                 expr(call, out);
                 oc(otherwise, out);
@@ -1059,7 +1063,7 @@ fn mentions(module: &Module, out: &mut HashSet<String>) {
                     block(b, out);
                 }
             }
-            StatementKind::Return(None) | StatementKind::Break | StatementKind::Continue => {}
+            StatementKind::Return { value: None, .. } | StatementKind::Break | StatementKind::Continue => {}
         }
     }
     for item in &module.items {
@@ -1153,7 +1157,11 @@ fn struct_literals(p: &mut Program) {
                 walk_path(target, f);
                 walk_expr(value, f);
             }
-            StatementKind::Discard(e) | StatementKind::Fail(e) | StatementKind::Return(Some(e)) => walk_expr(e, f),
+            StatementKind::Discard { value: e, otherwise } | StatementKind::Return { value: Some(e), otherwise } => {
+                walk_expr(e, f);
+                walk_else(otherwise, f);
+            }
+            StatementKind::Fail(e) => walk_expr(e, f),
             StatementKind::Call { call, otherwise } => {
                 walk_expr(call, f);
                 walk_else(otherwise, f);
@@ -1188,7 +1196,7 @@ fn struct_literals(p: &mut Program) {
                     walk_block(b, f);
                 }
             }
-            StatementKind::Return(None) | StatementKind::Break | StatementKind::Continue => {}
+            StatementKind::Return { value: None, .. } | StatementKind::Break | StatementKind::Continue => {}
         }
     }
     fn walk_path(p: &mut Path, f: &dyn Fn(&Path) -> bool) {

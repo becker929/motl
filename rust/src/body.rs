@@ -121,7 +121,9 @@ fn collect_declared(params: &[Param], body: &Block) -> Vec<Declared> {
                 else_clause(otherwise, out);
                 out.push(Declared { name: name.clone(), pos: *name_pos, block_close: Some(close) });
             }
-            StatementKind::Call { otherwise, .. } => else_clause(otherwise, out),
+            StatementKind::Call { otherwise, .. }
+            | StatementKind::Discard { otherwise, .. }
+            | StatementKind::Return { otherwise, .. } => else_clause(otherwise, out),
             StatementKind::If { then, otherwise, .. } => {
                 block(then, out);
                 match otherwise {
@@ -140,8 +142,6 @@ fn collect_declared(params: &[Param], body: &Block) -> Vec<Declared> {
                 }
             }
             StatementKind::Assign { .. }
-            | StatementKind::Discard(_)
-            | StatementKind::Return(_)
             | StatementKind::Fail(_)
             | StatementKind::Break
             | StatementKind::Continue => {}
@@ -1842,6 +1842,34 @@ impl<'a> Fx<'a> {
     }
 
     /// The `else` block, with its binding in scope, then `else_not_ending`.
+    /// The handler on `_ =` or `return`: what it handles, and the local
+    /// `failure` names in it. `want` is the type the value must have, if any.
+    fn handled(&mut self, s: &Statement, value: &Expr, oc: &ElseClause, got: &Type, want: Option<&Type>) -> Option<usize> {
+        let fails = self.failing.get(&addr(value)).copied();
+        if fails.is_some() {
+            self.an.else_kind.insert(addr(s), ElseKind::Fallible);
+            if let Some(t) = want.filter(|t| !got.widens_to(t)) {
+                self.mismatch(got, t, &Want::Return, value.pos);
+            }
+            return self.else_binding(oc, fails, &Self::callee_text(value));
+        }
+        if let Type::Optional(inner) = got {
+            self.an.else_kind.insert(addr(s), ElseKind::Optional);
+            if let Some(t) = want.filter(|t| !inner.widens_to(t)) {
+                self.mismatch(inner, t, &Want::Return, value.pos);
+            }
+            if let Binding::Name(_, at) = &oc.binding {
+                self.report("bad_else.binding_on_optional", *at, &[]);
+            }
+        } else if !got.unknown() {
+            self.report("bad_else.not_fallible", oc.pos, &[]);
+            if let Some(t) = want.filter(|t| !got.widens_to(t)) {
+                self.mismatch(got, t, &Want::Return, value.pos);
+            }
+        }
+        None
+    }
+
     fn else_block(&mut self, oc: &ElseClause, binding: Option<usize>) -> Result<()> {
         self.scopes.push(Vec::new());
         if let Some(b) = binding {
@@ -1945,9 +1973,17 @@ impl<'a> Fx<'a> {
                 self.flush()?;
                 Ok(false)
             }
-            StatementKind::Discard(value) => {
-                self.expr(value, None, Ex { discard: true, ..top });
+            StatementKind::Discard { value, otherwise } => {
+                let ex = Ex { discard: true, handled: otherwise.is_some(), ..top };
+                let got = self.expr(value, None, ex);
+                let binding = match otherwise {
+                    Some(oc) => self.handled(s, value, oc, &got, None),
+                    None => None,
+                };
                 self.flush()?;
+                if let Some(oc) = otherwise {
+                    self.else_block(oc, binding)?;
+                }
                 Ok(false)
             }
             StatementKind::Call { call, otherwise } => {
@@ -2030,7 +2066,19 @@ impl<'a> Fx<'a> {
                 Ok(false)
             }
             StatementKind::Match { value, arms, else_arm, close } => self.match_statement(value, arms, else_arm, *close),
-            StatementKind::Return(value) => {
+            StatementKind::Return { value: Some(v), otherwise: Some(oc) } => {
+                let result = self.result.clone();
+                if result == Type::Void {
+                    self.report("type_mismatch.return_extra", s.pos, &[]);
+                }
+                let expected = if result == Type::Void { None } else { Some(&result) };
+                let got = self.expr(v, expected, Ex { handled: true, ..top });
+                let binding = self.handled(s, v, oc, &got, expected);
+                self.flush()?;
+                self.else_block(oc, binding)?;
+                Ok(true)
+            }
+            StatementKind::Return { value, .. } => {
                 match (value, self.result.clone()) {
                     (None, Type::Void) => {}
                     (None, result) => {
