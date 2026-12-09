@@ -9,6 +9,7 @@ make rust                       # build rust/target/release/motlc and motlc_fuzz
 make rust-check                 # clippy, unit tests, 2,000 fuzz cases; part of make check
 make fuzz-rust FUZZ_SECONDS=3600 SEED=7   # a longer fuzz run
 python3 -I tools/rust_target.py --report  # what is in rust/target
+rust/target/release/motlc lsp   # the language server, for an editor (below)
 ```
 
 `rust-toolchain.toml`, at the top of the repo, pins the toolchain. rustup installs Rust 1.97.0 with clippy and rustfmt on first use. Without rustup, use Rust 1.97 or newer.
@@ -26,7 +27,54 @@ python3 -I tools/rust_target.py --report  # what is in rust/target
 | `src/check.rs` `body.rs` `handles.rs` | Program checks, function bodies, the handle walk. Facts about nodes go in `check::Annot`, by node number |
 | `src/emitter.rs` | The C |
 | `src/error.rs` | Positions, errors, and lookups that report compiler bugs |
+| `src/lsp/` | The language server: `mod.rs` the messages, `json.rs` JSON, `text.rs` positions and file names, `names.rs` what a name is, `hover.rs` hover text, `fixes.rs` fix-its |
 | `src/messages.rs` `lexicon_data.rs` `nfc_data.rs` | Generated tables: don't edit them |
+
+## The language server
+
+`motlc lsp` is a language server for editors. It speaks the Language Server Protocol 3.17 on standard input and output. It offers:
+
+- **Errors as you type.** The compiler's error shows at its token, with its help after the message.
+- **Hover.** A name shows what it is and its type. An operation shows its symbol: `less(a, b)` shows `a < b`. A call shows the function's signature.
+- **Go to definition.** Locals, parameters, `for` variables, `failure`, functions, structs, choices, constants, fields, variants and modules.
+- **Formatting.** The stored form, as `motlc fmt` writes it. A file that doesn't parse is left as it is.
+- **Fix-its.** A quick fix for an error whose help gives the exact text to write. Examples are `make` before a struct, `add(count, 1)` for `count + 1`, and a label to add or drop.
+
+A file in a package's `src` is checked with its package. Unsaved text in the editor counts, not just what is on disk. An error in another file of the package shows on that file. Any other file is checked on its own, as module `main`.
+
+The server handles bad input without crashing. A message it can't read gets the JSON-RPC error for it. Each request runs inside `catch_unwind`, so a compiler bug fails that request alone. `tools/lsp_check.py` tests the server end to end, as part of `make check`.
+
+To use it, put `rust/target/release/motlc` on your `PATH`, or write its full path below.
+
+In Neovim 0.11 or newer, add this to `init.lua`:
+
+```lua
+vim.filetype.add({ extension = { motl = 'motl' } })
+vim.lsp.config('motl', { cmd = { 'motlc', 'lsp' }, filetypes = { 'motl' }, root_markers = { 'motl.toml', '.git' } })
+vim.lsp.enable('motl')
+```
+
+VS Code needs a small extension for a new language. Its `package.json` declares the language, and its `extension.js` starts the server with `vscode-languageclient`:
+
+```json
+{
+  "name": "motl", "version": "0.0.1", "main": "extension.js", "engines": { "vscode": "^1.90.0" },
+  "activationEvents": ["onLanguage:motl"],
+  "contributes": { "languages": [{ "id": "motl", "extensions": [".motl"] }] },
+  "dependencies": { "vscode-languageclient": "^9.0.0" }
+}
+```
+
+```js
+const { LanguageClient } = require('vscode-languageclient/node');
+let client;
+exports.activate = () => {
+  client = new LanguageClient('motl', 'MotL', { command: 'motlc', args: ['lsp'] },
+    { documentSelector: [{ scheme: 'file', language: 'motl' }] });
+  return client.start();
+};
+exports.deactivate = () => client && client.stop();
+```
 
 ## Never panic
 
@@ -50,12 +98,13 @@ Some `match`es are on syntax-tree types or on `Type`. These name every variant: 
 - **Unit tests** (`cargo test`). Each pass has its own, from tokens to the order of C types. One more checks that the compiler has no dependencies.
 - **The corpus** (`tools/run_corpus.py`). Every program in `corpus/`, with its expected output or error.
 - **The fuzzer** (`motlc_fuzz`). See below.
+- **The language server** (`tools/lsp_check.py`). It starts `motlc lsp` and talks to it as an editor would.
 
 The tests come in two tiers. Times are warm, on a 2-core Linux machine.
 
 | Command | When | What | Time |
 |---|---|---|---|
-| `make check` | Every CI run, and before each commit | Clippy, the unit tests, 2,000 fuzz cases, the lexicon, grammar and stored-form checks, and the corpus against this compiler | 11 s; 15 s after an edit |
+| `make check` | Every CI run, and before each commit | Clippy, the unit tests, 2,000 fuzz cases, the lexicon, grammar and stored-form checks, the language server, and the corpus against this compiler | 11 s; 15 s after an edit |
 | `make test-long` | Before a merge, and on a schedule in CI | What `check` leaves out: unit tests marked `#[ignore]` and 20,000 fuzz cases | 30 s |
 | `make test` | Before a release | Both | 45 s |
 
@@ -146,8 +195,12 @@ Raise a budget only with the reason in the commit message. `make check-steps` an
 | Clippy | Rust's linter: it checks code for patterns to avoid |
 | Coverage-guided fuzzing | Fuzzing that keeps the mutants that reach new code |
 | Debug info | What a debugger needs to map machine code back to source |
+| Fix-it | An edit an editor offers that removes an error |
 | Fuzzer | A program that feeds another one many changed inputs, looking for failures |
 | Incremental build | A build that reuses saved work, and redoes only what an edit changed |
+| JSON-RPC | A way to call a program's methods with JSON messages; the Language Server Protocol is built on it |
+| Language server | A program an editor runs to show a language's errors, types and definitions |
+| LSP | The Language Server Protocol: how an editor and a language server talk |
 | Mutant | A seed with random changes |
 | Panic | Rust stopping a program on a broken assumption |
 | Profile | A named set of Cargo build settings, such as `dev` for tests and `release` |
