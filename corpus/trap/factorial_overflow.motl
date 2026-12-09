@@ -1,11 +1,10 @@
 // expect: trap overflow
 function main
- mutable running: i64 = 1;
+ mutable value: i64 = 1;
  mutable factor: i64 = 1;
  while true do
-  set running to multiply(running,
-    factor);
-  print_i64(value: running);
+  set value to multiply(value, factor);
+  print_i64(value);
   print(text: "\n");
   set factor to add(factor, 1);
  end while

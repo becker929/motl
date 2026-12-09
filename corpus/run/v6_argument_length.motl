@@ -7,9 +7,10 @@
 function show takes index: u64
  let size: u64 =
    argument_length(index) otherwise
-  print_bool(
-    value: equal(failure,
-    argument_error.missing));
+  let missing: bool =
+    equal(failure,
+    argument_error.missing);
+  print_bool(value: missing);
   print(text: " missing\n");
   return;
  end otherwise
@@ -38,8 +39,9 @@ function show takes index: u64
 end function
 
 function main
- for index in 0 until add(
-   argument_count(), 1) do
+ let count: u64 = argument_count();
+ let last: u64 = add(count, 1);
+ for index in 0 until last do
   show(index);
  end for
 end function

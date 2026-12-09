@@ -5,43 +5,53 @@ choice parse_error
  too_big
 end choice
 
+function is_digit takes letter: u8
+  returns bool
+ if less(letter, 48) then
+  return false;
+ end if
+ return less_or_equal(letter, 57);
+end function
+
 function parse_digits
   takes text: slice of u8 returns u64
   fails parse_error
- if equal(length(values: text), 0) then
+ let size: u64 = length(values: text);
+ if equal(size, 0) then
   fail parse_error.empty;
  end if
  mutable value: u64 = 0;
- for index in 0 until length(
-   values: text) do
-  let character: u8 = text at index;
-  if or(less(character, 48),
-    greater(character, 57)) then
+ for letter in text do
+  if not(is_digit(letter)) then
    fail parse_error.bad_digit;
   end if
   if greater(value, 1_000_000) then
    fail parse_error.too_big;
   end if
-  let digit: u64 =
-    subtract(character, 48);
-  set value to add(multiply(value, 10),
-    digit);
+  let digit: u64 = subtract(letter, 48);
+  let base: u64 = multiply(value, 10);
+  set value to add(base, digit);
  end for
  return value;
+end function
+
+function describe
+  takes problem: parse_error
+ match problem
+  when parse_error.empty then
+   print(text: "empty");
+  when parse_error.bad_digit then
+   print(text: "bad digit");
+  when parse_error.too_big then
+   print(text: "too big");
+ end match
+ print(text: "\n");
 end function
 
 function show takes text: slice of u8
  let value: u64 =
    parse_digits(text) otherwise
-  match failure
-   when parse_error.empty then
-    print(text: "empty");
-   when parse_error.bad_digit then
-    print(text: "bad digit");
-   when parse_error.too_big then
-    print(text: "too big");
-  end match
-  print(text: "\n");
+  describe(problem: failure);
   return;
  end otherwise
  print_u64(value);

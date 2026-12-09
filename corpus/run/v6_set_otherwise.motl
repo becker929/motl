@@ -42,18 +42,22 @@ function sum
  return add(total, second_value);
 end function
 
+function show takes code: problem
+ match code
+  when problem.bad then
+   print(text: "bad ");
+  when problem.worse then
+   print(text: "worse ");
+ end match
+end function
+
 function fill_values
  mutable values: array 3 of u64 =
    fill(value: 7);
  for index in 0 until length(values) do
   set values at index to value_of(
     number: index) otherwise
-   match failure
-    when problem.bad then
-     print(text: "bad ");
-    when problem.worse then
-     print(text: "worse ");
-   end match
+   show(code: failure);
    continue;
   end otherwise
  end for
@@ -104,15 +108,13 @@ function main
  fill_values();
  show_found(number: 2);
  show_found(number: 9);
- mutable numbers: array 2 of u64 =
+ mutable values: array 2 of u64 =
    array(20, 30);
- pick(values: numbers, place: 1);
- pick(values: numbers, place: 2);
- write_at(inout values: numbers,
-   place: 0);
- write_at(inout values: numbers,
-   place: 3);
- print_u64(value: numbers at 0);
+ pick(values, place: 1);
+ pick(values, place: 2);
+ write_at(inout values, place: 0);
+ write_at(inout values, place: 3);
+ print_u64(value: values at 0);
  print(text: "\n");
  _ = sum(first: 3, second: 0) otherwise
   print(text: "failed\n");

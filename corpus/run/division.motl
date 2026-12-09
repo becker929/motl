@@ -4,21 +4,18 @@ function show takes value: i64
  print(text: " ");
 end function
 
+function show_all
+  takes left: i64, right: i64
+ show(
+   value: divide_truncate(left, right));
+ show(value: divide_floor(left, right));
+ show(value: remainder(left, right));
+ show(value: modulo(left, right));
+end function
+
 function main
- show(
-   value: divide_truncate(negate(7),
-   2));
- show(
-   value: divide_floor(negate(7), 2));
- show(value: remainder(negate(7), 2));
- show(value: modulo(negate(7), 2));
+ show_all(left: negate(7), right: 2);
  print(text: "| ");
- show(
-   value: divide_truncate(7,
-   negate(2)));
- show(
-   value: divide_floor(7, negate(2)));
- show(value: remainder(7, negate(2)));
- show(value: modulo(7, negate(2)));
+ show_all(left: 7, right: negate(2));
  print(text: "\n");
 end function

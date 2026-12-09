@@ -1,5 +1,5 @@
 ok   arithmetic: squares
 FAIL arithmetic: cubes
-     trap: expect_equal at src/arithmetic.motl:18:2: got 8, expected 9
+     trap: expect_equal at src/arithmetic.motl:19:2: got 8, expected 9
 ok   main: uses arithmetic
 3 tests: 2 passed, 1 failed

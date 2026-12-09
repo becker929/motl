@@ -1,8 +1,8 @@
 // expect: trap overflow
 function main
- print_i64(
-   value: negate(
-   subtract(
-   negate(9_223_372_036_854_775_807),
-   1)));
+ let greatest: i64 =
+   9_223_372_036_854_775_807;
+ let low: i64 = negate(greatest);
+ let smallest: i64 = subtract(low, 1);
+ print_i64(value: negate(smallest));
 end function

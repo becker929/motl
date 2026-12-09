@@ -5,13 +5,15 @@ constant greeting: array 5 of u8 =
 constant label: array 2 of u8 =
   bytes_of(text: "n=");
 
-function main
- print_bytes(
-   bytes: greeting from 0 until 5);
+function show_greeting
+ print_bytes(bytes: greeting);
  print(text: " ");
  print_bytes(
    bytes: greeting from 1 until 3);
  print(text: "\n");
+end function
+
+function show_answer
  mutable buffer: array 16 of u8 =
    fill(value: 0);
  mutable position: u64 = 0;
@@ -33,9 +35,12 @@ function main
  set buffer at position to 10 otherwise
   return;
  end otherwise
+ let size: u64 = add(position, 1);
  print_bytes(
-   bytes: buffer from 0 until add(
-   position, 1));
+   bytes: buffer from 0 until size);
+end function
+
+function show_no_room
  let tiny: array 2 of u8 = array(0, 0);
  mutable room: array 2 of u8 = tiny;
  let wrote: u64 =
@@ -49,4 +54,10 @@ function main
   return;
  end otherwise
  print_u64(value: wrote);
+end function
+
+function main
+ show_greeting();
+ show_answer();
+ show_no_room();
 end function

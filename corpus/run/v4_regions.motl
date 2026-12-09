@@ -16,7 +16,8 @@ end struct
 function number_all
   takes inout values: slice of f32
  for index in 0 until length(values) do
-  set values at index to convert index to f32;
+  let value: f32 = convert index to f32;
+  set values at index to value;
  end for
 end function
 
@@ -24,8 +25,8 @@ function total
   takes values: slice of f32 returns f64
  mutable sum: f64 = 0.0;
  for value in values do
-  set sum to add(sum,
-    convert value to f64);
+  let wide: f64 = convert value to f64;
+  set sum to add(sum, wide);
  end for
  return sum;
 end function
@@ -38,12 +39,37 @@ function take_extra
   return 0;
  end otherwise
  mutable sum: u64 = 0;
- for index in 0 until length(
-   values: extra) do
+ let size: u64 = length(values: extra);
+ for index in 0 until size do
   set extra at index to add(index, 5);
   set sum to add(sum, extra at index);
  end for
  return sum;
+end function
+
+function show_step takes current: step
+ print_u64(value: current.beat);
+ print(text: " ");
+ match current.sound
+  when sound.kick as kick then
+   print_f64(value: kick.pitch);
+  when sound.rest then
+   print(text: "rest");
+ end match
+ print(text: " ");
+ let value: optional f32 = current.gain;
+ print_bool(value: is_some(value));
+ print(text: "\n");
+end function
+
+function show takes code: memory_error
+ match code
+  when memory_error.no_room then
+   print(
+     text: "no room for a million\n");
+  when memory_error.no_memory then
+   print(text: "no memory\n");
+ end match
 end function
 
 function main
@@ -59,19 +85,21 @@ function main
   region_release(sink memory);
   return;
  end otherwise
- print_f64(
-   value: total(values: samples));
+ let zero: f64 = total(values: samples);
+ print_f64(value: zero);
  print(text: "\n");
  number_all(inout values: samples);
- print_f64(
-   value: total(values: samples));
+ let sum: f64 = total(values: samples);
+ print_f64(value: sum);
  print(text: " ");
- print_f64(
-   value: total(
-   values: samples from 2 until 4));
+ let part: f64 =
+   total(
+   values: samples from 2 until 4);
+ print_f64(value: part);
  print(text: " ");
- print_u64(
-   value: length(values: samples));
+ let size: u64 =
+   length(values: samples);
+ print_u64(value: size);
  print(text: "\n");
  mutable steps: slice of step =
    region_take(inout memory,
@@ -80,41 +108,27 @@ function main
   region_release(sink memory);
   return;
  end otherwise
- set steps at 1 to make step(beat: 4,
-   sound: make sound.kick(pitch: 40.0),
-   gain: some 0.5) otherwise
+ let kick: sound =
+   make sound.kick(pitch: 40.0);
+ let late: step =
+   make step(beat: 4, sound: kick,
+   gain: some 0.5);
+ set steps at 1 to late otherwise
   print(text: "too short\n");
   region_release(sink memory);
   return;
  end otherwise
  for current in steps do
-  print_u64(value: current.beat);
-  print(text: " ");
-  match current.sound
-   when sound.kick as kick then
-    print_f64(value: kick.pitch);
-   when sound.rest then
-    print(text: "rest");
-  end match
-  print(text: " ");
-  print_bool(
-    value: is_some(
-    value: current.gain));
-  print(text: "\n");
+  show_step(current);
  end for
- print_u64(
-   value: take_extra(inout memory));
+ let extra: u64 =
+   take_extra(inout memory);
+ print_u64(value: extra);
  print(text: "\n");
  mutable values: slice of f64 =
    region_take(inout memory,
    count: 1_000_000) otherwise
-  match failure
-   when memory_error.no_room then
-    print(
-      text: "no room for a million\n");
-   when memory_error.no_memory then
-    print(text: "no memory\n");
-  end match
+  show(code: failure);
   region_release(sink memory);
   return;
  end otherwise

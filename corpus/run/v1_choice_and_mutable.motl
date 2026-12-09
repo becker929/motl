@@ -23,7 +23,7 @@ function main
   set shade to next(current: shade);
   set count to subtract(count, 1);
  end while
- print_bool(
-   value: equal(shade, color.red));
+ let ok: bool = equal(shade, color.red);
+ print_bool(value: ok);
  print(text: "\n");
 end function

@@ -32,20 +32,20 @@ end function
 function main
  let line: array 4 of u8 =
    bytes_of(text: "7\r\n'");
+ let byte: u8 = line at 0;
  let seven: u8 =
-   digit_value(
-   byte: line at 0) otherwise
+   digit_value(byte) otherwise
   return;
  end otherwise
  print_u64(value: convert seven to u64);
  print(text: " ");
- print_u64(
-   value: convert line at 1 to u64);
+ let raw: u8 = line at 1;
+ print_u64(value: convert raw to u64);
  print(text: " ");
- print_u64(
-   value: kind(byte: line at 2));
- print_u64(
-   value: kind(byte: line at 3));
+ let third: u64 = kind(byte: line at 2);
+ print_u64(value: third);
+ let last: u64 = kind(byte: line at 3);
+ print_u64(value: last);
  print_u64(value: kind(byte: '"'));
  print_u64(value: kind(byte: 'a'));
  let wide: u64 = '\u{0}';

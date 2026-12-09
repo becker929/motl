@@ -1,16 +1,14 @@
 // expect: exit 0
 function main
- let smallest: i64 =
-   subtract(
-   negate(9_223_372_036_854_775_807),
-   1);
- print_i64(value: smallest);
+ let big: i64 =
+   9_223_372_036_854_775_807;
+ let negative: i64 = negate(big);
+ let low: i64 = subtract(negative, 1);
+ print_i64(value: low);
  print(text: " ");
- print_i64(
-   value: remainder(smallest,
-   negate(1)));
+ let sign: i64 = negate(1);
+ print_i64(value: remainder(low, sign));
  print(text: " ");
- print_i64(
-   value: modulo(smallest, negate(1)));
+ print_i64(value: modulo(low, sign));
  print(text: "\n");
 end function

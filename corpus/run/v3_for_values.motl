@@ -23,16 +23,17 @@ function main
   print_i64(value: size);
  end for
  print(text: " ");
- print_i64(
-   value: total(
-   values: sizes from 1 until 3));
+ let tail: i64 =
+   total(values: sizes from 1 until 3);
+ print_i64(value: tail);
  print(text: " ");
  let items: array 2 of point =
    array(make point(east: 1, north: 2),
    make point(east: 3, north: 4));
  for spot in items do
-  print_i64(
-    value: add(spot.east, spot.north));
+  let east: i64 = spot.east;
+  let sum: i64 = add(east, spot.north);
+  print_i64(value: sum);
  end for
  print(text: " ");
  for byte in bytes_of(text: "ok") do

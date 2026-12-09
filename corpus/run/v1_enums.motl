@@ -19,13 +19,15 @@ function main
  print(text: " ");
  describe(shade: color.blue);
  print(text: " ");
- print_u64(
-   value: convert color.blue to u8);
+ let blue: color = color.blue;
+ print_u64(value: convert blue to u8);
  print(text: " ");
- let picked: color = convert 1 to color;
- print_bool(
-   value: equal(picked, color.green));
- print_bool(
-   value: not_equal(picked, color.red));
+ let pick: color = convert 1 to color;
+ let green: color = color.green;
+ let same: bool = equal(pick, green);
+ print_bool(value: same);
+ let red: color = color.red;
+ let other: bool = not_equal(pick, red);
+ print_bool(value: other);
  print(text: "\n");
 end function

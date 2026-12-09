@@ -24,29 +24,31 @@ end function
 function silent_note
   takes note: midi_message
   returns midi_message
- mutable silent: midi_message = note;
- set silent.status to bit_or(
-   channel_of(note), 128);
- set silent.second to 0;
- return silent;
+ mutable rest: midi_message = note;
+ let channel: u8 = channel_of(note);
+ set rest.status to bit_or(channel,
+   128);
+ set rest.second to 0;
+ return rest;
+end function
+
+function show_byte takes value: u8
+ print_u64(value: convert value to u64);
 end function
 
 function show takes note: midi_message
- print_u64(
-   value: convert note.status to u64);
+ show_byte(value: note.status);
  print(text: " ");
- print_u64(
-   value: convert note.first to u64);
+ show_byte(value: note.first);
  print(text: " ");
- print_u64(
-   value: convert note.second to u64);
+ show_byte(value: note.second);
  print(text: "\n");
 end function
 
 function main
- print_u64(
-   value: convert channel_of(
-   note: middle) to u64);
+ let channel: u8 =
+   channel_of(note: middle);
+ show_byte(value: channel);
  print(text: "\n");
  show(note: middle);
  show(note: silent_note(note: middle));
@@ -57,20 +59,18 @@ function main
  for note in messages do
   show(note);
  end for
- mutable maybe: optional midi_message =
+ mutable box: optional midi_message =
    none;
- print_bool(
-   value: is_some(value: maybe));
+ print_bool(value: is_some(value: box));
  print(text: "\n");
- set maybe to some make midi_message(
+ set box to some make midi_message(
    status: 176, first: 74, second: 127);
- let next: midi_message =
-   maybe otherwise
+ let next: midi_message = box otherwise
   return;
  end otherwise
  show(note: next);
- print_bool(
-   value: equal(next.first, 74));
+ let same: bool = equal(next.first, 74);
+ print_bool(value: same);
  print(text: "\n");
 end function
 

@@ -24,6 +24,14 @@ constant first: sound =
 
 constant second: sound = sound.rest;
 
+function describe_hat takes open: bool
+ if open then
+  print(text: "open hat\n");
+  return;
+ end if
+ print(text: "closed hat\n");
+end function
+
 function describe takes next: sound
  match next
   when sound.kick as drum then
@@ -35,51 +43,52 @@ function describe takes next: sound
   when sound.rest then
    print(text: "rest\n");
   when sound.hat as hat then
-   if hat.open then
-    print(text: "open hat\n");
-   else
-    print(text: "closed hat\n");
-   end if
+   describe_hat(open: hat.open);
  end match
 end function
 
 function first_digit
   takes text: slice of u8 returns u8
   fails parse_error
- if equal(length(values: text), 0) then
+ let count: u64 = length(values: text);
+ if equal(count, 0) then
   fail parse_error.empty;
  end if
- for index in 0 until length(
-   values: text) do
+ for index in 0 until count do
   let byte: u8 = text at index;
-  if or(less(byte, 48),
-    greater(byte, 57)) then
+  let low: bool = less(byte, 48);
+  let high: bool = greater(byte, 57);
+  if or(low, high) then
    fail make parse_error.bad_byte(
      position: index, byte);
   end if
  end for
- let first_byte: u8 =
-   text at 0 otherwise
+ let head: u8 = text at 0 otherwise
   fail parse_error.empty;
  end otherwise
- return subtract(first_byte, 48);
+ return subtract(head, 48);
+end function
+
+function show takes problem: parse_error
+ match problem
+  when parse_error.empty then
+   print(text: "empty\n");
+  when parse_error.bad_byte as bad then
+   let byte: u64 =
+     convert bad.byte to u64;
+   print(text: "bad byte ");
+   print_u64(value: byte);
+   print(text: " at ");
+   print_u64(value: bad.position);
+   print(text: "\n");
+ end match
 end function
 
 function show_digit
   takes text: slice of u8
  let digit: u8 =
    first_digit(text) otherwise
-  match failure
-   when parse_error.empty then
-    print(text: "empty\n");
-   when parse_error.bad_byte as bad then
-    print(text: "bad byte ");
-    print_u64(
-      value: convert bad.byte to u64);
-    print(text: " at ");
-    print_u64(value: bad.position);
-    print(text: "\n");
-  end match
+  show(problem: failure);
   return;
  end otherwise
  print_u64(value: convert digit to u64);
@@ -91,26 +100,28 @@ function main
  describe(next: second);
  describe(
    next: make sound.hat(open: true));
+ let empty: step =
+   make step(beat: 0,
+   sound: sound.rest);
  mutable steps: array 3 of step =
-   fill(
-   value: make step(beat: 0,
-   sound: sound.rest));
+   fill(value: empty);
+ let kick: sound =
+   make sound.kick(pitch: 45.5,
+   decay: 0.5);
+ let hat: sound =
+   make sound.hat(open: false);
  set steps at 1 to make step(beat: 4,
-   sound: make sound.kick(pitch: 45.5,
-   decay: 0.5));
+   sound: kick);
  set steps at 2 to make step(beat: 8,
-   sound: make sound.hat(open: false));
+   sound: hat);
  for current in steps do
   print_u64(value: current.beat);
   print(text: ": ");
   describe(next: current.sound);
  end for
- let digits: array 4 of u8 =
+ let input: array 4 of u8 =
    bytes_of(text: "712x");
- show_digit(
-   text: digits from 0 until 1);
- show_digit(
-   text: digits from 0 until 0);
- show_digit(
-   text: digits from 1 until 4);
+ show_digit(text: input from 0 until 1);
+ show_digit(text: input from 0 until 0);
+ show_digit(text: input from 1 until 4);
 end function

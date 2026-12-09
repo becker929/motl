@@ -1,4 +1,4 @@
-// expect: error handle_copy 11:28
+// expect: error handle_copy 11:25
 constant path: array 5 of u8 =
   bytes_of(text: "a.txt");
 
@@ -8,9 +8,8 @@ function main
    path: path from 0 until 5) otherwise
   return;
  end otherwise
- mutable duplicate: file = document;
- file_close(
-   sink handle: duplicate) otherwise
+ mutable handle: file = document;
+ file_close(sink handle) otherwise
   return;
  end otherwise
 end function

@@ -1,26 +1,26 @@
 // expect: exit 0
-function is_prime takes number: i64
+function is_prime takes value: i64
   returns bool
- mutable divisor: i64 = 2;
- mutable prime: bool =
-   greater_or_equal(number, 2);
- while and(prime,
-   less_or_equal(
-   multiply(divisor, divisor),
-   number)) do
-  if equal(remainder(number, divisor),
-    0) then
-   set prime to false;
+ if less(value, 2) then
+  return false;
+ end if
+ mutable step: i64 = 2;
+ mutable square: i64 = 4;
+ while less_or_equal(square, value) do
+  let rest: i64 = modulo(value, step);
+  if equal(rest, 0) then
+   return false;
   end if
-  set divisor to add(divisor, 1);
+  set step to add(step, 1);
+  set square to multiply(step, step);
  end while
- return prime;
+ return true;
 end function
 
 function main
  mutable number: i64 = 2;
  while less(number, 50) do
-  if is_prime(number) then
+  if is_prime(value: number) then
    print_i64(value: number);
    print(text: " ");
   end if

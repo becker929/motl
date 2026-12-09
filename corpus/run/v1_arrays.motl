@@ -1,34 +1,52 @@
 // expect: exit 0
-function main
+function show_total
  let digits: array 4 of i64 =
    array(3, 1, 4, 1);
+ let size: u64 = length(values: digits);
  mutable total: i64 = 0;
- for index in 0 until length(
-   values: digits) do
-  set total to add(total,
-    digits at index);
+ for index in 0 until size do
+  let digit: i64 = digits at index;
+  set total to add(total, digit);
  end for
  print_i64(value: total);
- print(text: " ");
+end function
+
+function show_buffer
  mutable buffer: array 8 of u8 =
    fill(value: 0);
  set buffer at 2 to 7;
  print_u64(value: buffer at 2);
  print(text: " ");
- print_u64(
-   value: length(values: buffer));
- print(text: " ");
+ let size: u64 = length(values: buffer);
+ print_u64(value: size);
+end function
+
+function show_copy
  let first: array 3 of i64 =
    array(1, 2, 3);
  mutable copy: array 3 of i64 = first;
  set copy at 0 to 9;
  print_i64(value: first at 0);
  print_i64(value: copy at 0);
- print(text: " ");
+end function
+
+function show_grid
+ let row: array 3 of bool =
+   fill(value: false);
  mutable grid: array 3 of array 3 of bool =
-   fill(value: fill(value: false));
+   fill(value: row);
  set grid at 1 at 2 to true;
  print_bool(value: grid at 1 at 2);
  print_bool(value: grid at 2 at 1);
+end function
+
+function main
+ show_total();
+ print(text: " ");
+ show_buffer();
+ print(text: " ");
+ show_copy();
+ print(text: " ");
+ show_grid();
  print(text: "\n");
 end function

@@ -1,5 +1,5 @@
 // expect: trap expect_equal
 function main
- expect_equal(got: negate(3),
-   expected: 3);
+ let got: i64 = negate(3);
+ expect_equal(got, expected: 3);
 end function

@@ -2,22 +2,27 @@
 // arguments: in.wav -14 longer_than_eight
 // argument_count and argument_copy
 // (SPEC.md section 9.5).
+function show takes code: argument_error
+ match code
+  when argument_error.missing then
+   print(text: "missing\n");
+  when argument_error.no_room then
+   print(text: "no room\n");
+ end match
+end function
+
 function main
  let count: u64 = argument_count();
  print_u64(value: count);
  print(text: "\n");
  mutable buffer: array 8 of u8 =
    fill(value: 0);
- for index in 0 until add(count, 1) do
+ let last: u64 = add(count, 1);
+ for index in 0 until last do
   let size: u64 =
     argument_copy(index,
     inout buffer) otherwise
-   match failure
-    when argument_error.missing then
-     print(text: "missing\n");
-    when argument_error.no_room then
-     print(text: "no room\n");
-   end match
+   show(code: failure);
    continue;
   end otherwise
   print_bytes(

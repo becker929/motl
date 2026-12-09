@@ -18,16 +18,20 @@ function main
    equal(values at index, 4)) then
   print(text: "no");
  end if
- print_bool(
-   value: and(false,
-   loud(answer: true)));
- print_bool(
-   value: or(true, loud(answer: true)));
- print_bool(
-   value: and(true,
-   loud(answer: false)));
- print_bool(
-   value: or(false,
-   loud(answer: true)));
+ // Each `let` names a result; `loud`
+ // runs
+ // inside it, or not at all.
+ let first: bool =
+   and(false, loud(answer: true));
+ print_bool(value: first);
+ let second: bool =
+   or(true, loud(answer: true));
+ print_bool(value: second);
+ let third: bool =
+   and(true, loud(answer: false));
+ print_bool(value: third);
+ let fourth: bool =
+   or(false, loud(answer: true));
+ print_bool(value: fourth);
  print(text: "\n");
 end function

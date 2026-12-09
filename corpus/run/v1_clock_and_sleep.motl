@@ -3,12 +3,12 @@ function main
  let start: u64 =
    clock_monotonic_nanoseconds();
  sleep_milliseconds(milliseconds: 20);
- let elapsed: u64 =
-   subtract(
-   clock_monotonic_nanoseconds(),
-   start);
- print_bool(
-   value: greater_or_equal(elapsed,
-   20_000_000));
+ let after: u64 =
+   clock_monotonic_nanoseconds();
+ let span: u64 = subtract(after, start);
+ let limit: u64 = 20_000_000;
+ let ok: bool =
+   greater_or_equal(span, limit);
+ print_bool(value: ok);
  print(text: "\n");
 end function

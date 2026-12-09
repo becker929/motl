@@ -15,7 +15,7 @@ function main
  print_u64(value: shift_right(bits, 4));
  print(text: "\n");
  let word: u32 = 0xdead_beef;
- print_u64(
-   value: shift_right(word, 16));
+ let high: u32 = shift_right(word, 16);
+ print_u64(value: high);
  print(text: "\n");
 end function

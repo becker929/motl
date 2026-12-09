@@ -16,8 +16,8 @@ function wait_forever
 end function
 
 function add_one takes value: u8
- print_u64(
-   value: convert add(value, 1) to u64);
+ let next: u8 = add(value, 1);
+ print_u64(value: convert next to u64);
 end function
 
 function main

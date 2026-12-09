@@ -22,41 +22,34 @@ function write_at
 end function
 
 function main
- mutable items: array 3 of i64 =
+ mutable values: array 3 of i64 =
    array(4, 5, 6);
- print_i64(value: items at 2);
+ print_i64(value: values at 2);
+ let count: u64 = length(values);
  mutable total: i64 = 0;
- for index in 0 until length(
-   values: items) do
-  set total to add(total,
-    items at index);
+ for index in 0 until count do
+  let item: i64 = values at index;
+  set total to add(total, item);
  end for
- for spot in 0 until length(
-   values: items) do
+ for spot in 0 until count do
   let low: u64 = spot;
   if less(low, 3) then
-   set items at low to 0;
+   set values at low to 0;
   end if
  end for
  print_i64(value: total);
- print_i64(
-   value: pick(
-   values: items from 0 until 3,
-   place: 1));
- print_i64(
-   value: pick(
-   values: items from 0 until 3,
-   place: 5));
+ let one: i64 = pick(values, place: 1);
+ print_i64(value: one);
+ let out: i64 = pick(values, place: 5);
+ print_i64(value: out);
  let place: u64 = 7;
- print_bool(
-   value: and(
-   less(place, length(values: items)),
-   equal(items at place, 0)));
- write_at(
-   inout values: items from 0 until 3,
-   place);
+ let zero: bool =
+   and(less(place, count),
+   equal(values at place, 0));
+ print_bool(value: zero);
+ write_at(inout values, place);
  let found: i64 =
-   items at place otherwise
+   values at place otherwise
   print(text: " none");
   return;
  end otherwise

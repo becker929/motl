@@ -1,7 +1,6 @@
-// expect: error type_mismatch 6:29
+// expect: error type_mismatch 5:27
 function main
- let values: array 2 of i64 =
-   array(1, 2);
+ let pair: array 2 of i64 = array(1, 2);
  let index: i64 = 0;
- print_i64(value: values at index);
+ print_i64(value: pair at index);
 end function

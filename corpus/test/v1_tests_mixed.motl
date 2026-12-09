@@ -6,13 +6,13 @@ end function
 
 test "first"
  print(text: "output from first\n");
- expect_equal(got: add_one(number: 1),
-   expected: 2);
+ let got: i64 = add_one(number: 1);
+ expect_equal(got, expected: 2);
 end test
 
 test "second"
- expect_equal(got: add_one(number: 2),
-   expected: 4);
+ let got: i64 = add_one(number: 2);
+ expect_equal(got, expected: 4);
 end test
 
 test "third"

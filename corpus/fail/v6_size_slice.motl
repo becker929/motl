@@ -16,6 +16,6 @@ end function
 function main
  let numbers: array 6 of u64 =
    fill(value: 3);
- print_u64(
-   value: total(values: numbers));
+ let sum: u64 = total(values: numbers);
+ print_u64(value: sum);
 end function

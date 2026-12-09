@@ -28,18 +28,17 @@ function open_sounds
 end function
 
 // Sends numbers until the queue is
-// full; gives how many went in.
+// full; gives how many went in. A send
+// fails only with `full`.
 function send_all
   takes inout numbers: queue of u64
   returns u64
  mutable count: u64 = 0;
  while true do
+  let message: u64 = add(count, 10);
   queue_send(inout messages: numbers,
-    message: add(count, 10)) otherwise
-   match failure
-    when queue_error.full then
-     return count;
-   end match
+    message) otherwise
+   return count;
   end otherwise
   set count to add(count, 1);
  end while
@@ -57,40 +56,40 @@ realtime function pass_one
    inout messages: source) otherwise
   return false;
  end otherwise
+ let message: u64 = multiply(value, 2);
  queue_send(inout messages: target,
-   message: multiply(value,
-   2)) otherwise
+   message) otherwise
   return false;
  end otherwise
  return true;
 end function
 
-// Whether the queue had room.
+// Prints whether the queue had room.
 function send_sound
   takes inout sounds: queue of sound,
-  value: sound returns bool
+  value: sound
  queue_send(inout messages: sounds,
    message: value) otherwise
-  return false;
+  print_bool(value: false);
+  return;
  end otherwise
- return true;
+ print_bool(value: true);
 end function
 
-// Whether a queue of this capacity can
-// be made.
-function has_room takes capacity: u64
-  returns bool
+// Prints whether a queue of this
+// capacity can be made.
+function check_room takes capacity: u64
  mutable tiny: queue of u8 =
    queue_create(capacity) otherwise
-  match failure
-   when memory_error.no_room then
-    return false;
-   when memory_error.no_memory then
-    exit(code: 1);
-  end match
+  if equal(failure,
+    memory_error.no_memory) then
+   exit(code: 1);
+  end if
+  print_bool(value: false);
+  return;
  end otherwise
  queue_release(sink messages: tiny);
- return true;
+ print_bool(value: true);
 end function
 
 function print_all
@@ -107,20 +106,34 @@ function print_all
  end while
 end function
 
+function show_sound takes next: sound
+ match next
+  when sound.play as note then
+   print(text: "play ");
+   print_u64(value: note.pitch);
+   print(text: " ");
+   print_f32(value: note.level);
+   print(text: "\n");
+  when sound.rest then
+   print(text: "rest\n");
+ end match
+end function
+
 function main
  mutable numbers: queue of u64 =
    queue_create(capacity: 3) otherwise
   exit(code: 1);
  end otherwise
  print(text: "sent ");
- print_u64(
-   value: send_all(inout numbers));
+ mutable sent: u64 =
+   send_all(inout numbers);
+ print_u64(value: sent);
  print(text: "\n");
  print_all(inout numbers);
  // the queue holds 3 again after it was
  // emptied
- print_u64(
-   value: send_all(inout numbers));
+ set sent to send_all(inout numbers);
+ print_u64(value: sent);
  print(text: "\n");
  mutable target: queue of u64 =
    queue_create(capacity: 8) otherwise
@@ -139,9 +152,9 @@ function main
    queue_create(capacity: 1) otherwise
   exit(code: 1);
  end otherwise
+ let north: i64 = negate(4);
  mutable start: point =
-   make point(east: 3,
-   north: negate(4));
+   make point(east: 3, north);
  queue_send(inout messages: points,
    message: start) otherwise
   exit(code: 1);
@@ -159,18 +172,15 @@ function main
  queue_release(sink messages: points);
  mutable sounds: queue of sound =
    open_sounds();
- print_bool(
-   value: send_sound(inout sounds,
-   value: make sound.play(pitch: 60,
-   level: 0.5)));
+ let play: sound =
+   make sound.play(pitch: 60,
+   level: 0.5);
+ let value: sound = sound.rest;
+ send_sound(inout sounds, value: play);
  print(text: " ");
- print_bool(
-   value: send_sound(inout sounds,
-   value: sound.rest));
+ send_sound(inout sounds, value);
  print(text: " ");
- print_bool(
-   value: send_sound(inout sounds,
-   value: sound.rest));
+ send_sound(inout sounds, value);
  print(text: "\n");
  while true do
   let next: sound =
@@ -178,28 +188,15 @@ function main
     inout messages: sounds) otherwise
    break;
   end otherwise
-  match next
-   when sound.play as note then
-    print(text: "play ");
-    print_u64(value: note.pitch);
-    print(text: " ");
-    print_f32(value: note.level);
-    print(text: "\n");
-   when sound.rest then
-    print(text: "rest\n");
-  end match
+  show_sound(next);
  end while
  queue_release(sink messages: sounds);
  // the capacity must be from 1 to
  // 16777216
- print_bool(
-   value: has_room(capacity: 0));
+ check_room(capacity: 0);
  print(text: " ");
- print_bool(
-   value: has_room(
-   capacity: 16_777_217));
+ check_room(capacity: 16_777_217);
  print(text: " ");
- print_bool(
-   value: has_room(capacity: 1));
+ check_room(capacity: 1);
  print(text: "\n");
 end function

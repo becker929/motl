@@ -11,6 +11,7 @@ end function
 
 public function area
   takes location: point returns i64
- return product(left: location.east,
-   right: location.north);
+ let left: i64 = location.east;
+ let right: i64 = location.north;
+ return product(left, right);
 end function

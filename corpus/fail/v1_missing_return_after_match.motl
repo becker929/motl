@@ -18,6 +18,6 @@ function code takes shade: color
 end function
 
 function main
- print_u64(
-   value: code(shade: color.red));
+ let value: u8 = code(shade: color.red);
+ print_u64(value);
 end function

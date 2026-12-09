@@ -12,8 +12,8 @@ test "two threads add one each"
   add_one(inout total: first);
   add_one(inout total: second);
  end together
- expect_equal(got: add(first, second),
-   expected: 2);
+ let got: u64 = add(first, second);
+ expect_equal(got, expected: 2);
 end test
 
 function main

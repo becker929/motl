@@ -11,8 +11,8 @@ function sign takes value: i64
 end function
 
 function main
- print_i64(
-   value: sign(value: negate(4)));
+ let low: i64 = negate(4);
+ print_i64(value: sign(value: low));
  print(text: " ");
  print_i64(value: sign(value: 0));
  print(text: " ");

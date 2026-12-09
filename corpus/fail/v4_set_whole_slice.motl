@@ -17,7 +17,7 @@ function main
   return;
  end otherwise
  set first to second;
- print_u64(
-   value: length(values: first));
+ let size: u64 = length(values: first);
+ print_u64(value: size);
  region_release(sink memory);
 end function

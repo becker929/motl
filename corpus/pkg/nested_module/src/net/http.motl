@@ -6,12 +6,16 @@ end choice
 
 public function status_class
   takes code: u16 returns class
- if and(greater_or_equal(code, 200),
-   less(code, 300)) then
+ if less(code, 200) then
+  return class.other;
+ end if
+ if less(code, 300) then
   return class.ok;
  end if
- if and(greater_or_equal(code, 400),
-   less(code, 500)) then
+ if less(code, 400) then
+  return class.other;
+ end if
+ if less(code, 500) then
   return class.client_error;
  end if
  return class.other;

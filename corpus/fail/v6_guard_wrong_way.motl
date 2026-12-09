@@ -1,4 +1,4 @@
-// expect: error unproven_index 14:27
+// expect: error unproven_index 15:27
 // After `if less(...) then return; end
 // if` the index is known to be past the
 // end, not in range (SPEC.md section
@@ -6,9 +6,10 @@
 function main
  let numbers: array 4 of u64 =
    array(5, 6, 7, 8);
+ let count: u64 =
+   length(values: numbers);
  let place: u64 = 6;
- if less(place,
-   length(values: numbers)) then
+ if less(place, count) then
   return;
  end if
  print_u64(value: numbers at place);

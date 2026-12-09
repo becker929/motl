@@ -1,2 +1,2 @@
-error: handle_copy at 11:28: A handle variable can only be set by the call that opens it.
+error: handle_copy at 11:25: A handle variable can only be set by the call that opens it.
   help: Open it in the declaration: `mutable document: file = file_open_read(path: name) otherwise ...`.

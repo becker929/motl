@@ -9,8 +9,9 @@ function scale_all
   takes values: array 4 of i64,
   factor: i64, inout total: i64
  for value in values do
-  set total to add(total,
-    multiply(value, factor));
+  let part: i64 =
+    multiply(value, factor);
+  set total to add(total, part);
  end for
 end function
 

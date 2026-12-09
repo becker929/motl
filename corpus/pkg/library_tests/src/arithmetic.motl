@@ -5,16 +5,16 @@ end function
 
 function cube takes number: i64
   returns i64
- return multiply(number,
-   square(number));
+ let squared: i64 = square(number);
+ return multiply(number, squared);
 end function
 
 test "squares"
- expect_equal(got: square(number: 4),
-   expected: 16);
+ let got: i64 = square(number: 4);
+ expect_equal(got, expected: 16);
 end test
 
 test "cubes"
- expect_equal(got: cube(number: 2),
-   expected: 9);
+ let got: i64 = cube(number: 2);
+ expect_equal(got, expected: 9);
 end test

@@ -27,7 +27,8 @@ function main
    area(width, height: 4);
  print_i64(value);
  print(text: " ");
- print_i64(
-   value: add(place.east, values at 0));
+ let first: i64 = values at 0;
+ let sum: i64 = add(place.east, first);
+ print_i64(value: sum);
  print(text: "\n");
 end function

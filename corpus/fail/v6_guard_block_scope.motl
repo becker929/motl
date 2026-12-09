@@ -5,11 +5,11 @@
 function main
  let numbers: array 4 of u64 =
    array(5, 6, 7, 8);
+ let count: u64 =
+   length(values: numbers);
  let place: u64 = 6;
  if true then
-  if not(
-    less(place,
-    length(values: numbers))) then
+  if not(less(place, count)) then
    return;
   end if
  end if

@@ -11,29 +11,29 @@ struct shape
 end struct
 
 function length_squared
-  takes location: point returns i64
- return add(
-   multiply(location.east,
-   location.east),
-   multiply(location.north,
-   location.north));
+  takes place: point returns i64
+ let east: i64 = place.east;
+ let north: i64 = place.north;
+ let wide: i64 = multiply(east, east);
+ let high: i64 = multiply(north, north);
+ return add(wide, high);
 end function
 
 function main
- let location: point =
+ let place: point =
    make point(east: 3, north: 4);
- print_i64(
-   value: length_squared(location));
+ let value: i64 = length_squared(place);
+ print_i64(value);
  print(text: " ");
  mutable box: shape =
-   make shape(corner: location,
+   make shape(corner: place,
    sizes: array(10, 20), filled: false);
  set box.corner.east to 7;
  set box.sizes at 1 to 25;
  set box.filled to true;
  print_i64(value: box.corner.east);
  print(text: " ");
- print_i64(value: location.east);
+ print_i64(value: place.east);
  print(text: " ");
  print_i64(value: box.sizes at 1);
  print(text: " ");

@@ -5,60 +5,74 @@ constant path: array 9 of u8 =
 constant text: array 6 of u8 =
   bytes_of(text: "hello\n");
 
-function main
- mutable out: file =
-   file_create(
-   path: path from 0 until 9) otherwise
+// Each step returns false if main
+// should stop.
+function write_notes returns bool
+ mutable handle: file =
+   file_create(path) otherwise
   print(text: "create failed\n");
-  return;
+  return false;
  end otherwise
  let wrote: u64 =
-   file_write(inout handle: out,
-   bytes: text from 0 until 6) otherwise
-  file_close(sink handle: out) otherwise
-   return;
+   file_write(inout handle,
+   bytes: text) otherwise
+  file_close(sink handle) otherwise
+   return false;
   end otherwise
-  return;
+  return false;
  end otherwise
- file_close(sink handle: out) otherwise
-  return;
+ file_close(sink handle) otherwise
+  return false;
  end otherwise
  print_u64(value: wrote);
  print(text: "\n");
- mutable input: file =
-   file_open_read(
-   path: path from 0 until 9) otherwise
+ return true;
+end function
+
+function read_notes returns bool
+ mutable handle: file =
+   file_open_read(path) otherwise
   print(text: "open failed\n");
-  return;
+  return false;
  end otherwise
- mutable buffer: array 64 of u8 =
+ mutable data: array 64 of u8 =
    fill(value: 0);
  let got: u64 =
-   file_read(inout handle: input,
-   inout buffer: buffer from 0 until 64) otherwise
-  file_close(
-    sink handle: input) otherwise
-   return;
+   file_read(inout handle,
+   inout buffer: data) otherwise
+  file_close(sink handle) otherwise
+   return false;
   end otherwise
-  return;
+  return false;
  end otherwise
- file_close(
-   sink handle: input) otherwise
-  return;
+ file_close(sink handle) otherwise
+  return false;
  end otherwise
  print_bytes(
-   bytes: buffer from 0 until got);
- mutable again: file =
-   file_create(
-   path: path from 0 until 9) otherwise
+   bytes: data from 0 until got);
+ return true;
+end function
+
+function create_again
+ mutable handle: file =
+   file_create(path) otherwise
   print_bool(
     value: equal(failure,
     file_error.already_exists));
   print(text: "\n");
   return;
  end otherwise
- file_close(
-   sink handle: again) otherwise
+ file_close(sink handle) otherwise
   return;
  end otherwise
+end function
+
+function main
+ if not(write_notes()) then
+  return;
+ end if
+ if not(read_notes()) then
+  return;
+ end if
+ create_again();
 end function

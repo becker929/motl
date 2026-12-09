@@ -16,8 +16,8 @@ function main
   return;
  end otherwise
  print(text: "five ok\n");
- require_positive(
-   number: negate(5)) otherwise
+ let number: i64 = negate(5);
+ require_positive(number) otherwise
   print_bool(
     value: equal(failure,
     check_error.negative));
