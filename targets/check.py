@@ -1,6 +1,6 @@
 """Check a target program against its fixtures.
 
-    python3 -I targets/check.py NAME PACKAGE_DIR [--compiler rust|c|ocaml]
+    python3 -I targets/check.py NAME PACKAGE_DIR [--compiler rust|c|ocaml|all]
     python3 -I targets/check.py all WORKSPACE_DIR [--compiler rust|c|ocaml|all]
 
 NAME is parser, graph_search, game_loop, mp3_to_wav or http_server.
@@ -10,7 +10,7 @@ the program there, and compares what it did with what the README asks for.
 
 `all` checks each target that has a package of its name in WORKSPACE_DIR.
 Both forms use the Rust compiler unless --compiler names another, or `all`
-for all three. The IDE's Check targets button runs it on the workspace.
+for all three, one after another. The IDE's Check targets button runs it on the workspace.
 """
 import math
 import os
@@ -28,14 +28,6 @@ PORT = 8089  # targets/http_server/README.md
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'tools'))
 import motl  # noqa: E402
 import motlkit  # noqa: E402
-
-
-def build(pkg, compiler):
-    r = motl.build(pkg, compiler, 'build')
-    if not r['ok']:
-        sys.stderr.write(r['error'])
-        sys.exit('the build failed')
-    return r['exe']
 
 
 def fixtures(name, work):
@@ -237,10 +229,17 @@ def check_all(workspace, compilers):
         print('No target packages in %s. Make a program package named after a target, like http_server.' % workspace)
         return 1
     status = 0
-    for name, compiler in [(n, c) for n in found for c in compilers]:
+    for name in found:
+        status |= check_package(name, os.path.join(workspace, name), compilers)
+    return status
+
+
+def check_package(name, pkg, compilers):
+    status = 0
+    for compiler in compilers:
         print('== %s (%s compiler)' % (name, compiler))
         sys.stdout.flush()
-        r = motl.build(os.path.join(workspace, name), compiler, 'build')
+        r = motl.build(pkg, compiler, 'build')
         if not r['ok']:
             print(r['error'].rstrip('\n'))
             print('FAIL: the build failed.')
@@ -255,17 +254,22 @@ def main(argv):
     compiler = None
     if '--compiler' in argv:
         i = argv.index('--compiler')
+        if i + 1 >= len(argv):
+            sys.stderr.write(__doc__)
+            return 2
         compiler = argv[i + 1]
         argv = argv[:i] + argv[i + 2:]
+    if compiler not in (None, 'all') and compiler not in motlkit.ORDER:
+        sys.stderr.write('Unknown compiler %r. Use rust, c, ocaml or all.\n' % compiler)
+        return 2
+    compilers = motlkit.ORDER if compiler == 'all' else [compiler or motlkit.DEFAULT]
     if len(argv) == 2 and argv[0] == 'all':
-        compilers = motlkit.ORDER if compiler == 'all' else [compiler or motlkit.DEFAULT]
         return check_all(os.path.abspath(argv[1]), compilers)
-    compiler = compiler or motlkit.DEFAULT
     if len(argv) != 2 or argv[0] not in TARGETS:
         sys.stderr.write(__doc__)
         return 2
     name, pkg = argv
-    return check_one(name, build(os.path.abspath(pkg), compiler))
+    return check_package(name, os.path.abspath(pkg), compilers)
 
 
 def check_one(name, exe):

@@ -63,7 +63,7 @@ make stop       # stop it
 python3 -I tools/motl.py run workspace/scratch          # build and run a package (or a .motl file), with the Rust compiler
 python3 -I tools/motl.py test workspace/scratch         # run its tests
 python3 -I tools/motl.py build FILE --compiler c --debug   # build with another compiler
-python3 -I targets/check.py http_server workspace/http_server
+python3 -I targets/check.py http_server workspace/http_server --compiler all   # check a target with all three compilers
 ```
 
 ## What's here

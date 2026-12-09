@@ -17,6 +17,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import format as motl_format  # noqa: E402
+
 # ---------------------------------------------------------------- v0.1 lexing
 
 TOKEN = re.compile(r'''
@@ -384,13 +387,10 @@ class Parser:
 
 # ---------------------------------------------------------------- signatures
 
-BINARY = '''add subtract multiply divide divide_truncate divide_floor remainder modulo wrap_add
-wrap_subtract wrap_multiply bit_and bit_or bit_exclusive_or shift_left shift_right equal not_equal
-less less_or_equal greater greater_or_equal and or'''.split()
-BUILTIN_LABELS = {name: ['left', 'right'] for name in BINARY}
+# Operations take their arguments without labels (SPEC.md section 8.1,
+# wrong_label.operation); every other built-in labels each argument.
+BUILTIN_LABELS = {name: [None] * 3 for name in motl_format.OPERATIONS}
 BUILTIN_LABELS.update({
-    'negate': ['value'], 'bit_not': ['value'], 'not': ['value'],
-    'fused_multiply_add': ['first', 'second', 'third'],
     'expect_equal': ['got', 'expected'],
     'length': ['values'], 'fill': ['value'], 'bytes_of': ['text'], 'is_some': ['value'],
     'swap_elements': ['values', 'first', 'second'],
@@ -488,7 +488,7 @@ class Printer:
             names = FALLBACK
         labels = list(names[:nargs])
         while len(labels) < nargs:
-            labels.append('extra' if names is not FALLBACK else FALLBACK[len(labels)])
+            labels.append(None if None in names else 'extra' if names is not FALLBACK else FALLBACK[len(labels)])
         return labels
 
     def is_struct(self, path):
@@ -526,7 +526,8 @@ class Printer:
         for k, ((mode, e), label) in enumerate(zip(args, labels)):
             if k:
                 r.append(self.w(','))
-            r += [self.w(label), self.w(':')]
+            if label is not None:
+                r += [self.w(label), self.w(':')]
             if mode:
                 r.append(self.t(mode))
             r += self.expr(e)
@@ -766,6 +767,23 @@ class Printer:
         return self.out.lines
 
 
+NEW_KEYWORDS = motl_format.KEYWORDS - KEYWORDS01
+
+
+def keyword_names(path):
+    """The names in a v0.1 file that are keywords in v0.2, as error lines."""
+    toks, _ = lex(open(path, encoding='utf-8').read())
+    return ['%s:%d:%d: `%s` is a keyword in v0.2, so it can\'t stay a name. Rename it in the v0.1 source, then run again.'
+            % (path, t.line, t.col, t.text) for t in toks if t.kind == 'ident' and t.text in NEW_KEYWORDS]
+
+
+def check_names(paths):
+    found = [line for path in paths for line in keyword_names(path)]
+    for line in found:
+        sys.stderr.write(line + '\n')
+    return not found
+
+
 def convert(src, modules=None, module=None):
     """Return (v0.2 text, position map {(line, col): (line, col)})."""
     toks, comments = lex(src)
@@ -815,8 +833,6 @@ def convert_file(path, modules=None, module=None, write=True):
         lines[0] = '// expect: error %s %d:%d' % (m.group(1), new[0], new[1])
         text = '\n'.join(lines)
     # then the stored form (SPEC.md section 4.1), when the result parses
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import format as motl_format
     try:
         text = motl_format.format_text(text)
     except motl_format.Unparsed:
@@ -829,12 +845,17 @@ def convert_file(path, modules=None, module=None, write=True):
 
 def main(argv):
     if argv[:1] == ['--check']:
+        if not check_names(argv[1:]):
+            return 1
         for path in argv[1:]:
             sys.stdout.write(convert_file(path, write=False)[0])
         return 0
     if argv[:1] == ['--package']:
         pkg = argv[1]
         src_dir = os.path.join(pkg, 'src')
+        paths = sorted(os.path.join(root, f) for root, _, files in os.walk(src_dir) for f in files if f.endswith('.motl'))
+        if not check_names(paths):
+            return 1
         modules = package_modules(src_dir)
         maps = {}
         for root, _, files in os.walk(src_dir):
@@ -855,6 +876,8 @@ def main(argv):
                     with open(exp, 'w') as out:
                         out.write('error %s %s:%d:%d\n' % (e[1], f, nl, nc))
         return 0
+    if not check_names(argv):
+        return 1
     for path in argv:
         convert_file(path)
     return 0

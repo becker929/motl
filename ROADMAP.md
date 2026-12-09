@@ -36,7 +36,7 @@ There are seven phases, from landing v0.2 to retiring Live. Each phase ends at a
 
 | Phase | Delivers | Language | Gate |
 | --- | --- | --- | --- |
-| 0. Land v0.2 | PR #14 merged on 7 Dec. Run the HTTP target checks on the Mac | v0.2 | #14 merged; `targets/check.py` and `fuzz_http.py` pass |
+| 0. Land v0.2 | Done 8 Dec. PR #14 merged on 7 Dec. On the Mac, `check.py` passed 18 of 18 cases with each compiler, and `fuzz_http.py --slow` passed 2,000 cases | v0.2 | #14 merged; `targets/check.py` and `fuzz_http.py` pass |
 | 1. Harden Rust | Checked exhaustiveness, no panics, a fuzzed compiler, a pinned toolchain. Rust becomes the default | v0.2 | No wildcard arms on syntax-tree types; a long fuzz run finds no panic; every tool defaults to Rust |
 | 2. v0.3 in Rust only | Freeze C and OCaml at v0.2. Settle the decision log. `motlc fmt` replaces `format.py`. Built-in tables are generated | v0.3 | Every decision is Decided or Dropped; corpus passes; frozen compilers still agree on v0.2 programs |
 | 3. Offline audio | Targets `wav_tools`, `render` and `effects`. An interpreter as a second opinion. A language server. OCaml retired | v0.4: regions, choices with data, `for value in values`, math library, WAV files | `ears` matches reference renders |
@@ -50,7 +50,7 @@ This moves the cut to one compiler earlier than first discussed. Implementing v0
 
 Rust becomes the one reference compiler. It was chosen for checked exhaustiveness, its toolchain on the Mac, and its ecosystem for large-codebase tools. Its costs are more code than OCaml and some borrow-checker friction.
 
-**Where it stands (7 Dec 2026).** Phase 1 is done. All 527 corpus tests pass. Unsafe code is forbidden. It has no dependencies. [rust/README.md](rust/README.md) says how it never panics, and how it is fuzzed.
+**Where it stands (8 Dec 2026).** Phases 0 and 1 are done. All 527 corpus tests pass. Unsafe code is forbidden. It has no dependencies. [rust/README.md](rust/README.md) says how it never panics, and how it is fuzzed.
 
 | Measure | Before phase 1 | Now | Target | Phase |
 | --- | --- | --- | --- | --- |
