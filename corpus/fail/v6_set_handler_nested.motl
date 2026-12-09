@@ -1,0 +1,21 @@
+// expect: error unhandled_error 13:19
+// A handler on `set` handles a failing call only when the call is the whole
+// value (SPEC.md section 8.3).
+function value_of takes number: u64 returns u64 fails format_error
+ if equal(number, 0) then
+  fail format_error.no_room;
+ end if
+ return number;
+end function
+
+function run returns u64 fails format_error
+ mutable total: u64 = 1;
+ set total to add(value_of(number: 3), 1) otherwise fail;
+ return total;
+end function
+
+function main
+ _ = run() otherwise
+  return;
+ end otherwise
+end function

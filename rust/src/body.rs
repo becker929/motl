@@ -74,9 +74,13 @@ struct Ex {
     handle_ok: bool,
     /// A `when` value: a variant with data may be named without `make`.
     arm: bool,
+    /// The value of a `set` whose handler is its target's index's: a
+    /// failing call here is `unhandled_error.set_index`.
+    set_index: bool,
 }
 
 /// What a value check is for, to pick the `type_mismatch` entry.
+#[derive(Clone, Copy)]
 enum Want<'a> {
     Decl(&'a str),
     Assign(&'a str),
@@ -1571,7 +1575,12 @@ impl<'a> Fx<'a> {
             if !ex.handled {
                 if ex.top {
                     let shown = self.show(&Type::Enum(err_enum));
-                    self.report("unhandled_error", callee.root_pos, &[n, ("type", &shown)]);
+                    if ex.set_index {
+                        let t = self.bare(&result);
+                        self.report("unhandled_error.set_index", callee.root_pos, &[n, ("type", &shown), ("t", &t)]);
+                    } else {
+                        self.report("unhandled_error", callee.root_pos, &[n, ("type", &shown)]);
+                    }
                 } else if result == Type::Void {
                     self.report("unhandled_error.nested_void", callee.root_pos, &[n]);
                 } else {
@@ -2261,15 +2270,16 @@ impl<'a> Fx<'a> {
         }
     }
 
-    /// The `else` block, with its binding in scope, then `else_not_ending`.
-    /// The handler on `_ =` or `return`: what it handles, and the local
-    /// `failure` names in it. `want` is the type the value must have, if any.
-    fn handled(&mut self, s: &Statement, value: &Expr, oc: &ElseClause, got: &Type, want: Option<&Type>) -> Option<usize> {
+    /// The handler on a `let`, `mutable`, `set`, `_ =` or `return` value
+    /// (SPEC.md section 8.3): what it handles, and the local `failure`
+    /// names in it. `want` is the type the value must have, if any, and
+    /// `why` what it is for.
+    fn handled(&mut self, s: &Statement, value: &Expr, oc: &ElseClause, got: &Type, want: Option<&Type>, why: Want) -> Option<usize> {
         let fails = self.failing.get(value.id).copied();
         if std::mem::take(&mut self.index_handled) {
             self.an.else_kind.insert(s.id, ElseKind::Index);
             if let Some(t) = want.filter(|t| !got.widens_to(t)) {
-                self.mismatch(got, t, &Want::Return, value.pos);
+                self.mismatch(got, t, &why, value.pos);
             }
             self.no_failure(oc);
             return None;
@@ -2277,14 +2287,14 @@ impl<'a> Fx<'a> {
         if fails.is_some() {
             self.an.else_kind.insert(s.id, ElseKind::Fallible);
             if let Some(t) = want.filter(|t| !got.widens_to(t)) {
-                self.mismatch(got, t, &Want::Return, value.pos);
+                self.mismatch(got, t, &why, value.pos);
             }
             return self.else_binding(oc, fails, &Self::callee_text(value));
         }
         if let Type::Optional(inner) = got {
             self.an.else_kind.insert(s.id, ElseKind::Optional);
             if let Some(t) = want.filter(|t| !inner.widens_to(t)) {
-                self.mismatch(inner, t, &Want::Return, value.pos);
+                self.mismatch(inner, t, &why, value.pos);
             }
             if let Binding::Name(_, at) = &oc.binding {
                 self.report("bad_else.binding_on_optional", *at, &[]);
@@ -2292,7 +2302,7 @@ impl<'a> Fx<'a> {
         } else if !got.unknown() {
             self.report("bad_else.not_fallible", oc.pos, &[]);
             if let Some(t) = want.filter(|t| !got.widens_to(t)) {
-                self.mismatch(got, t, &Want::Return, value.pos);
+                self.mismatch(got, t, &why, value.pos);
             }
         }
         None
@@ -2369,33 +2379,7 @@ impl<'a> Fx<'a> {
                         let ex = Ex { handled: true, handle_ok: handle_var && !is_call, ..top };
                         self.index_handled = false;
                         let got = self.expr(init, Some(&t), ex);
-                        let fails = self.failing.get(init.id).copied();
-                        if std::mem::take(&mut self.index_handled) {
-                            self.an.else_kind.insert(s.id, ElseKind::Index);
-                            if !got.widens_to(&t) {
-                                self.mismatch(&got, &t, &Want::Decl(name), init.pos);
-                            }
-                            self.no_failure(oc);
-                        } else if fails.is_some() {
-                            self.an.else_kind.insert(s.id, ElseKind::Fallible);
-                            if !got.widens_to(&t) {
-                                self.mismatch(&got, &t, &Want::Decl(name), init.pos);
-                            }
-                            binding = self.else_binding(oc, fails, &Self::callee_text(init));
-                        } else if let Type::Optional(inner) = &got {
-                            self.an.else_kind.insert(s.id, ElseKind::Optional);
-                            if !inner.widens_to(&t) {
-                                self.mismatch(inner, &t, &Want::Decl(name), init.pos);
-                            }
-                            if let Binding::Name(_, at) = &oc.binding {
-                                self.report("bad_else.binding_on_optional", *at, &[]);
-                            }
-                        } else if !got.unknown() {
-                            self.report("bad_else.not_fallible", oc.pos, &[]);
-                            if !got.widens_to(&t) {
-                                self.mismatch(&got, &t, &Want::Decl(name), init.pos);
-                            }
-                        }
+                        binding = self.handled(s, init, oc, &got, Some(&t), Want::Decl(name));
                     }
                 }
                 if handle_var && is_call {
@@ -2419,22 +2403,32 @@ impl<'a> Fx<'a> {
             StatementKind::Assign { target, eq_pos, value, otherwise } => {
                 self.index_handled = false;
                 let t = self.target(target, otherwise.is_some());
-                let unproven = std::mem::take(&mut self.index_handled);
+                // A handler is the target's last index's when nothing proves
+                // it (SPEC.md section 7.3), and the value's otherwise, by the
+                // rules of a `let` (section 8.3).
+                let on_target = std::mem::take(&mut self.index_handled);
                 if t.is_handle() {
                     self.report("handle_copy", *eq_pos, &[("name", &target.root)]);
                 }
-                self.value(value, &t, Want::Assign(&target.text), top);
-                if let Some(oc) = otherwise {
-                    if unproven {
-                        self.an.else_kind.insert(s.id, ElseKind::Index);
+                let why = Want::Assign(&target.text);
+                let mut binding = None;
+                match otherwise {
+                    Some(oc) if !on_target => {
+                        let got = self.expr(value, Some(&t), Ex { handled: true, ..top });
+                        binding = self.handled(s, value, oc, &got, Some(&t), why);
+                    }
+                    Some(oc) => {
+                        self.value(value, &t, why, Ex { set_index: true, ..top });
+                        self.an.else_kind.insert(s.id, ElseKind::Target);
                         self.no_failure(oc);
-                    } else {
-                        self.report("bad_else.not_fallible", oc.pos, &[]);
+                    }
+                    None => {
+                        self.value(value, &t, why, top);
                     }
                 }
                 self.flush()?;
                 if let Some(oc) = otherwise {
-                    self.else_block(oc, None)?;
+                    self.else_block(oc, binding)?;
                 }
                 Ok(false)
             }
@@ -2443,7 +2437,7 @@ impl<'a> Fx<'a> {
                 self.index_handled = false;
                 let got = self.expr(value, None, ex);
                 let binding = match otherwise {
-                    Some(oc) => self.handled(s, value, oc, &got, None),
+                    Some(oc) => self.handled(s, value, oc, &got, None, Want::Return),
                     None => None,
                 };
                 self.flush()?;
@@ -2579,7 +2573,7 @@ impl<'a> Fx<'a> {
                 let expected = if result == Type::Void { None } else { Some(&result) };
                 self.index_handled = false;
                 let got = self.expr(v, expected, Ex { handled: true, ..top });
-                let binding = self.handled(s, v, oc, &got, expected);
+                let binding = self.handled(s, v, oc, &got, expected, Want::Return);
                 self.flush()?;
                 self.else_block(oc, binding)?;
                 Ok(true)

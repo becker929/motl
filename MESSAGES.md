@@ -1591,6 +1591,11 @@ H: Call it on its own and handle the error: `let value: ${t} = ${name}(...) othe
 M: `${name}` can fail, so it can't be used inside another expression.
 H: It gives no value. Call it as a statement of its own and handle the error: `${name}(...) otherwise ...`.
 
+[unhandled_error.set_index]
+# A failing call that is the whole value of a `set` whose handler is its target's last index's, because nothing proves that index in range (SPEC.md section 8.3). ${t} is the call's result type.
+M: `${name}` can fail with ${type}, and the `otherwise` here handles the index, not this call.
+H: When nothing proves the target's index in range, a `set`'s handler is the index's. Handle the call first, `let value: ${t} = ${name}(...) otherwise ... end otherwise`, then set the target to `value`. Or prove the index, and the handler is the call's.
+
 [unhandled_error]
 # A failing call with no else clause.
 M: `${name}` can fail with ${type}, and this call doesn't handle it.

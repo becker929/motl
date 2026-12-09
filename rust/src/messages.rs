@@ -1634,6 +1634,12 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "unhandled_error.set_index",
+        message: r#"`${name}` can fail with ${type}, and the `otherwise` here handles the index, not this call."#,
+        help: r#"When nothing proves the target's index in range, a `set`'s handler is the index's. Handle the call first, `let value: ${t} = ${name}(...) otherwise ... end otherwise`, then set the target to `value`. Or prove the index, and the handler is the call's."#,
+        names: false,
+    },
+    Template {
         key: "unhandled_error",
         message: r#"`${name}` can fail with ${type}, and this call doesn't handle it."#,
         help: r#"Every error is handled where it happens: `${name}(...) otherwise ...`. The handler must leave: `return`, `fail`, `break`, `continue` or `exit`."#,
