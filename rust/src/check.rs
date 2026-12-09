@@ -186,6 +186,18 @@ pub struct Annot {
     pub else_kind: Table<StmtId, ElseKind>,
     /// The shared argument type of an operation over several types.
     pub operand: Table<ExprId, Type>,
+    /// The local a path's first name is, when that is a local: for the
+    /// language server's hover and go-to-definition.
+    pub local: Table<PathId, LocalRef>,
+}
+
+/// A parameter, local, `for` variable or handler's `failure`, as a path
+/// names it: where it is declared, what it is, and its type.
+#[derive(Clone, Debug)]
+pub struct LocalRef {
+    pub pos: Pos,
+    pub kind: crate::body::LocalKind,
+    pub ty: Type,
 }
 
 pub struct Program {
@@ -560,6 +572,13 @@ impl Program {
 /// to 10. `program` is true for a single file or a `program` package;
 /// `testing` for `motlc test`.
 pub fn check(modules: Vec<ModInfo>, single_file: bool, program: bool, testing: bool) -> Result<Program> {
+    let (p, checked) = check_keeping(modules, single_file, program, testing);
+    checked.map(|()| p)
+}
+
+/// [`check`], keeping the program when it finds an error: its tables then
+/// hold what the checks learned before it. The language server uses them.
+pub fn check_keeping(modules: Vec<ModInfo>, single_file: bool, program: bool, testing: bool) -> (Program, Result<()>) {
     let mut p = Program {
         modules,
         structs: Vec::new(),
@@ -582,21 +601,26 @@ pub fn check(modules: Vec<ModInfo>, single_file: bool, program: bool, testing: b
         annot: Annot::default(),
         single_file,
     };
+    let checked = checks(&mut p, program, testing);
+    (p, checked)
+}
+
+fn checks(p: &mut Program, program: bool, testing: bool) -> Result<()> {
     let in_module = |p: &Program, m: usize, r: Result<()>| r.map_err(|e| p.error_in(m, e));
 
     // Step 3: use declarations.
     for m in 0..p.modules.len() {
-        let r = check_uses(&mut p, m);
-        in_module(&p, m, r)?;
+        let r = check_uses(p, m);
+        in_module(p, m, r)?;
     }
-    if let Some((m, e)) = module_cycle(&p) {
+    if let Some((m, e)) = module_cycle(p) {
         return Err(p.error_in(m, e));
     }
 
     // Step 4: item names.
     for m in 0..p.modules.len() {
-        let r = item_names(&mut p, m);
-        in_module(&p, m, r)?;
+        let r = item_names(p, m);
+        in_module(p, m, r)?;
     }
     for (m, module) in p.modules.iter().enumerate() {
         let mut seen: HashMap<&str, Pos> = HashMap::new();
@@ -614,12 +638,12 @@ pub fn check(modules: Vec<ModInfo>, single_file: bool, program: bool, testing: b
 
     // Step 5: structs and enums.
     for m in 0..p.modules.len() {
-        let r = declarations(&mut p, m);
-        in_module(&p, m, r)?;
+        let r = declarations(p, m);
+        in_module(p, m, r)?;
     }
-    recursive_types(&p)?;
+    recursive_types(p)?;
 
-    struct_literals(&mut p);
+    struct_literals(p);
 
     // Signatures, quietly, so calls can be checked before their callee.
     for (m, module) in p.modules.iter().enumerate() {
@@ -643,8 +667,8 @@ pub fn check(modules: Vec<ModInfo>, single_file: bool, program: bool, testing: b
 
     // Step 6: constants.
     for m in 0..p.modules.len() {
-        let r = crate::body::constants(&mut p, m);
-        in_module(&p, m, r)?;
+        let r = crate::body::constants(p, m);
+        in_module(p, m, r)?;
     }
 
     // Step 7: functions and tests, in check order.
@@ -673,8 +697,8 @@ pub fn check(modules: Vec<ModInfo>, single_file: bool, program: bool, testing: b
     }
     for (current, (m, i)) in units.into_iter().enumerate() {
         let mut fn_calls = Vec::new();
-        let r = crate::body::check_function(&mut p, m, i, &mut fn_calls);
-        in_module(&p, m, r)?;
+        let r = crate::body::check_function(p, m, i, &mut fn_calls);
+        in_module(p, m, r)?;
         for (callee, pos) in fn_calls {
             calls.push((current, *func_node.lookup(&callee)?, pos));
         }
@@ -747,7 +771,7 @@ pub fn check(modules: Vec<ModInfo>, single_file: bool, program: bool, testing: b
         };
         return Err(p.error_in(*m, e));
     }
-    Ok(p)
+    Ok(())
 }
 
 fn check_uses(p: &mut Program, m: usize) -> Result<()> {

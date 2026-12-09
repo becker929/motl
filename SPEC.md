@@ -15,6 +15,7 @@ motlc INPUT.motl -o OUTPUT.c          a single file: the module main
 motlc build PACKAGE_DIR -o OUTPUT.c   a package (section 12)
 motlc test INPUT.motl -o OUTPUT.c     a single file's tests (section 13)
 motlc test PACKAGE_DIR -o OUTPUT.c    a package's tests
+motlc lsp                             a language server, for editors
 ```
 
 - Success: write `OUTPUT.c`, print nothing, exit with status 0.
@@ -28,6 +29,8 @@ error: CODE at WHERE: MESSAGE
 For a single file, `WHERE` is `LINE:COL`. For a package it is `PATH:LINE:COL`, where `PATH` is the file's path relative to the package directory, with `/` between parts (`src/net/http.motl`, `motl.toml`).
 
 `CODE` is one of the error codes in section 11. `LINE` and `COL` are 1-based. `COL` counts Unicode code points, not bytes. `MESSAGE` and `HELP` are defined exactly, for every error, in [MESSAGES.md](MESSAGES.md). They are meant to teach: someone should be able to learn the language from them, starting with an empty file. The compiler stops at the first error it finds, in the order of section 11.
+
+`motlc lsp` speaks the Language Server Protocol on standard input and output. It shows the same first error as the commands above, as the text changes. It also gives hover, go-to-definition, formatting and fix-its (rust/README.md, "The language server").
 
 Any other argument shape prints a usage line to stderr and exits with status 2. So does an input that can't be read or an output file that can't be written.
 
@@ -217,7 +220,7 @@ An editor may show the same program another way, with any indentation and wrappe
 ```
 function multiply_point takes origin: point, factor: i64 returns point
  mutable numbers: array 2 of i64 = array(origin.east, origin.north);
- for index in 0 to length(values: numbers) do
+ for index in 0 until length(values: numbers) do
   set numbers at index to multiply(numbers at index, factor);
  end for
  return make point(east: numbers at 0, north: numbers at 1);

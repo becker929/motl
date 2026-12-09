@@ -23,7 +23,10 @@ pub enum LocalKind {
     Let,
     Var,
     For,
+    /// The `failure` of an `otherwise`.
     Binding,
+    /// The data of the variant a `when ... as NAME` arm matched.
+    Arm,
 }
 
 pub struct Local {
@@ -554,10 +557,15 @@ impl<'a> Fx<'a> {
             Some(t @ (Type::F32 | Type::F64)) => {
                 let shown = self.show(t);
                 let bare = self.bare(t);
+                // `negate(2)` is how a negative literal is written: `negate(2.0)`
+                let float = match e.text.strip_suffix(')') {
+                    Some(inner) => format!("{inner}.0)"),
+                    None => format!("{}.0", e.text),
+                };
                 self.report(
                     "type_mismatch.int_for_float",
                     e.pos,
-                    &[("text", &e.text), ("expected", &shown), ("expected_bare", &bare)],
+                    &[("text", &e.text), ("expected", &shown), ("expected_bare", &bare), ("float", &float)],
                 );
                 return Type::Unknown;
             }
@@ -1011,10 +1019,12 @@ impl<'a> Fx<'a> {
             let local = self.local_mut(i, pos)?;
             local.read = true;
             let t = local.ty.clone();
+            let fact = LocalRef { pos: local.pos, kind: local.kind, ty: t.clone() };
             if t.is_handle() && !ex.handle_ok {
                 self.report("handle_copy", pos, &[("name", name)]);
             }
             self.an.path.insert(path.id, PathRoot::Local);
+            self.an.local.insert(path.id, fact);
             return Some((t, 0));
         }
         let (p, module) = (self.p, self.module);
@@ -1117,7 +1127,7 @@ impl<'a> Fx<'a> {
             LocalKind::Let => Some("not_assignable.let"),
             LocalKind::Param(_) => Some("not_assignable.parameter"),
             LocalKind::For => Some("not_assignable.for_variable"),
-            LocalKind::Binding if matches!(local.ty, Type::Struct(_)) => Some("not_assignable.arm_binding"),
+            LocalKind::Arm => Some("not_assignable.arm_binding"),
             LocalKind::Binding => Some("not_assignable.binding"),
         };
         if let Some(key) = key {
@@ -1131,7 +1141,9 @@ impl<'a> Fx<'a> {
             local.read = true;
         }
         let t = local.ty.clone();
+        let fact = LocalRef { pos: local.pos, kind: local.kind, ty: t.clone() };
         self.an.path.insert(path.id, PathRoot::Local);
+        self.an.local.insert(path.id, fact);
         self.parts(path, t, 0, false, handled)
     }
 
@@ -2519,7 +2531,7 @@ impl<'a> Fx<'a> {
             };
             self.name_check(name, *pos, "variable");
             let text = self.bare(&Type::Struct(id));
-            let local = self.add_local(name, *pos, LocalKind::Binding, Type::Struct(id), text);
+            let local = self.add_local(name, *pos, LocalKind::Arm, Type::Struct(id), text);
             self.flush()?;
             self.scopes.push(vec![local]);
             let r = self.block(&arm.block);
@@ -2690,10 +2702,10 @@ impl<'a> Fx<'a> {
                 let key = match local.kind {
                     LocalKind::Param(_) if local.ty.is_handle() => "unused_variable.handle_parameter",
                     LocalKind::Param(_) => "unused_variable.parameter",
-                    LocalKind::Let | LocalKind::Var | LocalKind::For | LocalKind::Binding if local.changed => {
+                    LocalKind::Let | LocalKind::Var | LocalKind::For | LocalKind::Binding | LocalKind::Arm if local.changed => {
                         "unused_variable.write_only"
                     }
-                    LocalKind::Let | LocalKind::Var | LocalKind::For | LocalKind::Binding => "unused_variable.local",
+                    LocalKind::Let | LocalKind::Var | LocalKind::For | LocalKind::Binding | LocalKind::Arm => "unused_variable.local",
                 };
                 return err(key, local.pos, &[n]);
             }

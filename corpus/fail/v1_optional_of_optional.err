@@ -1,2 +1,2 @@
 error: unknown_type at 3:22: An optional can't hold `optional i64`, another optional.
-  help: Write `optional i64`, with one `?`. To tell two kinds of nothing apart, declare a choice.
+  help: Write `optional i64`, with one `optional`. To tell two kinds of nothing apart, declare a choice.

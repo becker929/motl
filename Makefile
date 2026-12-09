@@ -46,13 +46,15 @@ rust-check: rust
 
 # The fast tier: the Rust compiler's checks, the lexicons and the tables built
 # from them, the grammar (LL(1), and the same as SPEC.md's), the stored form of
-# every program and document, the reading-aloud test, and the corpus against the Rust compiler.
+# every program and document, the reading-aloud test, the language server
+# (tools/lsp_check.py), and the corpus against the Rust compiler.
 check-steps: rust-check
 	python3 -I tools/lexicon.py
 	python3 -I tools/grammar.py
 	rust/target/release/motlc fmt --check corpus
 	rust/target/release/motlc fmt --check --markdown README.md SPEC.md targets/http_server/TUTORIAL.md
 	python3 -I tools/read_aloud.py --check
+	python3 -I tools/lsp_check.py
 	python3 -I tools/run_corpus.py rust
 
 # The long tier: the unit tests marked #[ignore] and 20,000 more fuzz cases.

@@ -311,6 +311,15 @@ fn format_text(src: &str) -> Option<String> {
     Some(text)
 }
 
+/// The stored form of a file's text, for the language server: `None` if
+/// it doesn't parse, or says `// format: off`.
+pub fn stored_form(src: &str) -> Option<String> {
+    if src.contains("\n// format: off\n") {
+        return None;
+    }
+    format_text(src)
+}
+
 /// A code block in a document: a whole program, statements, or a
 /// function's first line. `None` if it is none of these, or shows an error.
 fn format_block(code: &str) -> Option<String> {

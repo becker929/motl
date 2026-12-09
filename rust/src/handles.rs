@@ -358,7 +358,7 @@ pub fn walk(fx: &Fx, body: &Block) -> Result<()> {
         let owned = match local.kind {
             LocalKind::Var | LocalKind::Param(Mode::Sink) => true,
             LocalKind::Param(Mode::Inout) => false,
-            LocalKind::Param(_) | LocalKind::Let | LocalKind::For | LocalKind::Binding => continue,
+            LocalKind::Param(_) | LocalKind::Let | LocalKind::For | LocalKind::Binding | LocalKind::Arm => continue,
         };
         handles.insert(local.name.clone(), (owned, h.name()));
         if let LocalKind::Param(_) = local.kind {

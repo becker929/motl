@@ -106,19 +106,19 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "ascii_operator.ampersand",
         message: r#"`&` is not an operator in MotL."#,
-        help: r#"Write `and(ready, open)`. Both arguments are always evaluated."#,
+        help: r#"Write `and(ready, open)`. The second argument is evaluated only when the first is `true`."#,
         names: false,
     },
     Template {
         key: "ascii_operator.bar",
         message: r#"`|` is not an operator in MotL."#,
-        help: r#"Write `or(ready, open)`. Both arguments are always evaluated."#,
+        help: r#"Write `or(ready, open)`. The second argument is evaluated only when the first is `false`."#,
         names: false,
     },
     Template {
         key: "ascii_operator.bits",
         message: r#"`${ch}` is not an operator in MotL."#,
-        help: r#"Bit operations aren't in MotL yet."#,
+        help: r#"Bit operations are named calls on unsigned integers: `bit_exclusive_or(flags, mask)` for `^`, `bit_not(flags)` for `~`."#,
         names: false,
     },
     Template {
@@ -952,7 +952,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "unknown_type.nested_optional",
         message: r#"An optional can't hold ${type}, another optional."#,
-        help: r#"Write ${type}, with one `?`. To tell two kinds of nothing apart, declare a choice."#,
+        help: r#"Write ${type}, with one `optional`. To tell two kinds of nothing apart, declare a choice."#,
         names: false,
     },
     Template {
@@ -1228,7 +1228,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "type_mismatch.int_for_float",
         message: r#"`${text}` is a whole number, but ${expected} is expected here."#,
-        help: r#"Write a float with a point: `${text}.0`."#,
+        help: r#"Write a float with a point: `${float}`."#,
         names: false,
     },
     Template {
@@ -1504,7 +1504,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "not_a_place.inout",
         message: r#"An `inout` argument must be a variable you can change, and this is not."#,
-        help: r#"Pass a `mutable`, an `inout` parameter, or part of one: `inout buffer`, `inout point.east`, `inout buffer from 0 to 16`."#,
+        help: r#"Pass a `mutable`, an `inout` parameter, or part of one: `inout buffer`, `inout point.east`, `inout buffer from 0 until 16`."#,
         names: false,
     },
     Template {
