@@ -1612,7 +1612,7 @@ H: When an optional is `none`, there is nothing more to know. To say why somethi
 
 [else_not_ending]
 M: This `otherwise` block can reach its end.
-H: The value doesn't exist if the `otherwise` block runs, so the block must leave: end it with `return`, `fail`, `break`, `continue` or `exit(code: ...)`.
+H: The code after it runs only when nothing went wrong, so the block must leave: end it with `return`, `fail`, `break`, `continue` or `exit(code: ...)`.
 ```
 
 ### Handles

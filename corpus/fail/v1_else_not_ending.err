@@ -1,2 +1,2 @@
 error: else_not_ending at 16:2: This `otherwise` block can reach its end.
-  help: The value doesn't exist if the `otherwise` block runs, so the block must leave: end it with `return`, `fail`, `break`, `continue` or `exit(code: ...)`.
+  help: The code after it runs only when nothing went wrong, so the block must leave: end it with `return`, `fail`, `break`, `continue` or `exit(code: ...)`.

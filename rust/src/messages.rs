@@ -1660,7 +1660,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "else_not_ending",
         message: r#"This `otherwise` block can reach its end."#,
-        help: r#"The value doesn't exist if the `otherwise` block runs, so the block must leave: end it with `return`, `fail`, `break`, `continue` or `exit(code: ...)`."#,
+        help: r#"The code after it runs only when nothing went wrong, so the block must leave: end it with `return`, `fail`, `break`, `continue` or `exit(code: ...)`."#,
         names: false,
     },
     Template {
