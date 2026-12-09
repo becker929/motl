@@ -227,11 +227,12 @@ Spaces and newlines only separate tokens; where they are and how many there are 
 A program still has one stored form: the text `motlc fmt` prints from its syntax tree. That text is what a program's files hold, and `make test` fails on a corpus file that differs from it. The stored form is:
 
 - one space of indentation for each block: a function's or test's statements, a struct's fields and a choice's variants are one space in; the statements inside an `if`, `else`, `while`, `for` or `otherwise` are one space deeper than the statement that holds them; in a `match`, each `when` and the `else` are one space deeper than the `match`, and their statements one more;
-- one statement, field, variant, `when`, `else`, `else_if` or `end` per line, never wrapped; `otherwise fail;` stays on its statement's line, and a handler that only does `fail failure;` is stored that way;
+- one statement, field, variant, `when`, `else`, `else_if` or `end` per line; `otherwise fail;` stays on its statement's line, and a handler that only does `fail failure;` is stored that way;
+- lines up to 40 characters wide, so a file reads on a phone as it is stored. A longer line is wrapped: its next rows are two spaces deeper than it. A row may end after `(`, `,` or `=`, or before `then`, `do`, `else`, `returns`, `fails` or `takes`; a function's header breaks before `takes`, `returns` and `fails` first. A line with no break that fits stays wider. A comment too wide is broken between words, and a comment at the end of a line that would make it too wide goes above the line. `motlc fmt --fill` fills each paragraph of comments again;
 - spacing within a line as section 4.2 writes it: no space before `, ; : ) .`, none after `( .`, none between a name or `array` and its `(`, and one space between other tokens;
 - one blank line between items and after the `use` lines, comments where they were, and no labels that section 8.1 leaves out.
 
-An editor may show the same program another way, with any indentation and wrapped to the width of the screen: `motlc fmt --indent N --width W` prints that view. Saving goes back through the formatter, so the files always hold the stored form.
+An editor may show the same program another way, with any indentation and wrapped to the width of the screen: `motlc fmt --indent N --width W` prints that view. The stored form is the view at 1 space and 40 characters, with comments wrapped too. Saving goes back through the formatter, so the files always hold the stored form.
 
 ```
 function multiply_point takes origin: point, factor: i64 returns point
@@ -598,7 +599,8 @@ A `together` block runs calls at the same time, each on its own thread, and ends
 
 ```motl
 together
- play(inout device: speakers, inout notes, inout lines);
+ play(inout device: speakers,
+   inout notes, inout lines);
  steer(inout notes);
 end together
 ```
@@ -1063,4 +1065,5 @@ This section is advice, not rules: no compiler checks it. It describes the shape
 - **Move a loop into a function.** A loop inside a loop is usually a function waiting to be named. `has_at` in the tutorial is the inner loop of `find`. Two levels of blocks is plenty. Past three, the IDE draws the rails darker.
 - **Keep handlers short.** An `otherwise` block says what to do instead, in a line or two: `return`, `fail`, `continue`, or a default value. If it needs more, move that into a function.
 - **Loop over values, not places.** `for value in values do` needs no index, so it needs no proof. Count with `for index in 0 until length(values: values) do` only when the index itself matters.
-- **Name inner results.** Instead of `not(is_some(value: find(...)))`, write `let found: optional u64 = find(...);` and then test `found`. A line with one call is a sentence; a line with four is a puzzle.
+- **Keep lines short.** The stored form wraps at 40 characters, and a wrapped statement is harder to read than two short ones. A statement that wraps is usually one that does too much: split it with `let`.
+- **Name inner results.** Instead of `not(is_some(value: find(...)))`, write `let found: optional u64 = find(...);` and then test `found`. A line with one call is a sentence; a line with four is a puzzle. Put at most one call inside another.

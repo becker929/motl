@@ -96,8 +96,9 @@ fn breaks_before(p: &Piece) -> bool {
 /// A row may end after `(`, `,` or `=`, or before then, do, else, returns,
 /// fails or takes. If breaking after a top-level `=` lets the value fit on
 /// one row, that is the break. Otherwise it is, of the breaks that fit, the
+/// one before takes, returns or fails, the latest that fits; then the
 /// one least deep inside parentheses, and of those the latest; a break
-/// before a word is the last resort, and if none fits, the earliest.
+/// before another word is the last resort, and if none fits, the earliest.
 fn wrap(pieces: &[Piece], lead: usize, cont: usize, width: usize) -> Vec<Vec<Piece>> {
     let mut rows = Vec::new();
     let mut rest = pieces.to_vec();
@@ -136,6 +137,14 @@ fn wrap(pieces: &[Piece], lead: usize, cont: usize, width: usize) -> Vec<Vec<Pie
                 pick = Some(k);
             }
         }
+        // a function's header breaks before `takes`, `returns` or `fails`
+        // first, so each part starts a row
+        if pick.is_none() {
+            let header = |k: &usize| {
+                rest.get(k + 1).is_some_and(|p| matches!(p.kind, TokenKind::Keyword("returns" | "fails" | "takes")))
+            };
+            pick = words.iter().copied().filter(header).filter(|&k| fits(k)).max();
+        }
         if pick.is_none() {
             let ok: Vec<(i64, usize)> = marks.iter().copied().filter(|&(_, k)| fits(k)).collect();
             if let Some(least) = ok.iter().map(|&(d, _)| d).min() {
@@ -166,7 +175,91 @@ struct Printed {
     origins: Vec<u32>,
 }
 
-fn render(parsed: &Parsed, indent: usize, width: Option<usize>) -> Printed {
+/// A comment line that is kept as it is: a test's header, a switch for the
+/// formatter, or one that isn't `// ` and words.
+fn kept_as_is(line: u32, text: &str) -> bool {
+    let Some(body) = text.strip_prefix("// ") else { return true };
+    body.trim().is_empty()
+        || (line <= 2 && (body.starts_with("expect:") || body.starts_with("arguments:")))
+        || body.starts_with("format:")
+        || body.starts_with("  ")
+}
+
+/// A word that would read as the start of a list item if a line began with
+/// it, so a line is never broken before it.
+fn starts_an_item(word: &str) -> bool {
+    matches!(word, "-" | "*" | "|" | "+") || word.strip_suffix('.').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Comments on their own lines, `lead` spaces in, with the source line each
+/// printed line begins (0 for one that continues). With a width, a line
+/// too wide is broken between words; a list item's (`- `) next lines are 2
+/// spaces further in. With `fill` too, the lines of a paragraph (comments on
+/// lines next to each other) are filled again: `motlc fmt --fill` does it
+/// once, and the stored form keeps the lines as they are after.
+fn comment_rows(comments: &[(u32, &str)], lead: usize, width: Option<usize>, fill: bool) -> Vec<(String, u32)> {
+    let pad = " ".repeat(lead);
+    let Some(width) = width else {
+        return comments.iter().map(|&(line, text)| (format!("{pad}{text}"), line)).collect();
+    };
+    let room = width.saturating_sub(lead + 3).max(20);
+    let mut out = Vec::new();
+    // the paragraph being filled: its first source line, its words, and
+    // whether it is a list item
+    let mut para: Option<(u32, Vec<&str>, bool)> = None;
+    let mut last_line = 0;
+    let flush = |para: &mut Option<(u32, Vec<&str>, bool)>, out: &mut Vec<(String, u32)>| {
+        let Some((first, words, item)) = para.take() else { return };
+        let mut rows: Vec<String> = Vec::new();
+        let mut row = String::new();
+        for word in words {
+            let indent = if item && !rows.is_empty() { 2 } else { 0 };
+            let fits = indent + row.chars().count() + 1 + word.chars().count() <= room;
+            if row.is_empty() || fits || starts_an_item(word) {
+                if !row.is_empty() {
+                    row.push(' ');
+                }
+                row.push_str(word);
+            } else {
+                rows.push(std::mem::take(&mut row));
+                row.push_str(word);
+            }
+        }
+        rows.push(row);
+        for (k, row) in rows.into_iter().enumerate() {
+            let hang = if item && k > 0 { "  " } else { "" };
+            out.push((format!("{pad}// {hang}{row}"), if k == 0 { first } else { 0 }));
+        }
+    };
+    for &(line, text) in comments {
+        let joins = fill && line == last_line + 1 && para.is_some();
+        last_line = line;
+        if kept_as_is(line, text) {
+            // a hanging line of a list item joins it
+            let hangs = text.strip_prefix("//   ").is_some_and(|b| !b.starts_with(' '));
+            if let (true, true, Some((_, words, true))) = (joins, hangs, para.as_mut()) {
+                words.extend(text.split_whitespace().skip(1));
+                continue;
+            }
+            flush(&mut para, &mut out);
+            out.push((format!("{pad}{text}"), line));
+            continue;
+        }
+        let body = text.get(3..).unwrap_or_default();
+        let item = body.starts_with("- ");
+        if !joins || item {
+            flush(&mut para, &mut out);
+        }
+        match para.as_mut() {
+            Some((_, words, _)) => words.extend(body.split_whitespace()),
+            None => para = Some((line, body.split_whitespace().collect(), item)),
+        }
+    }
+    flush(&mut para, &mut out);
+    out
+}
+
+fn render(parsed: &Parsed, indent: usize, width: Option<usize>, fill: bool) -> Printed {
     let tokens = &parsed.tokens;
     let line_of = |i: usize| tokens.get(i).map_or(0, |t| t.pos.line);
     let (mut own, mut trailing): (Vec<&Comment>, BTreeMap<usize, Vec<&str>>) = (Vec::new(), BTreeMap::new());
@@ -193,10 +286,10 @@ fn render(parsed: &Parsed, indent: usize, width: Option<usize>) -> Printed {
             Line::Code { depth, pieces } => (*depth, pieces),
         };
         let lead = indent * depth;
+        let mut above: Vec<(u32, &str)> = Vec::new();
         if let Some(first) = pieces.iter().map(|p| p.index).min() {
             while let Some(c) = own.next_if(|c| c.before <= first) {
-                out.push(format!("{}{}", " ".repeat(lead), c.text));
-                origins.push(c.line);
+                above.push((c.line, &c.text));
             }
         }
         let cont = lead + 2 * indent.max(1);
@@ -204,7 +297,21 @@ fn render(parsed: &Parsed, indent: usize, width: Option<usize>) -> Printed {
             Some(w) => wrap(pieces, lead, cont, w),
             None => vec![pieces.clone()],
         };
-        let mut trail: Vec<&str> = Vec::new();
+        // A comment at the end of a line that would make it too wide goes
+        // above the line instead.
+        let mut trail: Vec<&str> = pieces.iter().flat_map(|p| trailing.remove(&p.index).unwrap_or_default()).collect();
+        if let (Some(w), Some(last)) = (width, rows.last()) {
+            let start = if rows.len() == 1 { lead } else { cont };
+            let wide = start + span(last) + trail.iter().map(|c| 1 + c.chars().count()).sum::<usize>();
+            if wide > w {
+                let line = pieces.first().map_or(0, |p| line_of(p.index));
+                above.extend(trail.drain(..).map(|c| (line, c)));
+            }
+        }
+        for (text, origin) in comment_rows(&above, lead, width, fill) {
+            out.push(text);
+            origins.push(origin);
+        }
         for (r, row) in rows.iter().enumerate() {
             let line_no = u32::try_from(out.len() + 1).unwrap_or(u32::MAX);
             let mut col = if r == 0 { lead } else { cont };
@@ -217,7 +324,6 @@ fn render(parsed: &Parsed, indent: usize, width: Option<usize>) -> Printed {
                     col += g;
                 }
                 places.insert(p.index, (line_no, u32::try_from(col + 1).unwrap_or(u32::MAX)));
-                trail.extend(trailing.remove(&p.index).unwrap_or_default());
                 s.push_str(&p.text);
                 col += p.text.chars().count();
                 prev = Some(p);
@@ -235,9 +341,10 @@ fn render(parsed: &Parsed, indent: usize, width: Option<usize>) -> Printed {
             }
         }
     }
-    for c in own {
-        out.push(c.text.clone());
-        origins.push(c.line);
+    let rest: Vec<(u32, &str)> = own.map(|c| (c.line, c.text.as_str())).collect();
+    for (text, origin) in comment_rows(&rest, 0, width, fill) {
+        out.push(text);
+        origins.push(origin);
     }
     for c in trailing.into_values().flatten() {
         out.push(c.to_string());
@@ -253,10 +360,14 @@ fn render(parsed: &Parsed, indent: usize, width: Option<usize>) -> Printed {
 /// Where each source token, by its (line, column), moved to.
 type Moved = HashMap<(u32, u32), (u32, u32)>;
 
+/// How wide the stored form's lines are: a phone's width (ROADMAP.md,
+/// principle 3). A line wider than this is one the formatter can't break.
+pub const STORED_WIDTH: usize = 40;
+
 /// The stored form of a program, and where its tokens moved to.
-fn stored(src: &str) -> Option<(String, Moved)> {
+fn stored(src: &str, fill: bool) -> Option<(String, Moved)> {
     let parsed = parse(src)?;
-    let printed = render(&parsed, 1, None);
+    let printed = render(&parsed, 1, Some(STORED_WIDTH), fill);
     let moved = printed
         .places
         .iter()
@@ -269,7 +380,7 @@ fn stored(src: &str) -> Option<(String, Moved)> {
 /// line each of its lines begins.
 fn view(src: &str, indent: usize, width: Option<usize>) -> Option<(String, Vec<u32>)> {
     let parsed = parse(src)?;
-    let printed = render(&parsed, indent, width);
+    let printed = render(&parsed, indent, width, false);
     Some((printed.text, printed.origins))
 }
 
@@ -299,14 +410,25 @@ const FIXED_BY_FORMAT: &[&str] = &["bad_whitespace", "wrong_label"];
 
 /// The stored form of a file's text, with its `// expect: error` header
 /// moved to where the same token now stands.
-fn format_text(src: &str) -> Option<String> {
-    let (text, moved) = stored(src)?;
+fn format_text(src: &str, fill: bool) -> Option<String> {
+    let (text, moved) = stored(src, fill)?;
     let first = src.split('\n').next().unwrap_or_default();
-    if let Some((code, Some(old))) = expect_header(first) {
-        if let Some(&(line, col)) = moved.get(&old) {
-            let rest = text.split_once('\n').map_or("", |(_, rest)| rest);
-            return Some(format!("// expect: error {code} {line}:{col}\n{rest}"));
+    let rest = text.split_once('\n').map_or("", |(_, rest)| rest);
+    match expect_header(first) {
+        Some((code, Some(old))) => {
+            if let Some(&(line, col)) = moved.get(&old) {
+                return Some(format!("// expect: error {code} {line}:{col}\n{rest}"));
+            }
         }
+        // a line alone: where the line's first token went
+        Some((code, None)) => {
+            let old: Option<u32> = first.rsplit(' ').next().and_then(|n| n.parse().ok());
+            let first_token = moved.iter().filter(|(from, _)| Some(from.0) == old).min_by_key(|(from, _)| from.1);
+            if let Some((_, &(line, _))) = first_token {
+                return Some(format!("// expect: error {code} {line}\n{rest}"));
+            }
+        }
+        None => {}
     }
     Some(text)
 }
@@ -317,27 +439,27 @@ pub fn stored_form(src: &str) -> Option<String> {
     if src.contains("\n// format: off\n") {
         return None;
     }
-    format_text(src)
+    format_text(src, false)
 }
 
 /// A code block in a document: a whole program, statements, or a
 /// function's first line. `None` if it is none of these, or shows an error.
-fn format_block(code: &str) -> Option<String> {
-    if let Some((text, _)) = stored(code) {
+fn format_block(code: &str, fill: bool) -> Option<String> {
+    if let Some((text, _)) = stored(code, fill) {
         return Some(text);
     }
-    if let Some((text, _)) = stored(&format!("function main\n{code}end function\n")) {
+    if let Some((text, _)) = stored(&format!("function main\n{code}end function\n"), fill) {
         let lines: Vec<&str> = text.split('\n').collect();
         let inner = lines.get(1..lines.len().saturating_sub(2)).unwrap_or_default();
         let body: Vec<&str> = inner.iter().map(|l| l.get(1..).unwrap_or_default()).collect();
         return Some(body.join("\n") + "\n");
     }
-    let (text, _) = stored(&format!("{code}end function\n"))?;
+    let (text, _) = stored(&format!("{code}end function\n"), fill)?;
     text.strip_suffix("end function\n").map(str::to_string)
 }
 
 /// A document with its ```motl blocks in the stored form.
-fn format_markdown(src: &str) -> String {
+fn format_markdown(src: &str, fill: bool) -> String {
     let mut out = String::new();
     let mut block: Option<String> = None;
     for line in src.split_inclusive('\n') {
@@ -349,7 +471,7 @@ fn format_markdown(src: &str) -> String {
                 }
             }
             Some(code) if line == "```" || line == "```\n" => {
-                out.push_str(&format_block(code).unwrap_or_else(|| code.clone()));
+                out.push_str(&format_block(code, fill).unwrap_or_else(|| code.clone()));
                 out.push_str(line);
                 block = None;
             }
@@ -379,8 +501,9 @@ fn motl_files(path: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
     }
 }
 
-pub const USAGE: &str = "usage: motlc fmt [--check [--strict]] [--print] PATH...      the stored form (- reads standard input)
-       motlc fmt --markdown [--check | --print] FILE.md... the ```motl blocks of documents
+pub const USAGE: &str = "usage: motlc fmt [--check [--strict]] [--print] [--fill] PATH...      the stored form (- reads standard input)
+       motlc fmt --markdown [--check | --print] [--fill] FILE.md... the ```motl blocks of documents
+       (--fill fills each paragraph of comments again to the width)
        motlc fmt --indent N [--width W] [--origins] FILE   a view: N spaces a block, lines up to W";
 
 struct Options {
@@ -389,6 +512,7 @@ struct Options {
     strict: bool,
     markdown: bool,
     origins: bool,
+    fill: bool,
     indent: Option<usize>,
     width: Option<usize>,
     paths: Vec<String>,
@@ -401,6 +525,7 @@ fn options(args: &[String]) -> Option<Options> {
         strict: false,
         markdown: false,
         origins: false,
+        fill: false,
         indent: None,
         width: None,
         paths: Vec::new(),
@@ -413,6 +538,7 @@ fn options(args: &[String]) -> Option<Options> {
             "--strict" => o.strict = true,
             "--markdown" => o.markdown = true,
             "--origins" => o.origins = true,
+            "--fill" => o.fill = true,
             "--indent" => o.indent = Some(it.next()?.parse().ok().filter(|&n| (1..=8).contains(&n))?),
             "--width" => o.width = Some(it.next()?.parse().ok()?),
             _ if a.starts_with("--") => return None,
@@ -459,7 +585,7 @@ pub fn run(args: &[String]) -> (String, String, u8) {
     if o.markdown {
         for path in &o.paths {
             let Ok(src) = read(path) else { return (out, format!("motlc: cannot read {path}\n"), 2) };
-            let text = format_markdown(&src);
+            let text = format_markdown(&src, o.fill);
             if o.print {
                 out.push_str(&text);
             } else if text != src {
@@ -489,7 +615,7 @@ pub fn run(args: &[String]) -> (String, String, u8) {
         if src.contains("\n// format: off\n") || fixed {
             continue;
         }
-        let Some(text) = format_text(&src) else {
+        let Some(text) = format_text(&src, o.fill) else {
             if o.strict {
                 out.push_str(&format!("{path}: does not parse\n"));
                 bad += 1;
@@ -527,7 +653,7 @@ mod tests {
 
     fn fmt(src: &str) -> Option<String> {
         let src = src.to_string();
-        crate::on_big_stack(move || format_text(&src)).flatten()
+        crate::on_big_stack(move || format_text(&src, false)).flatten()
     }
 
     #[test]
@@ -553,6 +679,25 @@ mod tests {
     #[test]
     fn leaves_what_does_not_parse() {
         assert_eq!(fmt("function main\n"), None);
+    }
+
+    #[test]
+    fn the_stored_form_fits_a_phone() {
+        let src = "// A comment that runs on well past forty characters, as prose does.\nfunction show takes first: i64, second: i64, third: i64\n print_i64(value: add(first, multiply(second, third))); // the sum, shown\nend function\n";
+        let text = fmt(src).expect("parses");
+        assert!(text.lines().all(|l| l.chars().count() <= STORED_WIDTH), "{text}");
+        assert!(text.contains("\nfunction show\n  takes "), "breaks before takes: {text}");
+        assert!(text.contains(" // the sum, shown\n print_i64("), "the comment goes above: {text}");
+        assert_eq!(fmt(&text).as_deref(), Some(text.as_str()), "stable");
+    }
+
+    #[test]
+    fn filling_joins_a_paragraph() {
+        let src = "// one\n// two\nfunction main\nend function\n";
+        let src = src.to_string();
+        let filled = crate::on_big_stack(move || format_text(&src, true)).flatten();
+        assert_eq!(filled.as_deref(), Some("// one two\nfunction main\nend function\n"));
+        assert_eq!(fmt("// one\n// two\nfunction main\nend function\n").as_deref(), Some("// one\n// two\nfunction main\nend function\n"));
     }
 
     #[test]

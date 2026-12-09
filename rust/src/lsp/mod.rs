@@ -1138,7 +1138,8 @@ end function
         assert!(diagnostics_for(&sent, &main).is_empty());
         let found = answer(&sent, 1);
         assert_eq!(found.at(&["result", "uri"]), Some(&Json::str(&geometry)));
-        assert_eq!(range_of(found.get("result").unwrap()), (9, 16, 9, 20));
+        let line = geometry_text.lines().position(|l| l == "public function area").unwrap() as u64;
+        assert_eq!(range_of(found.get("result").unwrap()), (line, 16, line, 20));
         assert!(hover_text(&sent, 2).contains("geometry.area takes location: geometry.point returns i64"));
         assert_eq!(answer(&sent, 3).at(&["result", "uri"]), Some(&Json::str(&geometry)));
         assert_eq!(range_of(answer(&sent, 4).get("result").unwrap()), (0, 0, 0, 0), "the module's file");
