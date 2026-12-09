@@ -71,7 +71,7 @@ Explicit match arms added most of the new lines. Phase 2's node table should mor
 5. **One source for built-ins (phase 2).** Done 8 Dec. `rust/tools/gen_builtins.py` writes the names, signatures, labels, C names and parameter types from SPEC.md's tables, and checks each runtime function against `motl_rt.h`. `make check` fails if the table is stale. Hand-copied tables drifted during the #4 merge.
 6. **One parser (phase 2).** Done 8 Dec. `motlc fmt` prints the stored form from the compiler's own parser; `tools/format.py`, its separate parser and the v0.1 converter are gone. It printed the same text as `format.py` for every program, view and document it parses.
 7. **Smaller code (phase 2).** Done 8 Dec. The parser numbers every expression, statement and path (`ExprId`, `StmtId`, `PathId`, unique across modules), and the checker keeps its facts in tables by number instead of hash maps keyed by node addresses. `rust/src/walk.rs` is one walk, made in a borrowing and a changing form, that replaced four hand-written ones (mentions, struct literals, reachable calls, declared names). It saved less than hoped: 82 code lines net, and no `.clone()` calls, because those copy types and names, not node keys. The passes that follow control flow keep their own walks.
-8. **A second opinion (phase 3).** A reference interpreter runs programs; its results must match the compiled C. It brings back what three-way agreement gave, and later powers a step debugger.
+8. **A second opinion (phase 3).** Done 8 Dec. `motlc run` checks a program as `motlc` does, then runs it from the checked tree with no C compiler; all 551 corpus programs give the same output, trap and status both ways, and the fuzzer compares the two. It brings back what three-way agreement gave, and later powers a step debugger.
 9. **Language server (phase 3).** Errors as you type, hover that shows `less(a, b)` as `a < b`, go-to-definition, fix-its from help texts.
 10. **WebAssembly (phase 4).** The IDE checks and formats code on the phone, with no server.
 
@@ -113,7 +113,7 @@ A self-hosted compiler is a MotL compiler written in MotL. It comes after the en
 | Risk | Why it matters | Response |
 | --- | --- | --- |
 | DSP speed | Bounds checks and missed vectorization could cost 2–5× in inner loops | Benchmark against hand-written C in `render`. Settle proven-or-handled indexing first |
-| Losing the second opinion | Three agreeing compilers caught real bugs | Accepted 8 Dec for phase 2. The interpreter in phase 3 restores it; until then the fuzzer, sanitizers and the corpus carry the load |
+| Losing the second opinion | Three agreeing compilers caught real bugs | Accepted 8 Dec for phase 2. Restored 8 Dec by the interpreter (step 8): the corpus and the fuzzer run each program both ways |
 | Live is mostly interface | Editing clips and arrangement is decades of work; the engine is the smaller part | The editing interface may stay a web app driven by `hands` |
 | Borrow-checker friction | Compiler passes rewrite trees in place | Typed ids into one node table |
 | Scope creep in `realtime` | A full effect system is a research project | Start with a fixed list of banned calls, then grow |

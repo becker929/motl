@@ -1,6 +1,6 @@
 # The Rust compiler
 
-This is MotL's compiler, and since phase 2 its only one (ROADMAP.md). It reads `.motl` files and writes C99. This file says how it stays safe on any input.
+This is MotL's compiler, and since phase 2 its only one (ROADMAP.md). It reads `.motl` files and writes C99. It can also run them itself, in a reference interpreter (`motlc run`). This file says how both stay safe on any input.
 
 ## Commands
 
@@ -8,6 +8,8 @@ This is MotL's compiler, and since phase 2 its only one (ROADMAP.md). It reads `
 make rust                       # build rust/target/release/motlc and motlc_fuzz
 make rust-check                 # clippy, unit tests, 2,000 fuzz cases; part of make check
 make fuzz-rust FUZZ_SECONDS=3600 SEED=7   # a longer fuzz run
+make fuzz-interp FUZZ_SECONDS=600 SEED=7  # fuzz, comparing the interpreter with clang's build
+rust/target/release/motlc run hello.motl  # run a program in the interpreter
 python3 -I tools/rust_target.py --report  # what is in rust/target
 ```
 
@@ -25,6 +27,12 @@ python3 -I tools/rust_target.py --report  # what is in rust/target
 | `src/package.rs` `words.rs` | `motl.toml`, `glossary.txt`, modules, names made of words |
 | `src/check.rs` `body.rs` `handles.rs` | Program checks, function bodies, the handle walk. Facts about nodes go in `check::Annot`, by node number |
 | `src/emitter.rs` | The C |
+| `src/interp/mod.rs` | The interpreter: a run, its ending, and the test harness |
+| `src/interp/value.rs` | Its values, one variant per kind |
+| `src/interp/ops.rs` | Arithmetic, comparisons and conversions, with their traps |
+| `src/interp/eval.rs` | Statements, expressions, places and calls |
+| `src/interp/builtin.rs` | The built-ins, one arm each, and the runtime functions of SPEC.md section 9 |
+| `src/interp/system.rs` | The print buffer, files, sockets and the clock |
 | `src/error.rs` | Positions, errors, and lookups that report compiler bugs |
 | `src/messages.rs` `lexicon_data.rs` `nfc_data.rs` | Generated tables: don't edit them |
 
@@ -38,8 +46,11 @@ Some lookups can't fail in a correct compiler. A failure there is a compiler bug
 - The body checker and the emitter can't stop mid-expression. They record the bug, use a placeholder and go on. The bug is reported at the end of the statement or program. It outranks every other error found with it.
 - `main` catches any panic that slips through. It reports that as `internal_error` too, never a backtrace.
 - Arithmetic that overflows stops release builds as well (`overflow-checks`). Wrong numbers in the C are worse than an error.
+- The interpreter follows the same rules. A broken assumption there is a bug in the interpreter, reported as `internal_error` with exit status 1.
 
 Two things bound the stack. The parser stops at 200 levels of nesting (`nesting_too_deep`, SPEC.md section 4.3). So every later pass recurses at most that deep. Each compilation also runs on a 64 MiB thread, far more than 200 levels need. Deep recursion the limit doesn't bound is written as a loop. That covers struct definitions in the C, and the module, type and call graphs.
+
+The interpreter runs on the same thread. MotL has no recursion, so a program's calls nest at most as deep as its call graph. A chain of thousands of functions, each calling the next, could still fill the stack. So each call checks how much stack is used. Past half of it, the run stops with exit status 2 and says where. That is about 7,600 simple calls deep.
 
 ## Exhaustive matches
 
@@ -48,14 +59,14 @@ Some `match`es are on syntax-tree types or on `Type`. These name every variant: 
 ## Tests
 
 - **Unit tests** (`cargo test`). Each pass has its own, from tokens to the order of C types. One more checks that the compiler has no dependencies.
-- **The corpus** (`tools/run_corpus.py`). Every program in `corpus/`, with its expected output or error.
+- **The corpus** (`tools/run_corpus.py`). Every program in `corpus/`, with its expected output or error. It runs twice: compiled with clang, and in the interpreter. The two must agree.
 - **The fuzzer** (`motlc_fuzz`). See below.
 
 The tests come in two tiers. Times are warm, on a 2-core Linux machine.
 
 | Command | When | What | Time |
 |---|---|---|---|
-| `make check` | Every CI run, and before each commit | Clippy, the unit tests, 2,000 fuzz cases, the lexicon, grammar and stored-form checks, and the corpus against this compiler | 11 s; 15 s after an edit |
+| `make check` | Every CI run, and before each commit | Clippy, the unit tests, 2,000 fuzz cases, the lexicon, grammar and stored-form checks, and the corpus through this compiler and the interpreter | 11 s; 15 s after an edit |
 | `make test-long` | Before a merge, and on a schedule in CI | What `check` leaves out: unit tests marked `#[ignore]` and 20,000 fuzz cases | 30 s |
 | `make test` | Before a release | Both | 45 s |
 
@@ -73,6 +84,10 @@ Each mutant is compiled twice, in the same process. The fuzzer saves anything th
 - an error positioned outside the file;
 - a case slower than `--hang` seconds (10 by default), caught by a watchdog thread.
 
+Each mutant that compiles also runs in the interpreter. It runs in memory, with a step limit and no calls to the OS: a runtime function that reaches the OS stops it. A panic or an `internal_error` there is a finding too. Only about 1 mutant in 100 compiles, so this costs little.
+
+With `--against-c` (`make fuzz-interp`), the fuzzer also builds each of those mutants with clang and runs it, with the flags of SPEC.md section 14.1. The exit status, standard output and standard error must match the interpreter's. A mismatch is a finding. This needs clang, which takes about 0.1 s for each mutant it builds: 30,000 cases took 27 s. So `make check` leaves it out.
+
 Findings go to `build/fuzz/`. Each is a `finding-N.motl` with a `.txt` saying why. Each cause is saved once. The case being compiled is always in `build/fuzz/current.motl` too. So an abort still leaves its input behind.
 
 ```bash
@@ -81,7 +96,54 @@ make fuzz-rust FUZZ_SECONDS=600 SEED=7
 
 It runs from the release build, about 5,000 cases a second.
 
-The fuzzer checks the compiler. `targets/fuzz_http.py` checks a program the compiler built.
+The fuzzer checks the compiler and the interpreter. `targets/fuzz_http.py` checks a program the compiler built.
+
+## The interpreter
+
+`motlc run` runs a program with no C compiler (ROADMAP.md step 8). SPEC.md section 1 gives its command line.
+
+```bash
+motlc run hello.motl            # run main
+motlc run --test PACKAGE_DIR    # run the tests
+```
+
+It checks the program exactly as `motlc` does. Errors come out the same, with exit status 1. Then it walks the checked syntax tree, in the same process. It reads the checker's facts in `check::Annot`: types, what each name means, and which function each call reaches.
+
+It was written from SPEC.md and the runtime's documented behavior, not from the emitter. So each can check the other. A run must show what the compiled program shows:
+
+- the same bytes on standard output, buffered the same way;
+- the same trap line on standard error;
+- the same exit status: 0, the `exit` code, or 101 after a trap.
+
+With `--test`, it prints what the C test harness prints. Each test runs as if in its own process, so a trap ends only that test.
+
+Some rules it keeps, each as SPEC.md says:
+
+- Integers trap where `runtime/motl_ops.h` traps. Floats follow IEEE 754, with no fused multiply-add except `fused_multiply_add`.
+- `and` and `or` stop early.
+- Values are copied. An array is shared until one copy is written, so copies stay cheap.
+- An `inout` argument is written back to the caller's variable, even when the call fails. A slice is a view of the caller's array.
+- Every index is checked at run time, even one the checker proved. An `otherwise` handler runs when an index is out of range.
+- The runtime functions of SPEC.md section 9 use Rust's standard library only.
+
+One place holds each thing to extend. A new built-in is one arm in `builtin.rs`. A new kind of value is one variant in `value.rs`.
+
+It is a tree walker, so it runs slower than the compiled program. But it needs no clang, so it starts at once. The whole corpus runs in it in under a second.
+
+### What it can't do
+
+Some runtime contracts need more than Rust's standard library gives. These are the gaps:
+
+- **`connection_abort`** needs `SO_LINGER` set to 0, which stable Rust can't set. The run stops: it prints `motlc run: connection_abort, at WHERE, needs SO_LINGER, ...` to standard error and exits with status 2. A server that aborts a silent client, as an `http_server` target solution may, needs the compiled program.
+- **`tcp_listen`** ignores its backlog. The standard library picks its own.
+- **`file_close` and `listener_close`** never fail. The standard library closes without reporting errors.
+- **A closed pipe on standard output** gives `broken_pipe` from `write_standard_output`, or a trap `io` from `print`. Rust ignores the SIGPIPE signal, so the error comes back. The compiled program is killed by the signal instead, unless its parent ignores SIGPIPE too.
+- **The monotonic clock** starts at one hour when the run starts. SPEC.md doesn't fix where it starts. The compiled program reads the system's clock.
+- **Very large arrays.** A run stops with status 2 if a value would hold more than 2^24 plain values in all. Each takes 32 bytes, so that is 512 MiB.
+- **Very long call chains** stop with status 2, as Never panic says.
+- **Setting a whole `inout` slice parameter** (`set values to ...` in a function that takes `inout values: slice of T`) stops with status 2. The checker accepts it, but SPEC.md section 7.3 gives it no meaning. The C that `motlc` writes for it doesn't compile.
+
+Arguments after the input are accepted and ignored, because v0.3 programs can't read them.
 
 ## Dependencies
 
@@ -148,11 +210,14 @@ Raise a budget only with the reason in the commit message. `make check-steps` an
 | Debug info | What a debugger needs to map machine code back to source |
 | Fuzzer | A program that feeds another one many changed inputs, looking for failures |
 | Incremental build | A build that reuses saved work, and redoes only what an edit changed |
+| Interpreter | A program that runs another program directly, without compiling it first |
 | Mutant | A seed with random changes |
 | Panic | Rust stopping a program on a broken assumption |
 | Profile | A named set of Cargo build settings, such as `dev` for tests and `release` |
 | Seed | An input a fuzzer starts from |
+| Step limit | How many loop turns and calls the fuzzer lets a made-up program take in the interpreter |
 | Syntax tree | The parsed program: items, statements, values and types |
+| Tree walker | An interpreter that runs a program by visiting its syntax tree, node by node |
 | Target directory | Where Cargo keeps builds: `rust/target` |
 | Toolchain | One Rust version: the compiler, Cargo and Clippy |
 | Watchdog | A thread that stops a run stuck on one case |
