@@ -1,0 +1,7 @@
+// expect: error unhandled_error 6:2
+// file_remove fails with file_error, which must be handled (SPEC.md 9.2).
+constant path: array 9 of u8 = bytes_of(text: "notes.txt");
+
+function main
+ file_remove(path);
+end function

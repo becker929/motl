@@ -834,6 +834,25 @@ uint32_t motl_file_close(motl_file handle) {
     return 0;
 }
 
+uint32_t motl_file_remove(const uint8_t *path, uint64_t path_len) {
+    char cpath[1024];
+    int r;
+    if (!c_path(path, path_len, cpath)) return MOTL_FILE_BAD_PATH + 1;
+    do {
+        r = unlink(cpath);
+    } while (r != 0 && errno == EINTR);
+    if (r != 0) {
+        int e = errno;
+        /* unlink refuses a directory with EPERM on macOS and EISDIR on Linux. */
+        if (e == EPERM || e == EISDIR) {
+            struct stat st;
+            if (lstat(cpath, &st) == 0 && S_ISDIR(st.st_mode)) return MOTL_FILE_IS_DIRECTORY + 1;
+        }
+        return file_err(e);
+    }
+    return 0;
+}
+
 /* Sockets */
 
 static void no_sigpipe(int fd) {

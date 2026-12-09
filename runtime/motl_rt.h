@@ -214,6 +214,9 @@ uint32_t motl_file_open_under(const uint8_t *root, uint64_t root_len, const uint
                               motl_file *out);
 uint32_t motl_file_size(motl_file *handle, uint64_t *size);
 uint32_t motl_file_close(motl_file handle);
+/* SPEC.md section 9.2: removes the entry path, a file or a symbolic link
+ * itself. A directory fails with is_directory and is left as it was. */
+uint32_t motl_file_remove(const uint8_t *path, uint64_t path_len);
 
 /* address is a.b.c.d. SO_REUSEADDR and SO_NOSIGPIPE are set. */
 uint32_t motl_tcp_listen(uint8_t a, uint8_t b, uint8_t c, uint8_t d, uint16_t port, uint32_t backlog, motl_listener *out);

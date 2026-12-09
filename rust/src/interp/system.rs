@@ -464,6 +464,22 @@ pub fn file_size(file: &File) -> Result<u64, u32> {
     file.metadata().map(|m| m.len()).map_err(|e| file_error(&e))
 }
 
+/// `file_remove` (SPEC.md section 9.2): removes the entry, a file or a
+/// symbolic link itself, never a directory.
+pub fn file_remove(path: &[u8]) -> Result<(), u32> {
+    let path = path_of(path)?;
+    std::fs::remove_file(path).map_err(|e| {
+        // unlink refuses a directory with EPERM on macOS and EISDIR on Linux.
+        let directory = matches!(e.raw_os_error(), Some(EPERM | EISDIR))
+            && std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir());
+        if directory {
+            FILE_IS_DIRECTORY
+        } else {
+            file_error(&e)
+        }
+    })
+}
+
 /// `file_open_under`'s rules for `path` (SPEC.md section 9.2): names
 /// joined by single `/`, none empty, `.` or `..`, each 1 to 255 bytes.
 fn under_path_ok(path: &[u8]) -> bool {

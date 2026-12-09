@@ -535,6 +535,10 @@ fn runtime(m: &mut Machine<'_>, name: &str, values: &mut [Value], pos: Pos, modu
             let h = handle(values, 0, pos)?;
             either(system::file_size(file(m, h, pos)?).map(|size| Value::Int(i128::from(size))))
         }
+        "file_remove" => {
+            outside(m, name)?;
+            either(system::file_remove(&bytes(values, 0, pos)?).map(|()| Value::Void))
+        }
         "file_close" | "listener_close" => {
             // std closes without saying whether the close failed.
             close(m, handle(values, 0, pos)?, pos)?;
