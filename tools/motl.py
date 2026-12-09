@@ -3,6 +3,8 @@
     python3 -I tools/motl.py build DIR_OR_FILE [--compiler rust] [--debug] [-o PROGRAM]
     python3 -I tools/motl.py run   DIR_OR_FILE [--compiler ...] [--debug] [-- ARGUMENTS...]
     python3 -I tools/motl.py test  DIR_OR_FILE [--compiler ...] [--debug] [--one N]
+    python3 -I tools/motl.py profile DIR_OR_FILE [--compiler ...] [--seconds N] [--interval MS]
+                             [--report FILE] [-- ARGUMENTS...]
     python3 -I tools/motl.py check-c FILE.c
 
 A build runs the compiler, the emitted-C checker, clang with the fixed
@@ -11,6 +13,9 @@ function of the audio device or MIDI (SPEC.md sections 9.8 and 9.9) also
 links runtime/motl_audio.c and Apple's audio and MIDI frameworks (section
 14.1). Build products go in `.build/` next to the program:
 `PACKAGE/.build/` or `DIR/.build/STEM/`.
+
+`profile` builds the program with -O2 -g and no sanitizers, as NAME-profile
+beside the others, then runs and samples it (tools/profiler.py; section 15.3).
 
 The IDE imports this file and calls build() directly.
 """
@@ -29,9 +34,45 @@ SINGLE_FILE_BUDGET = 1048576
 OPT = {False: ['-O2'], True: ['-O0', '-g']}
 
 
-def flags(debug):
-    """The fixed flags of SPEC.md 14.1, with -O0 -g in place of -O2 for a debug build."""
+def flags(debug, profile=False):
+    """The fixed flags of SPEC.md 14.1, with -O0 -g in place of -O2 for a
+    debug build. A profile build keeps -O2, adds -g and drops the
+    sanitizers (section 15.3)."""
+    if profile:
+        return [f for f in motlkit.CFLAGS if f != '-O2' and not f.startswith(('-fsanitize', '-fno-sanitize'))] + [
+            '-O2', '-g']
     return [f for f in motlkit.CFLAGS if f != '-O2'] + OPT[debug]
+
+
+# Where -O2 merges instructions from several lines into one, clang's line
+# table says line 0; this keeps one of the lines instead. It changes the
+# debug information only, not the code (tools/test_profile.py checks).
+# Compiling only: the linker doesn't take it.
+PROFILE_LINES = ['-mllvm', '-pick-merged-source-locations']
+
+
+def compiling(debug, profile=False):
+    """flags() for compiling C, with PROFILE_LINES for a profile build."""
+    return flags(debug, profile) + (PROFILE_LINES if profile else [])
+
+
+def variant(debug, profile):
+    """The suffix of a build's products and of its runtime's directory."""
+    return '-profile' if profile else ('-debug' if debug else '')
+
+
+# A profile build is signed with this one entitlement, which lets a process
+# of the same user read the program's threads and memory: the sampler in
+# tools/profiler.py. It changes the signature, not the code.
+PROFILE_ENTITLEMENTS = """<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.get-task-allow</key>
+    <true/>
+</dict>
+</plist>
+"""
 
 
 # The runtime's sources: each object's C file first, then what it includes.
@@ -39,16 +80,16 @@ RUNTIME_SOURCES = ('motl_rt.c', 'motl_rt.h', 'motl_ops.h')
 AUDIO_SOURCES = ('motl_audio.c', 'motl_audio.h')
 
 
-def runtime_build(debug, names=RUNTIME_SOURCES):
+def runtime_build(debug, names=RUNTIME_SOURCES, profile=False):
     """A runtime object and its stack usage, built once per mode: motl_rt.c,
     or with AUDIO_SOURCES, motl_audio.c."""
-    d = os.path.join(motlkit.BUILD, 'runtime-debug' if debug else 'runtime')
+    d = os.path.join(motlkit.BUILD, 'runtime' + variant(debug, profile))
     os.makedirs(d, exist_ok=True)
     obj = os.path.join(d, names[0][:-2] + '.o')
     srcs = [os.path.join(motlkit.RUNTIME, n) for n in names]
     if not os.path.exists(obj) or os.path.getmtime(obj) < max(os.path.getmtime(s) for s in srcs):
-        subprocess.run(['clang', *flags(debug), '-fstack-usage', '-I', motlkit.RUNTIME, '-c', srcs[0], '-o', obj],
-                       check=True, cwd=d)
+        subprocess.run(['clang', *compiling(debug, profile), '-fstack-usage', '-I', motlkit.RUNTIME, '-c', srcs[0],
+                        '-o', obj], check=True, cwd=d)
     return obj, obj[:-2] + '.su'
 
 
@@ -161,16 +202,19 @@ def read_budget(pkg):
     return SINGLE_FILE_BUDGET
 
 
-def build(target, compiler=motlkit.DEFAULT, mode='build', debug=False, exe=None):
+def build(target, compiler=motlkit.DEFAULT, mode='build', debug=False, exe=None, profile=False):
     """Build a file or package. mode is 'build' or 'test'. Returns a dict:
     ok, stage ('compile', 'check', 'clang', 'stack' or 'done'), error (text),
-    c (emitted C path), exe, stack (bytes needed, when known)."""
+    c (emitted C path), exe, stack (bytes needed, when known). profile
+    builds for tools/profiler.py instead (section 15.3): -O2 -g, no
+    sanitizers, debug information gathered into PROGRAM.dSYM, and signed
+    with PROFILE_ENTITLEMENTS."""
     target = os.path.abspath(target)
     is_pkg = os.path.isdir(target)
     name = os.path.basename(target.rstrip('/')) if is_pkg else os.path.splitext(os.path.basename(target))[0]
     out_dir = os.path.join(target, '.build') if is_pkg else os.path.join(os.path.dirname(target), '.build', name)
     os.makedirs(out_dir, exist_ok=True)
-    suffix = ('-test' if mode == 'test' else '') + ('-debug' if debug else '')
+    suffix = ('-test' if mode == 'test' else '') + variant(debug, profile)
     c_path = os.path.join(out_dir, name + suffix + '.c')
     exe = exe or os.path.join(out_dir, name + suffix)
     result = {'ok': False, 'c': c_path, 'exe': exe, 'stage': 'compile', 'error': '', 'stack': None}
@@ -189,20 +233,26 @@ def build(target, compiler=motlkit.DEFAULT, mode='build', debug=False, exe=None)
                                          rule=r.rule, text=r.tok.text[:40])
         return result
     result['stage'] = 'clang'
-    rt_obj, rt_su = runtime_build(debug)
-    audio_obj, audio_su = runtime_build(debug, AUDIO_SOURCES) if motlkit.uses_audio(c_text) else (None, None)
+    rt_obj, rt_su = runtime_build(debug, profile=profile)
+    audio_obj, audio_su = (runtime_build(debug, AUDIO_SOURCES, profile) if motlkit.uses_audio(c_text)
+                           else (None, None))
     audio = [audio_obj, *motlkit.AUDIO_FRAMEWORKS] if audio_obj else []
     obj = c_path[:-2] + '.o'
-    p = subprocess.run(['clang', *flags(debug), '-fstack-usage', '-I', motlkit.RUNTIME, '-c', c_path, '-o', obj],
-                       capture_output=True, text=True, cwd=out_dir)
+    p = subprocess.run(['clang', *compiling(debug, profile), '-fstack-usage', '-I', motlkit.RUNTIME, '-c', c_path,
+                        '-o', obj], capture_output=True, text=True, cwd=out_dir)
     if p.returncode != 0:
         result['error'] = p.stderr
         return result
-    p = subprocess.run(['clang', *flags(debug), obj, rt_obj, *audio, '-o', exe], capture_output=True, text=True,
-                       cwd=out_dir)
+    p = subprocess.run(['clang', *flags(debug, profile), obj, rt_obj, *audio, '-o', exe], capture_output=True,
+                       text=True, cwd=out_dir)
     if p.returncode != 0:
         result['error'] = p.stderr
         return result
+    if profile:
+        error = profile_finish(exe)
+        if error:
+            result['error'] = error
+            return result
     result['stage'] = 'stack'
     budget = read_budget(target) if is_pkg else SINGLE_FILE_BUDGET
     over = stack_bound(c_path, obj[:-2] + '.su', rt_su, budget, ['main'] + task_roots(c_path), audio_su)
@@ -220,6 +270,21 @@ def build(target, compiler=motlkit.DEFAULT, mode='build', debug=False, exe=None)
     return result
 
 
+def profile_finish(exe):
+    """Gather a profile build's debug information into PROGRAM.dSYM, so the
+    line tables don't depend on the object files, and sign it with
+    PROFILE_ENTITLEMENTS. Returns an error's text, or ''."""
+    plist = exe + '.entitlements'
+    with open(plist, 'w', encoding='utf-8') as f:
+        f.write(PROFILE_ENTITLEMENTS)
+    for command in (['dsymutil', exe, '-o', exe + '.dSYM'],
+                    ['codesign', '--force', '--sign', '-', '--entitlements', plist, exe]):
+        p = subprocess.run(command, capture_output=True, text=True)
+        if p.returncode != 0:
+            return '%s failed: %s' % (command[0], p.stderr or p.stdout)
+    return ''
+
+
 def program_dir(target):
     target = os.path.abspath(target)
     return target if os.path.isdir(target) else os.path.dirname(target)
@@ -232,6 +297,9 @@ def main(argv):
     cmd, rest = argv[0], argv[1:]
     if cmd == 'check-c':
         return check_c.main(rest)
+    if cmd == 'profile':
+        import profiler  # tools/profiler.py; it needs macOS
+        return profiler.main(rest, __doc__)
     opts = {'compiler': motlkit.DEFAULT, 'debug': False, 'out': None, 'one': None}
     args = []
     i = 0

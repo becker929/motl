@@ -57,6 +57,7 @@ make fuzz-rust  # a longer run of the Rust compiler's fuzzer: make fuzz-rust FUZ
 make lexicon    # regenerate the compiler's word table after editing lexicon/
 make wasm       # build the compiler for the browser: build/motlc.wasm, which the IDE checks and formats with
 make check-wasm # check it against the native compiler, under node
+make profile-test # check the profiler on a program whose hot line is known (macOS, Developer Mode)
 make play       # start the IDE in tmux session motl-ide
 make stop       # stop it
 ```
@@ -65,6 +66,7 @@ make stop       # stop it
 python3 -I tools/motl.py run workspace/scratch          # build and run a package (or a .motl file), with the Rust compiler
 python3 -I tools/motl.py test workspace/scratch         # run its tests
 python3 -I tools/motl.py build FILE --debug   # build without optimizing
+python3 -I tools/motl.py profile workspace/scratch -- ARGS   # run it and report where its time goes, by MotL function and line
 python3 -I targets/check.py http_server workspace/http_server   # check a target
 ```
 
@@ -83,7 +85,7 @@ python3 -I targets/check.py http_server workspace/http_server   # check a target
 | `lexicon/` | the words names are made of: `core.txt` for every program, plus one file per domain (`net`, `audio`, `graph`, `parse`, `time`, `math`). Each word appears once, with what it means |
 | `unicode/` | Unicode 13.0.0 data for the NFC check |
 | `corpus/` | programs that must run, trap, fail with a named error, or pass and fail tests, plus packages (see `corpus/README.md`) |
-| `tools/` | the driver (`motl.py`), the emitted-C checker (`check_c.py`), the corpus runner, the snapshot tool, the grammar checker, the reading-aloud test, and the check of the WebAssembly build (`wasm_check.js`) |
+| `tools/` | the driver (`motl.py`) and its profiler (`profiler.py`), the emitted-C checker (`check_c.py`), the corpus runner, the snapshot tool, the grammar checker, the reading-aloud test, and the check of the WebAssembly build (`wasm_check.js`) |
 | `ide/` | the IDE: `server.py`, the lldb helper `debugger.py`, and the page. It shows MotL at the indent and width you pick, names each mark's job on hover and draws each level of indentation as a rail. It checks and formats code in the browser, running the compiler built for WebAssembly on `wasi.js` and `motlc.js` |
 | `targets/` | the target programs (the five of v0.1, then the audio ones): briefs, fixtures, Python references and a checker, no solutions |
 | `bench/` | speed baselines: `render.c` and `effects.c`, two targets written by hand in C, and `run.py`, which times a MotL solution against one |

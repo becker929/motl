@@ -162,7 +162,7 @@ The projects are small, one or two bars each. `song.txt` has a bit of everything
 
 The engine is the first program large enough to need what v0.6 adds (DECISIONS.md):
 
-- **A profiler.** `python3 -I tools/motl.py profile PACKAGE ARGS...` shows where the time goes, by MotL function and line.
+- **A profiler.** `python3 -I tools/motl.py profile PACKAGE -- ARGS...` shows where the time goes, by MotL function and line (SPEC.md section 15.3).
 - **Vectorizable loops**, if the profile says a hot loop needs them.
 - **Incremental builds**, if building the package gets slow.
 
