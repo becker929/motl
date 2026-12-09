@@ -912,6 +912,8 @@ A program that calls a function of sections 9.8 or 9.9 also links `runtime/motl_
 
 A debug build uses `-O0 -g` in place of `-O2`. Nothing else changes, and since the C has no undefined behavior, the program's behavior is the same.
 
+A profile build (section 15.3) keeps `-O2`, adds `-g`, and leaves out the three `-fsanitize` flags. It is the program that ships, plus line tables.
+
 ### 14.2 Rules
 
 - A function `name` in module `main` becomes the C function `m_name`. In another module `a.b` it becomes `m_a__b__name`. Tests become `t_` followed by their index in check order. Parameters, locals and struct fields `name` become `v_name`, except the fields of the built-in struct `midi_message`, which are the runtime's `motl_midi_message` and keep their names. The compiler's own names start with `t_` followed by a digit, or with `motl_` only when they come from the runtime. MotL names never contain `__` or start with `_`, so these never collide.
@@ -993,6 +995,7 @@ A test build defines `int main(int argc, char **argv)` that calls `motl_start()`
 python3 tools/motl.py build DIR_OR_FILE [--compiler rust] [--debug] [-o PROGRAM]
 python3 tools/motl.py run   DIR_OR_FILE [--compiler ...] [-- ARGUMENTS...]
 python3 tools/motl.py test  DIR_OR_FILE [--compiler ...]
+python3 tools/motl.py profile DIR_OR_FILE [--compiler ...] [--seconds N] [--interval MS] [--report FILE] [-- ARGUMENTS...]
 python3 tools/motl.py check-c FILE.c
 ```
 
@@ -1011,6 +1014,18 @@ Clang writes each function's frame size to a `.su` file. The driver takes the ca
 - Statements: blocks, declarations with initializers, expression statements, `if`/`else`, `while (1)`, `break`, `continue`, `return`, and `switch` whose last label is `default:` followed by a call to `motl_trap_internal()`.
 - Not allowed anywhere: `goto`, `union`, `typedef` of anything but a struct, casts to a pointer type, the comma operator, `?:`, `++`/`--`, compound assignment (`+=` and so on), `sizeof` (except `sizeof(TYPE)` as the third argument of `motl_region_take`, section 9.6, and as the second argument of `motl_queue_create`, section 9.7), `alloca`, variable-length arrays, `__builtin` anything, `asm`, `volatile`, `register`, `extern`, `static` local variables, string literals outside a call argument or the `NAMES` table, and calls to anything but `m_`, `t_` and `motl_` functions (the `<stdint.h>` constant macros `INT8_C` … `UINT64_C` are allowed).
 - Functions are only called, never used as values, with one exception for `together` (section 14.2). A task function, `static void NAME(void *P)`, may be named as the first value of an entry in a list of tasks: `motl_task LIST[N] = { { NAME, &ARGUMENTS }, ... };`, with exactly N entries. `motl_task` appears nowhere else. Function pointer types and calls through them, `(*NAME)(`, are not allowed anywhere.
+
+### 15.3 Profiling
+
+`profile` shows where a program spends its time, by MotL function and line. It adds nothing to the program: it samples it from outside, with `tools/profiler.py`.
+
+- **The build.** The flags of a profile build (section 14.1), plus `-mllvm -pick-merged-source-locations` when compiling. Where `-O2` merges instructions from several lines, clang's line table would say line 0; with that flag it keeps one of the lines. The code is the same. The products sit beside the normal and debug builds as `NAME-profile`, with the line tables gathered into `NAME-profile.dSYM`. The program is signed ad hoc with the one entitlement `com.apple.security.get-task-allow`. That lets a process of the same user read the program's threads and memory, as a debugger does. It needs macOS in Developer Mode (`DevToolsSecurity -status`), and no root and no prompt.
+- **The run.** The program runs in the current directory with `ARGUMENTS`, the driver's standard input, output and error, until it ends, or for `--seconds N`, after which it gets SIGTERM. The exit status is the program's, or 128 plus the signal that ended it.
+- **The samples.** Every `--interval` milliseconds (default 1), the profiler suspends the program, reads the registers of each thread that is running, walks its frame-pointer chain, and resumes it. A thread that is waiting (sleeping, or blocked on a queue, a file or the device) gives no sample, so the report is of time on a CPU. At the default the program runs about 2% slower; at `--interval 0.1`, about 20% slower, with ten times the samples.
+- **Names.** `atos` reads the build's line tables, which come from the `#line` directives (section 14.2), inlined functions included. A function is named as MotL names it: `synth.next_frame`, or `main.start` in a package and `start` in a single file, and `test N` for a test. Runtime code inlined into a MotL function is part of that function's line. Other runtime code is `[runtime]` and its C name, and code outside the program is `[system]` and the system's name. The emitted glue (`main`, task functions) is left out.
+- **Lines.** A sample's line is that of the innermost MotL function on its stack. A sample in a function's prologue counts on its header line. One that `-O2` left no single line for counts as `PATH:?`, "no one line, in FUNCTION".
+
+The report goes to standard error after the program's own output, or with `--report FILE` to that file. It gives the number of samples and the wall time, then three tables of the top 15, in columns that fit a phone: self time by function (samples where the function is running), total time by function (samples where it is anywhere on the stack), and self time by line, as `src/synth.motl:155` with the line's text beneath.
 
 ## 16. Where this file narrows the design doc
 

@@ -1,7 +1,7 @@
 # MotL: the Rust compiler, one corpus, the runtime, the IDE.
 # C and OCaml were frozen at v0.2 and live in git history (ROADMAP.md, phase 2).
 
-.PHONY: all rust rust-target rust-check check check-steps test-long test-long-steps test fuzz-rust fuzz-interp kernel threads threads-tsan audio audio-device play stop lexicon wasm check-wasm
+.PHONY: all rust rust-target rust-check check check-steps test-long test-long-steps test fuzz-rust fuzz-interp kernel threads threads-tsan audio audio-device play stop lexicon wasm check-wasm profile-test
 
 all: rust
 
@@ -142,6 +142,12 @@ audio:
 
 audio-device: audio
 	build/test_audio device < /dev/null
+
+# The profiler (tools/profiler.py; SPEC.md section 15.3) on a package whose
+# time goes to one known function and line. It samples a real run, needs
+# macOS in Developer Mode, and takes about 2 s, so it isn't in check-steps.
+profile-test: rust
+	python3 -I tools/test_profile.py
 
 # The IDE runs in tmux session motl-ide on 127.0.0.1:8850. It checks and
 # formats in the browser with build/motlc.wasm, or on the server without it.
