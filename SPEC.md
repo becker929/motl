@@ -43,7 +43,7 @@ motlc run --test INPUT.motl           run a single file's tests
 motlc run --test PACKAGE_DIR          run a package's tests
 ```
 
-It checks the input exactly as the forms above do. An error prints the same two lines and exits with status 1. Then it runs the program in its own process. The run must show what the compiled program shows: the same standard output, the same trap line on stderr, and the same exit status. With `--test`, it prints what the test harness prints (section 13). A v0.3 program can't read its arguments, so `ARGS` are ignored.
+It checks the input exactly as the forms above do. An error prints the same two lines and exits with status 1. Then it runs the program in its own process. The run must show what the compiled program shows: the same standard output, the same trap line on stderr, and the same exit status. With `--test`, it prints what the test harness prints (section 13). `ARGS` are the program's arguments (section 9.5); a test run has none.
 
 A runtime function the interpreter can't provide as section 9 says stops the run. It prints one line to stderr, `motlc run: ` and the reason, and exits with status 2. [rust/README.md](rust/README.md) lists these cases.
 

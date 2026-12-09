@@ -31,6 +31,8 @@ rust/target/release/motlc lsp   # the language server, for an editor (below)
 | `src/interp/mod.rs` | The interpreter: a run, its ending, and the test harness |
 | `src/interp/value.rs` | Its values, one variant per kind |
 | `src/interp/ops.rs` | Arithmetic, comparisons and conversions, with their traps |
+| `src/interp/float.rs` | The math operations, and the text `print_f32` and `print_f64` write |
+| `src/interp/layout.rs` | Types as C lays them out, and their zero values, for regions |
 | `src/interp/eval.rs` | Statements, expressions, places and calls |
 | `src/interp/builtin.rs` | The built-ins, one arm each, and the runtime functions of SPEC.md section 9 |
 | `src/interp/system.rs` | The print buffer, files, sockets and the clock |
@@ -169,6 +171,8 @@ With `--test`, it prints what the C test harness prints. Each test runs as if in
 Some rules it keeps, each as SPEC.md says:
 
 - Integers trap where `runtime/motl_ops.h` traps. Floats follow IEEE 754, with no fused multiply-add except `fused_multiply_add`.
+- `sine`, `power` and the other math operations that aren't exact call the C library's functions (`sinf`, `pow`, ...), as the runtime does, so the bits agree. The runtime calls them from `motl_rt.c`, not inline, so that clang can't fold them at compile time or merge a sine and a cosine into one `sincos`.
+- A region is charged as `motl_rt.c` charges it: each take from the next multiple of 16 bytes, at the element's size in C. So `no_room` comes exactly when it does there.
 - `and` and `or` stop early.
 - Values are copied. An array is shared until one copy is written, so copies stay cheap.
 - An `inout` argument is written back to the caller's variable, even when the call fails. A slice is a view of the caller's array.
@@ -188,11 +192,11 @@ Some runtime contracts need more than Rust's standard library gives. These are t
 - **`file_close` and `listener_close`** never fail. The standard library closes without reporting errors.
 - **A closed pipe on standard output** gives `broken_pipe` from `write_standard_output`, or a trap `io` from `print`. Rust ignores the SIGPIPE signal, so the error comes back. The compiled program is killed by the signal instead, unless its parent ignores SIGPIPE too.
 - **The monotonic clock** starts at one hour when the run starts. SPEC.md doesn't fix where it starts. The compiled program reads the system's clock.
-- **Very large arrays.** A run stops with status 2 if a value would hold more than 2^24 plain values in all. Each takes 32 bytes, so that is 512 MiB.
+- **Very large arrays.** A run stops with status 2 if a value would hold more than 2^24 plain values in all. Each takes 32 bytes, so that is 512 MiB. A slice from `region_take` counts too, so a region the compiled program fills with 100 million `f32` values stops the interpreter.
+- **Regions near 1 TiB.** The interpreter makes a region's memory as it is taken, so `region_create` fails only above 2^40 bytes, as SPEC.md section 9.6 says it must. The compiled program asks `calloc` for all of it at once, and the system may give less. On the Mac this was checked on, sizes from 2^39 to 4 KiB short of 2^40 were given. Above that, up to 2^40, AddressSanitizer refused: `no_memory`, and a warning on standard error.
 - **Very long call chains** stop with status 2, as Never panic says.
-- **Setting a whole `inout` slice parameter** (`set values to ...` in a function that takes `inout values: slice of T`) stops with status 2. The checker accepts it, but SPEC.md section 7.3 gives it no meaning. The C that `motlc` writes for it doesn't compile.
 
-Arguments after the input are accepted and ignored, because v0.3 programs can't read them.
+Arguments after the input go to the program, byte for byte (`argument_count`, `argument_copy`). A test run has none.
 
 ## Dependencies
 
