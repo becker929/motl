@@ -106,6 +106,9 @@ const NET_UNEXPECTED: u32 = 6;
 
 pub const FORMAT_NO_ROOM: u32 = 0;
 
+pub const ARGUMENT_MISSING: u32 = 0;
+pub const ARGUMENT_NO_ROOM: u32 = 1;
+
 fn io_error(e: &std::io::Error) -> u32 {
     match e.raw_os_error() {
         Some(EPIPE) => IO_BROKEN_PIPE,

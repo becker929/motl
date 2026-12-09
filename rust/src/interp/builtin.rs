@@ -296,6 +296,20 @@ fn runtime(m: &mut Machine<'_>, name: &str, values: &mut [Value], pos: Pos, modu
             print(m, float::text(x, false).as_bytes())?;
             ok(Value::Void)
         }
+        "argument_count" => ok(count(m.arguments.len())),
+        "argument_copy" => {
+            let index = u64_arg(values, 0, pos)?;
+            let len = buffer(values, 1, pos)?.len();
+            let argument = usize::try_from(index).ok().and_then(|i| m.arguments.get(i)).cloned();
+            match argument {
+                None => either(Err(system::ARGUMENT_MISSING)),
+                Some(argument) if argument.len() > len => either(Err(system::ARGUMENT_NO_ROOM)),
+                Some(argument) => {
+                    fill_buffer(values, 1, &argument, pos)?;
+                    ok(count(argument.len()))
+                }
+            }
+        }
         "exit" => match u8::try_from(int(values, 0, pos)?) {
             Ok(code) => Err(Stop::Exit(code)),
             Err(_) => Err(trap("exit_range")),

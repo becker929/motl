@@ -41,10 +41,10 @@ fn package(dir: &str, testing: bool) -> Result<String, Failure> {
     Ok(motlc::compile_package(dir, testing)?)
 }
 
-/// `motlc run`: checks, then runs in the interpreter. Its exit status is
-/// the program's.
-fn run(input: &str, testing: bool) -> Result<u8, Failure> {
-    let options = motlc::RunOptions::default();
+/// `motlc run`: checks, then runs in the interpreter with `arguments`.
+/// Its exit status is the program's.
+fn run(input: &str, testing: bool, arguments: Vec<Vec<u8>>) -> Result<u8, Failure> {
+    let options = motlc::RunOptions { arguments, ..motlc::RunOptions::default() };
     let outcome = if std::path::Path::new(input).is_dir() {
         motlc::run_package(input, testing, options)?
     } else {
@@ -59,7 +59,10 @@ fn run(input: &str, testing: bool) -> Result<u8, Failure> {
 static PANIC_AT: Mutex<Option<String>> = Mutex::new(None);
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    // A program's arguments need not be UTF-8 (SPEC.md section 9.5), so
+    // they are read as bytes; motlc's own are read as text.
+    let raw: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    let args: Vec<String> = raw.iter().map(|a| a.to_string_lossy().into_owned()).collect();
     if args.first().is_some_and(|a| a == "fmt") {
         let rest = args.get(1..).unwrap_or_default().to_vec();
         let Some((out, err, status)) = motlc::on_big_stack(move || motlc::fmt(&rest)) else {
@@ -83,8 +86,8 @@ fn main() -> ExitCode {
         }
     }));
     if args.first().is_some_and(|a| a == "run") {
-        // `motlc run [--test] INPUT [ARGS...]`. A v0.3 program can't read
-        // its arguments, so they are accepted and not used.
+        // `motlc run [--test] INPUT [ARGS...]`: ARGS go to the program, as
+        // `argument_copy` gives them. A test run has none.
         let rest = args.get(1..).unwrap_or_default();
         let (testing, rest) = match rest.split_first() {
             Some((flag, rest)) if flag == "--test" => (true, rest),
@@ -98,7 +101,9 @@ fn main() -> ExitCode {
                 return ExitCode::from(2);
             }
         };
-        let result = motlc::on_big_stack(move || run(&input, testing));
+        let first = 2 + usize::from(testing);
+        let arguments = raw.into_iter().skip(first).map(std::os::unix::ffi::OsStringExt::into_vec).collect();
+        let result = motlc::on_big_stack(move || run(&input, testing, arguments));
         return match result.unwrap_or_else(|| Err(Failure::Error(panicked()))) {
             Ok(status) => ExitCode::from(status),
             Err(failure) => report(failure),

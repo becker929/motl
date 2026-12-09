@@ -163,6 +163,8 @@ pub struct Machine<'p> {
     pub sandbox: bool,
     /// Where the stack was when the run began, to tell how much it uses.
     base: usize,
+    /// The program's arguments (SPEC.md section 9.5).
+    pub arguments: Vec<Vec<u8>>,
 }
 
 /// How much stack the calls may use before the run stops: half of what
@@ -178,10 +180,10 @@ fn stack_here() -> usize {
 }
 
 impl<'p> Machine<'p> {
-    pub fn new(p: &'p Program, out: Output, fuel: Option<u64>, sandbox: bool) -> Machine<'p> {
+    pub fn new(p: &'p Program, out: Output, fuel: Option<u64>, sandbox: bool, arguments: Vec<Vec<u8>>) -> Machine<'p> {
         let base = stack_here();
         let start = Instant::now();
-        Machine { p, consts: Vec::new(), out, handles: Vec::new(), start, fuel, sandbox, base }
+        Machine { p, consts: Vec::new(), out, handles: Vec::new(), start, fuel, sandbox, base, arguments }
     }
 
     /// Works out every constant's value. Constants are literals (SPEC.md

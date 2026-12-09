@@ -290,7 +290,7 @@ enum Run {
 /// Runs a mutant that compiled in the interpreter, and with `against`,
 /// as C too.
 fn run_both(bytes: &[u8], c: &str, testing: bool, against: Option<&AgainstC>) -> Run {
-    let options = motlc::RunOptions { memory: true, fuel: Some(FUEL), sandbox: true };
+    let options = motlc::RunOptions { memory: true, fuel: Some(FUEL), sandbox: true, arguments: Vec::new() };
     let run = || motlc::run_file(bytes, "fuzz.motl", testing, options);
     let interp = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
         Err(_) => {
