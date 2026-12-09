@@ -28,3 +28,5 @@ python3 -I tools/run_corpus.py interp        # the interpreter alone, in under a
 `motlc run --test` stands in for `motlc test`, and `motlc run PACKAGE_DIR` for `motlc build`. A `fail/` program must give the same error both ways.
 
 A program the interpreter can't run, such as one that calls `connection_abort`, is skipped, not failed. The runner counts the skipped programs and prints each one with the reason. None are skipped today.
+
+A program that reaches a `together` block is compiled only. The interpreter runs one thread, so it stops at the block with status 2 (SPEC.md section 1). The runner counts these programs apart from the skipped ones, says why, and names each one with the line of its block. A `fail/` program with `together` still runs both ways: the interpreter checks it before it runs.

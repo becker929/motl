@@ -11,7 +11,10 @@ with `motlc test`; pkg/ holds packages, one directory each.
 `interp` is the reference interpreter, `motlc run`: it checks each file as
 the compiler does and runs it in-process, with no clang. A program it
 can't run as the spec says (it stops with status 2 and a `motlc run:`
-line) is counted as skipped, and the runner says how many.
+line) is counted as skipped, and the runner says how many. A program that
+reaches a `together` block is compiled only: the interpreter runs one
+thread, so it stops there (SPEC.md section 1). The runner counts those
+apart and names each one.
 
 Exit status 0 only if every compiler passes every file.
 """
@@ -25,6 +28,9 @@ import motlkit  # noqa: E402
 
 # The ways to run a program: each compiler, and the interpreter.
 RUNNERS = dict(motlkit.COMPILERS, interp=motlkit.INTERPRETER)
+
+# How the interpreter stops at a `together` block (SPEC.md section 1).
+TOGETHER = 'motlc run: together, at '
 
 
 def corpus_name(src):
@@ -131,6 +137,7 @@ def main(argv):
 
     failures = {c: [] for c in compilers}
     skipped = {c: [] for c in compilers}
+    compiled_only = {c: [] for c in compilers}
     disagreements = []
     for f in files:
         want, want_out = expected(f)
@@ -141,6 +148,9 @@ def main(argv):
         texts = {}
         for c in compilers:
             summary, detail, stderr = got[(c, f)]
+            if summary == 'skipped' and detail.startswith(TOGETHER):
+                compiled_only[c].append('%s: together at %s' % (name, detail[len(TOGETHER):].split(',')[0]))
+                continue
             if summary == 'skipped':
                 skipped[c].append('%s: %s' % (name, detail))
                 continue
@@ -176,13 +186,17 @@ def main(argv):
 
     total = len(files)
     for c in compilers:
-        run = total - len(skipped[c])
+        run = total - len(skipped[c]) - len(compiled_only[c])
         note = ', %d skipped' % len(skipped[c]) if skipped[c] else ''
+        if compiled_only[c]:
+            note += ', %d compiled only (they run `together`, and the interpreter runs one thread)' % len(compiled_only[c])
         print('%-6s %3d/%d pass%s' % (c, run - len(failures[c]), run, note))
         for line in failures[c]:
             print('    ' + line)
         for line in skipped[c]:
             print('    skipped ' + line)
+        for line in compiled_only[c]:
+            print('    compiled only ' + line)
     if len(compilers) > 1:
         print('disagreements between compilers: %d' % len(disagreements))
         for line in disagreements:

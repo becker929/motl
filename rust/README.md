@@ -188,7 +188,7 @@ It is a tree walker, so it runs slower than the compiled program. But it needs n
 
 Some runtime contracts need more than Rust's standard library gives. These are the gaps:
 
-- **`together`** needs threads, and the interpreter runs one (SPEC.md section 1, DECISIONS.md v0.5). The run stops where it reaches the block: it prints `motlc run: together, at WHERE, runs its calls on threads, ...` to standard error and exits with status 2. It checks such a program as `motlc` does, so its errors still come out the same.
+- **`together`** needs threads, and the interpreter runs one (SPEC.md section 1, DECISIONS.md v0.5). The run stops where it reaches the block: it prints `motlc run: together, at WHERE, runs its calls on threads, ...` to standard error and exits with status 2. It checks such a program as `motlc` does, so its errors still come out the same. The corpus runner counts these programs as compiled only.
 - **`connection_abort`** needs `SO_LINGER` set to 0, which stable Rust can't set. The run stops: it prints `motlc run: connection_abort, at WHERE, needs SO_LINGER, ...` to standard error and exits with status 2. A server that aborts a silent client, as an `http_server` target solution may, needs the compiled program.
 - **`tcp_listen`** ignores its backlog. The standard library picks its own.
 - **`file_close` and `listener_close`** never fail. The standard library closes without reporting errors.
