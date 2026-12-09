@@ -346,6 +346,7 @@ impl<'a> Finder<'a> {
                 self.expr(cond);
                 self.statements(body);
             }
+            StatementKind::Together(calls) => self.statements(calls),
             StatementKind::For { name, name_pos, lo, hi, body } => {
                 self.expr(lo);
                 if let Some(hi) = hi {

@@ -1,0 +1,2 @@
+error: together_call at 5:3: `print` is a built-in, and a `together` block runs only functions you write.
+  help: Each call in a `together` block runs a function of yours on its own thread. Put the work in a function with no result and no `fails`, and call that function in the block.

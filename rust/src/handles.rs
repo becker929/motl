@@ -246,6 +246,15 @@ impl Walk<'_> {
                 self.else_clause(otherwise, &state)?;
                 Ok(Some(state))
             }
+            // its calls, as call statements one after another (SPEC.md section 11.3)
+            StatementKind::Together(calls) => {
+                for c in &calls.statements {
+                    if let StatementKind::Call { call, .. } = &c.kind {
+                        self.expr(call, &mut state)?;
+                    }
+                }
+                Ok(Some(state))
+            }
             StatementKind::If { cond, then, otherwise } => {
                 self.expr(cond, &mut state)?;
                 let upto = state.len();

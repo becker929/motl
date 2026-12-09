@@ -253,6 +253,10 @@ pub enum StatementKind {
     Fail(Expr),
     Break,
     Continue,
+    /// `together`, calls, `end together` (SPEC.md section 8.7). Each
+    /// statement of the block is a `Call` with no handler; the block opens
+    /// at `together` and closes at its `end`.
+    Together(Block),
 }
 
 pub enum Else {

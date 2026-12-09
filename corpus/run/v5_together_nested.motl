@@ -1,0 +1,34 @@
+// expect: exit 0
+// A call in a `together` block may run its own `together` (SPEC.md
+// section 8.7). Each block ends when all its calls have returned, so the
+// totals are complete when the outer block ends.
+function add_span takes inout total: u64, low: u64, high: u64
+ for value in low until high do
+  set total to add(total, value);
+ end for
+end function
+
+// Cuts its span in two and adds both parts at the same time.
+function add_in_two takes inout total: u64, low: u64, high: u64
+ let middle: u64 = divide_truncate(add(low, high), 2);
+ mutable first: u64 = 0;
+ mutable second: u64 = 0;
+ together
+  add_span(inout total: first, low, high: middle);
+  add_span(inout total: second, low: middle, high);
+ end together
+ set total to add(first, second);
+end function
+
+function main
+ mutable left: u64 = 0;
+ mutable right: u64 = 0;
+ together
+  add_in_two(inout total: left, low: 0, high: 1_000);
+  add_in_two(inout total: right, low: 1_000, high: 2_000);
+ end together
+ print_u64(value: left);
+ print(text: " ");
+ print_u64(value: right);
+ print(text: "\n");
+end function

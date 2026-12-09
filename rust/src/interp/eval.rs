@@ -453,6 +453,11 @@ impl<'p> Machine<'p> {
             StatementKind::Fail(e) => Ok(Flow::Fail(self.expr(f, e)?)),
             StatementKind::Break => Ok(Flow::Break),
             StatementKind::Continue => Ok(Flow::Continue),
+            // The interpreter runs one thread (SPEC.md section 1).
+            StatementKind::Together(_) => Err(Stop::Unsupported(format!(
+                "together, at {}, runs its calls on threads, which the interpreter can't; use the compiled program",
+                self.location(s.pos, Some(f.module))
+            ))),
         }
     }
 

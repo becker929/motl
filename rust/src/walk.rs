@@ -144,6 +144,7 @@ macro_rules! walker {
                         block(v, b);
                     }
                 }
+                StatementKind::Together(calls) => block(v, calls),
                 StatementKind::Return { value: None, .. } | StatementKind::Break | StatementKind::Continue => {}
             }
         }

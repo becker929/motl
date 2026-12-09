@@ -223,7 +223,7 @@ pub struct Program {
 const RANKS: &[&str] = &[
     "unreachable_code", "break_outside", "unknown_name", "unknown_module", "not_public", "unknown_field",
     "unknown_variant", "reserved_name", "unknown_word", "shadowing", "unknown_type", "bad_array_size", "slice_position",
-    "handle_in_value", "wrong_arity", "wrong_label", "not_callable", "not_realtime", "not_indexable", "unproven_index", "mode_mismatch", "not_a_place",
+    "handle_in_value", "together_call", "wrong_arity", "wrong_label", "not_callable", "not_realtime", "not_indexable", "unproven_index", "mode_mismatch", "not_a_place",
     "not_assignable", "exclusive_access", "handle_copy", "unhandled_error", "bad_else", "void_value",
     "unused_result", "no_type_context", "variant_data", "array_length", "missing_field", "duplicate_field", "field_order",
     "bad_conversion", "literal_range", "type_mismatch",

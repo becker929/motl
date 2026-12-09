@@ -2621,7 +2621,67 @@ impl<'a> Fx<'a> {
                 self.flush()?;
                 Ok(true)
             }
+            StatementKind::Together(calls) => {
+                self.together(s.pos, calls)?;
+                Ok(false)
+            }
         }
+    }
+
+    /// A `together` block (SPEC.md section 8.7): each call is a statement of
+    /// its own, checked in order. Exclusive access holds across the calls as
+    /// if they were one, except that several may take a queue `inout`.
+    fn together(&mut self, pos: Pos, calls: &Block) -> Result<()> {
+        if self.realtime {
+            self.report("not_realtime.together", pos, &[]);
+        }
+        self.flush()?;
+        let top = Ex { top: true, ..Ex::default() };
+        // (root, mode, whether it is a queue) of every earlier call's arguments
+        let mut earlier: Vec<(String, Mode, bool)> = Vec::new();
+        for s in &calls.statements {
+            // the parser makes every statement of the block a call
+            let StatementKind::Call { call, .. } = &s.kind else {
+                self.bug(s.pos);
+                return self.flush();
+            };
+            let t = self.expr(call, None, Ex { stmt: true, ..top });
+            match (&call.kind, self.an.call.get(call.id)) {
+                // a call on a struct's name is a struct literal (SPEC.md section 8.2)
+                (ExprKind::Struct { .. }, _) if !t.unknown() => {
+                    self.report("unused_result", call.pos, &[("name", &Self::callee_text(call))]);
+                }
+                (ExprKind::Call { callee, .. }, Some(CallTarget::User(f))) => {
+                    let has_result =
+                        self.p.funcs.get(*f).is_some_and(|info| info.result != Type::Void || info.fails.is_some());
+                    if has_result {
+                        self.report("together_call.result", callee.root_pos, &[("name", &callee.text)]);
+                    }
+                }
+                (ExprKind::Call { callee, .. }, Some(CallTarget::Builtin | CallTarget::NegLiteral)) => {
+                    self.report("together_call.builtin", callee.root_pos, &[("name", &callee.text)]);
+                }
+                _ => {}
+            }
+            let args: &[Arg] = if let ExprKind::Call { args, .. } = &call.kind { args } else { &[] };
+            let mut mine = Vec::new();
+            for arg in args {
+                let Some(root) = self.arg_root(arg) else { continue };
+                let queue = self.visible(&root).and_then(|i| self.locals.get(i)).is_some_and(|l| matches!(l.ty, Type::Queue(_)));
+                let clash = earlier.iter().any(|(r, mode, q)| {
+                    *r == root
+                        && (*mode != Mode::Let || arg.mode != Mode::Let)
+                        && !(*q && queue && *mode == Mode::Inout && arg.mode == Mode::Inout)
+                });
+                if clash {
+                    self.report("exclusive_access.together", arg.pos, &[("root", &root)]);
+                }
+                mine.push((root, arg.mode, queue));
+            }
+            earlier.extend(mine);
+            self.flush()?;
+        }
+        Ok(())
     }
 
     fn match_statement(&mut self, value: &Expr, arms: &[Arm], else_arm: &Option<(Pos, Block)>, close: Pos) -> Result<bool> {

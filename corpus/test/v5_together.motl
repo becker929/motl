@@ -1,0 +1,18 @@
+// expect: test 0
+// A test may run a `together` block (SPEC.md sections 8.7 and 13).
+function add_one takes inout total: u64
+ set total to add(total, 1);
+end function
+
+test "two threads add one each"
+ mutable first: u64 = 0;
+ mutable second: u64 = 0;
+ together
+  add_one(inout total: first);
+  add_one(inout total: second);
+ end together
+ expect_equal(got: add(first, second), expected: 2);
+end test
+
+function main
+end function

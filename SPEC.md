@@ -1,8 +1,8 @@
 # MotL v0.5
 
-This is the language the compiler implements: MotL v0.5, as far as it is built. It is MotL v0.1 as described in the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB). v0.2 changed the syntax so every mark has one job and everything else is a word; v0.3 settled the decisions in DECISIONS.md (section 4); v0.4 adds what offline audio needs. It adds math operations, float printing, program arguments, choices with data and regions. v0.5 adds what real-time audio needs. So far it adds real-time functions (section 8.6) and queues (section 9.7). Where this file and the compilers disagree, this file wins. Where this file is unclear, fix this file first, then the compilers.
+This is the language the compiler implements: MotL v0.5, as far as it is built. It is MotL v0.1 as described in the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB). v0.2 changed the syntax so every mark has one job and everything else is a word; v0.3 settled the decisions in DECISIONS.md (section 4); v0.4 adds what offline audio needs. It adds math operations, float printing, program arguments, choices with data and regions. v0.5 adds what real-time audio needs. So far it adds real-time functions (section 8.6), threads (section 8.7) and queues (section 9.7). Where this file and the compilers disagree, this file wins. Where this file is unclear, fix this file first, then the compilers.
 
-v0.5 has integer and float types, booleans, fixed arrays, slices (as parameters only), structs, closed choices (whose variants may carry data), optionals, error unions, functions with parameter modes, move-only handles, modules and packages, tests, and a small runtime for output, files, sockets, time and program arguments. Anything not described here is absent.
+v0.5 has integer and float types, booleans, fixed arrays, slices (as parameters only), structs, closed choices (whose variants may carry data), optionals, error unions, functions with parameter modes, move-only handles, threads that share only queues, modules and packages, tests, and a small runtime for output, files, sockets, memory, queues, time and program arguments. Anything not described here is absent.
 
 Section 16 lists where this file narrows the design doc, and why.
 
@@ -598,7 +598,7 @@ end together
 - Threads share nothing else. A queue (section 9.7) is how they pass values to each other while they run.
 - A call in the block may run its own `together`. `together` in a realtime function: `not_realtime` (section 8.6).
 - Text printed by different threads goes to stdout in an order that isn't specified, but each `print` call's text stays whole.
-- A trap on any thread ends the whole program as section 10 says. `exit` on any thread ends it too.
+- A trap on any thread ends the whole program as section 10 says. `exit` on any thread ends it too. If the system can't start a thread, the program traps with `thread`.
 - Each thread's stack is checked against the same budget as `main` (section 15.1).
 
 ## 9. Runtime functions
@@ -719,7 +719,7 @@ The runtime keeps each message in a cell of 8 bytes plus the message's size in C
 - A program (a single file, or a package of kind `program`) must have a function `main` in its module `main`, with no parameters, no result type and no `fails`. None: `missing_main` at the end position of the main module's file (or `motl.toml:1:1` if the package has no `src/main.motl`). One with parameters, a result or `fails`: `bad_main` at its name. For `motlc test`, a missing `main` is not an error, but a `main` that exists must still be valid (`bad_main`). A library doesn't need `main`; if its module `main` has a function named `main`, the same rules apply to it.
 - The call graph (user functions and tests) must have no cycles, including a function calling itself. A call from F to G is part of a cycle if G can reach F through calls. Otherwise `recursion` at the name, in the call, of the first call in check order that is part of a cycle.
 - Output to stdout is buffered by the runtime and flushed at program end, at `exit`, before `write_standard_output`, and at a trap.
-- A trap flushes stdout, writes `trap: KIND\n` to stderr, and exits with status 101. `KIND` is `overflow`, `divide_by_zero`, `exit_range`, `bounds`, `shift_range`, `conversion` or `io`. For `expect` and `expect_equal` the line has a location and, for `expect_equal`, the values:
+- A trap flushes stdout, writes `trap: KIND\n` to stderr, and exits with status 101. `KIND` is `overflow`, `divide_by_zero`, `exit_range`, `bounds`, `shift_range`, `conversion`, `io` or `thread` (section 8.7). For `expect` and `expect_equal` the line has a location and, for `expect_equal`, the values:
 
 ```
 trap: expect at 12:2
@@ -743,7 +743,7 @@ The compiler stops at the first error, in this order:
 6. Constants, each module in order, in source order: the type (as in step 5), then the value (`not_constant`, then the value's type rules).
 7. Each function and test, in module order, in source order:
     1. Its signature, left to right: each parameter's name (`reserved_name`, `unknown_word`, `shadowing`), mode and type (`unknown_type`, `not_public`, `bad_array_size`, `handle_in_value`, `mode_mismatch`), then the result type, then the `fails` type (must be a choice: `type_mismatch` at it).
-    2. Its body, one statement at a time in source order. For `if`, `while`, `for` and `match`, the statement is the keyword and its header (condition, range, value); the statements inside its blocks, and its arms, are checked afterwards in order. For a statement with a handler, the statement is everything before the handler's statements, including `otherwise`; the block's statements are checked afterwards, then `else_not_ending`. **Of all the errors in one statement, report the one at the smallest position.** When several share a position, report the first in this list: `unreachable_code`, `break_outside`, `unknown_name`, `unknown_module`, `not_public`, `unknown_field`, `unknown_variant`, `reserved_name`, `unknown_word`, `shadowing`, `unknown_type`, `bad_array_size`, `slice_position`, `handle_in_value`, `wrong_arity`, `wrong_label`, `not_callable`, `not_realtime`, `not_indexable`, `unproven_index`, `mode_mismatch`, `not_a_place`, `not_assignable`, `exclusive_access`, `handle_copy`, `unhandled_error`, `bad_else`, `void_value`, `unused_result`, `no_type_context`, `variant_data`, `array_length`, `missing_field`, `duplicate_field`, `field_order`, `bad_conversion`, `literal_range`, `type_mismatch`.
+    2. Its body, one statement at a time in source order. For `if`, `while`, `for` and `match`, the statement is the keyword and its header (condition, range, value); the statements inside its blocks, and its arms, are checked afterwards in order. For `together`, the statement is the keyword, where `not_realtime` is checked; then each call is a statement of its own, in order, and `exclusive_access.together` belongs to the later call. For a statement with a handler, the statement is everything before the handler's statements, including `otherwise`; the block's statements are checked afterwards, then `else_not_ending`. **Of all the errors in one statement, report the one at the smallest position.** When several share a position, report the first in this list: `unreachable_code`, `break_outside`, `unknown_name`, `unknown_module`, `not_public`, `unknown_field`, `unknown_variant`, `reserved_name`, `unknown_word`, `shadowing`, `unknown_type`, `bad_array_size`, `slice_position`, `handle_in_value`, `together_call`, `wrong_arity`, `wrong_label`, `not_callable`, `not_realtime`, `not_indexable`, `unproven_index`, `mode_mismatch`, `not_a_place`, `not_assignable`, `exclusive_access`, `handle_copy`, `unhandled_error`, `bad_else`, `void_value`, `unused_result`, `no_type_context`, `variant_data`, `array_length`, `missing_field`, `duplicate_field`, `field_order`, `bad_conversion`, `literal_range`, `type_mismatch`.
     3. `match` arm rules (`duplicate_arm`, `arm_binding`, `missing_arm`, `match_else`) are checked with the arms, after the arm's values and before its block.
     4. The handle walk (section 11.3).
     5. `unused_variable` and `var_never_assigned`, in declaration order (parameters first).
@@ -766,7 +766,7 @@ The compiler stops at the first error, in this order:
 | declarations | `reserved_name` `duplicate_function` `duplicate_name` `duplicate_test` `duplicate_field` `duplicate_variant` `recursive_type` `not_constant` `bad_array_size` `slice_position` `handle_in_value` |
 | names | `unknown_word` `unknown_type` `unknown_name` `unknown_field` `unknown_variant` `shadowing` `unused_variable` `var_never_assigned` `not_assignable` |
 | values | `wrong_arity` `wrong_label` `type_mismatch` `void_value` `unused_result` `literal_range` `no_type_context` `array_length` `missing_field` `field_order` `bad_conversion` `not_callable` `not_indexable` `unproven_index` `variant_data` |
-| modes | `mode_mismatch` `not_a_place` `exclusive_access` `not_realtime` |
+| modes | `mode_mismatch` `not_a_place` `exclusive_access` `not_realtime` `together_call` |
 | errors | `unhandled_error` `bad_else` `else_not_ending` |
 | handles | `handle_copy` `handle_used_after_close` `handle_not_closed` `handle_maybe_closed` `handle_closed_in_loop` |
 | flow | `unreachable_code` `missing_return` `break_outside` `missing_arm` `duplicate_arm` `match_else` `arm_binding` |
@@ -919,6 +919,7 @@ A debug build uses `-O0 -g` in place of `-O2`. Nothing else changes, and since t
 - A `while` condition is evaluated again before every iteration: `while (1) { /* condition */ if (!t_N) break; /* body */ }`.
 - The C must compile without warnings in every case. How to avoid them is up to the compiler.
 - A program defines `int main(int argc, char **argv)` that calls `motl_start()`, then `motl_arguments(argc, argv)`, then `m_main()`, then returns `motl_finish()`.
+- A `together` block becomes, for each call in order, a struct of the call's arguments as the callee's parameters take them, `struct t_0jobN`, filled on the current thread. Then an array of `motl_task`, each the task function `t_0taskN` and a pointer to its struct, and one call `motl_together(TASKS, COUNT, STACK)`, where STACK is the budget plus the reserve (section 15.1). The task function `static void t_0taskN(void *t_0p)` converts its pointer to the struct and makes the call. `N` counts the calls of all the program's `together` blocks, from 1.
 - The emitted C must pass the emitted-C checker (section 15.2).
 
 ### 14.3 Runtime interface
@@ -949,7 +950,7 @@ It runs the compiler, then the emitted-C checker, then clang with the flags of s
 
 ### 15.1 Stack bound
 
-Clang writes each function's frame size to a `.su` file. The driver takes the call graph from the emitted C (calls between `m_` and `t_` functions, and calls into the runtime), adds each frame along every path from `main` (or from each test), adds the runtime's own worst case for each runtime function called (measured the same way from `motl_rt.c`) plus a fixed reserve of 16384 bytes for the C library, and fails with `stack_budget` if the largest total exceeds the budget. A frame clang reports as dynamic fails the build too. A single file's budget is 1048576 bytes. Each call in a `together` block runs on its own thread, so it is a root of its own: the driver checks the path from it (through the emitted task function that calls it) against the same budget, and the path from `main` does not go into it. The runtime gives each such thread a stack of the budget plus the reserve.
+Clang writes each function's frame size to a `.su` file. The driver takes the call graph from the emitted C (calls between `m_` and `t_` functions, and calls into the runtime), adds each frame along every path from `main` (or from each test), adds the runtime's own worst case for each runtime function called (measured the same way from `motl_rt.c`) plus a fixed reserve of 16384 bytes for the C library, and fails with `stack_budget` if the largest total exceeds the budget. A frame clang reports as dynamic fails the build too. A single file's budget is 1048576 bytes. Each call in a `together` block runs on its own thread, so it is a root of its own: the driver checks the path from it (through the emitted task function that calls it) against the same budget, and the path from `main` does not go into it. The runtime gives each such thread a stack of at least the budget plus the reserve. It may be a little more: the system rounds it up to whole pages.
 
 ### 15.2 Emitted-C checker
 
@@ -959,6 +960,7 @@ Clang writes each function's frame size to a `.su` file. The driver takes the ca
 - Types: `void`, `bool`, `int8_t` … `uint64_t`, `float`, `double`, the runtime's `motl_` types, `struct` types the file defines, pointers to these, and fixed-size arrays with integer-literal sizes. `char` only as `const char *` in a `NAMES` table and `int main(int argc, char **argv)`. `int` only in `main`.
 - Statements: blocks, declarations with initializers, expression statements, `if`/`else`, `while (1)`, `break`, `continue`, `return`, and `switch` whose last label is `default:` followed by a call to `motl_trap_internal()`.
 - Not allowed anywhere: `goto`, `union`, `typedef` of anything but a struct, casts to a pointer type, the comma operator, `?:`, `++`/`--`, compound assignment (`+=` and so on), `sizeof` (except `sizeof(TYPE)` as the third argument of `motl_region_take`, section 9.6, and as the second argument of `motl_queue_create`, section 9.7), `alloca`, variable-length arrays, `__builtin` anything, `asm`, `volatile`, `register`, `extern`, `static` local variables, string literals outside a call argument or the `NAMES` table, and calls to anything but `m_`, `t_` and `motl_` functions (the `<stdint.h>` constant macros `INT8_C` … `UINT64_C` are allowed).
+- Functions are only called, never used as values, with one exception for `together` (section 14.2). A task function, `static void NAME(void *P)`, may be named as the first value of an entry in a list of tasks: `motl_task LIST[N] = { { NAME, &ARGUMENTS }, ... };`, with exactly N entries. `motl_task` appears nowhere else. Function pointer types and calls through them, `(*NAME)(`, are not allowed anywhere.
 
 ## 16. Where this file narrows the design doc
 

@@ -14,7 +14,12 @@ pub struct Config {
     /// The package name, and the position of its first character.
     pub name: String,
     pub name_pos: Pos,
+    /// The stack budget in bytes (SPEC.md section 15.1).
+    pub stack_budget: u64,
 }
+
+/// A single file's stack budget (SPEC.md section 15.1).
+pub const SINGLE_FILE_STACK_BUDGET: u64 = 1_048_576;
 
 const KEYS: [&str; 4] = ["name", "kind", "stack_budget", "lexicons"];
 
@@ -66,6 +71,7 @@ pub fn config_text(bytes: &[u8], building: bool) -> Result<Config> {
     let mut program = true;
     let mut name = String::new();
     let mut name_pos = Pos::START;
+    let mut stack_budget = SINGLE_FILE_STACK_BUDGET;
     for (n, line) in text.split('\n').enumerate() {
         let line_no = u32::try_from(n).map_or(u32::MAX, |n| n.saturating_add(1));
         if line.is_empty() || line.starts_with('#') {
@@ -109,12 +115,11 @@ pub fn config_text(bytes: &[u8], building: bool) -> Result<Config> {
                 _ => return Err(at(value_pos, "bad_config.kind", &[])),
             },
             _ => {
-                let ok = value.bytes().all(|b| b.is_ascii_digit())
-                    && !value.starts_with('0')
-                    && value.len() <= 9
-                    && value.parse::<u64>().is_ok_and(|v| (4096..=67108864).contains(&v));
-                if !ok {
-                    return Err(at(value_pos, "bad_config.budget", &[]));
+                let budget = value.parse::<u64>().ok().filter(|v| (4096..=67108864).contains(v));
+                let ok = value.bytes().all(|b| b.is_ascii_digit()) && !value.starts_with('0') && value.len() <= 9;
+                match budget {
+                    Some(budget) if ok => stack_budget = budget,
+                    Some(_) | None => return Err(at(value_pos, "bad_config.budget", &[])),
                 }
             }
         }
@@ -123,7 +128,7 @@ pub fn config_text(bytes: &[u8], building: bool) -> Result<Config> {
     if let Some(expected_key) = KEYS.get(seen) {
         return Err(at(source.end_pos(), "bad_config.missing_key", &[("expected_key", expected_key)]));
     }
-    Ok(Config { program, name, name_pos })
+    Ok(Config { program, name, name_pos, stack_budget })
 }
 
 /// The column `offset` code points after the end of `text`, which starts

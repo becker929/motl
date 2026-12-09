@@ -1,0 +1,16 @@
+// expect: error not_realtime 9:2
+// Starting threads can wait for the system, so a realtime function can't.
+function show takes value: u64
+ print_u64(value);
+end function
+
+realtime function play takes value: u64
+ // the threads would start here
+ together
+  show(value);
+ end together
+end function
+
+function main
+ play(value: 1);
+end function

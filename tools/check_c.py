@@ -17,7 +17,7 @@ import messages  # noqa: E402
 
 INT_TYPES = {'int8_t', 'int16_t', 'int32_t', 'int64_t', 'uint8_t', 'uint16_t', 'uint32_t', 'uint64_t'}
 BASE_TYPES = INT_TYPES | {'void', 'bool', 'float', 'double'}
-RUNTIME_TYPES = {'motl_file', 'motl_listener', 'motl_conn', 'motl_region', 'motl_queue'}
+RUNTIME_TYPES = {'motl_file', 'motl_listener', 'motl_conn', 'motl_region', 'motl_queue', 'motl_task'}
 BANNED_WORDS = {
     'goto': 'no_goto', 'union': 'no_union', 'sizeof': 'no_sizeof', 'volatile': 'no_volatile',
     'register': 'no_register', 'extern': 'no_extern', 'asm': 'no_asm', '__asm__': 'no_asm',
@@ -79,6 +79,51 @@ def element_size(toks, i):
             commas += 1
         j -= 1
     return j > 0 and SIZE_ARGUMENT.get(text(j - 1)) == commas
+
+
+def task_functions(toks):
+    """The names of the functions shaped as a `together` task (SPEC.md
+    section 15.2): `static void NAME(void *P)`, declared or defined at file
+    scope."""
+    names = set()
+    for i in range(len(toks) - 7):
+        seq = [toks[i + k].text for k in range(8)]
+        if seq[0:2] == ['static', 'void'] and toks[i + 2].kind == 'ident' and seq[3:6] == ['(', 'void', '*'] \
+                and toks[i + 6].kind == 'ident' and seq[7] == ')':
+            names.add(seq[2])
+    return names
+
+
+def task_list(toks, i, tasks):
+    """At `motl_task` toks[i]: the only declaration allowed with that type,
+    `motl_task NAME[N] = { { TASK, &ARGS }, ... };` with N entries, each
+    TASK a task function. Returns the indexes of the TASK names, or None."""
+    def text(k):
+        return toks[k].text if k < len(toks) else None
+    if not (i + 6 < len(toks) and toks[i + 1].kind == 'ident' and text(i + 2) == '[' and toks[i + 3].kind == 'number'
+            and text(i + 4) == ']' and text(i + 5) == '=' and text(i + 6) == '{'):
+        return None
+    refs, k = [], i + 7
+    while True:
+        if not (text(k) == '{' and text(k + 1) in tasks and text(k + 2) == ',' and text(k + 3) == '&'
+                and k + 4 < len(toks) and toks[k + 4].kind == 'ident' and text(k + 5) == '}'):
+            return None
+        refs.append(k + 1)
+        k += 6
+        if text(k) == ',':
+            k += 1
+        elif text(k) == '}' and text(k + 1) == ';':
+            break
+        else:
+            return None
+    return refs if toks[i + 3].text == str(len(refs)) else None
+
+
+def function_pointer(toks, i):
+    """Whether toks[i] starts `(*NAME)(`: a function pointer's type, or a
+    call through one."""
+    seq = [toks[k] if k < len(toks) else None for k in range(i, i + 5)]
+    return None not in seq and [t.text for t in seq] == ['(', '*', seq[2].text, ')', '('] and seq[2].kind == 'ident'
 
 
 class Reject(Exception):
@@ -147,6 +192,21 @@ def check(src):
             if j - 1 > i and toks[j - 1].kind == 'ident':
                 typedef_names.add(toks[j - 1].text)
     types = BASE_TYPES | RUNTIME_TYPES | typedef_names
+    # The functions of the file: names followed by `(` at file scope after a
+    # type. A function's name is only ever called, except a task function's
+    # in a `motl_task` list (SPEC.md section 15.2).
+    functions = set()
+    depth = 0
+    for i, t in enumerate(toks):
+        if t.text in ('{', '('):
+            depth += 1
+        elif t.text in ('}', ')'):
+            depth -= 1
+        elif depth == 0 and t.kind == 'ident' and i + 1 < len(toks) and toks[i + 1].text == '(' and i >= 1 \
+                and (toks[i - 1].text in types or toks[i - 1].text == '*' or toks[i - 2].text == 'struct'):
+            functions.add(t.text)
+    tasks = task_functions(toks)
+    task_refs = set()
 
     def is_type(t):
         return t.kind == 'ident' and (t.text in types or t.text in struct_tags)
@@ -167,8 +227,18 @@ def check(src):
         top = stack[-1][0] if stack else None
         x = t.text
         if t.kind == 'ident':
+            if function_pointer(toks, i + 1):
+                raise Reject('no_function_pointers', nxt)
             if x in BANNED_WORDS and not (x == 'sizeof' and element_size(toks, i)):
                 raise Reject(BANNED_WORDS[x], t)
+            if x == 'motl_task':
+                refs = task_list(toks, i, tasks) if fn_depth > 0 else None
+                if refs is None:
+                    raise Reject('task_list_only', t)
+                task_refs.update(refs)
+            if (x in functions or x.startswith('motl_') and x not in RUNTIME_TYPES) and not (nxt and nxt.text == '(') \
+                    and i not in task_refs:
+                raise Reject('functions_called_only', t)
             if x.startswith('__builtin') or x.startswith('__'):
                 raise Reject('no_builtins', t)
             if x in LIBC_TYPES or re.fullmatch(r'u?int(?:_least|_fast)?[0-9]+_t|u?int(?:max|ptr)_t', x) and x not in INT_TYPES:
@@ -226,6 +296,8 @@ def check(src):
                 if top not in ('call', 'params', 'init'):
                     raise Reject('no_comma_operator', t)
             if x == '(':
+                if function_pointer(toks, i):
+                    raise Reject('no_function_pointers', t)
                 if prev and prev.kind == 'ident' and prev.text not in KEYWORDS_BEFORE_PAREN:
                     declares = i >= 2 and (is_type(toks[i - 2]) or toks[i - 2].text in ('*', 'int'))
                     kind = 'params' if declares and fn_depth == 0 else 'call'

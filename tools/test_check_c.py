@@ -45,6 +45,39 @@ int main(int argc, char **argv) {
 }
 '''
 
+# What a `together` block emits (SPEC.md sections 8.7 and 15.2).
+TASKS = HEAD + '''
+struct t_0job1 { uint64_t *v_total; int64_t v_step; };
+struct t_0job2 { uint8_t t_0none; };
+static void m_add(uint64_t *v_total, int64_t v_step);
+static void m_wait(void);
+static void t_0task1(void *t_0p);
+static void t_0task2(void *t_0p);
+static void m_add(uint64_t *v_total, int64_t v_step) {
+    (void)v_step;
+    (*v_total) = UINT64_C(1);
+}
+static void m_wait(void) {
+}
+int main(int argc, char **argv) {
+    uint64_t v_total = 0;
+    struct t_0job1 t_0t1 = { &v_total, INT64_C(2) };
+    struct t_0job2 t_0t2 = { 0 };
+    motl_task t_0t3[2] = { { t_0task1, &t_0t1 }, { t_0task2, &t_0t2 } };
+    motl_together(t_0t3, UINT64_C(2), UINT64_C(1064960));
+    return motl_finish();
+}
+static void t_0task1(void *t_0p) {
+    struct t_0job1 *t_0job = t_0p;
+    m_add(t_0job->v_total, t_0job->v_step);
+}
+static void t_0task2(void *t_0p) {
+    struct t_0job2 *t_0job = t_0p;
+    (void)t_0job;
+    m_wait();
+}
+'''
+
 BAD = {
     'no_goto': 'goto out;',
     'no_union': 'union { int64_t a; } u;',
@@ -72,6 +105,13 @@ BAD = {
     'no_builtins': '__builtin_trap();',
     'no_char_literals': "int64_t c = 'a';",
     'fixed_width_types ': 'uintptr_t p = 0;',
+    'no_function_pointers': 'void (*t_1)(void) = 0;',
+    'no_function_pointers ': 'uint8_t *t_1 = 0; (*t_1)(0);',
+    'functions_called_only': 'uint64_t t_1 = (uint64_t)m_x;',
+    'functions_called_only ': 'uint64_t t_1 = (uint64_t)motl_print;',
+    'task_list_only': 'motl_task t_1 = {0};',
+    'task_list_only ': 'uint8_t t_1 = 0; motl_task t_2[1] = { { m_x, &t_1 } };',
+    'task_list_only  ': 'motl_task t_2[2] = { { t_0task1, &t_1 } };',
 }
 
 
@@ -106,6 +146,11 @@ def main():
     except check_c.Reject as r:
         print('FAIL sizeof as motl_queue_create\'s size was rejected: %s' % r.rule)
         failures += 1
+    try:
+        check_c.check(TASKS)
+    except check_c.Reject as r:
+        print('FAIL the C of a together block was rejected: %s at %d:%d (%s)' % (r.rule, r.tok.line, r.tok.col, r.tok.text))
+        failures += 1
     for rule, body in BAD.items():
         rule = rule.strip()
         try:
@@ -116,7 +161,7 @@ def main():
             if r.rule != rule:
                 print('FAIL %s: rejected as %s instead (%r)' % (rule, r.rule, body))
                 failures += 1
-    print('%d checks, %d failures' % (len(BAD) + 4, failures))
+    print('%d checks, %d failures' % (len(BAD) + 5, failures))
     return 1 if failures else 0
 
 

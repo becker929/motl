@@ -1,0 +1,12 @@
+// expect: error syntax_error 9:18
+// A call in `together` has no handler: its function can't fail.
+function show takes value: u64
+ print_u64(value);
+end function
+
+function main
+ together
+  show(value: 1) otherwise
+  end otherwise
+ end together
+end function
