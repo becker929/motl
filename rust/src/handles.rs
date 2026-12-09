@@ -60,6 +60,26 @@ impl Walk<'_> {
     /// Visits an expression's arguments: `sink` consumes, `inout` uses.
     fn expr(&self, e: &Expr, state: &mut State) -> Result<()> {
         match &e.kind {
+            ExprKind::Call { callee, args, .. } if callee.parts.is_empty() && matches!(callee.root.as_str(), "and" | "or") => {
+                // The second argument may not run (SPEC.md section 6), so it
+                // must leave every handle as it found it.
+                let mut parts = args.iter();
+                if let Some(first) = parts.next() {
+                    self.expr(&first.expr, state)?;
+                }
+                let before = state.clone();
+                for a in parts {
+                    self.expr(&a.expr, state)?;
+                }
+                if let Some(name) = same(&before, state, before.len()) {
+                    return Err(CompileError::new(
+                        "handle_maybe_closed.short_circuit",
+                        callee.root_pos,
+                        &[("name", &name), ("op", &callee.root)],
+                    ));
+                }
+                Ok(())
+            }
             ExprKind::Call { callee, args, .. } => {
                 self.path(callee, state)?;
                 for a in args {

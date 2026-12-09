@@ -298,7 +298,7 @@ An integer literal has no type of its own. It takes the type **expected** where 
 
 ## 6. Operations
 
-Every operation is a call. Arguments are evaluated left to right, every one of them, always. There is no short-circuit evaluation.
+Every operation is a call. Arguments are evaluated left to right, every one of them, except in `and` and `or`: their second argument is evaluated only when the first doesn't decide the result (`false` for `and`, `true` for `or`). So `and(less(index, length(values)), equal(values at index, 0))` never indexes out of bounds.
 
 The **operations** are `add`, `subtract`, `multiply`, `divide`, `divide_truncate`, `divide_floor`, `remainder`, `modulo`, `wrap_add`, `wrap_subtract`, `wrap_multiply`, `negate`, `bit_and`, `bit_or`, `bit_exclusive_or`, `bit_not`, `shift_left`, `shift_right`, `fused_multiply_add`, `equal`, `not_equal`, `less`, `less_or_equal`, `greater`, `greater_or_equal`, `and`, `or` and `not`. An operation takes its arguments in order, with no labels: `add(count, 1)`. Every other built-in labels its arguments with its parameters' names (section 8.1): `got` and `expected` for `expect_equal`, and for the rest the names in this table and in section 9. The compiler's table of built-ins is generated from these tables (`rust/tools/gen_builtins.py`).
 
@@ -412,6 +412,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
   - Using a handle after it has been consumed: `handle_used_after_close` at the use.
   - Leaving the scope of a handle variable while it is live: `handle_not_closed`. The position is the statement that leaves the scope (a `return`, `fail`, `break` or `continue`) or the `end` that closes the variable's block.
   - The branches of an `if` or `match` that don't end (section 8.4) must leave every handle in the same state. Otherwise `handle_maybe_closed` at the `if` or `match` keyword. An `if` without `else` has an empty `else`.
+  - The second argument of `and` or `or` may not run, so it must not close a handle: otherwise `handle_maybe_closed` at the `and` or `or`.
   - In a loop body, a handle declared outside the loop must have the same state at the end of the body, and at each `break` and `continue`, as at the start. Otherwise `handle_closed_in_loop` at the `end` of the body, or at the `break` or `continue`.
   - A path that ends with a call to `exit` needs no handle to be consumed.
 

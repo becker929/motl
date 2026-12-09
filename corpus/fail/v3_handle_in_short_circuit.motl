@@ -1,0 +1,16 @@
+// expect: error handle_maybe_closed 15:20
+constant name: array 5 of u8 = bytes_of(text: "a.txt");
+
+function close_file takes sink document: file returns bool
+ file_close(sink handle: document) otherwise
+  return false;
+ end otherwise
+ return true;
+end function
+
+function main
+ mutable document: file = file_open_read(path: name from 0 until 5) otherwise
+  return;
+ end otherwise
+ print_bool(value: or(false, close_file(sink document)));
+end function

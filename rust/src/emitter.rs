@@ -765,19 +765,34 @@ impl<'a> Em<'a> {
                 };
                 (self.temp(&c, &text), None)
             }
-            "equal" | "not_equal" | "less" | "less_or_equal" | "greater" | "greater_or_equal" | "and" | "or" => {
+            // `and` and `or` evaluate their second argument only when it
+            // decides the result (SPEC.md section 6).
+            "and" | "or" => {
+                let (Some(left), Some(right)) = (args.first(), args.get(1)) else {
+                    self.bug();
+                    return none;
+                };
+                let a = self.expr(&left.expr);
+                let result = self.temp("bool", &a);
+                let test = if name == "and" { result.clone() } else { format!("!{result}") };
+                self.line(&format!("if ({test}) {{"));
+                self.indent += 1;
+                let b = self.expr(&right.expr);
+                self.line(&format!("{result} = {b};"));
+                self.indent -= 1;
+                self.line("}");
+                (result, None)
+            }
+            "equal" | "not_equal" | "less" | "less_or_equal" | "greater" | "greater_or_equal" => {
                 let vals = self.arg_values(args);
-                let ot = if matches!(name, "and" | "or") { Type::Bool } else { operand };
-                let vals: Vec<String> = vals.into_iter().map(|v| self.as_temp(&ot, v)).collect();
+                let vals: Vec<String> = vals.into_iter().map(|v| self.as_temp(&operand, v)).collect();
                 let sym = match name {
                     "equal" => "==",
                     "not_equal" => "!=",
                     "less" => "<",
                     "less_or_equal" => "<=",
                     "greater" => ">",
-                    "greater_or_equal" => ">=",
-                    "and" => "&&",
-                    _ => "||",
+                    _ => ">=",
                 };
                 let (a, b) = self.pair(&vals);
                 (self.temp("bool", &format!("{a} {sym} {b}")), None)

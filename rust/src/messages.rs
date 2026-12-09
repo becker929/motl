@@ -1556,6 +1556,12 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "handle_maybe_closed.short_circuit",
+        message: r#"`${name}` is closed in the second argument of `${op}`, which runs only when the first doesn't decide the result."#,
+        help: r#"Close it in a statement of its own, before or after the `${op}`."#,
+        names: false,
+    },
+    Template {
         key: "handle_closed_in_loop",
         message: r#"`${name}` is opened outside this loop, and closed inside it."#,
         help: r#"The loop could run again and use it after it's closed. Close it after the loop, or open it inside."#,

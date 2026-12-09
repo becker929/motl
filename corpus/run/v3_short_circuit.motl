@@ -1,0 +1,20 @@
+// expect: exit 0
+// `and` and `or` run their second argument only when it decides the result.
+function loud takes answer: bool returns bool
+ print(text: "!");
+ return answer;
+end function
+
+function main
+ let values: array 2 of u64 = array(4, 5);
+ let index: u64 = 2;
+ // The second argument would trap: index 2 is out of bounds.
+ if and(less(index, 2), equal(values at index, 4)) then
+  print(text: "no");
+ end if
+ print_bool(value: and(false, loud(answer: true)));
+ print_bool(value: or(true, loud(answer: true)));
+ print_bool(value: and(true, loud(answer: false)));
+ print_bool(value: or(false, loud(answer: true)));
+ print(text: "\n");
+end function

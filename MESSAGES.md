@@ -1508,6 +1508,11 @@ H: Close every handle on every path: ${close}. Even when leaving early on an err
 M: `${name}` is closed on one branch but not the other.
 H: After an `if` or `match`, each handle must be either open or closed on every path. Close it in both branches, or after them.
 
+[handle_maybe_closed.short_circuit]
+# A sink argument inside the second argument of `and` or `or`. ${op} is `and` or `or`.
+M: `${name}` is closed in the second argument of `${op}`, which runs only when the first doesn't decide the result.
+H: Close it in a statement of its own, before or after the `${op}`.
+
 [handle_closed_in_loop]
 M: `${name}` is opened outside this loop, and closed inside it.
 H: The loop could run again and use it after it's closed. Close it after the loop, or open it inside.
