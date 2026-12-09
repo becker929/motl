@@ -1,0 +1,421 @@
+//! The built-ins (SPEC.md sections 6 and 9): one arm for each, by name.
+//! The operations' arithmetic is in `ops.rs`; the OS calls are in
+//! `system.rs`.
+
+use std::fs::File;
+use std::net::{TcpListener, TcpStream};
+
+use super::eval::{bug, fault, place_mut, trap, Eval, Frame, Machine, Resource, Stop};
+use super::ops;
+use super::system;
+use super::value::{byte_array, Value};
+use crate::ast::{Arg, Expr, ExprKind, Mode, PathPart};
+use crate::builtins::{builtin, Builtin};
+use crate::error::Pos;
+use crate::types::{IntK, Type};
+
+/// A call of the built-in `name`: its value, or the error it failed with.
+pub fn call<'p>(
+    m: &mut Machine<'p>,
+    f: &mut Frame<'p>,
+    e: &'p Expr,
+    name: &str,
+    args: &'p [Arg],
+) -> Eval<Result<Value, u32>> {
+    let pos = e.pos;
+    let value = match name {
+        "and" | "or" => {
+            let [left, right] = args else { return Err(bug(pos)) };
+            let first = boolean(&m.expr(f, &left.expr)?, pos)?;
+            // The second only when the first doesn't decide (SPEC.md section 6).
+            if first == (name == "or") {
+                Value::Bool(first)
+            } else {
+                Value::Bool(boolean(&m.expr(f, &right.expr)?, pos)?)
+            }
+        }
+        "not" => {
+            let [value] = args else { return Err(bug(pos)) };
+            Value::Bool(!boolean(&m.expr(f, &value.expr)?, pos)?)
+        }
+        "expect" => {
+            let [condition] = args else { return Err(bug(pos)) };
+            if !boolean(&m.expr(f, &condition.expr)?, pos)? {
+                return Err(Stop::Trap(format!("expect at {}", m.location(pos, Some(f.module)))));
+            }
+            Value::Void
+        }
+        "expect_equal" => {
+            let [got, expected] = args else { return Err(bug(pos)) };
+            let got = m.expr(f, &got.expr)?;
+            let expected = m.expr(f, &expected.expr)?;
+            let (got, expected) = (shown(&got, pos)?, shown(&expected, pos)?);
+            if got != expected {
+                let at = m.location(pos, Some(f.module));
+                return Err(Stop::Trap(format!("expect_equal at {at}: got {got}, expected {expected}")));
+            }
+            Value::Void
+        }
+        "print" => {
+            print(m, string(args, pos)?.as_bytes())?;
+            Value::Void
+        }
+        "bytes_of" => byte_array(string(args, pos)?.as_bytes()),
+        "length" => {
+            let [values] = args else { return Err(bug(pos)) };
+            let v = m.expr(f, &values.expr)?;
+            Value::Int(v.elems().ok_or_else(|| bug(pos))?.len() as i128)
+        }
+        "is_some" => {
+            let [value] = args else { return Err(bug(pos)) };
+            match m.expr(f, &value.expr)? {
+                Value::Optional(v) => Value::Bool(v.is_some()),
+                Value::Int(_)
+                | Value::F32(_)
+                | Value::F64(_)
+                | Value::Bool(_)
+                | Value::Choice(_)
+                | Value::Array(_)
+                | Value::Slice(..)
+                | Value::Struct(..)
+                | Value::Handle(_)
+                | Value::Void => return Err(bug(pos)),
+            }
+        }
+        "fill" => {
+            let [value] = args else { return Err(bug(pos)) };
+            let Type::Array(n, _) = m.ty(e)? else { return Err(bug(pos)) };
+            let count = m.room_for(n, pos)?;
+            ops::fill(m.expr(f, &value.expr)?, count)
+        }
+        "swap_elements" => {
+            swap(m, f, args, pos)?;
+            Value::Void
+        }
+        _ => match builtin(name) {
+            Some(Builtin::Shared(_)) => {
+                let mut values = Vec::with_capacity(args.len());
+                for arg in args {
+                    values.push(m.expr(f, &arg.expr)?);
+                }
+                let operand = match m.p.annot.operand.get(e.id) {
+                    Some(Type::IntLit) => Type::Int(IntK::I64),
+                    Some(Type::FloatLit) => Type::F64,
+                    Some(t) => t.clone(),
+                    None => m.ty(e)?,
+                };
+                ops::shared(name, &operand, &values).map_err(|x| fault(x, pos))?
+            }
+            Some(Builtin::Fixed(fixed)) => {
+                let params: Vec<(Mode, &Type)> = fixed.params.iter().map(|(mode, t)| (*mode, t)).collect();
+                let pending = m.pending(f, args, &params)?;
+                let (mut values, lent) = m.bind(f, pending, pos)?;
+                let result = runtime(m, name, &mut values, pos, f.module)?;
+                m.give_back(f, values, lent, pos)?;
+                return Ok(result);
+            }
+            Some(Builtin::Special(_)) | None => return Err(bug(pos)),
+        },
+    };
+    Ok(Ok(value))
+}
+
+fn boolean(v: &Value, pos: Pos) -> Eval<bool> {
+    v.boolean().ok_or_else(|| bug(pos))
+}
+
+/// A value as `expect_equal` shows it: as `print_i64`, `print_u64` or
+/// `print_bool` would.
+fn shown(v: &Value, pos: Pos) -> Eval<String> {
+    match (v.int(), v.boolean()) {
+        (Some(i), _) => Ok(i.to_string()),
+        (None, Some(b)) => Ok(b.to_string()),
+        (None, None) => Err(bug(pos)),
+    }
+}
+
+/// The string literal that is a call's only argument.
+fn string(args: &[Arg], pos: Pos) -> Eval<&str> {
+    match args {
+        [Arg { expr: Expr { kind: ExprKind::Str(text), .. }, .. }] => Ok(text),
+        _ => Err(bug(pos)),
+    }
+}
+
+/// Adds to the print buffer; traps `io` if writing it out failed.
+fn print(m: &mut Machine<'_>, bytes: &[u8]) -> Eval<()> {
+    if m.out.print(bytes) {
+        Ok(())
+    } else {
+        Err(trap("io"))
+    }
+}
+
+/// `swap_elements(inout values, first, second)`: both indexes are checked
+/// before anything moves.
+fn swap<'p>(m: &mut Machine<'p>, f: &mut Frame<'p>, args: &'p [Arg], pos: Pos) -> Eval<()> {
+    let [values, first, second] = args else { return Err(bug(pos)) };
+    let ExprKind::Path(path) = &values.expr.kind else { return Err(bug(pos)) };
+    let (place, lo, hi) = if matches!(path.parts.last(), Some(PathPart::Slice { .. })) {
+        m.slice_range(f, path)?
+    } else {
+        let place = m.place(f, path, path.parts.len())?;
+        let len = m.length(f, &place, pos)?;
+        (place, 0, len)
+    };
+    let i = m.expr(f, &first.expr)?.int().ok_or_else(|| bug(pos))?;
+    let j = m.expr(f, &second.expr)?.int().ok_or_else(|| bug(pos))?;
+    let count = hi.saturating_sub(lo);
+    let (Ok(i), Ok(j)) = (usize::try_from(i), usize::try_from(j)) else { return Err(trap("bounds")) };
+    if i >= count || j >= count {
+        return Err(trap("bounds"));
+    }
+    let elems = place_mut(m.p, f, &place, pos)?.elems_mut().ok_or_else(|| bug(pos))?;
+    let (a, b) = (lo + i, lo + j);
+    if a >= elems.len() || b >= elems.len() {
+        return Err(bug(pos));
+    }
+    elems.swap(a, b);
+    Ok(())
+}
+
+// ----- the runtime functions (SPEC.md section 9) -----
+
+fn int(values: &[Value], k: usize, pos: Pos) -> Eval<i128> {
+    values.get(k).and_then(Value::int).ok_or_else(|| bug(pos))
+}
+
+/// An integer argument of a type no wider than u64.
+fn u64_arg(values: &[Value], k: usize, pos: Pos) -> Eval<u64> {
+    u64::try_from(int(values, k, pos)?).map_err(|_| bug(pos))
+}
+
+fn u32_arg(values: &[Value], k: usize, pos: Pos) -> Eval<u32> {
+    u32::try_from(int(values, k, pos)?).map_err(|_| bug(pos))
+}
+
+fn bytes(values: &[Value], k: usize, pos: Pos) -> Eval<Vec<u8>> {
+    values.get(k).and_then(Value::bytes).ok_or_else(|| bug(pos))
+}
+
+fn buffer(values: &mut [Value], k: usize, pos: Pos) -> Eval<&mut [Value]> {
+    values.get_mut(k).and_then(Value::elems_mut).ok_or_else(|| bug(pos))
+}
+
+/// Writes `bytes` at the start of a buffer argument.
+fn fill_buffer(values: &mut [Value], k: usize, bytes: &[u8], pos: Pos) -> Eval<()> {
+    let buffer = buffer(values, k, pos)?;
+    for (slot, b) in buffer.iter_mut().zip(bytes) {
+        *slot = Value::Int(i128::from(*b));
+    }
+    Ok(())
+}
+
+fn handle(values: &[Value], k: usize, pos: Pos) -> Eval<usize> {
+    values.get(k).and_then(Value::handle).ok_or_else(|| bug(pos))
+}
+
+fn count(n: usize) -> Value {
+    Value::Int(n as i128)
+}
+
+/// A new handle for an open resource.
+fn open(m: &mut Machine<'_>, r: Resource) -> Value {
+    m.handles.push(Some(r));
+    Value::Handle(m.handles.len().saturating_sub(1))
+}
+
+fn resource<'a>(m: &'a mut Machine<'_>, h: usize, pos: Pos) -> Eval<&'a mut Resource> {
+    m.handles.get_mut(h).and_then(Option::as_mut).ok_or_else(|| bug(pos))
+}
+
+fn file<'a>(m: &'a mut Machine<'_>, h: usize, pos: Pos) -> Eval<&'a mut File> {
+    match resource(m, h, pos)? {
+        Resource::File(file) => Ok(file),
+        Resource::Listener(_) | Resource::Conn(_) => Err(bug(pos)),
+    }
+}
+
+fn listener<'a>(m: &'a mut Machine<'_>, h: usize, pos: Pos) -> Eval<&'a mut TcpListener> {
+    match resource(m, h, pos)? {
+        Resource::Listener(server) => Ok(server),
+        Resource::File(_) | Resource::Conn(_) => Err(bug(pos)),
+    }
+}
+
+fn conn<'a>(m: &'a mut Machine<'_>, h: usize, pos: Pos) -> Eval<&'a mut TcpStream> {
+    match resource(m, h, pos)? {
+        Resource::Conn(peer) => Ok(peer),
+        Resource::File(_) | Resource::Listener(_) => Err(bug(pos)),
+    }
+}
+
+/// A handle passed with `sink`: the resource leaves the table.
+fn close(m: &mut Machine<'_>, h: usize, pos: Pos) -> Eval<Resource> {
+    m.handles.get_mut(h).and_then(Option::take).ok_or_else(|| bug(pos))
+}
+
+/// In the fuzzer's sandbox, a runtime function that reaches the OS stops
+/// the run.
+fn outside(m: &Machine<'_>, name: &str) -> Eval<()> {
+    if m.sandbox {
+        return Err(Stop::Unsupported(format!("{name} reaches the OS, which the sandbox doesn't allow")));
+    }
+    Ok(())
+}
+
+/// A runtime function with plain parameters, on its arguments' values.
+/// `inout` arguments are changed in place and given back by the caller.
+fn runtime(m: &mut Machine<'_>, name: &str, values: &mut [Value], pos: Pos, module: usize) -> Eval<Result<Value, u32>> {
+    let ok = |v: Value| Ok(Ok(v));
+    let either = |r: Result<Value, u32>| Ok(r);
+    match name {
+        "print_i64" | "print_u64" => {
+            print(m, int(values, 0, pos)?.to_string().as_bytes())?;
+            ok(Value::Void)
+        }
+        "print_bool" => {
+            let b = values.first().and_then(Value::boolean).ok_or_else(|| bug(pos))?;
+            print(m, if b { b"true" } else { b"false" })?;
+            ok(Value::Void)
+        }
+        "print_bytes" => {
+            print(m, &bytes(values, 0, pos)?)?;
+            ok(Value::Void)
+        }
+        "exit" => match u8::try_from(int(values, 0, pos)?) {
+            Ok(code) => Err(Stop::Exit(code)),
+            Err(_) => Err(trap("exit_range")),
+        },
+        "copy_bytes" => {
+            let at = u64_arg(values, 1, pos)?;
+            let source = bytes(values, 2, pos)?;
+            let len = buffer(values, 0, pos)?.len();
+            match usize::try_from(at) {
+                Ok(at) if at <= len && source.len() <= len - at => {
+                    let destination = buffer(values, 0, pos)?.get_mut(at..).ok_or_else(|| bug(pos))?;
+                    for (slot, b) in destination.iter_mut().zip(&source) {
+                        *slot = Value::Int(i128::from(*b));
+                    }
+                    ok(count(source.len()))
+                }
+                Ok(_) | Err(_) => either(Err(system::FORMAT_NO_ROOM)),
+            }
+        }
+        "format_u64" => {
+            let at = u64_arg(values, 1, pos)?;
+            let digits = system::digits(u64_arg(values, 2, pos)?);
+            let len = buffer(values, 0, pos)?.len();
+            match usize::try_from(at) {
+                Ok(at) if at <= len && digits.len() <= len - at => {
+                    let destination = buffer(values, 0, pos)?.get_mut(at..).ok_or_else(|| bug(pos))?;
+                    for (slot, b) in destination.iter_mut().zip(&digits) {
+                        *slot = Value::Int(i128::from(*b));
+                    }
+                    ok(count(digits.len()))
+                }
+                Ok(_) | Err(_) => either(Err(system::FORMAT_NO_ROOM)),
+            }
+        }
+        "write_standard_output" => {
+            let b = bytes(values, 0, pos)?;
+            either(m.out.write_now(&b).map(|()| count(b.len())))
+        }
+        "clock_monotonic_nanoseconds" => {
+            outside(m, name)?;
+            ok(Value::Int(i128::from(system::clock_nanoseconds(m.start))))
+        }
+        "sleep_milliseconds" => {
+            outside(m, name)?;
+            system::sleep_milliseconds(u32_arg(values, 0, pos)?);
+            ok(Value::Void)
+        }
+        "file_open_read" | "file_create" => {
+            outside(m, name)?;
+            let path = bytes(values, 0, pos)?;
+            let opened = if name == "file_create" { system::file_create(&path) } else { system::file_open_read(&path) };
+            either(opened.map(|file| open(m, Resource::File(file))))
+        }
+        "file_open_under" => {
+            outside(m, name)?;
+            let opened = system::file_open_under(&bytes(values, 0, pos)?, &bytes(values, 1, pos)?);
+            either(opened.map(|file| open(m, Resource::File(file))))
+        }
+        "file_read" => {
+            outside(m, name)?;
+            let len = buffer(values, 1, pos)?.len();
+            let h = handle(values, 0, pos)?;
+            match system::file_read(file(m, h, pos)?, len) {
+                Ok(data) => {
+                    fill_buffer(values, 1, &data, pos)?;
+                    ok(count(data.len()))
+                }
+                Err(code) => either(Err(code)),
+            }
+        }
+        "file_write" => {
+            outside(m, name)?;
+            let b = bytes(values, 1, pos)?;
+            let h = handle(values, 0, pos)?;
+            either(system::file_write(file(m, h, pos)?, &b).map(|()| count(b.len())))
+        }
+        "file_size" => {
+            outside(m, name)?;
+            let h = handle(values, 0, pos)?;
+            either(system::file_size(file(m, h, pos)?).map(|size| Value::Int(i128::from(size))))
+        }
+        "file_close" | "listener_close" => {
+            // std closes without saying whether the close failed.
+            close(m, handle(values, 0, pos)?, pos)?;
+            ok(Value::Void)
+        }
+        "tcp_listen" => {
+            outside(m, name)?;
+            let address = bytes(values, 0, pos)?;
+            let [a, b, c, d] = address.as_slice() else { return Err(bug(pos)) };
+            let port = u16::try_from(int(values, 1, pos)?).map_err(|_| bug(pos))?;
+            // std listens with a backlog of its own choosing.
+            either(system::tcp_listen([*a, *b, *c, *d], port).map(|server| open(m, Resource::Listener(server))))
+        }
+        "tcp_accept" => {
+            outside(m, name)?;
+            let h = handle(values, 0, pos)?;
+            let accepted = system::tcp_accept(listener(m, h, pos)?);
+            either(accepted.map(|peer| open(m, Resource::Conn(peer))))
+        }
+        "connection_read" => {
+            outside(m, name)?;
+            let len = buffer(values, 1, pos)?.len();
+            let h = handle(values, 0, pos)?;
+            let wait = u32_arg(values, 2, pos)?;
+            match system::connection_read(conn(m, h, pos)?, len, wait) {
+                Ok(data) => {
+                    fill_buffer(values, 1, &data, pos)?;
+                    ok(count(data.len()))
+                }
+                Err(code) => either(Err(code)),
+            }
+        }
+        "connection_write" => {
+            outside(m, name)?;
+            let b = bytes(values, 1, pos)?;
+            let h = handle(values, 0, pos)?;
+            let wait = u32_arg(values, 2, pos)?;
+            either(system::connection_write(conn(m, h, pos)?, &b, wait).map(|()| count(b.len())))
+        }
+        "connection_close" => {
+            let linger = u32_arg(values, 1, pos)?;
+            match close(m, handle(values, 0, pos)?, pos)? {
+                Resource::Conn(peer) => either(system::connection_close(peer, linger).map(|()| Value::Void)),
+                Resource::File(_) | Resource::Listener(_) => Err(bug(pos)),
+            }
+        }
+        // Resetting a connection needs SO_LINGER with a zero time, which
+        // Rust's standard library doesn't offer on a stable toolchain.
+        "connection_abort" => Err(Stop::Unsupported(format!(
+            "connection_abort, at {}, needs SO_LINGER, which the interpreter can't set; use the compiled program",
+            m.location(pos, Some(module))
+        ))),
+        _ => Err(bug(pos)),
+    }
+}
