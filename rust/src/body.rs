@@ -980,6 +980,17 @@ impl<'a> Fx<'a> {
         self.bound(&p.root, &bound.expr)
     }
 
+    /// The proofs an `if` condition gives its `then` block: a guard's, or
+    /// those of every guard joined by `and`, at any depth (SPEC.md 7.3).
+    fn guards(&self, cond: &Expr) -> Vec<Proof> {
+        if let ExprKind::Call { callee, args, .. } = &cond.kind {
+            if callee.root == "and" && callee.parts.is_empty() && self.visible("and").is_none() {
+                return args.iter().flat_map(|a| self.guards(&a.expr)).collect();
+            }
+        }
+        self.guard(cond).into_iter().collect()
+    }
+
     /// The proof that `index` is less than `bound`, if `bound` is
     /// `length(values: V)` for a path V, or an integer literal.
     fn bound(&self, index: &str, bound: &Expr) -> Option<Proof> {
@@ -2319,13 +2330,11 @@ impl<'a> Fx<'a> {
             StatementKind::If { cond, then, otherwise } => {
                 self.value(cond, &Type::Bool, Want::Cond("if"), top);
                 self.flush()?;
-                let proof = self.guard(cond);
-                let guarded = proof.is_some();
-                self.proofs.extend(proof);
+                let proofs = self.guards(cond);
+                let guarded = proofs.len();
+                self.proofs.extend(proofs);
                 let then_ends = self.block(then);
-                if guarded {
-                    self.proofs.pop();
-                }
+                self.proofs.truncate(self.proofs.len().saturating_sub(guarded));
                 let then_ends = then_ends?;
                 let else_ends = match otherwise {
                     None => false,

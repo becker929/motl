@@ -84,7 +84,7 @@ These change what a program does, not just how it looks.
 | `and` and `or` | Keep both sides always evaluated; add short-circuit versions (`and_then`); make `and`/`or` short-circuit | Short-circuit. The second argument runs only if needed. Bounds guards stop trapping | Decided |
 | Indexing past the end | Trap (today); every index takes `otherwise`; range-proving types; proven or handled | Proven or handled. The compiler accepts constants, `0 until length(values)` loops and listed guards; elsewhere it asks for `otherwise` | Decided |
 | A loop over values | Add `for value in values`, or keep index loops only | Add it. Most indexing then disappears | Decided |
-| Which guards count as proof | A fixed list in SPEC; flow analysis | A fixed list, written out exactly in SPEC. Otherwise "proven" becomes a guess. Default taken 8 Dec | Decided |
+| Which guards count as proof | A fixed list in SPEC; flow analysis | A fixed list, written out exactly in SPEC. Otherwise "proven" becomes a guess. Default taken 8 Dec. `effects` added one entry the same day: `if and(C1, C2) then` proves what each part proves, since a delay line's read needs its position and the frame index both in range | Decided |
 
 ### Flat code
 
