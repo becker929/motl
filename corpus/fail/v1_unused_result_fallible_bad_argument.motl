@@ -1,9 +1,10 @@
-// expect: error unused_result 14:2
+// expect: error unused_result 15:2
 choice check_error
  bad
 end choice
 
-function check takes value: i64 returns i64 fails check_error
+function check takes value: i64
+  returns i64 fails check_error
  if less(value, 0) then
   fail check_error.bad;
  end if

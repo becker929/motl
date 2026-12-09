@@ -1,5 +1,6 @@
 // expect: exit 0
-function power_of_two takes exponent: i64 returns i64
+function power_of_two
+  takes exponent: i64 returns i64
  mutable result: i64 = 1;
  mutable done: i64 = 0;
  while less(done, exponent) do
@@ -10,6 +11,8 @@ function power_of_two takes exponent: i64 returns i64
 end function
 
 function main
- print_i64(value: power_of_two(exponent: 62));
+ let exponent: i64 = 62;
+ let big: i64 = power_of_two(exponent);
+ print_i64(value: big);
  print(text: "\n");
 end function

@@ -1,5 +1,6 @@
-// expect: error reserved_name 4:8
-// midi_message is a built-in type's name (SPEC.md section 5), so a
+// expect: error reserved_name 5:8
+// midi_message is a built-in type's
+// name (SPEC.md section 5), so a
 // program can't declare it.
 struct midi_message
  status: u8

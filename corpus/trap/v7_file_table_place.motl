@@ -2,14 +2,19 @@
 // A place that holds no file traps
 // `bounds`: a place is an index into
 // the table (SPEC.md section 9.2).
-constant path: array of u8 = bytes_of(text: "one.txt");
+constant path: array of u8 =
+  bytes_of(text: "one.txt");
 
 function main
- mutable outputs: file_table = file_table_create(capacity: 4) otherwise
+ mutable table: file_table =
+   file_table_create(
+   capacity: 4) otherwise
   return;
  end otherwise
- let place: u64 = file_table_create_file(inout table: outputs, path) otherwise
-  file_table_close(sink table: outputs) otherwise
+ let place: u64 =
+   file_table_create_file(inout table,
+   path) otherwise
+  file_table_close(sink table) otherwise
    return;
   end otherwise
   return;
@@ -17,14 +22,16 @@ function main
  print_u64(value: place);
  print(text: "\n");
  let next: u64 = add(place, 1);
- _ = file_table_write(inout table: outputs, place: next, bytes: path) otherwise
+ _ =
+   file_table_write(inout table,
+   place: next, bytes: path) otherwise
   print(text: "not written\n");
-  file_table_close(sink table: outputs) otherwise
+  file_table_close(sink table) otherwise
    return;
   end otherwise
   return;
  end otherwise
- file_table_close(sink table: outputs) otherwise
+ file_table_close(sink table) otherwise
   return;
  end otherwise
 end function

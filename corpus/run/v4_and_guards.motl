@@ -1,15 +1,22 @@
 // expect: exit 0
-// An if on and(less(...), less(...)) proves both indexes in its then block
+// An if on and(less(...), less(...))
+// proves both indexes in its then block
 // (SPEC.md section 7.3, rule 3).
 function main
- let left: array 3 of u64 = array(1, 2, 3);
- let right: array 2 of u64 = array(10, 20);
+ let left: array 3 of u64 =
+   array(1, 2, 3);
+ let right: array 2 of u64 =
+   array(10, 20);
+ let size: u64 = length(values: left);
+ let width: u64 = length(values: right);
  mutable sum: u64 = 0;
  let count: u64 = 4;
  for index in 0 until count do
   let other: u64 = subtract(3, index);
-  if and(less(index, length(values: left)), and(less(other, length(values: right)), true)) then
-   set sum to add(sum, add(left at index, right at other));
+  if and(less(index, size),
+    and(less(other, width), true)) then
+   set sum to add(sum, left at index);
+   set sum to add(sum, right at other);
   end if
  end for
  print_u64(value: sum);

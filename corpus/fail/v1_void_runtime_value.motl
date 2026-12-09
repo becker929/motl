@@ -1,5 +1,6 @@
-// expect: error void_value 3:21
+// expect: error void_value 4:4
 function main
- let nothing: i64 = sleep_milliseconds(milliseconds: 1);
+ let nothing: i64 =
+   sleep_milliseconds(milliseconds: 1);
  _ = nothing;
 end function

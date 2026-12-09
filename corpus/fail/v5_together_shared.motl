@@ -1,7 +1,9 @@
-// expect: error exclusive_access 12:13
-// Two calls in `together` can't both take a variable that one may change
+// expect: error exclusive_access 14:13
+// Two calls in `together` can't both
+// take a variable that one may change
 // (SPEC.md section 8.7).
-function count_all takes inout total: u64
+function count_all
+  takes inout total: u64
  set total to add(total, 1);
 end function
 

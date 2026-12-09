@@ -1,9 +1,13 @@
 // expect: trap bounds
-function total takes items: slice of i64 returns u64
+function total takes items: slice of i64
+  returns u64
  return length(values: items);
 end function
 
 function main
- let values: array 4 of i64 = array(1, 2, 3, 4);
- print_u64(value: total(items: values from 2 until 5));
+ let values: array 4 of i64 =
+   array(1, 2, 3, 4);
+ print_u64(
+   value: total(
+   items: values from 2 until 5));
 end function

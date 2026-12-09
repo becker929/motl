@@ -1,10 +1,11 @@
-// expect: error bad_conversion 8:20
+// expect: error bad_conversion 9:4
 choice sound
  kick with pitch: f64
  rest
 end choice
 
 function main
- let number: u32 = convert sound.rest to u32;
+ let number: u32 =
+   convert sound.rest to u32;
  print_u32(value: number);
 end function

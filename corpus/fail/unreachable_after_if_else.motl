@@ -1,5 +1,6 @@
-// expect: error unreachable_code 8
-function pick takes flag: bool returns i64
+// expect: error unreachable_code 9
+function pick takes flag: bool
+  returns i64
  if flag then
   return 1;
  else

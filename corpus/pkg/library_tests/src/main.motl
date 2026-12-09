@@ -1,5 +1,7 @@
 use arithmetic;
 
 test "uses arithmetic"
- expect_equal(got: arithmetic.square(number: 3), expected: 9);
+ expect_equal(
+   got: arithmetic.square(number: 3),
+   expected: 9);
 end test

@@ -1,15 +1,28 @@
 // expect: exit 0
+// One pass swaps each pair that is out
+// of order.
+function swap_pass
+  takes inout values: slice of i64
+ let count: u64 = length(values);
+ for first in 0 until count do
+  let second: u64 = add(first, 1);
+  if not(less(second, count)) then
+   continue;
+  end if
+  let left: i64 = values at first;
+  let right: i64 = values at second;
+  if greater(left, right) then
+   swap_elements(inout values, first,
+     second);
+  end if
+ end for
+end function
+
 function main
- mutable values: array 5 of i64 = array(5, 2, 9, 1, 7);
+ mutable values: array 5 of i64 =
+   array(5, 2, 9, 1, 7);
  for pass in 0 until 5 do
-  for index in 0 until length(values) do
-   let next: u64 = add(index, 1);
-   if less(next, length(values)) then
-    if greater(values at index, values at next) then
-     swap_elements(inout values, first: index, second: next);
-    end if
-   end if
-  end for
+  swap_pass(inout values);
   _ = pass;
  end for
  for place in 0 until length(values) do

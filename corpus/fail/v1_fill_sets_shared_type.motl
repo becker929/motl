@@ -1,4 +1,6 @@
-// expect: error type_mismatch 3:25
+// expect: error type_mismatch 4:9
 function main
- print_bool(value: less(fill(value: 1), 3));
+ let flag: bool =
+   less(fill(value: 1), 3);
+ print_bool(value: flag);
 end function

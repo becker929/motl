@@ -3,7 +3,8 @@ choice check_error
  negative
 end choice
 
-function require_positive takes number: i64 fails check_error
+function require_positive
+  takes number: i64 fails check_error
  if less(number, 0) then
   fail check_error.negative;
  end if
@@ -15,8 +16,11 @@ function main
   return;
  end otherwise
  print(text: "five ok\n");
- require_positive(number: negate(5)) otherwise
-  print_bool(value: equal(failure, check_error.negative));
+ let number: i64 = negate(5);
+ require_positive(number) otherwise
+  print_bool(
+    value: equal(failure,
+    check_error.negative));
   print(text: "\n");
   exit(code: 3);
  end otherwise

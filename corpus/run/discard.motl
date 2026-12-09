@@ -1,5 +1,6 @@
 // expect: exit 0
-function noisy takes value: i64 returns i64
+function noisy takes value: i64
+  returns i64
  print(text: "noisy ");
  return value;
 end function

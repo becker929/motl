@@ -40,6 +40,23 @@ The MotL solution of `song` (4,201 lines, 9 Dec) passes the checker 106 of 106 a
 | The first piece in MotL | The lexer; the formatter; the checker; the whole compiler | The formatter, `motlfmt`, which must print every corpus file byte for byte as `motlc fmt` does. It needs the whole parser and no types, so it is the smallest piece that shows MotL can hold its own syntax | Decided |
 | The Rust compiler's role | Replace it; keep it | Keep it as the reference and the bootstrap. Each piece written in MotL is checked against it on the corpus, as hidden solutions are checked against their references | Decided |
 
+### Read on a phone
+
+Anthony reads MotL on GitHub on his phone, where the code view doesn't wrap. On 9 Dec he asked for the corpus to be stored as it reads there, and for flat code with `let` over nested calls.
+
+| Decision | Options | Decided | Status |
+| --- | --- | --- | --- |
+| The stored form's width | Never wrapped (v0.3); wrapped at 40, the width new syntax is drawn at; wider | Wrapped at 40. The stored form is the view at 1 space and 40 characters (SPEC section 4.1). One form is still stored, so `make check` still compares bytes | Decided |
+| Comments | Leave them as written; break a line too wide between words; fill paragraphs again | Break a line too wide. Filling every time would join comments that were meant apart, so `motlc fmt --fill` does it on asking. The corpus was filled once | Decided |
+| A comment at the end of a line too wide | Leave it; move it above the line | Move it above the line | Decided |
+| Flat code | A norm in SPEC section 17; a check | A norm, measured: `tools/flatness.py` counts the corpus's wrapped statements and calls inside calls inside calls. The corpus was rewritten with `let` to bring them down | Decided |
+| What `motlfmt` must print | The v0.3 form; the 40-column form | The 40-column form, comments wrapped included | Decided |
+| Plain words the lexicon lacked | Rename around them; add them | Add them. Six passes over the corpus were refused `both`, `whole`, `largest`, `least`, `list`, `sort`, `short` and others, and settled for blander names. 28 words joined `core` | Decided |
+| A `set` that is too long | Break inside its value; break after `to` | After `to`, as a `let` breaks after `=` | Decided |
+| Naming a slice | Slices only as arguments (today); a `let` that names a view | Raised. `print_bytes(bytes: line from 0 until count)` can't be split, so it wraps. A named view would need the borrow rules of handles | Open |
+| Dropping a label | Only when the variable has the parameter's name (today); also for a short prefix | Raised. Variables get renamed to `values` or `handle` just to drop a label. Kept as is for now: the rule is one a reader can say aloud | Open |
+| A guard held in a `let` | Proofs see only the condition written in the `if` (today); follow a `let bool` back | Raised. `if not(or(less(...), less(...))) then` stays nested because a named `bool` proves nothing. Following a `let` is small in the checker, and would let the guard be read in two short lines | Open |
+
 ### Stable
 
 | Decision | Options | Decided | Status |
@@ -277,7 +294,7 @@ These came up without options. Each was closed on 8 Dec with Claude's default; n
 | Short-circuit | `and` skips its second argument when the first is false; `or` when it is true |
 | LL(1) | The parser decides each step from one token of lookahead. `tools/grammar.py` checks it |
 | Stored form | The one way a file is written, printed by `motlc fmt` |
-| View | How the IDE shows a file: any indent and width |
+| View | How the IDE shows a file: any indent and width. The stored form is the view at 1 space and 40 characters |
 | Sibling blocks | Blocks side by side, like two loops one after the other |
 | Shadowing | Declaring a name that hides another name still in use |
 | Trap | The program stops with a line and column: a bug, not a failure |

@@ -1,2 +1,2 @@
-error: unproven_index at 17:16: Nothing shows that `ends.last` is less than the length of `values`.
+error: unproven_index at 21:16: Nothing shows that `ends.last` is less than the length of `values`.
   help: Check first with `if less(ends.last, length(values: values)) then`, or leave first with `if not(less(ends.last, length(values: values))) then return; end if`. Or handle it: `let value: T = values at ends.last otherwise ... end otherwise`.

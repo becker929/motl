@@ -2,48 +2,69 @@
 // One file_table holds several open
 // files, each in a numbered place
 // (SPEC.md section 9.2).
-constant mix_path: array of u8 = bytes_of(text: "mix.txt");
+constant mix_path: array of u8 =
+  bytes_of(text: "mix.txt");
 
-constant second_path: array of u8 = bytes_of(text: "second.txt");
+constant second_path: array of u8 =
+  bytes_of(text: "second.txt");
 
-constant extra_path: array of u8 = bytes_of(text: "extra.txt");
+constant extra_path: array of u8 =
+  bytes_of(text: "extra.txt");
 
-constant hello: array of u8 = bytes_of(text: "hello\n");
+constant hello: array of u8 =
+  bytes_of(text: "hello\n");
 
-constant other: array of u8 = bytes_of(text: "there\n");
+constant other: array of u8 =
+  bytes_of(text: "there\n");
 
 function show takes text: slice of u8
  print_bytes(bytes: text);
 end function
 
-function read_back takes path: slice of u8
- mutable inputs: file_table = file_table_create(capacity: 1) otherwise
-  return;
- end otherwise
- let place: u64 = file_table_open_read(inout table: inputs, path) otherwise
-  print(text: "not opened\n");
-  file_table_close(sink table: inputs) otherwise
-   return;
-  end otherwise
-  return;
- end otherwise
- mutable buffer: array 16 of u8 = fill(value: 0);
- let got: u64 = file_table_read(inout table: inputs, place, inout buffer) otherwise
-  print(text: "not read\n");
-  file_table_close(sink table: inputs) otherwise
-   return;
-  end otherwise
-  return;
- end otherwise
- show(text: buffer from 0 until got);
- file_table_close(sink table: inputs) otherwise
+// Closes a table whose close only fails
+// on the way out.
+function close_table
+  takes sink table: file_table
+ file_table_close(sink table) otherwise
   return;
  end otherwise
 end function
 
-function open_third takes inout table: file_table
- _ = file_table_create_file(inout table, path: extra_path) otherwise
-  let full: bool = equal(failure, file_error.too_many_open);
+function read_back
+  takes path: slice of u8
+ mutable table: file_table =
+   file_table_create(
+   capacity: 1) otherwise
+  return;
+ end otherwise
+ let place: u64 =
+   file_table_open_read(inout table,
+   path) otherwise
+  print(text: "not opened\n");
+  close_table(sink table);
+  return;
+ end otherwise
+ mutable buffer: array 16 of u8 =
+   fill(value: 0);
+ let got: u64 =
+   file_table_read(inout table, place,
+   inout buffer) otherwise
+  print(text: "not read\n");
+  close_table(sink table);
+  return;
+ end otherwise
+ show(text: buffer from 0 until got);
+ close_table(sink table);
+end function
+
+function open_third
+  takes inout table: file_table
+ _ =
+   file_table_create_file(inout table,
+   path: extra_path) otherwise
+  let full: bool =
+    equal(failure,
+    file_error.too_many_open);
   print_bool(value: full);
   print(text: "\n");
   return;
@@ -51,38 +72,46 @@ function open_third takes inout table: file_table
  print(text: "opened\n");
 end function
 
-function write_place takes inout table: file_table, place: u64, bytes: slice of u8
- _ = file_table_write(inout table, place, bytes) otherwise
+function write_place
+  takes inout table: file_table,
+  place: u64, bytes: slice of u8
+ _ =
+   file_table_write(inout table, place,
+   bytes) otherwise
   print(text: "not written\n");
   return;
  end otherwise
 end function
 
 function main
- mutable outputs: file_table = file_table_create(capacity: 2) otherwise
+ mutable table: file_table =
+   file_table_create(
+   capacity: 2) otherwise
   print(text: "no table\n");
   return;
  end otherwise
- let mix: u64 = file_table_create_file(inout table: outputs, path: mix_path) otherwise
-  file_table_close(sink table: outputs) otherwise
-   return;
-  end otherwise
+ let mix: u64 =
+   file_table_create_file(inout table,
+   path: mix_path) otherwise
+  close_table(sink table);
   return;
  end otherwise
- let second: u64 = file_table_create_file(inout table: outputs, path: second_path) otherwise
-  file_table_close(sink table: outputs) otherwise
-   return;
-  end otherwise
+ let second: u64 =
+   file_table_create_file(inout table,
+   path: second_path) otherwise
+  close_table(sink table);
   return;
  end otherwise
  print_u64(value: mix);
  print_u64(value: second);
  print(text: "\n");
  // a full table: too_many_open
- open_third(inout table: outputs);
- write_place(inout table: outputs, place: mix, bytes: hello);
- write_place(inout table: outputs, place: second, bytes: other);
- file_table_close(sink table: outputs) otherwise
+ open_third(inout table);
+ write_place(inout table, place: mix,
+   bytes: hello);
+ write_place(inout table, place: second,
+   bytes: other);
+ file_table_close(sink table) otherwise
   print(text: "not closed\n");
   return;
  end otherwise

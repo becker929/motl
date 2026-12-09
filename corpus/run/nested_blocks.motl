@@ -6,7 +6,8 @@ function main
   mutable column: i64 = 0;
   while less(column, 3) do
    if equal(row, column) then
-    let diagonal: i64 = multiply(row, 10);
+    let diagonal: i64 =
+      multiply(row, 10);
     set outer to add(outer, diagonal);
    end if
    set column to add(column, 1);

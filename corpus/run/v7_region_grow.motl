@@ -1,9 +1,14 @@
 // expect: exit 0
-// A region grows: a take that doesn't fit gets another block from the
-// system, as big as the first block or as the take, and what was taken
-// before stays where it is (SPEC.md section 9.6). `no_room` means the
-// system refused, or the region would hold more than 1 TiB in all.
-function total takes values: slice of u64 returns u64
+// A region grows: a take that doesn't
+// fit gets another block from the
+// system, as big as the first block or
+// as the take, and what was taken
+// before stays where it is (SPEC.md
+// section 9.6). `no_room` means the
+// system refused, or the region would
+// hold more than 1 TiB in all.
+function total
+  takes values: slice of u64 returns u64
  mutable sum: u64 = 0;
  for value in values do
   set sum to add(sum, value);
@@ -11,67 +16,98 @@ function total takes values: slice of u64 returns u64
  return sum;
 end function
 
-function bytes_total takes bytes: slice of u8 returns u64
+function bytes_total
+  takes bytes: slice of u8 returns u64
  mutable sum: u64 = 0;
  for byte in bytes do
-  set sum to add(sum, convert byte to u64);
+  let wide: u64 = convert byte to u64;
+  set sum to add(sum, wide);
  end for
  return sum;
 end function
 
+// Each value is its place plus `base`.
+function number
+  takes inout values: slice of u64,
+  base: u64
+ let count: u64 = length(values);
+ for index in 0 until count do
+  let value: u64 = add(index, base);
+  set values at index to value;
+ end for
+end function
+
+function report
+  takes problem: memory_error
+ match problem
+  when memory_error.no_room then
+   print(text: "no room past 1 TiB\n");
+  when memory_error.no_memory then
+   print(text: "no memory\n");
+ end match
+end function
+
 function main
- mutable memory: region = region_create(bytes: 64) otherwise
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
   print(text: "no memory\n");
   return;
  end otherwise
  // 48 of the first block's 64 bytes
- mutable first: slice of u64 = region_take(inout memory, count: 6) otherwise
+ mutable first: slice of u64 =
+   region_take(inout memory,
+   count: 6) otherwise
   print(text: "no room\n");
   region_release(sink memory);
   return;
  end otherwise
- for index in 0 until length(values: first) do
-  set first at index to index;
- end for
- // 32 bytes don't fit in the 16 left: a second block of 64
- mutable second: slice of u64 = region_take(inout memory, count: 4) otherwise
+ number(inout values: first, base: 0);
+ // 32 bytes don't fit in the 16 left: a
+ // second block of 64
+ mutable second: slice of u64 =
+   region_take(inout memory,
+   count: 4) otherwise
   print(text: "no room\n");
   region_release(sink memory);
   return;
  end otherwise
- for index in 0 until length(values: second) do
-  set second at index to add(index, 10);
- end for
- // 1000 bytes: a block of 1000, so 1128 in all
- mutable third: slice of u8 = region_take(inout memory, count: 1_000) otherwise
+ number(inout values: second, base: 10);
+ // 1000 bytes: a block of 1000, so 1128
+ // in all
+ mutable bytes: slice of u8 =
+   region_take(inout memory,
+   count: 1_000) otherwise
   print(text: "no room\n");
   region_release(sink memory);
   return;
  end otherwise
- for index in 0 until length(values: third) do
-  set third at index to 2;
+ let count: u64 = length(values: bytes);
+ for index in 0 until count do
+  set bytes at index to 2;
  end for
  print_u64(value: total(values: first));
  print(text: " ");
- print_u64(value: total(values: second));
+ let sum: u64 = total(values: second);
+ print_u64(value: sum);
  print(text: " ");
- print_u64(value: bytes_total(bytes: third));
+ let byte_sum: u64 = bytes_total(bytes);
+ print_u64(value: byte_sum);
  print(text: " ");
- print_u64(value: length(values: third));
+ print_u64(value: count);
  print(text: "\n");
- // one byte past 1 TiB in all: 1_099_511_627_776 - 1128 + 1
- mutable too_big: slice of u8 = region_take(inout memory, count: 1_099_511_626_649) otherwise
-  match failure
-   when memory_error.no_room then
-    print(text: "no room past 1 TiB\n");
-   when memory_error.no_memory then
-    print(text: "no memory\n");
-  end match
-  print_u64(value: total(values: first));
+ // one byte past 1 TiB in all:
+ // 1_099_511_627_776 - 1128 + 1
+ mutable huge: slice of u8 =
+   region_take(inout memory,
+   count: 1_099_511_626_649) otherwise
+  report(problem: failure);
+  let again: u64 = total(values: first);
+  print_u64(value: again);
   print(text: "\n");
   region_release(sink memory);
   return;
  end otherwise
- print_u64(value: length(values: too_big));
+ let size: u64 = length(values: huge);
+ print_u64(value: size);
  region_release(sink memory);
 end function

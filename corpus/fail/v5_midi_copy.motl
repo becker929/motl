@@ -1,9 +1,13 @@
-// expect: error handle_copy 9:23
-// MIDI input is never copied (SPEC.md section 9.9).
-constant name: array 4 of u8 = bytes_of(text: "keys");
+// expect: error handle_copy 13:23
+// MIDI input is never copied (SPEC.md
+// section 9.9).
+constant name: array 4 of u8 =
+  bytes_of(text: "keys");
 
 function main
- mutable input: midi = midi_open(name: name from 0 until 4) otherwise
+ mutable input: midi =
+   midi_open(
+   name: name from 0 until 4) otherwise
   return;
  end otherwise
  mutable copy: midi = input;

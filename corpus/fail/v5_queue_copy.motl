@@ -1,7 +1,8 @@
-// expect: error handle_copy 7:30
+// expect: error handle_copy 8:30
 // A queue is never copied.
 function main
- mutable notes: queue of u8 = queue_create(capacity: 4) otherwise
+ mutable notes: queue of u8 =
+   queue_create(capacity: 4) otherwise
   return;
  end otherwise
  mutable copy: queue of u8 = notes;

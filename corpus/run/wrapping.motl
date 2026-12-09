@@ -1,9 +1,17 @@
 // expect: exit 0
 function main
- print_i64(value: wrap_add(9_223_372_036_854_775_807, 1));
+ let top: i64 =
+   9_223_372_036_854_775_807;
+ let next: i64 = wrap_add(top, 1);
+ print_i64(value: next);
  print(text: " ");
- print_i64(value: wrap_multiply(4_611_686_018_427_387_904, 2));
+ let half: i64 =
+   4_611_686_018_427_387_904;
+ let big: i64 = wrap_multiply(half, 2);
+ print_i64(value: big);
  print(text: " ");
- print_i64(value: wrap_subtract(negate(9_223_372_036_854_775_807), 2));
+ let low: i64 = negate(top);
+ let under: i64 = wrap_subtract(low, 2);
+ print_i64(value: under);
  print(text: "\n");
 end function

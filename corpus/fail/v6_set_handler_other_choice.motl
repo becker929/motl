@@ -1,11 +1,14 @@
-// expect: error type_mismatch 17:45
-// `otherwise fail;` on `set` fails with the same error, so the function must
-// fail with the same choice (SPEC.md section 8.3).
+// expect: error type_mismatch 21:34
+// `otherwise fail;` on `set` fails with
+// the same error, so the function must
+// fail with the same choice (SPEC.md
+// section 8.3).
 choice problem
  bad
 end choice
 
-function value_of takes number: u64 returns u64 fails format_error
+function value_of takes number: u64
+  returns u64 fails format_error
  if equal(number, 0) then
   fail format_error.no_room;
  end if
@@ -14,7 +17,8 @@ end function
 
 function run returns u64 fails problem
  mutable total: u64 = 1;
- set total to value_of(number: 3) otherwise fail;
+ set total to
+   value_of(number: 3) otherwise fail;
  return total;
 end function
 

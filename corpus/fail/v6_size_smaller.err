@@ -1,2 +1,2 @@
-error: unproven_index at 9:33: Nothing shows that `index` is less than the length of `small`.
+error: unproven_index at 13:29: Nothing shows that `index` is less than the length of `small`.
   help: Handle it: `let value: T = small at index otherwise ... end otherwise`. Or prove it: loop `for index in 0 until length(values: small) do`, check first with `if less(index, length(values: small)) then`, or leave first with `if not(less(index, length(values: small))) then return; end if`.

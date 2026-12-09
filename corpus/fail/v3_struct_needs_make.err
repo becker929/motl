@@ -1,2 +1,2 @@
-error: struct_needs_make at 8:22: `point(...)` makes a struct value, so it needs `make` before it.
+error: struct_needs_make at 9:4: `point(...)` makes a struct value, so it needs `make` before it.
   help: Write `make point(...)`. The word tells a struct value from a call.

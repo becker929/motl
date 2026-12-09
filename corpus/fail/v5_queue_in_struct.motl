@@ -1,5 +1,6 @@
-// expect: error handle_in_value 5:9
-// A queue is a handle: it can't be a field (SPEC.md section 5).
+// expect: error handle_in_value 6:9
+// A queue is a handle: it can't be a
+// field (SPEC.md section 5).
 struct channel
  level: f32
  notes: queue of u8

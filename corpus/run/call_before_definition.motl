@@ -4,6 +4,7 @@ function main
  print(text: "\n");
 end function
 
-function twice takes value: i64 returns i64
+function twice takes value: i64
+  returns i64
  return multiply(value, 2);
 end function

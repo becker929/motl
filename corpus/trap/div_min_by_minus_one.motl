@@ -1,4 +1,10 @@
 // expect: trap overflow
 function main
- print_i64(value: divide_floor(subtract(negate(9_223_372_036_854_775_807), 1), negate(1)));
+ let greatest: i64 =
+   9_223_372_036_854_775_807;
+ let low: i64 = negate(greatest);
+ mutable value: i64 = subtract(low, 1);
+ let sign: i64 = negate(1);
+ set value to divide_floor(value, sign);
+ print_i64(value);
 end function

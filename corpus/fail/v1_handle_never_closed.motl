@@ -1,12 +1,18 @@
-// expect: error handle_not_closed 13:1
-constant path: array 5 of u8 = bytes_of(text: "a.txt");
+// expect: error handle_not_closed 19:1
+constant path: array 5 of u8 =
+  bytes_of(text: "a.txt");
 
 function main
- mutable document: file = file_open_read(path: path from 0 until 5) otherwise
+ mutable document: file =
+   file_open_read(
+   path: path from 0 until 5) otherwise
   return;
  end otherwise
- mutable buffer: array 4 of u8 = fill(value: 0);
- let got: u64 = file_read(inout handle: document, inout buffer: buffer from 0 until 4) otherwise
+ mutable buffer: array 4 of u8 =
+   fill(value: 0);
+ let got: u64 =
+   file_read(inout handle: document,
+   inout buffer: buffer from 0 until 4) otherwise
   exit(code: 1);
  end otherwise
  print_u64(value: got);

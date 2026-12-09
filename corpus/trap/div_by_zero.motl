@@ -1,4 +1,5 @@
 // expect: trap divide_by_zero
 function main
- print_i64(value: divide_truncate(1, 0));
+ let ratio: i64 = divide_truncate(1, 0);
+ print_i64(value: ratio);
 end function

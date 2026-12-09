@@ -1,19 +1,26 @@
 // expect: trap bounds
-// A slice from a region is bounds-checked like any slice.
+// A slice from a region is
+// bounds-checked like any slice.
 function main
- mutable memory: region = region_create(bytes: 64) otherwise
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
   return;
  end otherwise
- mutable samples: slice of f32 = region_take(inout memory, count: 4) otherwise
+ mutable samples: slice of f32 =
+   region_take(inout memory,
+   count: 4) otherwise
   region_release(sink memory);
   return;
  end otherwise
  print(text: "before\n");
- print_f32(value: total(values: samples from 2 until 6));
+ print_f32(
+   value: total(
+   values: samples from 2 until 6));
  region_release(sink memory);
 end function
 
-function total takes values: slice of f32 returns f32
+function total
+  takes values: slice of f32 returns f32
  mutable sum: f32 = 0.0;
  for value in values do
   set sum to add(sum, value);

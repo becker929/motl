@@ -1,13 +1,25 @@
 // expect: exit 0
 function main
  let third: f64 = divide(1.0, 3.0);
- print_i64(value: truncate multiply(third, 1_000_000.0) to i64);
+ let scale: f64 = 1_000_000.0;
+ let wide: f64 = multiply(third, scale);
+ let count: i64 = truncate wide to i64;
+ print_i64(value: count);
  print(text: " ");
- print_bool(value: equal(add(0.1, 0.2), 0.3));
+ let sum: f64 = add(0.1, 0.2);
+ print_bool(value: equal(sum, 0.3));
  print(text: " ");
- print_i64(value: truncate multiply(fused_multiply_add(0.1, 10.0, negate(1.0)), 100_000_000_000_000_000_000.0) to i64);
+ let one: f64 = negate(1.0);
+ let fused: f64 =
+   fused_multiply_add(0.1, 10.0, one);
+ let factor: f64 =
+   100_000_000_000_000_000_000.0;
+ let big: f64 = multiply(fused, factor);
+ print_i64(value: truncate big to i64);
  print(text: " ");
- print_i64(value: truncate subtract(multiply(0.1, 10.0), 1.0) to i64);
+ let product: f64 = multiply(0.1, 10.0);
+ let rest: f64 = subtract(product, 1.0);
+ print_i64(value: truncate rest to i64);
  print(text: " ");
  let tenth: f32 = 0.1;
  let widened: f64 = tenth;
@@ -18,6 +30,7 @@ function main
  let nan: f64 = divide(0.0, 0.0);
  print_bool(value: not_equal(nan, nan));
  print(text: " ");
- print_bool(value: less(negate(0.5), 0.25));
+ let half: f64 = negate(0.5);
+ print_bool(value: less(half, 0.25));
  print(text: "\n");
 end function

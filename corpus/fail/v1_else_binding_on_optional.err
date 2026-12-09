@@ -1,2 +1,2 @@
-error: bad_else at 5:28: An optional has no error, so `failure` means nothing here.
+error: bad_else at 6:20: An optional has no error, so `failure` means nothing here.
   help: When an optional is `none`, there is nothing more to know. To say why something failed, make the function `fails` with a choice.

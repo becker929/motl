@@ -1,2 +1,2 @@
-error: type_mismatch at 6:20: Argument 1 of `expect_equal` must be an integer or bool, but this is `f64`.
+error: type_mismatch at 8:20: Argument 1 of `expect_equal` must be an integer or bool, but this is `f64`.
   help: It is written `expect_equal(got: ..., expected: ...)`, where both are the same integer type or `bool`.

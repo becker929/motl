@@ -9,24 +9,30 @@ choice color
  green
 end choice
 
-constant powers: array 5 of u16 = array(1, 2, 4, 8, 16);
+constant powers: array 5 of u16 =
+  array(1, 2, 4, 8, 16);
 
-constant origin: point = make point(east: 0, north: negate(3));
+constant origin: point =
+  make point(east: 0, north: negate(3));
 
 constant favorite: color = color.green;
 
 constant pi: f64 = 3.14159;
 
-constant flags: array 2 of bool = array(true, false);
+constant flags: array 2 of bool =
+  array(true, false);
 
 function main
  print_u64(value: powers at 4);
  print(text: " ");
  print_i64(value: origin.north);
  print(text: " ");
- print_bool(value: equal(favorite, color.green));
+ let green: color = color.green;
+ let ok: bool = equal(favorite, green);
+ print_bool(value: ok);
  print(text: " ");
- print_i64(value: truncate multiply(pi, 100.0) to i64);
+ let big: f64 = multiply(pi, 100.0);
+ print_i64(value: truncate big to i64);
  print(text: " ");
  print_bool(value: flags at 1);
  print(text: "\n");

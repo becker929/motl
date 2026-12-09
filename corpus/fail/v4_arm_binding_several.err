@@ -1,2 +1,2 @@
-error: arm_binding at 10:33: `as hit` names the data of one variant, but this `when` lists several.
+error: arm_binding at 11:33: `as hit` names the data of one variant, but this `when` lists several.
   help: Give the variant its own `when`: `when sound.kick as hit then`.

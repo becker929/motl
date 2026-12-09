@@ -1,14 +1,23 @@
 // expect: exit 0
-// A `let` argument is a copy, so any number of calls in a `together` block
-// may take the same variable, even a `mutable` (SPEC.md section 8.7). Each
-// call changes only its own `inout` variable.
-function scale_all takes values: array 4 of i64, factor: i64, inout total: i64
+// A `let` argument is a copy, so any
+// number of calls in a `together` block
+// may take the same variable, even a
+// `mutable` (SPEC.md section 8.7). Each
+// call changes only its own `inout`
+// variable.
+function scale_all
+  takes values: array 4 of i64,
+  factor: i64, inout total: i64
  for value in values do
-  set total to add(total, multiply(value, factor));
+  let part: i64 =
+    multiply(value, factor);
+  set total to add(total, part);
  end for
 end function
 
-function count_above takes values: slice of i64, low: i64, inout count: u64
+function count_above
+  takes values: slice of i64, low: i64,
+  inout count: u64
  for value in values do
   if greater(value, low) then
    set count to add(count, 1);
@@ -17,15 +26,21 @@ function count_above takes values: slice of i64, low: i64, inout count: u64
 end function
 
 function main
- let values: array 4 of i64 = array(3, negate(1), 4, 10);
+ let values: array 4 of i64 =
+   array(3, negate(1), 4, 10);
  mutable factor: i64 = 2;
  mutable first: i64 = 0;
  mutable second: i64 = 0;
  mutable count: u64 = 0;
  together
-  scale_all(values, factor, inout total: first);
-  scale_all(values, factor: negate(factor), inout total: second);
-  count_above(values: values from 1 until 4, low: factor, inout count);
+  scale_all(values, factor,
+    inout total: first);
+  scale_all(values,
+    factor: negate(factor),
+    inout total: second);
+  count_above(
+    values: values from 1 until 4,
+    low: factor, inout count);
  end together
  set factor to 0;
  print_i64(value: first);

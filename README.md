@@ -30,18 +30,24 @@ struct point
  north: i64
 end struct
 
-function multiply_point takes origin: point, factor: i64 returns point
- mutable numbers: array 2 of i64 = array(origin.east, origin.north);
- for index in 0 until length(values: numbers) do
-  set numbers at index to multiply(numbers at index, factor);
+function multiply_point
+  takes origin: point, factor: i64
+  returns point
+ mutable numbers: array 2 of i64 =
+   array(origin.east, origin.north);
+ for index in 0 until length(
+   values: numbers) do
+  set numbers at index to
+    multiply(numbers at index, factor);
  end for
- return make point(east: numbers at 0, north: numbers at 1);
+ return make point(east: numbers at 0,
+   north: numbers at 1);
 end function
 ```
 
 **Every mark has one job, and everything else is a word.** Parentheses hold a call's arguments, and nothing else: an array is `array(1, 2)`, a struct value is `make point(east: 1, north: 2)`. An operation takes its arguments in order, `add(count, 1)`; every other call labels each argument with its parameter's name, `area(width: 3, height: 4)`, unless the argument is a variable of that name, `area(width, height: 4)`. Indexing is `values at index`, a slice is `buffer from 0 until count`, a type is `array 4 of u8`, `slice of u8` or `optional i64`, a conversion is `convert count to u8`, and a change is `set count to 1;`. Blocks open with a word (`then`, `do`, or the header itself) and close with `end` and the word they close: `end if`, `end while`, `end function`.
 
-**A program is stored one way and shown any way.** Whitespace means nothing to the compilers: the words and marks carry the structure. A file holds the stored form, which `motlc fmt` prints from the compiler's own syntax tree: 1 space of indentation a block, one statement a line, never wrapped, fixed spacing. `make check` fails on a program not in that form. The IDE shows code at the indent and width you pick (`1 space, fit` suits a phone) and saves the stored form, numbering the lines as the file does.
+**A program is stored one way and shown any way.** Whitespace means nothing to the compilers: the words and marks carry the structure. A file holds the stored form, which `motlc fmt` prints from the compiler's own syntax tree: 1 space of indentation a block, one statement a line, fixed spacing, and lines up to 40 characters, so a file reads on a phone (on GitHub too) as it is stored. `make check` fails on a program not in that form. The IDE shows code at the indent and width you pick (`1 space, fit` suits a phone) and saves the stored form, numbering the lines as the file does.
 
 **Nothing is guessed.** The grammar is LL(1), and `tools/grammar.py` proves it from `grammar.ebnf` on every `make check`. `tools/read_aloud.py` says a program in words and checks that each program has one spoken form.
 

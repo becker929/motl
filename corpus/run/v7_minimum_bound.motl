@@ -1,23 +1,40 @@
 // expect: exit 0
-// `minimum(A, B)` is at most `A` and at most `B`, so as a loop's bound or
-// in a guard it proves an index below either (SPEC.md section 7.3).
-function show takes values: slice of u64, count: u64
- for index in 0 until minimum(count, length(values)) do
+// `minimum(A, B)` is at most `A` and at
+// most `B`, so as a loop's bound or in
+// a guard it proves an index below
+// either (SPEC.md section 7.3).
+function show
+  takes values: slice of u64, count: u64
+ let size: u64 = length(values);
+ for index in 0 until minimum(count,
+   size) do
   print_u64(value: values at index);
  end for
  print(text: ";");
 end function
 
-function nested takes values: slice of u64, count: u64, numbers: array 4 of u64
- // a minimum of a minimum, and a literal no larger than the array
- for index in 0 until minimum(minimum(count, 3), length(values)) do
-  print_u64(value: add(values at index, numbers at index));
+function nested
+  takes values: slice of u64,
+  count: u64, other: array 4 of u64
+ let size: u64 = length(values);
+ // a minimum of a minimum, and a
+ // literal no larger than the array
+ for index in 0 until minimum(
+   minimum(count, 3), size) do
+  let first: u64 = values at index;
+  let second: u64 = other at index;
+  print_u64(value: add(first, second));
  end for
  print(text: ";");
 end function
 
-function show_one takes values: slice of u64, count: u64, index: u64
- if not(less(index, minimum(length(values), count))) then
+function show_one
+  takes values: slice of u64,
+  count: u64, index: u64
+ let size: u64 = length(values);
+ if not(
+   less(index,
+   minimum(size, count))) then
   print(text: "-;");
   return;
  end if
@@ -26,19 +43,25 @@ function show_one takes values: slice of u64, count: u64, index: u64
 end function
 
 function main
- let numbers: array 4 of u64 = array(1, 2, 3, 4);
- show(values: numbers, count: 2);
- show(values: numbers, count: 9);
- show(values: numbers from 1 until 3, count: 9);
- nested(values: numbers, count: 9, numbers);
- nested(values: numbers from 0 until 2, count: 9, numbers);
- show_one(values: numbers, count: 3, index: 2);
- show_one(values: numbers, count: 2, index: 2);
- show_one(values: numbers, count: 9, index: 4);
+ let values: array 4 of u64 =
+   array(1, 2, 3, 4);
+ show(values, count: 2);
+ show(values, count: 9);
+ show(values: values from 1 until 3,
+   count: 9);
+ nested(values, count: 9,
+   other: values);
+ nested(values: values from 0 until 2,
+   count: 9, other: values);
+ show_one(values, count: 3, index: 2);
+ show_one(values, count: 2, index: 2);
+ show_one(values, count: 9, index: 4);
  print(text: "\n");
- // an array's own bound: a literal no larger than its size
- for index in 0 until minimum(length(values: numbers), 2) do
-  print_u64(value: numbers at index);
+ // an array's own bound: a literal no
+ // larger than its size
+ let all: u64 = length(values);
+ for index in 0 until minimum(all, 2) do
+  print_u64(value: values at index);
  end for
  print(text: "\n");
 end function

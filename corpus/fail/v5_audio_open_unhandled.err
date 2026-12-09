@@ -1,2 +1,2 @@
-error: unhandled_error at 4:26: `audio_open` can fail with `audio_error`, and this call doesn't handle it.
+error: unhandled_error at 6:4: `audio_open` can fail with `audio_error`, and this call doesn't handle it.
   help: Every error is handled where it happens: `audio_open(...) otherwise ...`. The handler must leave: `return`, `fail`, `break`, `continue` or `exit`.

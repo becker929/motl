@@ -2,6 +2,7 @@
 function main
  let http_10: i64 = 10;
  let version_2: i64 = 2;
- print_i64(value: add(http_10, version_2));
+ let sum: i64 = add(http_10, version_2);
+ print_i64(value: sum);
  print(text: "\n");
 end function

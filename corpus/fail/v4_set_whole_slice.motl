@@ -1,17 +1,23 @@
-// expect: error not_assignable 14:6
+// expect: error not_assignable 19:6
 function main
- mutable memory: region = region_create(bytes: 64) otherwise
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
   return;
  end otherwise
- mutable first: slice of u8 = region_take(inout memory, count: 4) otherwise
+ mutable first: slice of u8 =
+   region_take(inout memory,
+   count: 4) otherwise
   region_release(sink memory);
   return;
  end otherwise
- mutable second: slice of u8 = region_take(inout memory, count: 4) otherwise
+ mutable second: slice of u8 =
+   region_take(inout memory,
+   count: 4) otherwise
   region_release(sink memory);
   return;
  end otherwise
  set first to second;
- print_u64(value: length(values: first));
+ let size: u64 = length(values: first);
+ print_u64(value: size);
  region_release(sink memory);
 end function

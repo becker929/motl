@@ -1,2 +1,2 @@
-error: handle_closed_in_loop at 13:2: `document` is opened outside this loop, and closed inside it.
+error: handle_closed_in_loop at 17:2: `document` is opened outside this loop, and closed inside it.
   help: The loop could run again and use it after it's closed. Close it after the loop, or open it inside.

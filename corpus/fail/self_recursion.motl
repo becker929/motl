@@ -1,5 +1,6 @@
-// expect: error recursion 3
-function forever takes number: i64 returns i64
+// expect: error recursion 4
+function forever takes number: i64
+  returns i64
  return forever(number);
 end function
 

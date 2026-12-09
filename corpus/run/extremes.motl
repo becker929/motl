@@ -1,9 +1,14 @@
 // expect: exit 0
 function main
- print_i64(value: 9_223_372_036_854_775_807);
+ let big: i64 =
+   9_223_372_036_854_775_807;
+ print_i64(value: big);
  print(text: " ");
- print_i64(value: 0x7fff_ffff_ffff_ffff);
+ let top: i64 = 0x7fff_ffff_ffff_ffff;
+ print_i64(value: top);
  print(text: " ");
- print_i64(value: subtract(negate(9_223_372_036_854_775_807), 1));
+ let negative: i64 = negate(big);
+ let low: i64 = subtract(negative, 1);
+ print_i64(value: low);
  print(text: "\n");
 end function

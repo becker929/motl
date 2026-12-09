@@ -3,7 +3,8 @@ choice parse_error
  bad
 end choice
 
-function parse takes number: i64 returns u64 fails parse_error
+function parse takes number: i64
+  returns u64 fails parse_error
  if less(number, 0) then
   fail parse_error.bad;
  end if
@@ -11,8 +12,9 @@ function parse takes number: i64 returns u64 fails parse_error
 end function
 
 function main
- let value: u64 = parse(number: 1) otherwise
+ let number: i64 = 1;
+ let code: u64 = parse(number) otherwise
   return;
  end otherwise
- print_u64(value);
+ print_u64(value: code);
 end function

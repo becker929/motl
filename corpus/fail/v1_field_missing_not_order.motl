@@ -1,10 +1,11 @@
-// expect: error missing_field 8:43
+// expect: error missing_field 9:23
 struct point
  east: i64
  north: i64
 end struct
 
 function main
- let location: point = make point(north: 2);
+ let location: point =
+   make point(north: 2);
  print_i64(value: location.east);
 end function

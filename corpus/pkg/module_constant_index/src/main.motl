@@ -1,15 +1,21 @@
 use sizes;
 
-function pick takes values: slice of u64 returns u64
- if not(less(sizes.place, length(values))) then
+function pick takes values: slice of u64
+  returns u64
+ let count: u64 = length(values);
+ if not(less(sizes.place, count)) then
   return 0;
  end if
  return values at sizes.place;
 end function
 
 function main
- let numbers: array 3 of u64 = array(4, 5, 6);
- print_u64(value: pick(values: numbers));
- print_u64(value: pick(values: numbers from 0 until 2));
+ let values: array 3 of u64 =
+   array(4, 5, 6);
+ let all: u64 = pick(values);
+ print_u64(value: all);
+ let part: u64 =
+   pick(values: values from 0 until 2);
+ print_u64(value: part);
  print(text: "\n");
 end function

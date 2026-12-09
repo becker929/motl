@@ -1,2 +1,2 @@
-error: make_not_struct at 7:20: `make` builds a struct value, but `double` is not a struct.
+error: make_not_struct at 9:4: `make` builds a struct value, but `double` is not a struct.
   help: To call a function, leave out `make`: `double(...)`.

@@ -5,7 +5,8 @@ function main
  print(text: " ");
  print_u64(value: bit_or(bits, 1));
  print(text: " ");
- print_u64(value: bit_exclusive_or(bits, 0xff));
+ print_u64(
+   value: bit_exclusive_or(bits, 0xff));
  print(text: " ");
  print_u64(value: bit_not(bits));
  print(text: " ");
@@ -14,6 +15,7 @@ function main
  print_u64(value: shift_right(bits, 4));
  print(text: "\n");
  let word: u32 = 0xdead_beef;
- print_u64(value: shift_right(word, 16));
+ let high: u32 = shift_right(word, 16);
+ print_u64(value: high);
  print(text: "\n");
 end function

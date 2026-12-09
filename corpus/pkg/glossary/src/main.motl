@@ -1,6 +1,7 @@
 function main
- let gizmo_count: i64 = 2;
+ let gizmos: i64 = 2;
  let widget: i64 = 3;
- print_i64(value: add(gizmo_count, widget));
+ let sum: i64 = add(gizmos, widget);
+ print_i64(value: sum);
  print(text: "\n");
 end function

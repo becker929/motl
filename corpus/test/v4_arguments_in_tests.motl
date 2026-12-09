@@ -1,5 +1,7 @@
 // expect: test 0
-// A test build has no arguments (SPEC.md section 9.5).
+// A test build has no arguments
+// (SPEC.md section 9.5).
 test "no arguments"
- expect_equal(got: argument_count(), expected: 0);
+ let got: u64 = argument_count();
+ expect_equal(got, expected: 0);
 end test

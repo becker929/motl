@@ -1,6 +1,9 @@
-// expect: error type_mismatch 5:19
+// expect: error type_mismatch 7:11
 function main
- mutable values: array 8 of i64 = fill(value: 0);
+ mutable values: array 8 of i64 =
+   fill(value: 0);
  set values at 0 to 1;
- print_i64(value: fill(value: values from 5 until 6));
+ print_i64(
+   value: fill(
+   value: values from 5 until 6));
 end function

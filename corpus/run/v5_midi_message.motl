@@ -1,57 +1,86 @@
 // expect: exit 0
-// midi_message is a built-in struct (SPEC.md sections 5 and 9.9): made,
-// read and set as any struct, kept in arrays and optionals, passed and
-// returned. This opens no MIDI, so the interpreter runs it too.
-// A note on, channel 2: status 0x91, key 60, velocity 100.
-constant middle: midi_message = make midi_message(status: 145, first: 60, second: 100);
+// midi_message is a built-in struct
+// (SPEC.md sections 5 and 9.9): made,
+// read and set as any struct, kept in
+// arrays and optionals, passed and
+// returned. This opens no MIDI, so the
+// interpreter runs it too. A note on,
+// channel 2: status 0x91, key 60,
+// velocity 100.
+constant middle: midi_message =
+  make midi_message(status: 145,
+  first: 60, second: 100);
 
-// The channel, 0 to 15, from the low four bits of the status.
-function channel_of takes note: midi_message returns u8
+// The channel, 0 to 15, from the low
+// four bits of the status.
+function channel_of
+  takes note: midi_message returns u8
  return bit_and(note.status, 15);
 end function
 
-// The note off for a note on: status 0x80, the same channel and key, velocity 0.
-function silent_note takes note: midi_message returns midi_message
- mutable silent: midi_message = note;
- set silent.status to bit_or(channel_of(note), 128);
- set silent.second to 0;
- return silent;
+// The note off for a note on: status
+// 0x80, the same channel and key,
+// velocity 0.
+function silent_note
+  takes note: midi_message
+  returns midi_message
+ mutable rest: midi_message = note;
+ let channel: u8 = channel_of(note);
+ set rest.status to
+   bit_or(channel, 128);
+ set rest.second to 0;
+ return rest;
+end function
+
+function show_byte takes value: u8
+ print_u64(value: convert value to u64);
 end function
 
 function show takes note: midi_message
- print_u64(value: convert note.status to u64);
+ show_byte(value: note.status);
  print(text: " ");
- print_u64(value: convert note.first to u64);
+ show_byte(value: note.first);
  print(text: " ");
- print_u64(value: convert note.second to u64);
+ show_byte(value: note.second);
  print(text: "\n");
 end function
 
 function main
- print_u64(value: convert channel_of(note: middle) to u64);
+ let channel: u8 =
+   channel_of(note: middle);
+ show_byte(value: channel);
  print(text: "\n");
  show(note: middle);
  show(note: silent_note(note: middle));
- mutable messages: array 2 of midi_message = fill(value: middle);
- set messages at 1 to silent_note(note: middle);
+ mutable messages: array 2 of midi_message =
+   fill(value: middle);
+ set messages at 1 to
+   silent_note(note: middle);
  for note in messages do
   show(note);
  end for
- mutable maybe: optional midi_message = none;
- print_bool(value: is_some(value: maybe));
+ mutable box: optional midi_message =
+   none;
+ print_bool(value: is_some(value: box));
  print(text: "\n");
- set maybe to some make midi_message(status: 176, first: 74, second: 127);
- let next: midi_message = maybe otherwise
+ set box to some make midi_message(
+   status: 176, first: 74, second: 127);
+ let next: midi_message = box otherwise
   return;
  end otherwise
  show(note: next);
- print_bool(value: equal(next.first, 74));
+ let same: bool = equal(next.first, 74);
+ print_bool(value: same);
  print(text: "\n");
 end function
 
 test "a note off keeps the channel and the key"
- let silent: midi_message = silent_note(note: middle);
- expect_equal(got: silent.status, expected: 129);
- expect_equal(got: silent.first, expected: 60);
- expect_equal(got: silent.second, expected: 0);
+ let silent: midi_message =
+   silent_note(note: middle);
+ expect_equal(got: silent.status,
+   expected: 129);
+ expect_equal(got: silent.first,
+   expected: 60);
+ expect_equal(got: silent.second,
+   expected: 0);
 end test

@@ -1,24 +1,35 @@
 // expect: exit 0
-// `otherwise fail;` fails with the same failure; the long form is stored short.
+// `otherwise fail;` fails with the same
+// failure; the long form is stored
+// short.
 choice parse_error
  empty
 end choice
 
-function first_byte takes bytes: slice of u8 returns u8 fails parse_error
+function first_byte
+  takes bytes: slice of u8 returns u8
+  fails parse_error
  return bytes at 0 otherwise
   fail parse_error.empty;
  end otherwise
 end function
 
-function second_byte takes bytes: slice of u8 returns u8 fails parse_error
- let first: u8 = first_byte(bytes) otherwise fail;
+function second_byte
+  takes bytes: slice of u8 returns u8
+  fails parse_error
+ let first: u8 =
+   first_byte(bytes) otherwise fail;
  return first;
 end function
 
 function main
- let empty: array 1 of u8 = array(0);
- let found: u8 = second_byte(bytes: empty from 0 until 0) otherwise
-  print_bool(value: equal(failure, parse_error.empty));
+ let pad: array 1 of u8 = array(0);
+ let found: u8 =
+   second_byte(
+   bytes: pad from 0 until 0) otherwise
+  print_bool(
+    value: equal(failure,
+    parse_error.empty));
   print(text: "\n");
   return;
  end otherwise

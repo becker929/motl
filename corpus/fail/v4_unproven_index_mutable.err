@@ -1,2 +1,2 @@
-error: unproven_index at 7:15: Nothing shows that `count` is less than the length of `values`.
+error: unproven_index at 8:15: Nothing shows that `count` is less than the length of `values`.
   help: `count` can change, so checking it proves nothing. Copy it first, `let place: u64 = count;`, then check `if less(place, length(values: values)) then`. Or handle it: `let value: T = values at count otherwise ... end otherwise`.

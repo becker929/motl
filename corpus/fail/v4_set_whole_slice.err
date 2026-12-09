@@ -1,2 +1,2 @@
-error: not_assignable at 14:6: `first` holds memory taken from a region, so it can't be set to another slice.
+error: not_assignable at 19:6: `first` holds memory taken from a region, so it can't be set to another slice.
   help: Set its elements one at a time: `set first at index to value;`.

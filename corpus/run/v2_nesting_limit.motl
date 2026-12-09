@@ -1,5 +1,6 @@
 // expect: exit 0
-// The deepest nesting SPEC.md section 4.3 allows: level 200 in blocks,
+// The deepest nesting SPEC.md section
+// 4.3 allows: level 200 in blocks,
 // values, types and an else-if chain.
 function nested_condition
  if true then
@@ -30,177 +31,348 @@ function nested_condition
                           if true then
                            if true then
                             if true then
-                             if true then
-                              if true then
-                               if true then
-                                if true then
-                                 if true then
-                                  if true then
-                                   if true then
-                                    if true then
-                                     if true then
-                                      if true then
-                                       if true then
-                                        if true then
-                                         if true then
-                                          if true then
-                                           if true then
-                                            if true then
-                                             if true then
-                                              if true then
-                                               if true then
-                                                if true then
-                                                 if true then
-                                                  if true then
-                                                   if true then
-                                                    if true then
-                                                     if true then
-                                                      if true then
-                                                       if true then
-                                                        if true then
-                                                         if true then
-                                                          if true then
-                                                           if true then
-                                                            if true then
-                                                             if true then
-                                                              if true then
-                                                               if true then
-                                                                if true then
-                                                                 if true then
-                                                                  if true then
-                                                                   if true then
-                                                                    if true then
-                                                                     if true then
-                                                                      if true then
-                                                                       if true then
-                                                                        if true then
-                                                                         if true then
-                                                                          if true then
-                                                                           if true then
-                                                                            if true then
-                                                                             if true then
-                                                                              if true then
-                                                                               if true then
-                                                                                if true then
-                                                                                 if true then
-                                                                                  if true then
-                                                                                   if true then
-                                                                                    if true then
-                                                                                     if true then
-                                                                                      if true then
-                                                                                       if true then
-                                                                                        if true then
-                                                                                         if true then
-                                                                                          if true then
-                                                                                           if true then
-                                                                                            if true then
-                                                                                             if true then
-                                                                                              if true then
-                                                                                               if true then
-                                                                                                if true then
-                                                                                                 if true then
-                                                                                                  if true then
-                                                                                                   if true then
-                                                                                                    if true then
-                                                                                                     if true then
-                                                                                                      if true then
-                                                                                                       if true then
-                                                                                                        if true then
-                                                                                                         if true then
-                                                                                                          if true then
-                                                                                                           if true then
-                                                                                                            if true then
-                                                                                                             if true then
-                                                                                                              if true then
-                                                                                                               if true then
-                                                                                                                if true then
-                                                                                                                 if true then
-                                                                                                                  if true then
-                                                                                                                   if true then
-                                                                                                                    if true then
-                                                                                                                     if true then
-                                                                                                                      if true then
-                                                                                                                       if true then
-                                                                                                                        if true then
-                                                                                                                         if true then
-                                                                                                                          if true then
-                                                                                                                           if true then
-                                                                                                                            if true then
-                                                                                                                             if true then
-                                                                                                                              if true then
-                                                                                                                               if true then
-                                                                                                                                if true then
-                                                                                                                                 if true then
-                                                                                                                                  if true then
-                                                                                                                                   if true then
-                                                                                                                                    if true then
-                                                                                                                                     if true then
-                                                                                                                                      if true then
-                                                                                                                                       if true then
-                                                                                                                                        if true then
-                                                                                                                                         if true then
-                                                                                                                                          if true then
-                                                                                                                                           if true then
-                                                                                                                                            if true then
-                                                                                                                                             if true then
-                                                                                                                                              if true then
-                                                                                                                                               if true then
-                                                                                                                                                if true then
-                                                                                                                                                 if true then
-                                                                                                                                                  if true then
-                                                                                                                                                   if true then
-                                                                                                                                                    if true then
-                                                                                                                                                     if true then
-                                                                                                                                                      if true then
-                                                                                                                                                       if true then
-                                                                                                                                                        if true then
-                                                                                                                                                         if true then
-                                                                                                                                                          if true then
-                                                                                                                                                           if true then
-                                                                                                                                                            if true then
-                                                                                                                                                             if true then
-                                                                                                                                                              if true then
-                                                                                                                                                               if true then
-                                                                                                                                                                if true then
-                                                                                                                                                                 if true then
-                                                                                                                                                                  if true then
-                                                                                                                                                                   if true then
-                                                                                                                                                                    if true then
-                                                                                                                                                                     if true then
-                                                                                                                                                                      if true then
-                                                                                                                                                                       if true then
-                                                                                                                                                                        if true then
-                                                                                                                                                                         if true then
-                                                                                                                                                                          if true then
-                                                                                                                                                                           if true then
-                                                                                                                                                                            if true then
-                                                                                                                                                                             if true then
-                                                                                                                                                                              if true then
-                                                                                                                                                                               if true then
-                                                                                                                                                                                if true then
-                                                                                                                                                                                 if true then
-                                                                                                                                                                                  if true then
-                                                                                                                                                                                   if true then
-                                                                                                                                                                                    if true then
-                                                                                                                                                                                     if true then
-                                                                                                                                                                                      if true then
-                                                                                                                                                                                       if true then
-                                                                                                                                                                                        if true then
-                                                                                                                                                                                         if true then
-                                                                                                                                                                                          if true then
-                                                                                                                                                                                           if true then
-                                                                                                                                                                                            if true then
-                                                                                                                                                                                             if true then
-                                                                                                                                                                                              if true then
-                                                                                                                                                                                               if true then
-                                                                                                                                                                                                if true then
-                                                                                                                                                                                                 if true then
-                                                                                                                                                                                                  if true then
-                                                                                                                                                                                                   if true then
-                                                                                                                                                                                                    if true then
-                                                                                                                                                                                                     if true then
-                                                                                                                                                                                                      if true then
-                                                                                                                                                                                                       if true then
+                             if true
+                               then
+                              if true
+                                then
+                               if true
+                                 then
+                                if true
+                                  then
+                                 if true
+                                   then
+                                  if true
+                                    then
+                                   if true
+                                     then
+                                    if true
+                                      then
+                                     if true
+                                       then
+                                      if true
+                                        then
+                                       if true
+                                         then
+                                        if true
+                                          then
+                                         if true
+                                           then
+                                          if true
+                                            then
+                                           if true
+                                             then
+                                            if true
+                                              then
+                                             if true
+                                               then
+                                              if true
+                                                then
+                                               if true
+                                                 then
+                                                if true
+                                                  then
+                                                 if true
+                                                   then
+                                                  if true
+                                                    then
+                                                   if true
+                                                     then
+                                                    if true
+                                                      then
+                                                     if true
+                                                       then
+                                                      if true
+                                                        then
+                                                       if true
+                                                         then
+                                                        if true
+                                                          then
+                                                         if true
+                                                           then
+                                                          if true
+                                                            then
+                                                           if true
+                                                             then
+                                                            if true
+                                                              then
+                                                             if true
+                                                               then
+                                                              if true
+                                                                then
+                                                               if true
+                                                                 then
+                                                                if true
+                                                                  then
+                                                                 if true
+                                                                   then
+                                                                  if true
+                                                                    then
+                                                                   if true
+                                                                     then
+                                                                    if true
+                                                                      then
+                                                                     if true
+                                                                       then
+                                                                      if true
+                                                                        then
+                                                                       if true
+                                                                         then
+                                                                        if true
+                                                                          then
+                                                                         if true
+                                                                           then
+                                                                          if true
+                                                                            then
+                                                                           if true
+                                                                             then
+                                                                            if true
+                                                                              then
+                                                                             if true
+                                                                               then
+                                                                              if true
+                                                                                then
+                                                                               if true
+                                                                                 then
+                                                                                if true
+                                                                                  then
+                                                                                 if true
+                                                                                   then
+                                                                                  if true
+                                                                                    then
+                                                                                   if true
+                                                                                     then
+                                                                                    if true
+                                                                                      then
+                                                                                     if true
+                                                                                       then
+                                                                                      if true
+                                                                                        then
+                                                                                       if true
+                                                                                         then
+                                                                                        if true
+                                                                                          then
+                                                                                         if true
+                                                                                           then
+                                                                                          if true
+                                                                                            then
+                                                                                           if true
+                                                                                             then
+                                                                                            if true
+                                                                                              then
+                                                                                             if true
+                                                                                               then
+                                                                                              if true
+                                                                                                then
+                                                                                               if true
+                                                                                                 then
+                                                                                                if true
+                                                                                                  then
+                                                                                                 if true
+                                                                                                   then
+                                                                                                  if true
+                                                                                                    then
+                                                                                                   if true
+                                                                                                     then
+                                                                                                    if true
+                                                                                                      then
+                                                                                                     if true
+                                                                                                       then
+                                                                                                      if true
+                                                                                                        then
+                                                                                                       if true
+                                                                                                         then
+                                                                                                        if true
+                                                                                                          then
+                                                                                                         if true
+                                                                                                           then
+                                                                                                          if true
+                                                                                                            then
+                                                                                                           if true
+                                                                                                             then
+                                                                                                            if true
+                                                                                                              then
+                                                                                                             if true
+                                                                                                               then
+                                                                                                              if true
+                                                                                                                then
+                                                                                                               if true
+                                                                                                                 then
+                                                                                                                if true
+                                                                                                                  then
+                                                                                                                 if true
+                                                                                                                   then
+                                                                                                                  if true
+                                                                                                                    then
+                                                                                                                   if true
+                                                                                                                     then
+                                                                                                                    if true
+                                                                                                                      then
+                                                                                                                     if true
+                                                                                                                       then
+                                                                                                                      if true
+                                                                                                                        then
+                                                                                                                       if true
+                                                                                                                         then
+                                                                                                                        if true
+                                                                                                                          then
+                                                                                                                         if true
+                                                                                                                           then
+                                                                                                                          if true
+                                                                                                                            then
+                                                                                                                           if true
+                                                                                                                             then
+                                                                                                                            if true
+                                                                                                                              then
+                                                                                                                             if true
+                                                                                                                               then
+                                                                                                                              if true
+                                                                                                                                then
+                                                                                                                               if true
+                                                                                                                                 then
+                                                                                                                                if true
+                                                                                                                                  then
+                                                                                                                                 if true
+                                                                                                                                   then
+                                                                                                                                  if true
+                                                                                                                                    then
+                                                                                                                                   if true
+                                                                                                                                     then
+                                                                                                                                    if true
+                                                                                                                                      then
+                                                                                                                                     if true
+                                                                                                                                       then
+                                                                                                                                      if true
+                                                                                                                                        then
+                                                                                                                                       if true
+                                                                                                                                         then
+                                                                                                                                        if true
+                                                                                                                                          then
+                                                                                                                                         if true
+                                                                                                                                           then
+                                                                                                                                          if true
+                                                                                                                                            then
+                                                                                                                                           if true
+                                                                                                                                             then
+                                                                                                                                            if true
+                                                                                                                                              then
+                                                                                                                                             if true
+                                                                                                                                               then
+                                                                                                                                              if true
+                                                                                                                                                then
+                                                                                                                                               if true
+                                                                                                                                                 then
+                                                                                                                                                if true
+                                                                                                                                                  then
+                                                                                                                                                 if true
+                                                                                                                                                   then
+                                                                                                                                                  if true
+                                                                                                                                                    then
+                                                                                                                                                   if true
+                                                                                                                                                     then
+                                                                                                                                                    if true
+                                                                                                                                                      then
+                                                                                                                                                     if true
+                                                                                                                                                       then
+                                                                                                                                                      if true
+                                                                                                                                                        then
+                                                                                                                                                       if true
+                                                                                                                                                         then
+                                                                                                                                                        if true
+                                                                                                                                                          then
+                                                                                                                                                         if true
+                                                                                                                                                           then
+                                                                                                                                                          if true
+                                                                                                                                                            then
+                                                                                                                                                           if true
+                                                                                                                                                             then
+                                                                                                                                                            if true
+                                                                                                                                                              then
+                                                                                                                                                             if true
+                                                                                                                                                               then
+                                                                                                                                                              if true
+                                                                                                                                                                then
+                                                                                                                                                               if true
+                                                                                                                                                                 then
+                                                                                                                                                                if true
+                                                                                                                                                                  then
+                                                                                                                                                                 if true
+                                                                                                                                                                   then
+                                                                                                                                                                  if true
+                                                                                                                                                                    then
+                                                                                                                                                                   if true
+                                                                                                                                                                     then
+                                                                                                                                                                    if true
+                                                                                                                                                                      then
+                                                                                                                                                                     if true
+                                                                                                                                                                       then
+                                                                                                                                                                      if true
+                                                                                                                                                                        then
+                                                                                                                                                                       if true
+                                                                                                                                                                         then
+                                                                                                                                                                        if true
+                                                                                                                                                                          then
+                                                                                                                                                                         if true
+                                                                                                                                                                           then
+                                                                                                                                                                          if true
+                                                                                                                                                                            then
+                                                                                                                                                                           if true
+                                                                                                                                                                             then
+                                                                                                                                                                            if true
+                                                                                                                                                                              then
+                                                                                                                                                                             if true
+                                                                                                                                                                               then
+                                                                                                                                                                              if true
+                                                                                                                                                                                then
+                                                                                                                                                                               if true
+                                                                                                                                                                                 then
+                                                                                                                                                                                if true
+                                                                                                                                                                                  then
+                                                                                                                                                                                 if true
+                                                                                                                                                                                   then
+                                                                                                                                                                                  if true
+                                                                                                                                                                                    then
+                                                                                                                                                                                   if true
+                                                                                                                                                                                     then
+                                                                                                                                                                                    if true
+                                                                                                                                                                                      then
+                                                                                                                                                                                     if true
+                                                                                                                                                                                       then
+                                                                                                                                                                                      if true
+                                                                                                                                                                                        then
+                                                                                                                                                                                       if true
+                                                                                                                                                                                         then
+                                                                                                                                                                                        if true
+                                                                                                                                                                                          then
+                                                                                                                                                                                         if true
+                                                                                                                                                                                           then
+                                                                                                                                                                                          if true
+                                                                                                                                                                                            then
+                                                                                                                                                                                           if true
+                                                                                                                                                                                             then
+                                                                                                                                                                                            if true
+                                                                                                                                                                                              then
+                                                                                                                                                                                             if true
+                                                                                                                                                                                               then
+                                                                                                                                                                                              if true
+                                                                                                                                                                                                then
+                                                                                                                                                                                               if true
+                                                                                                                                                                                                 then
+                                                                                                                                                                                                if true
+                                                                                                                                                                                                  then
+                                                                                                                                                                                                 if true
+                                                                                                                                                                                                   then
+                                                                                                                                                                                                  if true
+                                                                                                                                                                                                    then
+                                                                                                                                                                                                   if true
+                                                                                                                                                                                                     then
+                                                                                                                                                                                                    if true
+                                                                                                                                                                                                      then
+                                                                                                                                                                                                     if true
+                                                                                                                                                                                                       then
+                                                                                                                                                                                                      if true
+                                                                                                                                                                                                        then
+                                                                                                                                                                                                       if true
+                                                                                                                                                                                                         then
                                                                                                                                                                                                         return;
                                                                                                                                                                                                        end if
                                                                                                                                                                                                       end if
@@ -404,13 +576,412 @@ function nested_condition
 end function
 
 function nested_sum
- print_i64(value: add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, add(1, 1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))));
+ print_i64(
+   value: add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))));
  print(text: "\n");
 end function
 
 function nested_grid
- let grid: array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of i64 = fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: fill(value: 7))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))));
- print_i64(value: grid at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0);
+ let grid: array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of i64 =
+   fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: 7))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))));
+ print_i64(
+   value: grid at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0);
  print(text: "\n");
 end function
 

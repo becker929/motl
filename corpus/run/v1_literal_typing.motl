@@ -3,7 +3,8 @@ function main
  let top: u16 = 65_535;
  print_u64(value: add(top, 0));
  print(text: "\n");
- let tiny: i16 = subtract(negate(32_767), 1);
+ let tiny: i16 =
+   subtract(negate(32_767), 1);
  print_i64(value: tiny);
  print(text: "\n");
  print_i64(value: add(2, 3));

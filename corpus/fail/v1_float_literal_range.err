@@ -1,2 +1,2 @@
-error: literal_range at 3:22: `1_000_000_000_000_000_000_000_000_000_000_000_000_000.0` doesn't fit in `f32`.
+error: literal_range at 4:4: `1_000_000_000_000_000_000_000_000_000_000_000_000_000.0` doesn't fit in `f32`.
   help: `f32` holds finite values up to about 3.4e38.

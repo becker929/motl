@@ -1,2 +1,2 @@
-error: reserved_name at 4:8: `midi_message` is a type name, so it can't name a struct.
+error: reserved_name at 5:8: `midi_message` is a type name, so it can't name a struct.
   help: Pick another name.

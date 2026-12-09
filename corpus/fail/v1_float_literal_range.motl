@@ -1,5 +1,6 @@
-// expect: error literal_range 3:22
+// expect: error literal_range 4:4
 function main
- let document: f32 = 1_000_000_000_000_000_000_000_000_000_000_000_000_000.0;
+ let document: f32 =
+   1_000_000_000_000_000_000_000_000_000_000_000_000_000.0;
  _ = document;
 end function

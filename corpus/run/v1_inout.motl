@@ -8,7 +8,8 @@ function bump takes inout count: i64
  set count to add(count, 1);
 end function
 
-function zero_first takes inout buffer: slice of u8
+function zero_first
+  takes inout buffer: slice of u8
  set buffer at 0 to 0 otherwise
   return;
  end otherwise
@@ -20,13 +21,16 @@ function main
  bump(inout count: number);
  print_i64(value: number);
  print(text: " ");
- mutable stats: counter = make counter(hits: 0, misses: 10);
+ mutable stats: counter =
+   make counter(hits: 0, misses: 10);
  bump(inout count: stats.misses);
  print_i64(value: stats.misses);
  print_i64(value: stats.hits);
  print(text: " ");
- mutable bytes: array 4 of u8 = array(9, 9, 9, 9);
- zero_first(inout buffer: bytes from 2 until 4);
+ mutable bytes: array 4 of u8 =
+   array(9, 9, 9, 9);
+ zero_first(
+   inout buffer: bytes from 2 until 4);
  print_u64(value: bytes at 2);
  print_u64(value: bytes at 3);
  print(text: "\n");

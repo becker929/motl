@@ -1,2 +1,2 @@
-error: unused_result at 14:2: The result of `check` is thrown away.
+error: unused_result at 15:2: The result of `check` is thrown away.
   help: `check` can fail, so discard it with a handler: `_ = check(...) otherwise ... end otherwise`.

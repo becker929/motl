@@ -2,6 +2,7 @@
 function main
  let sample_rate: u32 = 44_100;
  let maze_width: u32 = 41;
- print_u64(value: add(sample_rate, maze_width));
+ print_u64(
+   value: add(sample_rate, maze_width));
  print(text: "\n");
 end function

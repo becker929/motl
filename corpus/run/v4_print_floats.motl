@@ -1,5 +1,6 @@
 // expect: exit 0
-// print_f64 and print_f32 write the fewest digits that read back.
+// print_f64 and print_f32 write the
+// fewest digits that read back.
 function show takes value: f64
  print_f64(value);
  print(text: "\n");
@@ -14,15 +15,20 @@ function main
  show(value: negate(0.0));
  show(value: 0.0);
  show(value: divide(1.0, 0.0));
- show(value: divide(negate(1.0), 0.0));
+ let minus_one: f64 = negate(1.0);
+ show(value: divide(minus_one, 0.0));
  show(value: divide(0.0, 0.0));
  show(value: 0.000001);
  show(value: 0.00000015);
- show(value: 123_456_789_012_345_680_000.0);
- show(value: 1_000_000_000_000_000_000_000.0);
- show(value: power(2.0, negate(1_074.0)));
- show(value: power(2.0, 1_023.0));
- show(value: multiply(power(2.0, 1_023.0), 1.999999));
+ show(
+   value: 123_456_789_012_345_680_000.0);
+ show(
+   value: 1_000_000_000_000_000_000_000.0);
+ let exponent: f64 = negate(1_074.0);
+ show(value: power(2.0, exponent));
+ let top: f64 = power(2.0, 1_023.0);
+ show(value: top);
+ show(value: multiply(top, 1.999999));
  let tenth: f32 = 0.1;
  print_f32(value: tenth);
  print(text: " ");

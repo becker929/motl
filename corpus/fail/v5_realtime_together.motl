@@ -1,5 +1,6 @@
-// expect: error not_realtime 9:2
-// Starting threads can wait for the system, so a realtime function can't.
+// expect: error not_realtime 10:2
+// Starting threads can wait for the
+// system, so a realtime function can't.
 function show takes value: u64
  print_u64(value);
 end function

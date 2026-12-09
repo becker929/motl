@@ -1,2 +1,2 @@
-error: unknown_field at 8:45: `point` has no field named `print`.
+error: unknown_field at 9:25: `point` has no field named `print`.
   help: Its fields are `east` and `north`.

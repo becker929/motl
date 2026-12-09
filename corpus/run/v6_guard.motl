@@ -1,40 +1,57 @@
 // expect: exit 0
-// After an `if` whose block always ends and that has no `else`, the rest of
-// the block knows its condition is false, as an `else` does (SPEC.md
+// After an `if` whose block always ends
+// and that has no `else`, the rest of
+// the block knows its condition is
+// false, as an `else` does (SPEC.md
 // section 7.3).
 choice problem
  missing
 end choice
 
-function value_at takes values: slice of u64, place: u64 returns u64 fails problem
- if not(less(place, length(values))) then
+function value_at
+  takes values: slice of u64, place: u64
+  returns u64 fails problem
+ let count: u64 = length(values);
+ if not(less(place, count)) then
   fail problem.missing;
  end if
  return values at place;
 end function
 
-function sum_at takes values: slice of u64, places: slice of u64 returns u64
+function sum_at
+  takes values: slice of u64,
+  places: slice of u64 returns u64
+ let count: u64 = length(values);
  mutable sum: u64 = 0;
  for place in places do
-  if not(less(place, length(values))) then
+  if not(less(place, count)) then
    continue;
   end if
-  // The guard holds in nested blocks and loops after it.
+  // The guard holds in nested blocks
+  // and loops after it.
   for again in 0 until 2 do
    if equal(again, 1) then
-    set sum to add(sum, values at place);
+    let value: u64 = values at place;
+    set sum to add(sum, value);
    end if
   end for
  end for
  return sum;
 end function
 
-function find_small takes values: slice of u64, limit: u64 returns u64
- // `else_if` and `else` know the conditions before them are false.
- for place in 0 until add(length(values), 2) do
-  if or(not(less(place, length(values))), false) then
+function find_small
+  takes values: slice of u64, limit: u64
+  returns u64
+ let count: u64 = length(values);
+ let last: u64 = add(count, 2);
+ // `else_if` and `else` know the
+ // conditions before them are false.
+ for place in 0 until last do
+  if or(not(less(place, count)),
+    false) then
    return 0;
-  else_if less(values at place, limit) then
+  else_if less(values at place,
+    limit) then
    return values at place;
   else
    print_u64(value: values at place);
@@ -44,8 +61,10 @@ function find_small takes values: slice of u64, limit: u64 returns u64
  return 0;
 end function
 
-function show takes values: slice of u64, place: u64
- let found: u64 = value_at(values, place) otherwise
+function show
+  takes values: slice of u64, place: u64
+ let found: u64 =
+   value_at(values, place) otherwise
   print(text: "missing\n");
   return;
  end otherwise
@@ -53,44 +72,68 @@ function show takes values: slice of u64, place: u64
  print(text: "\n");
 end function
 
-function pair takes values: slice of u64, first: u64, second: u64 returns u64
- // A false `not(and(A, B))` says A and B are both true.
- if not(and(less(first, length(values)), less(second, length(values)))) then
+function pair
+  takes values: slice of u64,
+  first: u64, second: u64 returns u64
+ let count: u64 = length(values);
+ // A false `not(and(A, B))` says A and
+ // B are both true.
+ if not(
+   and(less(first, count),
+   less(second, count))) then
   return 0;
  end if
- return add(values at first, values at second);
+ let left: u64 = values at first;
+ let right: u64 = values at second;
+ return add(left, right);
 end function
 
 function main
- let numbers: array 4 of u64 = array(5, 6, 7, 8);
- print_u64(value: pair(values: numbers, first: 0, second: 3));
- print_u64(value: pair(values: numbers, first: 0, second: 4));
+ let values: array 4 of u64 =
+   array(5, 6, 7, 8);
+ let count: u64 = length(values);
+ mutable got: u64 =
+   pair(values, first: 0, second: 3);
+ print_u64(value: got);
+ set got to
+   pair(values, first: 0, second: 4);
+ print_u64(value: got);
  print(text: "\n");
- show(values: numbers, place: 2);
- show(values: numbers, place: 4);
- let places: array 3 of u64 = array(3, 9, 0);
- print_u64(value: sum_at(values: numbers, places));
+ show(values, place: 2);
+ show(values, place: 4);
+ let places: array 3 of u64 =
+   array(3, 9, 0);
+ set got to sum_at(values, places);
+ print_u64(value: got);
  print(text: "\n");
- print_u64(value: find_small(values: numbers, limit: 0));
+ set got to
+   find_small(values, limit: 0);
+ print_u64(value: got);
  print(text: "\n");
  let place: u64 = 1;
- // A chain where every branch but the last `else_if` ends.
+ // A chain where every branch but the
+ // last `else_if` ends.
  if equal(place, 9) then
   return;
- else_if not(less(place, length(values: numbers))) then
+ else_if not(less(place, count)) then
   exit(code: 3);
  end if
- print_u64(value: numbers at place);
+ print_u64(value: values at place);
  print(text: "\n");
- // `or(C, ...)` evaluates its second only when C is false.
- print_bool(value: or(not(less(place, length(values: numbers))), equal(numbers at place, 6)));
+ // `or(C, ...)` evaluates its second
+ // only when C is false.
+ let found: bool =
+   or(not(less(place, count)),
+   equal(values at place, 6));
+ print_bool(value: found);
  print(text: "\n");
- // A branch that reaches its end while the other ends.
- if less(place, length(values: numbers)) then
+ // A branch that reaches its end while
+ // the other ends.
+ if less(place, count) then
   print(text: "in range\n");
  else
   return;
  end if
- print_u64(value: numbers at place);
+ print_u64(value: values at place);
  print(text: "\n");
 end function

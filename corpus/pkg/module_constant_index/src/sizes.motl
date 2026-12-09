@@ -1,3 +1,5 @@
-// A constant of another module is proven by a guard as one of this module
-// is, written the same way (SPEC.md section 7.3).
+// A constant of another module is
+// proven by a guard as one of this
+// module is, written the same way
+// (SPEC.md section 7.3).
 public constant place: u64 = 2;

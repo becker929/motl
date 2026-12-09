@@ -1,2 +1,2 @@
-error: type_mismatch at 3:44: Argument 1 of `bytes_of` must be a string, but this is `none`.
+error: type_mismatch at 4:19: Argument 1 of `bytes_of` must be a string, but this is `none`.
   help: It is written `bytes_of takes text: string`.

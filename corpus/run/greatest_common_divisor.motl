@@ -1,16 +1,20 @@
 // expect: exit 0
-function greatest_common_divisor takes first: i64, second: i64 returns i64
- mutable left: i64 = first;
- mutable right: i64 = second;
- while not_equal(right, 0) do
-  let rest: i64 = remainder(left, right);
-  set left to right;
-  set right to rest;
+function greatest_common_divisor
+  takes first: i64, second: i64
+  returns i64
+ mutable big: i64 = first;
+ mutable small: i64 = second;
+ while not_equal(small, 0) do
+  let rest: i64 = remainder(big, small);
+  set big to small;
+  set small to rest;
  end while
- return left;
+ return big;
 end function
 
 function main
- print_i64(value: greatest_common_divisor(first: 1_071, second: 462));
+ print_i64(
+   value: greatest_common_divisor(
+   first: 1_071, second: 462));
  print(text: "\n");
 end function

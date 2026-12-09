@@ -1,11 +1,15 @@
-// expect: error handle_not_closed 11:1
+// expect: error handle_not_closed 15:1
 function main
- mutable memory: region = region_create(bytes: 64) otherwise
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
   return;
  end otherwise
- mutable samples: slice of u8 = region_take(inout memory, count: 4) otherwise
+ mutable samples: slice of u8 =
+   region_take(inout memory,
+   count: 4) otherwise
   region_release(sink memory);
   return;
  end otherwise
- print_u64(value: length(values: samples));
+ print_u64(
+   value: length(values: samples));
 end function

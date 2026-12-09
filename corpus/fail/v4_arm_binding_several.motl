@@ -1,11 +1,12 @@
-// expect: error arm_binding 10:33
+// expect: error arm_binding 11:33
 choice sound
  kick with pitch: f64
  hat with pitch: f64
 end choice
 
 function main
- let next: sound = make sound.hat(pitch: 3.0);
+ let next: sound =
+   make sound.hat(pitch: 3.0);
  match next
   when sound.kick, sound.hat as hit then
    print_f64(value: hit.pitch);

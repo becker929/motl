@@ -1,15 +1,18 @@
-// expect: error recursion 8
+// expect: error recursion 10
 function main
  print_i64(value: ping(number: 3));
 end function
 
-function ping takes number: i64 returns i64
+function ping takes number: i64
+  returns i64
  if greater(number, 0) then
-  return pong(number: subtract(number, 1));
+  let next: i64 = subtract(number, 1);
+  return pong(number: next);
  end if
  return 0;
 end function
 
-function pong takes number: i64 returns i64
+function pong takes number: i64
+  returns i64
  return ping(number);
 end function

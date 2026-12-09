@@ -1,5 +1,12 @@
 // expect: exit 0
-// region_take grows a region that is full, so it fails with no_room only when the bytes overflow or the region would hold more than 1 TiB in all, exactly when the C runtime does: each take starts 16-byte aligned, and an element takes the bytes C lays it out in (SPEC.md section 9.6).
+// region_take grows a region that is
+// full, so it fails with no_room only
+// when the bytes overflow or the region
+// would hold more than 1 TiB in all,
+// exactly when the C runtime does: each
+// take starts 16-byte aligned, and an
+// element takes the bytes C lays it out
+// in (SPEC.md section 9.6).
 choice sound
  rest
  kick with pitch: f32, level: u8
@@ -12,23 +19,31 @@ struct step
  done: bool
 end struct
 
-function take_bytes takes inout memory: region, count: u64
- mutable bytes: slice of u8 = region_take(inout memory, count) otherwise
+function take_bytes
+  takes inout memory: region, count: u64
+ mutable bytes: slice of u8 =
+   region_take(inout memory,
+   count) otherwise
   print(text: "bytes: no room\n");
   return;
  end otherwise
+ let size: u64 = length(values: bytes);
  print(text: "bytes: ");
- print_u64(value: length(values: bytes));
+ print_u64(value: size);
  print(text: "\n");
 end function
 
-function take_steps takes inout memory: region, count: u64
- mutable steps: slice of step = region_take(inout memory, count) otherwise
+function take_steps
+  takes inout memory: region, count: u64
+ mutable steps: slice of step =
+   region_take(inout memory,
+   count) otherwise
   print(text: "steps: no room\n");
   return;
  end otherwise
+ let size: u64 = length(values: steps);
  print(text: "steps: ");
- print_u64(value: length(values: steps));
+ print_u64(value: size);
  for current in steps do
   print(text: " ");
   print_u64(value: current.beat);
@@ -40,61 +55,101 @@ function take_steps takes inout memory: region, count: u64
  print(text: "\n");
 end function
 
-function take_sounds takes inout memory: region, count: u64
- mutable sounds: slice of sound = region_take(inout memory, count) otherwise
+function show_sound takes current: sound
+ match current
+  when sound.rest then
+   print(text: " rest");
+  when sound.kick as kick then
+   print(text: " kick");
+   print_f32(value: kick.pitch);
+  when sound.hat as hat then
+   print(text: " hat");
+   print_bool(value: hat.open);
+ end match
+end function
+
+function take_sounds
+  takes inout memory: region, count: u64
+ mutable sounds: slice of sound =
+   region_take(inout memory,
+   count) otherwise
   print(text: "sounds: no room\n");
   return;
  end otherwise
+ let size: u64 = length(values: sounds);
  print(text: "sounds: ");
- print_u64(value: length(values: sounds));
+ print_u64(value: size);
  for current in sounds do
-  match current
-   when sound.rest then
-    print(text: " rest");
-   when sound.kick as kick then
-    print(text: " kick");
-    print_f32(value: kick.pitch);
-   when sound.hat as hat then
-    print(text: " hat");
-    print_bool(value: hat.open);
-  end match
+  show_sound(current);
  end for
  print(text: "\n");
 end function
 
-function main
- mutable memory: region = region_create(bytes: 64) otherwise
-  print(text: "no memory\n");
-  return;
- end otherwise
+// Each region below is made, used and
+// released by a function of its own.
+function first_region fails memory_error
+ mutable memory: region =
+   region_create(
+   bytes: 64) otherwise fail;
+ let most: u64 =
+   18_446_744_073_709_551_615;
  take_bytes(inout memory, count: 1);
  take_steps(inout memory, count: 2);
  take_steps(inout memory, count: 1);
  take_bytes(inout memory, count: 1);
  take_bytes(inout memory, count: 0);
- take_bytes(inout memory, count: 18_446_744_073_709_551_615);
+ take_bytes(inout memory, count: most);
  region_release(sink memory);
- mutable sounds: region = region_create(bytes: 48) otherwise
+end function
+
+function second_region
+  fails memory_error
+ mutable memory: region =
+   region_create(
+   bytes: 48) otherwise fail;
+ take_sounds(inout memory, count: 4);
+ take_sounds(inout memory, count: 3);
+ take_sounds(inout memory, count: 0);
+ region_release(sink memory);
+end function
+
+function third_region fails memory_error
+ mutable memory: region =
+   region_create(
+   bytes: 47) otherwise fail;
+ let many: u64 =
+   1_152_921_504_606_846_976;
+ take_sounds(inout memory, count: 3);
+ take_sounds(inout memory, count: 2);
+ take_steps(inout memory, count: many);
+ region_release(sink memory);
+end function
+
+function fourth_region
+  fails memory_error
+ mutable memory: region =
+   region_create(
+   bytes: 0) otherwise fail;
+ take_bytes(inout memory, count: 0);
+ take_bytes(inout memory, count: 1);
+ region_release(sink memory);
+end function
+
+function main
+ first_region() otherwise
   print(text: "no memory\n");
   return;
  end otherwise
- take_sounds(inout memory: sounds, count: 4);
- take_sounds(inout memory: sounds, count: 3);
- take_sounds(inout memory: sounds, count: 0);
- region_release(sink memory: sounds);
- mutable tiny: region = region_create(bytes: 47) otherwise
+ second_region() otherwise
   print(text: "no memory\n");
   return;
  end otherwise
- take_sounds(inout memory: tiny, count: 3);
- take_sounds(inout memory: tiny, count: 2);
- take_steps(inout memory: tiny, count: 1_152_921_504_606_846_976);
- region_release(sink memory: tiny);
- mutable empty: region = region_create(bytes: 0) otherwise
+ third_region() otherwise
   print(text: "no memory\n");
   return;
  end otherwise
- take_bytes(inout memory: empty, count: 0);
- take_bytes(inout memory: empty, count: 1);
- region_release(sink memory: empty);
+ fourth_region() otherwise
+  print(text: "no memory\n");
+  return;
+ end otherwise
 end function

@@ -1,5 +1,7 @@
-// expect: error together_call 5:3
-// A `together` block runs only functions you write (SPEC.md section 8.7).
+// expect: error together_call 7:3
+// A `together` block runs only
+// functions you write (SPEC.md section
+// 8.7).
 function main
  together
   print(text: "hi\n");

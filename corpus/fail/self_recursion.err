@@ -1,2 +1,2 @@
-error: recursion at 3:9: `forever` calls itself.
+error: recursion at 4:9: `forever` calls itself.
   help: MotL has no recursion, so every program's stack use is known. Use a loop instead.

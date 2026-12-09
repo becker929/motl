@@ -5,7 +5,8 @@ choice color
 end choice
 
 function main
- let code: u8 = 7;
- let shade: color = convert code to color;
- print_bool(value: equal(shade, color.red));
+ let tag: u8 = 7;
+ let kind: color = convert tag to color;
+ let red: bool = equal(kind, color.red);
+ print_bool(value: red);
 end function

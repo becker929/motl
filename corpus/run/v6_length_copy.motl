@@ -1,7 +1,10 @@
 // expect: exit 0
-// A `let` copy of `length(values: V)` proves what the call proves, wherever
-// the copy is visible: neither can change (SPEC.md section 7.3).
-function total takes values: slice of u64 returns u64
+// A `let` copy of `length(values: V)`
+// proves what the call proves, wherever
+// the copy is visible: neither can
+// change (SPEC.md section 7.3).
+function total
+  takes values: slice of u64 returns u64
  let count: u64 = length(values);
  mutable sum: u64 = 0;
  for index in 0 until count do
@@ -11,24 +14,32 @@ function total takes values: slice of u64 returns u64
 end function
 
 function main
- mutable numbers: array 4 of u64 = array(1, 2, 3, 4);
- let count: u64 = length(values: numbers);
- print_u64(value: total(values: numbers));
+ mutable values: array 4 of u64 =
+   array(1, 2, 3, 4);
+ let count: u64 = length(values);
+ print_u64(value: total(values));
  print(text: "\n");
- // Setting the array keeps its size, so the copy still proves.
- set numbers to array(5, 6, 7, 8);
+ // Setting the array keeps its size, so
+ // the copy still proves.
+ set values to array(5, 6, 7, 8);
  mutable sum: u64 = 0;
  for index in 0 until count do
-  set sum to add(sum, numbers at index);
+  set sum to add(sum, values at index);
  end for
  print_u64(value: sum);
  print(text: "\n");
- let bigger: array 6 of u64 = fill(value: 10);
+ let bigger: array 6 of u64 =
+   fill(value: 10);
  let place: u64 = 3;
  if less(place, count) then
-  print_u64(value: add(numbers at place, bigger at place));
+  let first: u64 = values at place;
+  let second: u64 = bigger at place;
+  print_u64(value: add(first, second));
   print(text: "\n");
  end if
- print_bool(value: and(less(place, count), equal(numbers at place, 8)));
+ let last: bool =
+   and(less(place, count),
+   equal(values at place, 8));
+ print_bool(value: last);
  print(text: "\n");
 end function

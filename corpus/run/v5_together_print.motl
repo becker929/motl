@@ -1,12 +1,17 @@
 // expect: exit 0
-// Two threads print at the same time (SPEC.md section 8.7). The order of
-// their text isn't specified, but each `print` call's text stays whole, so
-// both threads print the same line: the output is then the same in any
-// order. The line after the block prints only once both have returned.
+// Two threads print at the same time
+// (SPEC.md section 8.7). The order of
+// their text isn't specified, but each
+// `print` call's text stays whole, so
+// both threads print the same line: the
+// output is then the same in any order.
+// The line after the block prints only
+// once both have returned.
 function print_lines takes count: u64
  mutable left: u64 = count;
  while greater(left, 0) do
-  print(text: "a line printed whole by one call\n");
+  print(
+    text: "a line printed whole by one call\n");
   set left to subtract(left, 1);
  end while
 end function

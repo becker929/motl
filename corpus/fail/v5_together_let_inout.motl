@@ -1,6 +1,8 @@
-// expect: error exclusive_access 15:13
-// Not even when the other only reads it: the read would race the change.
-function count_all takes inout total: u64
+// expect: error exclusive_access 17:13
+// Not even when the other only reads
+// it: the read would race the change.
+function count_all
+  takes inout total: u64
  set total to add(total, 1);
 end function
 
