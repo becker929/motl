@@ -27,9 +27,19 @@ const KEYS: [&str; 4] = ["name", "kind", "stack_budget", "lexicons"];
 /// unsaved documents.
 pub type Overlay = HashMap<PathBuf, Vec<u8>>;
 
-fn read(path: &Path, overlay: &Overlay) -> std::io::Result<Vec<u8>> {
-    match overlay.get(path) {
+/// Where a package's files come from: the disk, with an overlay's texts
+/// over it, or the overlay alone.
+#[derive(Clone, Copy)]
+struct Files<'a> {
+    overlay: &'a Overlay,
+    /// Read nothing from disk: the package is all in `overlay`.
+    memory_only: bool,
+}
+
+fn read(path: &Path, files: Files) -> std::io::Result<Vec<u8>> {
+    match files.overlay.get(path) {
         Some(bytes) => Ok(bytes.clone()),
+        None if files.memory_only => Err(std::io::ErrorKind::NotFound.into()),
         None => std::fs::read(path),
     }
 }
@@ -50,8 +60,8 @@ pub fn is_ident(word: &str) -> bool {
         && !word.contains("__")
 }
 
-fn config(dir: &Path, building: bool, overlay: &Overlay) -> Result<Config> {
-    let Ok(bytes) = read(&dir.join("motl.toml"), overlay) else {
+fn config(dir: &Path, building: bool, files: Files) -> Result<Config> {
+    let Ok(bytes) = read(&dir.join("motl.toml"), files) else {
         return Err(at(Pos::START, "bad_config.missing", &[]));
     };
     config_text(&bytes, building)
@@ -181,8 +191,8 @@ fn lexicons(value: &str, value_pos: Pos) -> Result<()> {
 }
 
 /// `glossary.txt` (SPEC.md section 12.3), if the package has one.
-fn glossary(dir: &Path, overlay: &Overlay) -> Result<()> {
-    let Ok(bytes) = read(&dir.join("glossary.txt"), overlay) else {
+fn glossary(dir: &Path, files: Files) -> Result<()> {
+    let Ok(bytes) = read(&dir.join("glossary.txt"), files) else {
         return Ok(());
     };
     glossary_text(&bytes)
@@ -275,6 +285,14 @@ pub fn module(bytes: &[u8], path: String, file: Option<String>, line_path: Strin
     })
 }
 
+/// The `.motl` files under `src/` in a package held in memory, as paths
+/// relative to `src`.
+fn listed(overlay: &Overlay) -> Vec<String> {
+    let src = Path::new("src");
+    let under = overlay.keys().filter_map(|path| path.strip_prefix(src).ok());
+    under.filter_map(Path::to_str).filter(|f| f.ends_with(".motl")).map(str::to_string).collect()
+}
+
 /// Loads a package: its configuration and every module, in module order.
 pub fn load(dir_text: &str, building: bool) -> Result<(Config, Vec<ModInfo>)> {
     load_overlaid(dir_text, building, &Overlay::new())
@@ -282,15 +300,30 @@ pub fn load(dir_text: &str, building: bool) -> Result<(Config, Vec<ModInfo>)> {
 
 /// [`load`], reading a file's text from `overlay` when it is there.
 pub fn load_overlaid(dir_text: &str, building: bool, overlay: &Overlay) -> Result<(Config, Vec<ModInfo>)> {
+    load_from(dir_text, building, Files { overlay, memory_only: false })
+}
+
+/// [`load`] for a package held in memory, each file by its path in the
+/// package: `motl.toml`, `glossary.txt`, `src/main.motl`. Nothing is read
+/// from disk.
+pub fn load_memory(files: &Overlay, building: bool) -> Result<(Config, Vec<ModInfo>)> {
+    load_from("", building, Files { overlay: files, memory_only: true })
+}
+
+fn load_from(dir_text: &str, building: bool, source: Files) -> Result<(Config, Vec<ModInfo>)> {
     let dir = PathBuf::from(dir_text);
-    let cfg = config(&dir, building, overlay)?;
-    glossary(&dir, overlay)?;
+    let cfg = config(&dir, building, source)?;
+    glossary(&dir, source)?;
     if let Some(mut e) = crate::words::check(&cfg.name, cfg.name_pos) {
         e.path = Some("motl.toml".to_string());
         return Err(e);
     }
     let mut files = Vec::new();
-    collect(&dir.join("src"), "", &mut files, &mut Vec::new());
+    if source.memory_only {
+        files = listed(source.overlay);
+    } else {
+        collect(&dir.join("src"), "", &mut files, &mut Vec::new());
+    }
     let mut named: Vec<(String, String)> = files
         .into_iter()
         .map(|f| (f.strip_suffix(".motl").unwrap_or(&f).replace('/', "."), f.clone()))
@@ -313,7 +346,7 @@ pub fn load_overlaid(dir_text: &str, building: bool, overlay: &Overlay) -> Resul
     for (module_path, file) in named {
         let rel = format!("src/{file}");
         let line_path = if dir_text.ends_with('/') { format!("{dir_text}{rel}") } else { format!("{dir_text}/{rel}") };
-        let bytes = read(&dir.join(&rel), overlay).unwrap_or_default();
+        let bytes = read(&dir.join(&rel), source).unwrap_or_default();
         let ids = modules.last().map_or_else(crate::ast::Ids::default, |m: &ModInfo| m.ast.ids);
         modules.push(module(&bytes, module_path, Some(rel), line_path, ids)?);
     }

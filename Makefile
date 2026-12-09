@@ -1,7 +1,7 @@
 # MotL: the Rust compiler, one corpus, the runtime, the IDE.
 # C and OCaml were frozen at v0.2 and live in git history (ROADMAP.md, phase 2).
 
-.PHONY: all rust rust-target rust-check check check-steps test-long test-long-steps test fuzz-rust fuzz-interp kernel threads threads-tsan audio audio-device play stop lexicon
+.PHONY: all rust rust-target rust-check check check-steps test-long test-long-steps test fuzz-rust fuzz-interp kernel threads threads-tsan audio audio-device play stop lexicon wasm check-wasm
 
 all: rust
 
@@ -64,8 +64,27 @@ test-long-steps: all
 	rust/target/release/motlc_fuzz --cases 20000 --seed 2 corpus
 
 # Both tiers, the fast one first: a failure there stops before the long one.
+# Then the WebAssembly build, against the native compiler.
 test: check
 	$(MAKE) test-long
+	$(MAKE) check-wasm
+
+# The compiler for a page, with no server (rust/README.md, "WebAssembly"):
+# motlc_wasm, which checks and formats, built for WebAssembly into
+# build/motlc.wasm. The IDE runs it in the browser. Its stack is in its own
+# memory: 8 MiB, ten times what 200 levels of nesting need.
+WASM_STACK ?= 8388608
+wasm: rust-target
+	@rustup target add wasm32-wasip1 >/dev/null 2>&1 || true
+	CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS="-C link-arg=-zstack-size=$(WASM_STACK)" \
+		cargo build --quiet --profile wasm --target wasm32-wasip1 --bin motlc_wasm --manifest-path rust/Cargo.toml
+	@mkdir -p build
+	cp rust/target/wasm32-wasip1/wasm/motlc_wasm.wasm build/motlc.wasm
+
+# The WebAssembly build under node, against the native compiler: every corpus
+# program's check and stored form, and every document's (tools/wasm_check.js).
+check-wasm: rust wasm
+	node tools/wasm_check.js
 
 # A longer run of the Rust compiler's fuzzer: make fuzz-rust FUZZ_SECONDS=3600 SEED=7
 FUZZ_SECONDS ?= 600
@@ -124,8 +143,9 @@ audio:
 audio-device: audio
 	build/test_audio device < /dev/null
 
-# The IDE runs in tmux session motl-ide on 127.0.0.1:8850.
-play: all
+# The IDE runs in tmux session motl-ide on 127.0.0.1:8850. It checks and
+# formats in the browser with build/motlc.wasm, or on the server without it.
+play: all wasm
 	tmux has-session -t motl-ide 2>/dev/null || tmux new-session -d -s motl-ide ./ide/serve.sh
 	@echo "http://127.0.0.1:8850/"
 
