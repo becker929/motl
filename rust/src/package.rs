@@ -1,6 +1,7 @@
 //! Packages (SPEC.md section 12): `motl.toml`, then the modules under
 //! `src/`, each lexed and parsed.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::check::ModInfo;
@@ -16,6 +17,17 @@ pub struct Config {
 }
 
 const KEYS: [&str; 4] = ["name", "kind", "stack_budget", "lexicons"];
+
+/// Texts that stand in for files on disk, by path: the language server's
+/// unsaved documents.
+pub type Overlay = HashMap<PathBuf, Vec<u8>>;
+
+fn read(path: &Path, overlay: &Overlay) -> std::io::Result<Vec<u8>> {
+    match overlay.get(path) {
+        Some(bytes) => Ok(bytes.clone()),
+        None => std::fs::read(path),
+    }
+}
 
 fn at(pos: Pos, key: &str, vars: &[(&str, &str)]) -> CompileError {
     let mut e = CompileError::new(key, pos, vars);
@@ -33,8 +45,8 @@ pub fn is_ident(word: &str) -> bool {
         && !word.contains("__")
 }
 
-fn config(dir: &Path, building: bool) -> Result<Config> {
-    let Ok(bytes) = std::fs::read(dir.join("motl.toml")) else {
+fn config(dir: &Path, building: bool, overlay: &Overlay) -> Result<Config> {
+    let Ok(bytes) = read(&dir.join("motl.toml"), overlay) else {
         return Err(at(Pos::START, "bad_config.missing", &[]));
     };
     config_text(&bytes, building)
@@ -164,8 +176,8 @@ fn lexicons(value: &str, value_pos: Pos) -> Result<()> {
 }
 
 /// `glossary.txt` (SPEC.md section 12.3), if the package has one.
-fn glossary(dir: &Path) -> Result<()> {
-    let Ok(bytes) = std::fs::read(dir.join("glossary.txt")) else {
+fn glossary(dir: &Path, overlay: &Overlay) -> Result<()> {
+    let Ok(bytes) = read(&dir.join("glossary.txt"), overlay) else {
         return Ok(());
     };
     glossary_text(&bytes)
@@ -260,9 +272,14 @@ pub fn module(bytes: &[u8], path: String, file: Option<String>, line_path: Strin
 
 /// Loads a package: its configuration and every module, in module order.
 pub fn load(dir_text: &str, building: bool) -> Result<(Config, Vec<ModInfo>)> {
+    load_overlaid(dir_text, building, &Overlay::new())
+}
+
+/// [`load`], reading a file's text from `overlay` when it is there.
+pub fn load_overlaid(dir_text: &str, building: bool, overlay: &Overlay) -> Result<(Config, Vec<ModInfo>)> {
     let dir = PathBuf::from(dir_text);
-    let cfg = config(&dir, building)?;
-    glossary(&dir)?;
+    let cfg = config(&dir, building, overlay)?;
+    glossary(&dir, overlay)?;
     if let Some(mut e) = crate::words::check(&cfg.name, cfg.name_pos) {
         e.path = Some("motl.toml".to_string());
         return Err(e);
@@ -291,7 +308,7 @@ pub fn load(dir_text: &str, building: bool) -> Result<(Config, Vec<ModInfo>)> {
     for (module_path, file) in named {
         let rel = format!("src/{file}");
         let line_path = if dir_text.ends_with('/') { format!("{dir_text}{rel}") } else { format!("{dir_text}/{rel}") };
-        let bytes = std::fs::read(dir.join(&rel)).unwrap_or_default();
+        let bytes = read(&dir.join(&rel), overlay).unwrap_or_default();
         let ids = modules.last().map_or_else(crate::ast::Ids::default, |m: &ModInfo| m.ast.ids);
         modules.push(module(&bytes, module_path, Some(rel), line_path, ids)?);
     }
