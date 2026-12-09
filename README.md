@@ -82,7 +82,8 @@ python3 -I targets/check.py http_server workspace/http_server   # check a target
 | `corpus/` | programs that must run, trap, fail with a named error, or pass and fail tests, plus packages (see `corpus/README.md`) |
 | `tools/` | the driver (`motl.py`), the emitted-C checker (`check_c.py`), the corpus runner, the snapshot tool, the grammar checker and the reading-aloud test |
 | `ide/` | the IDE: `server.py`, the lldb helper `debugger.py`, and the page. It shows MotL at the indent and width you pick, names each mark's job on hover and draws each level of indentation as a rail |
-| `targets/` | the five target programs: briefs, fixtures and a checker, no solutions |
+| `targets/` | the target programs (the five of v0.1, then the audio ones): briefs, fixtures, Python references and a checker, no solutions |
+| `bench/` | speed baselines: `render.c` and `effects.c`, two targets written by hand in C, and `run.py`, which times a MotL solution against one |
 | `docs/` | notes, such as `compcert.md`, which records that CompCert 3.18 compiles MotL's C on this Mac |
 
 ## How the compiler is kept honest

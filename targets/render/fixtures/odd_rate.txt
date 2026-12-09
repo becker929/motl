@@ -1,0 +1,4 @@
+# A rate must be a multiple of 10.
+rate 44101
+length 16
+0 kick 50 100

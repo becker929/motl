@@ -1434,6 +1434,11 @@ H: Handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`
 M: Nothing shows that `${index}` is less than the length of `${values}`.
 H: Name it first, `let place: u64 = ${index};`, then check `if less(place, length(values: ${values})) then`. Or handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`.
 
+[unproven_index.changeable]
+# As unproven_index, when the index names a `mutable` or an `inout` parameter, which no check proves (SPEC.md section 7.3, rule 3).
+M: Nothing shows that `${index}` is less than the length of `${values}`.
+H: `${index}` can change, so checking it proves nothing. Copy it first, `let place: u64 = ${index};`, then check `if less(place, length(values: ${values})) then`. Or handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`.
+
 [not_indexable]
 M: Only arrays and slices can be indexed, and this is ${actual}.
 H: Indexing is written `items at index`.

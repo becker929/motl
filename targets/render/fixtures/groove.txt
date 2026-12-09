@@ -1,0 +1,45 @@
+# Four bars at 128 BPM: kick on the beat, hats off it, a pad chord.
+rate 48000
+tempo 128
+length 64
+
+0 kick 50 127
+0 pad 57 30 70
+0 pad 60 30 60
+0 pad 64 30 60
+2 hat closed 90
+4 kick 50 120
+6 hat closed 80
+8 kick 50 127
+10 hat open 100
+12 kick 50 120
+14 hat closed 80
+16 kick 48 127
+18 hat closed 90
+20 kick 48 120
+22 hat open 110
+23 hat closed 70
+24 kick 48 127
+26 hat closed 80
+28 kick 48 120
+30 hat closed  90
+32   kick 50 127
+32 pad 53 30 70
+32 pad 57 30 60
+32 pad 60 30 60
+34 hat closed 90
+36 kick 50 120
+38 hat open 100
+40 kick 50 127
+42 hat closed 80
+44 kick 50 120
+46 hat closed 80
+48 kick 45 127
+50 hat closed 90
+52 kick 45 120
+54 hat open 110
+56 kick 45 127
+58 hat closed 80
+60 kick 45 120
+62 hat open 127
+63 kick 45 90

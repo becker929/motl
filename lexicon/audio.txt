@@ -1,46 +1,95 @@
-# Audio: decoding MP3 and writing WAV.
+# Audio: decoding, measuring and processing sound, and WAV files.
+a0: a biquad's coefficient that the others are divided by
+a1: a biquad's coefficient for its previous output
+a2: a biquad's coefficient for its output two samples back
 alias: a false frequency made by sampling
+allpass: a filter that passes every frequency at the same level, changing only its phase
 attack: how fast a sound rises at its start
+b0: a biquad's coefficient for its current input
+b1: a biquad's coefficient for its previous input
+b2: a biquad's coefficient for its input two samples back
 beat: one count of the music's pulse
+biquad: a filter of two poles and two zeros, the building block of most equalizers
 block: a group of samples transformed together
+chain: effects run one after another, each on the last one's output
 channel: one stream of samples, such as the left speaker's
 channels: more than one channel
+choke: cut a sound short, as a closed hi-hat cuts off an open one
+coefficient: a fixed number a filter multiplies by
+coefficients: more than one coefficient
+comb: a delay fed back into itself, whose response has teeth like a comb
+compress: turn down the loud parts of a sound
+damp: soften high frequencies, as a reverb's walls do
+damping: how fast high frequencies die away, as in a reverb's tail
 decay: how fast a sound falls after its attack
 decibel: a tenth of a bel, a ratio of levels on a log scale
 decode: turn encoded data back into samples
 decoder: the state that decoding keeps
+drive: how hard a signal is pushed into a saturator
 drum: an instrument that is struck
+effect: a process that changes a sound
+effects: more than one effect
+encode: turn samples into stored data
 envelope: how a sound's level changes over its length
+eq: an equalizer: a filter that turns frequency bands up or down
+feedback: output fed back into the input
+filter: a process that changes a signal by frequency, or the state it keeps
 frame: one unit of an MP3 stream, with its own header
 frames: more than one frame
 frequency: how many cycles happen each second
 gain: an amount a signal is multiplied by
+gate: a level below which a measure ignores the signal, or the process that mutes it
 granule: half of an MP3 frame
 hat: a hi-hat, a pair of cymbals played together
+hit: one sound in a score, struck at a step
 huffman: the Huffman code that compresses MP3 values
 joint: coding two channels together
 kick: a bass drum
 layer: the part of the MPEG audio standard in use
 loudness: how loud a sound seems to a listener
+makeup: gain added after compression, to make up for it
 mid: the sum of two stereo channels
+mix: the sum of several sounds
 mp3: the MPEG-1 Audio Layer III format
 mpeg: the Moving Picture Experts Group standards
+noise: a signal with no pitch, made of random values
+normalize: change a signal's level to reach a target
 note: a sound of one pitch, played for a time
 overlap: the part of a block that is added to the next
 pad: a long, soft sustained sound
 pcm: pulse-code modulation, raw samples
 peak: the largest absolute value of a signal
+phase: where a wave is in its cycle, as an angle
 pitch: how high or low a sound is
+play: make a sound
+quality: a filter's Q: its center frequency over its bandwidth
 rate: how many samples are taken each second
+reduction: how far a compressor turns the sound down, in dB
+render: compute a sound into samples
 reservoir: bits saved from earlier frames for later ones
+reverb: the sound of a room: many echoes, fading
 riff: the Resource Interchange File Format container
 sample: one measured value of a sound
 samples: more than one sample
+saturate: push a signal into soft clipping, adding harmonics
 scale: the amount that values are multiplied by
+score: the written notes of a piece, and when each plays
+segment: a stretch of samples measured or processed together
+segments: more than one segment
+shelf: a filter that raises or lowers every frequency above or below its corner
 side: the difference of two stereo channels
+silent: holding no sound, or none above a threshold
 sound: vibration that can be heard
+spread: how far apart two channels are made
 stereo: having two channels
+sweep: a change of pitch or frequency over time
 synthesis: building output samples from frequency values
 tempo: how many beats happen each minute
+threshold: the level at which a process starts to act
+tone: a sound with a pitch
+velocity: how hard a note is struck: 1 to 127 in MIDI
 wav: the Waveform Audio File Format
+wave: a signal's shape over time; the form name in a WAV file's header
+wet: the part of a signal an effect has changed
+white: of noise: with the same power at every frequency
 window: weights applied across a block of samples

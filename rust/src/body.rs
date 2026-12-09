@@ -879,8 +879,16 @@ impl<'a> Fx<'a> {
                         if handled && k + 1 == n {
                             self.index_handled = true;
                         } else {
-                            let named = matches!(&index.kind, ExprKind::Path(p) if p.parts.is_empty());
-                            let key = if named { "unproven_index" } else { "unproven_index.expression" };
+                            let name =
+                                if let ExprKind::Path(p) = &index.kind { p.parts.is_empty().then_some(p.root.as_str()) } else { None };
+                            let changeable = name.and_then(|r| self.visible(r)).and_then(|i| self.locals.get(i)).is_some_and(|l| {
+                                matches!(l.kind, LocalKind::Var | LocalKind::Param(Mode::Inout))
+                            });
+                            let key = match (name, changeable) {
+                                (Some(_), true) => "unproven_index.changeable",
+                                (Some(_), false) => "unproven_index",
+                                (None, _) => "unproven_index.expression",
+                            };
                             self.report(key, *open, &[("values", &before), ("index", &index.text)]);
                         }
                     }
@@ -978,6 +986,17 @@ impl<'a> Fx<'a> {
             return None;
         }
         self.bound(&p.root, &bound.expr)
+    }
+
+    /// The proofs an `if` condition gives its `then` block: a guard's, or
+    /// those of every guard joined by `and`, at any depth (SPEC.md 7.3).
+    fn guards(&self, cond: &Expr) -> Vec<Proof> {
+        if let ExprKind::Call { callee, args, .. } = &cond.kind {
+            if callee.root == "and" && callee.parts.is_empty() && self.visible("and").is_none() {
+                return args.iter().flat_map(|a| self.guards(&a.expr)).collect();
+            }
+        }
+        self.guard(cond).into_iter().collect()
     }
 
     /// The proof that `index` is less than `bound`, if `bound` is
@@ -2327,13 +2346,11 @@ impl<'a> Fx<'a> {
             StatementKind::If { cond, then, otherwise } => {
                 self.value(cond, &Type::Bool, Want::Cond("if"), top);
                 self.flush()?;
-                let proof = self.guard(cond);
-                let guarded = proof.is_some();
-                self.proofs.extend(proof);
+                let proofs = self.guards(cond);
+                let guarded = proofs.len();
+                self.proofs.extend(proofs);
                 let then_ends = self.block(then);
-                if guarded {
-                    self.proofs.pop();
-                }
+                self.proofs.truncate(self.proofs.len().saturating_sub(guarded));
                 let then_ends = then_ends?;
                 let else_ends = match otherwise {
                     None => false,
