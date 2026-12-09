@@ -1,0 +1,318 @@
+// source: what motlc fmt checks of a
+// file's bytes before it parses them:
+// that they are UTF-8, whether
+// formatting is off, and the test
+// header an error's place is moved
+// with.
+use lexer;
+
+// Whether bytes are UTF-8, as Rust's
+// str::from_utf8 reads it.
+public function is_utf8
+  takes bytes: slice of u8 returns bool
+ mutable place: u64 = 0;
+ while less(place,
+   length(values: bytes)) do
+  let size: u64 =
+    sequence_size(bytes, place);
+  if equal(size, 0) then
+   return false;
+  end if
+  set place to add(place, size);
+ end while
+ return true;
+end function
+
+// How long the UTF-8 sequence at place
+// is, or 0 if it is bad.
+function sequence_size
+  takes bytes: slice of u8, place: u64
+  returns u64
+ let first: u8 =
+   lexer.byte_at(text: bytes, place);
+ let second: u8 =
+   lexer.byte_at(text: bytes,
+   place: add(place, 1));
+ if less(first, 128) then
+  return 1;
+ end if
+ if and(greater_or_equal(first, 194),
+   less_or_equal(first, 223)) then
+  return checked(bytes, place, size: 2,
+    low: 128, high: 191, second);
+ end if
+ if and(greater_or_equal(first, 224),
+   less_or_equal(first, 239)) then
+  return checked(bytes, place, size: 3,
+    low: low_of(first),
+    high: high_of(first), second);
+ end if
+ if and(greater_or_equal(first, 240),
+   less_or_equal(first, 244)) then
+  return checked(bytes, place, size: 4,
+    low: low_of(first),
+    high: high_of(first), second);
+ end if
+ return 0;
+end function
+
+// The least second byte after first: no
+// overlong forms.
+function low_of takes first: u8
+  returns u8
+ if or(equal(first, 224),
+   equal(first, 240)) then
+  if equal(first, 224) then
+   return 160;
+  end if
+  return 144;
+ end if
+ return 128;
+end function
+
+// The greatest second byte after first:
+// no surrogates, nothing past U+10FFFF.
+function high_of takes first: u8
+  returns u8
+ if equal(first, 237) then
+  return 159;
+ end if
+ if equal(first, 244) then
+  return 143;
+ end if
+ return 191;
+end function
+
+// size, if the second byte is from low
+// to high and the rest are continuation
+// bytes; else 0.
+function checked
+  takes bytes: slice of u8, place: u64,
+  size: u64, low: u8, high: u8,
+  second: u8 returns u64
+ let size_left: u64 =
+   subtract(length(values: bytes),
+   place);
+ if greater(size, size_left) then
+  return 0;
+ end if
+ if or(less(second, low),
+   greater(second, high)) then
+  return 0;
+ end if
+ for index in add(place, 2) until add(
+   place, size) do
+  let letter: u8 =
+    lexer.byte_at(text: bytes,
+    place: index);
+  if or(less(letter, 128),
+    greater(letter, 191)) then
+   return 0;
+  end if
+ end for
+ return size;
+end function
+
+constant format_off: array of u8 =
+  bytes_of(text: "\n// format: off\n");
+
+// Whether text holds the line `//
+// format: off` after another.
+public function is_off
+  takes text: slice of u8 returns bool
+ let size: u64 =
+   length(values: format_off);
+ if less(length(values: text),
+   size) then
+  return false;
+ end if
+ let last: u64 =
+   subtract(length(values: text), size);
+ for place in 0 until add(last, 1) do
+  if same_at(text, place,
+    other: format_off) then
+   return true;
+  end if
+ end for
+ return false;
+end function
+
+// Whether text has other at place.
+public function same_at
+  takes text: slice of u8, place: u64,
+  other: slice of u8 returns bool
+ for index in 0 until length(
+   values: other) do
+  let letter: u8 =
+    lexer.byte_at(text,
+    place: add(place, index));
+  if not_equal(letter,
+    other at index) then
+   return false;
+  end if
+ end for
+ return true;
+end function
+
+// `// expect: error CODE LINE[:COLUMN]`
+// on the first line: where its code is,
+// and its line and column (column 0 for
+// a line alone).
+public struct header
+ found: bool
+ first: u64
+ last: u64
+ line: u64
+ column: u64
+end struct
+
+constant expect_start: array of u8 =
+  bytes_of(text: "// expect: error ");
+
+// The header on text's first line, if
+// it has one.
+public function header_of
+  takes text: slice of u8 returns header
+ let none_found: header =
+   make header(found: false, first: 0,
+   last: 0, line: 0, column: 0);
+ let end_place: u64 = line_end(text);
+ if not(
+   same_at(text, place: 0,
+   other: expect_start)) then
+  return none_found;
+ end if
+ let first: u64 =
+   length(values: expect_start);
+ let last: u64 =
+   find_byte(text, first,
+   last: end_place, letter: ' ');
+ if or(equal(last, first),
+   equal(last, end_place)) then
+  return none_found;
+ end if
+ if has_space(text, first, last) then
+  return none_found;
+ end if
+ return place_of(text,
+   code: make header(found: true, first,
+   last, line: 0, column: 0),
+   last: end_place);
+end function
+
+// The header with its line and column
+// read from after its code.
+function place_of
+  takes text: slice of u8, code: header,
+  last: u64 returns header
+ let none_found: header =
+   make header(found: false, first: 0,
+   last: 0, line: 0, column: 0);
+ let start: u64 = add(code.last, 1);
+ let colon: u64 =
+   find_byte(text, first: start, last,
+   letter: ':');
+ let line: u64 =
+   number_of(text, first: start,
+   last: colon);
+ if equal(line, lexer.missing) then
+  return none_found;
+ end if
+ mutable found: header = code;
+ set found.line to line;
+ if equal(colon, last) then
+  return found;
+ end if
+ let column: u64 =
+   number_of(text, first: add(colon, 1),
+   last);
+ if equal(column, lexer.missing) then
+  return none_found;
+ end if
+ set found.column to column;
+ return found;
+end function
+
+// Where the first line ends.
+public function line_end
+  takes text: slice of u8 returns u64
+ return find_byte(text, first: 0,
+   last: length(values: text),
+   letter: 10);
+end function
+
+// The first place of letter from first
+// until last, or last.
+function find_byte
+  takes text: slice of u8, first: u64,
+  last: u64, letter: u8 returns u64
+ for place in first until last do
+  if equal(lexer.byte_at(text, place),
+    letter) then
+   return place;
+  end if
+ end for
+ return last;
+end function
+
+// Whether a byte from first until last
+// is ASCII white space.
+function has_space
+  takes text: slice of u8, first: u64,
+  last: u64 returns bool
+ for place in first until last do
+  let letter: u8 =
+    lexer.byte_at(text, place);
+  let control: bool =
+    and(greater_or_equal(letter, 9),
+    less_or_equal(letter, 13));
+  if or(control, equal(letter, 32)) then
+   return true;
+  end if
+ end for
+ return false;
+end function
+
+// The u32 the digits from first until
+// last spell, or missing.
+function number_of
+  takes text: slice of u8, first: u64,
+  last: u64 returns u64
+ if equal(first, last) then
+  return lexer.missing;
+ end if
+ mutable value: u64 = 0;
+ for place in first until last do
+  let letter: u8 =
+    lexer.byte_at(text, place);
+  if not(lexer.is_digit(letter)) then
+   return lexer.missing;
+  end if
+  set value to add(multiply(value, 10),
+    convert subtract(letter,
+    '0') to u64);
+  if greater(value, 4_294_967_295) then
+   return lexer.missing;
+  end if
+ end for
+ return value;
+end function
+
+constant fixed_codes: array of u8 =
+  bytes_of(
+  text: "bad_whitespace wrong_label");
+
+// Whether the header expects an error
+// that formatting removes.
+public function is_fixed
+  takes text: slice of u8, found: header
+  returns bool
+ if not(found.found) then
+  return false;
+ end if
+ let index: u64 =
+   lexer.find_word(list: fixed_codes,
+   text, first: found.first,
+   last: found.last);
+ return not_equal(index, lexer.missing);
+end function

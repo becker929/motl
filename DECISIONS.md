@@ -57,6 +57,8 @@ Anthony reads MotL on GitHub on his phone, where the code view doesn't wrap. On 
 | Dropping a label | Only when the variable has the parameter's name (today); also for a short prefix | Raised. Variables get renamed to `values` or `handle` just to drop a label. Kept as is for now: the rule is one a reader can say aloud | Open |
 | A guard held in a `let` | Proofs see only the condition written in the `if` (today); follow a `let bool` back | Raised. `if not(or(less(...), less(...))) then` stays nested because a named `bool` proves nothing. Following a `let` is small in the checker, and would let the guard be read in two short lines | Open |
 
+**motlfmt as built (9 Dec).** `selfhost/fmt` prints every corpus file, and 2,092 mutated copies, byte for byte as `motlc fmt` does (`make selfhost-fmt`), in about twice the time. Writing it found a bug in the stored form: `points at 0 .place` was stored as `0.place`, which reads as a number. An integer and a `.` now keep their space (SPEC section 4.1). What it ran into, raised and not yet worked through: no standard error, no listing a directory, slices can't be struct fields (so parameter lists grow long), a string literal can't be passed as a `slice of u8`, no `values at index otherwise 0` as a value, a parameter can't share its type's name, and a glossary can't take a word another lexicon holds.
+
 ### Stable
 
 | Decision | Options | Decided | Status |

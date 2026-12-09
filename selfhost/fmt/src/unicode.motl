@@ -1,0 +1,442 @@
+// unicode: whether a string's value is
+// in NFC (SPEC.md section 2.1), from
+// the tables in tables.motl and the
+// Hangul arithmetic.
+use tables;
+
+constant syllable_base: u32 = 44_032;
+
+constant leading_base: u32 = 4_352;
+
+constant vowel_base: u32 = 4_449;
+
+constant trailing_base: u32 = 4_519;
+
+constant leading_count: u32 = 19;
+
+constant vowel_count: u32 = 21;
+
+constant trailing_count: u32 = 28;
+
+constant syllable_count: u32 = 11_172;
+
+// The canonical combining class of
+// point.
+function class_of takes point: u32
+  returns u8
+ let index: u64 =
+   find_point(
+   values: tables.combining_points,
+   wanted: point);
+ let found: u8 =
+   tables.combining_classes at index otherwise
+  return 0;
+ end otherwise
+ return found;
+end function
+
+// The index of wanted in values,
+// sorted, or their length.
+function find_point
+  takes values: slice of u32,
+  wanted: u32 returns u64
+ mutable low: u64 = 0;
+ mutable high: u64 = length(values);
+ while less(low, high) do
+  let half: u64 =
+    divide_truncate(subtract(high, low),
+    2);
+  let middle: u64 = add(low, half);
+  let value: u32 =
+    values at middle otherwise
+   return length(values);
+  end otherwise
+  if equal(value, wanted) then
+   return middle;
+  end if
+  if less(value, wanted) then
+   set low to add(middle, 1);
+  else
+   set high to middle;
+  end if
+ end while
+ return length(values);
+end function
+
+function is_syllable takes point: u32
+  returns bool
+ let last: u32 =
+   add(syllable_base, syllable_count);
+ return and(
+   greater_or_equal(point,
+   syllable_base), less(point, last));
+end function
+
+// Where the decomposition is written:
+// work from 0 until count.
+struct written
+ count: u64
+ good: bool
+end struct
+
+function put
+  takes inout work: slice of u32,
+  inout done: written, point: u32
+ set work at done.count to
+   point otherwise
+  set done.good to false;
+  return;
+ end otherwise
+ set done.count to add(done.count, 1);
+end function
+
+// Writes point's full canonical
+// decomposition.
+function decompose
+  takes inout work: slice of u32,
+  inout done: written, point: u32
+ if is_syllable(point) then
+  let offset: u32 =
+    subtract(point, syllable_base);
+  let pairs: u32 =
+    multiply(vowel_count,
+    trailing_count);
+  let leading: u32 =
+    divide_truncate(offset, pairs);
+  put(inout work, inout done,
+    point: add(leading_base, leading));
+  let vowel: u32 =
+    divide_truncate(
+    remainder(offset, pairs),
+    trailing_count);
+  put(inout work, inout done,
+    point: add(vowel_base, vowel));
+  let trailing: u32 =
+    remainder(offset, trailing_count);
+  if not_equal(trailing, 0) then
+   put(inout work, inout done,
+     point: add(trailing_base,
+     trailing));
+  end if
+  return;
+ end if
+ // a stack of what is left to
+ // decompose, the last on top
+ mutable stack: array 32 of u32 =
+   fill(value: 0);
+ mutable top: u64 = 1;
+ set stack at 0 to point;
+ while greater(top, 0) do
+  set top to subtract(top, 1);
+  let next: u32 = stack at top otherwise
+   return;
+  end otherwise
+  push_parts(inout work, inout done,
+    inout stack, inout top,
+    point: next);
+ end while
+end function
+
+// Puts point's parts on the stack, or
+// writes it if it has none.
+function push_parts
+  takes inout work: slice of u32,
+  inout done: written,
+  inout stack: array 32 of u32,
+  inout top: u64, point: u32
+ let index: u64 =
+   find_point(
+   values: tables.canonical_points,
+   wanted: point);
+ let first: u32 =
+   tables.canonical_firsts at index otherwise
+  put(inout work, inout done, point);
+  return;
+ end otherwise
+ let second: u32 =
+   tables.canonical_seconds at index otherwise
+  return;
+ end otherwise
+ if not_equal(second, 0) then
+  set stack at top to second otherwise
+   return;
+  end otherwise
+  set top to add(top, 1);
+ end if
+ set stack at top to first otherwise
+  return;
+ end otherwise
+ set top to add(top, 1);
+end function
+
+// Sorts each run of nonzero classes by
+// class, keeping order in a class.
+function reorder
+  takes inout work: slice of u32,
+  count: u64
+ for index in 1 until count do
+  sink_back(inout work, index);
+ end for
+end function
+
+function sink_back
+  takes inout work: slice of u32,
+  index: u64
+ mutable here: u64 = index;
+ while greater(here, 0) do
+  let point: u32 =
+    work at here otherwise
+   return;
+  end otherwise
+  let before: u32 =
+    work at subtract(here, 1) otherwise
+   return;
+  end otherwise
+  let class: u8 = class_of(point);
+  let earlier: u8 =
+    class_of(point: before);
+  let ordered: bool =
+    or(equal(earlier, 0),
+    less_or_equal(earlier, class));
+  if or(equal(class, 0), ordered) then
+   return;
+  end if
+  swap_elements(inout values: work,
+    first: here,
+    second: subtract(here, 1));
+  set here to subtract(here, 1);
+ end while
+end function
+
+// The composite of first and second, or 0.
+function compose_pair
+  takes first: u32, second: u32
+  returns u32
+ let leading_last: u32 =
+   add(leading_base, leading_count);
+ let vowel_last: u32 =
+   add(vowel_base, vowel_count);
+ let leading: bool =
+   and(
+   greater_or_equal(first,
+   leading_base),
+   less(first, leading_last));
+ let vowel: bool =
+   and(
+   greater_or_equal(second, vowel_base),
+   less(second, vowel_last));
+ if and(leading, vowel) then
+  let lead_part: u32 =
+    multiply(
+    subtract(first, leading_base),
+    vowel_count);
+  let pair: u32 =
+    add(lead_part,
+    subtract(second, vowel_base));
+  return add(syllable_base,
+    multiply(pair, trailing_count));
+ end if
+ if not(is_syllable(point: first)) then
+  return composite(first, second);
+ end if
+ let offset: u32 =
+   subtract(first, syllable_base);
+ let open: bool =
+   equal(
+   remainder(offset, trailing_count),
+   0);
+ let trailing_last: u32 =
+   add(trailing_base, trailing_count);
+ let trailing: bool =
+   and(greater(second, trailing_base),
+   less(second, trailing_last));
+ if and(open, trailing) then
+  return add(first,
+    subtract(second, trailing_base));
+ end if
+ return composite(first, second);
+end function
+
+function composite
+  takes first: u32, second: u32
+  returns u32
+ let index: u64 =
+   find_point(
+   values: tables.composed_firsts,
+   wanted: first);
+ mutable here: u64 = index;
+ // the first of the run with this first
+ // part
+ while greater(here, 0) do
+  let before: u32 =
+    tables.composed_firsts at subtract(
+    here, 1) otherwise
+   return 0;
+  end otherwise
+  if not_equal(before, first) then
+   break;
+  end if
+  set here to subtract(here, 1);
+ end while
+ return composite_from(first, second,
+   start: here);
+end function
+
+function composite_from
+  takes first: u32, second: u32,
+  start: u64 returns u32
+ for index in start until length(
+   values: tables.composed_firsts) do
+  let one: u32 =
+    tables.composed_firsts at index;
+  if not_equal(one, first) then
+   return 0;
+  end if
+  let other: u32 =
+    tables.composed_seconds at index;
+  if equal(other, second) then
+   return tables.composed_points at index;
+  end if
+ end for
+ return 0;
+end function
+
+// Where composing is: the starter's
+// place and the last class after it.
+struct composing
+ count: u64
+ starter: u64
+ last_class: u64
+end struct
+
+// Composes work from 0 until count in
+// place; the new count.
+function compose
+  takes inout work: slice of u32,
+  count: u64 returns u64
+ mutable now: composing =
+   make composing(count: 0,
+   starter: no_place,
+   last_class: no_place);
+ for index in 0 until count do
+  let point: u32 =
+    work at index otherwise
+   return now.count;
+  end otherwise
+  compose_one(inout work, inout now,
+    point);
+ end for
+ return now.count;
+end function
+
+constant no_place: u64 =
+  18_446_744_073_709_551_615;
+
+function compose_one
+  takes inout work: slice of u32,
+  inout now: composing, point: u32
+ let class: u64 =
+   convert class_of(point) to u64;
+ let any_class: bool =
+   not_equal(now.last_class, no_place);
+ let after: bool =
+   or(equal(now.last_class, 0),
+   greater_or_equal(now.last_class,
+   class));
+ let blocked: bool =
+   and(any_class, after);
+ let started: bool =
+   not_equal(now.starter, no_place);
+ if and(started, not(blocked)) then
+  if joins(inout work, now, point) then
+   return;
+  end if
+ end if
+ if equal(class, 0) then
+  set now.starter to now.count;
+  set now.last_class to no_place;
+ else
+  set now.last_class to class;
+ end if
+ set work at now.count to
+   point otherwise
+  return;
+ end otherwise
+ set now.count to add(now.count, 1);
+end function
+
+// Joins point to the starter, if they
+// compose: whether they did.
+function joins
+  takes inout work: slice of u32,
+  now: composing, point: u32
+  returns bool
+ let start: u32 =
+   work at now.starter otherwise
+  return false;
+ end otherwise
+ let joined: u32 =
+   compose_pair(first: start,
+   second: point);
+ if equal(joined, 0) then
+  return false;
+ end if
+ set work at now.starter to
+   joined otherwise
+  return false;
+ end otherwise
+ return true;
+end function
+
+// Whether points from 0 until count are
+// in NFC.
+public function is_normal
+  takes inout points: slice of u32,
+  count: u64, inout work: slice of u32
+  returns bool
+ mutable high: bool = false;
+ for index in 0 until minimum(count,
+   length(values: points)) do
+  if greater_or_equal(points at index,
+    768) then
+   set high to true;
+  end if
+ end for
+ if not(high) then
+  return true;
+ end if
+ mutable done: written =
+   make written(count: 0, good: true);
+ for index in 0 until minimum(count,
+   length(values: points)) do
+  decompose(inout work, inout done,
+    point: points at index);
+ end for
+ reorder(inout work, count: done.count);
+ let composed: u64 =
+   compose(inout work,
+   count: done.count);
+ return same_points(points, count, work,
+   composed);
+end function
+
+function same_points
+  takes points: slice of u32,
+  count: u64, work: slice of u32,
+  composed: u64 returns bool
+ if not_equal(count, composed) then
+  return false;
+ end if
+ for index in 0 until minimum(count,
+   length(values: points)) do
+  let other: u32 =
+    work at index otherwise
+   return false;
+  end otherwise
+  if not_equal(points at index,
+    other) then
+   return false;
+  end if
+ end for
+ return true;
+end function

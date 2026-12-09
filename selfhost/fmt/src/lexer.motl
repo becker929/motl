@@ -1,0 +1,1337 @@
+// lexer: the tokens and comments of a
+// file (SPEC.md section 3), as
+// rust/src/lexer.rs reads them. It
+// reads bytes: a file that lexes is
+// ASCII, and every position before the
+// first error is too.
+use unicode;
+
+// What a token is.
+public choice token_kind
+ integer
+ float
+ text
+ character
+ name
+ keyword
+ mark
+ file_end
+ broken
+end choice
+
+// The keywords, in the order of the
+// keyword list below.
+public choice keyword
+ function_word
+ takes_word
+ returns_word
+ fails_word
+ let_word
+ mutable_word
+ set_word
+ to_word
+ if_word
+ then_word
+ else_word
+ while_word
+ do_word
+ for_word
+ in_word
+ match_word
+ when_word
+ end_word
+ break_word
+ continue_word
+ return_word
+ fail_word
+ true_word
+ false_word
+ none_word
+ some_word
+ public_word
+ use_word
+ struct_word
+ choice_word
+ constant_word
+ inout_word
+ sink_word
+ test_word
+ convert_word
+ truncate_word
+ bitcast_word
+ array_word
+ slice_word
+ optional_word
+ of_word
+ at_word
+ from_word
+ until_word
+ otherwise_word
+ failure_word
+ else_if_word
+ make_word
+ as_word
+ with_word
+ realtime_word
+ together_word
+ queue_word
+end choice
+
+public choice mark
+ underscore
+ equals
+ open
+ close
+ comma
+ colon
+ semicolon
+ dot
+end choice
+
+// What went wrong, as an error code
+// (SPEC.md section 11.2).
+public choice fault
+ syntax_error
+ literal_overflow
+ nesting_too_deep
+ bad_whitespace
+ illegal_character
+ ascii_operator
+ bad_number
+ bad_identifier
+ bad_string
+ bad_char
+ internal_error
+end choice
+
+// A token, and what the parser and the
+// printer learn about it.
+public struct token
+ kind: token_kind
+ word: keyword
+ sign: mark
+ overflow: bool
+ first: u64
+ last: u64
+ line: u64
+ column: u64
+ starts: bool
+ depth: u64
+ item: bool
+ dropped: bool
+ comment: u64
+end struct
+
+// A comment: the token after it, its
+// line and its bytes.
+public struct comment
+ before: u64
+ line: u64
+ first: u64
+ last: u64
+end struct
+
+// How many tokens and comments a file
+// has, and the lexing error's code when
+// its last token is broken.
+public struct lexed
+ tokens: u64
+ comments: u64
+ problem: fault
+end struct
+
+// No place: past every array.
+public constant missing: u64 =
+  18_446_744_073_709_551_615;
+
+constant keywords: array of u8 =
+  bytes_of(
+  text: "function takes returns fails let mutable set to if then else while do for in match when end break continue return fail true false none some public use struct choice constant inout sink test convert truncate bitcast array slice optional of at from until otherwise failure else_if make as with realtime together queue");
+
+// The byte at place, or 0 past the end.
+public function byte_at
+  takes text: slice of u8, place: u64
+  returns u8
+ if less(place,
+   length(values: text)) then
+  return text at place;
+ end if
+ return 0;
+end function
+
+public function is_digit
+  takes letter: u8 returns bool
+ return and(
+   greater_or_equal(letter, '0'),
+   less_or_equal(letter, '9'));
+end function
+
+public function is_lower
+  takes letter: u8 returns bool
+ return and(
+   greater_or_equal(letter, 'a'),
+   less_or_equal(letter, 'z'));
+end function
+
+public function is_upper
+  takes letter: u8 returns bool
+ return and(
+   greater_or_equal(letter, 'A'),
+   less_or_equal(letter, 'Z'));
+end function
+
+// [A-Za-z0-9_]
+public function is_part takes letter: u8
+  returns bool
+ if or(is_lower(letter),
+   is_upper(letter)) then
+  return true;
+ end if
+ return or(is_digit(letter),
+   equal(letter, '_'));
+end function
+
+public function is_printable
+  takes letter: u8 returns bool
+ return and(
+   greater_or_equal(letter, 32),
+   less_or_equal(letter, 126));
+end function
+
+// A digit of radix 16, 8 or 2
+// (lowercase), or 10.
+function is_radix_digit
+  takes letter: u8, radix: u64
+  returns bool
+ if equal(radix, 16) then
+  let low: bool =
+    and(greater_or_equal(letter, 'a'),
+    less_or_equal(letter, 'f'));
+  return or(is_digit(letter), low);
+ end if
+ if equal(radix, 8) then
+  return and(
+    greater_or_equal(letter, '0'),
+    less_or_equal(letter, '7'));
+ end if
+ if equal(radix, 2) then
+  return or(equal(letter, '0'),
+    equal(letter, '1'));
+ end if
+ return is_digit(letter);
+end function
+
+// Past a run of digits of radix from
+// place.
+function digit_run
+  takes text: slice of u8, place: u64,
+  radix: u64 returns u64
+ mutable here: u64 = place;
+ while is_radix_digit(
+   letter: byte_at(text, place: here),
+   radix) do
+  set here to add(here, 1);
+ end while
+ return here;
+end function
+
+// Past a run of [A-Za-z0-9_] from
+// place.
+public function part_run
+  takes text: slice of u8, place: u64
+  returns u64
+ mutable here: u64 = place;
+ while is_part(
+   letter: byte_at(text,
+   place: here)) do
+  set here to add(here, 1);
+ end while
+ return here;
+end function
+
+// Past a run of printable ASCII from
+// place.
+function printable_run
+  takes text: slice of u8, place: u64
+  returns u64
+ mutable here: u64 = place;
+ while is_printable(
+   letter: byte_at(text,
+   place: here)) do
+  set here to add(here, 1);
+ end while
+ return here;
+end function
+
+// Digits at place: a plain run, or
+// groups joined by `_`, each but the
+// first exactly group long. Past them,
+// or missing.
+function digits
+  takes text: slice of u8, place: u64,
+  radix: u64, group: u64 returns u64
+ let first: u64 =
+   digit_run(text, place, radix);
+ if equal(first, place) then
+  return missing;
+ end if
+ if not_equal(
+   byte_at(text, place: first),
+   '_') then
+  return first;
+ end if
+ if greater(subtract(first, place),
+   group) then
+  return missing;
+ end if
+ mutable here: u64 = first;
+ while equal(byte_at(text, place: here),
+   '_') do
+  let after: u64 = add(here, 1);
+  let next: u64 =
+    digit_run(text, place: after,
+    radix);
+  if not_equal(subtract(next, after),
+    group) then
+   return missing;
+  end if
+  set here to next;
+ end while
+ return here;
+end function
+
+// `0|[1-9][0-9]*`, grouped by threes or
+// not at all.
+function decimal
+  takes text: slice of u8, place: u64
+  returns u64
+ let letter: u8 = byte_at(text, place);
+ let size: u64 = length(values: text);
+ if not(less(place, size)) then
+  return missing;
+ end if
+ if equal(letter, '0') then
+  return add(place, 1);
+ end if
+ if is_digit(letter) then
+  return digits(text, place, radix: 10,
+    group: 3);
+ end if
+ return missing;
+end function
+
+// A float at place: past it, or
+// missing.
+function float_at
+  takes text: slice of u8, place: u64
+  returns u64
+ let point: u64 = decimal(text, place);
+ if equal(point, missing) then
+  return missing;
+ end if
+ let after: u8 =
+   byte_at(text, place: add(point, 1));
+ let dot: u8 =
+   byte_at(text, place: point);
+ let digit_after: bool =
+   is_digit(letter: after);
+ if or(not_equal(dot, '.'),
+   not(digit_after)) then
+  return missing;
+ end if
+ let last: u64 =
+   digit_run(text, place: add(point, 1),
+   radix: 10);
+ let next: u8 =
+   byte_at(text, place: last);
+ if or(is_part(letter: next),
+   equal(next, '.')) then
+  return missing;
+ end if
+ return last;
+end function
+
+// Where an integer's digits are, and in
+// what radix.
+struct number
+ first: u64
+ last: u64
+ radix: u64
+end struct
+
+// The candidate `0` and prefix gives at
+// place, or one ending at missing.
+function prefixed
+  takes text: slice of u8, place: u64,
+  prefix: u8, radix: u64 returns number
+ let none_found: number =
+   make number(first: 0, last: missing,
+   radix);
+ if not_equal(byte_at(text, place),
+   '0') then
+  return none_found;
+ end if
+ let second: u8 =
+   byte_at(text, place: add(place, 1));
+ if not_equal(second, prefix) then
+  return none_found;
+ end if
+ mutable group: u64 = 4;
+ if equal(radix, 8) then
+  set group to 3;
+ end if
+ let start: u64 = add(place, 2);
+ let last: u64 =
+   digits(text, place: start, radix,
+   group);
+ return make number(first: start, last,
+   radix);
+end function
+
+// Whether what follows a candidate
+// keeps it from being an integer.
+function blocked
+  takes text: slice of u8, last: u64
+  returns bool
+ let next: u8 =
+   byte_at(text, place: last);
+ if is_part(letter: next) then
+  return true;
+ end if
+ if equal(next, '.') then
+  let after: u8 =
+    byte_at(text, place: add(last, 1));
+  return not_equal(after, '.');
+ end if
+ return false;
+end function
+
+// The first candidate that is an
+// integer, or one ending at missing.
+function integer_at
+  takes text: slice of u8, place: u64
+  returns number
+ mutable found: array 4 of number =
+   fill(
+   value: make number(first: 0,
+   last: missing, radix: 10));
+ set found at 0 to prefixed(text, place,
+   prefix: 'x', radix: 16);
+ set found at 1 to prefixed(text, place,
+   prefix: 'o', radix: 8);
+ set found at 2 to prefixed(text, place,
+   prefix: 'b', radix: 2);
+ let plain: u64 = decimal(text, place);
+ set found at 3 to make number(
+   first: place, last: plain,
+   radix: 10);
+ for candidate in found do
+  let open: bool =
+    not_equal(candidate.last, missing);
+  let stops: bool =
+    blocked(text, last: candidate.last);
+  if and(open, not(stops)) then
+   return candidate;
+  end if
+ end for
+ return make number(first: 0,
+   last: missing, radix: 10);
+end function
+
+// Whether the digits overflow a u64.
+function overflows
+  takes text: slice of u8, found: number
+  returns bool
+ mutable value: u64 = 0;
+ for place in found.first until found.last
+   do
+  let letter: u8 = byte_at(text, place);
+  if equal(letter, '_') then
+   continue;
+  end if
+  let digit: u64 = digit_value(letter);
+  let room: u64 =
+    divide_truncate(
+    subtract(missing, digit),
+    found.radix);
+  if greater(value, room) then
+   return true;
+  end if
+  set value to add(
+    multiply(value, found.radix),
+    digit);
+ end for
+ return false;
+end function
+
+// The value of a digit, 0 to 9 or a to
+// f.
+function digit_value takes letter: u8
+  returns u64
+ if greater_or_equal(letter, 'a') then
+  let offset: u8 =
+    subtract(letter, 'a');
+  return add(convert offset to u64, 10);
+ end if
+ return convert subtract(letter,
+   '0') to u64;
+end function
+
+// An identifier at place: past it, or
+// missing. 2 to 31 of [a-z0-9_], a
+// letter first, no `__`, not ending in
+// `_`.
+function name_at
+  takes text: slice of u8, place: u64
+  returns u64
+ let last: u64 = part_run(text, place);
+ let size: u64 = subtract(last, place);
+ if or(less(size, 2),
+   greater(size, 31)) then
+  return missing;
+ end if
+ let first_letter: u8 =
+   byte_at(text, place);
+ if not(
+   is_lower(letter: first_letter)) then
+  return missing;
+ end if
+ let final: u8 =
+   byte_at(text,
+   place: subtract(last, 1));
+ if equal(final, '_') then
+  return missing;
+ end if
+ mutable previous: u8 = 0;
+ for here in place until last do
+  let letter: u8 =
+    byte_at(text, place: here);
+  if is_upper(letter) then
+   return missing;
+  end if
+  if and(equal(letter, '_'),
+    equal(previous, '_')) then
+   return missing;
+  end if
+  set previous to letter;
+ end for
+ return last;
+end function
+
+// The index of the word text from first
+// until last in list, a list of words
+// with one space between them, or
+// missing.
+public function find_word
+  takes list: slice of u8,
+  text: slice of u8, first: u64,
+  last: u64 returns u64
+ mutable index: u64 = 0;
+ mutable start: u64 = 0;
+ while less(start,
+   length(values: list)) do
+  let after: u64 =
+    word_end(list, start);
+  if same_bytes(list, start, after,
+    text, first, last) then
+   return index;
+  end if
+  set index to add(index, 1);
+  set start to add(after, 1);
+ end while
+ return missing;
+end function
+
+// Whether word is one of the keywords
+// in list.
+public function word_in
+  takes word: keyword, list: slice of u8
+  returns bool
+ let index: u64 = convert word to u64;
+ mutable start: u64 = 0;
+ for count in 0 until index do
+  _ = count;
+  set start to add(
+    word_end(list: keywords, start), 1);
+ end for
+ let after: u64 =
+   word_end(list: keywords, start);
+ let place: u64 =
+   find_word(list, text: keywords,
+   first: start, last: after);
+ return not_equal(place, missing);
+end function
+
+// Where the word of list at start ends:
+// at a space or list's end.
+public function word_end
+  takes list: slice of u8, start: u64
+  returns u64
+ mutable after: u64 = start;
+ while less(after,
+   length(values: list)) do
+  if equal(
+    byte_at(text: list, place: after),
+    ' ') then
+   return after;
+  end if
+  set after to add(after, 1);
+ end while
+ return after;
+end function
+
+// Whether list from start until after
+// is text from first until last.
+function same_bytes
+  takes list: slice of u8, start: u64,
+  after: u64, text: slice of u8,
+  first: u64, last: u64 returns bool
+ if not_equal(subtract(after, start),
+   subtract(last, first)) then
+  return false;
+ end if
+ for index in 0 until subtract(after,
+   start) do
+  let one: u8 =
+    byte_at(text: list,
+    place: add(start, index));
+  let other: u8 =
+    byte_at(text,
+    place: add(first, index));
+  if not_equal(one, other) then
+   return false;
+  end if
+ end for
+ return true;
+end function
+
+// A token's kind and keyword for an
+// identifier's bytes.
+function word_token
+  takes text: slice of u8, first: u64,
+  last: u64 returns token
+ mutable found: token =
+   plain_token(kind: token_kind.name,
+   first, last);
+ let index: u64 =
+   find_word(list: keywords, text,
+   first, last);
+ if not_equal(index, missing) then
+  set found.kind to token_kind.keyword;
+  set found.word to
+    convert index to keyword;
+ end if
+ return found;
+end function
+
+public function plain_token
+  takes kind: token_kind, first: u64,
+  last: u64 returns token
+ return make token(kind,
+   word: keyword.function_word,
+   sign: mark.underscore,
+   overflow: false, first, last,
+   line: 0, column: 0, starts: false,
+   depth: 0, item: false,
+   dropped: false, comment: missing);
+end function
+
+// A mark at place, as a token ending at
+// missing if there is none.
+function mark_at
+  takes text: slice of u8, place: u64
+  returns token
+ let letter: u8 = byte_at(text, place);
+ let next: u8 =
+   byte_at(text, place: add(place, 1));
+ mutable found: token =
+   plain_token(kind: token_kind.mark,
+   first: place, last: add(place, 1));
+ let none_found: token =
+   plain_token(kind: token_kind.mark,
+   first: place, last: missing);
+ let size: u64 = length(values: text);
+ if not(less(place, size)) then
+  return none_found;
+ end if
+ if equal(letter, '_') then
+  if is_part(letter: next) then
+   return none_found;
+  end if
+  return found;
+ end if
+ set found.sign to
+   mark_of(letter, next);
+ if equal(found.sign,
+   mark.underscore) then
+  return none_found;
+ end if
+ return found;
+end function
+
+// The mark letter is, or underscore
+// when it is none.
+function mark_of
+  takes letter: u8, next: u8
+  returns mark
+ if equal(letter, '=') then
+  if equal(next, '=') then
+   return mark.underscore;
+  end if
+  return mark.equals;
+ end if
+ if equal(letter, '.') then
+  if equal(next, '.') then
+   return mark.underscore;
+  end if
+  return mark.dot;
+ end if
+ let index: u64 = find_letter(letter);
+ if equal(index, missing) then
+  return mark.underscore;
+ end if
+ return convert add(index, 2) to mark;
+end function
+
+constant marks: array of u8 =
+  bytes_of(text: "(),:;");
+
+function find_letter takes letter: u8
+  returns u64
+ for index in 0 until length(
+   values: marks) do
+  if equal(marks at index, letter) then
+   return index;
+  end if
+ end for
+ return missing;
+end function
+
+constant operators: array of u8 =
+  bytes_of(
+  text: "+-*/%<>=!&|^~#@$\\`[]{}?.");
+
+// The code of the error where no
+// pattern matches (SPEC.md section 3).
+function no_match takes letter: u8
+  returns fault
+ if or(equal(letter, 9),
+   equal(letter, 13)) then
+  return fault.bad_whitespace;
+ end if
+ if or(greater_or_equal(letter, 127),
+   less(letter, 32)) then
+  return fault.illegal_character;
+ end if
+ for each in operators do
+  if equal(each, letter) then
+   return fault.ascii_operator;
+  end if
+ end for
+ if or(equal(letter, 39),
+   equal(letter, '"')) then
+  return fault.internal_error;
+ end if
+ if is_digit(letter) then
+  return fault.bad_number;
+ end if
+ if is_part(letter) then
+  return fault.bad_identifier;
+ end if
+ return fault.illegal_character;
+end function
+
+// An escape after a backslash: its code
+// point and where it ends.
+public struct escape
+ point: u32
+ last: u64
+ good: bool
+end struct
+
+// The escape whose letter is at place.
+function escape_at
+  takes text: slice of u8, place: u64
+  returns escape
+ let letter: u8 = byte_at(text, place);
+ let after: u64 = add(place, 1);
+ let bad: escape =
+   make escape(point: 0, last: after,
+   good: false);
+ if equal(letter, 'n') then
+  return make escape(point: 10,
+    last: after, good: true);
+ end if
+ if equal(letter, 't') then
+  return make escape(point: 9,
+    last: after, good: true);
+ end if
+ if equal(letter, 'r') then
+  return make escape(point: 13,
+    last: after, good: true);
+ end if
+ if or(equal(letter, 92),
+   equal(letter, '"')) then
+  return make escape(point: letter,
+    last: after, good: true);
+ end if
+ if not_equal(letter, 'u') then
+  return bad;
+ end if
+ return code_escape(text, place: after);
+end function
+
+// `{H}` at place, after `\u`.
+function code_escape
+  takes text: slice of u8, place: u64
+  returns escape
+ let bad: escape =
+   make escape(point: 0, last: place,
+   good: false);
+ if not_equal(byte_at(text, place),
+   '{') then
+  return bad;
+ end if
+ let start: u64 = add(place, 1);
+ mutable last: u64 = start;
+ mutable upper: bool = false;
+ while is_hex(
+   letter: byte_at(text,
+   place: last)) do
+  if is_upper(
+    letter: byte_at(text,
+    place: last)) then
+   set upper to true;
+  end if
+  set last to add(last, 1);
+ end while
+ let size: u64 = subtract(last, start);
+ let closing: u8 =
+   byte_at(text, place: last);
+ if or(equal(size, 0),
+   not_equal(closing, '}')) then
+  return bad;
+ end if
+ let zero: bool =
+   equal(byte_at(text, place: start),
+   '0');
+ let leading: bool =
+   and(greater(size, 1), zero);
+ let long: bool = greater(size, 6);
+ if or(upper, or(leading, long)) then
+  return bad;
+ end if
+ let point: u32 =
+   hex_value(text, first: start, last);
+ return make escape(point,
+   last: add(last, 1),
+   good: allowed(point));
+end function
+
+function is_hex takes letter: u8
+  returns bool
+ if is_radix_digit(letter,
+   radix: 16) then
+  return true;
+ end if
+ return and(
+   greater_or_equal(letter, 'A'),
+   less_or_equal(letter, 'F'));
+end function
+
+function hex_value
+  takes text: slice of u8, first: u64,
+  last: u64 returns u32
+ mutable value: u32 = 0;
+ for place in first until last do
+  let letter: u8 = byte_at(text, place);
+  mutable digit: u32 =
+    convert subtract(letter,
+    '0') to u32;
+  if greater_or_equal(letter, 'a') then
+   set digit to add(
+     convert subtract(letter,
+     'a') to u32, 10);
+  end if
+  set value to
+    add(multiply(value, 16), digit);
+ end for
+ return value;
+end function
+
+// Whether `\u{H}` may name point.
+function allowed takes point: u32
+  returns bool
+ if or(equal(point, 34),
+   equal(point, 92)) then
+  return false;
+ end if
+ if and(greater_or_equal(point, 32),
+   less_or_equal(point, 126)) then
+  return false;
+ end if
+ let line_end: bool =
+   or(equal(point, 10),
+   equal(point, 13));
+ if or(equal(point, 9), line_end) then
+  return false;
+ end if
+ if and(greater_or_equal(point, 55_296),
+   less_or_equal(point, 57_343)) then
+  return false;
+ end if
+ return less(point, 1_114_112);
+end function
+
+// A string at place: past it, or
+// missing. Its value goes in points.
+function string_at
+  takes text: slice of u8, place: u64,
+  inout points: slice of u32,
+  inout work: slice of u32 returns u64
+ mutable here: u64 = add(place, 1);
+ mutable count: u64 = 0;
+ while true do
+  let letter: u8 =
+    byte_at(text, place: here);
+  let size: u64 = length(values: text);
+  let ended: bool =
+    greater_or_equal(here, size);
+  if or(ended, equal(letter, 10)) then
+   return missing;
+  end if
+  if equal(letter, '"') then
+   return string_end(inout points,
+     count, inout work,
+     last: add(here, 1));
+  end if
+  let one: escape =
+    string_letter(text, place: here);
+  if not(
+    keep_point(inout points,
+    inout count, one)) then
+   return missing;
+  end if
+  set here to one.last;
+ end while
+ return missing;
+end function
+
+// A string's closing quote: last, if
+// its value is in NFC.
+function string_end
+  takes inout points: slice of u32,
+  count: u64, inout work: slice of u32,
+  last: u64 returns u64
+ let good: bool =
+   unicode.is_normal(inout points,
+   count, inout work);
+ if not(good) then
+  return missing;
+ end if
+ return last;
+end function
+
+// Keeps a letter of a string's value:
+// false if it is bad.
+function keep_point
+  takes inout points: slice of u32,
+  inout count: u64, one: escape
+  returns bool
+ if not(one.good) then
+  return false;
+ end if
+ if equal(one.point, 4_294_967_295) then
+  return true;
+ end if
+ set points at count to
+   one.point otherwise
+  return false;
+ end otherwise
+ set count to add(count, 1);
+ return true;
+end function
+
+// One letter of a string at place, or a
+// backslash and its escape. A backslash
+// before what isn't printable is
+// skipped: the point is 4294967295,
+// which stands for nothing.
+function string_letter
+  takes text: slice of u8, place: u64
+  returns escape
+ let letter: u8 = byte_at(text, place);
+ let after: u64 = add(place, 1);
+ if equal(letter, 92) then
+  let next: u8 =
+    byte_at(text, place: after);
+  if not(
+    is_printable(letter: next)) then
+   return make escape(
+     point: 4_294_967_295, last: after,
+     good: true);
+  end if
+  return escape_at(text, place: after);
+ end if
+ let inside: bool =
+   less(place, length(values: text));
+ let good: bool =
+   and(is_printable(letter), inside);
+ return make escape(point: letter,
+   last: after, good);
+end function
+
+// A character literal at place: past
+// it, and whether it is good. A bad
+// escape is bad_string; anything else
+// wrong is bad_char.
+public struct literal
+ last: u64
+ problem: fault
+ good: bool
+end struct
+
+function character_at
+  takes text: slice of u8, place: u64
+  returns literal
+ let first: u8 =
+   byte_at(text, place: add(place, 1));
+ let second: u8 =
+   byte_at(text, place: add(place, 2));
+ let size: u64 = length(values: text);
+ let bad: literal =
+   make literal(last: place,
+   problem: fault.bad_char,
+   good: false);
+ let ended: bool =
+   greater_or_equal(add(place, 1),
+   size);
+ let stops: bool =
+   or(equal(first, 10),
+   equal(first, 39));
+ if or(ended, stops) then
+  return bad;
+ end if
+ mutable one: escape =
+   make escape(point: first,
+   last: add(place, 2), good: true);
+ if equal(first, 92) then
+  set one to character_escape(text,
+    place, second);
+ else_if not(
+   is_printable(letter: first)) then
+  return bad;
+ end if
+ if not(one.good) then
+  return make literal(last: place,
+    problem: fault.bad_string,
+    good: false);
+ end if
+ if equal(one.point, 4_294_967_295) then
+  return bad;
+ end if
+ if not_equal(
+   byte_at(text, place: one.last),
+   39) then
+  return bad;
+ end if
+ if greater_or_equal(one.point,
+   128) then
+  return bad;
+ end if
+ return make literal(
+   last: add(one.last, 1),
+   problem: fault.bad_char, good: true);
+end function
+
+// The escape after `'\`; 4294967295 for
+// one that is bad_char.
+function character_escape
+  takes text: slice of u8, place: u64,
+  second: u8 returns escape
+ let last: u64 = add(place, 3);
+ if equal(second, 39) then
+  return make escape(point: 39, last,
+    good: true);
+ end if
+ let quote: bool = equal(second, '"');
+ let printable: bool =
+   is_printable(letter: second);
+ let other: bool =
+   or(quote, not(printable));
+ if other then
+  return make escape(
+    point: 4_294_967_295, last,
+    good: true);
+ end if
+ return escape_at(text,
+   place: add(place, 2));
+end function
+
+// Where lexing is: the next byte, its
+// line and its column.
+struct cursor
+ place: u64
+ line: u64
+ column: u64
+ tokens: u64
+ comments: u64
+end struct
+
+// Splits text into tokens, ending with
+// a file_end or a broken token, and
+// comments.
+public function lex
+  takes text: slice of u8,
+  inout tokens: slice of token,
+  inout comments: slice of comment,
+  inout points: slice of u32,
+  inout work: slice of u32 returns lexed
+ mutable now: cursor =
+   make cursor(place: 0, line: 1,
+   column: 1, tokens: 0, comments: 0);
+ let size: u64 = length(values: text);
+ while less(now.place, size) do
+  let found: literal =
+    lex_one(text, inout now,
+    inout tokens, inout comments,
+    inout points, inout work);
+  if not(found.good) then
+   let ended: token =
+     token_here(now,
+     kind: token_kind.broken,
+     last: now.place);
+   put_token(inout tokens, inout now,
+     found: ended);
+   return make lexed(tokens: now.tokens,
+     comments: now.comments,
+     problem: found.problem);
+  end if
+ end while
+ put_token(inout tokens, inout now,
+   found: end_token(text, now));
+ return make lexed(tokens: now.tokens,
+   comments: now.comments,
+   problem: fault.internal_error);
+end function
+
+// Lexes a space, a newline, a comment
+// or a token at the cursor.
+function lex_one
+  takes text: slice of u8,
+  inout now: cursor,
+  inout tokens: slice of token,
+  inout comments: slice of comment,
+  inout points: slice of u32,
+  inout work: slice of u32
+  returns literal
+ let letter: u8 =
+   byte_at(text, place: now.place);
+ let next: u8 =
+   byte_at(text,
+   place: add(now.place, 1));
+ let good: literal =
+   make literal(last: now.place,
+   problem: fault.internal_error,
+   good: true);
+ if equal(letter, ' ') then
+  set now.place to add(now.place, 1);
+  set now.column to add(now.column, 1);
+  return good;
+ end if
+ if equal(letter, 10) then
+  set now.place to add(now.place, 1);
+  set now.line to add(now.line, 1);
+  set now.column to 1;
+  return good;
+ end if
+ if and(equal(letter, '/'),
+   equal(next, '/')) then
+  keep_comment(text, inout now,
+    inout comments);
+  return good;
+ end if
+ return next_token(text, inout now,
+   inout tokens, inout points,
+   inout work);
+end function
+
+// The file_end token, at the file's
+// last character (1:1 if empty).
+function end_token
+  takes text: slice of u8, now: cursor
+  returns token
+ mutable found: token =
+   token_here(now,
+   kind: token_kind.file_end,
+   last: now.place);
+ let size: u64 = length(values: text);
+ if equal(size, 0) then
+  return found;
+ end if
+ let final: u8 =
+   byte_at(text,
+   place: subtract(size, 1));
+ if not_equal(final, 10) then
+  set found.column to
+    subtract(now.column, 1);
+  return found;
+ end if
+ set found.line to
+   subtract(now.line, 1);
+ mutable start: u64 = subtract(size, 1);
+ while greater(start, 0) do
+  let before: u64 = subtract(start, 1);
+  if equal(byte_at(text, place: before),
+    10) then
+   break;
+  end if
+  set start to subtract(start, 1);
+ end while
+ let width: u64 =
+   subtract(subtract(size, 1), start);
+ set found.column to add(width, 1);
+ return found;
+end function
+
+function token_here
+  takes now: cursor, kind: token_kind,
+  last: u64 returns token
+ mutable found: token =
+   plain_token(kind, first: now.place,
+   last);
+ set found.line to now.line;
+ set found.column to now.column;
+ return found;
+end function
+
+function put_token
+  takes inout tokens: slice of token,
+  inout now: cursor, found: token
+ set tokens at now.tokens to
+   found otherwise
+  return;
+ end otherwise
+ set now.tokens to add(now.tokens, 1);
+end function
+
+function keep_comment
+  takes text: slice of u8,
+  inout now: cursor,
+  inout comments: slice of comment
+ let last: u64 =
+   printable_run(text,
+   place: add(now.place, 2));
+ let kept_comment: comment =
+   make comment(before: now.tokens,
+   line: now.line, first: now.place,
+   last);
+ set comments at now.comments to
+   kept_comment otherwise
+  return;
+ end otherwise
+ set now.comments to
+   add(now.comments, 1);
+ set now.column to add(now.column,
+   subtract(last, now.place));
+ set now.place to last;
+end function
+
+// The token at the cursor, kept: good,
+// or the code of what is wrong.
+function next_token
+  takes text: slice of u8,
+  inout now: cursor,
+  inout tokens: slice of token,
+  inout points: slice of u32,
+  inout work: slice of u32
+  returns literal
+ let found: token =
+   token_at_place(text, now,
+   inout points, inout work);
+ if equal(found.last, missing) then
+  let letter: u8 =
+    byte_at(text, place: now.place);
+  if equal(letter, 39) then
+   let quoted: literal =
+     character_at(text,
+     place: now.place);
+   return make literal(last: now.place,
+     problem: quoted.problem,
+     good: false);
+  end if
+  if equal(letter, '"') then
+   return make literal(last: now.place,
+     problem: fault.bad_string,
+     good: false);
+  end if
+  return make literal(last: now.place,
+    problem: no_match(letter),
+    good: false);
+ end if
+ mutable kept: token = found;
+ set kept.line to now.line;
+ set kept.column to now.column;
+ put_token(inout tokens, inout now,
+   found: kept);
+ set now.column to add(now.column,
+   subtract(found.last, found.first));
+ set now.place to found.last;
+ return make literal(last: found.last,
+   problem: fault.internal_error,
+   good: true);
+end function
+
+// The token that begins at the cursor,
+// or one ending at missing.
+function token_at_place
+  takes text: slice of u8, now: cursor,
+  inout points: slice of u32,
+  inout work: slice of u32 returns token
+ let place: u64 = now.place;
+ let floating: u64 =
+   float_at(text, place);
+ if not_equal(floating, missing) then
+  return plain_token(
+    kind: token_kind.float,
+    first: place, last: floating);
+ end if
+ let whole: number =
+   integer_at(text, place);
+ if not_equal(whole.last, missing) then
+  mutable found: token =
+    plain_token(
+    kind: token_kind.integer,
+    first: place, last: whole.last);
+  set found.overflow to
+    overflows(text, found: whole);
+  return found;
+ end if
+ let named: u64 = name_at(text, place);
+ if not_equal(named, missing) then
+  return word_token(text, first: place,
+    last: named);
+ end if
+ let letter: u8 = byte_at(text, place);
+ if equal(letter, '"') then
+  let last: u64 =
+    string_at(text, place, inout points,
+    inout work);
+  return plain_token(
+    kind: token_kind.text, first: place,
+    last);
+ end if
+ if equal(letter, 39) then
+  let quoted: literal =
+    character_at(text, place);
+  if not(quoted.good) then
+   return plain_token(
+     kind: token_kind.character,
+     first: place, last: missing);
+  end if
+  return plain_token(
+    kind: token_kind.character,
+    first: place, last: quoted.last);
+ end if
+ return mark_at(text, place);
+end function
