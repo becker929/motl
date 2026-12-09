@@ -148,7 +148,7 @@ choice_decl   = "choice" IDENT IDENT { IDENT } "end" "choice" ;
 constant_decl = "constant" IDENT ":" type "=" expr ";" ;
 test_decl     = "test" STRING { statement } "end" "test" ;
 
-type          = "array" INT "of" type | "slice" "of" type | "optional" type | IDENT [ "." IDENT ] ;
+type          = "array" [ INT ] "of" type | "slice" "of" type | "optional" type | IDENT [ "." IDENT ] ;
 
 statement     = fail_stmt | fail_free ;
 let_stmt      = "let" IDENT ":" type "=" expr ( ";" | handler ) ;
@@ -403,7 +403,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 ### 7.3 Slices
 
 - A slice is made only as an argument, written `place from lo until hi` (half-open: `lo` up to but not including `hi`), where `place` is an array (any variable, parameter or constant) or a slice parameter. Elsewhere: `slice_position` at the `from`. `lo` and `hi` are `u64` (narrower unsigned types widen). At run time `lo ≤ hi ≤ length(place)`, or the program traps `bounds`.
-- A slice parameter may also be passed on whole, by name, to another slice parameter.
+- A slice parameter may also be passed on whole, by name, to another slice parameter. So may an array of the slice's element type: a variable, parameter, constant, or element or field of one, written without `from`. It is a slice of the whole array: `total(values: numbers)` is `total(values: numbers from 0 until length(values: numbers))`. For `inout`, the array must be a place, as for any `inout` argument.
 - A slice argument has the type `slice of T`. Passed to a parameter that isn't a slice, it is `type_mismatch` at the argument, like any other wrong type (`print(text: buffer from 0 until 4)`: use `print_bytes`).
 - For an `inout` slice parameter, the argument is `inout place from lo until hi` and the place must be changeable (a `mutable` or an `inout` parameter). Writing `set buffer at index to value;` inside the callee changes the caller's array.
 - Indexing: `values at index` on an array or slice, where `index` is `u64` (narrower unsigned types widen; a signed index is `type_mismatch`). Out of range traps `bounds`. Indexing anything else: `not_indexable` at the `at`.
@@ -503,6 +503,8 @@ The compilers take the lexicons from these files when they are built, the way th
 ### 8.5 Constants
 
 `constant name: T = value;` at module level. The value is a literal: an integer, float, `true`/`false`, a choice variant, `negate` of a numeric literal, `bytes_of(text: "...")`, or an array or struct literal made of these. Anything else, including another constant's name: `not_constant` at the first part of the value that isn't. Constants are read-only values; indexing and field access work on them.
+
+A constant's type may leave out an array's length, `array of T`, when the value is `array(...)` or `bytes_of(text: "...")`: the length is the number of elements or of bytes. `constant greeting: array of u8 = bytes_of(text: "hi\n");` is `array 3 of u8`. With any other value: `bad_array_size` at the `of`. Outside a constant's type, an array type with no length is `bad_array_size` at the `of`.
 
 ## 9. Runtime functions
 

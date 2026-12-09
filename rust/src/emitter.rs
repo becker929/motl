@@ -633,8 +633,15 @@ impl<'a> Em<'a> {
 
     /// A slice argument as the struct a function takes.
     fn slice_arg(&mut self, e: &Expr, mutable: bool) -> String {
-        let elem = self.ty_of(e).slice_elem().cloned().unwrap_or(Type::Unknown);
-        let whole = matches!(&e.kind, ExprKind::Path(p) if !matches!(p.parts.last(), Some(PathPart::Slice { .. })));
+        let t = self.ty_of(e);
+        let elem = if let Type::Array(_, inner) = &t {
+            // an array passed whole (SPEC.md section 7.3)
+            (**inner).clone()
+        } else {
+            t.slice_elem().cloned().unwrap_or(Type::Unknown)
+        };
+        let whole = matches!(t, Type::Slice(_))
+            && matches!(&e.kind, ExprKind::Path(p) if !matches!(p.parts.last(), Some(PathPart::Slice { .. })));
         if whole {
             if let ExprKind::Path(p) = &e.kind {
                 if p.parts.is_empty() {

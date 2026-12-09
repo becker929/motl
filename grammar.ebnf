@@ -14,7 +14,7 @@ choice_decl   = "choice" IDENT IDENT { IDENT } "end" "choice" ;
 constant_decl = "constant" IDENT ":" type "=" expr ";" ;
 test_decl     = "test" STRING { statement } "end" "test" ;
 
-type          = "array" INT "of" type | "slice" "of" type | "optional" type | IDENT [ "." IDENT ] ;
+type          = "array" [ INT ] "of" type | "slice" "of" type | "optional" type | IDENT [ "." IDENT ] ;
 
 statement     = fail_stmt | fail_free ;
 let_stmt      = "let" IDENT ":" type "=" expr ( ";" | handler ) ;

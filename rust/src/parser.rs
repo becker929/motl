@@ -420,13 +420,21 @@ impl Parser<'_> {
         t
     }
 
-    /// type = "array" INT "of" type | "slice" "of" type | "optional" type | IDENT [ "." IDENT ]
+    /// type = "array" [ INT ] "of" type | "slice" "of" type | "optional" type | IDENT [ "." IDENT ]
     fn type_inner(&mut self) -> Result<TypeExpr> {
         let first = self.peek().start;
         let pos = self.peek().pos;
         let kind = if self.is_kw("array") {
             self.advance()?;
             let token = self.peek().clone();
+            if self.is_kw("of") {
+                // `array of T`: a constant's length comes from its value
+                // (SPEC.md section 8.5). An empty size text marks it.
+                self.advance()?;
+                let elem = self.type_expr()?;
+                let kind = TypeExprKind::Array { size: 0, size_pos: token.pos, size_text: String::new(), elem: Box::new(elem) };
+                return Ok(TypeExpr { pos, text: self.text_from(first), kind });
+            }
             let TokenKind::Int(value) = token.kind else {
                 return self.error("syntax.array_size", &[]);
             };

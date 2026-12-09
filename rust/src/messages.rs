@@ -1478,6 +1478,18 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "bad_array_size.missing",
+        message: r#"This array type has no length."#,
+        help: r#"Write its length: `array 16 of u8`. Only a constant may leave it out, and then its value gives it."#,
+        names: false,
+    },
+    Template {
+        key: "bad_array_size.not_inferred",
+        message: r#"This constant's length can't be read from its value."#,
+        help: r#"Leave the length out only when the value is `array(...)` or `bytes_of(text: "...")`. Otherwise write it: `array 16 of u8`."#,
+        names: false,
+    },
+    Template {
         key: "handle_in_value",
         message: r#"A ${type} handle can't be stored here."#,
         help: r#"A handle lives in one `mutable` and is closed exactly once, so it can't be copied into other values. Declare it `mutable ${example}: ${type_bare} = ...`."#,

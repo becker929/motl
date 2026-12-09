@@ -359,7 +359,9 @@ impl Program {
     fn resolve(&self, te: &TypeExpr, m: usize, place: TypePlace, top: bool, owner: &str, errs: &mut Errors) -> Type {
         match &te.kind {
             TypeExprKind::Array { size, size_pos, size_text, elem } => {
-                if *size == 0 || *size > 4294967295 {
+                if size_text.is_empty() {
+                    errs.push(CompileError::new("bad_array_size.missing", *size_pos, &[]));
+                } else if *size == 0 || *size > 4294967295 {
                     errs.push(CompileError::new("bad_array_size", *size_pos, &[("text", size_text)]));
                 }
                 let e = self.resolve(elem, m, place, false, owner, errs);

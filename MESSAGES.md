@@ -1441,6 +1441,16 @@ H: Pass it straight to a function: `parse(text: buffer from 0 to count)`. To kee
 M: An array's length must be from 1 to 4294967295, and this is `${text}`.
 H: Write a positive whole number: `array 16 of u8`.
 
+[bad_array_size.missing]
+# `array of T` with no length, anywhere but a constant's type. At `of`.
+M: This array type has no length.
+H: Write its length: `array 16 of u8`. Only a constant may leave it out, and then its value gives it.
+
+[bad_array_size.not_inferred]
+# A constant `array of T` whose value is neither array(...) nor bytes_of(text: "..."). At `of`.
+M: This constant's length can't be read from its value.
+H: Leave the length out only when the value is `array(...)` or `bytes_of(text: "...")`. Otherwise write it: `array 16 of u8`.
+
 [handle_in_value]
 # A handle type inside an array, struct, optional or constant, or as a let.
 M: A ${type} handle can't be stored here.

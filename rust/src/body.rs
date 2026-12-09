@@ -104,6 +104,16 @@ pub struct Fx<'a> {
     void_calls: std::collections::HashSet<usize>,
 }
 
+/// A plain place, not a slice of one: it may be passed whole as a slice.
+fn whole_array(e: &Expr) -> bool {
+    matches!(&e.kind, ExprKind::Path(p) if !matches!(p.parts.last(), Some(PathPart::Slice { .. })))
+}
+
+/// Whether `t` is an array of the element type of the slice type `to`.
+fn array_of(t: &Type, to: &Type) -> bool {
+    matches!((t, to), (Type::Array(_, a), Type::Slice(b)) if a == b)
+}
+
 fn collect_declared(params: &[Param], body: &Block) -> Vec<Declared> {
     fn block(b: &Block, out: &mut Vec<Declared>) {
         for s in &b.statements {
@@ -1376,6 +1386,15 @@ impl<'a> Fx<'a> {
             match pmode {
                 Mode::Inout => self.inout_arg(arg, pty, want),
                 Mode::Sink => self.sink_arg(arg, pty, want),
+                Mode::Let if whole_array(&arg.expr) && pty.slice_elem().is_some() => {
+                    // An array passed whole where a slice is expected
+                    // (SPEC.md section 7.3).
+                    let ex = Ex { slice_ok: true, ..Ex::default() };
+                    let t = self.expr(&arg.expr, Some(pty), ex);
+                    if !t.widens_to(pty) && !array_of(&t, pty) {
+                        self.mismatch(&t, pty, &want, arg.expr.pos);
+                    }
+                }
                 Mode::Let => {
                     let ex = Ex { slice_ok: true, ..Ex::default() };
                     self.value(&arg.expr, pty, want, ex);
@@ -1438,7 +1457,7 @@ impl<'a> Fx<'a> {
         if let Some(local) = place.and_then(|i| self.local_mut(i, arg.expr.pos)) {
             local.changed = true;
         }
-        if t != *pty && !t.unknown() && !pty.unknown() {
+        if t != *pty && !t.unknown() && !pty.unknown() && !array_of(&t, pty) {
             self.mismatch_exact(&t, pty, want, arg.expr.pos);
         }
     }
@@ -1486,7 +1505,7 @@ impl<'a> Fx<'a> {
         if let Some(local) = local.and_then(|i| self.local_mut(i, arg.expr.pos)) {
             local.changed = true;
         }
-        if t != *pty && !t.unknown() && !pty.unknown() {
+        if t != *pty && !t.unknown() && !pty.unknown() && !array_of(&t, pty) {
             self.mismatch_exact(&t, pty, want, arg.expr.pos);
         }
     }
@@ -2429,6 +2448,20 @@ fn first_non_constant(p: &Program, m: usize, e: &Expr) -> Option<Pos> {
     }
 }
 
+/// The length of a constant's value that is `array(...)` or
+/// `bytes_of(text: "...")`, the two forms whose length shows.
+fn inferred_length(value: &Expr) -> Option<u64> {
+    if let ExprKind::Array(elems) = &value.kind {
+        return u64::try_from(elems.len()).ok().filter(|&n| n > 0);
+    }
+    let ExprKind::Call { callee, args, .. } = &value.kind else { return None };
+    if callee.root != "bytes_of" || !callee.parts.is_empty() {
+        return None;
+    }
+    let [Arg { expr: Expr { kind: ExprKind::Str(text), .. }, .. }] = args.as_slice() else { return None };
+    u64::try_from(text.len()).ok().filter(|&n| n > 0)
+}
+
 /// Step 6: the constants of module `m`.
 pub fn constants(p: &mut Program, m: usize) -> Result<()> {
     let mut an = std::mem::take(&mut p.annot);
@@ -2448,7 +2481,21 @@ fn constants_in(p: &mut Program, an: &mut Annot, m: usize) -> Result<Vec<(usize,
         let id = *p.const_of.lookup(&(m, i))?;
         let t = {
             let mut fx = Fx::new(p, an, m)?;
-            let t = fx.type_of(&c.ty, TypePlace::Value, &c.name);
+            let t = match &c.ty.kind {
+                // `array of T`: the length is the value's (SPEC.md section 8.5)
+                TypeExprKind::Array { size_text, size_pos, elem, .. } if size_text.is_empty() => {
+                    let e = fx.type_of(elem, TypePlace::Value, &c.name);
+                    match inferred_length(&c.value) {
+                        Some(n) if !e.unknown() => Type::Array(n, std::rc::Rc::new(e)),
+                        Some(_) => Type::Unknown,
+                        None => return err("bad_array_size.not_inferred", *size_pos, &[]),
+                    }
+                }
+                TypeExprKind::Array { .. }
+                | TypeExprKind::Slice(_)
+                | TypeExprKind::Optional(_)
+                | TypeExprKind::Named { .. } => fx.type_of(&c.ty, TypePlace::Value, &c.name),
+            };
             fx.flush()?;
             if let Some(pos) = first_non_constant(p, m, &c.value) {
                 return err("not_constant", pos, &[]);
