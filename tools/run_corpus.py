@@ -5,7 +5,13 @@ run/, trap/ and fail/ hold single files; test/ holds single files built
 with `motlc test`; pkg/ holds packages, one directory each.
 
     python3 -I tools/run_corpus.py              # every compiler that is built
+    python3 -I tools/run_corpus.py rust interp  # the C path and the interpreter
     python3 -I tools/run_corpus.py -k shadow    # only corpus files whose name contains "shadow"
+
+`interp` is the reference interpreter, `motlc run`: it checks each file as
+the compiler does and runs it in-process, with no clang. A program it
+can't run as the spec says (it stops with status 2 and a `motlc run:`
+line) is counted as skipped, and the runner says how many.
 
 Exit status 0 only if every compiler passes every file.
 """
@@ -39,21 +45,34 @@ def side_file(src, ext):
     return os.path.join(src, ext) if os.path.isdir(src) else src[:-5] + '.' + ext
 
 
+def error_summary(err):
+    where = '%s:%d:%d' % (err[4], err[1], err[2]) if err[4] else '%d:%d' % (err[1], err[2])
+    return 'error %s %s' % (err[0], where), err[3], None
+
+
 def observe(compiler, src, work):
     """What the compiler and the program did: (summary, detail, stderr).
     The summary is a short comparable string."""
     stem = os.path.join(work, compiler + '_' + corpus_name(src).replace('.motl', ''))
     mode = mode_of(src)
-    ok, err = motlkit.compile_motl(compiler, src, stem + '.c', mode)
-    if not ok:
-        where = '%s:%d:%d' % (err[4], err[1], err[2]) if err[4] else '%d:%d' % (err[1], err[2])
-        return 'error %s %s' % (err[0], where), err[3], None
-    built, log = motlkit.build_c(stem + '.c', stem)
-    if not built:
-        return 'clang_failed', log[:800], None
     rundir = stem + '_cwd'
-    os.makedirs(rundir, exist_ok=True)
-    status, out, errtext = motlkit.run_exe(stem, cwd=rundir, args=motlkit.arguments(src))
+    if compiler in motlkit.INTERPRETERS:
+        os.makedirs(rundir, exist_ok=True)
+        status, out, errtext = motlkit.interpret(os.path.abspath(src), mode, cwd=rundir, args=motlkit.arguments(src))
+        err = motlkit.parse_error(errtext) if status == 1 else None
+        if err:
+            return error_summary(err)
+        if status == 2 and errtext.startswith('motlc run: '):
+            return 'skipped', errtext.strip(), errtext
+    else:
+        ok, err = motlkit.compile_motl(compiler, src, stem + '.c', mode)
+        if not ok:
+            return error_summary(err)
+        built, log = motlkit.build_c(stem + '.c', stem)
+        if not built:
+            return 'clang_failed', log[:800], None
+        os.makedirs(rundir, exist_ok=True)
+        status, out, errtext = motlkit.run_exe(stem, cwd=rundir, args=motlkit.arguments(src))
     if status is None:
         return 'timeout', '', None
     if mode == 'test':
@@ -108,6 +127,7 @@ def main(argv):
             got = dict(zip(jobs, pool.map(lambda job: observe(job[0], job[1], work), jobs)))
 
     failures = {c: [] for c in compilers}
+    skipped = {c: [] for c in compilers}
     disagreements = []
     for f in files:
         want, want_out = expected(f)
@@ -118,6 +138,9 @@ def main(argv):
         texts = {}
         for c in compilers:
             summary, detail, stderr = got[(c, f)]
+            if summary == 'skipped':
+                skipped[c].append('%s: %s' % (name, detail))
+                continue
             if summary.startswith('error ') and want.startswith('error ') and want.split()[-1].count(':') < summary.split()[-1].count(':'):
                 summary = summary.rsplit(':', 1)[0]  # this file pins the line only
             summaries[c] = summary
@@ -150,9 +173,13 @@ def main(argv):
 
     total = len(files)
     for c in compilers:
-        print('%-6s %3d/%d pass' % (c, total - len(failures[c]), total))
+        run = total - len(skipped[c])
+        note = ', %d skipped' % len(skipped[c]) if skipped[c] else ''
+        print('%-6s %3d/%d pass%s' % (c, run - len(failures[c]), run, note))
         for line in failures[c]:
             print('    ' + line)
+        for line in skipped[c]:
+            print('    skipped ' + line)
     if len(compilers) > 1:
         print('disagreements between compilers: %d' % len(disagreements))
         for line in disagreements:
