@@ -1,6 +1,6 @@
 # Target programs
 
-The first five are the programs the design doc names as v0.1's proof; `wav_tools`, `render` and `effects` are phase 3's audio programs, and `realtime` is phase 4's (ROADMAP.md). Each is yours to write by hand in MotL. This folder holds what you need to know you're done: a brief, input fixtures, and a checker. There are no MotL solutions here.
+The first five are the programs the design doc names as v0.1's proof; `wav_tools`, `render` and `effects` are phase 3's audio programs, `realtime` is phase 4's, and `engine` is phase 5's (ROADMAP.md). Each is yours to write by hand in MotL. This folder holds what you need to know you're done: a brief, input fixtures, and a checker. There are no MotL solutions here.
 
 | Program | What it exercises |
 |---|---|
@@ -13,6 +13,7 @@ The first five are the programs the design doc names as v0.1's proof; `wav_tools
 | [render](render/README.md) | choices with data, the math library, sample-accurate sequencing, parsing text, regions |
 | [effects](effects/README.md) | delay lines in regions, proven indexes in inner loops, filters, parsing decimals |
 | [realtime](realtime/README.md) | `realtime` functions, two threads in a `together` block, queues, an audio device, MIDI, standard input |
+| [engine](engine/README.md) | a project of tracks, effects, sends and automation; the largest package yet; the profiler |
 
 ## How to work on one
 
