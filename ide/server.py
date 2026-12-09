@@ -128,7 +128,8 @@ TOML = 'name = "%s"\nkind = "%s"\nstack_budget = 262144\nlexicons = [%s]\n'
 TARGET_LEXICONS = {'http_server': ['net'], 'graph_search': ['graph'], 'game_loop': ['time'],
                    'mp3_to_wav': ['audio'], 'wav_tools': ['audio', 'math'],
                    'render': ['audio', 'math'], 'effects': ['audio', 'math', 'time'], 'parser': ['parse'],
-                   'realtime': ['audio', 'math', 'time'], 'engine': ['audio', 'math', 'time']}
+                   'realtime': ['audio', 'math', 'time'], 'engine': ['audio', 'math', 'time'],
+                   'song': ['audio', 'math', 'time']}
 MAIN = ('function main\n print(text: "hello\\n");\nend function\n\n'
         'test "hello runs"\n expect(condition: true);\nend test\n')
 LIB = ('public function double takes value: i64 returns i64\n return multiply(value, 2);\nend function\n\n'
