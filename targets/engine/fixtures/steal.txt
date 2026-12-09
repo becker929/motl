@@ -1,0 +1,33 @@
+# More than sixteen notes held on one synth: the oldest voices are taken over.
+tempo 200
+bars 1
+track pad synth
+volume pad -8
+automate pad cutoff 0 1200
+automate pad cutoff 2 1200
+automate pad cutoff 2 4000
+note pad 0 3.75 40 60
+note pad 0.125 3.625 43 63
+note pad 0.25 3.5 46 66
+note pad 0.375 3.375 49 69
+note pad 0.5 3.25 52 72
+note pad 0.625 3.125 55 75
+note pad 0.75 3 58 78
+note pad 0.875 2.875 61 81
+note pad 1 2.75 64 84
+note pad 1.125 2.625 67 87
+note pad 1.25 2.5 70 90
+note pad 1.375 2.375 73 93
+note pad 1.5 2.25 76 96
+note pad 1.625 2.125 79 99
+note pad 1.75 2 82 102
+note pad 1.875 1.875 85 105
+note pad 2 1.75 88 108
+note pad 2.125 1.625 91 111
+note pad 2.25 1.5 94 114
+note pad 2.375 1.375 97 117
+# Again, while it is held: the voice keeps its phases, filter and envelope.
+note pad 2.5 0.5 55 90
+# One note ends on the frame the next one starts.
+note pad 3 0.5 70 100
+note pad 3.5 0.25 70 100

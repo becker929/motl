@@ -1,0 +1,7 @@
+tempo 120
+bars 1
+track d kit
+note d 4 1 36 100
+bars 2
+bars 1
+bars 0

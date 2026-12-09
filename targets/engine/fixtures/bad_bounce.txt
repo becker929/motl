@@ -1,0 +1,3 @@
+tempo 120
+bars 1
+bounce 1 2

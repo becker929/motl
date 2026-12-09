@@ -1,0 +1,3 @@
+# Lines that end in a carriage return and a newline.
+tempo 120
+bars 1

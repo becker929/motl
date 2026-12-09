@@ -1,0 +1,4 @@
+tempo 120
+bars 1
+track d synth
+note d 0 0 36 100

@@ -34,4 +34,4 @@ The checker builds the package with the driver (checker, stack bound and all), c
 
 The v0.1 programs read and write fixed file names in the current directory. The audio programs take their files as arguments (SPEC.md section 9.5).
 
-`python3 -I targets/make_fixtures.py` regenerates the fixtures for every program but `mp3_to_wav` from reference implementations written in Python (for `wav_tools`, [bs1770.py](bs1770.py); for `render`, [synth.py](synth.py); for `effects`, [effects.py](effects.py); for `realtime`, [polysynth.py](polysynth.py)). The MP3 fixtures are made with ffmpeg (see that README).
+`python3 -I targets/make_fixtures.py` regenerates the fixtures for every program but `mp3_to_wav` from reference implementations written in Python (for `wav_tools`, [bs1770.py](bs1770.py); for `render`, [synth.py](synth.py); for `effects`, [effects.py](effects.py); for `realtime`, [polysynth.py](polysynth.py); for `engine`, [engine.py](engine.py)). The MP3 fixtures are made with ffmpeg (see that README).

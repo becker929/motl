@@ -1,0 +1,5 @@
+tempo 120
+bars 1
+track d kit
+note d 3.999 1 36 100
+note d 4 1 36 100

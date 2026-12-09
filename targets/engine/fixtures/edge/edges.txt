@@ -1,0 +1,69 @@
+# Edge cases, in one bar at 300 BPM. The samples are in ../kit, next to
+# this project's folder.
+tempo 300
+bars 1
+
+track hats kit
+sample  hats 42 ../kit/closed.wav
+sample hats 46   ../kit/open.wav
+# 44 has no sample: it is silent, but it still chokes 42 and 46.
+choke hats 42 44 46
+effect hats eq low_shelf 200 -6 0.7
+pan hats -1
+volume hats -3
+volume hats 2
+note hats 0 1 46 127
+note hats 0.5 0.25 44 100
+note hats 1 0.25 46 120
+note hats 1.004 0.25 42 90
+# Retriggered within 64 frames: each fading sound gives way to the next.
+note hats 2 0.1 42 80
+note hats 2.001 0.1 42 81
+note hats 2.002 0.1 42 82
+# Twice on one frame.
+note hats 2.5 0.1 46 100
+note hats 2.5 0.1 46 100
+# The last beat there is; the tail is cut at the end.
+note hats 3.999 1 46 127
+send hats echo 1
+
+track kicks kit
+sample kicks 36 ../kit/kick.wav
+sample kicks 35 ../kit/empty.wav
+note kicks 0 1 36 127
+note kicks 1 1 35 127
+note kicks 1.5 1 37 127
+note kicks 2 1 36 100
+note kicks 3.9 1 36 127
+# Out of order, before the first point and after the last, down to -70.
+automate kicks volume 3 6
+automate kicks volume 1 -70
+automate kicks volume 2 -70
+automate kicks volume 0.5 0
+automate kicks pan 1.5 -1
+automate kicks pan 1.5 1
+automate kicks pan 1.5 0.5
+automate kicks pan 3 -1
+send kicks space 0.3
+
+track quiet synth
+volume quiet -70
+pan quiet 1
+send quiet space 0.5
+note quiet 0 4 48 127
+note quiet 0 4 55 127
+
+track lead synth
+effect lead delay 1 0.95 0.5
+effect lead compress -60 20 0.1 1 24
+effect lead eq high_shelf 20000 24 10
+pan lead 0.4
+automate lead pan 1 1
+automate lead pan 3 -1
+automate lead cutoff 1 6000
+automate lead cutoff 2.5 20
+automate lead space 0 0.2
+send lead echo 0.6
+note lead 0 2 60 100
+note lead 1.5 10 67 120
+note lead 3.999 0.001 72 127

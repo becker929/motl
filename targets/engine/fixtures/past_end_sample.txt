@@ -1,0 +1,5 @@
+tempo 120
+bars 1
+track d kit
+sample d 37 kit/nothing.wav
+note d 4 1 36 100

@@ -4,7 +4,7 @@
     python3 -I targets/check.py all WORKSPACE_DIR [--compiler rust|all]
 
 NAME is parser, graph_search, game_loop, mp3_to_wav, http_server,
-wav_tools, render or effects.
+wav_tools, render, effects, realtime or engine.
 PACKAGE_DIR is your MotL package for it (with motl.toml). The checker
 builds it with the driver, copies the fixtures into a fresh directory, runs
 the program there, and compares what it did with what the README asks for.
@@ -32,6 +32,7 @@ sys.path.insert(0, HERE)
 import bs1770  # noqa: E402
 import motl  # noqa: E402
 import effects  # noqa: E402
+import engine  # noqa: E402
 import motlkit  # noqa: E402
 import polysynth  # noqa: E402
 import synth  # noqa: E402
@@ -617,7 +618,119 @@ def play_midi(exe, work):
     return problems, line
 
 
-TARGETS = ('parser', 'graph_search', 'game_loop', 'mp3_to_wav', 'http_server', 'wav_tools', 'render', 'effects', 'realtime')
+def check_streaming():
+    """engine.py streams the effects target's effects one frame at a time.
+    Its results must be effects.py's, bit for bit, on every chain of the
+    effects target that writes, or nothing the engine's checker compares
+    can be trusted."""
+    folder = os.path.join(HERE, 'effects', 'fixtures')
+    status = 0
+    pairs = []
+    for args in effects.COMMANDS:  # the ones that write
+        if len(args) == 3 and not os.path.exists(os.path.join(folder, args[2])) and tuple(args[:2]) not in pairs:
+            pairs.append(tuple(args[:2]))
+    for args in pairs:
+        try:
+            chain = effects.parse(open(os.path.join(folder, args[0]), encoding='utf-8').read())
+            w = bs1770.read_wav(os.path.join(folder, args[1]))
+        except (OSError, effects.ChainError, bs1770.WavError):
+            continue
+        if w.rate < 44100:
+            continue
+        whole, streamed = effects.run(chain, w), engine.stream(chain, w)
+        problem = None
+        for c, (a, b) in enumerate(zip(whole, streamed)):
+            if struct.pack('<%dd' % len(a), *a) != struct.pack('<%dd' % len(b), *b):
+                n = next(i for i in range(len(a)) if struct.pack('<d', a[i]) != struct.pack('<d', b[i]))
+                problem = 'sample %d of channel %d is %r streamed, %r whole' % (n, c, b[n], a[n])
+                break
+        line = "engine.py's streamed effects against effects.py's: %s on %s" % (args[0], args[1])
+        print('%s %s%s' % ('FAIL' if problem else 'PASS', line, '\n     ' + problem if problem else ''))
+        status |= 1 if problem else 0
+    if status:
+        print('FAIL: the reference itself is wrong. Fix targets/engine.py before trusting the checks below.')
+    return status
+
+
+def files_in(work):
+    """Every file under work, by its path from there, with its bytes."""
+    found = {}
+    for top, _, names in os.walk(work):
+        for name in names:
+            path = os.path.join(top, name)
+            found[os.path.relpath(path, work)] = open(path, 'rb').read()
+    return found
+
+
+def check_engine(exe, work):
+    """engine: the reference's own self-check, then every command, comparing
+    what it prints, its exit status and every byte it writes. A command
+    that fails must leave every file as it was, and one that works must
+    write its outputs and nothing else."""
+    status = check_streaming()
+    for name, text in engine.GENERATED.items():
+        with open(os.path.join(work, name), 'w') as f:
+            f.write(text)
+    for args in engine.COMMANDS:
+        line = 'engine ' + ' '.join(args)
+        want, want_status, want_files = engine.expected(work, args)
+        before = files_in(work)
+        try:
+            p = subprocess.run([exe] + args, cwd=work, capture_output=True, timeout=120)
+        except subprocess.TimeoutExpired:
+            print('FAIL %s: still running after 120 s' % line)
+            status = 1
+            continue
+        got = p.stdout.decode('utf-8', 'replace')
+        problems = []
+        if p.returncode != want_status:
+            problems.append('exit status %d, want %d' % (p.returncode, want_status))
+        if got != want:
+            problems.append('printed %r, want %r' % (got, want))
+        problems += engine_files(before, files_in(work), want_files or {})
+        print('%s %s%s' % ('FAIL' if problems else 'PASS', line, ''.join('\n     ' + x for x in problems)))
+        status |= 1 if problems else 0
+        sys.stdout.flush()
+    return status
+
+
+def engine_files(before, after, want):
+    """What a command did to the files: exactly the outputs in want, each
+    byte for byte, and no other file written, changed or removed."""
+    want = {os.path.normpath(k): v for k, v in want.items()}
+    problems = []
+    for path in sorted(set(before) | set(after)):
+        if path in want:
+            if path not in after:
+                problems.append('%s was not written' % path)
+            else:
+                problems += same_bytes(path, after[path], want[path])
+        elif path not in after:
+            problems.append('%s was removed' % path)
+        elif path not in before:
+            problems.append('%s was written' % path)
+        elif after[path] != before[path]:
+            problems.append('%s was changed' % path)
+    return problems
+
+
+def same_bytes(name, got, want):
+    """A WAV file the engine wrote against the reference's, byte for byte;
+    a difference is reported as the first sample that differs."""
+    if got == want:
+        return []
+    if got[:44] != want[:44] or len(got) != len(want):
+        return ['%s starts %s and is %d bytes; want %s and %d bytes' % (
+            name, got[:44].hex(' '), len(got), want[:44].hex(' '), len(want))]
+    i = next(i for i in range(44, len(got), 4) if got[i:i + 4] != want[i:i + 4])
+    k = (i - 44) // 4
+    a, b = struct.unpack('<f', got[i:i + 4])[0], struct.unpack('<f', want[i:i + 4])[0]
+    return ['%s: frame %d (%.4f s into the file), %s channel, is %r (%s), want %r (%s)' % (
+        name, k // 2, k // 2 / engine.RATE, ('left', 'right')[k % 2], a, got[i:i + 4].hex(), b, want[i:i + 4].hex())]
+
+
+TARGETS = ('parser', 'graph_search', 'game_loop', 'mp3_to_wav', 'http_server', 'wav_tools', 'render', 'effects', 'realtime',
+           'engine')
 
 
 def check_all(workspace, compilers):
@@ -684,6 +797,8 @@ def check_one(name, exe):
             return check_effects(exe, work)
         if name == 'realtime':
             return check_realtime(exe, work)
+        if name == 'engine':
+            return check_engine(exe, work)
         return run_text(name, exe, work, 2.0 if name == 'game_loop' else 0.0)
 
 

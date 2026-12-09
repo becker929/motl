@@ -1,0 +1,12 @@
+tempo 120
+bars 1
+track d synth
+effect d saturate 1 0.5
+effect d saturate 1 0.5
+effect d saturate 1 0.5
+effect d saturate 1 0.5
+effect d saturate 1 0.5
+effect d saturate 1 0.5
+effect d saturate 1 0.5
+effect d saturate 1 0.5
+effect d saturate 1 0.5

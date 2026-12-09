@@ -1,0 +1,3 @@
+tempo 120
+bars 1
+track space kit
