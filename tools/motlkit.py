@@ -9,15 +9,16 @@ RUNTIME = os.path.join(ROOT, 'runtime')
 
 COMPILERS = {
     'rust': os.path.join(ROOT, 'rust', 'target', 'release', 'motlc'),
-    # Not a compiler: the reference interpreter, `motlc run` (ROADMAP.md
-    # step 8). It runs each program in-process instead of through clang.
-    'interp': os.path.join(ROOT, 'rust', 'target', 'release', 'motlc'),
 }
 # Rust is the one compiler (ROADMAP.md, phase 2). The C and OCaml
 # compilers, frozen at v0.2, live in git history.
-ORDER = ['rust', 'interp']
+ORDER = ['rust']
 DEFAULT = 'rust'
-INTERPRETERS = {'interp'}
+
+# Not a compiler: the reference interpreter, `motlc run` (ROADMAP.md step 8).
+# It checks a program as the compiler does, then runs it in-process, with no
+# clang. The corpus runner calls it `interp`.
+INTERPRETER = os.path.join(ROOT, 'rust', 'target', 'release', 'motlc')
 
 # SPEC.md section 14.1: the one fixed set of flags.
 CFLAGS = ['-std=c99', '-O2', '-ffp-contract=off', '-Wall', '-Wextra', '-Werror',
@@ -85,7 +86,7 @@ def interpret(src, mode=None, timeout=TIMEOUT, cwd=None, args=()):
     stderr_text); status None means timeout."""
     command = ['run', '--test', src] if mode == 'test' else ['run', src, *args]
     try:
-        p = subprocess.run([COMPILERS['interp'], *command], capture_output=True, timeout=timeout,
+        p = subprocess.run([INTERPRETER, *command], capture_output=True, timeout=timeout,
                            stdin=subprocess.DEVNULL, cwd=cwd)
     except subprocess.TimeoutExpired as e:
         return None, e.stdout or b'', 'timed out after %d s' % timeout
