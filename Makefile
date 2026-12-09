@@ -1,7 +1,7 @@
 # MotL: the Rust compiler, one corpus, the runtime, the IDE.
 # C and OCaml were frozen at v0.2 and live in git history (ROADMAP.md, phase 2).
 
-.PHONY: all rust rust-target rust-check check check-steps test-long test-long-steps test fuzz-rust fuzz-interp kernel threads threads-tsan play stop lexicon
+.PHONY: all rust rust-target rust-check check check-steps test-long test-long-steps test fuzz-rust fuzz-interp kernel threads threads-tsan audio audio-device play stop lexicon
 
 all: rust
 
@@ -105,6 +105,23 @@ threads-tsan:
 	clang -std=c99 -O1 -g -Wall -Wextra -Werror -fsanitize=thread \
 		-I runtime runtime/test/test_threads.c runtime/motl_rt.c -o build/test_threads_tsan
 	TSAN_OPTIONS=halt_on_error=1 build/test_threads_tsan
+
+# The audio device, MIDI and standard input against the real OS
+# (runtime/test/test_audio.c): recordings, a paced load test with every core
+# busy, MIDI sent to a virtual destination. audio-device also plays half a
+# second of silence on the default output.
+AUDIO_FRAMEWORKS = -framework AudioToolbox -framework CoreAudio -framework CoreMIDI -framework CoreFoundation
+audio:
+	mkdir -p build
+	clang -std=c99 -O1 -g -Wall -Wextra -Werror -fsanitize=undefined,address -fno-sanitize-recover=all \
+		-I runtime runtime/test/test_audio.c runtime/motl_audio.c $(AUDIO_FRAMEWORKS) -o build/test_audio
+	build/test_audio < /dev/null
+	clang -std=c99 -O1 -g -Wall -Wextra -Werror -fsanitize=thread \
+		-I runtime runtime/test/test_audio.c runtime/motl_audio.c $(AUDIO_FRAMEWORKS) -o build/test_audio_tsan
+	build/test_audio_tsan < /dev/null
+
+audio-device: audio
+	build/test_audio device < /dev/null
 
 # The IDE runs in tmux session motl-ide on 127.0.0.1:8850.
 play: all
