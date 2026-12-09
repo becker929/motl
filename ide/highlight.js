@@ -140,7 +140,11 @@
   function rails(spaces, step) {
     let html = '';
     let k = 0;
-    for (; k + step <= spaces.length; k += step) html += '<span class="rail" title="depth ' + (k / step + 1) + '">' + ' '.repeat(step) + '</span>';
+    // Past depth 3 the rails darken: deep code looks heavy (SPEC.md section 17).
+    for (; k + step <= spaces.length; k += step) {
+      const depth = k / step + 1;
+      html += '<span class="rail' + (depth > 3 ? ' deep' : '') + '" title="depth ' + depth + '">' + ' '.repeat(step) + '</span>';
+    }
     return html + spaces.slice(k);
   }
 

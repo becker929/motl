@@ -820,3 +820,13 @@ Clang writes each function's frame size to a `.su` file. The driver takes the ca
 - **The stack budget** is declared in `motl.toml`, the package's source of truth, rather than in a `.motl` file.
 - **v0.2 and v0.3 syntax.** Every mark has one job (section 3), and everything else is a word: blocks close with `end` and the word they close, arrays are `array 4 of u8` and `array(1, 2)`, indexing is `values at index`, slices are `buffer from 0 until count`, struct values are `make point(...)`, errors are handled with `otherwise`, assignment is `set`, optionals are `optional T` and `some value`, conversions are `convert value to T`, and every argument of a function is labeled, unless it is a variable named like its parameter. Whitespace means nothing to the compilers. A program's files hold the one stored form that the formatter prints, and an editor may show it at any indent and width (section 4.1). A reader can say every program aloud in one way (`tools/read_aloud.py`).
 - **Kernel contracts.** `connection_close` takes a linger time and never resets; `connection_abort` resets on purpose; `file_open_under` and `file_size` are added, with two `file_error` variants (`is_link`, `not_regular`). Each runtime function promises an effect on the world, not a system call: a plain `close` on a socket with unread input, or `open` through a link or on a case-insensitive volume, does something the call doesn't say. `runtime/test/test_kernel.c` checks each promise against the real OS (`make kernel`).
+
+## 17. Style
+
+This section is advice, not rules: no compiler checks it. It describes the shape that MotL code reads best in, aloud and on a phone.
+
+- **Return early.** Handle the short case first and leave: `if equal(length(values: bytes), 0) then return none; end if`. The main path then stays at the left edge.
+- **Move a loop into a function.** A loop inside a loop is usually a function waiting to be named. `has_at` in the tutorial is the inner loop of `find`. Two levels of blocks is plenty. Past three, the IDE draws the rails darker.
+- **Keep handlers short.** An `otherwise` block says what to do instead, in a line or two: `return`, `fail`, `continue`, or a default value. If it needs more, move that into a function.
+- **Loop over values, not places.** `for value in values do` needs no index, so it needs no proof. Count with `for index in 0 until length(values: values) do` only when the index itself matters.
+- **Name inner results.** Instead of `not(is_some(value: find(...)))`, write `let found: optional u64 = find(...);` and then test `found`. A line with one call is a sentence; a line with four is a puzzle.
