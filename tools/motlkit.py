@@ -1,6 +1,7 @@
 """Shared pieces for the corpus runner and the playground: where each
 compiler lives, how to compile MotL to C, how to build and run the C."""
 import os
+import re
 import subprocess
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -25,6 +26,11 @@ CFLAGS = ['-std=c99', '-O2', '-ffp-contract=off', '-Wall', '-Wextra', '-Werror',
           '-fsanitize=undefined,address', '-fno-sanitize-recover=all',
           '-fsanitize-address-use-after-return=never']
 
+# SPEC.md section 14.1: what a program that uses the audio device or MIDI
+# (sections 9.8 and 9.9) also links, after runtime/motl_audio.c.
+AUDIO_FRAMEWORKS = ['-framework', 'AudioToolbox', '-framework', 'CoreAudio', '-framework', 'CoreMIDI',
+                    '-framework', 'CoreFoundation']
+
 TIMEOUT = 10
 
 
@@ -40,6 +46,32 @@ def runtime_object():
     if not os.path.exists(obj) or os.path.getmtime(obj) < max(os.path.getmtime(s) for s in srcs):
         subprocess.run(['clang', *CFLAGS, '-I', RUNTIME, '-c', srcs[0], '-o', obj], check=True)
     return obj
+
+
+def audio_object():
+    """Build runtime/motl_audio.c once with the fixed flags, as runtime_object
+    does motl_rt.c."""
+    os.makedirs(BUILD, exist_ok=True)
+    obj = os.path.join(BUILD, 'motl_audio.o')
+    srcs = [os.path.join(RUNTIME, 'motl_audio.c'), os.path.join(RUNTIME, 'motl_audio.h')]
+    if not os.path.exists(obj) or os.path.getmtime(obj) < max(os.path.getmtime(s) for s in srcs):
+        subprocess.run(['clang', *CFLAGS, '-I', RUNTIME, '-c', srcs[0], '-o', obj], check=True)
+    return obj
+
+
+def audio_functions():
+    """The C functions runtime/motl_audio.h declares."""
+    with open(os.path.join(RUNTIME, 'motl_audio.h'), encoding='utf-8') as f:
+        return set(re.findall(r'\b(motl_[a-z0-9_]+)\(', f.read()))
+
+
+def uses_audio(c_text):
+    """Whether emitted C calls a function of the audio device or MIDI
+    (SPEC.md sections 9.8 and 9.9), and so links runtime/motl_audio.c and
+    AUDIO_FRAMEWORKS (section 14.1). Using only the type `midi_message`
+    links nothing."""
+    names = audio_functions()
+    return any(n in names for n in re.findall(r'\b(motl_[a-z0-9_]+)\s*\(', c_text))
 
 
 def compile_motl(compiler, src, out_c, mode=None):
@@ -80,14 +112,21 @@ def parse_error(text):
     return None
 
 
-def interpret(src, mode=None, timeout=TIMEOUT, cwd=None, args=()):
+def stdin_args(given):
+    """subprocess.run's arguments for standard input: the bytes given, or
+    nothing at all."""
+    return {'stdin': subprocess.DEVNULL} if given is None else {'input': given}
+
+
+def interpret(src, mode=None, timeout=TIMEOUT, cwd=None, args=(), given=None):
     """Check and run a file or package in the interpreter, `motlc run`;
-    mode 'test' runs its tests. Returns (status, stdout_bytes,
-    stderr_text); status None means timeout."""
+    mode 'test' runs its tests. Standard input is `given` (bytes), or
+    empty. Returns (status, stdout_bytes, stderr_text); status None means
+    timeout."""
     command = ['run', '--test', src] if mode == 'test' else ['run', src, *args]
     try:
-        p = subprocess.run([INTERPRETER, *command], capture_output=True, timeout=timeout,
-                           stdin=subprocess.DEVNULL, cwd=cwd)
+        p = subprocess.run([INTERPRETER, *command], capture_output=True, timeout=timeout, cwd=cwd,
+                           **stdin_args(given))
     except subprocess.TimeoutExpired as e:
         return None, e.stdout or b'', 'timed out after %d s' % timeout
     return p.returncode, p.stdout, p.stderr.decode('utf-8', 'replace')
@@ -95,15 +134,18 @@ def interpret(src, mode=None, timeout=TIMEOUT, cwd=None, args=()):
 
 def build_c(c_file, exe):
     """Returns (ok, clang_output)."""
-    p = subprocess.run(['clang', *CFLAGS, '-I', RUNTIME, c_file, runtime_object(), '-o', exe],
+    with open(c_file, encoding='utf-8', errors='replace') as f:
+        audio = [audio_object(), *AUDIO_FRAMEWORKS] if uses_audio(f.read()) else []
+    p = subprocess.run(['clang', *CFLAGS, '-I', RUNTIME, c_file, runtime_object(), *audio, '-o', exe],
                        capture_output=True, timeout=60)
     return p.returncode == 0, p.stderr.decode('utf-8', 'replace')
 
 
-def run_exe(exe, timeout=TIMEOUT, cwd=None, args=()):
-    """Returns (status, stdout_bytes, stderr_text). status None means timeout."""
+def run_exe(exe, timeout=TIMEOUT, cwd=None, args=(), given=None):
+    """Standard input is `given` (bytes), or empty. Returns (status,
+    stdout_bytes, stderr_text). status None means timeout."""
     try:
-        p = subprocess.run([exe, *args], capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL, cwd=cwd)
+        p = subprocess.run([exe, *args], capture_output=True, timeout=timeout, cwd=cwd, **stdin_args(given))
     except subprocess.TimeoutExpired as e:
         return None, e.stdout or b'', 'timed out after %d s' % timeout
     return p.returncode, p.stdout, p.stderr.decode('utf-8', 'replace')
@@ -119,6 +161,16 @@ def arguments(src):
         second = f.readline().decode('ascii', 'replace').strip()
     prefix = '// arguments: '
     return second[len(prefix):].split() if second.startswith(prefix) else []
+
+
+def standard_input(src):
+    """A single file's standard input: the bytes of NAME.in beside it, or
+    None for none (empty). Packages have none."""
+    path = src[:-5] + '.in'
+    if os.path.isdir(src) or not os.path.exists(path):
+        return None
+    with open(path, 'rb') as f:
+        return f.read()
 
 
 def expectation(src):
