@@ -306,7 +306,7 @@ An integer literal has no type of its own. It takes the type **expected** where 
 
 Every operation is a call. Arguments are evaluated left to right, every one of them, except in `and` and `or`: their second argument is evaluated only when the first doesn't decide the result (`false` for `and`, `true` for `or`). So `and(less(index, length(values)), equal(values at index, 0))` never indexes out of bounds.
 
-The **operations** are `add`, `subtract`, `multiply`, `divide`, `divide_truncate`, `divide_floor`, `remainder`, `modulo`, `wrap_add`, `wrap_subtract`, `wrap_multiply`, `negate`, `bit_and`, `bit_or`, `bit_exclusive_or`, `bit_not`, `shift_left`, `shift_right`, `fused_multiply_add`, `equal`, `not_equal`, `less`, `less_or_equal`, `greater`, `greater_or_equal`, `and`, `or` and `not`. An operation takes its arguments in order, with no labels: `add(count, 1)`. Every other built-in labels its arguments with its parameters' names (section 8.1): `got` and `expected` for `expect_equal`, and for the rest the names in this table and in section 9. The compiler's table of built-ins is generated from these tables (`rust/tools/gen_builtins.py`).
+The **operations** are `add`, `subtract`, `multiply`, `divide`, `divide_truncate`, `divide_floor`, `remainder`, `modulo`, `wrap_add`, `wrap_subtract`, `wrap_multiply`, `negate`, `bit_and`, `bit_or`, `bit_exclusive_or`, `bit_not`, `shift_left`, `shift_right`, `fused_multiply_add`, `equal`, `not_equal`, `less`, `less_or_equal`, `greater`, `greater_or_equal`, `and`, `or`, `not`, `square_root`, `sine`, `cosine`, `tangent`, `hyperbolic_tangent`, `exponential`, `logarithm`, `logarithm_10`, `power`, `floor`, `ceiling`, `round`, `absolute`, `minimum` and `maximum`. An operation takes its arguments in order, with no labels: `add(count, 1)`. Every other built-in labels its arguments with its parameters' names (section 8.1): `got` and `expected` for `expect_equal`, and for the rest the names in this table and in section 9. The compiler's table of built-ins is generated from these tables (`rust/tools/gen_builtins.py`).
 
 | Built-in | Signature |
 |---|---|
@@ -314,6 +314,8 @@ The **operations** are `add`, `subtract`, `multiply`, `divide`, `divide_truncate
 | `print_i64` | `takes value: i64` |
 | `print_u64` | `takes value: u64` |
 | `print_bool` | `takes value: bool` |
+| `print_f32` | `takes value: f32` |
+| `print_f64` | `takes value: f64` |
 | `print_bytes` | `takes bytes: slice of u8` |
 | `exit` | `takes code: i64` |
 | `expect` | `takes condition: bool` |
@@ -342,6 +344,13 @@ In the table, `int` is any integer type, `sint` any signed integer type, `uint` 
 | `bit_not` | uint | same | none |
 | `shift_left` `shift_right` | uint, uint | same; `shift_left` drops the bits shifted out | `shift_range` if the shift is ≥ the type's width |
 | `fused_multiply_add` | float, float, float | `a × b + c` with one rounding | none |
+| `square_root` | float | same: the correctly rounded square root | none. Negative: NaN |
+| `sine` `cosine` `tangent` `hyperbolic_tangent` | float, in radians | same | none |
+| `exponential` `logarithm` `logarithm_10` | float | same: e to the power, the natural logarithm, the base-10 logarithm | none. A negative logarithm is NaN, and of 0 is −infinity |
+| `power` | float, float | same: the first to the power of the second | none |
+| `floor` `ceiling` `round` | float | same: the whole number below, above, or nearest (ties to even) | none |
+| `absolute` | sint or float | same | `overflow` for the minimum signed value |
+| `minimum` `maximum` | num, num | same: the smaller or larger | none |
 | `equal` `not_equal` | num, num; or bool, bool; or choice, choice (same choice) | bool | none. Floats compare by IEEE |
 | `less` `less_or_equal` `greater` `greater_or_equal` | num, num | bool | none |
 | `and` `or` | bool, bool | bool | none |
@@ -355,6 +364,7 @@ In the table, `int` is any integer type, `sint` any signed integer type, `uint` 
 | `print` | a string literal | void | `io` |
 | `print_i64` `print_u64` | `i64` / `u64` | void | `io` |
 | `print_bool` | bool | void | `io` |
+| `print_f32` `print_f64` | `f32` / `f64` | void | `io` |
 | `print_bytes` | `slice of u8` | void | `io` |
 | `exit` | `i64` | ends the program | `exit_range` unless 0 ≤ code ≤ 255 |
 | `expect` | bool | void | `expect` if false |
@@ -363,6 +373,15 @@ In the table, `int` is any integer type, `sint` any signed integer type, `uint` 
 `remainder` gives the remainder with the sign of the dividend (`a − b × divide_truncate(a, b)`); `modulo` with the sign of the divisor (`a − b × divide_floor(a, b)`). For unsigned types `divide_truncate` and `divide_floor` agree, as do `remainder` and `modulo`. The minimum signed value `remainder` or `modulo` −1 is 0, with no trap.
 
 `print_i64` and `print_u64` write decimal: an optional `-`, then digits, no leading zeros. `print_bool` writes `true` or `false`. No print operation adds a newline.
+
+**The math operations.** `square_root`, `floor`, `ceiling`, `round`, `absolute`, `minimum` and `maximum` are exact: the result is the true one, rounded once if it must be. The others are not exactly rounded: they give what the platform's C library gives (`sin`, `cos`, `tan`, `tanh`, `exp`, `log`, `log10`, `pow` and their `f32` forms), and the interpreter calls the same library, so the two agree. `power`'s special cases are C's: `power(x, 0.0)` is 1 for every `x`, NaN included. For `minimum` and `maximum` on floats, a NaN argument gives NaN (the first one, if both are), and −0.0 is less than 0.0. `round` rounds a half to the even neighbor: `round(2.5)` is 2.0 and `round(3.5)` is 4.0.
+
+**Printing floats.** `print_f64` writes the fewest significant digits, from 1 to 17, that read back as the same `f64`. `print_f32` does the same for `f32`, with 1 to 9 digits. With k digits, the digits are the value correctly rounded to k significant digits; the first k whose digits read back (rounding to nearest, ties to even) is used. With those digits as d.ddd × 10^e, the text is:
+
+- NaN: `nan`. Infinities: `infinity` and `-infinity`.
+- When −7 < e < 21: plain decimal. An optional `-`, the digits before the point (`0` if none), `.`, then the digits after it, or `0` if none: `1.0`, `0.5`, `-12.25`, `0.000001`, `100000000000000000000.0`. Zero is `0.0` or `-0.0`.
+- Otherwise: an optional `-`, the first digit, then `.` and the other digits if there are any, `e`, and the exponent with `-` if it is negative: `1e21`, `1.5e-7`, `-2.5e300`.
+
 
 A string literal is legal only as the argument of `print` or `bytes_of`. Anywhere else: `type_mismatch` at the string, with the string's own message (`type_mismatch.string`) rather than the place's, as in `match "one"`.
 
@@ -730,7 +749,7 @@ A debug build uses `-O0 -g` in place of `-O2`. Nothing else changes, and since t
 - A function `name` in module `main` becomes the C function `m_name`. In another module `a.b` it becomes `m_a__b__name`. Tests become `t_` followed by their index in check order. Parameters and locals `name` become `v_name`. The compiler's own names start with `t_` followed by a digit, or with `motl_` only when they come from the runtime. MotL names never contain `__` or start with `_`, so these never collide.
 - All functions are `static` and forward-declared before any definition.
 - Every call is evaluated into its own temporary, in left-to-right order, before the statement that uses it. Each C statement has at most one call, so evaluation order is fixed.
-- Integer operations call the runtime: `motl_OP_T` for `T` in `i8 … u64` (where the operation exists for T). The runtime keeps short names for its C functions: `OP` is the operation's name, except for those in the table below. The runtime functions of section 9 call `motl_NAME`, with the same exceptions, so `connection_read` calls `motl_conn_read`. Every runtime function's C name is declared in `runtime/motl_rt.h`; the generator checks it. Conversions call `motl_as_FROM_TO` (for `convert`), `motl_truncate_FROM_TO` and `motl_bitcast_FROM_TO`. Bounds checks call `motl_check_index(index, length)` and `motl_check_slice(lo, hi, length)`. `fused_multiply_add` calls `motl_fma_f32` or `motl_fma_f64`. Float arithmetic and all comparisons are plain C operators on already-evaluated temporaries.
+- Integer operations call the runtime: `motl_OP_T` for `T` in `i8 … u64` (where the operation exists for T). The runtime keeps short names for its C functions: `OP` is the operation's name, except for those in the table below. The runtime functions of section 9 call `motl_NAME`, with the same exceptions, so `connection_read` calls `motl_conn_read`. Every runtime function's C name is declared in `runtime/motl_rt.h`; the generator checks it. Conversions call `motl_as_FROM_TO` (for `convert`), `motl_truncate_FROM_TO` and `motl_bitcast_FROM_TO`. Bounds checks call `motl_check_index(index, length)` and `motl_check_slice(lo, hi, length)`. `fused_multiply_add` and the math operations call the runtime too, `motl_OP_T` with `T` the operand type: `motl_fma_f64`, `motl_sqrt_f32`, `motl_min_u8`. Float arithmetic and all comparisons are plain C operators on already-evaluated temporaries.
 
   | Built-in | C name |
   |---|---|
@@ -748,6 +767,19 @@ A debug build uses `-O0 -g` in place of `-O2`. Nothing else changes, and since t
   | `shift_left` | `shl` |
   | `shift_right` | `shr` |
   | `fused_multiply_add` | `fma` |
+  | `square_root` | `sqrt` |
+  | `sine` | `sin` |
+  | `cosine` | `cos` |
+  | `tangent` | `tan` |
+  | `hyperbolic_tangent` | `tanh` |
+  | `exponential` | `exp` |
+  | `logarithm` | `log` |
+  | `logarithm_10` | `log10` |
+  | `power` | `pow` |
+  | `ceiling` | `ceil` |
+  | `absolute` | `abs` |
+  | `minimum` | `min` |
+  | `maximum` | `max` |
   | `equal` | `eq` |
   | `not_equal` | `ne` |
   | `less` | `lt` |
@@ -812,7 +844,7 @@ Clang writes each function's frame size to a `.su` file. The driver takes the ca
 ## 16. Where this file narrows the design doc
 
 - **No `set` mode, no allocators.** Values only means every array lives in a variable, so nothing needs allocating, and no program here needs a callee to initialize a caller's variable. Both come back with references.
-- **Printing** is `print` with a literal plus one function per type (`print_i64`, `print_u64`, `print_bool`, `print_bytes`). There is no format string, so a `{` in a string is always just a brace. Float printing is absent.
+- **Printing** is `print` with a literal plus one function per type (`print_i64`, `print_u64`, `print_bool`, `print_f32`, `print_f64`, `print_bytes`). There is no format string, so a `{` in a string is always just a brace.
 - **Errors carry no payload.** `unexpected` doesn't carry the errno.
 - **Exits.** `exit` takes an `i64` (as in slice 1); `u8` values widen to it.
 - **`sleep_milliseconds`** is added to the runtime so a game loop doesn't spin.

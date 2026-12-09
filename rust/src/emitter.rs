@@ -747,16 +747,14 @@ impl<'a> Em<'a> {
         match name {
             "add" | "subtract" | "multiply" | "negate" | "divide" | "divide_truncate" | "divide_floor" | "remainder"
             | "modulo" | "wrap_add" | "wrap_subtract" | "wrap_multiply" | "bit_and" | "bit_or" | "bit_exclusive_or"
-            | "bit_not" | "shift_left" | "shift_right" | "fused_multiply_add" => {
+            | "bit_not" | "shift_left" | "shift_right" | "fused_multiply_add" | "square_root" | "sine" | "cosine"
+            | "tangent" | "hyperbolic_tangent" | "exponential" | "logarithm" | "logarithm_10" | "power" | "floor"
+            | "ceiling" | "round" | "absolute" | "minimum" | "maximum" => {
                 let vals = self.arg_values(args);
                 let c = self.cty(t);
-                if operand.is_int() {
+                if operand.is_int() || crate::builtins::is_math(name) {
                     let call =
                         format!("motl_{}_{}({})", crate::builtins::runtime_name(name), operand.suffix(), vals.join(", "));
-                    return (self.temp(&c, &call), None);
-                }
-                if name == "fused_multiply_add" {
-                    let call = format!("motl_fma_{}({})", operand.suffix(), vals.join(", "));
                     return (self.temp(&c, &call), None);
                 }
                 let vals: Vec<String> = vals.into_iter().map(|v| self.as_temp(&operand, v)).collect();
@@ -857,7 +855,7 @@ impl<'a> Em<'a> {
                 self.line(&format!("motl_print({}, {});", c_string(text), text.len()));
                 none
             }
-            "print_i64" | "print_u64" | "print_bool" | "exit" | "sleep_milliseconds" => {
+            "print_i64" | "print_u64" | "print_bool" | "print_f32" | "print_f64" | "exit" | "sleep_milliseconds" => {
                 let Some(arg) = self.first(args) else { return none };
                 let v = self.expr(arg);
                 self.line(&format!("motl_{}({v});", crate::builtins::runtime_name(name)));

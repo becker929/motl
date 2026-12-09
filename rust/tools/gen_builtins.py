@@ -81,6 +81,7 @@ def rust_type(ty):
     """The checker's type for a written type, or None if it is not one."""
     simple = {'u8': 'Type::Int(IntK::U8)', 'u16': 'Type::Int(IntK::U16)', 'u32': 'Type::Int(IntK::U32)',
               'u64': 'Type::Int(IntK::U64)', 'i64': 'Type::Int(IntK::I64)', 'bool': 'Type::Bool',
+              'f32': 'Type::F32', 'f64': 'Type::F64',
               'file': 'Type::Handle(HandleK::File)', 'listener': 'Type::Handle(HandleK::Listener)',
               'connection': 'Type::Handle(HandleK::Conn)'}
     if ty is None:

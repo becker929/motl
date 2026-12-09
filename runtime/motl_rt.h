@@ -41,6 +41,9 @@ void motl_print(const char *bytes, size_t len);
 void motl_print_i64(int64_t value);
 void motl_print_u64(uint64_t value);
 void motl_print_bool(bool value);
+/* The fewest digits that read back as the same value (SPEC.md section 6). */
+void motl_print_f32(float value);
+void motl_print_f64(double value);
 void motl_print_bytes(const uint8_t *bytes, uint64_t len);
 __attribute__((noreturn)) void motl_exit_now(int64_t code);
 

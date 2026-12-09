@@ -115,6 +115,11 @@ pub fn builtin(name: &str) -> Option<Builtin> {
         "bit_and" | "bit_or" | "bit_exclusive_or" | "shift_left" | "shift_right" => shared(Uint, 2, Same),
         "bit_not" => shared(Uint, 1, Same),
         "fused_multiply_add" => shared(Float, 3, Same),
+        "square_root" | "sine" | "cosine" | "tangent" | "hyperbolic_tangent" | "exponential" | "logarithm"
+        | "logarithm_10" | "floor" | "ceiling" | "round" => shared(Float, 1, Same),
+        "power" => shared(Float, 2, Same),
+        "absolute" => shared(SignedOrFloat, 1, Same),
+        "minimum" | "maximum" => shared(Num, 2, Same),
         "equal" | "not_equal" => shared(Equatable, 2, Bool),
         "less" | "less_or_equal" | "greater" | "greater_or_equal" => shared(Num, 2, Bool),
         "expect_equal" => shared(IntOrBool, 2, Void),
@@ -155,6 +160,11 @@ pub fn signature(name: &str) -> String {
         "fused_multiply_add" => {
             return format!("`{name}(..., ..., ...)`, where all three are the same float type")
         }
+        "square_root" | "sine" | "cosine" | "tangent" | "hyperbolic_tangent" | "exponential" | "logarithm"
+        | "logarithm_10" | "floor" | "ceiling" | "round" => return format!("`{name}(...)`, where it is a float"),
+        "power" => return format!("`{name}(..., ...)`, where both are the same float type"),
+        "absolute" => return format!("`{name}(...)`, where it is a signed integer or a float"),
+        "minimum" | "maximum" => return format!("`{name}(..., ...)`, where both are the same number type"),
         "equal" | "not_equal" => {
             return format!("`{name}(..., ...)`, where both are the same number type, `bool`, or choice")
         }
@@ -175,7 +185,7 @@ pub fn labels(name: &str) -> Vec<String> {
     let l: &[&str] = match LABELS.iter().find(|(n, _)| *n == name) {
         Some((_, labels)) => labels,
         None if name == "fused_multiply_add" => &["first", "second", "third"],
-        None if matches!(name, "negate" | "bit_not" | "not") => &["value"],
+        None if matches!(name, "negate" | "bit_not" | "not") || is_math_one(name) => &["value"],
         None => &["left", "right"],
     };
     l.iter().map(|s| s.to_string()).collect()
@@ -200,6 +210,30 @@ pub fn is_future_word(name: &str) -> bool {
 /// The runtime keeps the short C names of its functions (SPEC.md section 14.2).
 pub fn runtime_name(name: &str) -> &str {
     C_NAMES.iter().find(|(n, _)| *n == name).map_or(name, |(_, c)| c)
+}
+
+/// The math operations of one argument (SPEC.md section 6).
+pub fn is_math_one(name: &str) -> bool {
+    matches!(
+        name,
+        "square_root"
+            | "sine"
+            | "cosine"
+            | "tangent"
+            | "hyperbolic_tangent"
+            | "exponential"
+            | "logarithm"
+            | "logarithm_10"
+            | "floor"
+            | "ceiling"
+            | "round"
+            | "absolute"
+    )
+}
+
+/// The math operations, which call the runtime for every operand type.
+pub fn is_math(name: &str) -> bool {
+    is_math_one(name) || matches!(name, "power" | "minimum" | "maximum" | "fused_multiply_add")
 }
 
 /// SPEC.md section 6: the operations, which take no labels.

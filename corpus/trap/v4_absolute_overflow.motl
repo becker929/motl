@@ -1,0 +1,5 @@
+// expect: trap overflow
+function main
+ let low: i8 = negate(128);
+ print_i64(value: absolute(low));
+end function

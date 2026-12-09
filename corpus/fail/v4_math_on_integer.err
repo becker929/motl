@@ -1,0 +1,2 @@
+error: type_mismatch at 4:30: Argument 1 of `square_root` must be a float, but this is `i64`.
+  help: It is written `square_root(...)`, where it is a float.

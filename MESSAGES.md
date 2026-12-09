@@ -47,13 +47,13 @@ H: help template
 
 `${expected_bare}`, `${type_bare}` and `${t}` are the type's text with no backticks.
 
-When a built-in operation accepts several types (SPEC.md section 6), `${expected}` for argument 1 names the group, without backticks: `a number` (num), `an integer` (int), `an unsigned integer` (uint), `a signed integer or float` (negate), `a float` (divide, fused_multiply_add), `a number, bool or choice` (equal, not_equal), `an integer or bool` (expect_equal), `an array or slice` (length, swap_elements), `an optional` (is_some). For later arguments, it is the shared type: argument 1's type, or the expected type the literals took (and the entry is `type_mismatch.operands`). A string argument never sets the shared type.
+When a built-in operation accepts several types (SPEC.md section 6), `${expected}` for argument 1 names the group, without backticks: `a number` (num), `an integer` (int), `an unsigned integer` (uint), `a signed integer or float` (negate, absolute), `a float` (divide, fused_multiply_add, power, and the math operations of one argument), `a number, bool or choice` (equal, not_equal), `an integer or bool` (expect_equal), `an array or slice` (length, swap_elements), `an optional` (is_some). For later arguments, it is the shared type: argument 1's type, or the expected type the literals took (and the entry is `type_mismatch.operands`). A string argument never sets the shared type.
 
 **Signatures** (`${signature}`), always in backticks unless noted:
 
 - a user function: `` `name takes param: type, inout param: type returns type fails error` ``. Leave out ` takes ...` when it has no parameters, ` returns type` when it returns nothing, and ` fails error` when it can't fail: with none of them, `` `name` ``. Types are written as above.
 - runtime functions: as for user functions, from their signatures in SPEC.md section 9, like `` `file_read takes inout handle: file, inout buffer: slice of u8 returns u64 fails file_error` ``.
-- built-ins with fixed types: `` `and(bool, bool)`, which returns `bool` `` (and `or`), `` `not(bool)`, which returns `bool` ``, `` `print takes text: string` ``, `` `print_i64 takes value: i64` ``, `` `print_u64 takes value: u64` ``, `` `print_bool takes value: bool` ``, `` `print_bytes takes bytes: slice of u8` ``, `` `exit takes code: i64` ``, `` `expect takes condition: bool` ``, `` `length takes values: array returns u64` ``, `` `is_some takes value: optional returns bool` ``, `` `swap_elements takes inout values: array, first: u64, second: u64` ``, `` `copy_bytes takes inout destination: slice of u8, position: u64, source: slice of u8 returns u64 fails format_error` ``, `` `bytes_of takes text: string` ``, `` `fill takes value` ``.
+- built-ins with fixed types: `` `and(bool, bool)`, which returns `bool` `` (and `or`), `` `not(bool)`, which returns `bool` ``, `` `print takes text: string` ``, `` `print_i64 takes value: i64` ``, `` `print_u64 takes value: u64` ``, `` `print_bool takes value: bool` ``, `` `print_f32 takes value: f32` ``, `` `print_f64 takes value: f64` ``, `` `print_bytes takes bytes: slice of u8` ``, `` `exit takes code: i64` ``, `` `expect takes condition: bool` ``, `` `length takes values: array returns u64` ``, `` `is_some takes value: optional returns bool` ``, `` `swap_elements takes inout values: array, first: u64, second: u64` ``, `` `copy_bytes takes inout destination: slice of u8, position: u64, source: slice of u8 returns u64 fails format_error` ``, `` `bytes_of takes text: string` ``, `` `fill takes value` ``.
 - built-ins over several types, as a phrase:
   - `add subtract multiply`: `` `add(..., ...)`, where both are the same number type ``
   - `wrap_add wrap_subtract wrap_multiply divide_truncate divide_floor remainder modulo`: `` `divide_truncate(..., ...)`, where both are the same integer type ``
@@ -62,6 +62,10 @@ When a built-in operation accepts several types (SPEC.md section 6), `${expected
   - `bit_and bit_or bit_exclusive_or shift_left shift_right`: `` `shift_left(..., ...)`, where both are the same unsigned type ``
   - `bit_not`: `` `bit_not(...)`, where it is an unsigned type ``
   - `fused_multiply_add`: `` `fused_multiply_add(..., ..., ...)`, where all three are the same float type ``
+  - `square_root sine cosine tangent hyperbolic_tangent exponential logarithm logarithm_10 floor ceiling round`: `` `sine(...)`, where it is a float ``
+  - `power`: `` `power(..., ...)`, where both are the same float type ``
+  - `absolute`: `` `absolute(...)`, where it is a signed integer or a float ``
+  - `minimum maximum`: `` `minimum(..., ...)`, where both are the same number type ``
   - `equal not_equal`: `` `equal(..., ...)`, where both are the same number type, `bool`, or choice ``
   - `less less_or_equal greater greater_or_equal`: `` `less(..., ...)`, where both are the same number type ``
   - `expect_equal`: `` `expect_equal(got: ..., expected: ...)`, where both are the same integer type or `bool` ``
@@ -1085,6 +1089,20 @@ neg                                            -> negate
 shl                                            -> shift_left
 shr                                            -> shift_right
 fma                                            -> fused_multiply_add
+sqrt                                           -> square_root
+sin                                            -> sine
+cos                                            -> cosine
+tan                                            -> tangent
+tanh                                           -> hyperbolic_tangent
+exp                                            -> exponential
+log ln                                         -> logarithm
+log10                                          -> logarithm_10
+pow                                            -> power
+ceil                                           -> ceiling
+abs                                            -> absolute
+min                                            -> minimum
+max                                            -> maximum
+print_float print_double                       -> print_f64
 swap_elems                                     -> swap_elements
 quit                                           -> exit
 ```
