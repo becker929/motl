@@ -292,6 +292,13 @@ fn untyped(e: &Expr) -> bool {
     }
 }
 
+/// Whether an untyped value has a `negate` in it, at any depth: a `for`
+/// over such a bound counts in `i64` (SPEC.md section 5.2).
+fn has_negate(e: &Expr) -> bool {
+    let ExprKind::Call { callee, args, .. } = &e.kind else { return false };
+    (callee.root == "negate" && callee.parts.is_empty()) || args.iter().any(|a| has_negate(&a.expr))
+}
+
 /// `none`, `fill(...)` and array literals take their type from the context.
 fn needs_context(e: &Expr) -> bool {
     match &e.kind {
@@ -2611,8 +2618,12 @@ impl<'a> Fx<'a> {
                     let hint = if th.is_int() { Some(th.clone()) } else { None };
                     (self.expr(lo, hint.as_ref(), top), th)
                 } else {
-                    let i64t = Type::Int(IntK::I64);
-                    (self.expr(lo, Some(&i64t), top), self.expr(hi, Some(&i64t), top))
+                    // A loop over literals counts, and counts are `u64`,
+                    // unless a bound is written with `negate` (SPEC.md
+                    // section 5.2).
+                    let k = if has_negate(lo) || has_negate(hi) { IntK::I64 } else { IntK::U64 };
+                    let both = Type::Int(k);
+                    (self.expr(lo, Some(&both), top), self.expr(hi, Some(&both), top))
                 };
                 if !tl.unknown() && !tl.is_int() {
                     let a = self.show(&tl);

@@ -1,0 +1,8 @@
+// expect: error type_mismatch 5:20
+// Two literals count in `u64`, which doesn't widen to `i64`.
+function main
+ for number in 0 until 3 do
+  let total: i64 = number;
+  print_i64(value: total);
+ end for
+end function

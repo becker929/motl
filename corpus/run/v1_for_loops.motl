@@ -7,7 +7,7 @@ function main
  print_u64(value: total);
  print(text: " ");
  for place in 5 until 5 do
-  print_i64(value: place);
+  print_u64(value: place);
  end for
  for factor in 0 until 100 do
   if equal(factor, 3) then
@@ -16,7 +16,7 @@ function main
   if equal(remainder(factor, 2), 1) then
    continue;
   end if
-  print_i64(value: factor);
+  print_u64(value: factor);
  end for
  print(text: " ");
  let low: u8 = 250;
