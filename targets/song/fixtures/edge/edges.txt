@@ -1,0 +1,43 @@
+# Edge cases, in one bar at 300 BPM. The files are in ../kit and
+# ../audio, next to this project's folder.
+tempo 300
+bars 1
+# While no track is named main, main is the main.
+effect main limit -2 10
+automate main effect 1 2 0 5
+# engine takes a track named main, and so does song: from here on, main
+# is that track.
+track main kit
+sample main 36 ../kit/kick.wav
+effect main saturate 9 0.7
+automate main effect 1 1 0 0
+automate main effect 1 1 4 30
+note main 0 1 36 127
+note main 2 1 36 127
+send main echo 0.5
+# A group with nothing routed to it.
+track hush group
+effect hush reverb 1 0 1
+send hush echo 1
+track clips audio
+clip clips 0 ../audio/blip.wav 24
+clip clips 0 ../kit/empty.wav 0
+# The last beat there is: cut at the end.
+clip clips 3.999 ../audio/chop.wav 0
+track solo kit
+sample solo 50 ../kit/tom.wav
+sample solo 52 ../kit/empty.wav
+# Barely tuned: read between frames.
+pad solo 50 tune 0.001
+pad solo 52 tune -1
+note solo 1 1 50 64
+note solo 1.5 1 52 64
+note solo 3.999 1 50 127
+# Keyed by the track named main; then a key that is silent at the start.
+effect solo compress -60 20 0.1 1 24 key main
+effect solo compress -40 2 0.1 1 0 key clips
+track both group
+route solo both
+route clips both
+effect both limit 0 1
+pan both -1

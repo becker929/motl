@@ -1,0 +1,8 @@
+# Samples and clips are read in the order of their lines.
+tempo 120
+bars 1
+track d kit
+track a audio
+sample d 36 kit/kick.wav
+clip a 0 audio/nothing.wav 0
+sample d 38 kit/nothing.wav

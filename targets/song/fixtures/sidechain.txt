@@ -1,0 +1,52 @@
+# One bar at 128 BPM: a bass, a group and the main duck under a kick.
+tempo 128
+bars 1
+# The bass is declared before the kick it hears.
+track bass synth
+track kick kit
+track pads synth
+track hats kit
+track duck group
+track lead synth
+track silent kit
+route pads duck
+route hats duck
+sample kick 36 kit/kick.wav
+sample hats 42 kit/closed.wav
+sample silent 36 kit/kick.wav
+effect kick eq low_pass 2000 0 0.7
+# The key is after the kick's fader, before its balance.
+automate kick volume 0 -12
+automate kick volume 3 0
+pan kick 0.6
+effect bass compress -36 10 0.3 150 2 key kick
+effect bass saturate 3 1
+effect duck compress -30 4 1 250 0 key kick
+# Keyed by a group, whose balance turns down its louder side: the key is
+# before that. And keyed by a track that never plays.
+effect lead compress -20 6 1 100 0 key duck
+pan duck -0.7
+effect pads compress -40 20 0.1 10 6 key silent
+effect main compress -10 2 5 100 0 key kick
+volume lead -6
+note kick 0 0.25 36 127
+note kick 1 0.25 36 127
+note kick 2 0.25 36 127
+note kick 3 0.25 36 127
+note kick 3.5 0.25 36 100
+note hats 0.25 0.125 42 90
+note hats 0.75 0.125 42 90
+note hats 1.25 0.125 42 90
+note hats 1.75 0.125 42 90
+note hats 2.25 0.125 42 90
+note hats 2.75 0.125 42 90
+note hats 3.25 0.125 42 90
+note hats 3.75 0.125 42 90
+note bass 0 4 33 127
+note bass 2 2 45 100
+note pads 0 4 57 100
+note pads 0 4 60 100
+note pads 0 4 64 100
+note lead 0.5 0.5 72 120
+note lead 1.5 1 76 120
+note lead 3 1 79 127

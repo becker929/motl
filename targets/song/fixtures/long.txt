@@ -1,0 +1,7 @@
+# The longest song there is, and a file that is missing.
+tempo 300
+bars 512
+bounce 512 512
+track a audio
+clip a 2047.999 audio/blip.wav 0
+clip a 0 audio/missing.wav 0

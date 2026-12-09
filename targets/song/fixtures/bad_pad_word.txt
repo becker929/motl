@@ -1,0 +1,5 @@
+tempo 120
+bars 1
+track d kit
+sample d 36 kit/kick.wav
+pad d 36 pitch 2

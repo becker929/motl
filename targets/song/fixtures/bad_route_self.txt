@@ -1,0 +1,4 @@
+tempo 120
+bars 1
+track g group
+route g g

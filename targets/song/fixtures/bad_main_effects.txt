@@ -1,0 +1,11 @@
+tempo 120
+bars 1
+effect main saturate 1 0.5
+effect main saturate 1 0.5
+effect main saturate 1 0.5
+effect main saturate 1 0.5
+effect main saturate 1 0.5
+effect main saturate 1 0.5
+effect main saturate 1 0.5
+effect main saturate 1 0.5
+effect main saturate 1 0.5

@@ -1,0 +1,4 @@
+tempo 120
+bars 1
+automate main effect 1 1 0 0
+effect main limit -1 50

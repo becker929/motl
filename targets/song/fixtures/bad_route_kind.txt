@@ -1,0 +1,5 @@
+tempo 120
+bars 1
+track a synth
+track b synth
+route a b

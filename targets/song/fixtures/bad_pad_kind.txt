@@ -1,0 +1,4 @@
+tempo 120
+bars 1
+track s synth
+pad s 36 tune 2

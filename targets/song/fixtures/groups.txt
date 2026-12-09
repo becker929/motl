@@ -1,0 +1,54 @@
+# One bar at 160 BPM: groups three deep, a group with nothing in it, and
+# tracks declared before and after the groups they are routed to.
+tempo 160
+bars 1
+track early synth
+track outer group
+track middle group
+track inner group
+track empty group
+track hat kit
+track bass synth
+track pad audio
+route inner middle
+route middle outer
+# A group sums its tracks in the order of the track lines: early, then hat.
+route hat inner
+route early inner
+route bass middle
+route pad outer
+route empty middle
+# A group sums its tracks after their balance.
+pan bass -0.35
+sample hat 42 kit/closed.wav
+sample hat 46 kit/open.wav
+choke hat 42 46
+clip pad 0 audio/pad.wav -6
+clip pad 2 audio/chop.wav -9
+effect inner saturate 12 0.5
+volume inner -2
+automate inner echo 1 0
+automate inner echo 3 0.6
+effect middle eq low_shelf 200 3 0.7
+automate middle volume 0 -6
+automate middle volume 2 0
+send middle space 0.3
+effect outer compress -12 4 2 50 3
+automate outer pan 0 -0.5
+automate outer pan 4 0.5
+effect empty reverb 0.5 0.5 1
+volume empty 6
+send empty space 1
+volume early -8
+note hat 0 0.25 42 70
+note hat 0.5 0.25 42 75
+note hat 1 0.25 46 80
+note hat 1.5 0.25 42 85
+note hat 2 0.25 42 90
+note hat 2.5 0.25 42 95
+note hat 3 0.25 46 100
+note hat 3.5 0.25 42 105
+note early 0 3 64 90
+note early 1 2 67 80
+note bass 0 1.5 36 120
+note bass 2 1.5 34 110

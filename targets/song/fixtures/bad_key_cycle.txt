@@ -1,0 +1,7 @@
+# A track keyed by its own group.
+tempo 120
+bars 1
+track g group
+track a synth
+route a g
+effect a compress -20 4 1 100 0 key g

@@ -1,0 +1,5 @@
+tempo 120
+bars 1
+track k kit
+track a synth
+effect a saturate 3 0.5 key k

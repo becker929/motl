@@ -1,0 +1,4 @@
+tempo 120
+bars 1
+track g group
+note g 0 1 36 100

@@ -1,0 +1,5 @@
+tempo 120
+bars 1
+track a synth
+effect a eq peak 100 0 1
+automate a effect 2 1 0 100

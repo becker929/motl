@@ -1,0 +1,3 @@
+tempo 120
+bars 1
+effect main limit 0.5 50
