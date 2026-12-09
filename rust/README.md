@@ -5,7 +5,7 @@ This is MotL's compiler, and since phase 2 its only one (ROADMAP.md). It reads `
 ## Commands
 
 ```bash
-make rust                       # build rust/target/release/motlc and motlc_fuzz
+make rust                       # build rust/target/release/motlc, motlc_fuzz and motlc_wasm
 make rust-check                 # clippy, unit tests, 2,000 fuzz cases; part of make check
 make fuzz-rust FUZZ_SECONDS=3600 SEED=7   # a longer fuzz run
 make fuzz-interp FUZZ_SECONDS=600 SEED=7  # fuzz, comparing the interpreter with clang's build
@@ -225,15 +225,15 @@ A package comes as each of its files in turn: the file's path in the package, a 
 
 **What it leaves out.** The interpreter needs a Unix for its files and sockets, so the WebAssembly build leaves it out (`#[cfg(unix)]`). The linker drops the emitter and the language server, since `motlc_wasm` doesn't call them.
 
-**Size and speed.** `build/motlc.wasm` is 711 KB, and 272 KB gzipped, as the IDE server sends it. It is built for size (`[profile.wasm]` in `Cargo.toml`), with overflow checks still on. On the Mac mini, a 100-line file checks in 0.3 ms under node, a fresh instance included. The native `motlc` takes 1.5 ms, most of it to start the process. An 825-line file takes 3.2 ms in WebAssembly and 5.6 ms natively. In the IDE, a check takes 1 to 4 ms in WebKit and in Chrome.
+**Size and speed.** `build/motlc.wasm` is 711 KB, and 272 KB gzipped, as the IDE server sends it. It is built for size (`[profile.wasm]` in `Cargo.toml`), with overflow checks still on. On the Mac mini, a 100-line file checks in 0.3 ms under node, a fresh instance included. The native `motlc` takes 1.5 ms, most of it to start the process. An 825-line file takes 3.2 ms in WebAssembly and 5.6 ms natively. In the IDE, a corpus file checks in 1 to 7 ms, in WebKit and in Chrome.
 
-**The stack.** WebAssembly can't start a thread here, so `on_big_stack` runs the compiler on the main one. That stack is in the module's own memory, and `make wasm` makes it 8 MiB (`WASM_STACK`). The deepest corpus programs, 200 levels of blocks, need between 0.5 and 0.75 MiB of it. Their compiled frames also take 200 to 300 KB of the browser's own stack, of about 1 MB. A stack that runs out stops the program with a trap. The IDE then asks the server.
+**The stack.** WebAssembly can't start a thread here, so `on_big_stack` runs the compiler on the main one. That stack is in the module's own memory, and `make wasm` makes it 8 MiB (`WASM_STACK`). A program 199 blocks deep, at the nesting limit, needs between 0.5 and 0.75 MiB of it. Its compiled frames also take 200 to 300 KB of the engine's own stack, which node and browsers make about 1 MB. A stack that runs out stops the program with a trap. The IDE then asks the server.
 
 **A panic.** WebAssembly can't unwind, so a panic ends the program at once. `motlc_wasm`'s panic hook prints the `internal_error` first, as `motlc` would.
 
 **In the IDE.** The IDE server sends `build/motlc.wasm` at `/motlc.wasm`. The page checks the open file as you type, with its package and the unsaved text of open tabs. It also formats views and saved files. Until the module loads, or if it can't, the server does both: `/api/format`, and `/api/check`, which runs the native `motlc_wasm` on the same files.
 
-**Tests.** `make check-wasm` runs `tools/wasm_check.js` under node. It gives each input to the WebAssembly build, through the page's own `wasi.js` and `motlc.js`, and to the native compiler as a process. The bytes and the exit status must match. The inputs are every corpus program and package to check, every corpus program to format and to view at 4 spaces and 40 columns, and every Markdown file's code blocks. That is 1,815 comparisons, in about a second. It is part of `make test`, not `make check`, since the WebAssembly build takes 7 seconds after an edit.
+**Tests.** `make check-wasm` runs `tools/wasm_check.js` under node. It gives each input to the WebAssembly build, through the page's own `wasi.js` and `motlc.js`, and to the native compiler as a process. The bytes and the exit status must match. The inputs are every corpus program and package to check, every corpus program to format and to view at 4 spaces and 40 columns, and every Markdown file's code blocks. That is 1,815 comparisons, in about a second. It is part of `make test`, not `make check`, since the WebAssembly build takes about 7 seconds after an edit.
 
 ## Dependencies
 
