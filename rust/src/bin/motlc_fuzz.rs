@@ -8,11 +8,20 @@
 //! - an error at a position outside the file;
 //! - a case that runs longer than `--hang` seconds, saved by a watchdog.
 //!
+//! Every mutant that compiles is also run in the reference interpreter
+//! (`motlc run`), in memory, with no OS calls and a step limit. A panic
+//! there, or `internal_error`, is a finding too. With `--against-c`, the C
+//! it compiled to is built with clang and run as well, and the two must
+//! agree: the same exit status, standard output and standard error. That
+//! needs clang and the runtime (`--runtime DIR`, `runtime` by default), so
+//! it is slower, and `make check` leaves it out (`make fuzz-interp`).
+//!
 //! A stack overflow aborts the process, so the input being compiled is
 //! always in `OUT/current.motl` too.
 //!
 //! Usage:
-//!   motlc_fuzz [--cases N | --seconds N] [--seed N] [--hang SECONDS] [--out DIR] PATH...
+//!   motlc_fuzz [--cases N | --seconds N] [--seed N] [--hang SECONDS] [--out DIR]
+//!              [--against-c] [--runtime DIR] PATH...
 //!
 //! Each PATH is a file or a directory searched for `.motl`, `motl.toml`
 //! and `glossary.txt` files: the seeds. Zero dependencies: the random
@@ -22,7 +31,9 @@
 #![forbid(unsafe_code)]
 
 use std::collections::HashSet;
+use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -258,6 +269,164 @@ fn problem(first: &Outcome, second: &Outcome, lines: usize) -> Option<(String, S
     None
 }
 
+/// The interpreter's step limit for one mutant: loop turns and calls.
+const FUEL: u64 = 200_000;
+
+/// How long a mutant's compiled C may run.
+const C_SECONDS: u64 = 5;
+
+/// What running a mutant two ways showed.
+enum Run {
+    /// Nothing to compare: the interpreter stopped early (OS calls, the
+    /// step limit), or the C program timed out or ran out of stack.
+    Skipped,
+    /// The interpreter ran it; with `--against-c`, so did the C, and they
+    /// agree.
+    Agreed(bool),
+    /// A finding: its key and what to tell the reader.
+    Finding(String, String),
+}
+
+/// Runs a mutant that compiled in the interpreter, and with `against`,
+/// as C too.
+fn run_both(bytes: &[u8], c: &str, testing: bool, against: Option<&AgainstC>) -> Run {
+    let options = motlc::RunOptions { memory: true, fuel: Some(FUEL), sandbox: true };
+    let run = || motlc::run_file(bytes, "fuzz.motl", testing, options);
+    let interp = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
+        Err(_) => {
+            let at = PANIC.with(|p| p.borrow_mut().take()).unwrap_or_else(|| "a panic".to_string());
+            let place = at.split(": ").next().unwrap_or(&at).to_string();
+            return Run::Finding(format!("interp panic {place}"), format!("interpreter panic at {at}"));
+        }
+        Ok(Err(e)) => {
+            return Run::Finding("interp check".to_string(), format!("motlc run rejected what motlc compiled: {e}"))
+        }
+        Ok(Ok(outcome)) => outcome,
+    };
+    match interp.ending {
+        motlc::Ending::Normal => {}
+        motlc::Ending::Bug => {
+            let text = String::from_utf8_lossy(&interp.stderr).into_owned();
+            let place = text.split('`').nth(1).unwrap_or(&text).to_string();
+            return Run::Finding(format!("interp bug {place}"), format!("interpreter bug: {text}"));
+        }
+        motlc::Ending::Unsupported | motlc::Ending::OutOfFuel => return Run::Skipped,
+    }
+    let Some(against) = against else { return Run::Agreed(false) };
+    let compiled = match against.run(c) {
+        Ok(Some(compiled)) => compiled,
+        Ok(None) => return Run::Skipped,
+        Err(why) => return Run::Finding("clang".to_string(), why),
+    };
+    let mine = (interp.status, interp.stdout, interp.stderr);
+    if compiled != mine {
+        let show = |(status, out, err): &(u8, Vec<u8>, Vec<u8>)| {
+            format!("status {status}\n  stdout {:?}\n  stderr {:?}", String::from_utf8_lossy(out), String::from_utf8_lossy(err))
+        };
+        return Run::Finding(
+            "disagree with C".to_string(),
+            format!("the interpreter and the C disagree\nC: {}\ninterpreter: {}", show(&compiled), show(&mine)),
+        );
+    }
+    Run::Agreed(true)
+}
+
+/// SPEC.md section 14.1: the one fixed set of flags.
+const CFLAGS: &[&str] = &[
+    "-std=c99", "-O2", "-ffp-contract=off", "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined,address",
+    "-fno-sanitize-recover=all", "-fsanitize-address-use-after-return=never",
+];
+
+/// Building and running the C of each mutant, in a work directory.
+struct AgainstC {
+    runtime: PathBuf,
+    object: PathBuf,
+    dir: PathBuf,
+}
+
+impl AgainstC {
+    /// Builds the runtime once.
+    fn new(runtime: PathBuf, dir: PathBuf) -> Result<AgainstC, String> {
+        let object = dir.join("motl_rt.o");
+        let built = Command::new("clang")
+            .args(CFLAGS)
+            .arg("-I")
+            .arg(&runtime)
+            .arg("-c")
+            .arg(runtime.join("motl_rt.c"))
+            .arg("-o")
+            .arg(&object)
+            .status();
+        match built {
+            Ok(status) if status.success() => Ok(AgainstC { runtime, object, dir }),
+            Ok(_) | Err(_) => Err(format!("cannot build {}", runtime.join("motl_rt.c").display())),
+        }
+    }
+
+    /// Builds and runs `c` in an empty directory: its status, standard
+    /// output and standard error. `Ok(None)` when it timed out or ran out
+    /// of stack or was killed; `Err` when clang rejected it.
+    #[allow(clippy::type_complexity)]
+    fn run(&self, c: &str) -> Result<Option<(u8, Vec<u8>, Vec<u8>)>, String> {
+        let source = self.dir.join("case.c");
+        let exe = self.dir.join("case");
+        std::fs::write(&source, c).map_err(|e| format!("cannot write {}: {e}", source.display()))?;
+        let clang = Command::new("clang")
+            .args(CFLAGS)
+            .arg("-I")
+            .arg(&self.runtime)
+            .arg(&source)
+            .arg(&self.object)
+            .arg("-o")
+            .arg(&exe)
+            .output()
+            .map_err(|e| format!("cannot run clang: {e}"))?;
+        if !clang.status.success() {
+            return Err(format!("clang rejected the emitted C:\n{}", String::from_utf8_lossy(&clang.stderr)));
+        }
+        let cwd = self.dir.join("cwd");
+        let _ = std::fs::remove_dir_all(&cwd);
+        std::fs::create_dir_all(&cwd).map_err(|e| format!("cannot make {}: {e}", cwd.display()))?;
+        let mut child = Command::new(&exe)
+            .current_dir(&cwd)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("cannot run {}: {e}", exe.display()))?;
+        let drain = |pipe: Option<Box<dyn Read + Send>>| {
+            std::thread::spawn(move || {
+                let mut all = Vec::new();
+                if let Some(mut pipe) = pipe {
+                    let _ = pipe.read_to_end(&mut all);
+                }
+                all
+            })
+        };
+        let out = drain(child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
+        let err = drain(child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
+        let deadline = Instant::now() + Duration::from_secs(C_SECONDS);
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break Some(status),
+                Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(2)),
+                Ok(None) | Err(_) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break None;
+                }
+            }
+        };
+        let (out, err) = (out.join().unwrap_or_default(), err.join().unwrap_or_default());
+        let Some(code) = status.and_then(|s| s.code()).and_then(|c| u8::try_from(c).ok()) else { return Ok(None) };
+        // The interpreter has no stack to run out of.
+        if String::from_utf8_lossy(&err).contains("stack-overflow") {
+            return Ok(None);
+        }
+        Ok(Some((code, out, err)))
+    }
+}
+
 fn seeds(path: &Path, out: &mut Vec<(Kind, String)>) {
     if path.is_dir() {
         let Ok(entries) = std::fs::read_dir(path) else { return };
@@ -291,11 +460,22 @@ struct Options {
     seed: u64,
     hang: u64,
     out: PathBuf,
+    against_c: bool,
+    runtime: PathBuf,
     paths: Vec<PathBuf>,
 }
 
 fn options() -> Result<Options, String> {
-    let mut o = Options { cases: None, seconds: None, seed: 1, hang: 10, out: PathBuf::from("build/fuzz"), paths: Vec::new() };
+    let mut o = Options {
+        cases: None,
+        seconds: None,
+        seed: 1,
+        hang: 10,
+        out: PathBuf::from("build/fuzz"),
+        against_c: false,
+        runtime: PathBuf::from("runtime"),
+        paths: Vec::new(),
+    };
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         let mut number = |name: &str| -> Result<u64, String> {
@@ -307,6 +487,8 @@ fn options() -> Result<Options, String> {
             "--seed" => o.seed = number("--seed")?,
             "--hang" => o.hang = number("--hang")?,
             "--out" => o.out = PathBuf::from(args.next().ok_or("--out needs a directory")?),
+            "--against-c" => o.against_c = true,
+            "--runtime" => o.runtime = PathBuf::from(args.next().ok_or("--runtime needs a directory")?),
             _ if a.starts_with("--") => return Err(format!("unknown option {a}")),
             _ => o.paths.push(PathBuf::from(a)),
         }
@@ -332,7 +514,7 @@ fn main() -> std::process::ExitCode {
     let o = match options() {
         Ok(o) => o,
         Err(e) => {
-            eprintln!("motlc_fuzz: {e}\nusage: motlc_fuzz [--cases N | --seconds N] [--seed N] [--hang SECONDS] [--out DIR] PATH...");
+            eprintln!("motlc_fuzz: {e}\nusage: motlc_fuzz [--cases N | --seconds N] [--seed N] [--hang SECONDS] [--out DIR] [--against-c] [--runtime DIR] PATH...");
             return std::process::ExitCode::from(2);
         }
     };
@@ -349,6 +531,17 @@ fn main() -> std::process::ExitCode {
         eprintln!("motlc_fuzz: cannot create {}: {e}", o.out.display());
         return std::process::ExitCode::from(2);
     }
+    let against = if o.against_c {
+        match AgainstC::new(o.runtime.clone(), o.out.clone()) {
+            Ok(a) => Some(a),
+            Err(e) => {
+                eprintln!("motlc_fuzz: {e}");
+                return std::process::ExitCode::from(2);
+            }
+        }
+    } else {
+        None
+    };
     std::panic::set_hook(Box::new(|info| {
         let at = info.location().map_or_else(String::new, |l| format!("{}:{}", l.file(), l.line()));
         let what = info
@@ -390,6 +583,8 @@ fn main() -> std::process::ExitCode {
         let mut found: HashSet<String> = HashSet::new();
         let mut done: u64 = 0;
         let mut panics = 0;
+        // Mutants run in the interpreter, and of those, compared with C.
+        let (mut ran, mut compared) = (0u64, 0u64);
         let deadline = seconds.map(|s| begin + Duration::from_secs(s));
         let current_path = out.join("current");
         loop {
@@ -418,10 +613,21 @@ fn main() -> std::process::ExitCode {
             started_case.store(u64::try_from(begin.elapsed().as_millis()).unwrap_or(1).max(1), Ordering::Relaxed);
             let first = compile(*kind, &bytes, testing);
             let second = compile(*kind, &bytes, testing);
+            let lines = bytes.iter().filter(|&&b| b == b'\n').count();
+            let mut finding = problem(&first, &second, lines);
+            if let (None, Kind::Source, Outcome::C(c)) = (&finding, kind, &first) {
+                match run_both(&bytes, c, testing, against.as_ref()) {
+                    Run::Skipped => {}
+                    Run::Agreed(with_c) => {
+                        ran += 1;
+                        compared += u64::from(with_c);
+                    }
+                    Run::Finding(key, why) => finding = Some((key, why)),
+                }
+            }
             started_case.store(0, Ordering::Relaxed);
             done += 1;
-            let lines = bytes.iter().filter(|&&b| b == b'\n').count();
-            if let Some((key, why)) = problem(&first, &second, lines) {
+            if let Some((key, why)) = finding {
                 if found.insert(key) {
                     panics += 1;
                     let name = format!("finding-{panics}");
@@ -431,15 +637,16 @@ fn main() -> std::process::ExitCode {
                 }
             }
         }
-        (done, panics)
+        (done, panics, ran, compared)
     };
-    let Some((done, findings)) = motlc::on_big_stack(work) else {
+    let Some((done, findings, ran, compared)) = motlc::on_big_stack(work) else {
         eprintln!("motlc_fuzz: the fuzzer itself panicked");
         return std::process::ExitCode::from(1);
     };
     let secs = begin.elapsed().as_secs_f64();
+    let with_c = if o.against_c { format!(", {compared} of them compared with C") } else { String::new() };
     println!(
-        "motlc_fuzz: {done} cases from {seed_count} seeds in {secs:.0} s ({:.0} a second), seed {}, {findings} findings",
+        "motlc_fuzz: {done} cases from {seed_count} seeds in {secs:.0} s ({:.0} a second), seed {}, {findings} findings; {ran} ran in the interpreter{with_c}",
         done as f64 / secs.max(0.001),
         o.seed
     );
