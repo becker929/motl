@@ -1,6 +1,6 @@
 /* Tests of the runtime's kernel contracts (SPEC.md sections 9.1, 9.2, 9.3
  * and 9.6) against the real OS: file_open_under, file_size, file_remove,
- * conn_close, conn_abort, regions and read_standard_input.
+ * conn_close, conn_abort, regions, file tables and read_standard_input.
  *
  *     make -C runtime/test kernel
  *
@@ -336,6 +336,52 @@ static void regions(void) {
     check(motl_region_create(most + 1, &r) == IS(MOTL_MEMORY_NO_MEMORY), "more than 2^40 bytes is no_memory");
 }
 
+/* File tables (SPEC.md section 9.2): places in order, a full table opens
+ * nothing, a failed open takes no place, close closes every file. */
+static void file_tables(void) {
+    char base[] = "/tmp/motl-table-XXXXXX";
+    char a[1100], b[1100], c[1100];
+    motl_file_table t;
+    uint64_t place = 99, count = 0;
+    uint8_t buf[8];
+    int fd_a, fd_b;
+    struct stat st;
+    if (!mkdtemp(base)) {
+        perror("mkdtemp");
+        exit(2);
+    }
+    snprintf(a, sizeof a, "%s/a", base);
+    snprintf(b, sizeof b, "%s/b", base);
+    snprintf(c, sizeof c, "%s/c", base);
+    check(motl_file_table_create(0, &t) == IS(MOTL_MEMORY_NO_ROOM), "file_table_create 0 is no_room");
+    check(motl_file_table_create(65537, &t) == IS(MOTL_MEMORY_NO_ROOM), "more than 65536 is no_room");
+    check(motl_file_table_create(2, &t) == 0 && t.count == 0, "file_table_create 2 holds nothing");
+    check(motl_file_table_create_file(&t, (const uint8_t *)a, strlen(a), &place) == 0 && place == 0,
+          "the first file is in place 0");
+    check(motl_file_table_create_file(&t, (const uint8_t *)a, strlen(a), &place) == IS(MOTL_FILE_ALREADY_EXISTS) &&
+              t.count == 1, "a file that fails to open takes no place");
+    check(motl_file_table_create_file(&t, (const uint8_t *)b, strlen(b), &place) == 0 && place == 1,
+          "the next is in place 1");
+    check(motl_file_table_create_file(&t, (const uint8_t *)c, strlen(c), &place) == IS(MOTL_FILE_TOO_MANY_OPEN),
+          "a full table is too_many_open");
+    check(stat(c, &st) != 0 && errno == ENOENT, "  and creates nothing");
+    check(motl_file_table_write(&t, 1, (const uint8_t *)"bee", 3, &count) == 0 && count == 3, "write to place 1");
+    check(motl_file_table_write(&t, 0, (const uint8_t *)"ay", 2, &count) == 0 && count == 2, "write to place 0");
+    fd_a = t.files[0].fd;
+    fd_b = t.files[1].fd;
+    check(motl_file_table_close(t) == 0, "file_table_close");
+    check(fcntl(fd_a, F_GETFD) == -1 && fcntl(fd_b, F_GETFD) == -1, "  closes every file");
+    check(stat(a, &st) == 0 && st.st_size == 2 && stat(b, &st) == 0 && st.st_size == 3, "  each got its bytes");
+    check(motl_file_table_create(1, &t) == 0, "a table to read with");
+    check(motl_file_table_open_read(&t, (const uint8_t *)b, strlen(b), &place) == 0 && place == 0, "open_read b");
+    check(motl_file_table_read(&t, 0, buf, sizeof buf, &count) == 0 && count == 3 && memcmp(buf, "bee", 3) == 0,
+          "  reads what was written");
+    check(motl_file_table_close(t) == 0, "  and closes");
+    unlink(a);
+    unlink(b);
+    rmdir(base);
+}
+
 /* Standard input (SPEC.md section 9.1), through a pipe put on fd 0: a
  * timeout, what was typed, a buffer too small for it, the end. */
 static void standard_input(void) {
@@ -365,6 +411,7 @@ int main(void) {
     files();
     sockets();
     regions();
+    file_tables();
     standard_input();
     printf("%s\n", failures ? "FAIL" : "all passed");
     return failures ? 1 : 0;

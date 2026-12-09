@@ -1,0 +1,2 @@
+error: handle_not_closed at 8:1: `outputs` is still open here, where it goes out of reach.
+  help: Close every handle on every path: `file_table_close(sink table: outputs) otherwise ...`. Even when leaving early on an error.

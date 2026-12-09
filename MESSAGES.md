@@ -1666,7 +1666,7 @@ M: `${name}` is opened outside this loop, and closed inside it.
 H: The loop could run again and use it after it's closed. Close it after the loop, or open it inside.
 ```
 
-`${close}` is `` `file_close(sink handle: ${name}) otherwise ...` `` for a `file`, `` `connection_close(sink peer: ${name}, linger_milliseconds: 1000) ...` `` for a `connection`, `` `listener_close(sink server: ${name}) ...` `` for a `listener`, `` `region_release(sink memory: ${name});` `` for a `region`, `` `queue_release(sink messages: ${name});` `` for a `queue of T`, `` `audio_close(sink device: ${name}) otherwise ...` `` for an `audio`, and `` `midi_close(sink input: ${name});` `` for a `midi`. The label is left out when `${name}` is the parameter's name.
+`${close}` is `` `file_close(sink handle: ${name}) otherwise ...` `` for a `file`, `` `file_table_close(sink table: ${name}) otherwise ...` `` for a `file_table`, `` `connection_close(sink peer: ${name}, linger_milliseconds: 1000) ...` `` for a `connection`, `` `listener_close(sink server: ${name}) ...` `` for a `listener`, `` `region_release(sink memory: ${name});` `` for a `region`, `` `queue_release(sink messages: ${name});` `` for a `queue of T`, `` `audio_close(sink device: ${name}) otherwise ...` `` for an `audio`, and `` `midi_close(sink input: ${name});` `` for a `midi`. The label is left out when `${name}` is the parameter's name.
 
 ### Modules
 

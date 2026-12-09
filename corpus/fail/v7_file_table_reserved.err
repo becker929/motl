@@ -1,0 +1,2 @@
+error: reserved_name at 4:10: `file_table` is a type name, so it can't name a function.
+  help: Pick another name.

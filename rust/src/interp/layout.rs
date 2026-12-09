@@ -137,6 +137,8 @@ impl Layouts {
             // `struct { const T *p; uint64_t n; }`
             Type::Slice(_) => Some(Layout { size: 16, align: 8, weight: 1 }),
             Type::Handle(HandleK::File | HandleK::Listener | HandleK::Conn) => Some(scalar(4)),
+            // `struct { motl_file *files; uint64_t count, capacity; }`
+            Type::Handle(HandleK::FileTable) => Some(Layout { size: 24, align: 8, weight: 1 }),
             // `struct { uint8_t *block; uint64_t size, used, first, total; }`
             Type::Handle(HandleK::Region) => Some(Layout { size: 40, align: 8, weight: 1 }),
             // `struct { motl_queue_state *state; }`, and the same for an

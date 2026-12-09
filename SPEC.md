@@ -274,7 +274,7 @@ The first statement, value or type deeper than level 200 is `nesting_too_deep`, 
 | `optional T` | an optional: `some value` or `none` | compiler's choice |
 | a struct name | a struct value | compiler's choice |
 | a choice name | one of the choice's variants | compiler's choice |
-| `file` `listener` `connection` `region` | move-only handles (section 7) | `motl_file` and so on |
+| `file` `file_table` `listener` `connection` `region` | move-only handles (section 7) | `motl_file` and so on |
 | `queue of T` | a move-only handle to a queue of messages of type T (section 9.7) | `motl_queue` |
 | `audio` | a move-only handle to an audio device (section 9.8) | `motl_audio` |
 | `midi` | a move-only handle to MIDI input (section 9.9) | `motl_midi` |
@@ -433,7 +433,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 
 - Each module has one namespace for its items (functions, structs, choices, constants) and its `use` names. Two items with the same name: `duplicate_function` at the second if both are functions, otherwise `duplicate_name` at the second.
 - A parameter, local variable or `for` variable may not take a name that is visible where it is declared (section 7.1's next rule), nor the name of an item or `use` name of the module. Otherwise `shadowing` at the second declaration. Sibling blocks may reuse a name: the `then` and `else` blocks of an `if`, two arms of a `match`, or two loops one after the other may each declare `size`. A handler's `failure` is the one exception: it hides the `failure` of a handler around it (section 8.3).
-- The names of the built-in operations and runtime functions, the built-in type names (`i8` … `u64`, `f32`, `f64`, `bool`, `str`, `file`, `listener`, `connection`, `region`, `audio`, `midi`, `midi_message`, `io_error`, `file_error`, `net_error`, `format_error`, `argument_error`, `memory_error`, `queue_error`, `input_error`, `audio_error`, `midi_error`), and the words `loop until repeat foreach switch case select elif elsif elseif` are reserved. The last group is reserved so that habits from other languages get a clear message, and so that MotL can use them later. Declaring anything with a reserved name: `reserved_name`. Struct fields and choice variants are not names in this sense: they may be any identifier, reserved words included, except that two fields of one struct, or two variants of one choice, may not share a name (`duplicate_field`, `duplicate_variant`). They must still be made of words (section 7.5).
+- The names of the built-in operations and runtime functions, the built-in type names (`i8` … `u64`, `f32`, `f64`, `bool`, `str`, `file`, `file_table`, `listener`, `connection`, `region`, `audio`, `midi`, `midi_message`, `io_error`, `file_error`, `net_error`, `format_error`, `argument_error`, `memory_error`, `queue_error`, `input_error`, `audio_error`, `midi_error`), and the words `loop until repeat foreach switch case select elif elsif elseif` are reserved. The last group is reserved so that habits from other languages get a clear message, and so that MotL can use them later. Declaring anything with a reserved name: `reserved_name`. Struct fields and choice variants are not names in this sense: they may be any identifier, reserved words included, except that two fields of one struct, or two variants of one choice, may not share a name (`duplicate_field`, `duplicate_variant`). They must still be made of words (section 7.5).
 - A local is visible from the statement after its declaration to the end of its block. A `for` variable and a handler's `failure` are visible in their block. Using a name that is not visible: `unknown_name`.
 - Items are visible everywhere in their module, before and after their definition. An item of another module is written `module.item`, where `module` is the last part of a `use` (section 12.2), and must be `public`: otherwise `not_public` at the item's name.
 - Every parameter, local, `for` variable and handler's `failure` must be read at least once. Otherwise `unused_variable` at its declaration. Being assigned does not count as being read, except for an `inout` parameter: assigning it (as a whole or in part) passes a result back to the caller, so it counts as a use. `_ = name;` counts as a read; so does passing it as an argument in any mode.
@@ -480,7 +480,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 
 ### 7.4 Handles
 
-`file`, `listener`, `connection`, `region`, `queue of T`, `audio` and `midi` are move-only handles to OS resources: a region is memory (section 9.6), a queue carries messages between threads (section 9.7), `audio` is an audio device (section 9.8) and `midi` is MIDI input (section 9.9). They come only from runtime functions, or from user functions that return one.
+`file`, `file_table`, `listener`, `connection`, `region`, `queue of T`, `audio` and `midi` are move-only handles to OS resources: a file table is several open files (section 9.2), a region is memory (section 9.6), a queue carries messages between threads (section 9.7), `audio` is an audio device (section 9.8) and `midi` is MIDI input (section 9.9). They come only from runtime functions, or from user functions that return one.
 
 - A handle is held only in a `mutable` declared with an initializer that is a call returning a handle (with its handler). Any other source, including another variable: `handle_copy` at the initializer. Assigning to a handle variable: `handle_copy` at the `to` of the `set`.
 - A handle is used only as an `inout` argument, a `sink` argument, or as `return name;` in a function whose result is that handle type. Any other use (`_ = document;`, `let duplicate: file = document;`, passing it without a mode): `handle_copy` at the name.
@@ -643,6 +643,22 @@ Paths are relative to the current directory or absolute. A path that is empty, l
 
 `file_remove(path)` removes the directory entry `path`, so the name is gone. It removes a file, or a symbolic link itself, never what the link points to. A directory fails with `is_directory`, and nothing is removed. A name that isn't there fails with `not_found`, and a name below something that isn't a directory with `not_directory`. A file that is open stays readable and writable through its handle until it is closed: the program that made a file can remove it when a later step fails, before or after closing it.
 
+**File tables.** A `file_table` is one handle that holds several open files, so a program can keep as many open as it needs, such as a mix and each of its stems, written a block at a time. It is made with a capacity, opens each file into the next numbered place, from 0, and reads or writes a file by its place's number. Giving it up with `sink` closes every file it holds. `file_table` is a handle (section 7): made once, closed once, never copied. The files in it are not handles of their own.
+
+| Function | Signature |
+|---|---|
+| `file_table_create` | `takes capacity: u64 returns file_table fails memory_error` — a table with room for `capacity` open files, holding none |
+| `file_table_create_file` | `takes inout table: file_table, path: slice of u8 returns u64 fails file_error` — creates a file as `file_create` does and holds it in the next place; returns the place |
+| `file_table_open_read` | `takes inout table: file_table, path: slice of u8 returns u64 fails file_error` — opens a file as `file_open_read` does and holds it in the next place; returns the place |
+| `file_table_write` | `takes inout table: file_table, place: u64, bytes: slice of u8 returns u64 fails file_error` — writes to the file in `place`, as `file_write` does |
+| `file_table_read` | `takes inout table: file_table, place: u64, inout buffer: slice of u8 returns u64 fails file_error` — reads from the file in `place`, as `file_read` does |
+| `file_table_close` | `takes sink table: file_table fails file_error` — closes every file the table holds, then the table |
+
+- `capacity` is from 1 to 65536; otherwise `file_table_create` fails with `no_room`. It fails with `no_memory` if the system won't give the table's memory.
+- The places are numbered from 0, in the order the files were opened: the first file opened is in place 0, the next in place 1. A file that fails to open takes no place. When the table already holds `capacity` files, opening another fails with `too_many_open`, and nothing is opened or created.
+- `file_table_write` and `file_table_read` on a place that holds no file, `place` not less than the number of files opened, trap `bounds`. A place is an index into the table.
+- `file_table_close` closes the files in place order, then gives back the table's memory. It closes every file whatever fails, and the handle is closed either way. It fails with the first error a file's close gave.
+
 `file_open_under(root, path)` never leaves `root`, and what it opens doesn't depend on the volume:
 
 - `root` is opened as a directory by the path rules above. A `root` that isn't a directory fails with `not_directory`.
@@ -677,11 +693,11 @@ The variants, in ordinal order, and the errno values each maps from. Any other e
 | Choice | Variants |
 |---|---|
 | `io_error` | `broken_pipe` (EPIPE), `no_space` (ENOSPC, EDQUOT), `io` (EIO), `unexpected` |
-| `file_error` | `not_found` (ENOENT), `permission_denied` (EACCES, EPERM), `already_exists` (EEXIST), `is_directory` (EISDIR), `not_directory` (ENOTDIR), `no_space` (ENOSPC, EDQUOT), `too_many_open` (EMFILE, ENFILE), `bad_path` (ENAMETOOLONG, and the checks above), `is_link` (`file_open_under` only), `not_regular` (`file_open_under` only), `io` (EIO), `unexpected` |
+| `file_error` | `not_found` (ENOENT), `permission_denied` (EACCES, EPERM), `already_exists` (EEXIST), `is_directory` (EISDIR), `not_directory` (ENOTDIR), `no_space` (ENOSPC, EDQUOT), `too_many_open` (EMFILE, ENFILE, and a full file table), `bad_path` (ENAMETOOLONG, and the checks above), `is_link` (`file_open_under` only), `not_regular` (`file_open_under` only), `io` (EIO), `unexpected` |
 | `net_error` | `address_in_use` (EADDRINUSE), `address_unavailable` (EADDRNOTAVAIL), `permission_denied` (EACCES, EPERM), `connection_reset` (ECONNRESET, EPIPE, ECONNABORTED), `timed_out` (a timeout, ETIMEDOUT, EAGAIN, EWOULDBLOCK), `too_many_open` (EMFILE, ENFILE), `unexpected` |
 | `format_error` | `no_room` |
 | `argument_error` | `missing`, `no_room` |
-| `memory_error` | `no_memory` (the system gives no memory), `no_room` (sections 9.6 and 9.7) |
+| `memory_error` | `no_memory` (the system gives no memory), `no_room` (sections 9.2, 9.6 and 9.7) |
 | `queue_error` | `full` |
 | `input_error` | `timed_out` (a timeout), `io` (EIO), `unexpected` |
 | `audio_error` | `no_device`, `bad_format`, `bad_block`, `disconnected`, `cannot_write`, `unexpected` (section 9.8) |
@@ -996,7 +1012,7 @@ The driver emits the C every time and runs clang only when the build would chang
 `runtime/motl_rt.h` is the complete interface, with `runtime/motl_audio.h` for sections 9.8 and 9.9. Their comments are part of this spec. In short:
 
 - Each fallible runtime function returns `uint32_t`: 0 for success, or the error variant's ordinal plus 1. Results come back through a final pointer parameter.
-- Handles are the structs `motl_file`, `motl_listener`, `motl_conn`, `motl_region`, `motl_queue`, `motl_audio` and `motl_midi`. The built-in struct `midi_message` is `motl_midi_message`, from `motl_audio.h`.
+- Handles are the structs `motl_file`, `motl_file_table`, `motl_listener`, `motl_conn`, `motl_region`, `motl_queue`, `motl_audio` and `motl_midi`. The built-in struct `midi_message` is `motl_midi_message`, from `motl_audio.h`.
 - `together` passes the runtime an array of tasks, each a function of the emitted file and a pointer to its arguments, and the runtime runs each on its own thread (`motl_together`).
 - Slices passed to the runtime are a pointer and a length.
 
@@ -1056,7 +1072,7 @@ A line's share is where `-O2` put the machine code, not what the line costs. A c
 - **Words.** The design doc asks for a language without ambiguous words. Section 7.5 carries that to names: every declared name is made of words from a lexicon, each with one meaning. That is the rule. The norm, which the rule can't check, is that a name says what it is: MotL's keywords and built-ins are whole words for that reason. Only spelling is checked, against one definition per word; the compiler can't check that a program uses a word in its defined sense.
 - **The stack budget** is declared in `motl.toml`, the package's source of truth, rather than in a `.motl` file.
 - **v0.2 and v0.3 syntax.** Every mark has one job (section 3), and everything else is a word: blocks close with `end` and the word they close, arrays are `array 4 of u8` and `array(1, 2)`, indexing is `values at index`, slices are `buffer from 0 until count`, struct values are `make point(...)`, errors are handled with `otherwise`, assignment is `set`, optionals are `optional T` and `some value`, conversions are `convert value to T`, and every argument of a function is labeled, unless it is a variable named like its parameter. Whitespace means nothing to the compilers. A program's files hold the one stored form that the formatter prints, and an editor may show it at any indent and width (section 4.1). A reader can say every program aloud in one way (`tools/read_aloud.py`).
-- **Kernel contracts.** `connection_close` takes a linger time and never resets; `connection_abort` resets on purpose; `file_open_under` and `file_size` are added, with two `file_error` variants (`is_link`, `not_regular`), and `file_remove`, which never removes a directory or follows a link. Each runtime function promises an effect on the world, not a system call: a plain `close` on a socket with unread input, or `open` through a link or on a case-insensitive volume, does something the call doesn't say. `runtime/test/test_kernel.c` checks each promise against the real OS (`make kernel`).
+- **Kernel contracts.** `connection_close` takes a linger time and never resets; `connection_abort` resets on purpose; `file_open_under` and `file_size` are added, with two `file_error` variants (`is_link`, `not_regular`), `file_remove`, which never removes a directory or follows a link, and the `file_table`, whose close closes every file it holds. Each runtime function promises an effect on the world, not a system call: a plain `close` on a socket with unread input, or `open` through a link or on a case-insensitive volume, does something the call doesn't say. `runtime/test/test_kernel.c` checks each promise against the real OS (`make kernel`).
 
 ## 17. Style
 

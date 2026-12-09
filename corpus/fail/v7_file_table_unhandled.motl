@@ -1,0 +1,14 @@
+// expect: error unhandled_error 9:19
+// Opening a file into a table can fail.
+constant path: array of u8 = bytes_of(text: "a.txt");
+
+function main
+ mutable outputs: file_table = file_table_create(capacity: 2) otherwise
+  return;
+ end otherwise
+ let place: u64 = file_table_create_file(inout table: outputs, path);
+ print_u64(value: place);
+ file_table_close(sink table: outputs) otherwise
+  return;
+ end otherwise
+end function

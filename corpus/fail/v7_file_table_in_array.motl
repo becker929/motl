@@ -1,0 +1,9 @@
+// expect: error handle_in_value 5:21
+// A file table holds files, but no
+// array or struct holds a file table.
+struct outputs
+ tables: array 2 of file_table
+end struct
+
+function main
+end function

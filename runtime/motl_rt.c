@@ -893,6 +893,62 @@ uint32_t motl_file_remove(const uint8_t *path, uint64_t path_len) {
     return 0;
 }
 
+/* file tables */
+
+#define MOTL_FILE_TABLE_MOST 65536u
+
+uint32_t motl_file_table_create(uint64_t capacity, motl_file_table *out) {
+    motl_file *files;
+    if (capacity < 1 || capacity > MOTL_FILE_TABLE_MOST) return MOTL_MEMORY_NO_ROOM + 1;
+    files = calloc((size_t)capacity, sizeof *files);
+    if (files == NULL) return MOTL_MEMORY_NO_MEMORY + 1;
+    out->files = files;
+    out->count = 0;
+    out->capacity = capacity;
+    return 0;
+}
+
+/* Opens path with flags into the next place of table. */
+static uint32_t table_open(motl_file_table *table, const uint8_t *path, uint64_t len, int flags, uint64_t *place) {
+    uint32_t r;
+    if (table->count >= table->capacity) return MOTL_FILE_TOO_MANY_OPEN + 1;
+    r = open_path(path, len, flags, &table->files[table->count]);
+    if (r != 0) return r;
+    *place = table->count;
+    table->count += 1;
+    return 0;
+}
+
+uint32_t motl_file_table_create_file(motl_file_table *table, const uint8_t *path, uint64_t path_len, uint64_t *place) {
+    return table_open(table, path, path_len, O_WRONLY | O_CREAT | O_EXCL, place);
+}
+
+uint32_t motl_file_table_open_read(motl_file_table *table, const uint8_t *path, uint64_t path_len, uint64_t *place) {
+    return table_open(table, path, path_len, O_RDONLY, place);
+}
+
+uint32_t motl_file_table_write(motl_file_table *table, uint64_t place, const uint8_t *bytes, uint64_t len,
+                               uint64_t *count) {
+    if (place >= table->count) motl_trap(MOTL_TRAP_BOUNDS);
+    return motl_file_write(&table->files[place], bytes, len, count);
+}
+
+uint32_t motl_file_table_read(motl_file_table *table, uint64_t place, uint8_t *buf, uint64_t len, uint64_t *count) {
+    if (place >= table->count) motl_trap(MOTL_TRAP_BOUNDS);
+    return motl_file_read(&table->files[place], buf, len, count);
+}
+
+uint32_t motl_file_table_close(motl_file_table table) {
+    uint32_t first = 0;
+    uint64_t i;
+    for (i = 0; i < table.count; i++) {
+        uint32_t r = motl_file_close(table.files[i]);
+        if (first == 0) first = r;
+    }
+    free(table.files);
+    return first;
+}
+
 /* Sockets */
 
 static void no_sigpipe(int fd) {

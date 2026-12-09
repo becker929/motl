@@ -41,6 +41,7 @@ fn close_text(name: &str, kind: &str) -> String {
     match kind {
         // the label is left out when the handle is named like the parameter (SPEC.md section 8.1)
         "file" => format!("`file_close({}) otherwise ...`", close_arg("handle", name)),
+        "file_table" => format!("`file_table_close({}) otherwise ...`", close_arg("table", name)),
         "connection" => format!("`connection_close({}, linger_milliseconds: 1000) ...`", close_arg("peer", name)),
         "region" => format!("`region_release({});`", close_arg("memory", name)),
         "queue" => format!("`queue_release({});`", close_arg("messages", name)),

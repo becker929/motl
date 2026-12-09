@@ -74,10 +74,18 @@ pub enum Flow {
 /// An open OS resource, behind a handle value.
 pub enum Resource {
     File(File),
+    FileTable(FileTable),
     Listener(TcpListener),
     Conn(TcpStream),
     Region(Region),
     Queue(Queue),
+}
+
+/// A file table (SPEC.md section 9.2): the files it holds, in place order,
+/// and how many it may hold.
+pub struct FileTable {
+    pub files: Vec<File>,
+    pub capacity: u64,
 }
 
 /// A queue (SPEC.md section 9.7): the messages waiting, oldest first, and
