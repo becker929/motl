@@ -51,6 +51,11 @@ Anthony reads MotL on GitHub on his phone, where the code view doesn't wrap. On 
 | A comment at the end of a line too wide | Leave it; move it above the line | Move it above the line | Decided |
 | Flat code | A norm in SPEC section 17; a check | A norm, measured: `tools/flatness.py` counts the corpus's wrapped statements and calls inside calls inside calls. The corpus was rewritten with `let` to bring them down | Decided |
 | What `motlfmt` must print | The v0.3 form; the 40-column form | The 40-column form, comments wrapped included | Decided |
+| Plain words the lexicon lacked | Rename around them; add them | Add them. Six passes over the corpus were refused `both`, `whole`, `largest`, `least`, `list`, `sort`, `short` and others, and settled for blander names. 28 words joined `core` | Decided |
+| A `set` that is too long | Break inside its value; break after `to` | After `to`, as a `let` breaks after `=` | Decided |
+| Naming a slice | Slices only as arguments (today); a `let` that names a view | Raised. `print_bytes(bytes: line from 0 until count)` can't be split, so it wraps. A named view would need the borrow rules of handles | Open |
+| Dropping a label | Only when the variable has the parameter's name (today); also for a short prefix | Raised. Variables get renamed to `values` or `handle` just to drop a label. Kept as is for now: the rule is one a reader can say aloud | Open |
+| A guard held in a `let` | Proofs see only the condition written in the `if` (today); follow a `let bool` back | Raised. `if not(or(less(...), less(...))) then` stays nested because a named `bool` proves nothing. Following a `let` is small in the checker, and would let the guard be read in two short lines | Open |
 
 ### Stable
 
