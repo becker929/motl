@@ -1027,6 +1027,8 @@ Clang writes each function's frame size to a `.su` file. The driver takes the ca
 
 The report goes to standard error after the program's own output, or with `--report FILE` to that file. It gives the number of samples and the wall time, then three tables of the top 15, in columns that fit a phone: self time by function (samples where the function is running), total time by function (samples where it is anywhere on the stack), and self time by line, as `src/synth.motl:155` with the line's text beneath.
 
+A line's share is where `-O2` put the machine code, not what the line costs. A copy that the optimizer keeps in registers shows the loads and stores the work needs on the copy's line. In the `realtime` synthesizer, the lines that copy a voice out of its array and write it back take about half the samples. Rewriting the C to use the voice in place, through a pointer, made the render 19% slower. Change code because a measurement says it helps, not because the profile points at a line.
+
 ## 16. Where this file narrows the design doc
 
 - **No `set` mode, no allocators.** Values only means every array lives in a variable, so nothing needs allocating, and no program here needs a callee to initialize a caller's variable. Both come back with references.
