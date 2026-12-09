@@ -67,6 +67,7 @@ counter: a variable that counts up
 create: make something new that did not exist
 current: the one in use now
 cycle: a chain that leads back to where it started
+data: the values a program reads, keeps or writes
 denied: refused
 describe: say what something is
 destination: the place that data is moved to
@@ -112,6 +113,7 @@ first: coming before all others
 flag: a bool that records whether something happened
 flags: more than one flag
 flipped: turned to the opposite value
+float: a number with a fractional part, stored in IEEE 754 form
 floor: rounding down, toward negative infinity
 folder: a directory in a file system
 forever: with no end
@@ -152,6 +154,7 @@ index: the position of an element in an array, counted from 0
 inner: the one inside another
 input: data that comes into a program
 inside: within the bounds of
+integer: a whole number
 io: input and output
 is: has the property that follows
 item: one thing in a collection
@@ -183,6 +186,7 @@ many: a large number of
 match: a case where two values agree
 maximum: the largest of the values
 maybe: possibly present, an optional
+measure: find a quantity's size; or the size found
 memory: storage a program reads and writes while it runs
 message: a piece of text that tells something
 middle: the position halfway between the ends
@@ -327,6 +331,8 @@ timeout: the longest time to wait
 tiny: very small
 to: into, as when converting one form to another
 too: more than allowed
+tool: a program or function used to make or change something
+tools: more than one tool
 top: the highest part
 total: a running sum
 true: the bool value that is not false
@@ -343,6 +349,7 @@ under: inside a directory, and never leaving it
 unexpected: not one of the cases planned for
 unknown: not known
 unused: never used
+usage: how a program is meant to be started
 use: an act of using
 value: a piece of data
 values: more than one value

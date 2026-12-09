@@ -1,6 +1,6 @@
 # Target programs
 
-These are the five programs the design doc names as v0.1's proof. Each is yours to write by hand in MotL. This folder holds what you need to know you're done: a brief, input fixtures, and a checker. There are no MotL solutions here.
+The first five are the programs the design doc names as v0.1's proof; `wav_tools` is the first of phase 3's audio programs (ROADMAP.md). Each is yours to write by hand in MotL. This folder holds what you need to know you're done: a brief, input fixtures, and a checker. There are no MotL solutions here.
 
 | Program | What it exercises |
 |---|---|
@@ -9,11 +9,12 @@ These are the five programs the design doc names as v0.1's proof. Each is yours 
 | [game_loop](game_loop/README.md) | a paced simulation loop: the clock, sleeping and frame timing |
 | [mp3_to_wav](mp3_to_wav/README.md) | bit-level parsing, Huffman tables, big constant tables, floats, the stack bound under load |
 | [http_server](http_server/README.md) ([tutorial](http_server/TUTORIAL.md)) | sockets, error unions on every call, move-only handles, timeouts, byte parsing |
+| [wav_tools](wav_tools/README.md) | regions, program arguments, the math library, choices with data, WAV files, BS.1770 loudness |
 
 ## How to work on one
 
 1. In the IDE, make a new program package named after the target, like `http_server`.
-2. Copy the target's `fixtures` folder into the package folder, so Run finds the files. The IDE gives the package its target's lexicon in `motl.toml` (`net`, `graph`, `time`, `audio` or `parse`), so names can use that domain's words. Run uses the package folder as the current directory.
+2. Copy the target's `fixtures` folder into the package folder, so Run finds the files. The IDE gives the package its target's lexicons in `motl.toml` (`net`, `graph`, `time`, `audio`, `math` or `parse`), so names can use that domain's words. Run uses the package folder as the current directory.
 3. Write it. Run and Test as you go; the error messages say what MotL wants.
 4. Check it:
 
@@ -27,6 +28,6 @@ For the HTTP server there's also a fuzzer, [fuzz_http.py](fuzz_http.py), which s
 
 The checker builds the package with the driver (checker, stack bound and all), copies the fixtures into a fresh directory, runs the program there, and compares.
 
-Programs get no command-line arguments in v0.2, so each one reads and writes fixed file names in the current directory.
+The v0.1 programs read and write fixed file names in the current directory. `wav_tools` takes its files as arguments (SPEC.md section 9.5).
 
-`python3 -I targets/make_fixtures.py` regenerates the fixtures for the first, second, third and fifth programs from reference implementations written in Python. The MP3 fixtures are made with ffmpeg (see that README).
+`python3 -I targets/make_fixtures.py` regenerates the fixtures for every program but `mp3_to_wav` from reference implementations written in Python (for `wav_tools`, [bs1770.py](bs1770.py)). The MP3 fixtures are made with ffmpeg (see that README).

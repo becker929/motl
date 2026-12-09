@@ -1,0 +1,69 @@
+$ wav_tools measure voice_16.wav
+loudness -27.37 LUFS, peak -12.96 dBFS
+exit 0
+
+$ wav_tools measure drums_24.wav
+loudness -18.33 LUFS, peak -3.41 dBFS
+exit 0
+
+$ wav_tools measure pad_float.wav
+loudness -19.62 LUFS, peak -12.71 dBFS
+exit 0
+
+$ wav_tools measure quiet_tail_16.wav
+loudness -23.69 LUFS, peak -20.00 dBFS
+exit 0
+
+$ wav_tools measure silence_16.wav
+silent
+exit 0
+
+$ wav_tools measure short_16.wav
+silent
+exit 0
+
+$ wav_tools measure not_a_wav.wav
+not a WAV file
+exit 1
+
+$ wav_tools measure eight_bit.wav
+unsupported format
+exit 1
+
+$ wav_tools measure missing.wav
+can't open the file
+exit 1
+
+$ wav_tools normalize voice_16.wav voice_out.wav -16
+gain 11.37 dB
+exit 0
+
+$ wav_tools normalize drums_24.wav drums_out.wav -14
+gain 2.41 dB, limited
+exit 0
+
+$ wav_tools normalize pad_float.wav pad_out.wav -23
+gain -3.38 dB
+exit 0
+
+$ wav_tools normalize quiet_tail_16.wav quiet_out.wav -18
+gain 5.69 dB
+exit 0
+
+$ wav_tools normalize silence_16.wav silence_out.wav -16
+silent
+exit 1
+
+$ wav_tools normalize voice_16.wav pad_float.wav -16
+can't write the output
+exit 1
+
+$ wav_tools normalize voice_16.wav loud_out.wav loud
+usage: wav_tools measure FILE
+       wav_tools normalize FILE OUTPUT TARGET
+exit 2
+
+$ wav_tools measure
+usage: wav_tools measure FILE
+       wav_tools normalize FILE OUTPUT TARGET
+exit 2
