@@ -192,7 +192,9 @@ const MOST_REGION_BYTES: u64 = 1 << 40;
 /// `region_take(inout memory, count: n)` for the `slice of T` its
 /// `mutable` declares: `n` elements of T, every one zero. The region is
 /// charged as the runtime charges it, `n` times T's size in C from the next
-/// multiple of 16 bytes, so `no_room` comes exactly when it does there.
+/// multiple of 16 bytes of its newest block, or from the start of a new
+/// block as big as the first or the take. So it grows, and fails with
+/// `no_room` past 1 TiB in all, exactly when it does there.
 fn region_take<'p>(m: &mut Machine<'p>, f: &mut Frame<'p>, e: &'p Expr, args: &'p [Arg]) -> Eval<Result<Value, Value>> {
     let pos = e.pos;
     let (Type::Slice(elem), [memory, count]) = (m.ty(e)?, args) else { return Err(bug(pos)) };
@@ -206,23 +208,28 @@ fn region_take<'p>(m: &mut Machine<'p>, f: &mut Frame<'p>, e: &'p Expr, args: &'
             m.location(pos, Some(f.module))
         )));
     };
-    let Region { size, used } = *region(m, h, pos)?;
+    let Region { size, used, first, total } = *region(m, h, pos)?;
     let no_room = Ok(Err(Value::Choice(system::MEMORY_NO_ROOM, None)));
-    // As motl_region_take: align the start, then the bytes must fit.
-    let start = match used % 16 {
-        0 => used,
-        rest => match used.checked_add(16 - rest) {
-            Some(start) => start,
-            None => return no_room,
-        },
-    };
+    // As motl_region_take: the bytes, then the start in the newest block,
+    // aligned to 16, or a new block.
     let Some(bytes) = count.checked_mul(layout.size) else { return no_room };
-    if start > size || bytes > size - start {
-        return no_room;
-    }
+    let start = used.div_ceil(16).saturating_mul(16);
+    let grown = if bytes == 0 {
+        None
+    } else if size > 0 && start <= size && bytes <= size - start {
+        Some(Region { size, used: start + bytes, first, total })
+    } else {
+        let grow = bytes.max(first);
+        if grow > MOST_REGION_BYTES - total {
+            return no_room;
+        }
+        Some(Region { size: grow, used: bytes, first, total: total + grow })
+    };
     let n = m.room_for(count, layout.weight, pos)?;
     let values = if n == 0 { Vec::new() } else { vec![m.layouts.zero(m.p, &elem, pos)?; n] };
-    region(m, h, pos)?.used = start + bytes;
+    if let Some(grown) = grown {
+        *region(m, h, pos)? = grown;
+    }
     Ok(Ok(Value::Slice(Rc::new(values), 0, n)))
 }
 
@@ -443,7 +450,7 @@ fn runtime(m: &mut Machine<'_>, name: &str, values: &mut [Value], pos: Pos, modu
             if size > MOST_REGION_BYTES {
                 return either(Err(system::MEMORY_NO_MEMORY));
             }
-            ok(open(m, Resource::Region(Region { size, used: 0 })))
+            ok(open(m, Resource::Region(Region { size, used: 0, first: size, total: size })))
         }
         "region_release" => {
             close(m, handle(values, 0, pos)?, pos)?;

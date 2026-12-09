@@ -105,9 +105,14 @@ static inline uint64_t motl_check_slice(uint64_t lo, uint64_t hi, uint64_t len) 
 typedef struct { int32_t fd; } motl_file;
 typedef struct { int32_t fd; } motl_listener;
 typedef struct { int32_t fd; } motl_conn;
-/* A region (SPEC.md section 9.6): memory reserved at run time, taken from in
- * order and released all at once. base is NULL for a region of 0 bytes. */
-typedef struct { uint8_t *base; uint64_t size; uint64_t used; } motl_region;
+/* A region (SPEC.md section 9.6): memory reserved at run time in blocks,
+ * taken from in order and released all at once. block is the newest block,
+ * or NULL while a region of 0 bytes has none. Each block begins with a
+ * header of MOTL_REGION_HEADER bytes that points to the block before it,
+ * and its memory follows: size bytes, of which used are taken. first is
+ * the first block's size, and total the size of every block together. */
+typedef struct { uint8_t *block; uint64_t size; uint64_t used; uint64_t first; uint64_t total; } motl_region;
+#define MOTL_REGION_HEADER 16
 /* A queue (SPEC.md section 9.7): messages of one value type passed between
  * threads. The state lives on the heap, so every thread that has a pointer
  * to the handle sees the same queue. */
@@ -163,8 +168,15 @@ typedef struct { motl_queue_state *state; } motl_queue;
 /* Regions (SPEC.md section 9.6). The memory starts zeroed and is never reused
  * before the region is released, so everything taken starts at zero.
  * motl_region_take takes count elements of size bytes each, aligned to 16
- * bytes; *out is written only on success. The emitted C passes the element
- * size as sizeof(T), the one sizeof the emitted-C checker allows. */
+ * bytes from the start of the newest block's memory. When they don't fit
+ * there, it takes a new block from the system, as big as the first block
+ * or as the take, whichever is bigger, and they start it; the rest of the
+ * old block is never used. A take of no bytes gives NULL and changes
+ * nothing. no_room: count * size overflows, the blocks would hold more
+ * than 2^40 bytes in all, or the system gives no block; the region is as
+ * it was. *out is written only on success. The emitted C passes the
+ * element size as sizeof(T), the one sizeof the emitted-C checker allows.
+ * motl_region_release frees every block. */
 uint32_t motl_region_create(uint64_t bytes, motl_region *out);
 uint32_t motl_region_take(motl_region *memory, uint64_t count, uint64_t size, void **out);
 void motl_region_release(motl_region memory);

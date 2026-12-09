@@ -701,13 +701,13 @@ The variants, in ordinal order, and the errno values each maps from. Any other e
 
 ### 9.6 Regions
 
-A **region** is memory reserved while the program runs, for data whose size is known only then, such as the samples of a WAV file. `region` is a handle (section 7): made once, released once, never copied.
+A **region** is memory reserved while the program runs, for data whose size is known only then, such as the samples of a WAV file. It grows as it is taken from, a block at a time. `region` is a handle (section 7): made once, released once, never copied.
 
 | Function | Signature |
 |---|---|
-| `region_create` | `takes bytes: u64 returns region fails memory_error` — reserves `bytes` bytes; fails with `no_memory` if the system won't give them |
-| `region_take` | `takes inout memory: region, count: u64 returns slice of T fails memory_error` — `count` elements of type T from the region, every one zero; fails with `no_room` if the region hasn't enough left |
-| `region_release` | `takes sink memory: region` — gives the region's memory back |
+| `region_create` | `takes bytes: u64 returns region fails memory_error` — reserves a first block of `bytes` bytes; fails with `no_memory` if the system won't give them |
+| `region_take` | `takes inout memory: region, count: u64 returns slice of T fails memory_error` — `count` elements of type T from the region, every one zero; when they don't fit, it takes another block from the system, and fails with `no_room` if the system won't give it |
+| `region_release` | `takes sink memory: region` — gives every block back |
 
 `region_take` gives a slice, and a slice from a region is held by a `mutable` declared with its type: `mutable samples: slice of f32 = region_take(inout memory, count: frames) otherwise ... end otherwise`. The declared type gives T, any value type. That is the only place `region_take` may appear: anywhere else it is `slice_position` at its name (`slice_position.take`). A `mutable` declared `slice of T` with any other value is `slice_position` at `slice`, as before.
 
@@ -715,7 +715,9 @@ Such a variable does what a slice parameter does: index it, `set` its elements, 
 
 Its memory belongs to the region. Once the region is released (or passed on with `sink`), using a slice taken from it is `handle_used_after_close` at the slice's name (`handle_used_after_close.slice`), by the handle walk (section 11.3). Memory is taken in order and never given back on its own: the whole region is released at once. A path that ends in `exit` releases nothing.
 
-A region of more than 2^40 bytes (1 TiB) always fails with `no_memory`. The runtime aligns each take to 16 bytes. `count` times the element's size must fit in the rest of the region, after alignment, or the take fails with `no_room` and takes nothing.
+**How a region grows.** The runtime aligns each take to 16 bytes from the start of the region's newest block, and takes `count` times the element's size in C from there. When that doesn't fit in what is left of the block, the take gets a new block from the system, as big as the first block or as the take, whichever is bigger, and starts it. The rest of the old block is never used, and nothing taken moves: a slice taken earlier stays as it was. So `region_create`'s `bytes` is where the region starts, not a limit: a good guess is one block, and a poor one only more blocks. A take of no bytes takes nothing and always succeeds.
+
+A region never holds more than 2^40 bytes (1 TiB) in all, counting every block. `region_create` with more fails with `no_memory`. A take fails with `no_room`, and takes nothing, when `count` times the element's size doesn't fit in a `u64`, when its new block would take the region past 1 TiB, or when the system won't give the block.
 
 ### 9.7 Queues
 

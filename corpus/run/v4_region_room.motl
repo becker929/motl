@@ -1,5 +1,5 @@
 // expect: exit 0
-// region_take fails with no_room exactly when the C runtime does: each take starts 16-byte aligned, and an element takes the bytes C lays it out in (SPEC.md section 9.6).
+// region_take grows a region that is full, so it fails with no_room only when the bytes overflow or the region would hold more than 1 TiB in all, exactly when the C runtime does: each take starts 16-byte aligned, and an element takes the bytes C lays it out in (SPEC.md section 9.6).
 choice sound
  rest
  kick with pitch: f32, level: u8
