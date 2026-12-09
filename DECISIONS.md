@@ -21,6 +21,18 @@ Each row names a choice, the options, and what was decided. Status moves from Op
 | Limits | Those of v0.6; larger | 64 tracks, groups included; 512 bars; any number of stems. Still 4/4 and one tempo | Decided |
 | Output | 32-bit float; 24-bit | 32-bit float still. zpkt's export makes the 24-bit master from it, as it does from a Live bounce | Decided |
 
+### From the song's friction log
+
+The MotL solution of `song` (4,201 lines, 9 Dec) passes the checker 106 of 106 and matches the reference on 1,260 random projects; release, debug and the interpreter agree on every command. Its author logged 14 compile errors before the first build. These rows take the ones that cost something. The rest stay as they are: `from`, `at` and `ceiling` stay reserved, and a function still can't return a slice (slices are views made for one call).
+
+| Decision | Options | Decided | Status |
+| --- | --- | --- | --- |
+| Several open files | Handles in arrays and structs; one render pass per file; one handle that owns several files | One handle that owns several files: it is created with a capacity, opens files into numbered places, writes to a place by its number, and closes every file it holds when it is given up (`sink`). Each handle stays in one variable, so the rule that every handle is closed exactly once is still checked where it is written. Both `engine` and `song` hit this: `song` renders once per output, 9.1 s against 5.4 s for the mix alone | Decided |
+| Sizing regions | `size_of` a type; regions that grow; guess | Regions grow: a take that doesn't fit gets another block from the system, at least as big as the region's first block and big enough for the take, and `region_release` frees every block. `region_create`'s bytes are the first block's size. `memory_error.no_room` then means the system refused. The fuzz found a bug that was exactly a wrong guess (the outputs' paths left out of the room), and a choice's C form holds every variant, so a guess can't be checked by reading the source | Decided |
+| Guards on constants | Only variables; constants too | A constant is a value that can't change, so a guard proves it as it proves a `let`. The `[unproven_index]` help already suggested that guard | Decided |
+| `minimum` as a bound | Prove nothing; prove both | `minimum(a, b)` is at most `a` and at most `b`, so `for index in 0 until minimum(count, length(values: s))` proves `s at index` | Decided |
+| A loop over two literals | `i64`, as a literal alone is; `u64` | `u64` when neither bound is negative: a loop over literals counts, and counts and indexes are `u64`. A negative bound keeps `i64` | Decided |
+
 ### Self-hosting opens
 
 | Decision | Options | Decided | Status |
