@@ -1,0 +1,9 @@
+// expect: error shadowing 5:7
+function main
+ let scratch: i64 = 1;
+ if true then
+  let scratch: i64 = 2;
+  print_i64(value: scratch);
+ end if
+ print_i64(value: scratch);
+end function

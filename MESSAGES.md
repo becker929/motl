@@ -981,9 +981,9 @@ M: `${name}` is already the name of a module this file uses.
 H: A name means one thing. Pick another name for this one.
 
 [shadowing.local]
-# The name is already a parameter or local in this function.
-M: `${name}` is already declared in this function, on line ${line}.
-H: A name means one thing within a function, even in separate blocks. Pick another name.
+# The name is a parameter or local still in reach here.
+M: `${name}` is already declared on line ${line}, and is still in reach here.
+H: While a name is in reach it means one thing. Pick another name, or move this into a block of its own after the first one ends.
 ```
 
 ### unknown_name

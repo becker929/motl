@@ -993,8 +993,8 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "shadowing.local",
-        message: r#"`${name}` is already declared in this function, on line ${line}."#,
-        help: r#"A name means one thing within a function, even in separate blocks. Pick another name."#,
+        message: r#"`${name}` is already declared on line ${line}, and is still in reach here."#,
+        help: r#"While a name is in reach it means one thing. Pick another name, or move this into a block of its own after the first one ends."#,
         names: false,
     },
     Template {

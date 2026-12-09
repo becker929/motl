@@ -429,7 +429,9 @@ impl<'a> Fx<'a> {
             self.report("shadowing.function", pos, &[("name", name), ("kind", item_kind), ("line", &line)]);
         } else if self.module.use_names.contains_key(name) {
             self.report("shadowing.module", pos, &[("name", name)]);
-        } else if let Some(earlier) = self.locals.iter().find(|l| l.name == name) {
+        } else if let Some(earlier) = self.visible(name).and_then(|i| self.locals.get(i)) {
+            // Only a name still in reach is taken: sibling blocks may reuse
+            // one (SPEC.md section 7.1).
             let line = earlier.pos.line.to_string();
             self.report("shadowing.local", pos, &[("name", name), ("line", &line)]);
         }

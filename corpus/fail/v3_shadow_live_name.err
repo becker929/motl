@@ -1,0 +1,2 @@
+error: shadowing at 5:7: `scratch` is already declared on line 3, and is still in reach here.
+  help: While a name is in reach it means one thing. Pick another name, or move this into a block of its own after the first one ends.
