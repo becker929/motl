@@ -4,6 +4,7 @@
 //!   motlc INPUT.motl -o OUTPUT.c
 //!   motlc build PACKAGE_DIR -o OUTPUT.c
 //!   motlc test INPUT.motl|PACKAGE_DIR -o OUTPUT.c
+//!   motlc fmt ...   (the stored form; `motlc fmt` alone says how)
 
 #![forbid(unsafe_code)]
 
@@ -12,7 +13,7 @@ use std::sync::Mutex;
 
 use motlc::{CompileError, Pos};
 
-const USAGE: &str = "usage: motlc INPUT.motl -o OUTPUT.c\n       motlc build PACKAGE_DIR -o OUTPUT.c\n       motlc test INPUT.motl|PACKAGE_DIR -o OUTPUT.c";
+const USAGE: &str = "usage: motlc INPUT.motl -o OUTPUT.c\n       motlc build PACKAGE_DIR -o OUTPUT.c\n       motlc test INPUT.motl|PACKAGE_DIR -o OUTPUT.c\n       motlc fmt ...";
 
 enum Failure {
     Error(CompileError),
@@ -44,6 +45,16 @@ static PANIC_AT: Mutex<Option<String>> = Mutex::new(None);
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == "fmt") {
+        let rest = args.get(1..).unwrap_or_default().to_vec();
+        let Some((out, err, status)) = motlc::on_big_stack(move || motlc::fmt(&rest)) else {
+            eprintln!("motlc: internal error in fmt");
+            return ExitCode::from(1);
+        };
+        print!("{out}");
+        eprint!("{err}");
+        return ExitCode::from(status);
+    }
     let (input, output, mode) = match args.as_slice() {
         [mode, input, flag, output] if flag == "-o" && (mode == "build" || mode == "test") => {
             (input.clone(), output, Some(mode.clone()))

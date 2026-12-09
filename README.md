@@ -40,9 +40,9 @@ end function
 
 **Every mark has one job, and everything else is a word.** Parentheses hold a call's arguments, and nothing else: an array is `array(1, 2)`, a struct value is `point(east: 1, north: 2)`. An operation takes its arguments in order, `add(count, 1)`; every other call labels each argument with its parameter's name, `area(width: 3, height: 4)`, unless the argument is a variable of that name, `area(width, height: 4)`. Indexing is `values at index`, a slice is `buffer from 0 to count`, a type is `array 4 of u8`, `slice of u8` or `optional i64`, a conversion is `convert count to u8`, and a change is `set count to 1;`. Blocks open with a word (`then`, `do`, or the header itself) and close with `end` and the word they close: `end if`, `end while`, `end function`.
 
-**A program is stored one way and shown any way.** Whitespace means nothing to the compilers: the words and marks carry the structure. A file holds the stored form, which `tools/format.py` prints from the syntax tree: 1 space of indentation a block, one statement a line, never wrapped, fixed spacing. `make check` fails on a program not in that form. The IDE shows code at the indent and width you pick (`1 space, fit` suits a phone) and saves the stored form, numbering the lines as the file does.
+**A program is stored one way and shown any way.** Whitespace means nothing to the compilers: the words and marks carry the structure. A file holds the stored form, which `motlc fmt` prints from the compiler's own syntax tree: 1 space of indentation a block, one statement a line, never wrapped, fixed spacing. `make check` fails on a program not in that form. The IDE shows code at the indent and width you pick (`1 space, fit` suits a phone) and saves the stored form, numbering the lines as the file does.
 
-**Nothing is guessed.** The grammar is LL(1), and `tools/grammar.py` proves it from `grammar.ebnf` on every `make check`. `tools/read_aloud.py` says a program in words and checks that each program has one spoken form. `tools/upgrade.py` converts v0.1 programs to v0.2.
+**Nothing is guessed.** The grammar is LL(1), and `tools/grammar.py` proves it from `grammar.ebnf` on every `make check`. `tools/read_aloud.py` says a program in words and checks that each program has one spoken form.
 
 ## Commands
 
@@ -80,7 +80,7 @@ python3 -I targets/check.py http_server workspace/http_server   # check a target
 | `lexicon/` | the words names are made of: `core.txt` for every program, plus one file per domain (`net`, `audio`, `graph`, `parse`, `time`, `math`). Each word appears once, with what it means |
 | `unicode/` | Unicode 13.0.0 data for the NFC check |
 | `corpus/` | programs that must run, trap, fail with a named error, or pass and fail tests, plus packages (see `corpus/README.md`) |
-| `tools/` | the driver (`motl.py`), the emitted-C checker (`check_c.py`), the corpus runner, the snapshot tool, the grammar checker, the formatter (`format.py`), the reading-aloud test and the v0.1 converter (`upgrade.py`) |
+| `tools/` | the driver (`motl.py`), the emitted-C checker (`check_c.py`), the corpus runner, the snapshot tool, the grammar checker and the reading-aloud test |
 | `ide/` | the IDE: `server.py`, the lldb helper `debugger.py`, and the page. It shows MotL at the indent and width you pick, names each mark's job on hover and draws each level of indentation as a rail |
 | `targets/` | the five target programs: briefs, fixtures and a checker, no solutions |
 | `docs/` | notes, such as `compcert.md`, which records that CompCert 3.18 compiles MotL's C on this Mac |
@@ -106,6 +106,6 @@ To add a word to MotL, add a line to the right file in `lexicon/` (keep it sorte
 - CompCert is checked (see `docs/compcert.md`), but the driver builds with clang only.
 - A value of the wrong kind inside an array or struct literal (`none` in an `array 4 of i64`) gets the numeric-conversion help line, which doesn't fit. It needs its own MESSAGES.md entry.
 - `else` followed by `if` always continues the chain, so an `else` block can't begin with an `if`. Writing one leaves an extra `end if`, and the error is about the `end` after it, not the `else`. It needs its own MESSAGES.md entry.
-- `tools/format.py` keeps each comment where it was, except inside a statement: a comment after a token there moves to the end of the statement's line, and one on a line of its own moves below the statement.
+- `motlc fmt` keeps each comment where it was, except inside a statement: a comment after a token there moves to the end of the statement's line, and one on a line of its own moves below the statement.
 - A program nests at most 200 levels deep (SPEC.md section 4.3). Still, a `match` with more than about 250 arms, or a long `else if` chain inside deep code, is emitted as C nested deeper than clang's limit of 256 brackets, and clang rejects it.
 - With one compiler, nothing checks it against a second reading of SPEC.md until the interpreter arrives in phase 3.

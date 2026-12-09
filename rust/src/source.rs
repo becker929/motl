@@ -26,7 +26,24 @@ pub fn load(bytes: &[u8]) -> Result<Source> {
     if crate::nfc::first_change(&chars).is_some() {
         return Err(CompileError::new("not_nfc", Pos::START, &[]));
     }
+    let source = positioned(chars);
 
+    if !source.chars.is_empty() && source.chars.last() != Some(&'\n') {
+        return Err(CompileError::new("bad_whitespace.final_newline", source.end_pos(), &[]));
+    }
+    if let Some(i) = source.chars.windows(2).position(|pair| pair == [' ', '\n']) {
+        return Err(CompileError::new("bad_whitespace.trailing_space", source.pos(i), &[]));
+    }
+    Ok(source)
+}
+
+/// The text with no file checks, for `motlc fmt`, which removes the
+/// whitespace they would reject.
+pub fn text(text: &str) -> Source {
+    positioned(text.chars().collect())
+}
+
+fn positioned(chars: Vec<char>) -> Source {
     let mut positions = Vec::with_capacity(chars.len());
     let (mut line, mut col) = (1, 1);
     for &c in &chars {
@@ -38,15 +55,7 @@ pub fn load(bytes: &[u8]) -> Result<Source> {
             col += 1;
         }
     }
-    let source = Source { chars, positions };
-
-    if !source.chars.is_empty() && source.chars.last() != Some(&'\n') {
-        return Err(CompileError::new("bad_whitespace.final_newline", source.end_pos(), &[]));
-    }
-    if let Some(i) = source.chars.windows(2).position(|pair| pair == [' ', '\n']) {
-        return Err(CompileError::new("bad_whitespace.trailing_space", source.pos(i), &[]));
-    }
-    Ok(source)
+    Source { chars, positions }
 }
 
 #[cfg(test)]

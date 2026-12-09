@@ -397,9 +397,23 @@ impl Lexer<'_> {
     }
 }
 
+/// A comment, for `motlc fmt`: the index of the token after it, its line,
+/// and its text.
+pub struct Comment {
+    pub before: usize,
+    pub line: u32,
+    pub text: String,
+}
+
 /// Splits the source into tokens, ending with `Eof` at the end position,
 /// or with an `Error` token at the first lexing error.
 pub fn lex(source: &Source) -> (Vec<Token>, Option<CompileError>) {
+    let mut comments = Vec::new();
+    lex_keeping_comments(source, &mut comments)
+}
+
+/// [`lex`], and the comments it skipped.
+pub fn lex_keeping_comments(source: &Source, comments: &mut Vec<Comment>) -> (Vec<Token>, Option<CompileError>) {
     let lexer = Lexer { chars: &source.chars };
     let mut tokens: Vec<Token> = Vec::new();
     let mut i = 0;
@@ -414,7 +428,9 @@ pub fn lex(source: &Source) -> (Vec<Token>, Option<CompileError>) {
             continue;
         }
         if c == '/' && lexer.at(i + 1) == Some('/') {
-            i = lexer.run(i + 2, |c| ('\x20'..='\x7e').contains(&c));
+            let end = lexer.run(i + 2, |c| ('\x20'..='\x7e').contains(&c));
+            comments.push(Comment { before: tokens.len(), line: pos.line, text: lexer.text(i, end) });
+            i = end;
             continue;
         }
         let result = if let Some(end) = lexer.float(i) {

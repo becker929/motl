@@ -1,6 +1,6 @@
 # The corpus
 
-Programs every compiler must handle identically. `make test` runs them all against every built compiler. The files themselves are the source: edit them directly. Files starting with `v1_` began in MotL v0.1, and `v2_` in v0.2; `tools/upgrade.py` converted the v0.1 programs to v0.2 syntax, and moved each expected error position to where the same token now stands.
+Programs every compiler must handle identically. `make test` runs them all against every built compiler. The files themselves are the source: edit them directly. Files starting with `v1_` began in MotL v0.1, and `v2_` in v0.2; a converter, now in git history, moved them to v0.2 syntax.
 
 | Directory | Built with | First line | Also |
 |---|---|---|---|

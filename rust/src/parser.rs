@@ -37,6 +37,20 @@ struct Parser<'a> {
     level: u32,
     /// The last token, which `peek` returns if `next` is ever out of range.
     last: Token,
+    /// Where each line of the stored form begins, for `motlc fmt`.
+    layout: Layout,
+}
+
+/// The stored form's lines, as the parser finds them (SPEC.md section 4.1).
+#[derive(Default)]
+pub struct Layout {
+    /// The token that begins each line, and the line's depth in blocks.
+    pub lines: Vec<(usize, u32)>,
+    /// The tokens that begin items: a blank line goes before each.
+    pub items: Vec<usize>,
+    /// Labels the stored form leaves out (SPEC.md section 8.1): the label
+    /// and its colon.
+    pub dropped: Vec<usize>,
 }
 
 /// `${found}`: how a token is shown in a message (MESSAGES.md section 3).
@@ -86,9 +100,12 @@ impl Parser<'_> {
 
     /// The current token begins a statement or item: only a lexing error
     /// here is reported.
-    fn starter(&mut self, _depth: u32) -> Result<()> {
+    fn starter(&mut self, depth: u32) -> Result<()> {
         if self.peek().kind == TokenKind::Error {
             return self.lex_error();
+        }
+        if self.layout.lines.last().map(|&(i, _)| i) != Some(self.next) {
+            self.layout.lines.push((self.next, depth));
         }
         Ok(())
     }
@@ -188,6 +205,7 @@ impl Parser<'_> {
         }
         let mut items = Vec::new();
         while self.peek().kind != TokenKind::Eof {
+            self.layout.items.push(self.next);
             items.push(self.item()?);
         }
         Ok(Module { uses, items, end: self.peek().pos })
@@ -938,6 +956,7 @@ impl Parser<'_> {
                                 | "inout" | "sink",
                         )
                 );
+                let label_at = self.next;
                 let (label, label_pos) = if labeled {
                     let label = self.advance()?;
                     self.advance()?;
@@ -961,6 +980,10 @@ impl Parser<'_> {
                     let kw = self.advance()?.text;
                     self.expr(Ctx::ModeValue(&kw))?
                 };
+                let same_name = matches!(&expr.kind, ExprKind::Path(p) if p.parts.is_empty() && p.root == label);
+                if labeled && (same_name || (callee.parts.is_empty() && is_operation(&callee.root))) {
+                    self.layout.dropped.extend([label_at, label_at + 1]);
+                }
                 args.push(Arg { mode, pos: arg_pos, expr, label, label_pos });
                 if self.is_punct(Punct::Comma) {
                     self.advance()?;
@@ -989,6 +1012,10 @@ fn path_last_name(path: &Path) -> String {
 }
 
 pub fn parse(tokens: Vec<Token>, chars: &[char], lex_error: Option<CompileError>) -> Result<Module> {
+    parser(tokens, chars, lex_error).module()
+}
+
+fn parser(tokens: Vec<Token>, chars: &[char], lex_error: Option<CompileError>) -> Parser<'_> {
     let end = chars.len();
     let last = tokens.last().cloned().unwrap_or(Token {
         kind: TokenKind::Eof,
@@ -997,7 +1024,26 @@ pub fn parse(tokens: Vec<Token>, chars: &[char], lex_error: Option<CompileError>
         start: end,
         end,
     });
-    Parser { tokens, chars, lex_error, next: 0, level: 0, last }.module()
+    Parser { tokens, chars, lex_error, next: 0, level: 0, last, layout: Layout::default() }
+}
+
+/// The stored form's lines of a file that parses, for `motlc fmt`.
+pub fn layout(tokens: Vec<Token>, chars: &[char], lex_error: Option<CompileError>) -> Result<Layout> {
+    let mut p = parser(tokens, chars, lex_error);
+    p.module()?;
+    Ok(p.layout)
+}
+
+/// The operations, whose arguments take no labels (SPEC.md section 8.1).
+pub const OPERATIONS: &[&str] = &[
+    "add", "subtract", "multiply", "divide", "divide_truncate", "divide_floor", "remainder", "modulo", "wrap_add",
+    "wrap_subtract", "wrap_multiply", "negate", "bit_and", "bit_or", "bit_exclusive_or", "bit_not", "shift_left",
+    "shift_right", "fused_multiply_add", "equal", "not_equal", "less", "less_or_equal", "greater", "greater_or_equal",
+    "and", "or", "not",
+];
+
+fn is_operation(name: &str) -> bool {
+    OPERATIONS.contains(&name)
 }
 
 /// MotL's keywords before they became whole words, and what they are now.

@@ -69,7 +69,7 @@ Explicit match arms added most of the new lines. Phase 2's node table should mor
 3. **Pin and default (phase 1).** Add `rust-toolchain.toml`. Make Rust the default in `tools/motl.py`, `targets/check.py` and the IDE. Keep zero dependencies, with a short written exception list.
 4. **Remove the others (phase 2).** Done 8 Dec. C, OCaml and the differential fuzzer are gone; git history keeps them, with the v0.2 corpus they agreed on.
 5. **One source for built-ins (phase 2).** Generate signatures and labels from SPEC's tables and `motl_rt.h`. Hand-copied tables drifted during the #4 merge.
-6. **One parser (phase 2).** Move formatting into the compiler as `motlc fmt`. The Python formatter's separate parser goes away.
+6. **One parser (phase 2).** Done 8 Dec. `motlc fmt` prints the stored form from the compiler's own parser; `tools/format.py`, its separate parser and the v0.1 converter are gone. It printed the same text as `format.py` for every program, view and document it parses.
 7. **Smaller code (phase 2).** One node table with typed ids, and one shared walker for the passes.
 8. **A second opinion (phase 3).** A reference interpreter runs programs; its results must match the compiled C. It brings back what three-way agreement gave, and later powers a step debugger.
 9. **Language server (phase 3).** Errors as you type, hover that shows `less(a, b)` as `a < b`, go-to-definition, fix-its from help texts.
