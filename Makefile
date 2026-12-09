@@ -1,7 +1,7 @@
 # MotL: the Rust compiler, one corpus, the runtime, the IDE.
 # C and OCaml were frozen at v0.2 and live in git history (ROADMAP.md, phase 2).
 
-.PHONY: all rust rust-target rust-check check check-steps test-long test-long-steps test fuzz-rust fuzz-interp kernel threads threads-tsan audio audio-device play stop lexicon wasm check-wasm profile-test
+.PHONY: all rust rust-target rust-check check check-steps selfhost-fmt test-long test-long-steps test fuzz-rust fuzz-interp kernel threads threads-tsan audio audio-device play stop lexicon wasm check-wasm profile-test
 
 all: rust
 
@@ -52,12 +52,18 @@ rust-check: rust
 check-steps: rust-check
 	python3 -I tools/lexicon.py
 	python3 -I tools/grammar.py
-	rust/target/release/motlc fmt --check corpus
+	rust/target/release/motlc fmt --check corpus selfhost
 	rust/target/release/motlc fmt --check --markdown README.md SPEC.md targets/http_server/TUTORIAL.md
 	python3 -I tools/read_aloud.py --check
 	python3 -I tools/lsp_check.py
 	python3 -I tools/test_build_cache.py
 	python3 -I tools/run_corpus.py rust interp
+
+# motlfmt, the formatter written in MotL (selfhost/fmt), against motlc fmt:
+# every program and mutated copies of each, in print and check mode, and
+# its --why against motlc's first error. About 25 s, so not in check-steps.
+selfhost-fmt: rust
+	python3 -I tools/selfhost_fmt.py
 
 # The long tier: the unit tests marked #[ignore] and 20,000 more fuzz cases.
 test-long-steps: all
