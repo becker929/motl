@@ -1,12 +1,16 @@
-// expect: error handle_used_after_close 11:34
+// expect: error handle_used_after_close 15:26
 function main
- mutable memory: region = region_create(bytes: 64) otherwise
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
   return;
  end otherwise
- mutable samples: slice of f32 = region_take(inout memory, count: 4) otherwise
+ mutable samples: slice of f32 =
+   region_take(inout memory,
+   count: 4) otherwise
   region_release(sink memory);
   return;
  end otherwise
  region_release(sink memory);
- print_u64(value: length(values: samples));
+ print_u64(
+   value: length(values: samples));
 end function

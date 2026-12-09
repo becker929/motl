@@ -1,8 +1,12 @@
-// expect: error not_realtime 5:31
-// queue_create takes memory, so a realtime function can't call it; it may
-// send and receive on a queue it is given.
-realtime function start_notes returns bool
- mutable notes: queue of u8 = queue_create(capacity: 4) otherwise
+// expect: error not_realtime 9:4
+// queue_create takes memory, so a
+// realtime function can't call it; it
+// may send and receive on a queue it is
+// given.
+realtime function start_notes
+  returns bool
+ mutable notes: queue of u8 =
+   queue_create(capacity: 4) otherwise
   return false;
  end otherwise
  queue_release(sink messages: notes);

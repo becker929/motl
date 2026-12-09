@@ -1,9 +1,14 @@
 // expect: trap overflow
-// A trap on any thread ends the whole program (SPEC.md sections 8.7 and
-// 10). The other thread looks for a message that never comes.
-function wait_forever takes inout notes: queue of u8
+// A trap on any thread ends the whole
+// program (SPEC.md sections 8.7 and
+// 10). The other thread looks for a
+// message that never comes.
+function wait_forever
+  takes inout notes: queue of u8
  while true do
-  let next: u8 = queue_receive(inout messages: notes) otherwise
+  let next: u8 =
+    queue_receive(
+    inout messages: notes) otherwise
    continue;
   end otherwise
   print_u64(value: convert next to u64);
@@ -11,11 +16,13 @@ function wait_forever takes inout notes: queue of u8
 end function
 
 function add_one takes value: u8
- print_u64(value: convert add(value, 1) to u64);
+ print_u64(
+   value: convert add(value, 1) to u64);
 end function
 
 function main
- mutable notes: queue of u8 = queue_create(capacity: 1) otherwise
+ mutable notes: queue of u8 =
+   queue_create(capacity: 1) otherwise
   exit(code: 1);
  end otherwise
  print(text: "start\n");

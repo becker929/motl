@@ -1,13 +1,18 @@
 // expect: exit 0
-// file_remove removes a file, or a symbolic link itself, never a directory
-// (SPEC.md section 9.2).
-constant path: array 9 of u8 = bytes_of(text: "notes.txt");
+// file_remove removes a file, or a
+// symbolic link itself, never a
+// directory (SPEC.md section 9.2).
+constant path: array 9 of u8 =
+  bytes_of(text: "notes.txt");
 
-constant under: array 11 of u8 = bytes_of(text: "notes.txt/a");
+constant under: array 11 of u8 =
+  bytes_of(text: "notes.txt/a");
 
-constant current: array 1 of u8 = bytes_of(text: ".");
+constant current: array 1 of u8 =
+  bytes_of(text: ".");
 
-constant text: array 6 of u8 = bytes_of(text: "hello\n");
+constant text: array 6 of u8 =
+  bytes_of(text: "hello\n");
 
 function show takes problem: file_error
  match problem
@@ -19,7 +24,14 @@ function show takes problem: file_error
    print(text: "not a directory\n");
   when file_error.bad_path then
    print(text: "bad path\n");
-  when file_error.permission_denied, file_error.already_exists, file_error.no_space, file_error.too_many_open, file_error.is_link, file_error.not_regular, file_error.io, file_error.unexpected then
+  when file_error.permission_denied,
+    file_error.already_exists,
+    file_error.no_space,
+    file_error.too_many_open,
+    file_error.is_link,
+    file_error.not_regular,
+    file_error.io,
+    file_error.unexpected then
    print(text: "other\n");
  end match
 end function
@@ -33,12 +45,17 @@ function remove takes name: slice of u8
 end function
 
 function main
- mutable out: file = file_create(path) otherwise
+ mutable out: file =
+   file_create(path) otherwise
   return;
  end otherwise
- // A file can be removed while it is open, and written until it is closed.
+ // A file can be removed while it is
+ // open, and written until it is
+ // closed.
  remove(name: path);
- _ = file_write(inout handle: out, bytes: text) otherwise
+ _ =
+   file_write(inout handle: out,
+   bytes: text) otherwise
   file_close(sink handle: out) otherwise
    return;
   end otherwise
@@ -47,13 +64,16 @@ function main
  file_close(sink handle: out) otherwise
   return;
  end otherwise
- mutable input: file = file_open_read(path) otherwise
+ mutable input: file =
+   file_open_read(path) otherwise
   show(problem: failure);
   remove(name: path);
-  mutable again: file = file_create(path) otherwise
+  mutable again: file =
+    file_create(path) otherwise
    return;
   end otherwise
-  file_close(sink handle: again) otherwise
+  file_close(
+    sink handle: again) otherwise
    return;
   end otherwise
   remove(name: under);
@@ -62,7 +82,8 @@ function main
   remove(name: path);
   return;
  end otherwise
- file_close(sink handle: input) otherwise
+ file_close(
+   sink handle: input) otherwise
   return;
  end otherwise
 end function

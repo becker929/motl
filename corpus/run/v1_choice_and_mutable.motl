@@ -6,7 +6,8 @@ end choice
 
 constant start: i64 = 2;
 
-public function next takes current: color returns color
+public function next
+  takes current: color returns color
  match current
   when color.red then
    return color.green;
@@ -22,6 +23,7 @@ function main
   set shade to next(current: shade);
   set count to subtract(count, 1);
  end while
- print_bool(value: equal(shade, color.red));
+ print_bool(
+   value: equal(shade, color.red));
  print(text: "\n");
 end function

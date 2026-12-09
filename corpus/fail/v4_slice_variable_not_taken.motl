@@ -1,5 +1,6 @@
 // expect: error slice_position 3:18
 function main
- mutable values: slice of u8 = bytes_of(text: "abc");
+ mutable values: slice of u8 =
+   bytes_of(text: "abc");
  print_u64(value: length(values));
 end function

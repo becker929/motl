@@ -1,9 +1,12 @@
-// expect: error type_mismatch 6:37
-// A block is samples of f32, as the device plays them (SPEC.md section
+// expect: error type_mismatch 9:13
+// A block is samples of f32, as the
+// device plays them (SPEC.md section
 // 9.8).
 function play takes inout device: audio
- mutable samples: array 64 of f64 = fill(value: 0.0);
- audio_write(inout device, samples: samples from 0 until 64) otherwise
+ mutable samples: array 64 of f64 =
+   fill(value: 0.0);
+ audio_write(inout device,
+   samples: samples from 0 until 64) otherwise
   return;
  end otherwise
 end function

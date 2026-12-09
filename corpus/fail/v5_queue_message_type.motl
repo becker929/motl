@@ -1,10 +1,13 @@
-// expect: error type_mismatch 7:45
-// A message has the queue's message type.
+// expect: error type_mismatch 10:13
+// A message has the queue's message
+// type.
 function main
- mutable notes: queue of u8 = queue_create(capacity: 4) otherwise
+ mutable notes: queue of u8 =
+   queue_create(capacity: 4) otherwise
   return;
  end otherwise
- queue_send(inout messages: notes, message: true) otherwise
+ queue_send(inout messages: notes,
+   message: true) otherwise
   queue_release(sink messages: notes);
   return;
  end otherwise

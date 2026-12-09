@@ -1,4 +1,5 @@
-// expect: error type_mismatch 3:14
+// expect: error type_mismatch 4:10
 function main
- print(text: less(array(print_u64, 2), 3));
+ print(
+   text: less(array(print_u64, 2), 3));
 end function

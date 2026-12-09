@@ -1,10 +1,12 @@
 // expect: exit 0
-function fibonacci takes count: i64 returns i64
+function fibonacci takes count: i64
+  returns i64
  mutable previous: i64 = 0;
  mutable current: i64 = 1;
  mutable step: i64 = 0;
  while less(step, count) do
-  let next: i64 = add(previous, current);
+  let next: i64 =
+    add(previous, current);
   set previous to current;
   set current to next;
   set step to add(step, 1);

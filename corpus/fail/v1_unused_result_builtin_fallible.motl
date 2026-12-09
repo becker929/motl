@@ -1,17 +1,23 @@
-// expect: error unused_result 8:2
-constant name: array 5 of u8 = bytes_of(text: "x.txt");
+// expect: error unused_result 11:2
+constant name: array 5 of u8 =
+  bytes_of(text: "x.txt");
 
 function main
- mutable document: file = file_create(path: name from 0 until 5) otherwise
+ mutable document: file =
+   file_create(
+   path: name from 0 until 5) otherwise
   return;
  end otherwise
- file_size(inout handle: document) otherwise
-  file_close(sink handle: document) otherwise
+ file_size(
+   inout handle: document) otherwise
+  file_close(
+    sink handle: document) otherwise
    return;
   end otherwise
   return;
  end otherwise
- file_close(sink handle: document) otherwise
+ file_close(
+   sink handle: document) otherwise
   return;
  end otherwise
 end function

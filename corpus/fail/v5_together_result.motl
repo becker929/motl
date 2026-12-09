@@ -1,6 +1,8 @@
-// expect: error together_call 9:3
-// A thread has nowhere to give a result (SPEC.md section 8.7).
-function total takes value: u64 returns u64
+// expect: error together_call 11:3
+// A thread has nowhere to give a result
+// (SPEC.md section 8.7).
+function total takes value: u64
+  returns u64
  return add(value, 1);
 end function
 

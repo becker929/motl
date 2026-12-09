@@ -1,8 +1,11 @@
 // expect: exit 0
-// `for value in values` takes each element in turn.
-constant sizes: array of i64 = array(3, 1, 4);
+// `for value in values` takes each
+// element in turn.
+constant sizes: array of i64 =
+  array(3, 1, 4);
 
-function total takes values: slice of i64 returns i64
+function total
+  takes values: slice of i64 returns i64
  mutable sum: i64 = 0;
  for value in values do
   set sum to add(sum, value);
@@ -20,11 +23,16 @@ function main
   print_i64(value: size);
  end for
  print(text: " ");
- print_i64(value: total(values: sizes from 1 until 3));
+ print_i64(
+   value: total(
+   values: sizes from 1 until 3));
  print(text: " ");
- let items: array 2 of point = array(make point(east: 1, north: 2), make point(east: 3, north: 4));
+ let items: array 2 of point =
+   array(make point(east: 1, north: 2),
+   make point(east: 3, north: 4));
  for spot in items do
-  print_i64(value: add(spot.east, spot.north));
+  print_i64(
+    value: add(spot.east, spot.north));
  end for
  print(text: " ");
  for byte in bytes_of(text: "ok") do

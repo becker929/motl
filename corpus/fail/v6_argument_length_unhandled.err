@@ -1,2 +1,2 @@
-error: unhandled_error at 5:18: `argument_length` can fail with `argument_error`, and this call doesn't handle it.
+error: unhandled_error at 7:4: `argument_length` can fail with `argument_error`, and this call doesn't handle it.
   help: Every error is handled where it happens: `argument_length(...) otherwise ...`. The handler must leave: `return`, `fail`, `break`, `continue` or `exit`.

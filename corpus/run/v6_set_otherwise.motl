@@ -1,13 +1,17 @@
 // expect: exit 0
-// A handler on `set` handles its value by the rules of a `let` (SPEC.md
-// section 8.3): a failing call, an optional, or the value's last index.
-// When nothing proves the target's last index, the handler is that index's.
+// A handler on `set` handles its value
+// by the rules of a `let` (SPEC.md
+// section 8.3): a failing call, an
+// optional, or the value's last index.
+// When nothing proves the target's last
+// index, the handler is that index's.
 choice problem
  bad
  worse
 end choice
 
-function value_of takes number: u64 returns u64 fails problem
+function value_of takes number: u64
+  returns u64 fails problem
  if equal(number, 0) then
   fail problem.bad;
  end if
@@ -17,26 +21,33 @@ function value_of takes number: u64 returns u64 fails problem
  return number;
 end function
 
-function find takes number: u64 returns optional u64
+function find takes number: u64
+  returns optional u64
  if less(number, 5) then
   return some add(number, 10);
  end if
  return none;
 end function
 
-function sum takes first: u64, second: u64 returns u64 fails problem
+function sum
+  takes first: u64, second: u64
+  returns u64 fails problem
  mutable total: u64 = 0;
- set total to value_of(number: first) otherwise fail;
+ set total to value_of(
+   number: first) otherwise fail;
  set total to add(total, 1);
  mutable second_value: u64 = 0;
- set second_value to value_of(number: second) otherwise fail;
+ set second_value to value_of(
+   number: second) otherwise fail;
  return add(total, second_value);
 end function
 
 function fill_values
- mutable values: array 3 of u64 = fill(value: 7);
+ mutable values: array 3 of u64 =
+   fill(value: 7);
  for index in 0 until length(values) do
-  set values at index to value_of(number: index) otherwise
+  set values at index to value_of(
+    number: index) otherwise
    match failure
     when problem.bad then
      print(text: "bad ");
@@ -63,7 +74,8 @@ function show_found takes number: u64
  print(text: "\n");
 end function
 
-function pick takes values: slice of u64, place: u64
+function pick
+  takes values: slice of u64, place: u64
  mutable picked: u64 = 1;
  set picked to values at place otherwise
   print(text: "past the end\n");
@@ -73,7 +85,9 @@ function pick takes values: slice of u64, place: u64
  print(text: "\n");
 end function
 
-function write_at takes inout values: slice of u64, place: u64
+function write_at
+  takes inout values: slice of u64,
+  place: u64
  set values at place to 5 otherwise
   print(text: "no such place\n");
   return;
@@ -81,7 +95,8 @@ function write_at takes inout values: slice of u64, place: u64
 end function
 
 function main
- let total: u64 = sum(first: 3, second: 4) otherwise
+ let total: u64 =
+   sum(first: 3, second: 4) otherwise
   return;
  end otherwise
  print_u64(value: total);
@@ -89,11 +104,14 @@ function main
  fill_values();
  show_found(number: 2);
  show_found(number: 9);
- mutable numbers: array 2 of u64 = array(20, 30);
+ mutable numbers: array 2 of u64 =
+   array(20, 30);
  pick(values: numbers, place: 1);
  pick(values: numbers, place: 2);
- write_at(inout values: numbers, place: 0);
- write_at(inout values: numbers, place: 3);
+ write_at(inout values: numbers,
+   place: 0);
+ write_at(inout values: numbers,
+   place: 3);
  print_u64(value: numbers at 0);
  print(text: "\n");
  _ = sum(first: 3, second: 0) otherwise

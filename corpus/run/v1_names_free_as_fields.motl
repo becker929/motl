@@ -10,9 +10,13 @@ choice level
 end choice
 
 function main
- let record: entry = make entry(length: 3, match_count: 1);
+ let record: entry =
+   make entry(length: 3,
+   match_count: 1);
  print_u64(value: record.length);
  print_u64(value: record.match_count);
- print_bool(value: equal(level.print, level.print));
+ print_bool(
+   value: equal(level.print,
+   level.print));
  print(text: "\n");
 end function

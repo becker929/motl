@@ -1,8 +1,13 @@
-// expect: error not_realtime 5:26
-// Opening the audio device can wait for the system, so a realtime function
-// can't; it may write to a device it is given (SPEC.md section 8.6).
-realtime function start_sound returns bool
- mutable device: audio = audio_open(rate: 48_000, channels: 2, frames: 256) otherwise
+// expect: error not_realtime 9:4
+// Opening the audio device can wait for
+// the system, so a realtime function
+// can't; it may write to a device it is
+// given (SPEC.md section 8.6).
+realtime function start_sound
+  returns bool
+ mutable device: audio =
+   audio_open(rate: 48_000, channels: 2,
+   frames: 256) otherwise
   return false;
  end otherwise
  audio_close(sink device) otherwise

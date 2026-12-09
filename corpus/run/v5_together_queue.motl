@@ -1,43 +1,58 @@
 // expect: exit 0
-// Two threads pass messages through one queue until a message that says
-// they are done (SPEC.md sections 8.7 and 9.7). A full queue makes the
-// sender try again, and an empty one the receiver. Messages from one
-// thread arrive in the order it sent them, so the receiver sees 1 to
-// 1000, then `done`.
+// Two threads pass messages through one
+// queue until a message that says they
+// are done (SPEC.md sections 8.7 and
+// 9.7). A full queue makes the sender
+// try again, and an empty one the
+// receiver. Messages from one thread
+// arrive in the order it sent them, so
+// the receiver sees 1 to 1000, then
+// `done`.
 choice note
  play with pitch: u64
  done
 end choice
 
-function send_all takes inout notes: queue of note, count: u64
+function send_all
+  takes inout notes: queue of note,
+  count: u64
  mutable next: u64 = 1;
  while less_or_equal(next, count) do
-  queue_send(inout messages: notes, message: make note.play(pitch: next)) otherwise
+  queue_send(inout messages: notes,
+    message: make note.play(
+    pitch: next)) otherwise
    continue;
   end otherwise
   set next to add(next, 1);
  end while
  while true do
-  queue_send(inout messages: notes, message: note.done) otherwise
+  queue_send(inout messages: notes,
+    message: note.done) otherwise
    continue;
   end otherwise
   return;
  end while
 end function
 
-function take_all takes inout notes: queue of note, inout total: u64, inout good: bool
+function take_all
+  takes inout notes: queue of note,
+  inout total: u64, inout good: bool
  mutable last: u64 = 0;
  while true do
-  let next: note = queue_receive(inout messages: notes) otherwise
+  let next: note =
+    queue_receive(
+    inout messages: notes) otherwise
    continue;
   end otherwise
   match next
    when note.play as sound then
-    if not_equal(sound.pitch, add(last, 1)) then
+    if not_equal(sound.pitch,
+      add(last, 1)) then
      set good to false;
     end if
     set last to sound.pitch;
-    set total to add(total, sound.pitch);
+    set total to add(total,
+      sound.pitch);
    when note.done then
     return;
   end match
@@ -45,22 +60,29 @@ function take_all takes inout notes: queue of note, inout total: u64, inout good
 end function
 
 function main
- // a small queue, so it is often full and often empty
- mutable notes: queue of note = queue_create(capacity: 4) otherwise
+ // a small queue, so it is often full
+ // and often empty
+ mutable notes: queue of note =
+   queue_create(capacity: 4) otherwise
   exit(code: 1);
  end otherwise
  mutable total: u64 = 0;
  mutable good: bool = true;
  together
   send_all(inout notes, count: 1_000);
-  take_all(inout notes, inout total, inout good);
+  take_all(inout notes, inout total,
+    inout good);
  end together
  print_u64(value: total);
  print(text: " ");
  print_bool(value: good);
  print(text: "\n");
- // the message that said done was the last
- print_bool(value: is_some(value: queue_receive(inout messages: notes)));
+ // the message that said done was the
+ // last
+ print_bool(
+   value: is_some(
+   value: queue_receive(
+   inout messages: notes)));
  print(text: "\n");
  queue_release(sink messages: notes);
 end function

@@ -1,6 +1,7 @@
-// expect: error unproven_index 7:15
+// expect: error unproven_index 8:15
 function main
- mutable values: array 4 of u64 = fill(value: 0);
+ mutable values: array 4 of u64 =
+   fill(value: 0);
  mutable count: u64 = 0;
  while less(count, 4) do
   if less(count, length(values)) then

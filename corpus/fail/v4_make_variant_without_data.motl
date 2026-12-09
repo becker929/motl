@@ -1,11 +1,12 @@
-// expect: error variant_data 8:31
+// expect: error variant_data 9:15
 choice sound
  kick with pitch: f64
  rest
 end choice
 
 function main
- let next: sound = make sound.rest(pitch: 1.0);
+ let next: sound =
+   make sound.rest(pitch: 1.0);
  match next
   when sound.kick as kick then
    print_f64(value: kick.pitch);

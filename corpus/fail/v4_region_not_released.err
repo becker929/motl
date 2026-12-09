@@ -1,2 +1,2 @@
-error: handle_not_closed at 11:1: `memory` is still open here, where it goes out of reach.
+error: handle_not_closed at 15:1: `memory` is still open here, where it goes out of reach.
   help: Close every handle on every path: `region_release(sink memory);`. Even when leaving early on an error.

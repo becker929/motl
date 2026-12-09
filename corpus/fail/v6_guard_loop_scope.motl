@@ -1,11 +1,15 @@
-// expect: error unproven_index 12:27
-// A guard in a loop's body proves nothing after the loop: the body may not
-// run (SPEC.md section 7.3).
+// expect: error unproven_index 16:27
+// A guard in a loop's body proves
+// nothing after the loop: the body may
+// not run (SPEC.md section 7.3).
 function main
- let numbers: array 4 of u64 = array(5, 6, 7, 8);
+ let numbers: array 4 of u64 =
+   array(5, 6, 7, 8);
  let place: u64 = 6;
  for again in 0 until 0 do
-  if not(less(place, length(values: numbers))) then
+  if not(
+    less(place,
+    length(values: numbers))) then
    return;
   end if
  end for

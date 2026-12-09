@@ -1,10 +1,13 @@
-// expect: error unproven_index 8:28
-// or(less(...), ...) proves nothing: either side may be false.
+// expect: error unproven_index 11:28
+// or(less(...), ...) proves nothing:
+// either side may be false.
 function main
- let values: array 3 of u64 = array(1, 2, 3);
+ let values: array 3 of u64 =
+   array(1, 2, 3);
  let count: u64 = 5;
  for index in 0 until count do
-  if or(less(index, length(values)), false) then
+  if or(less(index, length(values)),
+    false) then
    print_u64(value: values at index);
   end if
  end for

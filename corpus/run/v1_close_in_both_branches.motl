@@ -1,19 +1,25 @@
 // expect: exit 0
-constant path: array 9 of u8 = bytes_of(text: "notes.txt");
+constant path: array 9 of u8 =
+  bytes_of(text: "notes.txt");
 
 function main
- mutable output: file = file_create(path: path from 0 until 9) otherwise
+ mutable output: file =
+   file_create(
+   path: path from 0 until 9) otherwise
   return;
  end otherwise
- let flag: bool = equal(length(values: path), 9);
+ let flag: bool =
+   equal(length(values: path), 9);
  if flag then
-  file_close(sink handle: output) otherwise
+  file_close(
+    sink handle: output) otherwise
    return;
   end otherwise
   print(text: "then\n");
  else
   print(text: "else\n");
-  file_close(sink handle: output) otherwise
+  file_close(
+    sink handle: output) otherwise
    return;
   end otherwise
  end if

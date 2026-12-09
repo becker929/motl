@@ -1,7 +1,10 @@
-// expect: error type_mismatch 6:20
-// expect_equal compares integers or booleans. A float is a type error at
-// the argument, not a thrown-away result at the name.
+// expect: error type_mismatch 8:20
+// expect_equal compares integers or
+// booleans. A float is a type error at
+// the argument, not a thrown-away
+// result at the name.
 function main
  let level: f64 = 1.5;
- expect_equal(got: level, expected: 1.5);
+ expect_equal(got: level,
+   expected: 1.5);
 end function

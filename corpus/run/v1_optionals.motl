@@ -1,6 +1,9 @@
 // expect: exit 0
-function find takes items: slice of i64, target: i64 returns optional u64
- for index in 0 until length(values: items) do
+function find
+  takes items: slice of i64, target: i64
+  returns optional u64
+ for index in 0 until length(
+   values: items) do
   if equal(items at index, target) then
    return some index;
   end if
@@ -9,17 +12,25 @@ function find takes items: slice of i64, target: i64 returns optional u64
 end function
 
 function main
- let values: array 5 of i64 = array(5, 3, 4, 1, 9);
- let spot: u64 = find(items: values from 0 until 5, target: 4) otherwise
+ let values: array 5 of i64 =
+   array(5, 3, 4, 1, 9);
+ let spot: u64 =
+   find(items: values from 0 until 5,
+   target: 4) otherwise
   print(text: "missing\n");
   return;
  end otherwise
  print_u64(value: spot);
  print(text: " ");
- print_bool(value: is_some(value: find(items: values from 0 until 5, target: 7)));
+ print_bool(
+   value: is_some(
+   value: find(
+   items: values from 0 until 5,
+   target: 7)));
  print(text: " ");
  mutable maybe: optional i64 = none;
- print_bool(value: is_some(value: maybe));
+ print_bool(
+   value: is_some(value: maybe));
  print(text: " ");
  set maybe to some 5;
  let inside: i64 = maybe otherwise

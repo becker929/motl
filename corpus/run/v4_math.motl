@@ -1,5 +1,6 @@
 // expect: exit 0
-// The math operations (SPEC.md section 6), printed with print_f64.
+// The math operations (SPEC.md section
+// 6), printed with print_f64.
 function show takes value: f64
  print_f64(value);
  print(text: "\n");
@@ -24,8 +25,12 @@ function main
  show(value: absolute(negate(2.5)));
  show(value: minimum(0.0, negate(0.0)));
  show(value: maximum(negate(0.0), 0.0));
- show(value: minimum(divide(0.0, 0.0), 1.0));
- show(value: maximum(1.0, divide(0.0, 0.0)));
+ show(
+   value: minimum(divide(0.0, 0.0),
+   1.0));
+ show(
+   value: maximum(1.0,
+   divide(0.0, 0.0)));
  show(value: square_root(negate(1.0)));
  show(value: logarithm(0.0));
  let small: i8 = negate(7);
@@ -34,7 +39,8 @@ function main
  let low: u8 = 3;
  print_u64(value: minimum(low, 5));
  print(text: " ");
- print_i64(value: maximum(negate(4), 2));
+ print_i64(
+   value: maximum(negate(4), 2));
  print(text: "\n");
  let third: f32 = divide(1.0, 3.0);
  print_f32(value: square_root(third));

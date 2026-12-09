@@ -4,23 +4,30 @@ struct point
  north: i64
 end struct
 
-function area takes width: i64, height: i64 returns i64
+function area
+  takes width: i64, height: i64
+  returns i64
  return multiply(width, height);
 end function
 
-function bump takes inout values: array 3 of i64
+function bump
+  takes inout values: array 3 of i64
  set values at 0 to add(values at 0, 1);
 end function
 
 function main
  let width: i64 = 3;
  let east: i64 = 5;
- mutable values: array 3 of i64 = array(1, 2, 3);
+ mutable values: array 3 of i64 =
+   array(1, 2, 3);
  bump(inout values);
- let place: point = make point(east, north: 2);
- let value: i64 = area(width, height: 4);
+ let place: point =
+   make point(east, north: 2);
+ let value: i64 =
+   area(width, height: 4);
  print_i64(value);
  print(text: " ");
- print_i64(value: add(place.east, values at 0));
+ print_i64(
+   value: add(place.east, values at 0));
  print(text: "\n");
 end function

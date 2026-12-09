@@ -1,2 +1,2 @@
-error: type_mismatch at 7:45: Argument 2 of `queue_send` must be `u8`, but this is `bool`.
+error: type_mismatch at 10:13: Argument 2 of `queue_send` must be `u8`, but this is `bool`.
   help: It is written `queue_send takes inout messages: queue of T, message: T fails queue_error`.

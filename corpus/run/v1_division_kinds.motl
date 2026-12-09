@@ -1,16 +1,19 @@
 // expect: exit 0
 function main
  let left: i32 = negate(7);
- print_i64(value: divide_truncate(left, 2));
+ print_i64(
+   value: divide_truncate(left, 2));
  print(text: " ");
- print_i64(value: divide_floor(left, 2));
+ print_i64(
+   value: divide_floor(left, 2));
  print(text: " ");
  print_i64(value: remainder(left, 2));
  print(text: " ");
  print_i64(value: modulo(left, 2));
  print(text: " ");
  let right: u16 = 17;
- print_u64(value: divide_floor(right, 5));
+ print_u64(
+   value: divide_floor(right, 5));
  print(text: " ");
  print_u64(value: modulo(right, 5));
  print(text: "\n");

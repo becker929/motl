@@ -1,4 +1,4 @@
-// expect: error mode_mismatch 9:32
+// expect: error mode_mismatch 10:15
 struct point
  east: i64
 end struct
@@ -6,6 +6,7 @@ end struct
 function main
  mutable east: i64 = 1;
  set east to 2;
- let place: point = make point(inout east);
+ let place: point =
+   make point(inout east);
  print_i64(value: place.east);
 end function

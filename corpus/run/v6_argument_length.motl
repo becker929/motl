@@ -1,33 +1,45 @@
 // expect: exit 0
 // arguments: in.wav -14 a_longer_one
-// argument_length gives an argument's length first, so a program can take
-// just that much memory for it (SPEC.md section 9.5).
+// argument_length gives an argument's
+// length first, so a program can take
+// just that much memory for it (SPEC.md
+// section 9.5).
 function show takes index: u64
- let size: u64 = argument_length(index) otherwise
-  print_bool(value: equal(failure, argument_error.missing));
+ let size: u64 =
+   argument_length(index) otherwise
+  print_bool(
+    value: equal(failure,
+    argument_error.missing));
   print(text: " missing\n");
   return;
  end otherwise
  print_u64(value: size);
  print(text: " ");
- mutable memory: region = region_create(bytes: size) otherwise
+ mutable memory: region =
+   region_create(bytes: size) otherwise
   return;
  end otherwise
- mutable text: slice of u8 = region_take(inout memory, count: size) otherwise
+ mutable text: slice of u8 =
+   region_take(inout memory,
+   count: size) otherwise
   region_release(sink memory);
   return;
  end otherwise
- let copied: u64 = argument_copy(index, inout buffer: text) otherwise
+ let copied: u64 =
+   argument_copy(index,
+   inout buffer: text) otherwise
   region_release(sink memory);
   return;
  end otherwise
- print_bytes(bytes: text from 0 until copied);
+ print_bytes(
+   bytes: text from 0 until copied);
  print(text: "\n");
  region_release(sink memory);
 end function
 
 function main
- for index in 0 until add(argument_count(), 1) do
+ for index in 0 until add(
+   argument_count(), 1) do
   show(index);
  end for
 end function

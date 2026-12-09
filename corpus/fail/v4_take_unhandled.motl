@@ -1,9 +1,12 @@
-// expect: error unhandled_error 6:34
+// expect: error unhandled_error 8:4
 function main
- mutable memory: region = region_create(bytes: 64) otherwise
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
   return;
  end otherwise
- mutable samples: slice of f32 = region_take(inout memory, count: 4);
- print_u64(value: length(values: samples));
+ mutable samples: slice of f32 =
+   region_take(inout memory, count: 4);
+ print_u64(
+   value: length(values: samples));
  region_release(sink memory);
 end function

@@ -1,10 +1,16 @@
-// expect: error not_realtime 7:24
-// Opening MIDI input can wait for the system, so a realtime function
-// can't; it may receive from input it is given (SPEC.md section 8.6).
-constant name: array 4 of u8 = bytes_of(text: "keys");
+// expect: error not_realtime 12:4
+// Opening MIDI input can wait for the
+// system, so a realtime function can't;
+// it may receive from input it is given
+// (SPEC.md section 8.6).
+constant name: array 4 of u8 =
+  bytes_of(text: "keys");
 
-realtime function start_notes returns bool
- mutable input: midi = midi_open(name: name from 0 until 4) otherwise
+realtime function start_notes
+  returns bool
+ mutable input: midi =
+   midi_open(
+   name: name from 0 until 4) otherwise
   return false;
  end otherwise
  midi_close(sink input);

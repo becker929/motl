@@ -3,7 +3,8 @@ choice check_error
  bad
 end choice
 
-function check takes value: i64 returns i64 fails check_error
+function check takes value: i64
+  returns i64 fails check_error
  if less(value, 0) then
   fail check_error.bad;
  end if
@@ -11,7 +12,8 @@ function check takes value: i64 returns i64 fails check_error
 end function
 
 function main
- let value: i64 = check(value: 1) otherwise
+ let value: i64 =
+   check(value: 1) otherwise
   return;
  end otherwise
  _ = value;

@@ -11,16 +11,20 @@ function main
  print(text: " ");
  print_i64(value: convert 3.0 to i64);
  print(text: " ");
- print_i64(value: truncate negate(2.7) to i32);
+ print_i64(
+   value: truncate negate(2.7) to i32);
  print(text: " ");
  let seven: f64 = convert 7 to f64;
- print_i64(value: truncate multiply(seven, 1.5) to i64);
+ print_i64(
+   value: truncate multiply(seven,
+   1.5) to i64);
  print(text: " ");
  print_u64(value: bitcast 1.0 to u64);
  print(text: " ");
  let one: f32 = convert 1.0 to f32;
  print_u64(value: bitcast one to u32);
  print(text: " ");
- print_i64(value: convert convert 200 to u8 to i16);
+ print_i64(
+   value: convert convert 200 to u8 to i16);
  print(text: "\n");
 end function

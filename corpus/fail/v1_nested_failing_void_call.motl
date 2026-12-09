@@ -1,9 +1,14 @@
-// expect: error unhandled_error 8:19
-constant name: array 5 of u8 = bytes_of(text: "x.txt");
+// expect: error unhandled_error 12:11
+constant name: array 5 of u8 =
+  bytes_of(text: "x.txt");
 
 function main
- mutable document: file = file_create(path: name from 0 until 5) otherwise
+ mutable document: file =
+   file_create(
+   path: name from 0 until 5) otherwise
   return;
  end otherwise
- print_u64(value: file_close(sink handle: document));
+ print_u64(
+   value: file_close(
+   sink handle: document));
 end function

@@ -1,13 +1,17 @@
 // expect: exit 0
 // arguments: in.wav -14 longer_than_eight
-// argument_count and argument_copy (SPEC.md section 9.5).
+// argument_count and argument_copy
+// (SPEC.md section 9.5).
 function main
  let count: u64 = argument_count();
  print_u64(value: count);
  print(text: "\n");
- mutable buffer: array 8 of u8 = fill(value: 0);
+ mutable buffer: array 8 of u8 =
+   fill(value: 0);
  for index in 0 until add(count, 1) do
-  let size: u64 = argument_copy(index, inout buffer) otherwise
+  let size: u64 =
+    argument_copy(index,
+    inout buffer) otherwise
    match failure
     when argument_error.missing then
      print(text: "missing\n");
@@ -16,7 +20,8 @@ function main
    end match
    continue;
   end otherwise
-  print_bytes(bytes: buffer from 0 until size);
+  print_bytes(
+    bytes: buffer from 0 until size);
   print(text: "\n");
  end for
 end function

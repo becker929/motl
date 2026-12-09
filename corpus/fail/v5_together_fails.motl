@@ -1,10 +1,12 @@
-// expect: error together_call 16:3
-// Nor a failure: a function that can fail can't run in `together`.
+// expect: error together_call 18:3
+// Nor a failure: a function that can
+// fail can't run in `together`.
 choice problem
  empty
 end choice
 
-function check_all takes value: u64 fails problem
+function check_all takes value: u64
+  fails problem
  if equal(value, 0) then
   fail problem.empty;
  end if

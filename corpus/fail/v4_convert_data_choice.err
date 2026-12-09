@@ -1,2 +1,2 @@
-error: bad_conversion at 8:20: `convert` can't convert `sound` to `u32`.
+error: bad_conversion at 9:4: `convert` can't convert `sound` to `u32`.
   help: See the conversion table: `convert` for exact, `truncate` for rounding or cutting.

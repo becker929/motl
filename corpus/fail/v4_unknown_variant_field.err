@@ -1,2 +1,2 @@
-error: unknown_field at 10:26: `sound.kick` has no field named `decay`.
+error: unknown_field at 11:26: `sound.kick` has no field named `decay`.
   help: Its fields are `pitch`.

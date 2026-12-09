@@ -1,5 +1,6 @@
-// expect: error missing_return 7
-function pick takes flag: bool returns i64
+// expect: error missing_return 8
+function pick takes flag: bool
+  returns i64
  if flag then
   return 1;
  end if

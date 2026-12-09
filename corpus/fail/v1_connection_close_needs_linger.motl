@@ -1,11 +1,15 @@
-// expect: error wrong_arity 14:2
-constant localhost: array 4 of u8 = array(127, 0, 0, 1);
+// expect: error wrong_arity 18:2
+constant localhost: array 4 of u8 =
+  array(127, 0, 0, 1);
 
 function main
- mutable server: listener = tcp_listen(address: localhost, port: 8_090, backlog: 4) otherwise
+ mutable server: listener =
+   tcp_listen(address: localhost,
+   port: 8_090, backlog: 4) otherwise
   return;
  end otherwise
- mutable peer: connection = tcp_accept(inout server) otherwise
+ mutable peer: connection =
+   tcp_accept(inout server) otherwise
   listener_close(sink server) otherwise
    return;
   end otherwise

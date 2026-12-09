@@ -1,2 +1,2 @@
-error: unhandled_error at 6:2: `file_remove` can fail with `file_error`, and this call doesn't handle it.
+error: unhandled_error at 8:2: `file_remove` can fail with `file_error`, and this call doesn't handle it.
   help: Every error is handled where it happens: `file_remove(...) otherwise ...`. The handler must leave: `return`, `fail`, `break`, `continue` or `exit`.

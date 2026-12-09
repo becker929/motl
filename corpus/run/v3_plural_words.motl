@@ -1,19 +1,25 @@
 // expect: exit 0
-// A word and `s` is a word: `counts`, `places`. Screens count `across` and `down`.
+// A word and `s` is a word: `counts`,
+// `places`. Screens count `across` and
+// `down`.
 struct spot
  across: u32
  down: u32
 end struct
 
 function main
- let counts: array 2 of u64 = array(3, 4);
+ let counts: array 2 of u64 =
+   array(3, 4);
  mutable places: u64 = 0;
  for count in counts do
   set places to add(places, count);
  end for
- let corner: spot = make spot(across: 2, down: 5);
+ let corner: spot =
+   make spot(across: 2, down: 5);
  print_u64(value: places);
  print(text: " ");
- print_u64(value: convert add(corner.across, corner.down) to u64);
+ print_u64(
+   value: convert add(corner.across,
+   corner.down) to u64);
  print(text: "\n");
 end function

@@ -1,5 +1,8 @@
 // expect: exit 0
-// When the digits print_f32 needs end halfway between two, they round to the even one, as C's printf does (SPEC.md section 6).
+// When the digits print_f32 needs end
+// halfway between two, they round to
+// the even one, as C's printf does
+// (SPEC.md section 6).
 function show takes value: f32
  print_f32(value);
  print(text: "\n");

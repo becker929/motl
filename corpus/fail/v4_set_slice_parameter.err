@@ -1,2 +1,2 @@
-error: not_assignable at 3:6: `values` is an `inout` slice, so its elements can change, but it can't be set to another slice.
+error: not_assignable at 5:6: `values` is an `inout` slice, so its elements can change, but it can't be set to another slice.
   help: Set its elements one at a time: `set values at index to value;`.

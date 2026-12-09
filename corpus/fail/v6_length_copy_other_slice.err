@@ -1,2 +1,2 @@
-error: unproven_index at 7:33: Nothing shows that `index` is less than the length of `source`.
+error: unproven_index at 11:33: Nothing shows that `index` is less than the length of `source`.
   help: Handle it: `let value: T = source at index otherwise ... end otherwise`. Or prove it: loop `for index in 0 until length(values: source) do`, check first with `if less(index, length(values: source)) then`, or leave first with `if not(less(index, length(values: source))) then return; end if`.

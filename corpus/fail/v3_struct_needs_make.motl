@@ -1,10 +1,11 @@
-// expect: error struct_needs_make 8:22
+// expect: error struct_needs_make 9:4
 struct point
  east: i64
  north: i64
 end struct
 
 function main
- let origin: point = point(east: 0, north: 0);
+ let origin: point =
+   point(east: 0, north: 0);
  print_i64(value: origin.east);
 end function

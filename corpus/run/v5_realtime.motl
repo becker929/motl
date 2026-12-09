@@ -1,33 +1,50 @@
 // expect: exit 0
-// A realtime function calls realtime functions, operations and the
-// real-time runtime functions; anything may call it (SPEC.md section 8.6).
-realtime function gain takes level: f64 returns f64
- return power(10.0, divide(level, 20.0));
+// A realtime function calls realtime
+// functions, operations and the
+// real-time runtime functions; anything
+// may call it (SPEC.md section 8.6).
+realtime function gain takes level: f64
+  returns f64
+ return power(10.0,
+   divide(level, 20.0));
 end function
 
-realtime function scale takes inout samples: slice of f64, level: f64
+realtime function scale
+  takes inout samples: slice of f64,
+  level: f64
  let factor: f64 = gain(level);
- for index in 0 until length(values: samples) do
-  set samples at index to multiply(samples at index, factor);
+ for index in 0 until length(
+   values: samples) do
+  set samples at index to multiply(
+    samples at index, factor);
  end for
 end function
 
-realtime function digits takes value: u64 returns u64 fails format_error
- mutable buffer: array 20 of u8 = fill(value: 0);
- let count: u64 = format_u64(inout buffer, position: 0, value) otherwise fail;
- let time: u64 = clock_monotonic_nanoseconds();
+realtime function digits
+  takes value: u64 returns u64
+  fails format_error
+ mutable buffer: array 20 of u8 =
+   fill(value: 0);
+ let count: u64 =
+   format_u64(inout buffer, position: 0,
+   value) otherwise fail;
+ let time: u64 =
+   clock_monotonic_nanoseconds();
  expect(condition: greater(time, 0));
  return count;
 end function
 
 function main
- mutable samples: array 4 of f64 = array(1.0, 0.5, negate(0.5), 0.25);
- scale(inout samples, level: negate(20.0));
+ mutable samples: array 4 of f64 =
+   array(1.0, 0.5, negate(0.5), 0.25);
+ scale(inout samples,
+   level: negate(20.0));
  for value in samples do
   print_f64(value);
   print(text: "\n");
  end for
- let count: u64 = digits(value: 12_345) otherwise
+ let count: u64 =
+   digits(value: 12_345) otherwise
   exit(code: 1);
  end otherwise
  print_u64(value: count);
@@ -35,5 +52,7 @@ function main
 end function
 
 test "a test calls a realtime function"
- expect(condition: equal(gain(level: 0.0), 1.0));
+ expect(
+   condition: equal(gain(level: 0.0),
+   1.0));
 end test

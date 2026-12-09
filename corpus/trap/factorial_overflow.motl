@@ -3,7 +3,8 @@ function main
  mutable running: i64 = 1;
  mutable factor: i64 = 1;
  while true do
-  set running to multiply(running, factor);
+  set running to multiply(running,
+    factor);
   print_i64(value: running);
   print(text: "\n");
   set factor to add(factor, 1);

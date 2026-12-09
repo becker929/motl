@@ -1,2 +1,2 @@
-error: handle_copy at 8:6: `document` is a handle, so it can't be copied.
+error: handle_copy at 11:6: `document` is a handle, so it can't be copied.
   help: A handle is used only as `inout document` and closed with `sink document`. One variable holds it for its whole life.

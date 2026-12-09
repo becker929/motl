@@ -1,8 +1,10 @@
 // expect: exit 0
-// A character literal is one byte, typed u8.
+// A character literal is one byte,
+// typed u8.
 constant zero: u8 = '0';
 
-function digit_value takes byte: u8 returns optional u8
+function digit_value takes byte: u8
+  returns optional u8
  if less(byte, zero) then
   return none;
  end if
@@ -28,16 +30,22 @@ function kind takes byte: u8 returns u64
 end function
 
 function main
- let line: array 4 of u8 = bytes_of(text: "7\r\n'");
- let seven: u8 = digit_value(byte: line at 0) otherwise
+ let line: array 4 of u8 =
+   bytes_of(text: "7\r\n'");
+ let seven: u8 =
+   digit_value(
+   byte: line at 0) otherwise
   return;
  end otherwise
  print_u64(value: convert seven to u64);
  print(text: " ");
- print_u64(value: convert line at 1 to u64);
+ print_u64(
+   value: convert line at 1 to u64);
  print(text: " ");
- print_u64(value: kind(byte: line at 2));
- print_u64(value: kind(byte: line at 3));
+ print_u64(
+   value: kind(byte: line at 2));
+ print_u64(
+   value: kind(byte: line at 3));
  print_u64(value: kind(byte: '"'));
  print_u64(value: kind(byte: 'a'));
  let wide: u64 = '\u{0}';

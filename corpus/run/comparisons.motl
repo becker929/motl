@@ -4,12 +4,15 @@ function main
  print(text: " ");
  print_bool(value: equal(3, 3));
  print(text: " ");
- print_bool(value: greater_or_equal(2, 5));
+ print_bool(
+   value: greater_or_equal(2, 5));
  print(text: " ");
  print_bool(value: not_equal(1, 1));
  print(text: " ");
  print_bool(value: less_or_equal(4, 4));
  print(text: " ");
- print_bool(value: greater(negate(1), negate(2)));
+ print_bool(
+   value: greater(negate(1),
+   negate(2)));
  print(text: "\n");
 end function

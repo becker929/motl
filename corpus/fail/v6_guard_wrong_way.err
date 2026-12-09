@@ -1,2 +1,2 @@
-error: unproven_index at 10:27: Nothing shows that `place` is less than the length of `numbers`.
+error: unproven_index at 14:27: Nothing shows that `place` is less than the length of `numbers`.
   help: Handle it: `let value: T = numbers at place otherwise ... end otherwise`. Or prove it: loop `for place in 0 until length(values: numbers) do`, check first with `if less(place, length(values: numbers)) then`, or leave first with `if not(less(place, length(values: numbers))) then return; end if`.

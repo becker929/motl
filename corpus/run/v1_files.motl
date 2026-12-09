@@ -1,14 +1,20 @@
 // expect: exit 0
-constant path: array 9 of u8 = bytes_of(text: "notes.txt");
+constant path: array 9 of u8 =
+  bytes_of(text: "notes.txt");
 
-constant text: array 6 of u8 = bytes_of(text: "hello\n");
+constant text: array 6 of u8 =
+  bytes_of(text: "hello\n");
 
 function main
- mutable out: file = file_create(path: path from 0 until 9) otherwise
+ mutable out: file =
+   file_create(
+   path: path from 0 until 9) otherwise
   print(text: "create failed\n");
   return;
  end otherwise
- let wrote: u64 = file_write(inout handle: out, bytes: text from 0 until 6) otherwise
+ let wrote: u64 =
+   file_write(inout handle: out,
+   bytes: text from 0 until 6) otherwise
   file_close(sink handle: out) otherwise
    return;
   end otherwise
@@ -19,27 +25,40 @@ function main
  end otherwise
  print_u64(value: wrote);
  print(text: "\n");
- mutable input: file = file_open_read(path: path from 0 until 9) otherwise
+ mutable input: file =
+   file_open_read(
+   path: path from 0 until 9) otherwise
   print(text: "open failed\n");
   return;
  end otherwise
- mutable buffer: array 64 of u8 = fill(value: 0);
- let got: u64 = file_read(inout handle: input, inout buffer: buffer from 0 until 64) otherwise
-  file_close(sink handle: input) otherwise
+ mutable buffer: array 64 of u8 =
+   fill(value: 0);
+ let got: u64 =
+   file_read(inout handle: input,
+   inout buffer: buffer from 0 until 64) otherwise
+  file_close(
+    sink handle: input) otherwise
    return;
   end otherwise
   return;
  end otherwise
- file_close(sink handle: input) otherwise
+ file_close(
+   sink handle: input) otherwise
   return;
  end otherwise
- print_bytes(bytes: buffer from 0 until got);
- mutable again: file = file_create(path: path from 0 until 9) otherwise
-  print_bool(value: equal(failure, file_error.already_exists));
+ print_bytes(
+   bytes: buffer from 0 until got);
+ mutable again: file =
+   file_create(
+   path: path from 0 until 9) otherwise
+  print_bool(
+    value: equal(failure,
+    file_error.already_exists));
   print(text: "\n");
   return;
  end otherwise
- file_close(sink handle: again) otherwise
+ file_close(
+   sink handle: again) otherwise
   return;
  end otherwise
 end function

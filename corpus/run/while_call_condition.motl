@@ -1,5 +1,7 @@
 // expect: exit 0
-function below takes number: i64, limit: i64 returns bool
+function below
+  takes number: i64, limit: i64
+  returns bool
  print(text: "?");
  return less(number, limit);
 end function

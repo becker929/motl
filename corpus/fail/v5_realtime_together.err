@@ -1,2 +1,2 @@
-error: not_realtime at 9:2: A realtime function can't start threads: starting a thread can wait for the system.
+error: not_realtime at 10:2: A realtime function can't start threads: starting a thread can wait for the system.
   help: Start the threads outside the realtime function, then call it from one of them: a function that runs on its own thread may call a realtime function.

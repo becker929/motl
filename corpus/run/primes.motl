@@ -1,9 +1,15 @@
 // expect: exit 0
-function is_prime takes number: i64 returns bool
+function is_prime takes number: i64
+  returns bool
  mutable divisor: i64 = 2;
- mutable prime: bool = greater_or_equal(number, 2);
- while and(prime, less_or_equal(multiply(divisor, divisor), number)) do
-  if equal(remainder(number, divisor), 0) then
+ mutable prime: bool =
+   greater_or_equal(number, 2);
+ while and(prime,
+   less_or_equal(
+   multiply(divisor, divisor),
+   number)) do
+  if equal(remainder(number, divisor),
+    0) then
    set prime to false;
   end if
   set divisor to add(divisor, 1);

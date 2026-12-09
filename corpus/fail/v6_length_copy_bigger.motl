@@ -1,9 +1,12 @@
-// expect: error unproven_index 11:26
-// A copy of a longer array's length proves nothing about a shorter array
+// expect: error unproven_index 14:26
+// A copy of a longer array's length
+// proves nothing about a shorter array
 // (SPEC.md section 7.3).
 function main
- let big: array 8 of u64 = fill(value: 1);
- let small: array 4 of u64 = fill(value: 2);
+ let big: array 8 of u64 =
+   fill(value: 1);
+ let small: array 4 of u64 =
+   fill(value: 2);
  let count: u64 = length(values: big);
  let place: u64 = 6;
  if less(place, count) then

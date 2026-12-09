@@ -1,5 +1,9 @@
 // expect: exit 0
-// region_take fails with no_room exactly when the C runtime does: each take starts 16-byte aligned, and an element takes the bytes C lays it out in (SPEC.md section 9.6).
+// region_take fails with no_room
+// exactly when the C runtime does: each
+// take starts 16-byte aligned, and an
+// element takes the bytes C lays it out
+// in (SPEC.md section 9.6).
 choice sound
  rest
  kick with pitch: f32, level: u8
@@ -12,23 +16,31 @@ struct step
  done: bool
 end struct
 
-function take_bytes takes inout memory: region, count: u64
- mutable bytes: slice of u8 = region_take(inout memory, count) otherwise
+function take_bytes
+  takes inout memory: region, count: u64
+ mutable bytes: slice of u8 =
+   region_take(inout memory,
+   count) otherwise
   print(text: "bytes: no room\n");
   return;
  end otherwise
  print(text: "bytes: ");
- print_u64(value: length(values: bytes));
+ print_u64(
+   value: length(values: bytes));
  print(text: "\n");
 end function
 
-function take_steps takes inout memory: region, count: u64
- mutable steps: slice of step = region_take(inout memory, count) otherwise
+function take_steps
+  takes inout memory: region, count: u64
+ mutable steps: slice of step =
+   region_take(inout memory,
+   count) otherwise
   print(text: "steps: no room\n");
   return;
  end otherwise
  print(text: "steps: ");
- print_u64(value: length(values: steps));
+ print_u64(
+   value: length(values: steps));
  for current in steps do
   print(text: " ");
   print_u64(value: current.beat);
@@ -40,13 +52,17 @@ function take_steps takes inout memory: region, count: u64
  print(text: "\n");
 end function
 
-function take_sounds takes inout memory: region, count: u64
- mutable sounds: slice of sound = region_take(inout memory, count) otherwise
+function take_sounds
+  takes inout memory: region, count: u64
+ mutable sounds: slice of sound =
+   region_take(inout memory,
+   count) otherwise
   print(text: "sounds: no room\n");
   return;
  end otherwise
  print(text: "sounds: ");
- print_u64(value: length(values: sounds));
+ print_u64(
+   value: length(values: sounds));
  for current in sounds do
   match current
    when sound.rest then
@@ -63,7 +79,8 @@ function take_sounds takes inout memory: region, count: u64
 end function
 
 function main
- mutable memory: region = region_create(bytes: 64) otherwise
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
   print(text: "no memory\n");
   return;
  end otherwise
@@ -72,29 +89,41 @@ function main
  take_steps(inout memory, count: 1);
  take_bytes(inout memory, count: 1);
  take_bytes(inout memory, count: 0);
- take_bytes(inout memory, count: 18_446_744_073_709_551_615);
+ take_bytes(inout memory,
+   count: 18_446_744_073_709_551_615);
  region_release(sink memory);
- mutable sounds: region = region_create(bytes: 48) otherwise
+ mutable sounds: region =
+   region_create(bytes: 48) otherwise
   print(text: "no memory\n");
   return;
  end otherwise
- take_sounds(inout memory: sounds, count: 4);
- take_sounds(inout memory: sounds, count: 3);
- take_sounds(inout memory: sounds, count: 0);
+ take_sounds(inout memory: sounds,
+   count: 4);
+ take_sounds(inout memory: sounds,
+   count: 3);
+ take_sounds(inout memory: sounds,
+   count: 0);
  region_release(sink memory: sounds);
- mutable tiny: region = region_create(bytes: 47) otherwise
+ mutable tiny: region =
+   region_create(bytes: 47) otherwise
   print(text: "no memory\n");
   return;
  end otherwise
- take_sounds(inout memory: tiny, count: 3);
- take_sounds(inout memory: tiny, count: 2);
- take_steps(inout memory: tiny, count: 1_152_921_504_606_846_976);
+ take_sounds(inout memory: tiny,
+   count: 3);
+ take_sounds(inout memory: tiny,
+   count: 2);
+ take_steps(inout memory: tiny,
+   count: 1_152_921_504_606_846_976);
  region_release(sink memory: tiny);
- mutable empty: region = region_create(bytes: 0) otherwise
+ mutable empty: region =
+   region_create(bytes: 0) otherwise
   print(text: "no memory\n");
   return;
  end otherwise
- take_bytes(inout memory: empty, count: 0);
- take_bytes(inout memory: empty, count: 1);
+ take_bytes(inout memory: empty,
+   count: 0);
+ take_bytes(inout memory: empty,
+   count: 1);
  region_release(sink memory: empty);
 end function

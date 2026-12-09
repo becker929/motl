@@ -1,9 +1,13 @@
-// expect: error unproven_index 10:31
-// Only a `let` copy of a length proves anything: a `mutable` can be set to
-// more than the length before it is used (SPEC.md section 7.3).
+// expect: error unproven_index 14:31
+// Only a `let` copy of a length proves
+// anything: a `mutable` can be set to
+// more than the length before it is
+// used (SPEC.md section 7.3).
 function main
- let numbers: array 4 of u64 = array(1, 2, 3, 4);
- mutable count: u64 = length(values: numbers);
+ let numbers: array 4 of u64 =
+   array(1, 2, 3, 4);
+ mutable count: u64 =
+   length(values: numbers);
  set count to 9;
  mutable sum: u64 = 0;
  for index in 0 until count do

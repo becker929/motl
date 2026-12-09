@@ -1,11 +1,15 @@
-// expect: error handle_in_value 5:16
-constant path: array 1 of u8 = bytes_of(text: "x");
+// expect: error handle_in_value 6:16
+constant path: array 1 of u8 =
+  bytes_of(text: "x");
 
 function main
- let document: file = file_open_read(path: path from 0 until 1) otherwise
+ let document: file =
+   file_open_read(
+   path: path from 0 until 1) otherwise
   return;
  end otherwise
- file_close(sink handle: document) otherwise
+ file_close(
+   sink handle: document) otherwise
   return;
  end otherwise
 end function

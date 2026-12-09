@@ -1,11 +1,12 @@
-// expect: error missing_return 17:1
+// expect: error missing_return 18:1
 choice color
  red
  green
  blue
 end choice
 
-function code takes shade: color returns u8
+function code takes shade: color
+  returns u8
  match shade
   when color.red then
    return 1;
@@ -17,5 +18,6 @@ function code takes shade: color returns u8
 end function
 
 function main
- print_u64(value: code(shade: color.red));
+ print_u64(
+   value: code(shade: color.red));
 end function

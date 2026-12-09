@@ -1,9 +1,12 @@
 // expect: exit 0
-constant tail: array 2 of u8 = bytes_of(text: "b\n");
+constant tail: array 2 of u8 =
+  bytes_of(text: "b\n");
 
 function main
  print(text: "a");
- let wrote: u64 = write_standard_output(bytes: tail from 0 until 2) otherwise
+ let wrote: u64 =
+   write_standard_output(
+   bytes: tail from 0 until 2) otherwise
   return;
  end otherwise
  print_u64(value: wrote);

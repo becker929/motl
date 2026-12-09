@@ -2,7 +2,8 @@
 function main
  mutable total: u32 = 0;
  for index in 0 until 10 do
-  set total to add(total, convert index to u32);
+  set total to add(total,
+    convert index to u32);
  end for
  print_u64(value: total);
  print(text: " ");

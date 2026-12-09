@@ -1,9 +1,10 @@
-// expect: error unhandled_error 14:19
+// expect: error unhandled_error 15:19
 choice parse_error
  bad
 end choice
 
-function parse takes number: i64 returns u64 fails parse_error
+function parse takes number: i64
+  returns u64 fails parse_error
  if less(number, 0) then
   fail parse_error.bad;
  end if

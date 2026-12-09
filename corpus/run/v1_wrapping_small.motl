@@ -3,9 +3,13 @@ function main
  let left: u8 = 250;
  print_u64(value: wrap_add(left, 10));
  print(text: " ");
- print_u64(value: wrap_multiply(convert 16 to u8, 16));
+ print_u64(
+   value: wrap_multiply(
+   convert 16 to u8, 16));
  print(text: " ");
- print_u64(value: wrap_subtract(convert 0 to u8, 1));
+ print_u64(
+   value: wrap_subtract(convert 0 to u8,
+   1));
  print(text: " ");
  let right: i8 = 127;
  print_i64(value: wrap_add(right, 1));

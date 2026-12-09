@@ -1,2 +1,2 @@
-error: handle_not_closed at 10:1: `device` is still open here, where it goes out of reach.
+error: handle_not_closed at 15:1: `device` is still open here, where it goes out of reach.
   help: Close every handle on every path: `audio_close(sink device) otherwise ...`. Even when leaving early on an error.

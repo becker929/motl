@@ -1,9 +1,11 @@
-// expect: error make_not_struct 7:20
-function double takes value: i64 returns i64
+// expect: error make_not_struct 9:4
+function double takes value: i64
+  returns i64
  return multiply(value, 2);
 end function
 
 function main
- let result: i64 = make double(value: 2);
+ let result: i64 =
+   make double(value: 2);
  print_i64(value: result);
 end function
