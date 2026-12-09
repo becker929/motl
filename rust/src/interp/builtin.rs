@@ -85,8 +85,9 @@ pub fn call<'p>(
         "fill" => {
             let [value] = args else { return Err(bug(pos)) };
             let Type::Array(n, _) = m.ty(e)? else { return Err(bug(pos)) };
-            let count = m.room_for(n, pos)?;
-            ops::fill(m.expr(f, &value.expr)?, count)
+            let value = m.expr(f, &value.expr)?;
+            let count = m.room_for(n, value.weight(), pos)?;
+            ops::fill(value, count)
         }
         "swap_elements" => {
             swap(m, f, args, pos)?;

@@ -211,6 +211,30 @@ impl Value {
     }
 }
 
+impl Value {
+    /// How many plain values this is made of, counting every element of
+    /// every array in it: what it takes in memory once no copy shares it.
+    /// An array's elements all have its type, so its first stands for all.
+    pub fn weight(&self) -> u64 {
+        match self {
+            Value::Array(all) | Value::Slice(all, ..) => {
+                let each = all.first().map_or(1, Value::weight);
+                each.saturating_mul(all.len() as u64)
+            }
+            Value::Struct(_, fields) => fields.iter().map(Value::weight).fold(1, u64::saturating_add),
+            Value::Optional(Some(v)) => v.weight(),
+            Value::Int(_)
+            | Value::F32(_)
+            | Value::F64(_)
+            | Value::Bool(_)
+            | Value::Choice(_)
+            | Value::Optional(None)
+            | Value::Handle(_)
+            | Value::Void => 1,
+        }
+    }
+}
+
 /// An array of bytes, as `bytes_of` makes.
 pub fn byte_array(bytes: &[u8]) -> Value {
     Value::Array(Rc::new(bytes.iter().map(|b| Value::Int(i128::from(*b))).collect()))
@@ -239,6 +263,14 @@ mod tests {
         let w = v.view(1, 2).unwrap();
         assert_eq!(w.bytes(), Some(b"l".to_vec()));
         assert_eq!(Value::Int(1).view(0, 0).map(|_| ()), None);
+    }
+
+    #[test]
+    fn weight_counts_nested_elements() {
+        let row = byte_array(&[0; 8]);
+        let grid = Value::Array(Rc::new(vec![row; 4]));
+        assert_eq!(grid.weight(), 32);
+        assert_eq!(Value::Int(1).weight(), 1);
     }
 
     #[test]

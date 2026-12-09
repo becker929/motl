@@ -142,8 +142,12 @@ pub struct Lent<'p> {
     pub shape: Option<Shape>,
 }
 
-/// The largest array the interpreter makes, in elements.
+/// The largest array the interpreter makes, in elements: each takes 32
+/// bytes, so this is 512 MiB.
 const MOST_ELEMENTS: u64 = 1 << 24;
+
+/// The largest in the sandbox, where programs are made up.
+const MOST_SANDBOX_ELEMENTS: u64 = 1 << 16;
 
 pub struct Machine<'p> {
     pub p: &'p Program,
@@ -199,11 +203,14 @@ impl<'p> Machine<'p> {
         }
     }
 
-    /// An array of `count` elements, if it isn't too large to make.
-    pub fn room_for(&self, count: u64, pos: Pos) -> Eval<usize> {
-        if count > MOST_ELEMENTS {
+    /// Stops the run if an array made of `count` copies of something of
+    /// `weight` (`Value::weight`) is too large to make.
+    pub fn room_for(&self, count: u64, weight: u64, pos: Pos) -> Eval<usize> {
+        let most = if self.sandbox { MOST_SANDBOX_ELEMENTS } else { MOST_ELEMENTS };
+        let total = count.saturating_mul(weight);
+        if total > most {
             return Err(Stop::Unsupported(format!(
-                "an array of {count} elements, at {}, is more than the interpreter makes ({MOST_ELEMENTS})",
+                "an array of {total} values in all, at {}, is more than the interpreter makes ({most})",
                 self.location(pos, None)
             )));
         }
@@ -599,12 +606,13 @@ impl<'p> Machine<'p> {
                 ops::convert(*kind, &from, &to, &v, variants).map_err(|x| fault(x, e.pos))
             }
             ExprKind::Array(items) => {
-                self.room_for(items.len() as u64, e.pos)?;
                 let mut values = Vec::with_capacity(items.len());
                 for item in items {
                     values.push(self.expr(f, item)?);
                 }
-                Ok(Value::Array(Rc::new(values)))
+                let array = Value::Array(Rc::new(values));
+                self.room_for(1, array.weight(), e.pos)?;
+                Ok(array)
             }
             ExprKind::Path(path) => self.path_value(f, path),
             ExprKind::Call { .. } => match self.call(f, e)? {
