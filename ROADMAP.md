@@ -38,7 +38,7 @@ There are seven phases, from landing v0.2 to retiring Live. Each phase ends at a
 | --- | --- | --- | --- |
 | 0. Land v0.2 | Done 8 Dec. PR #14 merged on 7 Dec. On the Mac, `check.py` passed 18 of 18 cases with each compiler, and `fuzz_http.py --slow` passed 2,000 cases | v0.2 | #14 merged; `targets/check.py` and `fuzz_http.py` pass |
 | 1. Harden Rust | Checked exhaustiveness, no panics, a fuzzed compiler, a pinned toolchain. Rust becomes the default | v0.2 | No wildcard arms on syntax-tree types; a long fuzz run finds no panic; every tool defaults to Rust |
-| 2. v0.3 in Rust only | Remove C and OCaml; the v0.2 corpus and both compilers live in git history (decided 8 Dec). Settle the decision log. `motlc fmt` replaces `format.py`. Built-in tables are generated | v0.3 | Every decision is Decided or Dropped; the corpus, upgraded to v0.3, passes |
+| 2. v0.3 in Rust only | v0.3 built 8 Dec (PR #18): every decision is in the compiler, SPEC, corpus and tutorial. Remove C and OCaml; the v0.2 corpus and both compilers live in git history (decided 8 Dec). Settle the decision log. `motlc fmt` replaces `format.py`. Built-in tables are generated | v0.3 | Every decision is Decided or Dropped; the corpus, upgraded to v0.3, passes |
 | 3. Offline audio | Targets `wav_tools`, `render` and `effects`. An interpreter as a second opinion. A language server | v0.4: regions, choices with data, `for value in values`, math library, WAV files | `ears` matches reference renders |
 | 4. Real time | Target `realtime`. A WebAssembly build of the compiler | v0.5: `realtime`, threads, lock-free queues, audio devices, MIDI | The checker proves the audio callback; a load test shows no dropouts |
 | 5. Engine | Target `engine`: tracks, graph, automation, project files. `hands` gets a MotL adapter | v0.6: vectorizable loops, a profiler, incremental builds | `hands` drives the engine with the intents it sends Live; `ears` needs no change |
@@ -70,7 +70,7 @@ Explicit match arms added most of the new lines. Phase 2's node table should mor
 4. **Remove the others (phase 2).** Done 8 Dec. C, OCaml and the differential fuzzer are gone; git history keeps them, with the v0.2 corpus they agreed on.
 5. **One source for built-ins (phase 2).** Done 8 Dec. `rust/tools/gen_builtins.py` writes the names, signatures, labels, C names and parameter types from SPEC.md's tables, and checks each runtime function against `motl_rt.h`. `make check` fails if the table is stale. Hand-copied tables drifted during the #4 merge.
 6. **One parser (phase 2).** Done 8 Dec. `motlc fmt` prints the stored form from the compiler's own parser; `tools/format.py`, its separate parser and the v0.1 converter are gone. It printed the same text as `format.py` for every program, view and document it parses.
-7. **Smaller code (phase 2).** One node table with typed ids, and one shared walker for the passes.
+7. **Smaller code (phase 2).** Not started. One node table with typed ids, and one shared walker for the passes. v0.3 added three walkers' worth of arms (handlers on `set`, `for value in values`, index proofs), which this would fold together.
 8. **A second opinion (phase 3).** A reference interpreter runs programs; its results must match the compiled C. It brings back what three-way agreement gave, and later powers a step debugger.
 9. **Language server (phase 3).** Errors as you type, hover that shows `less(a, b)` as `a < b`, go-to-definition, fix-its from help texts.
 10. **WebAssembly (phase 4).** The IDE checks and formats code on the phone, with no server.

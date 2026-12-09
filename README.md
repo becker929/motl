@@ -72,7 +72,7 @@ python3 -I targets/check.py http_server workspace/http_server   # check a target
 | `SPEC.md` | the language: grammar, stored form, types, rules, check order, error codes, runtime API, packages, tests, the emitted-C contract, the driver |
 | `grammar.ebnf` | the grammar alone, as data, which `tools/grammar.py` checks is LL(1) and the same as SPEC.md's |
 | `MESSAGES.md` | the exact text of every error and its help line; the compiler prints it byte for byte |
-| `DECISIONS.md` | design decisions still open, each with its options and current lean, to settle by v0.3 |
+| `DECISIONS.md` | the v0.3 design decisions, each with its options and what was decided |
 | `ROADMAP.md` | the plan from v0.3 to a ZPKT audio engine: one Rust compiler, a ladder of audio targets, then self-hosting |
 | `rust/` | the compiler; it reads `.motl` and writes C99. `rust/README.md` says how it never panics, and how it is fuzzed |
 | `rust-toolchain.toml` | the Rust toolchain the Rust compiler is built with |
@@ -102,7 +102,7 @@ To add a word to MotL, add a line to the right file in `lexicon/` (keep it sorte
 ## Known gaps
 
 - The lexicon checks spelling, not sense: it can't tell whether a program uses `frame` the way its definition says.
-- Recursion, references, generics, allocators, the design doc's `set` parameter mode and float printing are absent in v0.2, by design. (`set` is the word for assignment instead.) SPEC.md section 16 lists where the spec narrows the design doc.
+- Recursion, references, generics, allocators, the design doc's `set` parameter mode and float printing are absent in v0.3, by design. (`set` is the word for assignment instead.) SPEC.md section 16 lists where the spec narrows the design doc.
 - CompCert is checked (see `docs/compcert.md`), but the driver builds with clang only.
 - A value of the wrong kind inside an array or struct literal (`none` in an `array 4 of i64`) gets the numeric-conversion help line, which doesn't fit. It needs its own MESSAGES.md entry.
 - `else` followed by `if` always continues the chain, so an `else` block can't begin with an `if`. Writing one leaves an extra `end if`, and the error is about the `end` after it, not the `else`. It needs its own MESSAGES.md entry.

@@ -4,7 +4,7 @@ Every decision here was made before v0.3 ships. Each row names the choice, the o
 
 **Settled 8 Dec 2026.** Anthony took every lean as it stood and left the three Open rows to Claude's defaults, which are marked below. The project is early, so a decision can still be reversed if using it shows it is wrong. Most entries come from the v0.2 design critique of 2026-12-06. The rest came up while drawing programs in the proposed syntax.
 
-The baseline is v0.2 with free whitespace (PR #12). Examples use the proposed syntax unless marked "today". When a row is decided, record the decision and the PR that makes it.
+The baseline is v0.2 with free whitespace (PR #12). Examples use the proposed syntax unless marked "today". When a row is decided, record the decision and the PR that makes it. **Every Decided row is built in PR #18** (8 Dec), with its SPEC rule and corpus tests.
 
 ## Ready to take
 
