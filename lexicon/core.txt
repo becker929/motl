@@ -52,6 +52,7 @@ cannot: is not able to
 capacity: the most items something can hold
 ceiling: the smallest whole number not less than a value
 channel: one stream of samples, such as the left speaker's
+channel: one of the 16 numbered paths MIDI messages are sent on, 0 to 15
 channels: more than one channel
 character: one letter, digit, space or symbol of text
 check: test whether something is right
