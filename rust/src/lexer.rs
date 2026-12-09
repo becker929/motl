@@ -29,6 +29,10 @@ pub enum Punct {
 /// SPEC.md section 3, spacing: no space between `a` and `b`.
 pub fn no_space(a: &TokenKind, b: &TokenKind) -> bool {
     use Punct::*;
+    // `points at 0 .place` keeps its space: `0.place` would lex as a number
+    if matches!((a, b), (TokenKind::Int(_), TokenKind::Punct(Dot))) {
+        return false;
+    }
     matches!(b, TokenKind::Punct(Comma | Semicolon | Colon | RParen | Dot))
         || matches!(a, TokenKind::Punct(LParen | Dot))
         || (matches!(b, TokenKind::Punct(LParen)) && matches!(a, TokenKind::Ident(_) | TokenKind::Keyword("array")))

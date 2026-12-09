@@ -277,6 +277,18 @@ end function
 function gap
   takes one: lexer.token,
   other: lexer.token returns u64
+ // `0 .place` keeps its space:
+ // `0.place`
+ // would read as a number
+ let number: bool =
+   equal(one.kind,
+   lexer.token_kind.integer);
+ let dot: bool =
+   is_sign(found: other,
+   sign: lexer.mark.dot);
+ if and(number, dot) then
+  return 1;
+ end if
  let closing: bool =
    or(
    is_sign(found: other,

@@ -1,0 +1,13 @@
+// expect: exit 0
+// An index then a field: the stored
+// form keeps the space in `0 .place`.
+struct point
+ place: i64
+end struct
+
+function main
+ mutable points: array 2 of point =
+   fill(value: make point(place: 0));
+ set points at 0 .place to 1;
+ print_i64(value: points at 0 .place);
+end function
