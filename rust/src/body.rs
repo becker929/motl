@@ -120,6 +120,9 @@ pub struct Fx<'a> {
     loops: usize,
     /// What makes an index proven here (SPEC.md section 7.3), innermost last.
     proofs: Vec<Proof>,
+    /// The `let` locals whose value is `length(values: V)`, by index: what
+    /// `length_of` gives for that call, which the local stands for.
+    lengths: HashMap<usize, (String, Option<u64>)>,
     /// Set when the last index of a handled value was not proven.
     index_handled: bool,
     errs: Errors,
@@ -365,6 +368,7 @@ impl<'a> Fx<'a> {
             taking: false,
             loops: 0,
             proofs: Vec::new(),
+            lengths: HashMap::new(),
             index_handled: false,
             errs: Errors::default(),
             calls: Vec::new(),
@@ -1046,7 +1050,25 @@ impl<'a> Fx<'a> {
         if let ExprKind::Int(n) = &bound.kind {
             return Some(Proof { index, values: None, upto: Some(*n) });
         }
-        let (values, upto) = self.length_of(bound)?;
+        // the name of a `let` copy of `length(values: V)`
+        let copy = match &bound.kind {
+            ExprKind::Path(p) if p.parts.is_empty() => self.visible(&p.root).and_then(|i| self.lengths.get(&i)).cloned(),
+            ExprKind::Path(_)
+            | ExprKind::Int(_)
+            | ExprKind::Float
+            | ExprKind::Str(_)
+            | ExprKind::Bool(_)
+            | ExprKind::None
+            | ExprKind::Some(_)
+            | ExprKind::Convert { .. }
+            | ExprKind::Array(_)
+            | ExprKind::Call { .. }
+            | ExprKind::Struct { .. } => None,
+        };
+        let (values, upto) = match copy {
+            Some(length) => length,
+            None => self.length_of(bound)?,
+        };
         Some(Proof { index, values: Some(values), upto })
     }
 
@@ -2405,7 +2427,13 @@ impl<'a> Fx<'a> {
                 self.declaring = None;
                 self.taking = false;
                 let kind = if *mutable { LocalKind::Var } else { LocalKind::Let };
+                // `let count: u64 = length(values: V);` stands for the call
+                // in index proofs: neither can change (SPEC.md section 7.3).
+                let length = if *mutable || otherwise.is_some() || t != U64 { None } else { self.length_of(init) };
                 let local = self.add_local(name, *name_pos, kind, t, ty.text.clone());
+                if let Some(length) = length {
+                    self.lengths.insert(local, length);
+                }
                 self.flush()?;
                 if let Some(oc) = otherwise {
                     self.else_block(oc, binding)?;
