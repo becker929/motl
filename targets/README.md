@@ -25,7 +25,7 @@ Or tap **Check targets** in the IDE menu. It checks every package in the workspa
 
 For the HTTP server there's also a fuzzer, [fuzz_http.py](fuzz_http.py), which sends thousands of generated requests and compares each response with a model of the brief.
 
-The checker builds the package with the driver (checker, stack bound and all), copies the fixtures into a fresh directory, runs the program there, and compares. Add `--compiler c` or `--compiler ocaml` to check the build from another compiler, or `--compiler all` for all three; all three should pass.
+The checker builds the package with the driver (checker, stack bound and all), copies the fixtures into a fresh directory, runs the program there, and compares.
 
 Programs get no command-line arguments in v0.2, so each one reads and writes fixed file names in the current directory.
 

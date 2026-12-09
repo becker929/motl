@@ -94,10 +94,8 @@ def doc_problems(words):
     return sorted(set(problems))
 
 
-# Each compiler's generator, and the table it writes.
+# The compiler's generator, and the table it writes.
 GENERATED = [
-    ('c/gen_lexicon.py', 'c/lexicon_table.c'),
-    ('ocaml/gen_lexicon.py', 'ocaml/bin/lexicon_data.ml'),
     ('rust/tools/gen_lexicon.py', 'rust/src/lexicon_data.rs'),
 ]
 

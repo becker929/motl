@@ -1,6 +1,6 @@
 # MotL roadmap: Rust compiler, ZPKT engine, self-hosting
 
-As of 7 Dec 2026.
+As of 8 Dec 2026.
 
 MotL's goal is to carry large programs, starting with ZPKT's audio engine. The path: one hardened Rust compiler, a ladder of audio targets that each force new language features, and a compiler written in MotL once ZPKT is in good shape.
 
@@ -12,9 +12,9 @@ Read down a column to follow one track. ZPKT work starts at phase 3, once the co
 | --- | --- | --- | --- | --- |
 | 0. Land v0.2 | v0.2 | Three compilers agree | HTTP checks on the Mac | Starts once ZPKT is good |
 | 1. Harden Rust | v0.2 | No wildcards, no panics, default | | |
-| 2. v0.3 in Rust | v0.3: settle the decision log | C, OCaml frozen; `motlc fmt` | | |
-| 3. Offline audio | v0.4: regions, choices with data | Interpreter, language server; OCaml retired | `wav_tools`, `render`, `effects` | |
-| 4. Real time | v0.5: `realtime`, threads, queues | WebAssembly; C retired | `realtime` | |
+| 2. v0.3 in Rust | v0.3: the decision log, settled 8 Dec | C, OCaml removed; `motlc fmt` | | |
+| 3. Offline audio | v0.4: regions, choices with data | Interpreter, language server | `wav_tools`, `render`, `effects` | |
+| 4. Real time | v0.5: `realtime`, threads, queues | WebAssembly | `realtime` | |
 | 5. Engine | v0.6: vectorizing, profiler | Incremental builds | `engine`; `hands` adapter | |
 | 6. Retire Live | Stable | Bootstrap for self-hosting | Clips, arrangement, export: no Live | MotL compiler written in MotL |
 
@@ -38,13 +38,13 @@ There are seven phases, from landing v0.2 to retiring Live. Each phase ends at a
 | --- | --- | --- | --- |
 | 0. Land v0.2 | Done 8 Dec. PR #14 merged on 7 Dec. On the Mac, `check.py` passed 18 of 18 cases with each compiler, and `fuzz_http.py --slow` passed 2,000 cases | v0.2 | #14 merged; `targets/check.py` and `fuzz_http.py` pass |
 | 1. Harden Rust | Checked exhaustiveness, no panics, a fuzzed compiler, a pinned toolchain. Rust becomes the default | v0.2 | No wildcard arms on syntax-tree types; a long fuzz run finds no panic; every tool defaults to Rust |
-| 2. v0.3 in Rust only | Freeze C and OCaml at v0.2. Settle the decision log. `motlc fmt` replaces `format.py`. Built-in tables are generated | v0.3 | Every decision is Decided or Dropped; corpus passes; frozen compilers still agree on v0.2 programs |
-| 3. Offline audio | Targets `wav_tools`, `render` and `effects`. An interpreter as a second opinion. A language server. OCaml retired | v0.4: regions, choices with data, `for value in values`, math library, WAV files | `ears` matches reference renders |
-| 4. Real time | Target `realtime`. A WebAssembly build of the compiler. C retired | v0.5: `realtime`, threads, lock-free queues, audio devices, MIDI | The checker proves the audio callback; a load test shows no dropouts |
+| 2. v0.3 in Rust only | Remove C and OCaml; the v0.2 corpus and both compilers live in git history (decided 8 Dec). Settle the decision log. `motlc fmt` replaces `format.py`. Built-in tables are generated | v0.3 | Every decision is Decided or Dropped; the corpus, upgraded to v0.3, passes |
+| 3. Offline audio | Targets `wav_tools`, `render` and `effects`. An interpreter as a second opinion. A language server | v0.4: regions, choices with data, `for value in values`, math library, WAV files | `ears` matches reference renders |
+| 4. Real time | Target `realtime`. A WebAssembly build of the compiler | v0.5: `realtime`, threads, lock-free queues, audio devices, MIDI | The checker proves the audio callback; a load test shows no dropouts |
 | 5. Engine | Target `engine`: tracks, graph, automation, project files. `hands` gets a MotL adapter | v0.6: vectorizable loops, a profiler, incremental builds | `hands` drives the engine with the intents it sends Live; `ears` needs no change |
 | 6. Retire Live | Clips, arrangement and export. Self-hosting opens | stable | One ZPKT track made end to end without Live |
 
-This moves the cut to one compiler earlier than first discussed. Implementing v0.3 three times would triple 28 decisions' worth of work. Decided 7 Dec: freeze before v0.3, with Rust as the one compiler.
+This moves the cut to one compiler earlier than first discussed. Implementing v0.3 three times would triple 28 decisions' worth of work. Decided 7 Dec: freeze before v0.3, with Rust as the one compiler. Decided 8 Dec: drop the v0.2 corpus rather than keep it running, so C and OCaml are removed, not kept frozen.
 
 ## Rust compiler: consolidation and upgrade
 
@@ -67,14 +67,13 @@ Explicit match arms added most of the new lines. Phase 2's node table should mor
 1. **Exhaustiveness (phase 1).** Replace every wildcard arm with explicit ones. Make clippy's `wildcard_enum_match_arm` an error. Adding a node kind then lists every site to update.
 2. **Never panic (phase 1).** Deny `unwrap_used`, `expect_used`, `panic` and `indexing_slicing`. Fuzz the compiler with the corpus as seeds. Add a nesting-depth limit with its own message.
 3. **Pin and default (phase 1).** Add `rust-toolchain.toml`. Make Rust the default in `tools/motl.py`, `targets/check.py` and the IDE. Keep zero dependencies, with a short written exception list.
-4. **Freeze the others (phase 2).** C and OCaml stay at v0.2. Corpus tests name the version they need. The fuzzer keeps comparing all three on v0.2 programs.
+4. **Remove the others (phase 2).** Done 8 Dec. C, OCaml and the differential fuzzer are gone; git history keeps them, with the v0.2 corpus they agreed on.
 5. **One source for built-ins (phase 2).** Generate signatures and labels from SPEC's tables and `motl_rt.h`. Hand-copied tables drifted during the #4 merge.
 6. **One parser (phase 2).** Move formatting into the compiler as `motlc fmt`. The Python formatter's separate parser goes away.
 7. **Smaller code (phase 2).** One node table with typed ids, and one shared walker for the passes.
-8. **A second opinion (phase 3).** A reference interpreter runs programs; its results must match the compiled C. It replaces three-way agreement, and later powers a step debugger.
+8. **A second opinion (phase 3).** A reference interpreter runs programs; its results must match the compiled C. It brings back what three-way agreement gave, and later powers a step debugger.
 9. **Language server (phase 3).** Errors as you type, hover that shows `less(a, b)` as `a < b`, go-to-definition, fix-its from help texts.
 10. **WebAssembly (phase 4).** The IDE checks and formats code on the phone, with no server.
-11. **Retire OCaml (phase 3), then C (phase 4).** OCaml goes first: its toolchain already fails here. C goes once the interpreter covers its role. Its sanitizer run stays in CI until then.
 
 ## ZPKT: from Live to one MotL engine
 
@@ -114,7 +113,7 @@ A self-hosted compiler is a MotL compiler written in MotL. It comes after the en
 | Risk | Why it matters | Response |
 | --- | --- | --- |
 | DSP speed | Bounds checks and missed vectorization could cost 2–5× in inner loops | Benchmark against hand-written C in `render`. Settle proven-or-handled indexing first |
-| Losing the second opinion | Three agreeing compilers caught real bugs | Retire nothing until the interpreter checks the same programs |
+| Losing the second opinion | Three agreeing compilers caught real bugs | Accepted 8 Dec for phase 2. The interpreter in phase 3 restores it; until then the fuzzer, sanitizers and the corpus carry the load |
 | Live is mostly interface | Editing clips and arrangement is decades of work; the engine is the smaller part | The editing interface may stay a web app driven by `hands` |
 | Borrow-checker friction | Compiler passes rewrite trees in place | Typed ids into one node table |
 | Scope creep in `realtime` | A full effect system is a research project | Start with a fixed list of banned calls, then grow |

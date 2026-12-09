@@ -414,8 +414,6 @@ def reap_sessions():
 JOBS = {
     'build': ['make', 'all'],
     'test': ['make', 'test'],
-    'c': ['make', 'c'],
-    'ocaml': ['make', 'ocaml'],
     'rust': ['make', 'rust'],
     'runtime_test': ['python3', '-I', 'runtime/test/gen_tests.py'],
     'checker_test': ['python3', '-I', 'tools/test_check_c.py'],

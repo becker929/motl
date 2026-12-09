@@ -1,4 +1,0 @@
-(copy_files# ../bin/nfc*.ml)
-
-(executable
- (name nfc_test))

@@ -12,4 +12,4 @@ Programs every compiler must handle identically. `make test` runs them all again
 
 A package is built with `motlc test` when `expect` says `test`, and with `motlc build` otherwise.
 
-Each program runs in a fresh empty directory, so programs that create files don't see each other. `.err` files are written by `tools/snapshot_errors.py`, only where all three compilers already agree, and then lock the text.
+Each program runs in a fresh empty directory, so programs that create files don't see each other. `.err` files are written by `tools/snapshot_errors.py`, and then lock the text.

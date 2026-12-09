@@ -8,7 +8,7 @@ Section 16 lists where this file narrows the design doc, and why.
 
 ## 1. Compiler interface
 
-All three compilers take the same arguments:
+The compiler takes these arguments:
 
 ```
 motlc INPUT.motl -o OUTPUT.c          a single file: the module main
@@ -711,7 +711,7 @@ A test build defines `int main(int argc, char **argv)` that calls `motl_start()`
 `tools/motl.py` builds and runs programs. It is part of the trusted base, with the runtime.
 
 ```
-python3 tools/motl.py build DIR_OR_FILE [--compiler c|ocaml|rust] [--debug] [-o PROGRAM]
+python3 tools/motl.py build DIR_OR_FILE [--compiler rust] [--debug] [-o PROGRAM]
 python3 tools/motl.py run   DIR_OR_FILE [--compiler ...]
 python3 tools/motl.py test  DIR_OR_FILE [--compiler ...]
 python3 tools/motl.py check-c FILE.c

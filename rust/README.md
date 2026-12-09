@@ -1,6 +1,6 @@
 # The Rust compiler
 
-This is MotL's reference compiler. Every tool uses it by default (ROADMAP.md, phase 1). It reads `.motl` files and writes C99. It passes the same corpus as the C and OCaml compilers. This file says how it stays safe on any input.
+This is MotL's compiler, and since phase 2 its only one (ROADMAP.md). It reads `.motl` files and writes C99. This file says how it stays safe on any input.
 
 ## Commands
 
@@ -47,7 +47,7 @@ Some `match`es are on syntax-tree types or on `Type`. These name every variant: 
 ## Tests
 
 - **Unit tests** (`cargo test`). Each pass has its own, from tokens to the order of C types. One more checks that the compiler has no dependencies.
-- **The corpus** (`tools/run_corpus.py`). Every program in `corpus/`, compared with the C and OCaml compilers.
+- **The corpus** (`tools/run_corpus.py`). Every program in `corpus/`, with its expected output or error.
 - **The fuzzer** (`motlc_fuzz`). See below.
 
 The tests come in two tiers. Times are warm, on a 2-core Linux machine.
@@ -55,7 +55,7 @@ The tests come in two tiers. Times are warm, on a 2-core Linux machine.
 | Command | When | What | Time |
 |---|---|---|---|
 | `make check` | Every CI run, and before each commit | Clippy, the unit tests, 2,000 fuzz cases, the lexicon, grammar and stored-form checks, and the corpus against this compiler | 11 s; 15 s after an edit |
-| `make test-long` | Before a merge, and on a schedule in CI | What `check` leaves out: unit tests marked `#[ignore]`, 20,000 fuzz cases, the C and OCaml compilers against the corpus, and 1,000 differential mutants | 30 s |
+| `make test-long` | Before a merge, and on a schedule in CI | What `check` leaves out: unit tests marked `#[ignore]` and 20,000 fuzz cases | 30 s |
 | `make test` | Before a release | Both | 45 s |
 
 A unit test slower than about 0.1 seconds goes in the long tier. Mark it `#[ignore = "long tier, ...: make test-long"]`. Keep a smaller copy in the fast tier if one can still catch the bug. The struct-chain test is an example. 100 levels check the order of the C types. 5,000 levels, in the long tier, check that no recursion is left.
@@ -80,7 +80,7 @@ make fuzz-rust FUZZ_SECONDS=600 SEED=7
 
 It runs from the release build, about 5,000 cases a second.
 
-The fuzzer checks this compiler alone. `tools/differential.py` checks the three compilers against each other. `targets/fuzz_http.py` checks a program the compiler built.
+The fuzzer checks the compiler. `targets/fuzz_http.py` checks a program the compiler built.
 
 ## Dependencies
 

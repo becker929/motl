@@ -770,7 +770,7 @@ The fuzzer checks steps 7 and 8 together. It sends thousands of generated reques
 python3 -I targets/fuzz_http.py workspace/http_server -n 5000 --slow
 ```
 
-With step 8 done but not step 7, that next request waits 2 seconds. `connection_close` sent the end of data, but the dropped client ignored it, so the server sat out the whole linger time with nobody else served. With both, it waits for nothing. Without step 8, `--slow` fails sooner: a client trickling a byte every 1.2 seconds is never dropped, because each byte restarts the 5-second read. Add `--compiler c` or `--compiler ocaml` for the other builds. A failure prints the request and saves it to `fuzz-http-failure.bin`.
+With step 8 done but not step 7, that next request waits 2 seconds. `connection_close` sent the end of data, but the dropped client ignored it, so the server sat out the whole linger time with nobody else served. With both, it waits for nothing. Without step 8, `--slow` fails sooner: a client trickling a byte every 1.2 seconds is never dropped, because each byte restarts the 5-second read. A failure prints the request and saves it to `fuzz-http-failure.bin`.
 
 ## 9. Done
 
@@ -778,4 +778,4 @@ When Check targets passes everywhere, you've written a server where every error 
 
 One more thing is worth doing while it's fresh. Write down where MotL got in your way: the repeated `let` names in `match` arms, `_ = sent;`, counting bytes for constants, making a choice just to merge two errors, closing `input` on five paths. The design doc says v0.2 relaxes rules based on evidence from writing these targets, and your notes are that evidence.
 
-A complete reference solution, which passes the checker with all three compilers, is in `~/_agent_scratch/motl-tutorial/http_server`, outside the repo. Look only once you're done, or truly stuck.
+A complete reference solution, which passes the checker, is in `~/_agent_scratch/motl-tutorial/http_server`, outside the repo. Look only once you're done, or truly stuck.

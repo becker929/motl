@@ -5,7 +5,6 @@ run/, trap/ and fail/ hold single files; test/ holds single files built
 with `motlc test`; pkg/ holds packages, one directory each.
 
     python3 -I tools/run_corpus.py              # every compiler that is built
-    python3 -I tools/run_corpus.py rust ocaml   # just these
     python3 -I tools/run_corpus.py -k shadow    # only corpus files whose name contains "shadow"
 
 Exit status 0 only if every compiler passes every file.

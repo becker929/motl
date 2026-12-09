@@ -1,6 +1,6 @@
 # MotL v0.2: error messages
 
-Error messages are part of the spec. All three compilers print exactly the same text, so a person can learn MotL from the messages alone, starting from an empty file. SPEC.md section 1 says where the text goes; this file says what it is.
+Error messages are part of the spec. The compiler prints exactly this text, so a person can learn MotL from the messages alone, starting from an empty file. SPEC.md section 1 says where the text goes; this file says what it is.
 
 ## 1. Format
 
