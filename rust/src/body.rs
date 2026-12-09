@@ -871,8 +871,18 @@ impl<'a> Fx<'a> {
                         if handled && k + 1 == n {
                             self.index_handled = true;
                         } else {
-                            let named = matches!(&index.kind, ExprKind::Path(p) if p.parts.is_empty());
-                            let key = if named { "unproven_index" } else { "unproven_index.expression" };
+                            let name = match &index.kind {
+                                ExprKind::Path(p) if p.parts.is_empty() => Some(p.root.as_str()),
+                                _ => None,
+                            };
+                            let changeable = name.and_then(|r| self.visible(r)).and_then(|i| self.locals.get(i)).is_some_and(|l| {
+                                matches!(l.kind, LocalKind::Var | LocalKind::Param(Mode::Inout))
+                            });
+                            let key = match (name, changeable) {
+                                (Some(_), true) => "unproven_index.changeable",
+                                (Some(_), false) => "unproven_index",
+                                (None, _) => "unproven_index.expression",
+                            };
                             self.report(key, *open, &[("values", &before), ("index", &index.text)]);
                         }
                     }
