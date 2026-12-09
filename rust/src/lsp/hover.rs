@@ -3,7 +3,7 @@
 //! symbol, `less(a, b)` as `a < b` (DECISIONS.md, "Order of operation
 //! arguments").
 
-use super::names::{item, param_local, Hit, Local, Thing};
+use super::names::{item, param_local, variant_struct, Hit, Local, Thing};
 use crate::ast::*;
 use crate::body::LocalKind;
 use crate::check::{CallTarget, Program};
@@ -35,9 +35,19 @@ pub fn text(p: &Program, m: usize, hit: &Hit<'_>) -> Option<String> {
         }
         Thing::Variant(im, i, k) => {
             let Some(Item::Enum(e)) = item(p, *im, *i) else { return None };
-            let (name, _) = e.variants.get(*k)?;
+            let v = e.variants.get(*k)?;
             let choice = qualified(p, m, *im, &e.name);
-            Some(format!("{}\nVariant {k} of the choice `{choice}`.", code(&format!("{choice}.{name}"))))
+            let data = variant_data(p, m, *im, *i, *k, v);
+            Some(format!("{}\nVariant {k} of the choice `{choice}`.", code(&format!("{choice}.{}{data}", v.name))))
+        }
+        Thing::VariantField(im, i, k, f) => {
+            let Some(Item::Enum(e)) = item(p, *im, *i) else { return None };
+            let v = e.variants.get(*k)?;
+            let (name, _, te) = v.fields.get(*f)?;
+            let ty = variant_struct(p, *im, *i, *k).and_then(|id| p.structs.get(id)).and_then(|s| s.fields.get(*f)).map(|x| x.1.clone());
+            let shown = shown(p, m, ty.as_ref(), &te.text);
+            let variant = format!("{}.{}", qualified(p, m, *im, &e.name), v.name);
+            Some(format!("{}\nData of the variant `{variant}`.", code(&format!("{name}: {shown}"))))
         }
         Thing::BuiltinVariant(e, k) => {
             let (choice, variants) = BUILTIN_ENUMS.get(*e)?;
@@ -46,6 +56,26 @@ pub fn text(p: &Program, m: usize, hit: &Hit<'_>) -> Option<String> {
         }
         Thing::BuiltinType(name) => builtin_type_text(name),
         Thing::Builtin(name) => Some(builtin_text(name)),
+    }
+}
+
+/// A variant's data as its choice declares it: ` with pitch: f64, gain: f32`,
+/// or nothing.
+fn variant_data(p: &Program, m: usize, im: usize, i: usize, k: usize, v: &Variant) -> String {
+    let id = variant_struct(p, im, i, k);
+    let fields: Vec<String> = v
+        .fields
+        .iter()
+        .enumerate()
+        .map(|(f, (name, _, te))| {
+            let ty = id.and_then(|id| p.structs.get(id)).and_then(|s| s.fields.get(f)).map(|x| x.1.clone());
+            format!("{name}: {}", shown(p, m, ty.as_ref(), &te.text))
+        })
+        .collect();
+    if fields.is_empty() {
+        String::new()
+    } else {
+        format!(" with {}", fields.join(", "))
     }
 }
 
@@ -86,6 +116,7 @@ fn local_text(p: &Program, m: usize, local: &Local) -> String {
         LocalKind::Var => format!("{}\nLocal: it may change.", code(&format!("mutable {}", typed(&local.name)))),
         LocalKind::For => format!("{}\nThe variable of a `for` loop.", code(&typed(&local.name))),
         LocalKind::Binding => format!("{}\nThe error this `otherwise` handles.", code(&typed(&local.name))),
+        LocalKind::Arm => format!("{}\nThe data of the variant this arm matches.", code(&typed(&local.name))),
     }
 }
 
@@ -113,7 +144,7 @@ fn item_text(p: &Program, m: usize, im: usize, i: usize) -> Option<String> {
         }
         Item::Enum(e) => {
             let mut lines = vec![format!("{}choice {}", public(e.public), e.name)];
-            lines.extend(e.variants.iter().map(|(v, _)| format!(" {v}")));
+            lines.extend(e.variants.iter().enumerate().map(|(k, v)| format!(" {}{}", v.name, variant_data(p, im, im, i, k, v))));
             lines.push("end choice".to_string());
             Some(format!("{}\nChoice{in_module}.", code(&lines.join("\n"))))
         }

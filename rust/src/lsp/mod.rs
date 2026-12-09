@@ -954,6 +954,61 @@ end function
         assert_eq!(answer(&sent, 99).get("result"), Some(&Json::Null), "a built-in");
     }
 
+    const CHOICES: &str = "\
+choice sound
+ kick with pitch: f64, gain: f32
+ rest
+end choice
+
+function loudness takes value: sound returns f32
+ match value
+  when sound.kick as beat then
+   return beat.gain;
+  when sound.rest then
+   return 0.0;
+ end match
+end function
+
+function main
+ let first: sound = make sound.kick(pitch: 40.0, gain: 0.5);
+ print_f32(value: loudness(value: first));
+end function
+";
+
+    #[test]
+    fn hover_and_definition_for_choices_with_data() {
+        let hovers = [
+            ("kick with", 0, 0, "sound.kick with pitch: f64, gain: f32", "Variant 0 of the choice `sound`"),
+            ("gain: f32", 0, 0, "gain: f32", "Data of the variant `sound.kick`"),
+            ("beat then", 0, 0, "beat: sound.kick", "The data of the variant this arm matches"),
+            ("beat.gain", 0, 5, "gain: f32", "Data of the variant `sound.kick`"),
+            ("gain: 0.5", 0, 0, "gain: f32", "Data of the variant `sound.kick`"),
+            ("kick(", 0, 0, "sound.kick with pitch: f64, gain: f32", "Variant 0"),
+            ("sound\n", 0, 0, "choice sound\n kick with pitch: f64, gain: f32\n rest\nend choice", "Choice"),
+        ];
+        let definitions = [("beat.gain", 0, "beat then"), ("beat.gain", 5, "gain: f32"), ("gain: 0.5", 0, "gain: f32"), ("kick as", 0, "kick with")];
+        let mut bodies = vec![open(URI, CHOICES)];
+        for (k, (needle, nth, skip, _, _)) in hovers.iter().enumerate() {
+            bodies.push(request(k as u64 + 1, "textDocument/hover", place(URI, CHOICES, needle, *nth, *skip)));
+        }
+        for (k, (needle, skip, _)) in definitions.iter().enumerate() {
+            bodies.push(request(k as u64 + 50, "textDocument/definition", place(URI, CHOICES, needle, 0, *skip)));
+        }
+        let (sent, _) = session(&bodies);
+        for (k, (needle, _, _, code, note)) in hovers.iter().enumerate() {
+            let text = hover_text(&sent, k as u64 + 1);
+            assert!(text.contains(&format!("```motl\n{code}\n```")), "{needle}: {text}");
+            assert!(text.contains(note), "{needle}: {text}");
+        }
+        for (k, (needle, _, target)) in definitions.iter().enumerate() {
+            let found = answer(&sent, k as u64 + 50);
+            let got = range_of(found.get("result").unwrap());
+            let want = place(URI, CHOICES, target, 0, 0);
+            let want = (want.at(&["position", "line"]).unwrap().as_u64().unwrap(), want.at(&["position", "character"]).unwrap().as_u64().unwrap());
+            assert_eq!((got.0, got.1), want, "{needle}");
+        }
+    }
+
     #[test]
     fn goes_to_the_handler_of_failure() {
         let text = "\

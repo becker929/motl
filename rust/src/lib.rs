@@ -1,4 +1,4 @@
-//! motlc compiles MotL v0.2 to C99 (see SPEC.md). This library is the
+//! motlc compiles MotL v0.4 to C99 (see SPEC.md). This library is the
 //! compiler; `main.rs` is its command line and `bin/motlc_fuzz.rs` its
 //! fuzzer.
 //!

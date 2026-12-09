@@ -11,7 +11,8 @@ use crate::check::{Program, TypePlace};
 use crate::error::Pos;
 use crate::types::{builtin_type, Type};
 
-/// A parameter, local, `for` variable or handler's `failure`.
+/// A parameter, local, `for` variable, handler's `failure` or arm's
+/// `as` name.
 #[derive(Clone, Debug)]
 pub struct Local {
     pub name: String,
@@ -36,6 +37,8 @@ pub enum Thing {
     Field(usize, usize, usize),
     /// A choice's variant: (module, choice item, variant).
     Variant(usize, usize, usize),
+    /// A field of a variant's data: (module, choice item, variant, field).
+    VariantField(usize, usize, usize, usize),
     /// A built-in type: `i64`, `file`, `file_error`.
     BuiltinType(String),
     /// A variant of a built-in error choice: (enum number, variant).
@@ -108,9 +111,19 @@ pub fn item(p: &Program, m: usize, i: usize) -> Option<&Item> {
     p.modules.get(m)?.ast.items.get(i)
 }
 
-/// The module and item of struct number `id`.
-pub fn struct_decl(p: &Program, id: usize) -> Option<(usize, usize)> {
-    p.struct_of.iter().find(|(_, &v)| v == id).map(|(&k, _)| k)
+/// Field `k` of struct number `id`: of a struct, or of a variant's data.
+fn struct_field(p: &Program, id: usize, k: usize) -> Option<Thing> {
+    let info = p.structs.get(id)?;
+    Some(match info.variant {
+        Some(v) => Thing::VariantField(info.module, info.item, v, k),
+        None => Thing::Field(info.module, info.item, k),
+    })
+}
+
+/// The struct that holds the data of variant `k` of choice item `i` of
+/// module `m`.
+pub fn variant_struct(p: &Program, m: usize, i: usize, k: usize) -> Option<usize> {
+    p.structs.iter().position(|s| s.module == m && s.item == i && s.variant == Some(k))
 }
 
 /// A known type, or `None`.
@@ -198,8 +211,12 @@ impl<'a> Finder<'a> {
                 }
             }
             Item::Enum(e) => {
-                for (k, (name, pos)) in e.variants.iter().enumerate() {
-                    self.found(*pos, name.len(), Thing::Variant(m, i, k), None);
+                for (k, v) in e.variants.iter().enumerate() {
+                    self.found(v.pos, v.name.len(), Thing::Variant(m, i, k), None);
+                    for (f, (name, pos, t)) in v.fields.iter().enumerate() {
+                        self.found(*pos, name.len(), Thing::VariantField(m, i, k, f), None);
+                        self.ty(t);
+                    }
                 }
             }
             Item::Const(c) => {
@@ -347,10 +364,43 @@ impl<'a> Finder<'a> {
             StatementKind::Match { value, arms, else_arm, .. } => {
                 self.expr(value);
                 for arm in arms {
+                    let mut matched = None;
                     for v in &arm.values {
-                        self.expr(v);
+                        match &v.kind {
+                            ExprKind::Path(path) => matched = self.path(path, Role::Value, None),
+                            ExprKind::Some(_)
+                            | ExprKind::Convert { .. }
+                            | ExprKind::Array(_)
+                            | ExprKind::Call { .. }
+                            | ExprKind::Struct { .. }
+                            | ExprKind::Int(_)
+                            | ExprKind::Float
+                            | ExprKind::Str(_)
+                            | ExprKind::Bool(_)
+                            | ExprKind::None => self.expr(v),
+                        }
                     }
+                    // `when sound.kick as kick then`: the variant's data
+                    let Some((name, pos)) = &arm.binding else {
+                        self.statements(&arm.block);
+                        continue;
+                    };
+                    let ty = match matched {
+                        Some(Thing::Variant(vm, vi, k)) if arm.values.len() == 1 => variant_struct(self.p, vm, vi, k).map(Type::Struct),
+                        Some(_) | None => None,
+                    };
+                    self.scopes.push(Vec::new());
+                    let local = Local {
+                        name: name.clone(),
+                        kind: LocalKind::Arm,
+                        pos: *pos,
+                        ty,
+                        text: String::new(),
+                        function: String::new(),
+                    };
+                    self.declare(local, *pos);
                     self.statements(&arm.block);
+                    self.scopes.pop();
                 }
                 if let Some((_, b)) = else_arm {
                     self.statements(b);
@@ -403,12 +453,29 @@ impl<'a> Finder<'a> {
                 for (label, pos, value) in fields {
                     // a value named like its field has no label of its own
                     if *pos != value.pos {
-                        if let Some(Thing::Item(sm, si)) = made {
-                            if let Some(Item::Struct(s)) = item(self.p, sm, si) {
-                                if let Some(k) = s.fields.iter().position(|f| &f.0 == label) {
-                                    self.found(*pos, label.len(), Thing::Field(sm, si, k), None);
-                                }
+                        let field = match (&made, made.as_ref().and_then(|t| match t {
+                            Thing::Item(sm, si) | Thing::Variant(sm, si, _) => item(self.p, *sm, *si),
+                            Thing::Module(_)
+                            | Thing::Field(..)
+                            | Thing::VariantField(..)
+                            | Thing::BuiltinType(_)
+                            | Thing::BuiltinVariant(..)
+                            | Thing::Builtin(_)
+                            | Thing::Local(_)
+                            | Thing::Param(..) => None,
+                        })) {
+                            (Some(Thing::Item(sm, si)), Some(Item::Struct(s))) => {
+                                s.fields.iter().position(|f| &f.0 == label).map(|k| Thing::Field(*sm, *si, k))
                             }
+                            (Some(Thing::Variant(sm, si, k)), Some(Item::Enum(e))) => e
+                                .variants
+                                .get(*k)
+                                .and_then(|v| v.fields.iter().position(|f| &f.0 == label))
+                                .map(|f| Thing::VariantField(*sm, *si, *k, f)),
+                            _ => None,
+                        };
+                        if let Some(thing) = field {
+                            self.found(*pos, label.len(), thing, None);
                         }
                     }
                     self.expr(value);
@@ -485,11 +552,11 @@ impl<'a> Finder<'a> {
             match part {
                 PathPart::Field { name, pos } => {
                     let Some(Type::Struct(id)) = ty.take() else { break };
-                    let Some((sm, si)) = struct_decl(p, id) else { break };
                     let k = p.structs.get(id).and_then(|s| s.fields.iter().position(|f| &f.0 == name));
                     let Some(k) = k else { break };
+                    let Some(thing) = struct_field(p, id, k) else { break };
                     ty = p.structs.get(id).and_then(|s| s.fields.get(k)).map(|f| f.1.clone()).and_then(known);
-                    names.push((*pos, name.len(), Thing::Field(sm, si, k)));
+                    names.push((*pos, name.len(), thing));
                 }
                 PathPart::Index { .. } => ty = ty.as_ref().and_then(Type::array_elem).cloned(),
                 PathPart::Slice { .. } => {}
@@ -522,7 +589,7 @@ impl<'a> Finder<'a> {
             Some(Item::Const(_)) => (const_type(self.p, im, i), at),
             Some(Item::Enum(e)) => {
                 if let Some(PathPart::Field { name, pos }) = path.parts.get(at) {
-                    if let Some(k) = e.variants.iter().position(|v| &v.0 == name) {
+                    if let Some(k) = e.variants.iter().position(|v| &v.name == name) {
                         names.push((*pos, name.len(), Thing::Variant(im, i, k)));
                     }
                 }
@@ -544,7 +611,11 @@ pub fn declaration(p: &Program, m: usize, thing: &Thing) -> Option<(usize, Pos, 
             Item::Function(_) | Item::Enum(_) | Item::Const(_) | Item::Test(_) => None,
         },
         Thing::Variant(im, i, k) => match item(p, *im, *i)? {
-            Item::Enum(e) => e.variants.get(*k).map(|v| (*im, v.1, v.0.len())),
+            Item::Enum(e) => e.variants.get(*k).map(|v| (*im, v.pos, v.name.len())),
+            Item::Function(_) | Item::Struct(_) | Item::Const(_) | Item::Test(_) => None,
+        },
+        Thing::VariantField(im, i, k, f) => match item(p, *im, *i)? {
+            Item::Enum(e) => e.variants.get(*k)?.fields.get(*f).map(|x| (*im, x.1, x.0.len())),
             Item::Function(_) | Item::Struct(_) | Item::Const(_) | Item::Test(_) => None,
         },
         Thing::Param(im, i, k) => match item(p, *im, *i)? {

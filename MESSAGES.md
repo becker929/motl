@@ -166,17 +166,17 @@ H: Write `not(ready)`, or `not_equal(count, 10)` for not equal.
 [ascii_operator.ampersand]
 # &
 M: `&` is not an operator in MotL.
-H: Write `and(ready, open)`. Both arguments are always evaluated.
+H: Write `and(ready, open)`. The second argument is evaluated only when the first is `true`.
 
 [ascii_operator.bar]
 # |
 M: `|` is not an operator in MotL.
-H: Write `or(ready, open)`. Both arguments are always evaluated.
+H: Write `or(ready, open)`. The second argument is evaluated only when the first is `false`.
 
 [ascii_operator.bits]
 # ^ or ~
 M: `${ch}` is not an operator in MotL.
-H: Bit operations aren't in MotL yet.
+H: Bit operations are named calls on unsigned integers: `bit_exclusive_or(flags, mask)` for `^`, `bit_not(flags)` for `~`.
 
 [ascii_operator.hash]
 # #
@@ -671,7 +671,7 @@ M: Expected a statement or `end`, found ${found}.
 H: A statement is a `let`, `mutable`, `set`, `if`, `while`, `for`, `match`, `return`, `break`, `continue` or call, such as `print(text: "hi\n");`. A block closes with `end`.
 
 [syntax.foreign_loop]
-# A statement starts with the identifier ${name}, and ${name} is one of: loop until repeat foreach. This applies whatever token comes next.
+# A statement starts with the identifier ${name}, and ${name} is one of: loop repeat foreach. This applies whatever token comes next.
 # The error is at ${name} itself, as for every syntax.foreign_* entry.
 M: MotL has no `${name}` loop.
 H: Loops are written `while condition do` or `for count in 0 until 10 do`, and close with `end while` or `end for`.
@@ -952,9 +952,9 @@ M: `${name}` is not a type.
 H: Did you mean `${s}`?
 
 [unknown_type.nested_optional]
-# A type ?T where T is itself an optional; ${type} is T, as in section 3. Reported at T.
+# A type optional T where T is itself an optional; ${type} is T, as in section 3. Reported at T.
 M: An optional can't hold ${type}, another optional.
-H: Write ${type}, with one `?`. To tell two kinds of nothing apart, declare a choice.
+H: Write ${type}, with one `optional`. To tell two kinds of nothing apart, declare a choice.
 
 [struct_needs_make]
 # A call on a struct's name, ${name} as written, without make before it.
@@ -1245,7 +1245,7 @@ H: Both sides of an operation must have the same type. Convert one with `convert
 [type_mismatch.int_for_float]
 # An integer literal where a float type ${expected} is expected.
 M: `${text}` is a whole number, but ${expected} is expected here.
-H: Write a float with a point: `${text}.0`.
+H: Write a float with a point: `${float}`.
 
 [type_mismatch.float_for_int]
 # A float literal where an integer type ${expected} is expected.
@@ -1277,7 +1277,7 @@ M: `${fn}` fails with ${type}, but this is ${actual}.
 H: `fail` takes a variant of the error type: `fail ${type_bare}.something;`.
 
 [type_mismatch.fails_type]
-# The type after fails is not an choice.
+# The type after fails is not a choice.
 M: The error type after `fails` must be a choice, but ${type} is not.
 H: Declare the errors as a choice: `choice parse_error`, then `too_long` and `bad_digit` on their own lines, then `end choice`.
 
@@ -1482,7 +1482,7 @@ H: Use `inout ${name}: ${t}` to use the handle, or `sink ${name}: ${t}` to take 
 
 [not_a_place.inout]
 M: An `inout` argument must be a variable you can change, and this is not.
-H: Pass a `mutable`, an `inout` parameter, or part of one: `inout buffer`, `inout point.east`, `inout buffer from 0 to 16`.
+H: Pass a `mutable`, an `inout` parameter, or part of one: `inout buffer`, `inout point.east`, `inout buffer from 0 until 16`.
 
 [not_a_place.sink]
 M: A `sink` argument must be a handle variable, like `sink connection`.

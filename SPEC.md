@@ -220,7 +220,7 @@ An editor may show the same program another way, with any indentation and wrappe
 ```
 function multiply_point takes origin: point, factor: i64 returns point
  mutable numbers: array 2 of i64 = array(origin.east, origin.north);
- for index in 0 to length(values: numbers) do
+ for index in 0 until length(values: numbers) do
   set numbers at index to multiply(numbers at index, factor);
  end for
  return make point(east: numbers at 0, north: numbers at 1);

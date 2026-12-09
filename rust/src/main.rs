@@ -1,4 +1,4 @@
-//! motlc: compiles MotL v0.2 to C99 (see SPEC.md).
+//! motlc: compiles MotL v0.4 to C99 (see SPEC.md).
 //!
 //! Usage:
 //!   motlc INPUT.motl -o OUTPUT.c
