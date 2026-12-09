@@ -420,10 +420,18 @@ fn timeout(milliseconds: u32) -> Option<Duration> {
     (milliseconds != 0).then(|| Duration::from_millis(u64::from(milliseconds)))
 }
 
+/// Sets how long a read waits. XNU refuses socket options once both
+/// directions are shut (the peer closed, and so did we, or it reset): then
+/// the read returns at once, with the end or the error, and the timeout
+/// doesn't matter. So a failure here is not the call's failure.
+fn read_timeout(peer: &TcpStream, wait: Option<Duration>) {
+    let _ = peer.set_read_timeout(wait);
+}
+
 /// One read of at most `len` bytes, waiting at most `milliseconds`: none
 /// when the peer closed.
 pub fn connection_read(peer: &mut TcpStream, len: usize, milliseconds: u32) -> Result<Vec<u8>, u32> {
-    peer.set_read_timeout(timeout(milliseconds)).map_err(|e| net_error(&e))?;
+    read_timeout(peer, timeout(milliseconds));
     let mut buffer = vec![0u8; len];
     loop {
         // An empty buffer still waits until the peer has sent something.
@@ -441,7 +449,8 @@ pub fn connection_read(peer: &mut TcpStream, len: usize, milliseconds: u32) -> R
 
 /// Writes every byte, each wait at most `milliseconds`.
 pub fn connection_write(peer: &mut TcpStream, mut bytes: &[u8], milliseconds: u32) -> Result<(), u32> {
-    peer.set_write_timeout(timeout(milliseconds)).map_err(|e| net_error(&e))?;
+    // As for reads: a socket that refuses the option fails the write itself.
+    let _ = peer.set_write_timeout(timeout(milliseconds));
     while !bytes.is_empty() {
         match peer.write(bytes) {
             Ok(0) => return Err(NET_UNEXPECTED),
@@ -458,27 +467,24 @@ pub fn connection_write(peer: &mut TcpStream, mut bytes: &[u8], milliseconds: u3
 /// limit), then close. Nothing is left unread, so the close can't become a
 /// reset. The socket is closed in every case.
 pub fn connection_close(mut peer: TcpStream, linger: u32) -> Result<(), u32> {
+    let deadline = Instant::now().checked_add(Duration::from_millis(u64::from(linger)));
+    // Before the end of data goes: after it, XNU may refuse the option.
+    read_timeout(&peer, timeout(linger));
     let mut failed = match peer.shutdown(Shutdown::Write) {
         Err(e) if e.raw_os_error() != Some(ENOTCONN) => Some(net_error(&e)),
         Ok(()) | Err(_) => None,
     };
-    let deadline = Instant::now().checked_add(Duration::from_millis(u64::from(linger)));
     let mut scrap = [0u8; 4096];
     while failed.is_none() {
-        let wait = match (linger, deadline) {
-            (0, _) => None,
-            (_, Some(deadline)) => match deadline.checked_duration_since(Instant::now()) {
-                Some(left) if !left.is_zero() => Some(left),
-                Some(_) | None => {
+        if linger != 0 {
+            let left = deadline.and_then(|d| d.checked_duration_since(Instant::now())).filter(|l| !l.is_zero());
+            match left {
+                Some(left) => read_timeout(&peer, Some(left)),
+                None => {
                     failed = Some(NET_TIMED_OUT);
                     break;
                 }
-            },
-            (_, None) => None,
-        };
-        if let Err(e) = peer.set_read_timeout(wait) {
-            failed = Some(net_error(&e));
-            break;
+            }
         }
         match peer.read(&mut scrap) {
             Ok(0) => break,
