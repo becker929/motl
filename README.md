@@ -1,11 +1,11 @@
-# MotL v0.4
+# MotL v0.7
 
 MotL is a language with no ambiguous words: every symbol has one meaning and every program has one behavior. Every name a program declares is made of words from a lexicon, and each word in the lexicon has one meaning. It compiles to a narrow, checked subset of C99. This repo holds:
 - the compiler, written in Rust (the C and OCaml prototypes were frozen at v0.2 and live in git history)
 - one shared test corpus
 - the trusted runtime and the build driver
 - an IDE
-- five target programs to write by hand
+- target programs to write by hand: the five of v0.1, then six audio ones
 
 The language is defined in [SPEC.md](SPEC.md), its grammar in [grammar.ebnf](grammar.ebnf), and its error messages in [MESSAGES.md](MESSAGES.md). The design behind it is the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB).
 
@@ -83,7 +83,7 @@ python3 -I targets/check.py http_server workspace/http_server   # check a target
 | `SPEC.md` | the language: grammar, stored form, types, rules, check order, error codes, runtime API, packages, tests, the emitted-C contract, the driver |
 | `grammar.ebnf` | the grammar alone, as data, which `tools/grammar.py` checks is LL(1) and the same as SPEC.md's |
 | `MESSAGES.md` | the exact text of every error and its help line; the compiler prints it byte for byte |
-| `DECISIONS.md` | the design decisions of v0.3 and v0.4, each with its options and what was decided |
+| `DECISIONS.md` | the design decisions of v0.3 to v0.7, each with its options and what was decided |
 | `ROADMAP.md` | the plan from v0.3 to a ZPKT audio engine: one Rust compiler, a ladder of audio targets, then self-hosting |
 | `rust/` | the compiler; it reads `.motl` and writes C99. `rust/README.md` says how it never panics, and how it is fuzzed |
 | `rust-toolchain.toml` | the Rust toolchain the Rust compiler is built with |
@@ -119,7 +119,7 @@ The first part of MotL written in MotL is its formatter. `selfhost/fmt` is `motl
 ## Known gaps
 
 - The lexicon checks spelling, not sense: it can't tell whether a program uses `frame` the way its definition says.
-- Recursion, references, generics, a general allocator and the design doc's `set` parameter mode are absent in v0.4, by design. Memory sized at run time comes from regions (SPEC.md section 9.6), which are released whole. (`set` is the word for assignment instead.) SPEC.md section 16 lists where the spec narrows the design doc.
+- Recursion, references, generics, a general allocator and the design doc's `set` parameter mode are absent in v0.7, by design. Memory sized at run time comes from regions (SPEC.md section 9.6), which are released whole. (`set` is the word for assignment instead.) SPEC.md section 16 lists where the spec narrows the design doc.
 - CompCert is checked (see `docs/compcert.md`), but the driver builds with clang only.
 - A value of the wrong kind inside an array or struct literal (`none` in an `array 4 of i64`) gets the numeric-conversion help line, which doesn't fit. It needs its own MESSAGES.md entry.
 - `else` followed by `if` always continues the chain, so an `else` block can't begin with an `if`. Writing one leaves an extra `end if`, and the error is about the `end` after it, not the `else`. It needs its own MESSAGES.md entry.
