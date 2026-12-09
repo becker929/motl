@@ -1,0 +1,2 @@
+error: field_order at 7:36: The field `decay` is out of order.
+  help: Give the fields in the order they were declared: `pitch` and `decay`.

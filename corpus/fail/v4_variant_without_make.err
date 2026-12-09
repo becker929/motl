@@ -1,0 +1,2 @@
+error: variant_data at 7:31: `sound.kick` carries data, so its value is built with `make`.
+  help: Write `make sound.kick(...)`, with a value for each field: pitch: f64.

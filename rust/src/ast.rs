@@ -148,7 +148,14 @@ pub struct EnumDecl {
     pub public: bool,
     pub name: String,
     pub name_pos: Pos,
-    pub variants: Vec<(String, Pos)>,
+    pub variants: Vec<Variant>,
+}
+
+/// A choice's variant, with the fields of its data after `with`, if any.
+pub struct Variant {
+    pub name: String,
+    pub pos: Pos,
+    pub fields: Vec<(String, Pos, TypeExpr)>,
 }
 
 pub struct ConstDecl {
@@ -210,6 +217,8 @@ pub struct ElseClause {
 
 pub struct Arm {
     pub values: Vec<Expr>,
+    /// `as NAME`: the name given to the variant's data, and its position.
+    pub binding: Option<(String, Pos)>,
     pub block: Block,
 }
 

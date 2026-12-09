@@ -1,0 +1,10 @@
+// expect: error variant_data 7:31
+choice sound
+ kick with pitch: f64
+ rest
+end choice
+
+constant first: sound = sound.kick;
+
+function main
+end function

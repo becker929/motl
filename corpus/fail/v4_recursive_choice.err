@@ -1,0 +1,2 @@
+error: recursive_type at 4:18: `entry.node` contains itself, through the field `rest`.
+  help: A value can't contain itself, or it would be infinitely big. Store an index into an array instead.

@@ -1,0 +1,2 @@
+error: type_mismatch at 8:11: `equal` can't compare `sound` values.
+  help: `equal` and `not_equal` compare numbers, bools and choices with no data. Compare arrays and structs part by part, and `match` a choice with data.

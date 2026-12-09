@@ -1,0 +1,11 @@
+// expect: error type_mismatch 8:11
+choice sound
+ kick with pitch: f64
+ rest
+end choice
+
+function main
+ if equal(sound.rest, sound.rest) then
+  print(text: "same\n");
+ end if
+end function

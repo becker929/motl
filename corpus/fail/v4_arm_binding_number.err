@@ -1,0 +1,2 @@
+error: arm_binding at 4:13: `as one` names a variant's data, but this `match` is on `i64`.
+  help: Only a `match` on a choice has variants with data. Leave out `as one`.

@@ -1,0 +1,2 @@
+error: syntax_error at 9:22: Expected a name after `as`, found `then`.
+  help: `then` is a keyword, so it can't be used as a name. Pick another name.

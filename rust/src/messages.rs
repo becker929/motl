@@ -562,7 +562,13 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.variant_next",
         message: r#"Expected a variant name or `end`, found ${found}."#,
-        help: r#"Each variant is a name on its own line, with no commas. Close the choice with `end choice`."#,
+        help: r#"Each variant is a name on its own line, with no commas between variants. Data follows `with`: `kick with pitch: f64`. Close the choice with `end choice`."#,
+        names: true,
+    },
+    Template {
+        key: "syntax.variant_field",
+        message: r#"Expected a field name after `with`, found ${found}."#,
+        help: r#"A variant's data is fields, each with its type: `${name} with pitch: f64, decay: f64`."#,
         names: true,
     },
     Template {
@@ -794,6 +800,18 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "syntax.arm_as",
+        message: r#"Expected a name after `as`, found ${found}."#,
+        help: r#"`as` names the variant's data: `when sound.kick as drum then`."#,
+        names: true,
+    },
+    Template {
+        key: "syntax.arm_after_as",
+        message: r#"Expected `then` after the name, found ${found}."#,
+        help: r#"`as NAME` comes last, right before `then`: `when sound.kick as drum then`."#,
+        names: false,
+    },
+    Template {
         key: "syntax.return",
         message: r#"Expected `;` or a value after `return`, found ${found}."#,
         help: r#"Write `return;` to leave a function, or `return value;` to give a value back."#,
@@ -941,6 +959,18 @@ pub const TEMPLATES: &[Template] = &[
         key: "struct_needs_make",
         message: r#"`${name}(...)` makes a struct value, so it needs `make` before it."#,
         help: r#"Write `make ${name}(...)`. The word tells a struct value from a call."#,
+        names: false,
+    },
+    Template {
+        key: "variant_data.missing",
+        message: r#"`${variant}` carries data, so its value is built with `make`."#,
+        help: r#"Write `make ${variant}(...)`, with a value for each field: ${fields}."#,
+        names: false,
+    },
+    Template {
+        key: "variant_data.none",
+        message: r#"`${variant}` carries no data, so it has no fields to fill in."#,
+        help: r#"Write it without `make` and without parentheses: `${variant}`."#,
         names: false,
     },
     Template {
@@ -1136,6 +1166,12 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "not_assignable.arm_binding",
+        message: r#"`${name}` is the data of the variant this `when` matched, so it can't change."#,
+        help: r#"Copy the field you need into a variable first: `mutable value: f64 = ${name}.field;`."#,
+        names: false,
+    },
+    Template {
         key: "wrong_arity",
         message: r#"`${name}` takes ${args_n}, but this call gives ${args_m}."#,
         help: r#"It is written ${signature}."#,
@@ -1204,7 +1240,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "type_mismatch.not_comparable",
         message: r#"`${name}` can't compare ${actual} values."#,
-        help: r#"`equal` and `not_equal` compare numbers, bools and choices. Compare arrays and structs part by part."#,
+        help: r#"`equal` and `not_equal` compare numbers, bools and choices with no data. Compare arrays and structs part by part, and `match` a choice with data."#,
         names: false,
     },
     Template {
@@ -1515,8 +1551,8 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "recursive_type",
-        message: r#"The struct `${struct}` contains itself, through the field `${field}`."#,
-        help: r#"A struct value can't contain itself, or it would be infinitely big. Store an index into an array instead."#,
+        message: r#"`${struct}` contains itself, through the field `${field}`."#,
+        help: r#"A value can't contain itself, or it would be infinitely big. Store an index into an array instead."#,
         names: false,
     },
     Template {
@@ -1763,6 +1799,24 @@ pub const TEMPLATES: &[Template] = &[
         key: "duplicate_arm",
         message: r#"`${value}` is already handled, on line ${line}."#,
         help: r#"Each value appears in one `when`."#,
+        names: false,
+    },
+    Template {
+        key: "arm_binding.no_data",
+        message: r#"`${variant}` carries no data for `${name}` to name."#,
+        help: r#"Leave out `as ${name}`. Only a variant declared with `with` carries data."#,
+        names: false,
+    },
+    Template {
+        key: "arm_binding.several",
+        message: r#"`as ${name}` names the data of one variant, but this `when` lists several."#,
+        help: r#"Give the variant its own `when`: `when sound.kick as ${name} then`."#,
+        names: false,
+    },
+    Template {
+        key: "arm_binding.not_choice",
+        message: r#"`as ${name}` names a variant's data, but this `match` is on ${actual}."#,
+        help: r#"Only a `match` on a choice has variants with data. Leave out `as ${name}`."#,
         names: false,
     },
     Template {

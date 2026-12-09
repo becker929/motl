@@ -1,0 +1,2 @@
+error: not_assignable at 10:8: `kick` is the data of the variant this `when` matched, so it can't change.
+  help: Copy the field you need into a variable first: `mutable value: f64 = kick.field;`.

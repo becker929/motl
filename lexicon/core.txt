@@ -5,6 +5,7 @@
 # Format: one entry per line, `word: what it means`, sorted by word.
 # Blank lines and lines starting with # are ignored.
 abort: end a connection at once with a reset, dropping what is unsent or unread
+absolute: the size of a number without its sign
 accept: take the next waiting connection
 across: the horizontal coordinate on a screen, growing to the right
 add: put numbers together into their sum
@@ -17,6 +18,7 @@ already: before now
 amount: a quantity of something
 and: true when both are true
 answer: what is given back to a question or request
+argument: a word given to the program when it is started
 array: a fixed number of values of one type, one after another
 as: converting exactly to another type
 at: located at a position
@@ -42,6 +44,7 @@ bump: increase by a small fixed step
 byte: eight bits, a u8
 bytes: more than one byte
 called: having been invoked as a function
+ceiling: the smallest whole number not less than a value
 character: one letter, digit, space or symbol of text
 check: test whether something is right
 choice: a type whose value is one of a fixed list of variants
@@ -58,6 +61,7 @@ convert: change a value into the same value in another type
 copied: moved over as a copy
 copy: make another value equal to one that exists
 corner: a point where two edges meet
+cosine: the trigonometric cosine function
 count: how many there are
 counter: a variable that counts up
 create: make something new that did not exist
@@ -92,6 +96,7 @@ exists: is present
 exit: end the program with a status
 expect: check in a test that something is true
 expected: what a check wants to find
+exponential: e raised to a power
 extra: more than is needed
 f32: the 32-bit floating-point type
 f64: the 64-bit floating-point type
@@ -137,6 +142,7 @@ helpers: more than one helper
 high: the upper bound of a range
 hits: times a search found what it looked for
 holder: a struct that holds another value
+hyperbolic: of the hyperbola, as the hyperbolic tangent is
 i16: the 16-bit signed integer type
 i32: the 32-bit signed integer type
 i64: the 64-bit signed integer type
@@ -167,6 +173,7 @@ linger: keep reading and dropping what the other end sends, until it closes or t
 listen: wait for connections on a port
 listener: a handle that accepts connections
 location: a point given by its coordinates
+logarithm: the power a base is raised to to give a number
 logo: a small picture that stands for a name
 loop: code that runs again and again
 loud: printing a lot of output
@@ -174,11 +181,13 @@ low: the lower bound of a range
 main: the function or module where a program starts
 many: a large number of
 match: a case where two values agree
+maximum: the largest of the values
 maybe: possibly present, an optional
 message: a piece of text that tells something
 middle: the position halfway between the ends
 millisecond: one thousandth of a second of time
 milliseconds: more than one millisecond
+minimum: the smallest of the values
 misses: times a search did not find what it looked for
 missing: absent when it was expected
 mixed: made of more than one kind
@@ -238,6 +247,7 @@ place: a position in a sequence
 port: a number that names a service on a machine
 position: an index into bytes or text
 positive: greater than zero
+power: a number multiplied by itself a given number of times
 previous: the one that came before
 print: write text to standard output
 public: visible to other modules
@@ -246,6 +256,8 @@ raw: not yet processed
 read: take bytes in from a file or connection
 record: a struct value with named fields
 red: the colour red
+region: a block of memory that values are taken from and given back all at once
+release: give back what was taken, such as a region's memory
 remainder: what is left after division
 repeat: do again
 require: demand that something holds
@@ -256,6 +268,9 @@ returns: gives back, as a function gives its result
 right: the side toward the end
 right: correct, as it should be
 room: free space for more
+root: the folder that served paths start from
+root: a number that gives another when multiplied by itself
+round: take the nearest whole number
 row: a line of cells across a grid
 running: kept up to date as a loop goes
 same: equal, not different
@@ -269,6 +284,7 @@ shift: move bits left or right
 show: print a value
 sign: whether a number is negative, zero or positive
 simple: having few parts
+sine: the trigonometric sine function
 size: how many bytes something takes
 sizes: more than one size
 sleep: pause the program for a time
@@ -280,6 +296,7 @@ some: the optional value that holds one
 source: the place that data is moved from
 space: room to store data, or the character between words
 spot: the position where something was found
+square: a number times itself
 stack: a store where the last item added is the first taken out
 standard: the default one a program is given, as in standard output
 start: the position of the first item
@@ -294,6 +311,7 @@ tag: a short label attached to a value
 tail: the part after the first
 take: remove and use
 takes: receives, as a function receives its parameters
+tangent: the trigonometric tangent function
 target: the value searched for
 tcp: the Transmission Control Protocol
 tenth: one of ten equal parts

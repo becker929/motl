@@ -610,7 +610,12 @@ H: Each variant is a name on its own line. A choice has at least one.
 [syntax.variant_next] (name)
 # After a variant: a variant name or end was expected.
 M: Expected a variant name or `end`, found ${found}.
-H: Each variant is a name on its own line, with no commas. Close the choice with `end choice`.
+H: Each variant is a name on its own line, with no commas between variants. Data follows `with`: `kick with pitch: f64`. Close the choice with `end choice`.
+
+[syntax.variant_field] (name)
+# After with, or after a comma in a variant's fields: a field name was expected. ${name} is the variant.
+M: Expected a field name after `with`, found ${found}.
+H: A variant's data is fields, each with its type: `${name} with pitch: f64, decay: f64`.
 
 [syntax.const_name] (name)
 M: Expected a name after `constant`, found ${found}.
@@ -806,6 +811,16 @@ H: Each case is `when value then`, on its own line, followed by its statements. 
 M: Expected `,` or `then` after the value in `when`, found ${found}.
 H: List values with commas, then `then`: `when 1, 2 then`.
 
+[syntax.arm_as] (name)
+# After as in a when: the name for the variant's data was expected.
+M: Expected a name after `as`, found ${found}.
+H: `as` names the variant's data: `when sound.kick as drum then`.
+
+[syntax.arm_after_as]
+# After the name that follows as: then was expected.
+M: Expected `then` after the name, found ${found}.
+H: `as NAME` comes last, right before `then`: `when sound.kick as drum then`.
+
 [syntax.return]
 # After return, the next token is neither ; nor the start of a value.
 M: Expected `;` or a value after `return`, found ${found}.
@@ -945,6 +960,16 @@ H: Write ${type}, with one `?`. To tell two kinds of nothing apart, declare a ch
 # A call on a struct's name, ${name} as written, without make before it.
 M: `${name}(...)` makes a struct value, so it needs `make` before it.
 H: Write `make ${name}(...)`. The word tells a struct value from a call.
+
+[variant_data.missing]
+# A variant that carries data, written as a value without make. ${fields} are its fields with their types.
+M: `${variant}` carries data, so its value is built with `make`.
+H: Write `make ${variant}(...)`, with a value for each field: ${fields}.
+
+[variant_data.none]
+# make before a variant that carries no data. The error is at the variant's name.
+M: `${variant}` carries no data, so it has no fields to fill in.
+H: Write it without `make` and without parentheses: `${variant}`.
 
 [make_not_struct]
 # make before ${name}, which names no struct. The error is at make.
@@ -1161,6 +1186,11 @@ H: `for` sets it on every pass. To count by hand, use `mutable` and `while`.
 [not_assignable.binding]
 M: `${name}` holds an error from `otherwise`, so it can't change.
 H: Copy it into a variable if you need to change it.
+
+[not_assignable.arm_binding]
+# A set on the name a when gives a variant's data with as.
+M: `${name}` is the data of the variant this `when` matched, so it can't change.
+H: Copy the field you need into a variable first: `mutable value: f64 = ${name}.field;`.
 ```
 
 ### Calls and types
@@ -1223,9 +1253,9 @@ M: An index must be `u64`, but this is ${actual}.
 H: Indexes count from 0 and are never negative. Convert with `convert value to u64`.
 
 [type_mismatch.not_comparable]
-# equal or not_equal on arrays, structs or optionals.
+# equal or not_equal on arrays, structs, optionals or choices with data.
 M: `${name}` can't compare ${actual} values.
-H: `equal` and `not_equal` compare numbers, bools and choices. Compare arrays and structs part by part.
+H: `equal` and `not_equal` compare numbers, bools and choices with no data. Compare arrays and structs part by part, and `match` a choice with data.
 
 [type_mismatch.widening]
 # A value of a numeric type that doesn't widen to the expected numeric type (SPEC.md section 5.1). ${where} is `the value of` followed by `${name}` for a declaration, `the new value of` for an assignment, `argument N of` for an argument, or `the returned value of` for a return, each followed by the name in backticks.
@@ -1490,8 +1520,8 @@ M: A ${type} handle can't be stored here.
 H: A handle lives in one `mutable` and is closed exactly once, so it can't be copied into other values. Declare it `mutable ${example}: ${type_bare} = ...`.
 
 [recursive_type]
-M: The struct `${struct}` contains itself, through the field `${field}`.
-H: A struct value can't contain itself, or it would be infinitely big. Store an index into an array instead.
+M: `${struct}` contains itself, through the field `${field}`.
+H: A value can't contain itself, or it would be infinitely big. Store an index into an array instead.
 
 [not_constant]
 M: A constant's value must be written out, and this is computed.
@@ -1705,6 +1735,21 @@ H: A `match` on a choice lists every variant, so adding a variant later shows ev
 [duplicate_arm]
 M: `${value}` is already handled, on line ${line}.
 H: Each value appears in one `when`.
+
+[arm_binding.no_data]
+# when VARIANT as NAME, where the variant carries no data. The error is at NAME.
+M: `${variant}` carries no data for `${name}` to name.
+H: Leave out `as ${name}`. Only a variant declared with `with` carries data.
+
+[arm_binding.several]
+# when A, B as NAME: as needs exactly one variant.
+M: `as ${name}` names the data of one variant, but this `when` lists several.
+H: Give the variant its own `when`: `when sound.kick as ${name} then`.
+
+[arm_binding.not_choice]
+# when VALUE as NAME in a match on ${actual}, which is not a choice.
+M: `as ${name}` names a variant's data, but this `match` is on ${actual}.
+H: Only a `match` on a choice has variants with data. Leave out `as ${name}`.
 
 [match_else.enum]
 M: A `match` on a choice can't have `else`.

@@ -1,0 +1,7 @@
+// expect: error syntax_error 3:12
+choice sound
+ kick with (pitch: f64)
+end choice
+
+function main
+end function

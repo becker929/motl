@@ -1,0 +1,2 @@
+error: arm_binding at 12:22: `sound.rest` carries no data for `nothing` to name.
+  help: Leave out `as nothing`. Only a variant declared with `with` carries data.

@@ -1,0 +1,12 @@
+// expect: error field_order 7:36
+choice sound
+ kick with pitch: f64, decay: f64
+end choice
+
+function main
+ let next: sound = make sound.kick(decay: 0.5, pitch: 40.0);
+ match next
+  when sound.kick as kick then
+   print_f64(value: kick.pitch);
+ end match
+end function

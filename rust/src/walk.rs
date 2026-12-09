@@ -56,7 +56,13 @@ macro_rules! walker {
                     expr(v, &$($m)? c.value);
                 }
                 Item::Test(t) => block(v, &$($m)? t.body),
-                Item::Enum(_) => {}
+                Item::Enum(e) => {
+                    for variant in &$($m)? e.variants {
+                        for field in &$($m)? variant.fields {
+                            ty(v, &$($m)? field.2);
+                        }
+                    }
+                }
             }
         }
 

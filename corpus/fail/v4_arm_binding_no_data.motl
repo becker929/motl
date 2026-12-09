@@ -1,0 +1,15 @@
+// expect: error arm_binding 12:22
+choice sound
+ kick with pitch: f64
+ rest
+end choice
+
+function main
+ let next: sound = sound.rest;
+ match next
+  when sound.kick then
+   print(text: "kick\n");
+  when sound.rest as nothing then
+   print(text: "rest\n");
+ end match
+end function

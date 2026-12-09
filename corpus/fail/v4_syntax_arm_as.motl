@@ -1,0 +1,12 @@
+// expect: error syntax_error 9:22
+choice sound
+ kick with pitch: f64
+end choice
+
+function main
+ let next: sound = make sound.kick(pitch: 1.0);
+ match next
+  when sound.kick as then
+   print(text: "kick\n");
+ end match
+end function

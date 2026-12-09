@@ -1,0 +1,8 @@
+// expect: error recursive_type 4:18
+choice entry
+ empty
+ node with rest: entry
+end choice
+
+function main
+end function

@@ -65,11 +65,11 @@ fn type_key(t: &Type) -> Option<(u8, Type)> {
         Type::Optional(_) => Some((1, t.clone())),
         Type::Slice(e) => Some((2, (**e).clone())),
         Type::Struct(_) => Some((3, t.clone())),
+        Type::Enum(_) => Some((5, t.clone())),
         Type::Int(_)
         | Type::F32
         | Type::F64
         | Type::Bool
-        | Type::Enum(_)
         | Type::Handle(_)
         | Type::Void
         | Type::Str
@@ -105,6 +105,11 @@ struct Em<'a> {
     used_consts: HashSet<usize>,
     /// The current function: its C result is an error code.
     fails: bool,
+    /// Its error choice carries data, returned through `t_0fail`.
+    fail_data: bool,
+    /// For a failing call whose error choice carries data, its error code's
+    /// temporary to the temporary that receives the data.
+    fail_of: HashMap<String, (String, Type)>,
     result: Type,
     /// The first compiler bug found, reported instead of the C.
     bug: Option<CompileError>,
@@ -212,11 +217,14 @@ impl<'a> Em<'a> {
                 let p = self.p;
                 self.entry(&p.structs, *id).map_or_else(Vec::new, |s| s.fields.iter().map(|f| f.1.clone()).collect())
             }
+            Type::Enum(e) => {
+                let p = self.p;
+                self.entry(&p.enums, *e).map_or_else(Vec::new, |info| info.data.iter().flatten().map(|&id| Type::Struct(id)).collect())
+            }
             Type::Int(_)
             | Type::F32
             | Type::F64
             | Type::Bool
-            | Type::Enum(_)
             | Type::Handle(_)
             | Type::Void
             | Type::Str
@@ -253,16 +261,35 @@ impl<'a> Em<'a> {
                 let p = self.p;
                 let Some(s) = self.entry(&p.structs, *id) else { return };
                 let prefix = self.entry(&p.modules, s.module).map_or("", |md| md.c_prefix.as_str());
-                let name = format!("struct {prefix}{}", s.name);
+                // a variant's data, `choice.variant`, is `choice_0variant`
+                let name = format!("struct {prefix}{}", s.name.replace('.', "_0"));
                 let fields: Vec<String> = s.fields.iter().map(|(f, ft)| format!("{} v_{f};", self.name_of(ft))).collect();
                 let _ = writeln!(self.types, "{name} {{ {} }};", fields.join(" "));
                 name
+            }
+            Type::Enum(e) => {
+                let p = self.p;
+                let Some(info) = self.entry(&p.enums, *e) else { return };
+                if !info.has_data() {
+                    "uint32_t".to_string()
+                } else {
+                    // a tag, the variant's ordinal, and each variant's data
+                    let prefix = info.module.and_then(|m| p.modules.get(m)).map_or("", |md| md.c_prefix.as_str());
+                    let name = format!("struct {prefix}{}", info.name);
+                    let mut fields = vec!["uint32_t tag;".to_string()];
+                    for (variant, id) in info.variants.iter().zip(&info.data) {
+                        if let Some(id) = id {
+                            fields.push(format!("{} d_{variant};", self.name_of(&Type::Struct(*id))));
+                        }
+                    }
+                    let _ = writeln!(self.types, "{name} {{ {} }};", fields.join(" "));
+                    name
+                }
             }
             Type::Int(_)
             | Type::F32
             | Type::F64
             | Type::Bool
-            | Type::Enum(_)
             | Type::Handle(_)
             | Type::Void
             | Type::Str
@@ -282,9 +309,9 @@ impl<'a> Em<'a> {
             Type::F32 => "float".to_string(),
             Type::F64 => "double".to_string(),
             Type::Bool => "bool".to_string(),
-            Type::Enum(_) => "uint32_t".to_string(),
+            Type::Enum(e) if !self.p.enums.get(*e).is_some_and(crate::check::EnumInfo::has_data) => "uint32_t".to_string(),
             Type::Handle(h) => h.c_name().to_string(),
-            Type::Array(..) | Type::Optional(_) | Type::Slice(_) | Type::Struct(_) => {
+            Type::Array(..) | Type::Optional(_) | Type::Slice(_) | Type::Struct(_) | Type::Enum(_) => {
                 match type_key(t).and_then(|key| self.type_names.get(&key)) {
                     Some(name) => name.clone(),
                     None => {
@@ -316,6 +343,7 @@ impl<'a> Em<'a> {
 
     fn zero(&self, t: &Type) -> &'static str {
         match t {
+            Type::Enum(e) if self.p.enums.get(*e).is_some_and(crate::check::EnumInfo::has_data) => "{0}",
             Type::Int(_) | Type::Enum(_) => "0",
             Type::F32 | Type::F64 => "0.0",
             Type::Bool => "false",
@@ -406,11 +434,24 @@ impl<'a> Em<'a> {
                 let c = self.cty(&t);
                 self.temp(&c, &format!("{{{{ {} }}}}", vals.join(", ")))
             }
-            ExprKind::Struct { fields, .. } => {
+            ExprKind::Struct { name, fields, .. } => {
                 let exprs: Vec<&Expr> = fields.iter().map(|f| &f.2).collect();
                 let vals = self.values_ref(&exprs);
                 let c = self.cty(&t);
-                self.temp(&c, &format!("{{ {} }}", vals.join(", ")))
+                let data = format!("{{ {} }}", vals.join(", "));
+                if let Type::Enum(e) = t {
+                    // `make choice.variant(...)`
+                    let ord = match self.an().path.get(name.id) {
+                        Some(PathRoot::Variant(_, ord)) => *ord,
+                        Some(PathRoot::Local | PathRoot::Const(_)) | None => {
+                            self.bug();
+                            0
+                        }
+                    };
+                    let init = self.variant_init(e, ord, Some(data));
+                    return self.temp(&c, &init);
+                }
+                self.temp(&c, &data)
             }
             ExprKind::Path(path) => self.path(path),
             ExprKind::Call { .. } => self.call(e).0,
@@ -502,8 +543,39 @@ impl<'a> Em<'a> {
                 let prefix = self.entry(&p.modules, info.module).map_or("", |md| md.c_prefix.as_str());
                 (format!("{prefix}{}", info.name), info.ty.clone())
             }
-            Some(PathRoot::Variant(e, ord)) => (format!("UINT32_C({ord})"), Type::Enum(*e)),
+            Some(PathRoot::Variant(e, ord)) => {
+                let (e, ord) = (*e, *ord);
+                let t = Type::Enum(e);
+                if !self.data_choice(&t) {
+                    return (format!("UINT32_C({ord})"), t);
+                }
+                let init = self.variant_init(e, ord, None);
+                let c = self.cty(&t);
+                (self.temp(&c, &init), t)
+            }
         }
+    }
+
+    /// Whether `t` is a choice with data, a struct in C.
+    fn data_choice(&self, t: &Type) -> bool {
+        matches!(t, Type::Enum(e) if self.p.enums.get(*e).is_some_and(crate::check::EnumInfo::has_data))
+    }
+
+    /// The C initializer of a choice with data: the tag, then each data
+    /// variant's struct, `data` for variant `ord` and zero for the others.
+    fn variant_init(&mut self, e: usize, ord: u32, data: Option<String>) -> String {
+        let p = self.p;
+        let Some(info) = self.entry(&p.enums, e) else { return "{0}".to_string() };
+        let mut parts = vec![format!("UINT32_C({ord})")];
+        for (k, id) in info.data.iter().enumerate() {
+            if id.is_some() {
+                parts.push(match &data {
+                    Some(d) if k == ord as usize => d.clone(),
+                    Some(_) | None => "{0}".to_string(),
+                });
+            }
+        }
+        format!("{{ {} }}", parts.join(", "))
     }
 
     /// The number of path parts the root resolution consumed.
@@ -691,7 +763,7 @@ impl<'a> Em<'a> {
             let later = args.iter().skip(k + 1).any(|a| contains_call(&a.expr));
             cargs.push(self.arg(arg, *mode, pty, later));
         }
-        self.finish_call(&name, cargs, &info.result, info.fails.is_some())
+        self.finish_call(&name, cargs, &info.result, info.fails)
     }
 
     fn arg(&mut self, arg: &Arg, mode: Mode, pty: &Type, later_call: bool) -> String {
@@ -706,8 +778,8 @@ impl<'a> Em<'a> {
         }
     }
 
-    fn finish_call(&mut self, name: &str, mut cargs: Vec<String>, result: &Type, fails: bool) -> (String, Option<String>) {
-        if fails {
+    fn finish_call(&mut self, name: &str, mut cargs: Vec<String>, result: &Type, fails: Option<usize>) -> (String, Option<String>) {
+        if let Some(e) = fails {
             let mut out = String::new();
             if *result != Type::Void {
                 let c = self.cty(result);
@@ -715,7 +787,19 @@ impl<'a> Em<'a> {
                 out = self.temp(&c, zero);
                 cargs.push(format!("&{out}"));
             }
+            let et = Type::Enum(e);
+            let fail = if self.data_choice(&et) {
+                let c = self.cty(&et);
+                let fail = self.temp(&c, "{0}");
+                cargs.push(format!("&{fail}"));
+                Some(fail)
+            } else {
+                None
+            };
             let code = self.temp("uint32_t", &format!("{name}({})", cargs.join(", ")));
+            if let Some(fail) = fail {
+                self.fail_of.insert(code.clone(), (fail, et));
+            }
             return (out, Some(code));
         }
         let call = format!("{name}({})", cargs.join(", "));
@@ -1025,7 +1109,7 @@ impl<'a> Em<'a> {
             }
         }
         let result = if fx.fails.is_some() { fx.result.clone() } else { t.clone() };
-        self.finish_call(&format!("motl_{}", crate::builtins::runtime_name(name)), cargs, &result, fx.fails.is_some())
+        self.finish_call(&format!("motl_{}", crate::builtins::runtime_name(name)), cargs, &result, fx.fails)
     }
 
     // ----- statements -----
@@ -1106,8 +1190,17 @@ impl<'a> Em<'a> {
         self.indent += 1;
         if let Binding::Name(name, _) = &oc.binding {
             if binding {
-                self.line(&format!("uint32_t v_{name} = motl_sub_u32({code}, UINT32_C(1));"));
-                self.locals.insert(name.clone(), LocalE { ty: Type::Enum(0), ptr: false, mutable_slice: false });
+                match self.fail_of.get(code).cloned() {
+                    Some((fail, t)) => {
+                        let c = self.cty(&t);
+                        self.line(&format!("{c} v_{name} = {fail};"));
+                        self.locals.insert(name.clone(), LocalE { ty: t, ptr: false, mutable_slice: false });
+                    }
+                    None => {
+                        self.line(&format!("uint32_t v_{name} = motl_sub_u32({code}, UINT32_C(1));"));
+                        self.locals.insert(name.clone(), LocalE { ty: Type::Enum(0), ptr: false, mutable_slice: false });
+                    }
+                }
             }
         }
         self.indent -= 1;
@@ -1231,7 +1324,15 @@ impl<'a> Em<'a> {
             }
             StatementKind::Fail(value) => {
                 let v = self.expr(value);
-                let code = self.temp("uint32_t", &format!("motl_add_u32({v}, UINT32_C(1))"));
+                let t = self.ty_of(value);
+                let code = if self.data_choice(&t) {
+                    // the data goes out through `t_0fail`, the tag in the code
+                    let v = self.as_temp(&t, v);
+                    self.line(&format!("*t_0fail = {v};"));
+                    self.temp("uint32_t", &format!("motl_add_u32({v}.tag, UINT32_C(1))"))
+                } else {
+                    self.temp("uint32_t", &format!("motl_add_u32({v}, UINT32_C(1))"))
+                };
                 self.line(&format!("return {code};"));
             }
             StatementKind::Break => self.line("break;"),
@@ -1243,10 +1344,17 @@ impl<'a> Em<'a> {
     /// left open.
     fn arms(&mut self, v: &str, vt: &Type, arms: &[Arm], else_arm: Option<&Block>, line: u32) -> usize {
         let mut opened = 0;
+        // a choice with data is matched on its tag
+        let data = self.data_choice(vt);
+        let (tag, tag_c) = if data { (format!("{v}.tag"), "uint32_t".to_string()) } else { (v.to_string(), self.cty(vt)) };
         for (k, arm) in arms.iter().enumerate() {
             let last = k + 1 == arms.len() && else_arm.is_none() && matches!(vt, Type::Enum(_));
             if last {
-                self.block_plain(&arm.block, line);
+                self.line("{");
+                self.arm_binding(arm, v);
+                self.block(&arm.block);
+                self.line = line;
+                self.line("}");
                 return opened;
             }
             let mut cond: Option<String> = None;
@@ -1285,9 +1393,8 @@ impl<'a> Em<'a> {
                         | ExprKind::Struct { .. } => "0".to_string(),
                     },
                 };
-                let c = self.cty(vt);
-                let lit = self.temp(&c, &lit);
-                let one = self.temp("bool", &format!("{v} == {lit}"));
+                let lit = self.temp(&tag_c, &lit);
+                let one = self.temp("bool", &format!("{tag} == {lit}"));
                 cond = Some(match cond {
                     None => one,
                     Some(prev) => self.temp("bool", &format!("{prev} || {one}")),
@@ -1295,6 +1402,7 @@ impl<'a> Em<'a> {
             }
             let cond = cond.unwrap_or_else(|| "false".to_string());
             self.line(&format!("if ({cond}) {{"));
+            self.arm_binding(arm, v);
             self.block(&arm.block);
             self.line = line;
             self.line("} else {");
@@ -1305,6 +1413,47 @@ impl<'a> Em<'a> {
             self.block_plain(b, line);
         }
         opened
+    }
+
+    /// `when choice.variant as NAME then`: NAME is a copy of the variant's
+    /// data, declared inside the arm's braces.
+    fn arm_binding(&mut self, arm: &Arm, v: &str) {
+        let Some((name, _)) = &arm.binding else { return };
+        let found = match arm.values.first().map(|value| &value.kind) {
+            Some(ExprKind::Path(p)) => match self.an().path.get(p.id) {
+                Some(PathRoot::Variant(e, ord)) => {
+                    let p = self.p;
+                    self.entry(&p.enums, *e).and_then(|info| {
+                        let id = info.data.get(*ord as usize).copied().flatten()?;
+                        Some((id, info.variants.get(*ord as usize)?.clone()))
+                    })
+                }
+                Some(PathRoot::Local | PathRoot::Const(_)) | None => None,
+            },
+            Some(
+                ExprKind::Int(_)
+                | ExprKind::Float
+                | ExprKind::Str(_)
+                | ExprKind::Bool(_)
+                | ExprKind::None
+                | ExprKind::Some(_)
+                | ExprKind::Convert { .. }
+                | ExprKind::Array(_)
+                | ExprKind::Call { .. }
+                | ExprKind::Struct { .. },
+            )
+            | None => None,
+        };
+        let Some((id, variant)) = found else {
+            self.bug();
+            return;
+        };
+        let t = Type::Struct(id);
+        let c = self.cty(&t);
+        self.indent += 1;
+        self.line(&format!("{c} v_{name} = {v}.d_{variant};"));
+        self.indent -= 1;
+        self.locals.insert(name.clone(), LocalE { ty: t, ptr: false, mutable_slice: false });
     }
 
     /// A block's statements at the current indentation, in braces.
@@ -1360,6 +1509,10 @@ impl<'a> Em<'a> {
             let c = self.cty(&info.result);
             params.push(format!("{c} *t_0out"));
         }
+        if let Some(e) = info.fails.map(Type::Enum).filter(|t| self.data_choice(t)) {
+            let c = self.cty(&e);
+            params.push(format!("{c} *t_0fail"));
+        }
         let params = if params.is_empty() { "void".to_string() } else { params.join(", ") };
         let prefix = self.entry(&p.modules, info.module).map_or("", |md| md.c_prefix.as_str());
         format!("static {ret} {prefix}{}({params})", info.name)
@@ -1375,6 +1528,7 @@ impl<'a> Em<'a> {
         };
         self.m = info.module;
         self.temps = 0;
+        self.fail_of.clear();
         self.locals.clear();
         for (mode, name, t) in &info.params {
             let ptr = *mode == Mode::Inout && !matches!(t, Type::Slice(_));
@@ -1382,6 +1536,7 @@ impl<'a> Em<'a> {
             self.locals.insert(name.clone(), LocalE { ty: t.clone(), ptr, mutable_slice });
         }
         self.fails = info.fails.is_some();
+        self.fail_data = info.fails.map(Type::Enum).is_some_and(|t| self.data_choice(&t));
         self.result = info.result.clone();
         self.out.push('\n');
         self.out.push_str(proto);
@@ -1390,6 +1545,11 @@ impl<'a> Em<'a> {
         if self.fails && self.result != Type::Void {
             self.indent += 1;
             self.line("(void)t_0out;");
+            self.indent -= 1;
+        }
+        if self.fail_data {
+            self.indent += 1;
+            self.line("(void)t_0fail;");
             self.indent -= 1;
         }
         self.body(&func.body);
@@ -1422,8 +1582,10 @@ impl<'a> Em<'a> {
         };
         self.m = info.module;
         self.temps = 0;
+        self.fail_of.clear();
         self.locals.clear();
         self.fails = false;
+        self.fail_data = false;
         self.result = Type::Void;
         let _ = write!(self.out, "\nstatic void t_{index}(void) {{\n");
         self.line = t.body.open.line;
@@ -1438,6 +1600,7 @@ impl<'a> Em<'a> {
         match &e.kind {
             ExprKind::Bool(b) => b.to_string(),
             ExprKind::Path(p) => match self.an().path.get(p.id) {
+                Some(PathRoot::Variant(e, ord)) if self.data_choice(t) => self.variant_init(*e, *ord, None),
                 Some(PathRoot::Variant(_, ord)) => format!("UINT32_C({ord})"),
                 Some(PathRoot::Local | PathRoot::Const(_)) | None => "0".to_string(),
             },
@@ -1465,6 +1628,15 @@ impl<'a> Em<'a> {
                 let et = t.array_elem().cloned().unwrap_or(Type::Unknown);
                 let vals: Vec<String> = elems.iter().map(|el| self.const_init(el, &et)).collect();
                 format!("{{{{ {} }}}}", vals.join(", "))
+            }
+            ExprKind::Struct { name, fields, .. } if matches!(t, Type::Enum(_)) => {
+                let Some(PathRoot::Variant(e, ord)) = self.an().path.get(name.id).cloned() else { return "{0}".to_string() };
+                let p = self.p;
+                let id = p.enums.get(e).and_then(|info| info.data.get(ord as usize).copied().flatten());
+                let Some(s) = id.and_then(|id| p.structs.get(id)) else { return "{0}".to_string() };
+                let vals: Vec<String> =
+                    fields.iter().zip(&s.fields).map(|((_, _, v), (_, ft))| self.const_init(v, ft)).collect();
+                self.variant_init(e, ord, Some(format!("{{ {} }}", vals.join(", "))))
             }
             ExprKind::Struct { fields, .. } => {
                 let Type::Struct(id) = t else { return "{0}".to_string() };
@@ -1620,6 +1792,8 @@ pub fn emit(p: &Program, testing: bool) -> Result<String> {
         locals: HashMap::new(),
         used_consts: HashSet::new(),
         fails: false,
+        fail_data: false,
+        fail_of: HashMap::new(),
         result: Type::Void,
         bug: None,
     };
@@ -1762,6 +1936,8 @@ mod tests {
             locals: HashMap::new(),
             used_consts: HashSet::new(),
             fails: false,
+        fail_data: false,
+        fail_of: HashMap::new(),
             result: Type::Void,
             bug: None,
         }

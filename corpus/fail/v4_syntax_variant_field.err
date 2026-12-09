@@ -1,0 +1,2 @@
+error: syntax_error at 3:12: Expected a field name after `with`, found `(`.
+  help: A variant's data is fields, each with its type: `kick with pitch: f64, decay: f64`.

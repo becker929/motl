@@ -1,0 +1,12 @@
+// expect: error unknown_field 10:26
+choice sound
+ kick with pitch: f64
+end choice
+
+function main
+ let next: sound = make sound.kick(pitch: 1.0);
+ match next
+  when sound.kick as kick then
+   print_f64(value: kick.decay);
+ end match
+end function
