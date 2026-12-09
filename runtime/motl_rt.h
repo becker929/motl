@@ -153,6 +153,10 @@ typedef struct { motl_queue_state *state; } motl_queue;
 #define MOTL_MEMORY_NO_ROOM 1
 /* queue_error ordinals */
 #define MOTL_QUEUE_FULL 0
+/* input_error ordinals */
+#define MOTL_INPUT_TIMED_OUT 0
+#define MOTL_INPUT_IO 1
+#define MOTL_INPUT_UNEXPECTED 2
 
 /* Regions (SPEC.md section 9.6). The memory starts zeroed and is never reused
  * before the region is released, so everything taken starts at zero.
@@ -191,6 +195,11 @@ void motl_together(motl_task *tasks, uint64_t count, uint64_t stack);
 
 /* write_stdout: flushes the print buffer, then writes every byte. */
 uint32_t motl_write_stdout(const uint8_t *bytes, uint64_t len, uint64_t *count);
+/* read_standard_input (SPEC.md section 9.1): one read of at most len bytes
+ * of standard input, waiting at most timeout_ms for the first (0: no
+ * limit). count 0 means the end of the input. Nothing waiting in time:
+ * timed_out. */
+uint32_t motl_read_standard_input(uint8_t *buf, uint64_t len, uint32_t timeout_ms, uint64_t *count);
 
 uint32_t motl_file_open_read(const uint8_t *path, uint64_t path_len, motl_file *out);
 /* Fails with already_exists if the file exists. Mode 0644. */

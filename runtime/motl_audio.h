@@ -1,6 +1,8 @@
-/* The audio device, MIDI input and standard input (SPEC.md sections 9.1,
- * 9.8 and 9.9). Linked only into programs that use them, with the
- * AudioToolbox, CoreAudio, CoreMIDI and CoreFoundation frameworks.
+/* The audio device and MIDI input (SPEC.md sections 9.8 and 9.9). The
+ * emitted C includes this header when it uses their types or functions,
+ * and the driver links runtime/motl_audio.c, with the AudioToolbox,
+ * CoreAudio, CoreMIDI and CoreFoundation frameworks, only into programs
+ * that call them (section 14.1). Standard input is in motl_rt.h.
  *
  * Every fallible function returns 0 on success, or the error variant's
  * ordinal plus 1, and writes its result only on success (motl_rt.h). */
@@ -31,11 +33,6 @@ typedef struct { uint8_t status; uint8_t first; uint8_t second; } motl_midi_mess
 #define MOTL_MIDI_UNAVAILABLE 1
 #define MOTL_MIDI_UNEXPECTED 2
 
-/* input_error ordinals */
-#define MOTL_INPUT_TIMED_OUT 0
-#define MOTL_INPUT_IO 1
-#define MOTL_INPUT_UNEXPECTED 2
-
 /* The default output device, in blocks of `frames` frames of `channels`
  * interleaved f32 samples at `rate`. Playback starts when the ring of
  * blocks is first full, or on close. */
@@ -63,9 +60,5 @@ bool motl_midi_receive(motl_midi *input, motl_midi_message *out);
 /* Messages lost because 1024 were waiting. */
 uint64_t motl_midi_dropped(motl_midi *input);
 void motl_midi_close(motl_midi input);
-
-/* Up to len bytes of standard input, waiting at most timeout_ms for the
- * first (0: no limit). count 0 means the end of the input. */
-uint32_t motl_read_standard_input(uint8_t *buf, uint64_t len, uint32_t timeout_ms, uint64_t *count);
 
 #endif

@@ -2,10 +2,13 @@
  * against the runtime's audio layer, for bench/run.py to compare with the
  * MotL solution, and to check the checker.
  *
- *     clang -std=c99 -O2 -ffp-contract=off -I runtime bench/realtime.c runtime/motl_audio.c \
+ *     clang -std=c99 -O2 -ffp-contract=off -I runtime bench/realtime.c runtime/motl_audio.c runtime/motl_rt.c \
  *         -framework AudioToolbox -framework CoreAudio -framework CoreMIDI -framework CoreFoundation -o realtime
+ *
+ * motl_rt.c is for read_standard_input only.
  */
 #include "motl_audio.h"
+#include "motl_rt.h"
 
 #include <math.h>
 #include <pthread.h>

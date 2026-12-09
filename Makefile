@@ -84,7 +84,8 @@ lexicon:
 	python3 -I rust/tools/gen_lexicon.py rust/src/lexicon_data.rs
 	python3 -I rust/tools/gen_builtins.py rust/src/builtins_data.rs
 
-# The runtime's kernel contracts against the real OS (runtime/test/test_kernel.c).
+# The runtime's kernel contracts against the real OS (runtime/test/test_kernel.c):
+# files, sockets, regions and standard input.
 kernel:
 	mkdir -p build
 	clang -std=c99 -O1 -g -Wall -Wextra -Werror -fsanitize=undefined,address -fno-sanitize-recover=all \
@@ -106,10 +107,10 @@ threads-tsan:
 		-I runtime runtime/test/test_threads.c runtime/motl_rt.c -o build/test_threads_tsan
 	TSAN_OPTIONS=halt_on_error=1 build/test_threads_tsan
 
-# The audio device, MIDI and standard input against the real OS
-# (runtime/test/test_audio.c): recordings, a paced load test with every core
-# busy, MIDI sent to a virtual destination. audio-device also plays half a
-# second of silence on the default output.
+# The audio device and MIDI against the real OS (runtime/test/test_audio.c):
+# recordings, a paced load test with every core busy, MIDI sent to a virtual
+# destination. audio-device also plays half a second of silence on the
+# default output. Standard input is in motl_rt.c, tested by `make kernel`.
 AUDIO_FRAMEWORKS = -framework AudioToolbox -framework CoreAudio -framework CoreMIDI -framework CoreFoundation
 audio:
 	mkdir -p build

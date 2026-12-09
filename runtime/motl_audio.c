@@ -1,6 +1,7 @@
-/* The audio device, MIDI input and standard input (SPEC.md sections 9.1,
- * 9.8 and 9.9): the only part of the runtime that uses Apple's frameworks,
- * CoreAudio, AudioToolbox and CoreMIDI.
+/* The audio device and MIDI input (SPEC.md sections 9.8 and 9.9): the only
+ * part of the runtime that uses Apple's frameworks, CoreAudio, AudioToolbox
+ * and CoreMIDI. A program links it only when it calls one of these
+ * functions (section 14.1).
  *
  * A MotL audio thread writes whole blocks with motl_audio_write. They go
  * into a ring of samples; the consumer takes them out. For the default
@@ -31,7 +32,6 @@
 #include <mach/semaphore.h>
 #include <mach/thread_policy.h>
 #include <os/workgroup.h>
-#include <poll.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
@@ -614,23 +614,4 @@ void motl_midi_close(motl_midi input) {
     while (__atomic_load_n(&m->active, __ATOMIC_ACQUIRE) != 0) usleep(1000);
     pthread_mutex_destroy(&m->producers);
     free(m);
-}
-
-/* Standard input */
-
-uint32_t motl_read_standard_input(uint8_t *buf, uint64_t len, uint32_t timeout_ms, uint64_t *count) {
-    struct pollfd p = {0, POLLIN, 0};
-    int ready;
-    do {
-        ready = poll(&p, 1, timeout_ms == 0 ? -1 : (int)(timeout_ms > INT_MAX ? INT_MAX : timeout_ms));
-    } while (ready < 0 && errno == EINTR);
-    if (ready < 0) return MOTL_INPUT_IO + 1;
-    if (ready == 0) return MOTL_INPUT_TIMED_OUT + 1;
-    ssize_t n;
-    do {
-        n = read(0, buf, len > SSIZE_MAX ? SSIZE_MAX : len);
-    } while (n < 0 && errno == EINTR);
-    if (n < 0) return errno == EIO ? MOTL_INPUT_IO + 1 : MOTL_INPUT_UNEXPECTED + 1;
-    *count = (uint64_t)n;
-    return 0;
 }

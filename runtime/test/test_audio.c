@@ -1,7 +1,8 @@
-/* Tests of the audio device, MIDI input and standard input (SPEC.md
- * sections 9.1, 9.8 and 9.9) against the real OS.
+/* Tests of the audio device and MIDI input (SPEC.md sections 9.8 and 9.9)
+ * against the real OS. Standard input is tested with the rest of motl_rt.c
+ * (test_kernel.c).
  *
- *     make audio           recordings, MIDI and standard input
+ *     make audio           recordings and MIDI
  *     make audio-device    also the default output device, playing silence
  *
  * A paced recording takes one block a period, as a device does, so it is
@@ -242,30 +243,6 @@ static void midi(void) {
     check(1, "midi closes");
 }
 
-/* Standard input, through a pipe put on fd 0. */
-static void standard_input(void) {
-    int saved = dup(0), fds[2];
-    if (saved < 0 || pipe(fds) != 0 || dup2(fds[0], 0) < 0) {
-        check(0, "a pipe for standard input");
-        return;
-    }
-    close(fds[0]);
-    uint8_t buf[64];
-    uint64_t count = 99;
-    check(motl_read_standard_input(buf, sizeof buf, 50, &count) == IS(MOTL_INPUT_TIMED_OUT) && count == 99,
-          "nothing typed: timed_out after 50 ms");
-    check(write(fds[1], "cutoff 400\nquit\n", 16) == 16, "type two lines");
-    check(motl_read_standard_input(buf, sizeof buf, 50, &count) == 0 && count == 16 &&
-              memcmp(buf, "cutoff 400\nquit\n", 16) == 0, "  both come back");
-    check(write(fds[1], "abc", 3) == 3, "type three more bytes");
-    check(motl_read_standard_input(buf, 2, 0, &count) == 0 && count == 2 && memcmp(buf, "ab", 2) == 0, "  two fit");
-    check(motl_read_standard_input(buf, 2, 0, &count) == 0 && count == 1 && buf[0] == 'c', "  then the last");
-    close(fds[1]);
-    check(motl_read_standard_input(buf, sizeof buf, 0, &count) == 0 && count == 0, "closed: count 0");
-    dup2(saved, 0);
-    close(saved);
-}
-
 /* The default output device, playing silence for half a second. */
 static void device(void) {
     motl_audio d;
@@ -301,7 +278,6 @@ int main(int argc, char **argv) {
     }
     recordings();
     midi();
-    standard_input();
     if (argc > 1 && strcmp(argv[1], "device") == 0) device();
     printf("%s\n", failures ? "FAIL" : "all passed");
     return failures ? 1 : 0;

@@ -128,8 +128,9 @@ def main(argv):
             rate = stem(os.path.join(work, 'stem.wav'))[1]
             inputs = ['chain.txt', 'stem.wav']
         plain_c, plain_motl = os.path.join(work, target + '_c'), os.path.join(work, target + '_motl')
-        subprocess.run(FLAGS + ['-I', RUNTIME, os.path.join(HERE, target + '.c')] + extra + ['-o', plain_c, '-lm'],
-                       check=True)
+        # bench/realtime.c reads standard input with motl_rt.c's read_standard_input.
+        hand = [os.path.join(HERE, target + '.c')] + ([os.path.join(RUNTIME, 'motl_rt.c')] if target == 'realtime' else [])
+        subprocess.run(FLAGS + ['-I', RUNTIME] + hand + extra + ['-o', plain_c, '-lm'], check=True)
         subprocess.run(FLAGS + ['-I', RUNTIME, emitted, os.path.join(RUNTIME, 'motl_rt.c')] + extra + ['-o', plain_motl, '-lm'],
                        check=True)
         c_time, c_out = fastest(plain_c, work, 'c.wav', inputs)
