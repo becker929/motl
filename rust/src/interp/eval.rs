@@ -13,7 +13,7 @@ use std::time::Instant;
 use super::builtin;
 use super::layout::Layouts;
 use super::ops::{self, Fault};
-use super::system::Output;
+use super::system::{Input, Output};
 use super::value::Value;
 use crate::ast::*;
 use crate::check::{CallTarget, ElseKind, FuncInfo, PathRoot, Program};
@@ -173,6 +173,8 @@ pub struct Machine<'p> {
     pub p: &'p Program,
     consts: Vec<Value>,
     pub out: Output,
+    /// Standard input (SPEC.md section 9.1).
+    pub input: Input,
     pub handles: Vec<Option<Resource>>,
     pub start: Instant,
     /// Steps left before the run stops: loop turns and calls. `None` is no
@@ -202,11 +204,17 @@ fn stack_here() -> usize {
 }
 
 impl<'p> Machine<'p> {
-    pub fn new(p: &'p Program, out: Output, fuel: Option<u64>, sandbox: bool, arguments: Vec<Vec<u8>>) -> Machine<'p> {
+    pub fn new(
+        p: &'p Program,
+        (out, input): (Output, Input),
+        fuel: Option<u64>,
+        sandbox: bool,
+        arguments: Vec<Vec<u8>>,
+    ) -> Machine<'p> {
         let base = stack_here();
         let start = Instant::now();
         let layouts = Layouts::default();
-        Machine { p, consts: Vec::new(), out, handles: Vec::new(), start, fuel, sandbox, base, arguments, layouts }
+        Machine { p, consts: Vec::new(), out, input, handles: Vec::new(), start, fuel, sandbox, base, arguments, layouts }
     }
 
     /// Works out every constant's value. Constants are literals (SPEC.md

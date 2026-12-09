@@ -139,8 +139,9 @@ impl Layouts {
             Type::Handle(HandleK::File | HandleK::Listener | HandleK::Conn) => Some(scalar(4)),
             // `struct { uint8_t *base; uint64_t size; uint64_t used; }`
             Type::Handle(HandleK::Region) => Some(Layout { size: 24, align: 8, weight: 1 }),
-            // `struct { motl_queue_state *state; }`
-            Type::Queue(_) => Some(scalar(8)),
+            // `struct { motl_queue_state *state; }`, and the same for an
+            // audio device and MIDI input
+            Type::Queue(_) | Type::Handle(HandleK::Audio | HandleK::Midi) => Some(scalar(8)),
             // `struct { T e[N]; }`
             Type::Array(n, _) => {
                 let e = first.ok_or_else(|| bug(pos))?;
@@ -270,6 +271,8 @@ mod tests {
         // u8 at 0, f64 at 8, bool at 16, padded to 24
         let step = p.structs.iter().position(|s| s.name == "step").unwrap();
         assert_eq!(sized(&p, &Type::Struct(step)), (24, 8));
+        // the built-in midi_message: three u8, as motl_midi_message
+        assert_eq!(sized(&p, &Type::Struct(crate::types::MIDI_MESSAGE)), (3, 1));
         // tag at 0; kick { f32, u8 } (8 bytes, align 4) at 4; hat { bool } at 12
         let sound = p.modules.iter().find_map(|m| m.items.get("sound")).copied();
         let Some(crate::check::ItemRef::Enum(e)) = sound else { panic!("no sound") };

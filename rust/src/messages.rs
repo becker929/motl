@@ -1605,7 +1605,7 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "handle_in_value",
-        message: r#"A ${type} handle can't be stored here."#,
+        message: r#"${type} is a handle, so it can't be stored here."#,
         help: r#"A handle lives in one `mutable` and is closed exactly once, so it can't be copied into other values. Declare it `mutable ${example}: ${type_bare} = ...`."#,
         names: false,
     },
@@ -1912,7 +1912,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "bad_main.parameters",
         message: r#"`main` can't have parameters."#,
-        help: r#"Write `function main`. A program gets no input in this version."#,
+        help: r#"Write `function main`. A program reads its arguments with `argument_copy` and its input with `read_standard_input`."#,
         names: false,
     },
     Template {
@@ -1937,6 +1937,12 @@ pub const TEMPLATES: &[Template] = &[
         key: "not_realtime.memory",
         message: r#"`${name}` can't be called in a realtime function: taking or giving back memory can wait for the system."#,
         help: r#"Take all the memory the real-time work needs before it starts, outside the realtime function, and pass it in as parameters: slices from `region_take`, and queues from `queue_create`."#,
+        names: false,
+    },
+    Template {
+        key: "not_realtime.device",
+        message: r#"`${name}` can't be called in a realtime function: opening or closing a device can wait for the system."#,
+        help: r#"Open the device before the real-time work and close it after, outside the realtime function. Pass it in as a parameter: `realtime function play takes inout device: audio, inout input: midi`."#,
         names: false,
     },
     Template {

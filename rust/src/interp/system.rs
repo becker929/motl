@@ -1,6 +1,6 @@
 //! The program's view of the OS (SPEC.md section 9), written with Rust's
-//! standard library only: buffered standard output, files, sockets and
-//! time. Each fallible function gives the error variant's ordinal, mapped
+//! standard library only: standard input, buffered standard output, files,
+//! sockets and time. Each fallible function gives the error variant's ordinal, mapped
 //! from errno as section 9.4 says.
 //!
 //! What std can't do as the spec says is listed in rust/README.md
@@ -113,6 +113,10 @@ pub const MEMORY_NO_MEMORY: u32 = 0;
 pub const MEMORY_NO_ROOM: u32 = 1;
 /// queue_error's one variant.
 pub const QUEUE_FULL: u32 = 0;
+
+const INPUT_TIMED_OUT: u32 = 0;
+const INPUT_IO: u32 = 1;
+const INPUT_UNEXPECTED: u32 = 2;
 
 fn io_error(e: &std::io::Error) -> u32 {
     match e.raw_os_error() {
@@ -285,6 +289,125 @@ impl Output {
             Sink::Process(_) => (Vec::new(), Vec::new()),
             Sink::Memory { out, err } => (out, err),
         }
+    }
+}
+
+// ----- standard input -----
+
+/// What `read_standard_input` reads (SPEC.md section 9.1). The process's
+/// standard input is read by a thread of its own, started at the first
+/// read: std can't wait for a descriptor with a timeout, but a channel can.
+/// The thread reads ahead, so bytes may arrive in other pieces than the
+/// compiled program's, as the spec allows of a pipe.
+pub struct Input {
+    source: Source,
+    /// Bytes read and not yet given to the program, oldest first.
+    waiting: std::collections::VecDeque<u8>,
+    /// The input has ended: every later read gives 0 bytes.
+    ended: bool,
+    /// A read failed with this ordinal, and the reader stopped: every later
+    /// read fails the same way.
+    failed: Option<u32>,
+}
+
+enum Source {
+    /// The process's, not read yet.
+    Idle,
+    /// The reader thread sends what each read got: bytes, none at the end,
+    /// or an error's ordinal.
+    Reader(std::sync::mpsc::Receiver<Result<Vec<u8>, u32>>),
+    /// All of it is in `waiting`, for tests.
+    Memory,
+}
+
+/// How much the reader thread reads at once.
+const READ_CHUNK: usize = 65536;
+
+fn input_error(e: &std::io::Error) -> u32 {
+    match e.raw_os_error() {
+        Some(EIO) => INPUT_IO,
+        _ => INPUT_UNEXPECTED,
+    }
+}
+
+/// Reads standard input until it ends or fails, sending each piece.
+fn read_input(to: &std::sync::mpsc::Sender<Result<Vec<u8>, u32>>) {
+    let mut buffer = vec![0u8; READ_CHUNK];
+    let stdin = std::io::stdin();
+    loop {
+        let piece = match stdin.lock().read(&mut buffer) {
+            Ok(n) => Ok(buffer.get(..n).unwrap_or_default().to_vec()),
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(e) => Err(input_error(&e)),
+        };
+        let last = !matches!(&piece, Ok(bytes) if !bytes.is_empty());
+        if to.send(piece).is_err() || last {
+            return;
+        }
+    }
+}
+
+impl Input {
+    /// This process's standard input.
+    pub fn process() -> Input {
+        Input { source: Source::Idle, waiting: std::collections::VecDeque::new(), ended: false, failed: None }
+    }
+
+    /// Input given in memory: these bytes, then the end.
+    pub fn memory(bytes: &[u8]) -> Input {
+        Input { source: Source::Memory, waiting: bytes.iter().copied().collect(), ended: true, failed: None }
+    }
+
+    /// Keeps one piece the reader sent.
+    fn keep(&mut self, piece: Result<Vec<u8>, u32>) {
+        match piece {
+            Ok(bytes) if bytes.is_empty() => self.ended = true,
+            Ok(bytes) => self.waiting.extend(bytes),
+            Err(code) => self.failed = Some(code),
+        }
+    }
+
+    /// `read_standard_input`: at most `len` bytes of what is waiting, after
+    /// waiting at most `timeout_ms` for something (0: no limit). No bytes
+    /// means the end of the input.
+    pub fn read(&mut self, len: usize, timeout_ms: u32) -> Result<Vec<u8>, u32> {
+        if matches!(self.source, Source::Idle) {
+            let (to, from) = std::sync::mpsc::channel();
+            let started = std::thread::Builder::new().name("standard input".into()).spawn(move || read_input(&to));
+            if started.is_err() {
+                return Err(INPUT_UNEXPECTED);
+            }
+            self.source = Source::Reader(from);
+        }
+        if let Source::Reader(from) = &self.source {
+            // What has come already, without waiting.
+            let mut come = Vec::new();
+            while let Ok(piece) = from.try_recv() {
+                come.push(piece);
+            }
+            if come.is_empty() && self.waiting.is_empty() && !self.ended && self.failed.is_none() {
+                let piece = if timeout_ms == 0 {
+                    from.recv().map_err(|_| INPUT_UNEXPECTED)
+                } else {
+                    match from.recv_timeout(Duration::from_millis(u64::from(timeout_ms))) {
+                        Ok(piece) => Ok(piece),
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => return Err(INPUT_TIMED_OUT),
+                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err(INPUT_UNEXPECTED),
+                    }
+                };
+                come.push(piece.unwrap_or(Err(INPUT_UNEXPECTED)));
+            }
+            for piece in come {
+                self.keep(piece);
+            }
+        }
+        if self.waiting.is_empty() {
+            if let Some(code) = self.failed {
+                return Err(code);
+            }
+        }
+        let n = len.min(self.waiting.len());
+        Ok(self.waiting.drain(..n).collect())
     }
 }
 
@@ -539,6 +662,28 @@ mod tests {
         let (stdout, stderr) = out.kept();
         assert_eq!(stdout, b"hello nowlater");
         assert_eq!(stderr, b"trap: io\n");
+    }
+
+    #[test]
+    fn standard_input_in_memory_comes_in_pieces_then_ends() {
+        let mut input = Input::memory(b"cutoff 400\nquit\n");
+        assert_eq!(input.read(7, 50), Ok(b"cutoff ".to_vec()));
+        assert_eq!(input.read(0, 0), Ok(Vec::new()), "an empty buffer reads nothing");
+        assert_eq!(input.read(64, 0), Ok(b"400\nquit\n".to_vec()));
+        assert_eq!(input.read(64, 50), Ok(Vec::new()), "the end");
+        assert_eq!(input.read(64, 0), Ok(Vec::new()), "and again");
+    }
+
+    #[test]
+    fn a_failed_read_fails_again_once_the_bytes_are_given() {
+        let mut input = Input::memory(b"ab");
+        input.failed = Some(INPUT_IO);
+        assert_eq!(input.read(1, 0), Ok(b"a".to_vec()));
+        assert_eq!(input.read(4, 0), Ok(b"b".to_vec()));
+        assert_eq!(input.read(4, 0), Err(INPUT_IO));
+        assert_eq!(input_error(&std::io::Error::from_raw_os_error(EIO)), INPUT_IO);
+        assert_eq!(input_error(&std::io::Error::from_raw_os_error(EACCES)), INPUT_UNEXPECTED);
+        assert_eq!(INPUT_TIMED_OUT, 0, "the ordinals of SPEC.md section 9.4");
     }
 
     #[test]

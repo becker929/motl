@@ -10,10 +10,7 @@ b1: a biquad's coefficient for its previous input
 b2: a biquad's coefficient for its input two samples back
 beat: one count of the music's pulse
 biquad: a filter of two poles and two zeros, the building block of most equalizers
-block: a group of samples transformed together
 chain: effects run one after another, each on the last one's output
-channel: one stream of samples, such as the left speaker's
-channels: more than one channel
 choke: cut a sound short, as a closed hi-hat cuts off an open one
 coefficient: a fixed number a filter multiplies by
 coefficients: more than one coefficient
@@ -34,8 +31,6 @@ envelope: how a sound's level changes over its length
 eq: an equalizer: a filter that turns frequency bands up or down
 feedback: output fed back into the input
 filter: a process that changes a signal by frequency, or the state it keeps
-frame: one unit of an MP3 stream, with its own header
-frames: more than one frame
 frequency: how many cycles happen each second
 gain: an amount a signal is multiplied by
 gate: a level below which a measure ignores the signal, or the process that mutes it
@@ -63,14 +58,11 @@ phase: where a wave is in its cycle, as an angle
 pitch: how high or low a sound is
 play: make a sound
 quality: a filter's Q: its center frequency over its bandwidth
-rate: how many samples are taken each second
 reduction: how far a compressor turns the sound down, in dB
 render: compute a sound into samples
 reservoir: bits saved from earlier frames for later ones
 reverb: the sound of a room: many echoes, fading
 riff: the Resource Interchange File Format container
-sample: one measured value of a sound
-samples: more than one sample
 saturate: push a signal into soft clipping, adding harmonics
 scale: the amount that values are multiplied by
 score: the written notes of a piece, and when each plays

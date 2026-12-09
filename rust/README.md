@@ -35,7 +35,7 @@ rust/target/release/motlc lsp   # the language server, for an editor (below)
 | `src/interp/layout.rs` | Types as C lays them out, and their zero values, for regions |
 | `src/interp/eval.rs` | Statements, expressions, places and calls |
 | `src/interp/builtin.rs` | The built-ins, one arm each, and the runtime functions of SPEC.md section 9 |
-| `src/interp/system.rs` | The print buffer, files, sockets and the clock |
+| `src/interp/system.rs` | Standard input, the print buffer, files, sockets and the clock |
 | `src/error.rs` | Positions, errors, and lookups that report compiler bugs |
 | `src/lsp/` | The language server: `mod.rs` the messages, `json.rs` JSON, `text.rs` positions and file names, `names.rs` what a name is, `hover.rs` hover text, `fixes.rs` fix-its |
 | `src/messages.rs` `lexicon_data.rs` `nfc_data.rs` | Generated tables: don't edit them |
@@ -189,6 +189,8 @@ It is a tree walker, so it runs slower than the compiled program. But it needs n
 Some runtime contracts need more than Rust's standard library gives. These are the gaps:
 
 - **`together`** needs threads, and the interpreter runs one (SPEC.md section 1, DECISIONS.md v0.5). The run stops where it reaches the block: it prints `motlc run: together, at WHERE, runs its calls on threads, ...` to standard error and exits with status 2. It checks such a program as `motlc` does, so its errors still come out the same. The corpus runner counts these programs as compiled only.
+- **The audio device and MIDI** (SPEC.md sections 9.8 and 9.9) need CoreAudio and CoreMIDI, which the standard library doesn't reach. A call of any of their functions stops the run once its arguments are evaluated: it prints `motlc run: audio_write, at WHERE, needs an audio device, ...` (or `needs MIDI`) to standard error and exits with status 2. A program that only uses the type `midi_message` runs. The corpus runner counts these programs as compiled only too.
+- **`read_standard_input`** reads through a thread of its own, started at the first call, because the standard library can't wait for a descriptor with a timeout. The thread reads ahead, so the bytes can arrive in other pieces than in the compiled program, as SPEC.md section 9.1 allows of a pipe. Standard input closed altogether reads as its end, where the compiled program fails with `unexpected`.
 - **`connection_abort`** needs `SO_LINGER` set to 0, which stable Rust can't set. The run stops: it prints `motlc run: connection_abort, at WHERE, needs SO_LINGER, ...` to standard error and exits with status 2. A server that aborts a silent client, as an `http_server` target solution may, needs the compiled program.
 - **`tcp_listen`** ignores its backlog. The standard library picks its own.
 - **`file_close` and `listener_close`** never fail. The standard library closes without reporting errors.

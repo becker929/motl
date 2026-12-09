@@ -43,6 +43,8 @@ pub enum Thing {
     BuiltinType(String),
     /// A variant of a built-in error choice: (enum number, variant).
     BuiltinVariant(usize, usize),
+    /// A field of a built-in struct: (struct number, field).
+    BuiltinField(usize, usize),
     /// A built-in operation or runtime function.
     Builtin(String),
     Local(Local),
@@ -114,16 +116,17 @@ pub fn item(p: &Program, m: usize, i: usize) -> Option<&Item> {
 /// Field `k` of struct number `id`: of a struct, or of a variant's data.
 fn struct_field(p: &Program, id: usize, k: usize) -> Option<Thing> {
     let info = p.structs.get(id)?;
+    let Some(module) = info.module else { return Some(Thing::BuiltinField(id, k)) };
     Some(match info.variant {
-        Some(v) => Thing::VariantField(info.module, info.item, v, k),
-        None => Thing::Field(info.module, info.item, k),
+        Some(v) => Thing::VariantField(module, info.item, v, k),
+        None => Thing::Field(module, info.item, k),
     })
 }
 
 /// The struct that holds the data of variant `k` of choice item `i` of
 /// module `m`.
 pub fn variant_struct(p: &Program, m: usize, i: usize, k: usize) -> Option<usize> {
-    p.structs.iter().position(|s| s.module == m && s.item == i && s.variant == Some(k))
+    p.structs.iter().position(|s| s.module == Some(m) && s.item == i && s.variant == Some(k))
 }
 
 /// A known type, or `None`.
@@ -464,6 +467,7 @@ impl<'a> Finder<'a> {
                             | Thing::VariantField(..)
                             | Thing::BuiltinType(_)
                             | Thing::BuiltinVariant(..)
+                            | Thing::BuiltinField(..)
                             | Thing::Builtin(_)
                             | Thing::Local(_)
                             | Thing::Param(..) => None,
@@ -630,7 +634,7 @@ pub fn declaration(p: &Program, m: usize, thing: &Thing) -> Option<(usize, Pos, 
             let len = if local.kind == LocalKind::Binding { "otherwise".len() } else { local.name.len() };
             Some((m, local.pos, len))
         }
-        Thing::BuiltinType(_) | Thing::BuiltinVariant(..) | Thing::Builtin(_) => None,
+        Thing::BuiltinType(_) | Thing::BuiltinVariant(..) | Thing::BuiltinField(..) | Thing::Builtin(_) => None,
     }
 }
 

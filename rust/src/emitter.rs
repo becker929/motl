@@ -19,7 +19,7 @@ use crate::ast::*;
 use crate::body::is_literal;
 use crate::check::*;
 use crate::error::{At, CompileError, Pos, Result};
-use crate::types::{IntK, Type};
+use crate::types::{HandleK, IntK, Type};
 
 /// A C string literal: printable ASCII stays as is except `"`, `\` and `?`;
 /// everything else is a three-digit octal escape.
@@ -121,6 +121,9 @@ struct Em<'a> {
     /// The stack each task's thread gets: the budget plus the reserve
     /// (SPEC.md section 15.1).
     stack: u64,
+    /// The C uses a type or function of the audio device or MIDI (SPEC.md
+    /// sections 9.8 and 9.9), so it includes `motl_audio.h` (section 14.1).
+    audio: bool,
 }
 
 /// The bytes the stack bound keeps for the C library (SPEC.md section 15.1).
@@ -272,7 +275,17 @@ impl<'a> Em<'a> {
             Type::Struct(id) => {
                 let p = self.p;
                 let Some(s) = self.entry(&p.structs, *id) else { return };
-                let prefix = self.entry(&p.modules, s.module).map_or("", |md| md.c_prefix.as_str());
+                let Some(module) = s.module else {
+                    // A built-in struct is the runtime's (SPEC.md section 14.3).
+                    let Some((_, c_name, _)) = crate::types::BUILTIN_STRUCTS.get(*id) else {
+                        self.bug();
+                        return;
+                    };
+                    self.audio = true;
+                    self.type_names.insert(key, c_name.to_string());
+                    return;
+                };
+                let prefix = self.entry(&p.modules, module).map_or("", |md| md.c_prefix.as_str());
                 // a variant's data, `choice.variant`, is `choice_0variant`
                 let name = format!("struct {prefix}{}", s.name.replace('.', "_0"));
                 let fields: Vec<String> = s.fields.iter().map(|(f, ft)| format!("{} v_{f};", self.name_of(ft))).collect();
@@ -323,7 +336,12 @@ impl<'a> Em<'a> {
             Type::F64 => "double".to_string(),
             Type::Bool => "bool".to_string(),
             Type::Enum(e) if !self.p.enums.get(*e).is_some_and(crate::check::EnumInfo::has_data) => "uint32_t".to_string(),
-            Type::Handle(h) => h.c_name().to_string(),
+            Type::Handle(h) => {
+                if matches!(h, HandleK::Audio | HandleK::Midi) {
+                    self.audio = true;
+                }
+                h.c_name().to_string()
+            }
             Type::Queue(_) => "motl_queue".to_string(),
             Type::Array(..) | Type::Optional(_) | Type::Slice(_) | Type::Struct(_) | Type::Enum(_) => {
                 match type_key(t).and_then(|key| self.type_names.get(&key)) {
@@ -633,7 +651,10 @@ impl<'a> Em<'a> {
                         | Type::FillLit
                         | Type::Unknown => None,
                     };
-                    text = format!("{text}.v_{name}");
+                    // A built-in struct's fields are the runtime's, named as in MotL.
+                    let builtin = matches!(&t, Type::Struct(id) if self.p.structs.get(*id).is_some_and(|s| s.module.is_none()));
+                    let prefix = if builtin { "" } else { "v_" };
+                    text = format!("{text}.{prefix}{name}");
                     t = ft.unwrap_or(Type::Unknown);
                 }
                 PathPart::Index { index, .. } => {
@@ -1051,6 +1072,7 @@ impl<'a> Em<'a> {
                 }
                 none
             }
+            "midi_receive" => self.midi_receive(args, t),
             _ => self.runtime_call(name, args, t),
         }
     }
@@ -1179,10 +1201,26 @@ impl<'a> Em<'a> {
         (out, None)
     }
 
+    /// `midi_receive(inout input)`: as `queue_receive`, an optional whose
+    /// value the runtime writes, and whose `has` says if it did.
+    fn midi_receive(&mut self, args: &[Arg], t: &Type) -> (String, Option<String>) {
+        let Some(input) = self.first(args) else { return (String::new(), None) };
+        self.audio = true;
+        let input = format!("&{}", self.expr(input));
+        let co = self.cty(t);
+        let out = self.temp(&co, "{0}");
+        let got = self.temp("bool", &format!("motl_midi_receive({input}, &{out}.value)"));
+        self.line(&format!("{out}.has = {got};"));
+        (out, None)
+    }
+
     fn runtime_call(&mut self, name: &str, args: &[Arg], t: &Type) -> (String, Option<String>) {
         let Some(crate::builtins::Builtin::Fixed(fx)) = crate::builtins::builtin(name) else {
             return (String::new(), None);
         };
+        if crate::builtins_data::AUDIO_RUNTIME.contains(&name) {
+            self.audio = true;
+        }
         let mut cargs = Vec::new();
         for (k, (arg, (mode, pty))) in args.iter().zip(&fx.params).enumerate() {
             let later = args.iter().skip(k + 1).any(|a| contains_call(&a.expr));
@@ -1978,6 +2016,7 @@ pub fn emit(p: &Program, testing: bool, stack_budget: u64) -> Result<String> {
         tasks: 0,
         task_out: String::new(),
         stack: stack_budget.saturating_add(STACK_RESERVE),
+        audio: false,
     };
     let roots: Vec<(usize, usize)> = if testing {
         p.tests.iter().map(|t| (t.module, t.item)).collect()
@@ -2025,7 +2064,11 @@ pub fn emit(p: &Program, testing: bool, stack_budget: u64) -> Result<String> {
     }
 
     let mut out = String::new();
-    out.push_str("/* Generated by motlc (Rust). */\n#include \"motl_rt.h\"\n\n");
+    out.push_str("/* Generated by motlc (Rust). */\n#include \"motl_rt.h\"\n");
+    if em.audio {
+        out.push_str("#include \"motl_audio.h\"\n");
+    }
+    out.push('\n');
     out.push_str(&em.types);
     if !em.types.is_empty() {
         out.push('\n');
@@ -2129,6 +2172,7 @@ mod tests {
             tasks: 0,
             task_out: String::new(),
             stack: 1_048_576 + STACK_RESERVE,
+            audio: false,
         }
     }
 
@@ -2143,7 +2187,9 @@ mod tests {
         src.push_str("\nfunction main\nend function\n");
         let p = program(&src);
         let mut em = emitter(&p);
-        let name = em.cty(&Type::Struct(last));
+        // the built-in structs come first in the struct table
+        let last_id = last + crate::types::BUILTIN_STRUCTS.len();
+        let name = em.cty(&Type::Struct(last_id));
         assert_eq!(name, format!("struct m_level_{last}"));
         assert!(em.bug.is_none());
         let first = |needle: &str| em.types.find(needle).expect(needle);
@@ -2156,7 +2202,7 @@ mod tests {
         assert_eq!(em.types.matches("bool has; int64_t value;").count(), 1);
         // Asking again defines nothing new.
         let before = em.types.len();
-        assert_eq!(em.cty(&Type::Struct(last)), format!("struct m_level_{last}"));
+        assert_eq!(em.cty(&Type::Struct(last_id)), format!("struct m_level_{last}"));
         assert_eq!(em.types.len(), before);
     }
 

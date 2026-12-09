@@ -7,13 +7,14 @@ SPEC.md is the one source. This reads:
 - section 6: the sentence naming the operations, and the table of the other
   built-ins' signatures;
 - section 8.6: which built-ins may be called in a realtime function;
-- section 9: the runtime functions' signatures;
+- section 9: the runtime functions' signatures, and which of them are the
+  audio device's and MIDI's (sections 9.8 and 9.9);
 - section 14.2: the C names that differ from the built-in's name.
 
 It writes every built-in's name, its signature as messages show it, its
 labels, its C name and, where every parameter has a plain type, the types
 the checker uses. It fails if a runtime function's C name is not declared
-in runtime/motl_rt.h.
+in runtime/motl_rt.h, or for sections 9.8 and 9.9 in runtime/motl_audio.h.
 """
 import os
 import re
@@ -25,7 +26,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 # arguments share a type. `expect_equal` is the one that takes labels.
 SHARED_LABELS = {'expect_equal': ['got', 'expected']}
 
-ERRORS = ['io_error', 'file_error', 'net_error', 'format_error', 'argument_error', 'memory_error', 'queue_error']
+# The built-in error choices, in the order of the enum table (BUILTIN_ENUMS
+# in rust/src/types.rs).
+ERRORS = ['io_error', 'file_error', 'net_error', 'format_error', 'argument_error', 'memory_error', 'queue_error',
+          'input_error', 'audio_error', 'midi_error']
 
 
 def section(spec, number):
@@ -84,11 +88,16 @@ def rust_type(ty):
               'u64': 'Type::Int(IntK::U64)', 'i64': 'Type::Int(IntK::I64)', 'bool': 'Type::Bool',
               'f32': 'Type::F32', 'f64': 'Type::F64',
               'file': 'Type::Handle(HandleK::File)', 'listener': 'Type::Handle(HandleK::Listener)',
-              'connection': 'Type::Handle(HandleK::Conn)', 'region': 'Type::Handle(HandleK::Region)'}
+              'connection': 'Type::Handle(HandleK::Conn)', 'region': 'Type::Handle(HandleK::Region)',
+              'audio': 'Type::Handle(HandleK::Audio)', 'midi': 'Type::Handle(HandleK::Midi)',
+              'midi_message': 'Type::Struct(MIDI_MESSAGE)'}
     if ty is None:
         return None
     if ty in simple:
         return simple[ty]
+    m = re.match(r'optional (\S+)$', ty)
+    if m and rust_type(m.group(1)):
+        return 'Type::Optional(Rc::new(%s))' % rust_type(m.group(1))
     m = re.match(r'slice of (\S+)$', ty)
     if m and rust_type(m.group(1)):
         return 'Type::Slice(Rc::new(%s))' % rust_type(m.group(1))
@@ -132,13 +141,26 @@ def realtime(spec, operations, sigs, runtime):
     return [n for n in section6 if n not in left_out] + listed
 
 
-def check_header(runtime, c_names):
-    header = open(os.path.join(ROOT, 'runtime', 'motl_rt.h'), encoding='utf-8').read()
+def audio_runtime(spec):
+    """The runtime functions of sections 9.8 and 9.9: the audio device's and
+    MIDI's, in runtime/motl_audio.c."""
+    names = []
+    for number in ('9.8', '9.9'):
+        m = re.search(r'^### %s .*?$(.*?)(?=^##)' % re.escape(number), spec, re.S | re.M)
+        if not m:
+            sys.exit('gen_builtins: no section %s in SPEC.md' % number)
+        names += [r[0] for r in table(m.group(1), 'Function')]
+    return names
+
+
+def check_header(runtime, c_names, audio):
     for name, _ in runtime:
+        header = 'motl_audio.h' if name in audio else 'motl_rt.h'
+        text = open(os.path.join(ROOT, 'runtime', header), encoding='utf-8').read()
         c = c_names.get(name, name)
-        if not re.search(r'\bmotl_%s\(' % re.escape(c), header):
-            sys.exit('gen_builtins: SPEC.md section 9 has `%s`, but runtime/motl_rt.h declares no motl_%s'
-                     % (name, c))
+        if not re.search(r'\bmotl_%s\(' % re.escape(c), text):
+            sys.exit('gen_builtins: SPEC.md section 9 has `%s`, but runtime/%s declares no motl_%s'
+                     % (name, header, c))
 
 
 def rust_str(s):
@@ -147,7 +169,8 @@ def rust_str(s):
 
 def generate(spec):
     operations, sigs, runtime, c_names = load(spec)
-    check_header(runtime, c_names)
+    audio = audio_runtime(spec)
+    check_header(runtime, c_names, audio)
     real_time = realtime(spec, operations, sigs, runtime)
     others = sigs + runtime
     names = operations + [n for n in SHARED_LABELS] + [n for n, _ in others]
@@ -163,7 +186,7 @@ def generate(spec):
            '',
            'use crate::ast::Mode;',
            'use crate::builtins::Fixed;',
-           'use crate::types::{HandleK, IntK, Type};',
+           'use crate::types::{HandleK, IntK, Type, MIDI_MESSAGE};',
            '',
            '/// The operations, which take no labels (SPEC.md section 6).',
            'pub const OPERATIONS: &[&str] = &[']
@@ -172,6 +195,9 @@ def generate(spec):
     out += ['    %s,' % rust_str(n) for n in names]
     out += ['];', '', '/// The built-ins a realtime function may call (SPEC.md section 8.6).', 'pub const REALTIME: &[&str] = &[']
     out += ['    %s,' % rust_str(n) for n in real_time]
+    out += ['];', '', '/// The runtime functions of the audio device and MIDI (SPEC.md sections 9.8',
+            '/// and 9.9), in runtime/motl_audio.c.', 'pub const AUDIO_RUNTIME: &[&str] = &[']
+    out += ['    %s,' % rust_str(n) for n in audio]
     out += ['];', '', '/// A built-in\'s signature as messages write it, without backticks.',
             'pub const SIGNATURES: &[(&str, &str)] = &[']
     out += ['    (%s, %s),' % (rust_str(n), rust_str('%s %s' % (n, sig))) for n, sig in others]

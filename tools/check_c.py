@@ -17,7 +17,11 @@ import messages  # noqa: E402
 
 INT_TYPES = {'int8_t', 'int16_t', 'int32_t', 'int64_t', 'uint8_t', 'uint16_t', 'uint32_t', 'uint64_t'}
 BASE_TYPES = INT_TYPES | {'void', 'bool', 'float', 'double'}
-RUNTIME_TYPES = {'motl_file', 'motl_listener', 'motl_conn', 'motl_region', 'motl_queue', 'motl_task'}
+# The runtime's types: motl_rt.h's, then motl_audio.h's (SPEC.md section 14.3).
+RUNTIME_TYPES = {'motl_file', 'motl_listener', 'motl_conn', 'motl_region', 'motl_queue', 'motl_task',
+                 'motl_audio', 'motl_midi', 'motl_midi_message'}
+# The headers emitted C may include (SPEC.md section 15.2).
+INCLUDES = ('#include "motl_rt.h"', '#include "motl_audio.h"')
 BANNED_WORDS = {
     'goto': 'no_goto', 'union': 'no_union', 'sizeof': 'no_sizeof', 'volatile': 'no_volatile',
     'register': 'no_register', 'extern': 'no_extern', 'asm': 'no_asm', '__asm__': 'no_asm',
@@ -147,7 +151,7 @@ def tokenize(src):
     for i, line in enumerate(lines, 1):
         stripped = line.lstrip()
         if stripped.startswith('#'):
-            if re.fullmatch(r'#include "motl_rt\.h"', stripped) or re.fullmatch(r'#line [1-9][0-9]* "(?:[^"\\]|\\.)*"', stripped):
+            if stripped in INCLUDES or re.fullmatch(r'#line [1-9][0-9]* "(?:[^"\\]|\\.)*"', stripped):
                 lines[i - 1] = ''
             else:
                 raise Reject('preprocessor', Tok('punct', stripped, i, len(line) - len(stripped) + 1))

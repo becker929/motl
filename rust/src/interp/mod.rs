@@ -23,7 +23,7 @@ mod system;
 mod value;
 
 use eval::{trap, Machine, Stop};
-use system::Output;
+use system::{Input, Output};
 
 use crate::check::{Program, TestInfo};
 use crate::error::At;
@@ -43,6 +43,9 @@ pub struct Options {
     /// The program's arguments, not counting its name (SPEC.md section
     /// 9.5). Tests have none.
     pub arguments: Vec<Vec<u8>>,
+    /// Standard input given in memory, for tests. `None` reads this
+    /// process's.
+    pub input: Option<Vec<u8>>,
 }
 
 /// Why a run ended.
@@ -75,8 +78,9 @@ pub struct Outcome {
 /// test harness does (SPEC.md section 13).
 pub fn run(p: &Program, testing: bool, options: Options) -> Outcome {
     let out = if options.memory { Output::memory() } else { Output::process() };
+    let input = options.input.as_deref().map_or_else(Input::process, Input::memory);
     let arguments = if testing { Vec::new() } else { options.arguments };
-    let mut m = Machine::new(p, out, options.fuel, options.sandbox, arguments);
+    let mut m = Machine::new(p, (out, input), options.fuel, options.sandbox, arguments);
     let (status, ending) = if testing { tests(&mut m) } else { program(&mut m) };
     let (stdout, stderr) = std::mem::replace(&mut m.out, Output::memory()).kept();
     Outcome { stdout, stderr, status, ending }
@@ -218,7 +222,7 @@ mod tests {
     /// Runs a one-file program in memory: its status, standard output and
     /// standard error, as text, and how it ended.
     fn run(source: &str, testing: bool) -> (u8, String, String, Ending) {
-        let options = Options { memory: true, fuel: Some(100_000), sandbox: true, arguments: Vec::new() };
+        let options = Options { memory: true, fuel: Some(100_000), sandbox: true, arguments: Vec::new(), input: None };
         let o = crate::run_file(source.as_bytes(), "t.motl", testing, options).expect("checks");
         let text = |b: Vec<u8>| String::from_utf8(b).expect("text");
         (o.status, text(o.stdout), text(o.stderr), o.ending)
@@ -327,7 +331,7 @@ mod tests {
 
     #[test]
     fn errors_are_the_compilers() {
-        let options = Options { memory: true, fuel: None, sandbox: true, arguments: Vec::new() };
+        let options = Options { memory: true, fuel: None, sandbox: true, arguments: Vec::new(), input: None };
         let e = crate::run_file(b"function main\nend function", "t.motl", false, options).expect_err("no final newline");
         assert_eq!(e.code, "bad_whitespace");
     }

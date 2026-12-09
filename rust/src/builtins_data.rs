@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use crate::ast::Mode;
 use crate::builtins::Fixed;
-use crate::types::{HandleK, IntK, Type};
+use crate::types::{HandleK, IntK, Type, MIDI_MESSAGE};
 
 /// The operations, which take no labels (SPEC.md section 6).
 pub const OPERATIONS: &[&str] = &[
@@ -116,6 +116,7 @@ pub const BUILTIN_NAMES: &[&str] = &[
     "bytes_of",
     "fill",
     "write_standard_output",
+    "read_standard_input",
     "file_open_read",
     "file_create",
     "file_read",
@@ -142,6 +143,14 @@ pub const BUILTIN_NAMES: &[&str] = &[
     "queue_send",
     "queue_receive",
     "queue_release",
+    "audio_open",
+    "audio_record",
+    "audio_write",
+    "audio_late_blocks",
+    "audio_close",
+    "midi_open",
+    "midi_receive",
+    "midi_close",
 ];
 
 /// The built-ins a realtime function may call (SPEC.md section 8.6).
@@ -201,6 +210,22 @@ pub const REALTIME: &[&str] = &[
     "format_u64",
     "queue_send",
     "queue_receive",
+    "audio_write",
+    "audio_late_blocks",
+    "midi_receive",
+];
+
+/// The runtime functions of the audio device and MIDI (SPEC.md sections 9.8
+/// and 9.9), in runtime/motl_audio.c.
+pub const AUDIO_RUNTIME: &[&str] = &[
+    "audio_open",
+    "audio_record",
+    "audio_write",
+    "audio_late_blocks",
+    "audio_close",
+    "midi_open",
+    "midi_receive",
+    "midi_close",
 ];
 
 /// A built-in's signature as messages write it, without backticks.
@@ -221,6 +246,7 @@ pub const SIGNATURES: &[(&str, &str)] = &[
     ("bytes_of", "bytes_of takes text: string"),
     ("fill", "fill takes value"),
     ("write_standard_output", "write_standard_output takes bytes: slice of u8 returns u64 fails io_error"),
+    ("read_standard_input", "read_standard_input takes inout buffer: slice of u8, timeout_milliseconds: u32 returns u64 fails input_error"),
     ("file_open_read", "file_open_read takes path: slice of u8 returns file fails file_error"),
     ("file_create", "file_create takes path: slice of u8 returns file fails file_error"),
     ("file_read", "file_read takes inout handle: file, inout buffer: slice of u8 returns u64 fails file_error"),
@@ -247,6 +273,14 @@ pub const SIGNATURES: &[(&str, &str)] = &[
     ("queue_send", "queue_send takes inout messages: queue of T, message: T fails queue_error"),
     ("queue_receive", "queue_receive takes inout messages: queue of T returns optional T"),
     ("queue_release", "queue_release takes sink messages: queue of T"),
+    ("audio_open", "audio_open takes rate: u32, channels: u32, frames: u32 returns audio fails audio_error"),
+    ("audio_record", "audio_record takes path: slice of u8, rate: u32, channels: u32, frames: u32, paced: bool returns audio fails audio_error"),
+    ("audio_write", "audio_write takes inout device: audio, samples: slice of f32 fails audio_error"),
+    ("audio_late_blocks", "audio_late_blocks takes inout device: audio returns u64"),
+    ("audio_close", "audio_close takes sink device: audio fails audio_error"),
+    ("midi_open", "midi_open takes name: slice of u8 returns midi fails midi_error"),
+    ("midi_receive", "midi_receive takes inout input: midi returns optional midi_message"),
+    ("midi_close", "midi_close takes sink input: midi"),
 ];
 
 /// The labels of a built-in's arguments: its parameters' names.
@@ -268,6 +302,7 @@ pub const LABELS: &[(&str, &[&str])] = &[
     ("bytes_of", &["text"]),
     ("fill", &["value"]),
     ("write_standard_output", &["bytes"]),
+    ("read_standard_input", &["buffer", "timeout_milliseconds"]),
     ("file_open_read", &["path"]),
     ("file_create", &["path"]),
     ("file_read", &["handle", "buffer"]),
@@ -294,6 +329,14 @@ pub const LABELS: &[(&str, &[&str])] = &[
     ("queue_send", &["messages", "message"]),
     ("queue_receive", &["messages"]),
     ("queue_release", &["messages"]),
+    ("audio_open", &["rate", "channels", "frames"]),
+    ("audio_record", &["path", "rate", "channels", "frames", "paced"]),
+    ("audio_write", &["device", "samples"]),
+    ("audio_late_blocks", &["device"]),
+    ("audio_close", &["device"]),
+    ("midi_open", &["name"]),
+    ("midi_receive", &["input"]),
+    ("midi_close", &["input"]),
 ];
 
 /// The C names that differ from the built-in's name (SPEC.md section 14.2).
@@ -357,6 +400,7 @@ pub fn fixed(name: &str) -> Option<Fixed> {
         "expect" => Some(Fixed { params: vec![(Mode::Let, Type::Bool)], result: Type::Void, fails: None }),
         "copy_bytes" => Some(Fixed { params: vec![(Mode::Inout, Type::Slice(Rc::new(Type::Int(IntK::U8)))), (Mode::Let, Type::Int(IntK::U64)), (Mode::Let, Type::Slice(Rc::new(Type::Int(IntK::U8))))], result: Type::Int(IntK::U64), fails: Some(3) }),
         "write_standard_output" => Some(Fixed { params: vec![(Mode::Let, Type::Slice(Rc::new(Type::Int(IntK::U8))))], result: Type::Int(IntK::U64), fails: Some(0) }),
+        "read_standard_input" => Some(Fixed { params: vec![(Mode::Inout, Type::Slice(Rc::new(Type::Int(IntK::U8)))), (Mode::Let, Type::Int(IntK::U32))], result: Type::Int(IntK::U64), fails: Some(7) }),
         "file_open_read" => Some(Fixed { params: vec![(Mode::Let, Type::Slice(Rc::new(Type::Int(IntK::U8))))], result: Type::Handle(HandleK::File), fails: Some(1) }),
         "file_create" => Some(Fixed { params: vec![(Mode::Let, Type::Slice(Rc::new(Type::Int(IntK::U8))))], result: Type::Handle(HandleK::File), fails: Some(1) }),
         "file_read" => Some(Fixed { params: vec![(Mode::Inout, Type::Handle(HandleK::File)), (Mode::Inout, Type::Slice(Rc::new(Type::Int(IntK::U8))))], result: Type::Int(IntK::U64), fails: Some(1) }),
@@ -378,6 +422,14 @@ pub fn fixed(name: &str) -> Option<Fixed> {
         "argument_copy" => Some(Fixed { params: vec![(Mode::Let, Type::Int(IntK::U64)), (Mode::Inout, Type::Slice(Rc::new(Type::Int(IntK::U8))))], result: Type::Int(IntK::U64), fails: Some(4) }),
         "region_create" => Some(Fixed { params: vec![(Mode::Let, Type::Int(IntK::U64))], result: Type::Handle(HandleK::Region), fails: Some(5) }),
         "region_release" => Some(Fixed { params: vec![(Mode::Sink, Type::Handle(HandleK::Region))], result: Type::Void, fails: None }),
+        "audio_open" => Some(Fixed { params: vec![(Mode::Let, Type::Int(IntK::U32)), (Mode::Let, Type::Int(IntK::U32)), (Mode::Let, Type::Int(IntK::U32))], result: Type::Handle(HandleK::Audio), fails: Some(8) }),
+        "audio_record" => Some(Fixed { params: vec![(Mode::Let, Type::Slice(Rc::new(Type::Int(IntK::U8)))), (Mode::Let, Type::Int(IntK::U32)), (Mode::Let, Type::Int(IntK::U32)), (Mode::Let, Type::Int(IntK::U32)), (Mode::Let, Type::Bool)], result: Type::Handle(HandleK::Audio), fails: Some(8) }),
+        "audio_write" => Some(Fixed { params: vec![(Mode::Inout, Type::Handle(HandleK::Audio)), (Mode::Let, Type::Slice(Rc::new(Type::F32)))], result: Type::Void, fails: Some(8) }),
+        "audio_late_blocks" => Some(Fixed { params: vec![(Mode::Inout, Type::Handle(HandleK::Audio))], result: Type::Int(IntK::U64), fails: None }),
+        "audio_close" => Some(Fixed { params: vec![(Mode::Sink, Type::Handle(HandleK::Audio))], result: Type::Void, fails: Some(8) }),
+        "midi_open" => Some(Fixed { params: vec![(Mode::Let, Type::Slice(Rc::new(Type::Int(IntK::U8))))], result: Type::Handle(HandleK::Midi), fails: Some(9) }),
+        "midi_receive" => Some(Fixed { params: vec![(Mode::Inout, Type::Handle(HandleK::Midi))], result: Type::Optional(Rc::new(Type::Struct(MIDI_MESSAGE))), fails: None }),
+        "midi_close" => Some(Fixed { params: vec![(Mode::Sink, Type::Handle(HandleK::Midi))], result: Type::Void, fails: None }),
         _ => None,
     }
 }
