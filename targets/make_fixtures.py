@@ -646,7 +646,6 @@ ENGINE_ERRORS = {
     'bad_effects.txt': 'tempo 120\nbars 1\ntrack d synth\n' + 'effect d saturate 1 0.5\n' * 9,
     'bad_choke.txt': 'tempo 120\nbars 1\ntrack d kit\nchoke d 42 46\nchoke d 44 46\n',
     'bad_crlf.txt': '# Lines that end in a carriage return and a newline.\r\ntempo 120\r\nbars 1\r\n',
-    'too_many_notes.txt': 'tempo 120\nbars 1\ntrack d kit\n' + 'note d 0 1 1 1\n' * 65537,
     # found once every line is read: past the song's end
     'past_end.txt': 'tempo 120\nbars 1\ntrack d kit\nnote d 3.999 1 36 100\nnote d 4 1 36 100\n',
     'bad_bounce.txt': 'tempo 120\nbars 1\nbounce 1 2\n',
@@ -739,9 +738,13 @@ def engine_fixtures():
         write(d + name, text)
 
     out = []
+    for name, text in engine.GENERATED.items():  # present only while the expected output is worked out
+        write(d + name, text)
     for args in engine.COMMANDS:
         text, status, _ = engine.plan(os.path.join(HERE, d), args)
         out.append('$ engine %s\n%sexit %d\n' % (' '.join(args), text, status))
+    for name in engine.GENERATED:
+        os.remove(os.path.join(HERE, d, name))
     write(d + 'output.expected', '\n'.join(out))
 
 

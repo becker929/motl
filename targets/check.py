@@ -668,6 +668,9 @@ def check_engine(exe, work):
     that fails must leave every file as it was, and one that works must
     write its outputs and nothing else."""
     status = check_streaming()
+    for name, text in engine.GENERATED.items():
+        with open(os.path.join(work, name), 'w') as f:
+            f.write(text)
     for args in engine.COMMANDS:
         line = 'engine ' + ' '.join(args)
         want, want_status, want_files = engine.expected(work, args)

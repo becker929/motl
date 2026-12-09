@@ -532,6 +532,11 @@ def wav(channels, start, end):
 # ---------------------------------------------------------------- the program
 
 # The commands check.py runs, in this order, in a fresh copy of the fixtures.
+
+# Too big to keep in git (1 MB): the checker writes it into its work
+# folder before the commands run.
+GENERATED = {'too_many_notes.txt': 'tempo 120\nbars 1\ntrack d kit\n' + 'note d 0 1 1 1\n' * 65537}
+
 COMMANDS = [
     ['song.txt', 'song.wav', 'drums', 'song_drums.wav', 'bass', 'song_bass.wav', 'keys', 'song_keys.wav',
      'perc', 'song_perc.wav'],
