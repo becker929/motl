@@ -80,6 +80,9 @@ static inline uint64_t motl_check_slice(uint64_t lo, uint64_t hi, uint64_t len) 
 typedef struct { int32_t fd; } motl_file;
 typedef struct { int32_t fd; } motl_listener;
 typedef struct { int32_t fd; } motl_conn;
+/* A region (SPEC.md section 9.6): memory reserved at run time, taken from in
+ * order and released all at once. base is NULL for a region of 0 bytes. */
+typedef struct { uint8_t *base; uint64_t size; uint64_t used; } motl_region;
 
 /* Every fallible function returns 0 on success, or the error variant's
  * ordinal plus 1 (SPEC.md section 9.4). Results come back through the last
@@ -117,6 +120,18 @@ typedef struct { int32_t fd; } motl_conn;
 /* argument_error ordinals */
 #define MOTL_ARGUMENT_MISSING 0
 #define MOTL_ARGUMENT_NO_ROOM 1
+/* memory_error ordinals */
+#define MOTL_MEMORY_NO_MEMORY 0
+#define MOTL_MEMORY_NO_ROOM 1
+
+/* Regions (SPEC.md section 9.6). The memory starts zeroed and is never reused
+ * before the region is released, so everything taken starts at zero.
+ * motl_region_take takes count elements of size bytes each, aligned to 16
+ * bytes; *out is written only on success. The emitted C passes the element
+ * size as sizeof(T), the one sizeof the emitted-C checker allows. */
+uint32_t motl_region_create(uint64_t bytes, motl_region *out);
+uint32_t motl_region_take(motl_region *memory, uint64_t count, uint64_t size, void **out);
+void motl_region_release(motl_region memory);
 
 /* write_stdout: flushes the print buffer, then writes every byte. */
 uint32_t motl_write_stdout(const uint8_t *bytes, uint64_t len, uint64_t *count);

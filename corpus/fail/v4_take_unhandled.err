@@ -1,0 +1,2 @@
+error: unhandled_error at 6:34: `region_take` can fail with `memory_error`, and this call doesn't handle it.
+  help: Every error is handled where it happens: `region_take(...) otherwise ...`. The handler must leave: `return`, `fail`, `break`, `continue` or `exit`.

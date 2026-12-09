@@ -1019,6 +1019,7 @@ impl<'a> Em<'a> {
                 self.swap(args);
                 none
             }
+            "region_take" => self.region_take(args, t),
             _ => self.runtime_call(name, args, t),
         }
     }
@@ -1079,6 +1080,25 @@ impl<'a> Em<'a> {
         let keep = self.temp(&ce, &format!("{base}.{field}[{a}]"));
         self.line(&format!("{base}.{field}[{a}] = {base}.{field}[{b}];"));
         self.line(&format!("{base}.{field}[{b}] = {keep};"));
+    }
+
+    /// `region_take(inout memory, count: n)` for a `slice of T`: the
+    /// runtime gets the element size as `sizeof(T)` and hands back untyped
+    /// memory, which C converts to `T *` without a cast.
+    fn region_take(&mut self, args: &[Arg], t: &Type) -> (String, Option<String>) {
+        let (Some(memory), Some(count), Some(elem)) = (args.first(), args.get(1), t.slice_elem().cloned()) else {
+            self.bug();
+            return (String::new(), None);
+        };
+        let memory = format!("&{}", self.expr(&memory.expr));
+        let count = self.expr(&count.expr);
+        let count = self.temp("uint64_t", &count);
+        let ce = self.cty(&elem);
+        let raw = self.temp("void *", "0");
+        let code = self.temp("uint32_t", &format!("motl_region_take({memory}, {count}, sizeof({ce}), &{raw})"));
+        let cs = self.slice_cty(&elem, true);
+        let out = self.temp(&cs, &format!("{{ {raw}, {count} }}"));
+        (out, Some(code))
     }
 
     fn runtime_call(&mut self, name: &str, args: &[Arg], t: &Type) -> (String, Option<String>) {
@@ -1221,10 +1241,15 @@ impl<'a> Em<'a> {
         match &s.kind {
             StatementKind::Declare { name, init, otherwise, .. } => {
                 let t = self.an().decl.get(s.id).cloned().unwrap_or(Type::Unknown);
-                let c = self.cty(&t);
+                // a slice from a region: its elements can change
+                let mutable_slice = matches!(t, Type::Slice(_));
+                let c = match t.slice_elem() {
+                    Some(e) => self.slice_cty(&e.clone(), true),
+                    None => self.cty(&t),
+                };
                 let value = self.handled_value(s, init, otherwise.as_ref());
                 self.line(&format!("{c} v_{name} = {value};"));
-                self.locals.insert(name.clone(), LocalE { ty: t, ptr: false, mutable_slice: false });
+                self.locals.insert(name.clone(), LocalE { ty: t, ptr: false, mutable_slice });
             }
             StatementKind::Assign { target, value, otherwise, .. } => {
                 let place = match otherwise {

@@ -1166,6 +1166,12 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "not_assignable.slice",
+        message: r#"`${name}` holds memory taken from a region, so it can't be set to another slice."#,
+        help: r#"Set its elements one at a time: `set ${name} at index to value;`."#,
+        names: false,
+    },
+    Template {
         key: "not_assignable.arm_binding",
         message: r#"`${name}` is the data of the variant this `when` matched, so it can't change."#,
         help: r#"Copy the field you need into a variable first: `mutable value: f64 = ${name}.field;`."#,
@@ -1515,14 +1521,20 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "slice_position.type",
-        message: r#"A slice type can only be a parameter's type."#,
-        help: r#"Slices are views into arrays, made for one call. Store data in an array: `array 64 of u8`."#,
+        message: r#"A slice type can only be a parameter's type, or that of a `mutable` that takes memory from a region."#,
+        help: r#"Slices are views into arrays, made for one call. Store data in an array, `array 64 of u8`, or take it from a region: `mutable samples: slice of f32 = region_take(inout memory, count: 64) otherwise ...`."#,
         names: false,
     },
     Template {
         key: "slice_position.value",
         message: r#"A slice can only be made as an argument of a call."#,
-        help: r#"Pass it straight to a function: `parse(text: buffer from 0 to count)`. To keep the data, copy it into an array."#,
+        help: r#"Pass it straight to a function: `parse(text: buffer from 0 until count)`. To keep the data, copy it into an array."#,
+        names: false,
+    },
+    Template {
+        key: "slice_position.take",
+        message: r#"`region_take` gives memory that only a `mutable` declared `slice of T` can hold."#,
+        help: r#"Take it into a variable first: `mutable samples: slice of f32 = region_take(inout memory, count: 64) otherwise ...`. Then pass `samples`."#,
         names: false,
     },
     Template {
@@ -1619,6 +1631,12 @@ pub const TEMPLATES: &[Template] = &[
         key: "handle_used_after_close",
         message: r#"`${name}` was already closed, on line ${line}."#,
         help: r#"After `sink ${name}`, the handle is gone. Use it before you close it."#,
+        names: false,
+    },
+    Template {
+        key: "handle_used_after_close.slice",
+        message: r#"`${name}` was taken from `${region}`, which was released on line ${line}."#,
+        help: r#"A slice's memory goes with its region. Use `${name}` before releasing `${region}`."#,
         names: false,
     },
     Template {

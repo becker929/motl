@@ -251,6 +251,50 @@ int motl_finish(void) {
     return 0;
 }
 
+/* regions */
+
+/* Every program is built with AddressSanitizer (SPEC.md section 14.1), whose
+ * allocator by default aborts when it can't give memory. A region that can't
+ * be had is the error memory_error.no_memory instead, so the allocator must
+ * return NULL like the system's. */
+const char *__asan_default_options(void);
+const char *__asan_default_options(void) {
+    return "allocator_may_return_null=1";
+}
+
+uint32_t motl_region_create(uint64_t bytes, motl_region *out) {
+    uint8_t *base = NULL;
+    if (bytes > 0) {
+        /* more than 1 TiB is never given (SPEC.md section 9.6) */
+        if (bytes > ((uint64_t)1 << 40) || bytes > (uint64_t)SIZE_MAX) return MOTL_MEMORY_NO_MEMORY + 1;
+        base = calloc((size_t)bytes, 1);
+        if (base == NULL) return MOTL_MEMORY_NO_MEMORY + 1;
+    }
+    out->base = base;
+    out->size = bytes;
+    out->used = 0;
+    return 0;
+}
+
+uint32_t motl_region_take(motl_region *memory, uint64_t count, uint64_t size, void **out) {
+    uint64_t start = memory->used;
+    uint64_t bytes;
+    if (start % 16 != 0) {
+        if (start > UINT64_MAX - 16) return MOTL_MEMORY_NO_ROOM + 1;
+        start += 16 - start % 16;
+    }
+    if (size != 0 && count > UINT64_MAX / size) return MOTL_MEMORY_NO_ROOM + 1;
+    bytes = count * size;
+    if (start > memory->size || bytes > memory->size - start) return MOTL_MEMORY_NO_ROOM + 1;
+    *out = memory->base == NULL ? NULL : memory->base + start;
+    memory->used = start + bytes;
+    return 0;
+}
+
+void motl_region_release(motl_region memory) {
+    free(memory.base);
+}
+
 /* expect */
 
 static void err_i64(int64_t value) {

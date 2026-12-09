@@ -246,6 +246,7 @@ pub const WORDS: &[(&str, usize)] = &[
     ("maximum", 0),
     ("maybe", 0),
     ("maze", 2),
+    ("memory", 0),
     ("message", 0),
     ("method", 4),
     ("mid", 1),

@@ -102,7 +102,7 @@ To add a word to MotL, add a line to the right file in `lexicon/` (keep it sorte
 ## Known gaps
 
 - The lexicon checks spelling, not sense: it can't tell whether a program uses `frame` the way its definition says.
-- Recursion, references, generics, allocators and the design doc's `set` parameter mode are absent in v0.4, by design. Regions, v0.4's way to get memory at run time, are not built yet. (`set` is the word for assignment instead.) SPEC.md section 16 lists where the spec narrows the design doc.
+- Recursion, references, generics, a general allocator and the design doc's `set` parameter mode are absent in v0.4, by design. Memory sized at run time comes from regions (SPEC.md section 9.6), which are released whole. (`set` is the word for assignment instead.) SPEC.md section 16 lists where the spec narrows the design doc.
 - CompCert is checked (see `docs/compcert.md`), but the driver builds with clang only.
 - A value of the wrong kind inside an array or struct literal (`none` in an `array 4 of i64`) gets the numeric-conversion help line, which doesn't fit. It needs its own MESSAGES.md entry.
 - `else` followed by `if` always continues the chain, so an `else` block can't begin with an `if`. Writing one leaves an extra `end if`, and the error is about the `end` after it, not the `else`. It needs its own MESSAGES.md entry.

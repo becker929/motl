@@ -1,0 +1,16 @@
+// expect: error slice_position 10:33
+function total takes values: slice of f32 returns u64
+ return length(values);
+end function
+
+function main
+ mutable memory: region = region_create(bytes: 64) otherwise
+  return;
+ end otherwise
+ let count: u64 = total(values: region_take(inout memory, count: 4)) otherwise
+  region_release(sink memory);
+  return;
+ end otherwise
+ print_u64(value: count);
+ region_release(sink memory);
+end function

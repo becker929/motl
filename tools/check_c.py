@@ -17,7 +17,7 @@ import messages  # noqa: E402
 
 INT_TYPES = {'int8_t', 'int16_t', 'int32_t', 'int64_t', 'uint8_t', 'uint16_t', 'uint32_t', 'uint64_t'}
 BASE_TYPES = INT_TYPES | {'void', 'bool', 'float', 'double'}
-RUNTIME_TYPES = {'motl_file', 'motl_listener', 'motl_conn'}
+RUNTIME_TYPES = {'motl_file', 'motl_listener', 'motl_conn', 'motl_region'}
 BANNED_WORDS = {
     'goto': 'no_goto', 'union': 'no_union', 'sizeof': 'no_sizeof', 'volatile': 'no_volatile',
     'register': 'no_register', 'extern': 'no_extern', 'asm': 'no_asm', '__asm__': 'no_asm',
@@ -44,6 +44,35 @@ TOKEN = re.compile(r'''
   | (?P<ident>[A-Za-z_][A-Za-z0-9_]*)
   | (?P<punct>->|\+\+|--|<<=|>>=|<<|>>|<=|>=|==|!=|&&|\|\||[-+*/%&|^]=|\.\.\.|[{}()\[\];,.:?~!<>=+\-*/%&|^#])
 ''', re.X | re.S)
+
+
+def region_size(toks, i):
+    """Whether the `sizeof` at toks[i] is the one allowed: `sizeof(TYPE)` as
+    the third argument of `motl_region_take`, where TYPE is a type's name
+    (SPEC.md section 15.2)."""
+    def text(k):
+        return toks[k].text if 0 <= k < len(toks) else None
+    if text(i + 1) != '(':
+        return False
+    # the type: a name, or `struct` and a name, then `)` and `,`
+    k = i + 2
+    if text(k) == 'struct':
+        k += 1
+    if k >= len(toks) or toks[k].kind != 'ident' or text(k + 1) != ')' or text(k + 2) != ',':
+        return False
+    # the call it is an argument of, and that it is the third argument
+    depth, commas, j = 0, 0, i - 1
+    while j >= 0:
+        if text(j) == ')':
+            depth += 1
+        elif text(j) == '(':
+            if depth == 0:
+                break
+            depth -= 1
+        elif text(j) == ',' and depth == 0:
+            commas += 1
+        j -= 1
+    return j > 0 and text(j - 1) == 'motl_region_take' and commas == 2
 
 
 class Reject(Exception):
@@ -132,7 +161,7 @@ def check(src):
         top = stack[-1][0] if stack else None
         x = t.text
         if t.kind == 'ident':
-            if x in BANNED_WORDS:
+            if x in BANNED_WORDS and not (x == 'sizeof' and region_size(toks, i)):
                 raise Reject(BANNED_WORDS[x], t)
             if x.startswith('__builtin') or x.startswith('__'):
                 raise Reject('no_builtins', t)
@@ -157,7 +186,8 @@ def check(src):
             if x == 'main' and nxt and nxt.text == '(' and prev and prev.text == 'int' and fn_depth == 0:
                 in_main = True
             if nxt and nxt.text == '(' and x not in KEYWORDS_BEFORE_PAREN and x != 'main':
-                if not (x.startswith('m_') or x.startswith('t_') or x.startswith('motl_') or x in STDINT_MACROS):
+                if not (x.startswith('m_') or x.startswith('t_') or x.startswith('motl_') or x in STDINT_MACROS
+                        or x == 'sizeof'):
                     raise Reject('calls_to_motl_only', t)
             if nxt and nxt.text == ':' and prev and prev.text in (';', '{', '}') and x not in ('default',):
                 raise Reject('no_labels', t)

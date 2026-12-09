@@ -30,6 +30,9 @@ struct Loop {
 struct Walk<'a> {
     /// Handle variables by name: (owned, type name).
     handles: HashMap<String, (bool, &'static str)>,
+    /// Slices taken from a region, by name: the region's variable
+    /// (SPEC.md section 9.6).
+    slices: HashMap<String, String>,
     loops: Vec<Loop>,
     _fx: &'a Fx<'a>,
 }
@@ -39,6 +42,7 @@ fn close_text(name: &str, kind: &str) -> String {
         // the label is left out when the handle is named like the parameter (SPEC.md section 8.1)
         "file" => format!("`file_close({}) otherwise ...`", close_arg("handle", name)),
         "connection" => format!("`connection_close({}, linger_milliseconds: 1000) ...`", close_arg("peer", name)),
+        "region" => format!("`region_release({});`", close_arg("memory", name)),
         _ => format!("`listener_close({}) ...`", close_arg("server", name)),
     }
 }
@@ -125,6 +129,17 @@ impl Walk<'_> {
     }
 
     fn path(&self, p: &Path, state: &mut State) -> Result<()> {
+        // a slice from a region dies with it
+        if let Some(region) = self.slices.get(&p.root) {
+            if let Some(at) = Self::find(state, region).and_then(|h| h.consumed) {
+                let line = at.line.to_string();
+                return Err(CompileError::new(
+                    "handle_used_after_close.slice",
+                    p.root_pos,
+                    &[("name", &p.root), ("region", region), ("line", &line)],
+                ));
+            }
+        }
         for part in &p.parts {
             match part {
                 PathPart::Index { index, .. } => self.expr(index, state)?,
@@ -196,6 +211,13 @@ impl Walk<'_> {
             StatementKind::Declare { name, init, otherwise, mutable, .. } => {
                 self.expr(init, &mut state)?;
                 self.else_clause(otherwise, &state)?;
+                if let ExprKind::Call { callee, args, .. } = &init.kind {
+                    if callee.parts.is_empty() && callee.root == "region_take" {
+                        if let Some(ExprKind::Path(region)) = args.first().map(|a| &a.expr.kind) {
+                            self.slices.insert(name.clone(), region.root.clone());
+                        }
+                    }
+                }
                 if *mutable {
                     if let Some(&(owned, kind)) = self.handles.get(name) {
                         state.push(Handle { name: name.clone(), owned, kind, consumed: None });
@@ -346,7 +368,7 @@ pub fn walk(fx: &Fx, body: &Block) -> Result<()> {
     if handles.is_empty() {
         return Ok(());
     }
-    let mut w = Walk { handles, loops: Vec::new(), _fx: fx };
+    let mut w = Walk { handles, slices: HashMap::new(), loops: Vec::new(), _fx: fx };
     // Parameters belong to the body's scope: the body's `}` checks them.
     let depth = 0;
     let mut st = state;
