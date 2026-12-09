@@ -15,8 +15,8 @@ constant ends: span =
 
 function pick takes values: slice of u64
   returns u64
- if not(
-   less(place, length(values))) then
+ let count: u64 = length(values);
+ if not(less(place, count)) then
   return 0;
  end if
  return values at place;
@@ -24,37 +24,40 @@ end function
 
 function pair_sum
   takes values: slice of u64 returns u64
- if and(
-   less(ends.first, length(values)),
-   less(ends.last, length(values))) then
-  return add(values at ends.first,
-    values at ends.last);
+ let count: u64 = length(values);
+ if not(less(ends.first, count)) then
+  return 0;
  end if
- return 0;
+ if not(less(ends.last, count)) then
+  return 0;
+ end if
+ let low: u64 = values at ends.first;
+ let high: u64 = values at ends.last;
+ return add(low, high);
 end function
 
 function main
- let numbers: array 4 of u64 =
+ let values: array 4 of u64 =
    array(5, 6, 7, 8);
  let big: array 8 of u64 =
    array(1, 2, 3, 4, 5, 6, 7, 8);
- print_u64(
-   value: pick(values: numbers));
+ let got: u64 = pick(values);
+ print_u64(value: got);
  print(text: " ");
- print_u64(
-   value: pick(
-   values: numbers from 0 until 2));
+ let part: u64 =
+   pick(values: values from 0 until 2);
+ print_u64(value: part);
  print(text: " ");
- print_u64(
-   value: pair_sum(values: numbers));
+ let pair: u64 = pair_sum(values);
+ print_u64(value: pair);
  print(text: " ");
- print_u64(
-   value: pair_sum(values: big));
+ let both: u64 = pair_sum(values: big);
+ print_u64(value: both);
  print(text: "\n");
  // An array's length is its size, so a
  // guard on one proves the other.
- if less(place,
-   length(values: numbers)) then
+ let count: u64 = length(values);
+ if less(place, count) then
   print_u64(value: big at place);
   print(text: "\n");
  end if

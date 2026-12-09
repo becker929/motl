@@ -11,7 +11,7 @@ function main
   print(text: "no memory\n");
   return;
  end otherwise
- mutable nothing: slice of u32 =
+ mutable empty: slice of u32 =
    region_take(inout memory,
    count: 0) otherwise
   print(text: "no room\n");
@@ -32,16 +32,16 @@ function main
   region_release(sink memory);
   return;
  end otherwise
- for index in 0 until length(
-   values: words) do
+ let count: u64 = length(values: words);
+ for index in 0 until count do
   set words at index to 9;
  end for
- for index in 0 until length(
-   values: flags) do
+ let size: u64 = length(values: flags);
+ for index in 0 until size do
   set flags at index to true;
  end for
- print_u64(
-   value: length(values: nothing));
+ let zero: u64 = length(values: empty);
+ print_u64(value: zero);
  print(text: " ");
  for word in words do
   print_u64(value: word);
