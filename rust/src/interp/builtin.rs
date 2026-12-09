@@ -6,6 +6,7 @@ use std::fs::File;
 use std::net::{TcpListener, TcpStream};
 
 use super::eval::{bug, fault, place_mut, trap, Eval, Frame, Machine, Resource, Stop};
+use super::float;
 use super::ops;
 use super::system;
 use super::value::{byte_array, Value};
@@ -282,6 +283,16 @@ fn runtime(m: &mut Machine<'_>, name: &str, values: &mut [Value], pos: Pos, modu
         }
         "print_bytes" => {
             print(m, &bytes(values, 0, pos)?)?;
+            ok(Value::Void)
+        }
+        "print_f32" => {
+            let x = values.first().and_then(Value::f32).ok_or_else(|| bug(pos))?;
+            print(m, float::text(f64::from(x), true).as_bytes())?;
+            ok(Value::Void)
+        }
+        "print_f64" => {
+            let x = values.first().and_then(Value::f64).ok_or_else(|| bug(pos))?;
+            print(m, float::text(x, false).as_bytes())?;
             ok(Value::Void)
         }
         "exit" => match u8::try_from(int(values, 0, pos)?) {

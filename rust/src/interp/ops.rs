@@ -7,6 +7,7 @@
 
 use std::rc::Rc;
 
+use super::float::{self, Math};
 use super::value::Value;
 use crate::ast::Conversion;
 use crate::types::{IntK, Type};
@@ -89,6 +90,8 @@ fn int_binary(name: &str, k: IntK, a: i128, b: i128) -> Op<i128> {
         "wrap_add" => Ok(wrap(k, a.wrapping_add(b))),
         "wrap_subtract" => Ok(wrap(k, a.wrapping_sub(b))),
         "wrap_multiply" => Ok(wrap(k, a.wrapping_mul(b))),
+        "minimum" => Ok(a.min(b)),
+        "maximum" => Ok(a.max(b)),
         "bit_and" => Ok(a & b),
         "bit_or" => Ok(a | b),
         "bit_exclusive_or" => Ok(a ^ b),
@@ -102,7 +105,8 @@ fn int_binary(name: &str, k: IntK, a: i128, b: i128) -> Op<i128> {
 
 macro_rules! float_ops {
     ($name:ident, $t:ty, $get:ident, $make:path) => {
-        /// An operation on floats of one width, rounded once.
+        /// An operation on floats of one width, rounded once, or a math
+        /// operation, as the C library gives it.
         fn $name(name: &str, args: &[Value]) -> Op<Value> {
             let x = |i: usize| args.get(i).ok_or(Fault::Bug).and_then($get);
             let v: $t = match name {
@@ -112,7 +116,13 @@ macro_rules! float_ops {
                 "divide" => x(0)? / x(1)?,
                 "negate" => -x(0)?,
                 "fused_multiply_add" => x(0)?.mul_add(x(1)?, x(2)?),
-                _ => return compare(name, args),
+                "power" => x(0)?.power(x(1)?),
+                "minimum" => float::minimum(x(0)?, x(1)?),
+                "maximum" => float::maximum(x(0)?, x(1)?),
+                _ => match args {
+                    [a] => $get(a)?.unary(name).ok_or(Fault::Bug)?,
+                    _ => return compare(name, args),
+                },
             };
             Ok($make(v))
         }
@@ -152,6 +162,7 @@ pub fn shared(name: &str, t: &Type, args: &[Value]) -> Op<Value> {
     match t {
         Type::Int(k) => match (name, args) {
             ("negate", [a]) => Ok(Value::Int(fit(*k, int(a)?.checked_neg().ok_or(OVERFLOW)?, OVERFLOW)?)),
+            ("absolute", [a]) => Ok(Value::Int(fit(*k, int(a)?.checked_abs().ok_or(OVERFLOW)?, OVERFLOW)?)),
             ("bit_not", [a]) => Ok(Value::Int(wrap(*k, !int(a)?))),
             ("equal" | "not_equal" | "less" | "less_or_equal" | "greater" | "greater_or_equal", _) => {
                 compare(name, args)

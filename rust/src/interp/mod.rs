@@ -7,12 +7,14 @@
 //!
 //! - `value.rs`: the values, one variant per kind.
 //! - `ops.rs`: the operations and conversions, with their traps.
+//! - `float.rs`: the math operations, and how floats print.
 //! - `eval.rs`: statements, expressions, places and calls.
 //! - `builtin.rs`: the built-ins, one arm each.
 //! - `system.rs`: the print buffer, files, sockets and time.
 
 mod builtin;
 mod eval;
+mod float;
 mod ops;
 mod system;
 mod value;
