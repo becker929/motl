@@ -1,0 +1,2 @@
+# No notes: what sounds comes from MIDI.
+length 4.0

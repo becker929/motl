@@ -78,6 +78,48 @@ static void t_0task2(void *t_0p) {
 }
 '''
 
+# What a program that uses the audio device and MIDI emits (SPEC.md
+# sections 9.8, 9.9 and 14.1).
+AUDIO = HEAD + '''#include "motl_audio.h"
+typedef struct { bool has; motl_midi_message value; } t_0opt1;
+static uint32_t m_play(motl_audio *v_device, motl_midi *v_input);
+static uint32_t m_play(motl_audio *v_device, motl_midi *v_input) {
+    float v_block[64] = {0};
+    t_0opt1 t_1 = {0};
+    bool t_2 = motl_midi_receive(v_input, &t_1.value);
+    t_1.has = t_2;
+    if (t_1.has) {
+        v_block[0] = (float)t_1.value.first;
+    }
+    uint32_t t_3 = motl_audio_write(v_device, v_block, UINT64_C(64));
+    if (t_3 != 0) return t_3;
+    uint64_t t_4 = motl_audio_late_blocks(v_device);
+    (void)t_4;
+    return 0;
+}
+int main(int argc, char **argv) {
+    motl_audio v_device = {0};
+    motl_midi v_input = {0};
+    uint8_t v_buf[16] = {0};
+    uint64_t t_1 = 0;
+    (void)argc;
+    (void)argv;
+    motl_start();
+    uint32_t t_2 = motl_read_standard_input(v_buf, UINT64_C(16), UINT32_C(0), &t_1);
+    uint32_t t_3 = motl_audio_open(UINT32_C(48000), UINT32_C(2), UINT32_C(256), &v_device);
+    uint32_t t_4 = motl_midi_open(v_buf, t_1, &v_input);
+    uint32_t t_5 = m_play(&v_device, &v_input);
+    motl_midi_close(v_input);
+    uint32_t t_6 = motl_audio_close(v_device);
+    (void)t_2;
+    (void)t_3;
+    (void)t_4;
+    (void)t_5;
+    (void)t_6;
+    return motl_finish();
+}
+'''
+
 BAD = {
     'no_goto': 'goto out;',
     'no_union': 'union { int64_t a; } u;',
@@ -102,6 +144,8 @@ BAD = {
     'no_labels': 'out: return;',
     'switch_default_traps': 'switch (1) { case 1: break; }',
     'preprocessor': '#define X 1',
+    'preprocessor ': '#include "motl_other.h"',
+    'preprocessor  ': '#include <stdio.h>',
     'no_builtins': '__builtin_trap();',
     'no_char_literals': "int64_t c = 'a';",
     'fixed_width_types ': 'uintptr_t p = 0;',
@@ -151,6 +195,12 @@ def main():
     except check_c.Reject as r:
         print('FAIL the C of a together block was rejected: %s at %d:%d (%s)' % (r.rule, r.tok.line, r.tok.col, r.tok.text))
         failures += 1
+    try:
+        check_c.check(AUDIO)
+    except check_c.Reject as r:
+        print('FAIL the C of the audio device and MIDI was rejected: %s at %d:%d (%s)' % (
+            r.rule, r.tok.line, r.tok.col, r.tok.text))
+        failures += 1
     for rule, body in BAD.items():
         rule = rule.strip()
         try:
@@ -161,7 +211,7 @@ def main():
             if r.rule != rule:
                 print('FAIL %s: rejected as %s instead (%r)' % (rule, r.rule, body))
                 failures += 1
-    print('%d checks, %d failures' % (len(BAD) + 5, failures))
+    print('%d checks, %d failures' % (len(BAD) + 6, failures))
     return 1 if failures else 0
 
 

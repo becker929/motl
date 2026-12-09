@@ -1,0 +1,131 @@
+// expect: exit 0
+// An unpaced recording (SPEC.md section 9.8): three blocks of a known
+// pattern, written to a WAV file at once, then read back with the file
+// functions. The header is the plain 44-byte one, and the samples are the
+// f32 values written. A format out of range, a block of the wrong size and
+// a path that exists fail, and the first and last open nothing.
+constant path: array 8 of u8 = bytes_of(text: "take.wav");
+
+// RIFF, the size of the rest, WAVE; a 16-byte fmt chunk: format 3, 2
+// channels, 8000 frames a second, 64000 bytes a second, 8 bytes a frame,
+// 32 bits; then data, and the size of 3 blocks of 32 samples
+constant header: array 44 of u8 = array(82, 73, 70, 70, 164, 1, 0, 0, 87, 65, 86, 69, 102, 109, 116, 32, 16, 0, 0, 0, 3, 0, 2, 0, 64, 31, 0, 0, 0, 250, 0, 0, 8, 0, 32, 0, 100, 97, 116, 97, 128, 1, 0, 0);
+
+// How many blocks are written, and the samples in each: 16 frames of 2
+// channels.
+constant blocks: u64 = 3;
+
+constant block_samples: u64 = 32;
+
+// Sample `index` of block `block`: never 0, so silence would show.
+function expected_sample takes block: u64, index: u64 returns f32
+ return divide(convert add(add(multiply(block, block_samples), index), 1) to f32, 1_024.0);
+end function
+
+// The little-endian u32 at `position`, or 0 past the end.
+function word_at takes bytes: slice of u8, position: u64 returns u32
+ mutable word: u32 = 0;
+ mutable place: u64 = add(position, 4);
+ while greater(place, position) do
+  set place to subtract(place, 1);
+  let byte: u8 = bytes at place otherwise
+   return 0;
+  end otherwise
+  set word to bit_or(shift_left(word, 8), convert byte to u32);
+ end while
+ return word;
+end function
+
+// Records to `path` with this many channels; true if that fails with
+// `expected`.
+function check_record takes channels: u32, expected: audio_error returns bool
+ mutable device: audio = audio_record(path: path from 0 until 8, rate: 8_000, channels, frames: 16, paced: false) otherwise
+  return equal(failure, expected);
+ end otherwise
+ audio_close(sink device) otherwise
+  return false;
+ end otherwise
+ return false;
+end function
+
+// Writes `samples`; true if that fails with `bad_block`.
+function check_block takes inout device: audio, samples: slice of f32 returns bool
+ audio_write(inout device, samples) otherwise
+  return equal(failure, audio_error.bad_block);
+ end otherwise
+ return false;
+end function
+
+function main
+ // 1 or 2 channels; nothing is created
+ print_bool(value: check_record(channels: 3, expected: audio_error.bad_format));
+ print(text: "\n");
+ mutable device: audio = audio_record(path: path from 0 until 8, rate: 8_000, channels: 2, frames: 16, paced: false) otherwise
+  print(text: "no recording\n");
+  exit(code: 1);
+ end otherwise
+ mutable block: array 32 of f32 = fill(value: 0.0);
+ for number in 0 until blocks do
+  for index in 0 until length(values: block) do
+   set block at index to expected_sample(block: number, index);
+  end for
+  audio_write(inout device, samples: block from 0 until 32) otherwise
+   print(text: "write failed\n");
+   exit(code: 1);
+  end otherwise
+ end for
+ // a block is 16 frames of 2 channels: 31 samples is not one, and is not written
+ print_bool(value: check_block(inout device, samples: block from 0 until 31));
+ print(text: "\n");
+ // an unpaced recording never waits, so no block is late
+ print_u64(value: audio_late_blocks(inout device));
+ print(text: "\n");
+ audio_close(sink device) otherwise
+  print(text: "close failed\n");
+  exit(code: 1);
+ end otherwise
+ // the file exists now
+ print_bool(value: check_record(channels: 2, expected: audio_error.cannot_write));
+ print(text: "\n");
+ mutable take: file = file_open_read(path: path from 0 until 8) otherwise
+  print(text: "no file\n");
+  exit(code: 1);
+ end otherwise
+ let size: u64 = file_size(inout handle: take) otherwise
+  exit(code: 1);
+ end otherwise
+ print_u64(value: size);
+ print(text: "\n");
+ mutable bytes: array 512 of u8 = fill(value: 0);
+ mutable count: u64 = 0;
+ while less(count, 512) do
+  let got: u64 = file_read(inout handle: take, inout buffer: bytes from count until 512) otherwise
+   exit(code: 1);
+  end otherwise
+  if equal(got, 0) then
+   break;
+  end if
+  set count to add(count, got);
+ end while
+ file_close(sink handle: take) otherwise
+  exit(code: 1);
+ end otherwise
+ mutable same: bool = equal(count, 428);
+ for index in 0 until length(values: header) do
+  let byte: u8 = bytes at index otherwise
+   exit(code: 1);
+  end otherwise
+  set same to and(same, equal(byte, header at index));
+ end for
+ print_bool(value: same);
+ print(text: "\n");
+ for number in 0 until blocks do
+  for index in 0 until block_samples do
+   let position: u64 = add(44, multiply(add(multiply(number, block_samples), index), 4));
+   let sample: f32 = bitcast word_at(bytes: bytes from 0 until count, position) to f32;
+   set same to and(same, equal(sample, expected_sample(block: number, index)));
+  end for
+ end for
+ print_bool(value: same);
+ print(text: "\n");
+end function

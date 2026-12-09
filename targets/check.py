@@ -33,6 +33,7 @@ import bs1770  # noqa: E402
 import motl  # noqa: E402
 import effects  # noqa: E402
 import motlkit  # noqa: E402
+import polysynth  # noqa: E402
 import synth  # noqa: E402
 
 
@@ -420,7 +421,203 @@ def same_effects(path, want, output):
     return []
 
 
-TARGETS = ('parser', 'graph_search', 'game_loop', 'mp3_to_wav', 'http_server', 'wav_tools', 'render', 'effects')
+def check_realtime(exe, work):
+    """realtime: the commands that don't play, then three plays, each to a
+    recording, so none makes a sound."""
+    status = 0
+    for args in polysynth.COMMANDS:
+        line = 'realtime ' + ' '.join(args)
+        want, want_status, want_channels = polysynth.expected(work, args)
+        output = args[2] if len(args) == 3 and args[0] in ('render', 'play') else None
+        before = open(os.path.join(work, output), 'rb').read() if output and os.path.exists(os.path.join(work, output)) else None
+        try:
+            p = subprocess.run([exe] + args, cwd=work, capture_output=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            print('FAIL %s: still running after 60 s' % line)
+            status = 1
+            continue
+        got = p.stdout.decode('utf-8', 'replace')
+        problems = []
+        if p.returncode != want_status:
+            problems.append('exit status %d, want %d' % (p.returncode, want_status))
+        if got != want:
+            problems.append('printed %r, want %r' % (got, want))
+        if output:
+            path = os.path.join(work, output)
+            if want_channels is None:
+                after = open(path, 'rb').read() if os.path.exists(path) else None
+                if after != before:
+                    problems.append('%s was %s' % (output, 'changed' if before else 'written'))
+            else:
+                problems += same_effects(path, bs1770.Wav(2, polysynth.RATE, 'float', 32, want_channels), output)
+        print('%s %s%s' % ('FAIL' if problems else 'PASS', line, ''.join('\n     ' + x for x in problems)))
+        status |= 1 if problems else 0
+    for check in (play_loaded, play_commands, play_midi):
+        problems, line = check(exe, work)
+        print('%s %s%s' % ('FAIL' if problems else 'PASS', line, ''.join('\n     ' + x for x in problems)))
+        status |= 1 if problems else 0
+        sys.stdout.flush()
+    return status
+
+
+def play(exe, work, score, output, typed=(), midi=None):
+    """Runs `realtime play SCORE OUTPUT`, typing each (seconds, line) of
+    typed at its time, and sending midi (lines for midi_send) to its
+    virtual destination. (problems, printed, seconds it took, recording)."""
+    start = time.monotonic()
+    p = subprocess.Popen([exe, 'play', score, output], cwd=work, stdin=subprocess.PIPE if typed else subprocess.DEVNULL,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    sender = None
+    if midi is not None:
+        sender = subprocess.Popen([os.path.join(work, 'midi_send'), 'realtime'], stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        sender.stdin.write(midi.encode())
+        sender.stdin.close()
+        sender.stdin = None
+    try:
+        for at, line in typed:
+            time.sleep(max(0.0, start + at - time.monotonic()))
+            p.stdin.write((line + '\n').encode())
+            p.stdin.flush()
+        if typed:
+            p.stdin.close()
+            p.stdin = None  # so communicate doesn't flush it
+        out, err = p.communicate(timeout=30)
+    except (subprocess.TimeoutExpired, BrokenPipeError):
+        p.kill()
+        out, err = p.communicate()
+        return ['still running after 30 s, or stopped reading its input'], '', 0.0, None
+    seconds = time.monotonic() - start
+    problems = []
+    if sender is not None:
+        sent = sender.communicate(timeout=10)[0].decode('utf-8', 'replace')
+        if not sent.startswith('sent '):
+            problems.append('midi_send: %s' % sent.strip())
+    printed = out.decode('utf-8', 'replace')
+    if p.returncode != 0:
+        problems.append('exit status %d, want 0; printed %r %s' % (p.returncode, printed, err.decode('utf-8', 'replace')[-300:]))
+    path = os.path.join(work, output)
+    recording = None
+    if not problems:
+        try:
+            recording = bs1770.read_wav(path)
+            if (recording.channels, recording.rate, recording.kind, recording.bits) != (2, polysynth.RATE, 'float', 32):
+                problems.append('%s is not 48000 Hz stereo 32-bit float' % output)
+        except (OSError, bs1770.WavError) as e:
+            problems.append("can't read %s: %s" % (output, e))
+    return problems, printed, seconds, recording
+
+
+def peak(recording, start, end):
+    """The loudest sample of both channels between two times in seconds."""
+    a, b = int(start * polysynth.RATE), int(end * polysynth.RATE)
+    return max(max((abs(x) for x in c[a:b]), default=0.0) for c in recording.samples)
+
+
+def play_loaded(exe, work):
+    """With nothing typed and no MIDI, play writes what render writes, in
+    real time, with no late blocks, while every core is kept busy."""
+    line = 'realtime play long.txt long_play.wav, every core busy: the same as render, no late blocks'
+    r = subprocess.run([exe, 'render', 'long.txt', 'long_render.wav'], cwd=work, capture_output=True, timeout=60)
+    if r.returncode != 0:
+        return ['realtime render long.txt long_render.wav: exit status %d' % r.returncode], line
+    hogs = [subprocess.Popen([sys.executable, '-I', '-c', 'while True: pass']) for _ in range(os.cpu_count() or 4)]
+    try:
+        problems, printed, seconds, _ = play(exe, work, 'long.txt', 'long_play.wav')
+    finally:
+        for h in hogs:
+            h.kill()
+            h.wait()
+    if problems:
+        return problems, line
+    if printed != 'late blocks: 0\n':
+        problems.append('printed %r, want %r' % (printed, 'late blocks: 0\n'))
+    if seconds < 7.6:
+        problems.append('took %.2f s to play 8 s' % seconds)
+    a = open(os.path.join(work, 'long_render.wav'), 'rb').read()
+    b = open(os.path.join(work, 'long_play.wav'), 'rb').read()
+    if a != b:
+        first = next((i for i in range(min(len(a), len(b))) if a[i] != b[i]), min(len(a), len(b)))
+        problems.append('long_play.wav (%d bytes) differs from long_render.wav (%d bytes) from byte %d' % (len(b), len(a), first))
+    return problems, line
+
+
+def play_commands(exe, work):
+    """level, a bad command, volume and quit, typed while long.txt plays."""
+    line = 'realtime play long.txt typed.wav, typing level, hello, volume -100, level, level, quit'
+    typed = [(0.5, 'level'), (0.8, 'hello'), (1.0, 'volume -100'), (1.5, 'level'), (2.0, 'level'), (2.5, 'quit')]
+    problems, printed, seconds, rec = play(exe, work, 'long.txt', 'typed.wav', typed)
+    if problems:
+        return problems, line
+    lines = printed.split('\n')
+    m = [re.fullmatch(r'level (-?[0-9]+|silent)', x) for x in lines[:5]]
+    if len(lines) != 6 or not all(m[:1] + m[2:4]) or lines[1] != 'bad command' or lines[4:] != ['late blocks: 0', '']:
+        return ['printed %r; want a level, bad command, two levels, and late blocks: 0' % printed], line
+    first, last = m[0].group(1), m[3].group(1)
+    if first == 'silent' or not -30 <= int(first) <= 0:
+        problems.append('the first level is %s; the score is about -13 dB then' % first)
+    if last != 'silent' and int(last) > -90:
+        problems.append('the last level is %s, after volume -100' % last)
+    frames = rec.frames()
+    if not 2.3 <= frames / polysynth.RATE <= 3.2:
+        problems.append('typed.wav is %.2f s long; quit was typed at 2.5 s' % (frames / polysynth.RATE))
+    rendered = bs1770.read_wav(os.path.join(work, 'long_render.wav')) if os.path.exists(os.path.join(work, 'long_render.wav')) else None
+    if rendered:
+        early = int(0.8 * polysynth.RATE)
+        if any(rec.samples[c][:early] != rendered.samples[c][:early] for c in (0, 1)):
+            problems.append("typed.wav's first 0.8 s differ from long_render.wav's")
+    loud = peak(rec, 1.3, frames / polysynth.RATE)
+    if loud > 0.0001:
+        problems.append('after volume -100, the loudest sample is %.6f' % loud)
+    return problems, line
+
+
+MIDI_SENT = '200 176 74 0\n300 144 69 100\n800 128 69 0\n1500 176 74 127\n1600 144 69 100\n2300 144 69 0\n'
+
+
+def play_midi(exe, work):
+    """Notes and control 74 sent to the virtual destination `realtime`."""
+    line = 'realtime play quiet.txt midi.wav, sending control 74 and two notes to the destination realtime'
+    helper = os.path.join(HERE, 'realtime', 'midi_send.c')
+    c = subprocess.run(['clang', '-O1', helper, '-framework', 'CoreMIDI', '-framework', 'CoreFoundation', '-o',
+                        os.path.join(work, 'midi_send')], capture_output=True, text=True)
+    if c.returncode != 0:
+        return ["can't build midi_send: " + c.stderr[-300:]], line
+    problems, printed, seconds, rec = play(exe, work, 'quiet.txt', 'midi.wav', midi=MIDI_SENT)
+    if problems:
+        return problems, line
+    if printed != 'late blocks: 0\n':
+        problems.append('printed %r, want %r' % (printed, 'late blocks: 0\n'))
+    left = rec.samples[0]
+    onset = next((i for i in range(rec.frames()) if left[i] != 0.0 or rec.samples[1][i] != 0.0), None)
+    if onset is None:
+        return problems + ['midi.wav is silent: the notes sent to realtime never sounded'], line
+    t = onset / polysynth.RATE
+    if t > 0.6:
+        return problems + ['the first note sounds at %.2f s; it was sent about 0.3 s after the destination appeared' % t], line
+    # The first note, at a cutoff of 20 Hz, is far quieter than the second, at 6000 Hz.
+    closed, opened = peak(rec, t + 0.1, t + 0.45), peak(rec, t + 1.4, t + 1.95)
+    if opened < 0.01:
+        problems.append('the second note is too quiet: its loudest sample is %.4f' % opened)
+    elif closed > 0.1 * opened:
+        problems.append('control 74 did nothing: the note at a cutoff of 20 Hz peaks at %.4f, at 6000 Hz %.4f' % (closed, opened))
+    # Its pitch: key 69 is 440 Hz, a period of about 109 frames.
+    a = int((t + 1.5) * polysynth.RATE)
+    x = left[a:a + 4096]
+    if len(x) == 4096 and opened >= 0.01:
+        lag = max(range(90, 131), key=lambda k: sum(x[i] * x[i + k] for i in range(4096 - k)))
+        if not 107 <= lag <= 111:
+            problems.append('key 69 repeats every %d frames, want about 109 (440 Hz)' % lag)
+    # A note on with velocity 0 ends it, and it fades rather than stopping.
+    fading, faded = peak(rec, t + 2.02, t + 2.08), peak(rec, t + 2.9, t + 3.2)
+    if opened >= 0.01 and fading < 0.5 * opened:
+        problems.append('the note stops at once (%.4f just after its end, %.4f before)' % (fading, opened))
+    if opened >= 0.01 and faded > 0.25 * opened:
+        problems.append('a note on with velocity 0 did not end the note (%.4f 0.9 s later, %.4f before)' % (faded, opened))
+    return problems, line
+
+
+TARGETS = ('parser', 'graph_search', 'game_loop', 'mp3_to_wav', 'http_server', 'wav_tools', 'render', 'effects', 'realtime')
 
 
 def check_all(workspace, compilers):
@@ -485,6 +682,8 @@ def check_one(name, exe):
             return check_render(exe, work)
         if name == 'effects':
             return check_effects(exe, work)
+        if name == 'realtime':
+            return check_realtime(exe, work)
         return run_text(name, exe, work, 2.0 if name == 'game_loop' else 0.0)
 
 

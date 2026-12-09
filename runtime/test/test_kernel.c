@@ -1,5 +1,6 @@
-/* Tests of the runtime's kernel contracts (SPEC.md sections 9.2 and 9.3)
- * against the real OS: file_open_under, file_size, conn_close, conn_abort.
+/* Tests of the runtime's kernel contracts (SPEC.md sections 9.1, 9.2, 9.3
+ * and 9.6) against the real OS: file_open_under, file_size, conn_close,
+ * conn_abort, regions and read_standard_input.
  *
  *     make -C runtime/test kernel
  *
@@ -282,10 +283,36 @@ static void regions(void) {
     check(motl_region_create(UINT64_MAX, &r) == IS(MOTL_MEMORY_NO_MEMORY), "an impossible size is no_memory");
 }
 
+/* Standard input (SPEC.md section 9.1), through a pipe put on fd 0: a
+ * timeout, what was typed, a buffer too small for it, the end. */
+static void standard_input(void) {
+    int saved = dup(0), fds[2];
+    if (saved < 0 || pipe(fds) != 0 || dup2(fds[0], 0) < 0) {
+        check(0, "a pipe for standard input");
+        return;
+    }
+    close(fds[0]);
+    uint8_t buf[64];
+    uint64_t count = 99;
+    check(motl_read_standard_input(buf, sizeof buf, 50, &count) == IS(MOTL_INPUT_TIMED_OUT) && count == 99,
+          "nothing typed: timed_out after 50 ms");
+    check(write(fds[1], "cutoff 400\nquit\n", 16) == 16, "type two lines");
+    check(motl_read_standard_input(buf, sizeof buf, 50, &count) == 0 && count == 16 &&
+              memcmp(buf, "cutoff 400\nquit\n", 16) == 0, "  both come back");
+    check(write(fds[1], "abc", 3) == 3, "type three more bytes");
+    check(motl_read_standard_input(buf, 2, 0, &count) == 0 && count == 2 && memcmp(buf, "ab", 2) == 0, "  two fit");
+    check(motl_read_standard_input(buf, 2, 0, &count) == 0 && count == 1 && buf[0] == 'c', "  then the last");
+    close(fds[1]);
+    check(motl_read_standard_input(buf, sizeof buf, 0, &count) == 0 && count == 0, "closed: count 0");
+    dup2(saved, 0);
+    close(saved);
+}
+
 int main(void) {
     files();
     sockets();
     regions();
+    standard_input();
     printf("%s\n", failures ? "FAIL" : "all passed");
     return failures ? 1 : 0;
 }

@@ -1,0 +1,7 @@
+// expect: error unknown_field 6:32
+// midi_message has the fields status, first and second (SPEC.md section
+// 9.9).
+function main
+ let note: midi_message = make midi_message(status: 144, first: 60, second: 100);
+ print_u64(value: convert note.velocity to u64);
+end function

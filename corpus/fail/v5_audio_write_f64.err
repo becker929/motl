@@ -1,0 +1,2 @@
+error: type_mismatch at 6:37: Argument 2 of `audio_write` must be `slice of f32`, but this is `slice of f64`.
+  help: It is written `audio_write takes inout device: audio, samples: slice of f32 fails audio_error`.

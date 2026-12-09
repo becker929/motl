@@ -1,0 +1,7 @@
+// expect: error not_assignable 5:6
+// A midi_message held in a `let` doesn't change, as any struct.
+function main
+ let note: midi_message = make midi_message(status: 144, first: 60, second: 100);
+ set note.second to 0;
+ print_u64(value: convert note.second to u64);
+end function

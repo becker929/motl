@@ -1,0 +1,4 @@
+length 1.0
+note 0 0.5 60 100
+# This note starts after the end.
+note 1.0 0.5 64 100

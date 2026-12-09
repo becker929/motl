@@ -198,6 +198,20 @@ def main():
         check(isinstance(edits, list) and len(edits) == 1 and edits[0]['newText'] == text,
               'formatting: one edit back to the stored form')
 
+        # 2b. The built-in struct midi_message (SPEC.md section 9.9).
+        messages = os.path.join(ROOT, 'corpus', 'run', 'v5_midi_message.motl')
+        doc = uri(messages)
+        text = server.open(messages)
+        check(server.diagnostics(doc) == [], 'midi_message: no error')
+        got = server.request('textDocument/hover', at(doc, text, 'midi_message', 1)).get('result') or {}
+        value = got.get('contents', {}).get('value', '')
+        check('Built-in struct: status: u8, first: u8, second: u8.' in value, 'hover: midi_message (got %r)' % value)
+        got = server.request('textDocument/hover', at(doc, text, 'note.status', 0, len('note.'))).get('result') or {}
+        value = got.get('contents', {}).get('value', '')
+        check('```motl\nstatus: u8\n```' in value and '`midi_message`' in value, 'hover: a built-in field (got %r)' % value)
+        got = server.request('textDocument/definition', at(doc, text, 'note.status', 0, len('note.')))
+        check(got.get('result') is None, 'definition: a built-in field has none (got %r)' % got)
+
         # 3. A package.
         package = os.path.join(ROOT, 'corpus', 'pkg', 'two_modules')
         main_path = os.path.join(package, 'src', 'main.motl')

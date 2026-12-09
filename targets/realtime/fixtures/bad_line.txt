@@ -1,0 +1,4 @@
+# A cutoff above 6000 Hz.
+length 1.0
+cutoff 0.5 7000
+note 0 0.5 60 100

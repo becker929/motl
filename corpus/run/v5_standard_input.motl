@@ -1,0 +1,40 @@
+// expect: exit 0
+// Standard input (SPEC.md section 9.1), read until it ends, into a buffer
+// of 5 bytes, so lines come in pieces. What comes is written back as it
+// comes, then the counts. The input is v5_standard_input.in
+// (corpus/README.md); a pipe that is closed never times out.
+function main
+ mutable buffer: array 5 of u8 = fill(value: 0);
+ mutable total: u64 = 0;
+ mutable lines: u64 = 0;
+ while true do
+  let count: u64 = read_standard_input(inout buffer: buffer from 0 until 5, timeout_milliseconds: 5_000) otherwise
+   print_bool(value: equal(failure, input_error.timed_out));
+   print(text: " failed\n");
+   exit(code: 1);
+  end otherwise
+  if equal(count, 0) then
+   break;
+  end if
+  for index in 0 until count do
+   let byte: u8 = buffer at index otherwise
+    exit(code: 1);
+   end otherwise
+   if equal(byte, 10) then
+    set lines to add(lines, 1);
+   end if
+  end for
+  print_bytes(bytes: buffer from 0 until count);
+  set total to add(total, count);
+ end while
+ print_u64(value: total);
+ print(text: " bytes, ");
+ print_u64(value: lines);
+ print(text: " lines\n");
+ // the end stays the end
+ let again: u64 = read_standard_input(inout buffer: buffer from 0 until 5, timeout_milliseconds: 0) otherwise
+  exit(code: 1);
+ end otherwise
+ print_u64(value: again);
+ print(text: "\n");
+end function

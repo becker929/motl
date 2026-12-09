@@ -1,8 +1,8 @@
 # MotL v0.5
 
-This is the language the compiler implements: MotL v0.5, as far as it is built. It is MotL v0.1 as described in the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB). v0.2 changed the syntax so every mark has one job and everything else is a word; v0.3 settled the decisions in DECISIONS.md (section 4); v0.4 adds what offline audio needs. It adds math operations, float printing, program arguments, choices with data and regions. v0.5 adds what real-time audio needs. So far it adds real-time functions (section 8.6), threads (section 8.7) and queues (section 9.7). Where this file and the compilers disagree, this file wins. Where this file is unclear, fix this file first, then the compilers.
+This is the language the compiler implements: MotL v0.5, as far as it is built. It is MotL v0.1 as described in the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB). v0.2 changed the syntax so every mark has one job and everything else is a word; v0.3 settled the decisions in DECISIONS.md (section 4); v0.4 adds what offline audio needs. It adds math operations, float printing, program arguments, choices with data and regions. v0.5 adds what real-time audio needs: real-time functions (section 8.6), threads (section 8.7), queues (section 9.7), standard input (section 9.1), the audio device (section 9.8) and MIDI input (section 9.9). Where this file and the compilers disagree, this file wins. Where this file is unclear, fix this file first, then the compilers.
 
-v0.5 has integer and float types, booleans, fixed arrays, slices (as parameters only), structs, closed choices (whose variants may carry data), optionals, error unions, functions with parameter modes, move-only handles, threads that share only queues, modules and packages, tests, and a small runtime for output, files, sockets, memory, queues, time and program arguments. Anything not described here is absent.
+v0.5 has integer and float types, booleans, fixed arrays, slices (as parameters only), structs, closed choices (whose variants may carry data), optionals, error unions, functions with parameter modes, move-only handles, threads that share only queues, modules and packages, tests, and a small runtime for standard input and output, files, sockets, memory, queues, time, program arguments, the audio device and MIDI. Anything not described here is absent.
 
 Section 16 lists where this file narrows the design doc, and why.
 
@@ -45,7 +45,7 @@ motlc run --test PACKAGE_DIR          run a package's tests
 
 It checks the input exactly as the forms above do. An error prints the same two lines and exits with status 1. Then it runs the program in its own process. The run must show what the compiled program shows: the same standard output, the same trap line on stderr, and the same exit status. With `--test`, it prints what the test harness prints (section 13). `ARGS` are the program's arguments (section 9.5); a test run has none.
 
-A runtime function the interpreter can't provide as section 9 says stops the run. It prints one line to stderr, `motlc run: ` and the reason, and exits with status 2. So does reaching a `together` block: the interpreter runs one thread (DECISIONS.md, v0.5). [rust/README.md](rust/README.md) lists these cases.
+A runtime function the interpreter can't provide as section 9 says stops the run. It prints one line to stderr, `motlc run: ` and the reason, and exits with status 2. So does reaching a `together` block: the interpreter runs one thread (DECISIONS.md, v0.5). So does a call of a function of sections 9.8 or 9.9, once its arguments are evaluated: the interpreter has no audio device or MIDI. [rust/README.md](rust/README.md) lists these cases.
 
 ## 2. Files
 
@@ -276,8 +276,11 @@ The first statement, value or type deeper than level 200 is `nesting_too_deep`, 
 | a choice name | one of the choice's variants | compiler's choice |
 | `file` `listener` `connection` `region` | move-only handles (section 7) | `motl_file` and so on |
 | `queue of T` | a move-only handle to a queue of messages of type T (section 9.7) | `motl_queue` |
+| `audio` | a move-only handle to an audio device (section 9.8) | `motl_audio` |
+| `midi` | a move-only handle to MIDI input (section 9.9) | `motl_midi` |
+| `midi_message` | a built-in struct: `status: u8`, `first: u8`, `second: u8` (section 9.9) | `motl_midi_message` |
 
-Every type except the handles is a **value type**: assigning or passing it copies it, and no two variables ever share storage.
+Every type except the handles is a **value type**: assigning or passing it copies it, and no two variables ever share storage. `midi_message` is a struct like one a program declares, except that the language declares it: its fields are read and set as any struct's (section 8.1), and `make midi_message(status: 144, first: 60, second: 100)` builds one (section 8.2).
 
 - `N` in `array N of T` is an `INT` from 1 to 4294967295. Otherwise `bad_array_size` at the `INT`.
 - `T` in `array N of T`, `slice of T` and `queue of T` is any value type except a slice. `T` in `optional T` is any value type except a slice or an optional. A slice there is `slice_position`; an optional there is `unknown_type` at `T` (`optional optional i64` is at the second `optional`).
@@ -298,7 +301,7 @@ end choice
 
 A variant's fields follow the rules of a struct's fields: names (`unknown_word`, `duplicate_field`), types (as for a struct field), and `recursive_type`, whose message names the variant as `choice.variant`. A choice holds the data of its variants: copying the choice copies the data. A choice some variant of which carries data is a **choice with data**: it has no equality (section 6) and no conversion (section 5.1). Its value is built with `make` (section 8.2) and its data is read in a `match` (section 8.4). A long list of fields goes in a struct, held in one field.
 
-The built-in error choices (section 9.4) are `io_error`, `file_error`, `net_error`, `format_error`, `argument_error`, `memory_error` and `queue_error`.
+The built-in error choices (section 9.4) are `io_error`, `file_error`, `net_error`, `format_error`, `argument_error`, `memory_error`, `queue_error`, `input_error`, `audio_error` and `midi_error`.
 
 ### 5.1 Conversions
 
@@ -430,7 +433,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 
 - Each module has one namespace for its items (functions, structs, choices, constants) and its `use` names. Two items with the same name: `duplicate_function` at the second if both are functions, otherwise `duplicate_name` at the second.
 - A parameter, local variable or `for` variable may not take a name that is visible where it is declared (section 7.1's next rule), nor the name of an item or `use` name of the module. Otherwise `shadowing` at the second declaration. Sibling blocks may reuse a name: the `then` and `else` blocks of an `if`, two arms of a `match`, or two loops one after the other may each declare `size`. A handler's `failure` is the one exception: it hides the `failure` of a handler around it (section 8.3).
-- The names of the built-in operations and runtime functions, the built-in type names (`i8` … `u64`, `f32`, `f64`, `bool`, `str`, `file`, `listener`, `connection`, `region`, `io_error`, `file_error`, `net_error`, `format_error`, `argument_error`, `memory_error`, `queue_error`), and the words `loop until repeat foreach switch case select elif elsif elseif` are reserved. The last group is reserved so that habits from other languages get a clear message, and so that MotL can use them later. Declaring anything with a reserved name: `reserved_name`. Struct fields and choice variants are not names in this sense: they may be any identifier, reserved words included, except that two fields of one struct, or two variants of one choice, may not share a name (`duplicate_field`, `duplicate_variant`). They must still be made of words (section 7.5).
+- The names of the built-in operations and runtime functions, the built-in type names (`i8` … `u64`, `f32`, `f64`, `bool`, `str`, `file`, `listener`, `connection`, `region`, `audio`, `midi`, `midi_message`, `io_error`, `file_error`, `net_error`, `format_error`, `argument_error`, `memory_error`, `queue_error`, `input_error`, `audio_error`, `midi_error`), and the words `loop until repeat foreach switch case select elif elsif elseif` are reserved. The last group is reserved so that habits from other languages get a clear message, and so that MotL can use them later. Declaring anything with a reserved name: `reserved_name`. Struct fields and choice variants are not names in this sense: they may be any identifier, reserved words included, except that two fields of one struct, or two variants of one choice, may not share a name (`duplicate_field`, `duplicate_variant`). They must still be made of words (section 7.5).
 - A local is visible from the statement after its declaration to the end of its block. A `for` variable and a handler's `failure` are visible in their block. Using a name that is not visible: `unknown_name`.
 - Items are visible everywhere in their module, before and after their definition. An item of another module is written `module.item`, where `module` is the last part of a `use` (section 12.2), and must be `public`: otherwise `not_public` at the item's name.
 - Every parameter, local, `for` variable and handler's `failure` must be read at least once. Otherwise `unused_variable` at its declaration. Being assigned does not count as being read, except for an `inout` parameter: assigning it (as a whole or in part) passes a result back to the caller, so it counts as a use. `_ = name;` counts as a read; so does passing it as an argument in any mode.
@@ -469,7 +472,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 
 ### 7.4 Handles
 
-`file`, `listener`, `connection`, `region` and `queue of T` are move-only handles to OS resources: a region is memory (section 9.6), a queue carries messages between threads (section 9.7). They come only from runtime functions, or from user functions that return one.
+`file`, `listener`, `connection`, `region`, `queue of T`, `audio` and `midi` are move-only handles to OS resources: a region is memory (section 9.6), a queue carries messages between threads (section 9.7), `audio` is an audio device (section 9.8) and `midi` is MIDI input (section 9.9). They come only from runtime functions, or from user functions that return one.
 
 - A handle is held only in a `mutable` declared with an initializer that is a call returning a handle (with its handler). Any other source, including another variable: `handle_copy` at the initializer. Assigning to a handle variable: `handle_copy` at the `to` of the `set`.
 - A handle is used only as an `inout` argument, a `sink` argument, or as `return name;` in a function whose result is that handle type. Any other use (`_ = document;`, `let duplicate: file = document;`, passing it without a mode): `handle_copy` at the name.
@@ -534,7 +537,7 @@ The compilers take the lexicons from these files when they are built, the way th
 
 ### 8.2 Struct and array literals
 
-- `make` and a struct's name (`point` or `module.point`), then fields in parentheses, is a **struct literal**: its labels are field names. As for a call, a value that is just a variable named like its field needs no label: `make point(east, north: 2)`. Any other value with no label: `wrong_label` at it (`wrong_label.field`). A name that is a built-in type or a choice (`make bool(value: 1)`, `make color(red: 1)`): `unknown_type` at the name, as `unknown_type.not_struct`. `make` before any other name: `make_not_struct` at `make`. A struct's name called without `make`: `struct_needs_make` at the name.
+- `make` and a struct's name (`point` or `module.point`), then fields in parentheses, is a **struct literal**: its labels are field names. As for a call, a value that is just a variable named like its field needs no label: `make point(east, north: 2)`. Any other value with no label: `wrong_label` at it (`wrong_label.field`). A name that is a built-in type other than the built-in struct `midi_message`, or a choice (`make bool(value: 1)`, `make color(red: 1)`): `unknown_type` at the name, as `unknown_type.not_struct`. `make` before any other name: `make_not_struct` at `make`. A struct's name called without `make`: `struct_needs_make` at the name.
 - `make` and a variant that carries data (`sound.kick` or `module.sound.kick`), then fields in parentheses, is a **variant literal**: `make sound.kick(pitch: 50.0, decay: 0.3)`. It follows every rule of a struct literal, with the variant's fields, and its value has the choice's type. `make` before a variant that carries no data: `variant_data` at the variant's name (`variant_data.none`); such a variant is written `sound.rest`, also in a choice with data.
 - A struct literal gives every field exactly once, in declaration order: `make point(east: 1, north: 2)`. A field the struct doesn't have: `unknown_field`. A field given twice: `duplicate_field`. A field written with `inout` or `sink`: `mode_mismatch` at that keyword. A missing field: `missing_field` at the `)`. Fields out of order: `field_order` at the first field that a later field in the literal is declared before. Only the struct's own fields count, each at its first appearance: an unknown or repeated field is ignored for the order, and a missing field is `missing_field`, not `field_order` (`make point(north: 2)` is missing `east`; it is not out of order).
 - An array literal `array(first, second, third)` has the expected array type, which must exist (`no_type_context` at `array`), and exactly N elements (`array_length` at `array`). Its elements are values, not arguments, so they have no labels.
@@ -577,9 +580,9 @@ A constant's type may leave out an array's length, `array of T`, when the value 
 
 - a user function declared `realtime`;
 - a built-in of section 6, except the ones that print or exit: `print`, `print_i64`, `print_u64`, `print_bool`, `print_f32`, `print_f64`, `print_bytes` and `exit`;
-- one of the **real-time runtime functions**: `clock_monotonic_nanoseconds`, `format_u64`, `queue_send` and `queue_receive`.
+- one of the **real-time runtime functions**: `clock_monotonic_nanoseconds`, `format_u64`, `queue_send`, `queue_receive`, `audio_write`, `audio_late_blocks` and `midi_receive`.
 
-Any other call in its body: `not_realtime` at the call's name. A `together` block in its body (section 8.7): `not_realtime` at `together` (`not_realtime.together`). A real-time function may loop, fail, handle failures and trap like any function; it only can't take memory, open or close anything, print, read input, sleep or exit. Anything may call a real-time function. `public` goes before `realtime`: `public realtime function`.
+Any other call in its body: `not_realtime` at the call's name. A `together` block in its body (section 8.7): `not_realtime` at `together` (`not_realtime.together`). A real-time function may loop, fail, handle failures and trap like any function; it only can't take memory, open or close anything, print, read input, sleep or exit. `audio_write` waits while the device has no room (section 9.8). That wait is for the device's clock, which is how an audio thread keeps time, so it is the one wait a real-time function may make. Anything may call a real-time function. `public` goes before `realtime`: `public realtime function`.
 
 ### 8.7 Threads
 
@@ -603,13 +606,16 @@ end together
 
 ## 9. Runtime functions
 
-The runtime is the program's whole view of the OS. Each function below is a built-in with the signature shown, as section 4.2 writes it. Its labels are its parameters' names: `file_read(inout handle: document, inout buffer: bytes)`. Byte data is passed as slices; no function keeps a slice after the call. Every socket gets `SO_NOSIGPIPE`.
+The runtime is the program's whole view of the OS. Each function below is a built-in with the signature shown, as section 4.2 writes it. Its labels are its parameters' names: `file_read(inout handle: document, inout buffer: bytes)`. Bytes and samples are passed as slices; no function keeps a slice after the call. Every socket gets `SO_NOSIGPIPE`.
 
-### 9.1 Output
+### 9.1 Standard input and output
 
 | Function | Signature |
 |---|---|
 | `write_standard_output` | `takes bytes: slice of u8 returns u64 fails io_error` — writes directly, after flushing the print buffer |
+| `read_standard_input` | `takes inout buffer: slice of u8, timeout_milliseconds: u32 returns u64 fails input_error` — reads what is waiting on standard input, at most `length(values: buffer)` bytes, waiting at most `timeout_milliseconds` for the first (0: no limit); returns the count, 0 at the end of the input |
+
+`read_standard_input` writes the bytes it reads at the start of `buffer`, and leaves the rest of it as it was. With nothing to read in time, it fails with `timed_out` and reads nothing. A line typed at a terminal arrives whole, newline included; from a pipe, the bytes come as they were written, so a line may arrive in pieces. It doesn't flush the print buffer.
 
 ### 9.2 Files
 
@@ -665,6 +671,9 @@ The variants, in ordinal order, and the errno values each maps from. Any other e
 | `argument_error` | `missing`, `no_room` |
 | `memory_error` | `no_memory` (the system gives no memory), `no_room` (sections 9.6 and 9.7) |
 | `queue_error` | `full` |
+| `input_error` | `timed_out` (a timeout), `io` (EIO), `unexpected` |
+| `audio_error` | `no_device`, `bad_format`, `bad_block`, `disconnected`, `cannot_write`, `unexpected` (section 9.8) |
+| `midi_error` | `bad_name`, `unavailable`, `unexpected` (section 9.9) |
 
 `EINTR` is retried inside the runtime, never returned.
 
@@ -713,6 +722,45 @@ Messages from one thread arrive in the order that thread sent them. A message is
 On one thread, `full` means `capacity` messages are waiting, and `none` means no message is. With several threads, a call can see a send or receive that another thread is in the middle of, and then it answers early. A send may fail with `full` while another thread is still copying a message out. A receive may give `none` while another thread is still copying in the oldest message, even if newer messages are already in. Either lasts only as long as that copy.
 
 The runtime keeps each message in a cell of 8 bytes plus the message's size in C, rounded up to a multiple of 8. It keeps a power of two of cells, the smallest that is at least `capacity`. If the cells would take more than 2^40 bytes (1 TiB), `queue_create` fails with `no_memory`.
+
+### 9.8 Audio
+
+An **audio device** plays blocks of samples as a program writes them, at the device's own pace. `audio` is a handle (section 7): opened once, closed once, never copied.
+
+| Function | Signature |
+|---|---|
+| `audio_open` | `takes rate: u32, channels: u32, frames: u32 returns audio fails audio_error` — the system's default output, playing blocks of `frames` frames |
+| `audio_record` | `takes path: slice of u8, rate: u32, channels: u32, frames: u32, paced: bool returns audio fails audio_error` — a device that writes a WAV file at `path` instead of playing |
+| `audio_write` | `takes inout device: audio, samples: slice of f32 fails audio_error` — one block; waits while the device has no room |
+| `audio_late_blocks` | `takes inout device: audio returns u64` — how many blocks the device has played as silence because they weren't written in time |
+| `audio_close` | `takes sink device: audio fails audio_error` — plays or records what was written, then closes |
+
+- `rate` is 8000 to 192000 frames a second, `channels` 1 or 2, and `frames` 16 to 4096. Otherwise `bad_format`, and nothing is opened or created. A device that can't play the format also fails with `bad_format`.
+- A **block** is `frames × channels` samples, interleaved as in a WAV file: the first frame's channels, then the next frame's. Full scale is 1.0. `audio_write` with any other number of samples fails with `bad_block` and writes nothing.
+- The device keeps a queue of samples with room for two blocks, plus twice what it takes at once: a sound card takes its own buffer, up to 4096 frames, and a paced recording takes one block, so its queue holds four. It starts playing when the queue is first full, with no room for another block, or at `audio_close`. `audio_write` waits while the queue is full, so a loop that writes one block a turn runs at the device's pace. If the device takes nothing for a second, `audio_write` fails with `disconnected`.
+- The first `audio_write` on a thread, to a device or a paced recording, makes it a real-time thread, scheduled with the device's own (on macOS, it joins the device's audio workgroup). It stays one until `audio_close`, or until the thread ends.
+- When the device needs a block and none is waiting, it plays silence. That block counts as late once the next block is written, so a wait after the last write, before `audio_close`, is not late.
+- `audio_open` fails with `no_device` when there is no default output, or it won't start.
+- `audio_record`'s `path` follows section 9.2's rules, and the file must not exist yet. If it exists, the path is bad, or the file can't be created: `cannot_write`. The file is created at once and written at `audio_close`. If that fails, the file is removed and `audio_close` fails with `cannot_write`. The handle is closed either way.
+- A **paced** recording takes one block a period, `frames / rate` seconds, from when its queue is first full, as a device does. A late block is recorded as a block of silence. It is a load test that makes no sound. An **unpaced** recording takes each block at once: `audio_write` never waits, and no block is late.
+- A recording's file is a 32-bit float WAV file (format 3) with a plain 44-byte header, holding every block in order: `RIFF`, the size of the rest, `WAVE`, a 16-byte `fmt ` chunk (format 3, `channels`, `rate`, `rate × channels × 4` bytes a second, a block align of `channels × 4`, 32 bits), then `data` and the size of the samples. Every value is little-endian, and the samples are `f32` as `audio_write` was given them. A recording too long for a WAV file's 32-bit sizes, about 4 GiB of samples, can't be written: `audio_close` fails with `cannot_write`.
+- `audio_write` and `audio_late_blocks` are real-time (section 8.6).
+
+### 9.9 MIDI
+
+**MIDI input** gathers the messages that keyboards and other programs send. `midi` is a handle (section 7): opened once, closed once, never copied.
+
+| Function | Signature |
+|---|---|
+| `midi_open` | `takes name: slice of u8 returns midi fails midi_error` — listens to every MIDI source present now, and to a new virtual destination called `name` that other programs can send to |
+| `midi_receive` | `takes inout input: midi returns optional midi_message` — the oldest message not yet received, or `none`; never waits |
+| `midi_close` | `takes sink input: midi` |
+
+- `midi_message` is a built-in struct (section 5) with the fields `status`, `first` and `second`, all `u8`. `status` is the status byte: the kind of message in its high four bits, the channel (0 to 15) in its low four. `first` and `second` are its data bytes, 0 when it has fewer.
+- Only channel messages are kept: note off and on, key pressure, control change, program change, channel pressure and pitch bend. Others, the clock and system exclusive included, are dropped. A note on with velocity 0 is kept as it came, so the program decides what it means.
+- Messages from one source arrive in the order they were sent. Up to 1024 wait to be received; more are dropped.
+- `name` is 1 to 255 bytes of UTF-8; otherwise `bad_name`. When MIDI won't start: `unavailable`.
+- `midi_receive` is real-time (section 8.6).
 
 ## 10. Programs
 
@@ -852,11 +900,13 @@ The last line is `N tests: P passed, F failed`, with `1 test:` when there is exa
 
 ### 14.1 Build
 
-The compilers emit C99 that includes `"motl_rt.h"` and uses only what that header provides. The driver (section 15) compiles it with exactly:
+The compilers emit C99 that includes `"motl_rt.h"` and uses only what that header provides. A program that uses a type or function of sections 9.8 or 9.9 also includes `"motl_audio.h"`, after it, and uses what that header provides. The driver (section 15) compiles it with exactly:
 
 ```
 clang -std=c99 -O2 -ffp-contract=off -Wall -Wextra -Werror -fsanitize=undefined,address -fno-sanitize-recover=all -fsanitize-address-use-after-return=never -I runtime OUTPUT.c runtime/motl_rt.c -o PROGRAM
 ```
+
+A program that calls a function of sections 9.8 or 9.9 also links `runtime/motl_audio.c`, compiled with the same flags, and the AudioToolbox, CoreAudio, CoreMIDI and CoreFoundation frameworks (`-framework AudioToolbox` and so on). Other programs don't.
 
 `-fsanitize-address-use-after-return=never` keeps every stack frame a fixed size, so the stack bound (section 15.1) measures the frames that actually run, redzones included. MotL has no pointer that can outlive its call, so the check it turns off has nothing to find.
 
@@ -864,10 +914,10 @@ A debug build uses `-O0 -g` in place of `-O2`. Nothing else changes, and since t
 
 ### 14.2 Rules
 
-- A function `name` in module `main` becomes the C function `m_name`. In another module `a.b` it becomes `m_a__b__name`. Tests become `t_` followed by their index in check order. Parameters and locals `name` become `v_name`. The compiler's own names start with `t_` followed by a digit, or with `motl_` only when they come from the runtime. MotL names never contain `__` or start with `_`, so these never collide.
+- A function `name` in module `main` becomes the C function `m_name`. In another module `a.b` it becomes `m_a__b__name`. Tests become `t_` followed by their index in check order. Parameters, locals and struct fields `name` become `v_name`, except the fields of the built-in struct `midi_message`, which are the runtime's `motl_midi_message` and keep their names. The compiler's own names start with `t_` followed by a digit, or with `motl_` only when they come from the runtime. MotL names never contain `__` or start with `_`, so these never collide.
 - All functions are `static` and forward-declared before any definition.
 - Every call is evaluated into its own temporary, in left-to-right order, before the statement that uses it. Each C statement has at most one call, so evaluation order is fixed.
-- Integer operations call the runtime: `motl_OP_T` for `T` in `i8 … u64` (where the operation exists for T). The runtime keeps short names for its C functions: `OP` is the operation's name, except for those in the table below. The runtime functions of section 9 call `motl_NAME`, with the same exceptions, so `connection_read` calls `motl_conn_read`. Every runtime function's C name is declared in `runtime/motl_rt.h`; the generator checks it. Conversions call `motl_as_FROM_TO` (for `convert`), `motl_truncate_FROM_TO` and `motl_bitcast_FROM_TO`. Bounds checks call `motl_check_index(index, length)` and `motl_check_slice(lo, hi, length)`. `fused_multiply_add` and the math operations call the runtime too, `motl_OP_T` with `T` the operand type: `motl_fma_f64`, `motl_sqrt_f32`, `motl_min_u8`. Float arithmetic and all comparisons are plain C operators on already-evaluated temporaries.
+- Integer operations call the runtime: `motl_OP_T` for `T` in `i8 … u64` (where the operation exists for T). The runtime keeps short names for its C functions: `OP` is the operation's name, except for those in the table below. The runtime functions of section 9 call `motl_NAME`, with the same exceptions, so `connection_read` calls `motl_conn_read`. Every runtime function's C name is declared in `runtime/motl_rt.h`, or for sections 9.8 and 9.9 in `runtime/motl_audio.h`; the generator checks it. Conversions call `motl_as_FROM_TO` (for `convert`), `motl_truncate_FROM_TO` and `motl_bitcast_FROM_TO`. Bounds checks call `motl_check_index(index, length)` and `motl_check_slice(lo, hi, length)`. `fused_multiply_add` and the math operations call the runtime too, `motl_OP_T` with `T` the operand type: `motl_fma_f64`, `motl_sqrt_f32`, `motl_min_u8`. Float arithmetic and all comparisons are plain C operators on already-evaluated temporaries.
 
   | Built-in | C name |
   |---|---|
@@ -924,10 +974,10 @@ A debug build uses `-O0 -g` in place of `-O2`. Nothing else changes, and since t
 
 ### 14.3 Runtime interface
 
-`runtime/motl_rt.h` is the complete interface. Its comments are part of this spec. In short:
+`runtime/motl_rt.h` is the complete interface, with `runtime/motl_audio.h` for sections 9.8 and 9.9. Their comments are part of this spec. In short:
 
 - Each fallible runtime function returns `uint32_t`: 0 for success, or the error variant's ordinal plus 1. Results come back through a final pointer parameter.
-- Handles are the structs `motl_file`, `motl_listener`, `motl_conn`, `motl_region` and `motl_queue`.
+- Handles are the structs `motl_file`, `motl_listener`, `motl_conn`, `motl_region`, `motl_queue`, `motl_audio` and `motl_midi`. The built-in struct `midi_message` is `motl_midi_message`, from `motl_audio.h`.
 - `together` passes the runtime an array of tasks, each a function of the emitted file and a pointer to its arguments, and the runtime runs each on its own thread (`motl_together`).
 - Slices passed to the runtime are a pointer and a length.
 
@@ -950,13 +1000,13 @@ It runs the compiler, then the emitted-C checker, then clang with the flags of s
 
 ### 15.1 Stack bound
 
-Clang writes each function's frame size to a `.su` file. The driver takes the call graph from the emitted C (calls between `m_` and `t_` functions, and calls into the runtime), adds each frame along every path from `main` (or from each test), adds the runtime's own worst case for each runtime function called (measured the same way from `motl_rt.c`) plus a fixed reserve of 16384 bytes for the C library, and fails with `stack_budget` if the largest total exceeds the budget. A frame clang reports as dynamic fails the build too. A single file's budget is 1048576 bytes. Each call in a `together` block runs on its own thread, so it is a root of its own: the driver checks the path from it (through the emitted task function that calls it) against the same budget, and the path from `main` does not go into it. The runtime gives each such thread a stack of at least the budget plus the reserve. It may be a little more: the system rounds it up to whole pages.
+Clang writes each function's frame size to a `.su` file. The driver takes the call graph from the emitted C (calls between `m_` and `t_` functions, and calls into the runtime), adds each frame along every path from `main` (or from each test), adds the runtime's own worst case for each runtime function called (measured the same way from `motl_rt.c`, and from `motl_audio.c` when it is linked) plus a fixed reserve of 16384 bytes for the C library, and fails with `stack_budget` if the largest total exceeds the budget. A frame clang reports as dynamic fails the build too. A single file's budget is 1048576 bytes. Each call in a `together` block runs on its own thread, so it is a root of its own: the driver checks the path from it (through the emitted task function that calls it) against the same budget, and the path from `main` does not go into it. The runtime gives each such thread a stack of at least the budget plus the reserve. It may be a little more: the system rounds it up to whole pages.
 
 ### 15.2 Emitted-C checker
 
 `tools/check_c.py` reads an emitted C file and rejects anything outside this list. It is deliberately stricter than C99:
 
-- Preprocessor lines: only `#include "motl_rt.h"` and `#line N "PATH"`.
+- Preprocessor lines: only `#include "motl_rt.h"`, `#include "motl_audio.h"` and `#line N "PATH"`.
 - Types: `void`, `bool`, `int8_t` … `uint64_t`, `float`, `double`, the runtime's `motl_` types, `struct` types the file defines, pointers to these, and fixed-size arrays with integer-literal sizes. `char` only as `const char *` in a `NAMES` table and `int main(int argc, char **argv)`. `int` only in `main`.
 - Statements: blocks, declarations with initializers, expression statements, `if`/`else`, `while (1)`, `break`, `continue`, `return`, and `switch` whose last label is `default:` followed by a call to `motl_trap_internal()`.
 - Not allowed anywhere: `goto`, `union`, `typedef` of anything but a struct, casts to a pointer type, the comma operator, `?:`, `++`/`--`, compound assignment (`+=` and so on), `sizeof` (except `sizeof(TYPE)` as the third argument of `motl_region_take`, section 9.6, and as the second argument of `motl_queue_create`, section 9.7), `alloca`, variable-length arrays, `__builtin` anything, `asm`, `volatile`, `register`, `extern`, `static` local variables, string literals outside a call argument or the `NAMES` table, and calls to anything but `m_`, `t_` and `motl_` functions (the `<stdint.h>` constant macros `INT8_C` … `UINT64_C` are allowed).

@@ -1566,7 +1566,7 @@ H: Leave the length out only when the value is `array(...)` or `bytes_of(text: "
 
 [handle_in_value]
 # A handle type inside an array, struct, optional or constant, or as a let.
-M: A ${type} handle can't be stored here.
+M: ${type} is a handle, so it can't be stored here.
 H: A handle lives in one `mutable` and is closed exactly once, so it can't be copied into other values. Declare it `mutable ${example}: ${type_bare} = ...`.
 
 [recursive_type]
@@ -1612,7 +1612,7 @@ H: When an optional is `none`, there is nothing more to know. To say why somethi
 
 [else_not_ending]
 M: This `otherwise` block can reach its end.
-H: The value doesn't exist if the `otherwise` block runs, so the block must leave: end it with `return`, `fail`, `break`, `continue` or `exit(code: ...)`.
+H: The code after it runs only when nothing went wrong, so the block must leave: end it with `return`, `fail`, `break`, `continue` or `exit(code: ...)`.
 ```
 
 ### Handles
@@ -1656,7 +1656,7 @@ M: `${name}` is opened outside this loop, and closed inside it.
 H: The loop could run again and use it after it's closed. Close it after the loop, or open it inside.
 ```
 
-`${close}` is `` `file_close(sink handle: ${name}) otherwise ...` `` for a `file`, `` `connection_close(sink peer: ${name}, linger_milliseconds: 1000) ...` `` for a `connection`, `` `listener_close(sink server: ${name}) ...` `` for a `listener`, `` `region_release(sink memory: ${name});` `` for a `region`, and `` `queue_release(sink messages: ${name});` `` for a `queue of T`. The label is left out when `${name}` is the parameter's name.
+`${close}` is `` `file_close(sink handle: ${name}) otherwise ...` `` for a `file`, `` `connection_close(sink peer: ${name}, linger_milliseconds: 1000) ...` `` for a `connection`, `` `listener_close(sink server: ${name}) ...` `` for a `listener`, `` `region_release(sink memory: ${name});` `` for a `region`, `` `queue_release(sink messages: ${name});` `` for a `queue of T`, `` `audio_close(sink device: ${name}) otherwise ...` `` for an `audio`, and `` `midi_close(sink input: ${name});` `` for a `midi`. The label is left out when `${name}` is the parameter's name.
 
 ### Modules
 
@@ -1824,7 +1824,7 @@ H: Every program starts in `main`. Add `function main`, then `print(text: "hello
 
 [bad_main.parameters]
 M: `main` can't have parameters.
-H: Write `function main`. A program gets no input in this version.
+H: Write `function main`. A program reads its arguments with `argument_copy` and its input with `read_standard_input`.
 
 [bad_main.result]
 M: `main` can't return a value.
@@ -1843,6 +1843,11 @@ H: A realtime function calls only realtime functions, built-in operations and th
 # As not_realtime, for region_create, region_take, region_release, queue_create and queue_release.
 M: `${name}` can't be called in a realtime function: taking or giving back memory can wait for the system.
 H: Take all the memory the real-time work needs before it starts, outside the realtime function, and pass it in as parameters: slices from `region_take`, and queues from `queue_create`.
+
+[not_realtime.device]
+# As not_realtime, for audio_open, audio_record, audio_close, midi_open and midi_close (SPEC.md sections 9.8 and 9.9).
+M: `${name}` can't be called in a realtime function: opening or closing a device can wait for the system.
+H: Open the device before the real-time work and close it after, outside the realtime function. Pass it in as a parameter: `realtime function play takes inout device: audio, inout input: midi`.
 
 [not_realtime.together]
 # A together block in a realtime function (SPEC.md section 8.6). At together.

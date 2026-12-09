@@ -6,8 +6,11 @@
     python3 -I tools/motl.py check-c FILE.c
 
 A build runs the compiler, the emitted-C checker, clang with the fixed
-flags plus -fstack-usage, and the stack bound. Build products go in
-`.build/` next to the program: `PACKAGE/.build/` or `DIR/.build/STEM/`.
+flags plus -fstack-usage, and the stack bound. A program that calls a
+function of the audio device or MIDI (SPEC.md sections 9.8 and 9.9) also
+links runtime/motl_audio.c and Apple's audio and MIDI frameworks (section
+14.1). Build products go in `.build/` next to the program:
+`PACKAGE/.build/` or `DIR/.build/STEM/`.
 
 The IDE imports this file and calls build() directly.
 """
@@ -31,12 +34,18 @@ def flags(debug):
     return [f for f in motlkit.CFLAGS if f != '-O2'] + OPT[debug]
 
 
-def runtime_build(debug):
-    """The runtime object and its stack usage, built once per mode."""
+# The runtime's sources: each object's C file first, then what it includes.
+RUNTIME_SOURCES = ('motl_rt.c', 'motl_rt.h', 'motl_ops.h')
+AUDIO_SOURCES = ('motl_audio.c', 'motl_audio.h')
+
+
+def runtime_build(debug, names=RUNTIME_SOURCES):
+    """A runtime object and its stack usage, built once per mode: motl_rt.c,
+    or with AUDIO_SOURCES, motl_audio.c."""
     d = os.path.join(motlkit.BUILD, 'runtime-debug' if debug else 'runtime')
     os.makedirs(d, exist_ok=True)
-    obj = os.path.join(d, 'motl_rt.o')
-    srcs = [os.path.join(motlkit.RUNTIME, n) for n in ('motl_rt.c', 'motl_rt.h', 'motl_ops.h')]
+    obj = os.path.join(d, names[0][:-2] + '.o')
+    srcs = [os.path.join(motlkit.RUNTIME, n) for n in names]
     if not os.path.exists(obj) or os.path.getmtime(obj) < max(os.path.getmtime(s) for s in srcs):
         subprocess.run(['clang', *flags(debug), '-fstack-usage', '-I', motlkit.RUNTIME, '-c', srcs[0], '-o', obj],
                        check=True, cwd=d)
@@ -88,15 +97,21 @@ def call_graph(src):
     return graph
 
 
-def stack_bound(c_path, su_path, rt_su, budget, roots):
-    """Returns None if within budget, else (need, path, dynamic_fn)."""
+def stack_bound(c_path, su_path, rt_su, budget, roots, audio_su=None):
+    """Returns None if within budget, else (need, path, dynamic_fn). With
+    audio_su, motl_audio.c is linked too, and counts as the runtime does.
+    Two static functions of one name in different files count as one, with
+    the calls of both and the larger frame."""
+    names = RUNTIME_SOURCES + (AUDIO_SOURCES if audio_su else ())
     graph = {}
-    for src in (c_path, os.path.join(motlkit.RUNTIME, 'motl_rt.c'), os.path.join(motlkit.RUNTIME, 'motl_rt.h'),
-                os.path.join(motlkit.RUNTIME, 'motl_ops.h')):
+    for src in [c_path] + [os.path.join(motlkit.RUNTIME, n) for n in names]:
         for fn, calls in call_graph(open(src, encoding='utf-8').read()).items():
             graph.setdefault(fn, set()).update(calls)
-    frames = read_su(rt_su)
-    frames.update(read_su(su_path))
+    frames = {}
+    for su in (rt_su, audio_su, su_path):
+        for fn, (size, dynamic) in (read_su(su) if su else {}).items():
+            old = frames.get(fn, (0, False))
+            frames[fn] = (max(size, old[0]), dynamic or old[1])
     for fn, (_, dynamic) in frames.items():
         if dynamic:
             return 0, [fn], fn
@@ -166,27 +181,31 @@ def build(target, compiler=motlkit.DEFAULT, mode='build', debug=False, exe=None)
         result['where'] = (err[4], err[1], err[2], err[0])
         return result
     result['stage'] = 'check'
+    c_text = open(c_path, encoding='utf-8').read()
     try:
-        check_c.check(open(c_path, encoding='utf-8').read())
+        check_c.check(c_text)
     except check_c.Reject as r:
         result['error'] = messages.error('emitted_c_rejected', 'emitted_c_rejected', '%d:%d' % (r.tok.line, r.tok.col),
                                          rule=r.rule, text=r.tok.text[:40])
         return result
     result['stage'] = 'clang'
     rt_obj, rt_su = runtime_build(debug)
+    audio_obj, audio_su = runtime_build(debug, AUDIO_SOURCES) if motlkit.uses_audio(c_text) else (None, None)
+    audio = [audio_obj, *motlkit.AUDIO_FRAMEWORKS] if audio_obj else []
     obj = c_path[:-2] + '.o'
     p = subprocess.run(['clang', *flags(debug), '-fstack-usage', '-I', motlkit.RUNTIME, '-c', c_path, '-o', obj],
                        capture_output=True, text=True, cwd=out_dir)
     if p.returncode != 0:
         result['error'] = p.stderr
         return result
-    p = subprocess.run(['clang', *flags(debug), obj, rt_obj, '-o', exe], capture_output=True, text=True, cwd=out_dir)
+    p = subprocess.run(['clang', *flags(debug), obj, rt_obj, *audio, '-o', exe], capture_output=True, text=True,
+                       cwd=out_dir)
     if p.returncode != 0:
         result['error'] = p.stderr
         return result
     result['stage'] = 'stack'
     budget = read_budget(target) if is_pkg else SINGLE_FILE_BUDGET
-    over = stack_bound(c_path, obj[:-2] + '.su', rt_su, budget, ['main'] + task_roots(c_path))
+    over = stack_bound(c_path, obj[:-2] + '.su', rt_su, budget, ['main'] + task_roots(c_path), audio_su)
     if over:
         need, path, dynamic = over
         if dynamic:

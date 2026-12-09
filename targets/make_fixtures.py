@@ -19,6 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import bs1770  # noqa: E402
 import effects  # noqa: E402
+import polysynth  # noqa: E402
 import synth  # noqa: E402
 
 
@@ -429,6 +430,35 @@ def effects_fixtures():
     write(d + 'output.expected', '\n'.join(lines))
 
 
+def realtime_fixtures():
+    """The two scores check.py plays, long.txt and quiet.txt, and
+    output.expected. The other scores in realtime/fixtures are written by
+    hand."""
+    d = 'realtime/fixtures/'
+    lines = ['# Eight seconds at 120 beats a minute: a bass, four-note chords and a',
+             '# fast arpeggio, so up to 16 voices sound at once and some are taken over.',
+             'length 8.0', 'cutoff 0 400']
+    roots = (45, 41, 48, 43, 45, 41, 50, 52)
+    shapes = ((0, 7, 12, 16), (0, 7, 12, 15))
+    for bar, root in enumerate(roots):
+        at = bar * 1.0
+        lines.append('note %g 0.9 %d 110' % (at, root - 12))
+        for k, step in enumerate(shapes[bar % 2]):
+            lines.append('note %g 0.95 %d %d' % (at, root + 12 + step, 70 + 6 * k))
+        for i in range(8):
+            key = root + 24 + shapes[bar % 2][i % 4] + 12 * (i // 4)
+            lines.append('note %s 0.3 %d %d' % (('%.3f' % (at + i * 0.125)).rstrip('0').rstrip('.'), key, 60 + 5 * i))
+        lines.append('cutoff %g %d' % (at + 0.5, 400 + 600 * bar))
+    lines += ['volume 6.0 -3', 'volume 7.0 -9.5', '']
+    write(d + 'long.txt', '\n'.join(lines))
+    write(d + 'quiet.txt', '# No notes: what sounds comes from MIDI.\nlength 4.0\n')
+    out = []
+    for args in polysynth.COMMANDS:
+        text, status, _ = polysynth.expected(os.path.join(HERE, d), args)
+        out.append('$ realtime %s\n%sexit %d\n' % (' '.join(args), text, status))
+    write(d + 'output.expected', '\n'.join(out))
+
+
 parser_fixtures()
 graph_fixtures()
 game_fixtures()
@@ -436,4 +466,5 @@ http_fixtures()
 wav_fixtures()
 render_fixtures()
 effects_fixtures()
+realtime_fixtures()
 print('wrote the fixtures')

@@ -591,7 +591,7 @@ static uint32_t net_err(int e) {
     return MOTL_NET_UNEXPECTED + 1;
 }
 
-/* Output */
+/* Standard output */
 
 uint32_t motl_write_stdout(const uint8_t *bytes, uint64_t len, uint64_t *count) {
     uint64_t done = 0;
@@ -608,6 +608,28 @@ uint32_t motl_write_stdout(const uint8_t *bytes, uint64_t len, uint64_t *count) 
     out_leave();
     if (err != 0) return err;
     *count = len;
+    return 0;
+}
+
+/* Standard input. One read of what is waiting, after waiting at most
+ * timeout_ms for something to be (0: no limit). */
+uint32_t motl_read_standard_input(uint8_t *buf, uint64_t len, uint32_t timeout_ms, uint64_t *count) {
+    struct pollfd p;
+    int ready;
+    ssize_t n;
+    p.fd = 0;
+    p.events = POLLIN;
+    p.revents = 0;
+    do {
+        ready = poll(&p, 1, timeout_ms == 0 ? -1 : (timeout_ms > 2147483647u ? 2147483647 : (int)timeout_ms));
+    } while (ready < 0 && errno == EINTR);
+    if (ready < 0) return MOTL_INPUT_IO + 1;
+    if (ready == 0) return MOTL_INPUT_TIMED_OUT + 1;
+    do {
+        n = read(0, buf, len > SSIZE_MAX ? SSIZE_MAX : (size_t)len);
+    } while (n < 0 && errno == EINTR);
+    if (n < 0) return errno == EIO ? MOTL_INPUT_IO + 1 : MOTL_INPUT_UNEXPECTED + 1;
+    *count = (uint64_t)n;
     return 0;
 }
 

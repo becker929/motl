@@ -84,6 +84,10 @@ pub enum HandleK {
     Conn,
     /// Memory reserved at run time (SPEC.md section 9.6).
     Region,
+    /// An audio device (SPEC.md section 9.8).
+    Audio,
+    /// MIDI input (SPEC.md section 9.9).
+    Midi,
 }
 
 impl HandleK {
@@ -93,6 +97,8 @@ impl HandleK {
             HandleK::Listener => "listener",
             HandleK::Conn => "connection",
             HandleK::Region => "region",
+            HandleK::Audio => "audio",
+            HandleK::Midi => "midi",
         }
     }
     pub fn c_name(self) -> &'static str {
@@ -101,6 +107,8 @@ impl HandleK {
             HandleK::Listener => "motl_listener",
             HandleK::Conn => "motl_conn",
             HandleK::Region => "motl_region",
+            HandleK::Audio => "motl_audio",
+            HandleK::Midi => "motl_midi",
         }
     }
 }
@@ -301,6 +309,9 @@ pub fn builtin_type(name: &str) -> Option<Type> {
         "listener" => Type::Handle(HandleK::Listener),
         "connection" => Type::Handle(HandleK::Conn),
         "region" => Type::Handle(HandleK::Region),
+        "audio" => Type::Handle(HandleK::Audio),
+        "midi" => Type::Handle(HandleK::Midi),
+        "midi_message" => Type::Struct(MIDI_MESSAGE),
         "io_error" => Type::Enum(0),
         "file_error" => Type::Enum(1),
         "net_error" => Type::Enum(2),
@@ -308,6 +319,9 @@ pub fn builtin_type(name: &str) -> Option<Type> {
         "argument_error" => Type::Enum(4),
         "memory_error" => Type::Enum(5),
         "queue_error" => Type::Enum(6),
+        "input_error" => Type::Enum(7),
+        "audio_error" => Type::Enum(8),
+        "midi_error" => Type::Enum(9),
         _ => return None,
     })
 }
@@ -315,8 +329,21 @@ pub fn builtin_type(name: &str) -> Option<Type> {
 /// The built-in type names (SPEC.md section 7.1), reserved.
 pub const BUILTIN_TYPE_NAMES: &[&str] = &[
     "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64", "bool", "str", "file", "listener", "connection",
-    "region", "io_error", "file_error", "net_error", "format_error", "argument_error", "memory_error", "queue_error",
+    "region", "audio", "midi", "midi_message", "io_error", "file_error", "net_error", "format_error", "argument_error",
+    "memory_error", "queue_error", "input_error", "audio_error", "midi_error",
 ];
+
+/// A built-in struct: its name, its C type in the runtime, and its fields.
+pub type BuiltinStruct = (&'static str, &'static str, &'static [(&'static str, IntK)]);
+
+/// The built-in structs (SPEC.md section 5), in struct-table order: they
+/// take the first indices of the struct table, as the built-in error
+/// choices take the first of the enum table.
+pub const BUILTIN_STRUCTS: &[BuiltinStruct] =
+    &[("midi_message", "motl_midi_message", &[("status", IntK::U8), ("first", IntK::U8), ("second", IntK::U8)])];
+
+/// `midi_message`'s index in the struct table (SPEC.md section 9.9).
+pub const MIDI_MESSAGE: usize = 0;
 
 /// The built-in error enums (SPEC.md section 9.4), in enum-table order.
 pub const BUILTIN_ENUMS: &[(&str, &[&str])] = &[
@@ -354,6 +381,9 @@ pub const BUILTIN_ENUMS: &[(&str, &[&str])] = &[
     ("argument_error", &["missing", "no_room"]),
     ("memory_error", &["no_memory", "no_room"]),
     ("queue_error", &["full"]),
+    ("input_error", &["timed_out", "io", "unexpected"]),
+    ("audio_error", &["no_device", "bad_format", "bad_block", "disconnected", "cannot_write", "unexpected"]),
+    ("midi_error", &["bad_name", "unavailable", "unexpected"]),
 ];
 
 #[cfg(test)]
@@ -384,6 +414,12 @@ mod tests {
         assert_eq!(builtin_type("u32"), Some(Type::Int(IntK::U32)));
         assert_eq!(builtin_type("file_error"), Some(Type::Enum(1)));
         assert_eq!(builtin_type("str"), None, "reserved, but not a type");
+        assert_eq!(builtin_type("midi_message"), Some(Type::Struct(MIDI_MESSAGE)));
+        assert!(BUILTIN_STRUCTS.get(MIDI_MESSAGE).is_some_and(|s| s.0 == "midi_message"));
+        for (name, _) in BUILTIN_ENUMS {
+            assert!(BUILTIN_TYPE_NAMES.contains(name), "{name}");
+            assert!(matches!(builtin_type(name), Some(Type::Enum(e)) if BUILTIN_ENUMS.get(e).is_some_and(|x| x.0 == *name)));
+        }
         assert_eq!(Type::Slice(Rc::new(Type::Bool)).slice_elem(), Some(&Type::Bool));
         assert_eq!(Type::Array(2, Rc::new(Type::Bool)).slice_elem(), None);
         assert_eq!(Type::Int(IntK::I16).suffix(), "i16");

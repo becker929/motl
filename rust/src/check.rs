@@ -9,7 +9,7 @@ use std::iter::once;
 use crate::ast::*;
 use crate::builtins::{is_builtin, is_future_word};
 use crate::error::{At, CompileError, Lookup, Pos, Result};
-use crate::types::{builtin_type, Type, BUILTIN_ENUMS, BUILTIN_TYPE_NAMES};
+use crate::types::{builtin_type, Type, BUILTIN_ENUMS, BUILTIN_STRUCTS, BUILTIN_TYPE_NAMES};
 
 pub struct ModInfo {
     /// The module path: `main`, `net.http`.
@@ -37,7 +37,8 @@ pub enum ItemRef {
 }
 
 pub struct StructInfo {
-    pub module: usize,
+    /// `None` for the built-in structs (SPEC.md section 5).
+    pub module: Option<usize>,
     /// For a variant's data, `choice.variant`.
     pub name: String,
     pub public: bool,
@@ -341,7 +342,8 @@ impl Program {
             Type::Slice(e) => format!("slice of {}", self.show_bare(e, m)),
             Type::Optional(e) => format!("optional {}", self.show_bare(e, m)),
             Type::Struct(id) => match self.structs.get(*id) {
-                Some(s) => self.qualify(s.module, &s.name, m),
+                Some(StructInfo { module: None, name, .. }) => name.clone(),
+                Some(StructInfo { module: Some(owner), name, .. }) => self.qualify(*owner, name, m),
                 None => "unknown".to_string(),
             },
             Type::Enum(id) => match self.enums.get(*id) {
@@ -605,7 +607,17 @@ pub fn check(modules: Vec<ModInfo>, single_file: bool, program: bool, testing: b
 pub fn check_keeping(modules: Vec<ModInfo>, single_file: bool, program: bool, testing: bool) -> (Program, Result<()>) {
     let mut p = Program {
         modules,
-        structs: Vec::new(),
+        structs: BUILTIN_STRUCTS
+            .iter()
+            .map(|(name, _, fields)| StructInfo {
+                module: None,
+                name: name.to_string(),
+                public: true,
+                fields: fields.iter().map(|(f, k)| (f.to_string(), Type::Int(*k))).collect(),
+                item: 0,
+                variant: None,
+            })
+            .collect(),
         enums: BUILTIN_ENUMS
             .iter()
             .map(|(name, variants)| EnumInfo {
@@ -921,7 +933,7 @@ fn item_names(p: &mut Program, m: usize) -> Result<()> {
                 items.insert(s.name.clone(), ItemRef::Struct(p.structs.len()));
                 p.struct_of.insert((m, i), p.structs.len());
                 let public = s.public;
-                p.structs.push(StructInfo { module: m, name: s.name.clone(), public, fields: Vec::new(), item: i, variant: None });
+                p.structs.push(StructInfo { module: Some(m), name: s.name.clone(), public, fields: Vec::new(), item: i, variant: None });
             }
             Item::Enum(e) => {
                 items.insert(e.name.clone(), ItemRef::Enum(p.enums.len()));
@@ -933,7 +945,7 @@ fn item_names(p: &mut Program, m: usize) -> Result<()> {
                     }
                     data.push(Some(p.structs.len()));
                     let name = format!("{}.{}", e.name, v.name);
-                    p.structs.push(StructInfo { module: m, name, public: e.public, fields: Vec::new(), item: i, variant: Some(k) });
+                    p.structs.push(StructInfo { module: Some(m), name, public: e.public, fields: Vec::new(), item: i, variant: Some(k) });
                 }
                 p.enums.push(EnumInfo {
                     module: Some(m),
@@ -1082,7 +1094,9 @@ fn recursive_types(p: &Program) -> Result<()> {
         })
         .collect();
     for (id, s) in p.structs.iter().enumerate() {
-        let declared = match (p.module(s.module)?.ast.items.at(s.item)?, s.variant) {
+        // A built-in struct holds only numbers.
+        let Some(module) = s.module else { continue };
+        let declared = match (p.module(module)?.ast.items.at(s.item)?, s.variant) {
             (Item::Struct(decl), None) => &decl.fields,
             (Item::Enum(decl), Some(k)) => &decl.variants.at(k)?.fields,
             (Item::Struct(_) | Item::Enum(_) | Item::Function(_) | Item::Const(_) | Item::Test(_), _) => continue,
@@ -1093,7 +1107,7 @@ fn recursive_types(p: &Program) -> Result<()> {
             contained_structs(&p.enums, &ft, &mut inner);
             if inner.iter().any(|&t| reaches(&edges, t, id)) {
                 let e = CompileError::new("recursive_type", te.pos, &[("struct", &s.name), ("field", fname)]);
-                return Err(p.error_in(s.module, e));
+                return Err(p.error_in(module, e));
             }
         }
     }

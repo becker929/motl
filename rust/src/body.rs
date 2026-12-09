@@ -1007,9 +1007,16 @@ impl<'a> Fx<'a> {
                 }
             }
             CallTarget::Builtin => {
-                if !crate::builtins_data::REALTIME.contains(&callee.root.as_str()) {
-                    let memory = callee.root.starts_with("region_") || callee.root.starts_with("queue_");
-                    let key = if memory { "not_realtime.memory" } else { "not_realtime" };
+                let root = callee.root.as_str();
+                if !crate::builtins_data::REALTIME.contains(&root) {
+                    let key = if root.starts_with("region_") || root.starts_with("queue_") {
+                        "not_realtime.memory"
+                    } else if crate::builtins_data::AUDIO_RUNTIME.contains(&root) {
+                        // opening or closing the audio device or MIDI
+                        "not_realtime.device"
+                    } else {
+                        "not_realtime"
+                    };
                     self.report(key, callee.root_pos, &[("name", name)]);
                 }
             }
@@ -1362,6 +1369,10 @@ impl<'a> Fx<'a> {
                         return None;
                     }
                     _ => {}
+                }
+                // a built-in struct, `midi_message` (SPEC.md section 9.9)
+                if let Some(Type::Struct(id)) = builtin_type(&name.root) {
+                    return Some(id);
                 }
                 if name.root != "str" && crate::types::BUILTIN_TYPE_NAMES.contains(&name.root.as_str()) {
                     self.report("unknown_type.not_struct", name.root_pos, &[("name", &name.root)]);

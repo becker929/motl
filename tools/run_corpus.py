@@ -12,13 +12,18 @@ with `motlc test`; pkg/ holds packages, one directory each.
 the compiler does and runs it in-process, with no clang. A program it
 can't run as the spec says (it stops with status 2 and a `motlc run:`
 line) is counted as skipped, and the runner says how many. A program that
-reaches a `together` block is compiled only: the interpreter runs one
-thread, so it stops there (SPEC.md section 1). The runner counts those
-apart and names each one.
+reaches a `together` block, or calls a function of the audio device or
+MIDI, is compiled only: the interpreter runs one thread and has no audio
+device or MIDI, so it stops there (SPEC.md section 1). The runner counts
+those apart and names each one.
+
+A single file NAME.motl with a NAME.in beside it gets those bytes as its
+standard input; any other gets an empty one.
 
 Exit status 0 only if every compiler passes every file.
 """
 import os
+import re
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -29,8 +34,9 @@ import motlkit  # noqa: E402
 # The ways to run a program: each compiler, and the interpreter.
 RUNNERS = dict(motlkit.COMPILERS, interp=motlkit.INTERPRETER)
 
-# How the interpreter stops at a `together` block (SPEC.md section 1).
-TOGETHER = 'motlc run: together, at '
+# How the interpreter stops at a `together` block, or at a call of a
+# function of the audio device or MIDI (SPEC.md section 1).
+COMPILED_ONLY = re.compile(r'motlc run: (together|audio_[a-z_]+|midi_[a-z_]+), at ([^,]+),')
 
 
 def corpus_name(src):
@@ -67,7 +73,8 @@ def observe(compiler, src, work):
     rundir = stem + '_cwd'
     if compiler == 'interp':
         os.makedirs(rundir, exist_ok=True)
-        status, out, errtext = motlkit.interpret(os.path.abspath(src), mode, cwd=rundir, args=motlkit.arguments(src))
+        status, out, errtext = motlkit.interpret(os.path.abspath(src), mode, cwd=rundir, args=motlkit.arguments(src),
+                                                 given=motlkit.standard_input(src))
         err = motlkit.parse_error(errtext) if status == 1 else None
         if err:
             return error_summary(err)
@@ -81,7 +88,8 @@ def observe(compiler, src, work):
         if not built:
             return 'clang_failed', log[:800], None
         os.makedirs(rundir, exist_ok=True)
-        status, out, errtext = motlkit.run_exe(stem, cwd=rundir, args=motlkit.arguments(src))
+        status, out, errtext = motlkit.run_exe(stem, cwd=rundir, args=motlkit.arguments(src),
+                                               given=motlkit.standard_input(src))
     if status is None:
         return 'timeout', '', None
     if mode == 'test':
@@ -129,6 +137,7 @@ def main(argv):
     if pattern:
         files = [f for f in files if pattern in os.path.basename(f)]
     motlkit.runtime_object()
+    motlkit.audio_object()
 
     with tempfile.TemporaryDirectory() as work:
         jobs = [(c, f) for f in files for c in compilers]
@@ -148,8 +157,9 @@ def main(argv):
         texts = {}
         for c in compilers:
             summary, detail, stderr = got[(c, f)]
-            if summary == 'skipped' and detail.startswith(TOGETHER):
-                compiled_only[c].append('%s: together at %s' % (name, detail[len(TOGETHER):].split(',')[0]))
+            stop = COMPILED_ONLY.match(detail) if summary == 'skipped' else None
+            if stop:
+                compiled_only[c].append('%s: %s at %s' % (name, stop.group(1), stop.group(2)))
                 continue
             if summary == 'skipped':
                 skipped[c].append('%s: %s' % (name, detail))
@@ -189,7 +199,8 @@ def main(argv):
         run = total - len(skipped[c]) - len(compiled_only[c])
         note = ', %d skipped' % len(skipped[c]) if skipped[c] else ''
         if compiled_only[c]:
-            note += ', %d compiled only (they run `together`, and the interpreter runs one thread)' % len(compiled_only[c])
+            note += (', %d compiled only (the interpreter runs one thread, and has no audio device or MIDI)'
+                     % len(compiled_only[c]))
         print('%-6s %3d/%d pass%s' % (c, run - len(failures[c]), run, note))
         for line in failures[c]:
             print('    ' + line)

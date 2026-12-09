@@ -480,6 +480,18 @@ fn runtime(m: &mut Machine<'_>, name: &str, values: &mut [Value], pos: Pos, modu
             let b = bytes(values, 0, pos)?;
             either(m.out.write_now(&b).map(|()| count(b.len())))
         }
+        "read_standard_input" => {
+            outside(m, name)?;
+            let len = buffer(values, 0, pos)?.len();
+            let wait = u32_arg(values, 1, pos)?;
+            match m.input.read(len, wait) {
+                Ok(data) => {
+                    fill_buffer(values, 0, &data, pos)?;
+                    ok(count(data.len()))
+                }
+                Err(code) => either(Err(code)),
+            }
+        }
         "clock_monotonic_nanoseconds" => {
             outside(m, name)?;
             ok(Value::Int(i128::from(system::clock_nanoseconds(m.start))))
@@ -575,6 +587,14 @@ fn runtime(m: &mut Machine<'_>, name: &str, values: &mut [Value], pos: Pos, modu
             "connection_abort, at {}, needs SO_LINGER, which the interpreter can't set; use the compiled program",
             m.location(pos, Some(module))
         ))),
+        // The audio device and MIDI (SPEC.md sections 1, 9.8 and 9.9).
+        _ if crate::builtins_data::AUDIO_RUNTIME.contains(&name) => {
+            let what = if name.starts_with("midi_") { "MIDI" } else { "an audio device" };
+            Err(Stop::Unsupported(format!(
+                "{name}, at {}, needs {what}, which the interpreter doesn't have; use the compiled program",
+                m.location(pos, Some(module))
+            )))
+        }
         _ => Err(bug(pos)),
     }
 }

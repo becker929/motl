@@ -44,6 +44,8 @@ fn close_text(name: &str, kind: &str) -> String {
         "connection" => format!("`connection_close({}, linger_milliseconds: 1000) ...`", close_arg("peer", name)),
         "region" => format!("`region_release({});`", close_arg("memory", name)),
         "queue" => format!("`queue_release({});`", close_arg("messages", name)),
+        "audio" => format!("`audio_close({}) otherwise ...`", close_arg("device", name)),
+        "midi" => format!("`midi_close({});`", close_arg("input", name)),
         _ => format!("`listener_close({}) ...`", close_arg("server", name)),
     }
 }

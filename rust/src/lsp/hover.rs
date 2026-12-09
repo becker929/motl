@@ -7,7 +7,7 @@ use super::names::{item, param_local, variant_struct, Hit, Local, Thing};
 use crate::ast::*;
 use crate::body::LocalKind;
 use crate::check::{CallTarget, Program};
-use crate::types::{builtin_type, Type, BUILTIN_ENUMS};
+use crate::types::{builtin_type, Type, BUILTIN_ENUMS, BUILTIN_STRUCTS};
 
 /// The hover's Markdown for what was found in module `m`.
 pub fn text(p: &Program, m: usize, hit: &Hit<'_>) -> Option<String> {
@@ -53,6 +53,12 @@ pub fn text(p: &Program, m: usize, hit: &Hit<'_>) -> Option<String> {
             let (choice, variants) = BUILTIN_ENUMS.get(*e)?;
             let name = variants.get(*k)?;
             Some(format!("{}\nVariant {k} of the built-in error choice `{choice}`.", code(&format!("{choice}.{name}"))))
+        }
+        Thing::BuiltinField(id, k) => {
+            let info = p.structs.get(*id)?;
+            let (name, ty) = info.fields.get(*k)?;
+            let shown = p.show_bare(ty, m);
+            Some(format!("{}\nField of the built-in struct `{}`.", code(&format!("{name}: {shown}")), info.name))
         }
         Thing::BuiltinType(name) => builtin_type_text(name),
         Thing::Builtin(name) => Some(builtin_text(name)),
@@ -193,10 +199,14 @@ fn builtin_type_text(name: &str) -> Option<String> {
             let variants = BUILTIN_ENUMS.get(e).map(|(_, v)| v.join(", ")).unwrap_or_default();
             format!("Built-in error choice: {variants}.")
         }
+        Type::Struct(id) => {
+            let (_, _, fields) = BUILTIN_STRUCTS.get(id)?;
+            let fields: Vec<String> = fields.iter().map(|(f, k)| format!("{f}: {}", k.name())).collect();
+            format!("Built-in struct: {}.", fields.join(", "))
+        }
         Type::Array(..)
         | Type::Slice(_)
         | Type::Optional(_)
-        | Type::Struct(_)
         | Type::Void
         | Type::Str
         | Type::IntLit

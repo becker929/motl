@@ -1,0 +1,2 @@
+error: unknown_field at 6:32: `midi_message` has no field named `velocity`.
+  help: Its fields are `status`, `first` and `second`.

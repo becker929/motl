@@ -1,8 +1,11 @@
 """Time a target in MotL against the same program written by hand in C
-(bench/render.c, bench/effects.c), on one long input.
+(bench/render.c, bench/effects.c, bench/realtime.c), on one long input.
 
     python3 -I bench/run.py render PACKAGE_DIR
     python3 -I bench/run.py effects PACKAGE_DIR
+    python3 -I bench/run.py realtime PACKAGE_DIR
+
+For realtime it times `realtime render`, with the audio runtime linked.
 
 PACKAGE_DIR is a MotL package for that target. Both programs are built
 with SPEC.md 14.1's flags (-O2 -ffp-contract=off) without the sanitizers;
@@ -23,6 +26,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 RUNTIME = os.path.join(ROOT, 'runtime')
 FLAGS = ['clang', '-std=c99', '-O2', '-ffp-contract=off', '-w']
+AUDIO = [os.path.join(RUNTIME, 'motl_audio.c'), '-framework', 'AudioToolbox', '-framework', 'CoreAudio',
+         '-framework', 'CoreMIDI', '-framework', 'CoreFoundation']
+TARGETS = ('render', 'effects', 'realtime')
 
 
 def score():
@@ -36,6 +42,24 @@ def score():
         if step % 32 == 0:
             for note in (57, 60, 64):
                 lines.append('%d pad %d 32 70' % (step, note + step // 32 % 5))
+    return '\n'.join(lines) + '\n'
+
+
+def polyphony():
+    """Two and a half minutes at 120 BPM for the realtime synthesizer: a
+    bass, four-note chords and a sixteenth-note arpeggio, so 12 to 16
+    voices sound most of the time, with the cutoff sweeping every bar."""
+    lines = ['length 150']
+    roots = (45, 41, 48, 43, 45, 41, 50, 52)
+    for bar in range(75):
+        at, root = bar * 2.0, roots[bar % 8]
+        lines.append('cutoff %g %d' % (at, 300 + 300 * (bar % 16)))
+        lines.append('note %g 1.9 %d 110' % (at, root - 12))
+        for k, step in enumerate((0, 7, 12, 16)):
+            lines.append('note %g 1.95 %d %d' % (at, root + 12 + step, 70 + 6 * k))
+        for i in range(16):
+            key = root + 24 + (0, 7, 12, 16)[i % 4] + 12 * (i // 8)
+            lines.append('note %.3f 0.3 %d %d' % (at + i * 0.125, key, 60 + 3 * i))
     return '\n'.join(lines) + '\n'
 
 
@@ -82,7 +106,7 @@ def fastest(exe, work, name, inputs):
 
 
 def main(argv):
-    if len(argv) != 2 or argv[0] not in ('render', 'effects'):
+    if len(argv) != 2 or argv[0] not in TARGETS:
         sys.exit(__doc__)
     target, pkg = argv[0], os.path.abspath(argv[1])
     p = subprocess.run([sys.executable, '-I', os.path.join(ROOT, 'tools', 'motl.py'), 'build', pkg],
@@ -92,16 +116,22 @@ def main(argv):
     sanitized = p.stdout.strip().splitlines()[-1]
     emitted = sanitized + '.c'
     with tempfile.TemporaryDirectory() as work:
+        extra = []
         if target == 'render':
             open(os.path.join(work, 'score.txt'), 'w').write(score())
             inputs, rate = ['score.txt'], 48000
+        elif target == 'realtime':
+            open(os.path.join(work, 'score.txt'), 'w').write(polyphony())
+            inputs, rate, extra = ['render', 'score.txt'], 48000, AUDIO
         else:
             open(os.path.join(work, 'chain.txt'), 'w').write(CHAIN)
             rate = stem(os.path.join(work, 'stem.wav'))[1]
             inputs = ['chain.txt', 'stem.wav']
         plain_c, plain_motl = os.path.join(work, target + '_c'), os.path.join(work, target + '_motl')
-        subprocess.run(FLAGS + [os.path.join(HERE, target + '.c'), '-o', plain_c, '-lm'], check=True)
-        subprocess.run(FLAGS + ['-I', RUNTIME, emitted, os.path.join(RUNTIME, 'motl_rt.c'), '-o', plain_motl, '-lm'],
+        # bench/realtime.c reads standard input with motl_rt.c's read_standard_input.
+        hand = [os.path.join(HERE, target + '.c')] + ([os.path.join(RUNTIME, 'motl_rt.c')] if target == 'realtime' else [])
+        subprocess.run(FLAGS + ['-I', RUNTIME] + hand + extra + ['-o', plain_c, '-lm'], check=True)
+        subprocess.run(FLAGS + ['-I', RUNTIME, emitted, os.path.join(RUNTIME, 'motl_rt.c')] + extra + ['-o', plain_motl, '-lm'],
                        check=True)
         c_time, c_out = fastest(plain_c, work, 'c.wav', inputs)
         rows = [('C, by hand', c_time)]

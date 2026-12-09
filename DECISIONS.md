@@ -44,10 +44,12 @@ Each row names a choice, the options, and what was decided. Status moves from Op
 | Scheduling | Ordinary threads; real-time threads | Real-time. The first `audio_write` from a thread joins it to the device's audio workgroup, so macOS schedules it like the device's own thread | Decided |
 | Which device | The default output; by name | The system's default output. A recording device writes to a WAV file instead, paced in real time or as fast as it can, for tests and load tests that make no sound | Decided |
 | Samples | `f32` interleaved; one slice per channel | `f32`, interleaved, as in a WAV file | Decided |
-| Dropouts | Silent; counted | Counted. When the device needs a block and none is ready, it plays silence and `audio_late_blocks` counts one | Decided |
+| Dropouts | Silent; counted | Counted. When the device needs a block and none is ready, it plays silence, and `audio_late_blocks` counts that block as late once the program writes the next one. So the wait after the last block, before `audio_close`, is not a dropout. A paced recording records a late block as a block of silence | Decided |
 | MIDI in | Hardware sources; a virtual destination | Both. `midi_open` listens to every source present when it is called, and makes a virtual destination with the given name, so Live can send to it. Channel messages only, as three bytes in a `midi_message` | Decided |
 | MIDI timing | Timestamps in frames; the next block | The next block: a message counts from the start of the block after it arrives. Sample-accurate MIDI waits for phase 5 | Decided |
 | Input for a control thread | None; `read_standard_input` | `read_standard_input`, so a control thread can take typed commands | Decided |
+| How reading input fails | `io_error`; a choice of its own | Its own, `input_error`: `timed_out`, `io` and `unexpected`. `io_error`'s other variants, `broken_pipe` and `no_space`, are about writing, and a timeout isn't an I/O error. It lives in `motl_rt.c`, so a program that only reads input links no audio framework | Decided |
+| The type of a MIDI message | Three `u8` results; a choice by kind; a struct the language declares | A built-in struct, `midi_message`: `status`, `first` and `second`, all `u8`, as the bytes arrive. It needs no module and no `use`, and is made, read and set as any struct, `make midi_message(...)` included, so a test can build one. A choice by kind waits for a program that needs it | Decided |
 | Platforms | CoreAudio only; also ALSA, JACK or PipeWire | CoreAudio and CoreMIDI only. ROADMAP's open question stays open | Decided |
 
 ### New words
