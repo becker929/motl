@@ -1486,7 +1486,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "unproven_index",
         message: r#"Nothing shows that `${index}` is less than the length of `${values}`."#,
-        help: r#"Handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`. Or prove it: loop `for ${index} in 0 until length(values: ${values}) do`, or check first with `if less(${index}, length(values: ${values})) then`."#,
+        help: r#"Handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`. Or prove it: loop `for ${index} in 0 until length(values: ${values}) do`, check first with `if less(${index}, length(values: ${values})) then`, or leave first with `if not(less(${index}, length(values: ${values}))) then return; end if`."#,
         names: false,
     },
     Template {

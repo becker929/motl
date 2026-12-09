@@ -1032,15 +1032,28 @@ impl<'a> Fx<'a> {
         }
     }
 
-    /// The proofs an `if` condition gives its `then` block: a guard's, or
-    /// those of every guard joined by `and`, at any depth (SPEC.md 7.3).
-    fn guards(&self, cond: &Expr) -> Vec<Proof> {
+    /// What a condition proves where it is known to be `holds` (SPEC.md
+    /// section 7.3): `less(index, B)` true is a guard; `and` true and `or`
+    /// false say what both their conditions say; `not` turns true to false.
+    fn facts(&self, cond: &Expr, holds: bool) -> Vec<Proof> {
         if let ExprKind::Call { callee, args, .. } = &cond.kind {
-            if callee.root == "and" && callee.parts.is_empty() && self.visible("and").is_none() {
-                return args.iter().flat_map(|a| self.guards(&a.expr)).collect();
+            if callee.parts.is_empty() && self.visible(&callee.root).is_none() {
+                match (callee.root.as_str(), holds, args.as_slice()) {
+                    ("and", true, [first, second]) | ("or", false, [first, second]) => {
+                        let mut facts = self.facts(&first.expr, holds);
+                        facts.extend(self.facts(&second.expr, holds));
+                        return facts;
+                    }
+                    ("not", _, [inner]) => return self.facts(&inner.expr, !holds),
+                    _ => {}
+                }
             }
         }
-        self.guard(cond).into_iter().collect()
+        if holds {
+            self.guard(cond).into_iter().collect()
+        } else {
+            Vec::new()
+        }
     }
 
     /// The proof that `index` is less than `bound`, if `bound` is
@@ -1719,10 +1732,13 @@ impl<'a> Fx<'a> {
         self.check_labels(args, labels, sig, name);
         for (k, (arg, (pmode, pty))) in args.iter().zip(params).enumerate() {
             // `and(less(index, length(values: V)), ...)` guards its second
-            // argument (SPEC.md section 7.3).
-            let proof = if name == "and" && k == 1 { args.first().and_then(|a| self.guard(&a.expr)) } else { None };
-            let guarded = proof.is_some();
-            self.proofs.extend(proof);
+            // argument, and `or` its second where the first is false
+            // (SPEC.md section 7.3).
+            let mark = self.proofs.len();
+            if k == 1 && matches!(name, "and" | "or") {
+                let facts = args.first().map(|a| self.facts(&a.expr, name == "and")).unwrap_or_default();
+                self.proofs.extend(facts);
+            }
             self.mode_check(arg, *pmode, k + 1, name);
             let text = texts.get(k).map_or("", String::as_str);
             let want = Want::Arg { callee: name, index: k + 1, signature: sig, text };
@@ -1743,9 +1759,7 @@ impl<'a> Fx<'a> {
                     self.value(&arg.expr, pty, want, ex);
                 }
             }
-            if guarded {
-                self.proofs.pop();
-            }
+            self.proofs.truncate(mark);
         }
         self.exclusive(args);
     }
@@ -2279,15 +2293,22 @@ impl<'a> Fx<'a> {
         r
     }
 
+    /// A block's statements: whether the block ends. What a guard proves
+    /// lasts to the end of the block (SPEC.md section 7.3).
     fn statements(&mut self, b: &Block) -> Result<bool> {
-        let mut ends = false;
+        let mark = self.proofs.len();
+        let mut ends = Ok(false);
         for s in &b.statements {
-            if ends {
-                return err("unreachable_code", s.pos, &[]);
+            if matches!(ends, Ok(true)) {
+                ends = err("unreachable_code", s.pos, &[]);
             }
-            ends = self.statement(s)?;
+            if ends.is_err() {
+                break;
+            }
+            ends = self.statement(s);
         }
-        Ok(ends)
+        self.proofs.truncate(mark);
+        ends
     }
 
     /// A handler's `failure`, when it uses it and the value can fail.
@@ -2514,20 +2535,11 @@ impl<'a> Fx<'a> {
                 Ok(is_exit)
             }
             StatementKind::If { cond, then, otherwise } => {
-                self.value(cond, &Type::Bool, Want::Cond("if"), top);
-                self.flush()?;
-                let proofs = self.guards(cond);
-                let guarded = proofs.len();
-                self.proofs.extend(proofs);
-                let then_ends = self.block(then);
-                self.proofs.truncate(self.proofs.len().saturating_sub(guarded));
-                let then_ends = then_ends?;
-                let else_ends = match otherwise {
-                    None => false,
-                    Some(Else::Block(b)) => self.block(b)?,
-                    Some(Else::If(nested)) => self.statement(nested)?,
-                };
-                Ok(then_ends && else_ends)
+                let (ends, after) = self.if_statement(cond, then, otherwise)?;
+                // what the branch that reaches the end knows, the rest of
+                // the block knows (SPEC.md section 7.3)
+                self.proofs.extend(after);
+                Ok(ends)
             }
             StatementKind::While { cond, body } => {
                 self.value(cond, &Type::Bool, Want::Cond("while"), top);
@@ -2728,6 +2740,51 @@ impl<'a> Fx<'a> {
             self.flush()?;
         }
         Ok(())
+    }
+
+    /// An `if`: whether it ends, and what is known after it (SPEC.md
+    /// section 7.3). Its `then` block knows the condition true, and its
+    /// `else`, or the `if` of an `else_if`, knows it false. When one
+    /// branch reaches its end and the others end, the statements after
+    /// the `if` know what that branch knows. An `if` with no `else` has
+    /// an empty one, which reaches its end.
+    fn if_statement(&mut self, cond: &Expr, then: &Block, otherwise: &Option<Else>) -> Result<(bool, Vec<Proof>)> {
+        self.value(cond, &Type::Bool, Want::Cond("if"), Ex { top: true, ..Ex::default() });
+        self.flush()?;
+        let (yes, no) = (self.facts(cond, true), self.facts(cond, false));
+        let mark = self.proofs.len();
+        self.proofs.extend(yes.iter().cloned());
+        let then_ends = self.block(then);
+        self.proofs.truncate(mark);
+        let then_ends = then_ends?;
+        self.proofs.extend(no.iter().cloned());
+        let rest = match otherwise {
+            None => Ok((false, Vec::new())),
+            Some(Else::Block(b)) => self.block(b).map(|ends| (ends, Vec::new())),
+            Some(Else::If(nested)) => match &nested.kind {
+                StatementKind::If { cond, then, otherwise } => self.if_statement(cond, then, otherwise),
+                StatementKind::Declare { .. }
+                | StatementKind::Assign { .. }
+                | StatementKind::Discard { .. }
+                | StatementKind::Call { .. }
+                | StatementKind::While { .. }
+                | StatementKind::For { .. }
+                | StatementKind::Match { .. }
+                | StatementKind::Return { .. }
+                | StatementKind::Fail(_)
+                | StatementKind::Break
+                | StatementKind::Continue
+                | StatementKind::Together(_) => Err(CompileError::bug(nested.pos)),
+            },
+        };
+        self.proofs.truncate(mark);
+        let (else_ends, else_after) = rest?;
+        let after = match (then_ends, else_ends) {
+            (true, false) => no.into_iter().chain(else_after).collect(),
+            (false, true) => yes,
+            (true, true) | (false, false) => Vec::new(),
+        };
+        Ok((then_ends && else_ends, after))
     }
 
     fn match_statement(&mut self, value: &Expr, arms: &[Arm], else_arm: &Option<(Pos, Block)>, close: Pos) -> Result<bool> {

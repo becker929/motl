@@ -1,2 +1,2 @@
 error: unproven_index at 11:26: Nothing shows that `place` is less than the length of `small`.
-  help: Handle it: `let value: T = small at place otherwise ... end otherwise`. Or prove it: loop `for place in 0 until length(values: small) do`, or check first with `if less(place, length(values: small)) then`.
+  help: Handle it: `let value: T = small at place otherwise ... end otherwise`. Or prove it: loop `for place in 0 until length(values: small) do`, check first with `if less(place, length(values: small)) then`, or leave first with `if not(less(place, length(values: small))) then return; end if`.
