@@ -905,10 +905,29 @@ impl<'a> Fx<'a> {
                             let changeable = name.and_then(|r| self.visible(r)).and_then(|i| self.locals.get(i)).is_some_and(|l| {
                                 matches!(l.kind, LocalKind::Var | LocalKind::Param(Mode::Inout))
                             });
-                            let key = match (name, changeable) {
-                                (Some(_), true) => "unproven_index.changeable",
-                                (Some(_), false) => "unproven_index",
-                                (None, _) => "unproven_index.expression",
+                            // a constant, or a field of one: a guard proves it,
+                            // but a loop can't be named like it
+                            let constant = match &index.kind {
+                                ExprKind::Path(p) => {
+                                    p.parts.iter().all(|part| matches!(part, PathPart::Field { .. }))
+                                        && matches!(self.an.path.get(p.id), Some(PathRoot::Const(_)))
+                                }
+                                ExprKind::Int(_)
+                                | ExprKind::Float
+                                | ExprKind::Str(_)
+                                | ExprKind::Bool(_)
+                                | ExprKind::None
+                                | ExprKind::Some(_)
+                                | ExprKind::Convert { .. }
+                                | ExprKind::Array(_)
+                                | ExprKind::Call { .. }
+                                | ExprKind::Struct { .. } => false,
+                            };
+                            let key = match (name, changeable, constant) {
+                                (_, _, true) => "unproven_index.constant",
+                                (Some(_), true, false) => "unproven_index.changeable",
+                                (Some(_), false, false) => "unproven_index",
+                                (None, _, false) => "unproven_index.expression",
                             };
                             self.report(key, *open, &[("values", &before), ("index", &index.text)]);
                         }

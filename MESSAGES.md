@@ -1459,6 +1459,11 @@ H: Handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`
 M: Nothing shows that `${index}` is less than the length of `${values}`.
 H: Name it first, `let place: u64 = ${index};`, then check `if less(place, length(values: ${values})) then`. Or handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`.
 
+[unproven_index.constant]
+# As unproven_index, when the index is a constant or a field of one, which a guard proves but a loop can't name (SPEC.md section 7.3, rule 3).
+M: Nothing shows that `${index}` is less than the length of `${values}`.
+H: Check first with `if less(${index}, length(values: ${values})) then`, or leave first with `if not(less(${index}, length(values: ${values}))) then return; end if`. Or handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`.
+
 [unproven_index.changeable]
 # As unproven_index, when the index names a `mutable` or an `inout` parameter, which no check proves (SPEC.md section 7.3, rule 3).
 M: Nothing shows that `${index}` is less than the length of `${values}`.
