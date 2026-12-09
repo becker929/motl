@@ -1,7 +1,7 @@
 # MotL: the Rust compiler, one corpus, the runtime, the IDE.
 # C and OCaml were frozen at v0.2 and live in git history (ROADMAP.md, phase 2).
 
-.PHONY: all rust rust-target rust-check check check-steps test-long test-long-steps test fuzz-rust kernel play stop lexicon
+.PHONY: all rust rust-target rust-check check check-steps test-long test-long-steps test fuzz-rust fuzz-interp kernel play stop lexicon
 
 all: rust
 
@@ -47,7 +47,8 @@ rust-check: rust
 # The fast tier: the Rust compiler's checks, the lexicons and the tables built
 # from them, the grammar (LL(1), and the same as SPEC.md's), the stored form of
 # every program and document, the reading-aloud test, the language server
-# (tools/lsp_check.py), and the corpus against the Rust compiler.
+# (tools/lsp_check.py), and the corpus two ways: compiled to C, and in the
+# reference interpreter (`motlc run`), which must agree.
 check-steps: rust-check
 	python3 -I tools/lexicon.py
 	python3 -I tools/grammar.py
@@ -55,7 +56,7 @@ check-steps: rust-check
 	rust/target/release/motlc fmt --check --markdown README.md SPEC.md targets/http_server/TUTORIAL.md
 	python3 -I tools/read_aloud.py --check
 	python3 -I tools/lsp_check.py
-	python3 -I tools/run_corpus.py rust
+	python3 -I tools/run_corpus.py rust interp
 
 # The long tier: the unit tests marked #[ignore] and 20,000 more fuzz cases.
 test-long-steps: all
@@ -71,6 +72,11 @@ FUZZ_SECONDS ?= 600
 SEED ?= 1
 fuzz-rust: rust
 	rust/target/release/motlc_fuzz --seconds $(FUZZ_SECONDS) --seed $(SEED) corpus
+
+# The same, with each mutant that compiles also built with clang and run, to
+# agree with the interpreter: make fuzz-interp FUZZ_SECONDS=600 SEED=7
+fuzz-interp: rust
+	rust/target/release/motlc_fuzz --seconds $(FUZZ_SECONDS) --seed $(SEED) --against-c corpus
 
 # Regenerate the compiler's word table from lexicon/ (SPEC.md section 7.5),
 # and its table of built-ins from SPEC.md (sections 6, 9 and 14.2).

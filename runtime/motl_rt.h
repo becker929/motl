@@ -31,6 +31,29 @@ __attribute__((noreturn)) void motl_trap_internal(void);
 
 #include "motl_ops.h"
 
+/* The math operations that aren't exact (SPEC.md section 6): each calls the
+ * C library's function. They are here, not inline in motl_ops.h, so that the
+ * library is what computes them. Inline, clang folds a call with a constant
+ * argument at compile time (an f32 one in double), and turns a sine and a
+ * cosine of the same value into one sincos call; either can change the last
+ * bit, and the interpreter couldn't follow. */
+float motl_sin_f32(float a);
+float motl_cos_f32(float a);
+float motl_tan_f32(float a);
+float motl_tanh_f32(float a);
+float motl_exp_f32(float a);
+float motl_log_f32(float a);
+float motl_log10_f32(float a);
+float motl_pow_f32(float a, float b);
+double motl_sin_f64(double a);
+double motl_cos_f64(double a);
+double motl_tan_f64(double a);
+double motl_tanh_f64(double a);
+double motl_exp_f64(double a);
+double motl_log_f64(double a);
+double motl_log10_f64(double a);
+double motl_pow_f64(double a, double b);
+
 /* A program's main passes its arguments here, after motl_start(). A test
  * build doesn't, so it has none (SPEC.md section 9.5). */
 void motl_arguments(int argc, char **argv);

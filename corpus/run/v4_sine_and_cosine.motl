@@ -1,0 +1,24 @@
+// expect: exit 0
+// sine and cosine of the same value, each the C library's own result to the last bit (SPEC.md section 6).
+function show takes value: f32
+ print_u64(value: convert bitcast value to u32 to u64);
+ print(text: " ");
+end function
+
+function pair takes bits: u32
+ let value: f32 = bitcast bits to f32;
+ show(value: sine(value));
+ show(value: cosine(value));
+ print(text: "\n");
+end function
+
+function main
+ pair(bits: 1_480_723_688);
+ pair(bits: 1_885_840_668);
+ pair(bits: 1_605_066_348);
+ let value: f64 = 0.5553046938436559;
+ print_u64(value: bitcast sine(value) to u64);
+ print(text: " ");
+ print_u64(value: bitcast cosine(value) to u64);
+ print(text: "\n");
+end function

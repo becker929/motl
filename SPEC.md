@@ -34,6 +34,19 @@ For a single file, `WHERE` is `LINE:COL`. For a package it is `PATH:LINE:COL`, w
 
 Any other argument shape prints a usage line to stderr and exits with status 2. So does an input that can't be read or an output file that can't be written.
 
+The reference interpreter runs a program with no C compiler:
+
+```
+motlc run INPUT.motl [ARGS...]        run a single file
+motlc run PACKAGE_DIR [ARGS...]       run a package
+motlc run --test INPUT.motl           run a single file's tests
+motlc run --test PACKAGE_DIR          run a package's tests
+```
+
+It checks the input exactly as the forms above do. An error prints the same two lines and exits with status 1. Then it runs the program in its own process. The run must show what the compiled program shows: the same standard output, the same trap line on stderr, and the same exit status. With `--test`, it prints what the test harness prints (section 13). `ARGS` are the program's arguments (section 9.5); a test run has none.
+
+A runtime function the interpreter can't provide as section 9 says stops the run. It prints one line to stderr, `motlc run: ` and the reason, and exits with status 2. [rust/README.md](rust/README.md) lists these cases.
+
 ## 2. Files
 
 A source file must satisfy, in this order:
@@ -419,6 +432,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 - Every parameter, local, `for` variable and handler's `failure` must be read at least once. Otherwise `unused_variable` at its declaration. Being assigned does not count as being read, except for an `inout` parameter: assigning it (as a whole or in part) passes a result back to the caller, so it counts as a use. `_ = name;` counts as a read; so does passing it as an argument in any mode.
 - A `mutable` must change at least once after its declaration: be assigned (as a whole, or one of its elements or fields), passed as `inout` or `sink`, or (a handle) returned. Otherwise `var_never_assigned`. Use `let` instead.
 - Assigning to (any part of) a `let`, a parameter that isn't `inout`, a constant, a `for` variable or `failure`: `not_assignable` at the path's first name.
+- Setting a whole `inout` slice parameter, `set values to ...;`: `not_assignable` at its name. `inout` lets a slice's elements change, not which elements they are. A slice variable is the same (section 9.6).
 
 `unused_variable` and `var_never_assigned` are checked when the function's body has been checked, in declaration order. If a declaration breaks both rules, report `unused_variable`.
 

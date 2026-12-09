@@ -765,6 +765,25 @@ void motl_sleep_ms(uint32_t ms) {
     while (nanosleep(&req, &rem) != 0 && errno == EINTR) req = rem;
 }
 
+/* Math (motl_rt.h says why these aren't inline) */
+
+float motl_sin_f32(float a) { return sinf(a); }
+float motl_cos_f32(float a) { return cosf(a); }
+float motl_tan_f32(float a) { return tanf(a); }
+float motl_tanh_f32(float a) { return tanhf(a); }
+float motl_exp_f32(float a) { return expf(a); }
+float motl_log_f32(float a) { return logf(a); }
+float motl_log10_f32(float a) { return log10f(a); }
+float motl_pow_f32(float a, float b) { return powf(a, b); }
+double motl_sin_f64(double a) { return sin(a); }
+double motl_cos_f64(double a) { return cos(a); }
+double motl_tan_f64(double a) { return tan(a); }
+double motl_tanh_f64(double a) { return tanh(a); }
+double motl_exp_f64(double a) { return exp(a); }
+double motl_log_f64(double a) { return log(a); }
+double motl_log10_f64(double a) { return log10(a); }
+double motl_pow_f64(double a, double b) { return pow(a, b); }
+
 /* Formatting */
 
 uint32_t motl_format_u64(uint8_t *buf, uint64_t len, uint64_t pos, uint64_t value, uint64_t *count) {

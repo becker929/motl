@@ -264,15 +264,14 @@ def gen_float_conversions():
 
 
 def gen_float_math():
-    """The math operations on floats (SPEC.md section 6). The C library's
-    functions, except minimum and maximum: NaN wins, and -0.0 < 0.0."""
+    """The exact math operations on floats (SPEC.md section 6): the C
+    library's functions, except minimum and maximum: NaN wins, and
+    -0.0 < 0.0. The ones that aren't exact (sine, power and the rest) are
+    in motl_rt.c, not inline (motl_rt.h says why)."""
     for fn, fct in FLOATS:
         f = 'f' if fn == 'f32' else ''
-        for name, c in (('sqrt', 'sqrt'), ('sin', 'sin'), ('cos', 'cos'), ('tan', 'tan'), ('tanh', 'tanh'),
-                        ('exp', 'exp'), ('log', 'log'), ('log10', 'log10'), ('floor', 'floor'), ('ceil', 'ceil'),
-                        ('round', 'rint'), ('abs', 'fabs')):
+        for name, c in (('sqrt', 'sqrt'), ('floor', 'floor'), ('ceil', 'ceil'), ('round', 'rint'), ('abs', 'fabs')):
             w('static inline %s motl_%s_%s(%s a) { return %s%s(a); }' % (fct, name, fn, fct, c, f))
-        w('static inline %s motl_pow_%s(%s a, %s b) { return pow%s(a, b); }' % (fct, fn, fct, fct, f))
         w('static inline %s motl_min_%s(%s a, %s b) {' % (fct, fn, fct, fct))
         w('    if (a != a) return a;')
         w('    if (b != b) return b;')

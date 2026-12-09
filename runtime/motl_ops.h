@@ -1088,18 +1088,10 @@ static inline float motl_fma_f32(float a, float b, float c) { return fmaf(a, b, 
 static inline double motl_fma_f64(double a, double b, double c) { return fma(a, b, c); }
 
 static inline float motl_sqrt_f32(float a) { return sqrtf(a); }
-static inline float motl_sin_f32(float a) { return sinf(a); }
-static inline float motl_cos_f32(float a) { return cosf(a); }
-static inline float motl_tan_f32(float a) { return tanf(a); }
-static inline float motl_tanh_f32(float a) { return tanhf(a); }
-static inline float motl_exp_f32(float a) { return expf(a); }
-static inline float motl_log_f32(float a) { return logf(a); }
-static inline float motl_log10_f32(float a) { return log10f(a); }
 static inline float motl_floor_f32(float a) { return floorf(a); }
 static inline float motl_ceil_f32(float a) { return ceilf(a); }
 static inline float motl_round_f32(float a) { return rintf(a); }
 static inline float motl_abs_f32(float a) { return fabsf(a); }
-static inline float motl_pow_f32(float a, float b) { return powf(a, b); }
 static inline float motl_min_f32(float a, float b) {
     if (a != a) return a;
     if (b != b) return b;
@@ -1113,18 +1105,10 @@ static inline float motl_max_f32(float a, float b) {
     return a > b ? a : b;
 }
 static inline double motl_sqrt_f64(double a) { return sqrt(a); }
-static inline double motl_sin_f64(double a) { return sin(a); }
-static inline double motl_cos_f64(double a) { return cos(a); }
-static inline double motl_tan_f64(double a) { return tan(a); }
-static inline double motl_tanh_f64(double a) { return tanh(a); }
-static inline double motl_exp_f64(double a) { return exp(a); }
-static inline double motl_log_f64(double a) { return log(a); }
-static inline double motl_log10_f64(double a) { return log10(a); }
 static inline double motl_floor_f64(double a) { return floor(a); }
 static inline double motl_ceil_f64(double a) { return ceil(a); }
 static inline double motl_round_f64(double a) { return rint(a); }
 static inline double motl_abs_f64(double a) { return fabs(a); }
-static inline double motl_pow_f64(double a, double b) { return pow(a, b); }
 static inline double motl_min_f64(double a, double b) {
     if (a != a) return a;
     if (b != b) return b;

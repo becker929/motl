@@ -15,6 +15,11 @@ COMPILERS = {
 ORDER = ['rust']
 DEFAULT = 'rust'
 
+# Not a compiler: the reference interpreter, `motlc run` (ROADMAP.md step 8).
+# It checks a program as the compiler does, then runs it in-process, with no
+# clang. The corpus runner calls it `interp`.
+INTERPRETER = os.path.join(ROOT, 'rust', 'target', 'release', 'motlc')
+
 # SPEC.md section 14.1: the one fixed set of flags.
 CFLAGS = ['-std=c99', '-O2', '-ffp-contract=off', '-Wall', '-Wextra', '-Werror',
           '-fsanitize=undefined,address', '-fno-sanitize-recover=all',
@@ -59,6 +64,33 @@ def compile_motl(compiler, src, out_c, mode=None):
         except (ValueError, IndexError):
             pass
     return False, ('compiler_crash', 0, 0, 'status %d: %s' % (p.returncode, text[:500]), '')
+
+
+def parse_error(text):
+    """The (code, line, col, text, path) of a two-line compile error, or None."""
+    first = text.split('\n')[0] if text else ''
+    if first.startswith('error: ') and ' at ' in first:
+        code, rest = first[len('error: '):].split(' at ', 1)
+        where = rest.split(': ', 1)[0].split(':')
+        path = ':'.join(where[:-2]) if len(where) > 2 else ''
+        try:
+            return (code, int(where[-2]), int(where[-1]), text, path)
+        except (ValueError, IndexError):
+            pass
+    return None
+
+
+def interpret(src, mode=None, timeout=TIMEOUT, cwd=None, args=()):
+    """Check and run a file or package in the interpreter, `motlc run`;
+    mode 'test' runs its tests. Returns (status, stdout_bytes,
+    stderr_text); status None means timeout."""
+    command = ['run', '--test', src] if mode == 'test' else ['run', src, *args]
+    try:
+        p = subprocess.run([INTERPRETER, *command], capture_output=True, timeout=timeout,
+                           stdin=subprocess.DEVNULL, cwd=cwd)
+    except subprocess.TimeoutExpired as e:
+        return None, e.stdout or b'', 'timed out after %d s' % timeout
+    return p.returncode, p.stdout, p.stderr.decode('utf-8', 'replace')
 
 
 def build_c(c_file, exe):

@@ -15,3 +15,16 @@ A package is built with `motlc test` when `expect` says `test`, and with `motlc 
 A single file's second line may be `// arguments: A B ...`: the program then runs with those arguments, split at spaces.
 
 Each program runs in a fresh empty directory, so programs that create files don't see each other. `.err` files are written by `tools/snapshot_errors.py`, and then lock the text.
+
+## Both ways
+
+`make check` runs the corpus twice. The `rust` run compiles each program to C, builds it with clang and runs it. The `interp` run gives the same file to `motlc run`, the reference interpreter, with no C compiler. Each run must match the expected results, and the two must agree with each other.
+
+```bash
+python3 -I tools/run_corpus.py rust interp   # what make check runs
+python3 -I tools/run_corpus.py interp        # the interpreter alone, in under a second
+```
+
+`motlc run --test` stands in for `motlc test`, and `motlc run PACKAGE_DIR` for `motlc build`. A `fail/` program must give the same error both ways.
+
+A program the interpreter can't run, such as one that calls `connection_abort`, is skipped, not failed. The runner counts the skipped programs and prints each one with the reason. None are skipped today.

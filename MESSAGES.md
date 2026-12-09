@@ -1192,6 +1192,11 @@ H: Copy it into a variable if you need to change it.
 M: `${name}` holds memory taken from a region, so it can't be set to another slice.
 H: Set its elements one at a time: `set ${name} at index to value;`.
 
+[not_assignable.slice_parameter]
+# set on a whole inout slice parameter, ${name}.
+M: `${name}` is an `inout` slice, so its elements can change, but it can't be set to another slice.
+H: Set its elements one at a time: `set ${name} at index to value;`.
+
 [not_assignable.arm_binding]
 # A set on the name a when gives a variant's data with as.
 M: `${name}` is the data of the variant this `when` matched, so it can't change.

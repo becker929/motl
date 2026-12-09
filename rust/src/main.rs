@@ -4,6 +4,7 @@
 //!   motlc INPUT.motl -o OUTPUT.c
 //!   motlc build PACKAGE_DIR -o OUTPUT.c
 //!   motlc test INPUT.motl|PACKAGE_DIR -o OUTPUT.c
+//!   motlc run [--test] INPUT.motl|PACKAGE_DIR [ARGS...]   (the interpreter)
 //!   motlc fmt ...   (the stored form; `motlc fmt` alone says how)
 //!   motlc lsp       (the language server, on standard input and output)
 
@@ -14,7 +15,7 @@ use std::sync::Mutex;
 
 use motlc::{CompileError, Pos};
 
-const USAGE: &str = "usage: motlc INPUT.motl -o OUTPUT.c\n       motlc build PACKAGE_DIR -o OUTPUT.c\n       motlc test INPUT.motl|PACKAGE_DIR -o OUTPUT.c\n       motlc fmt ...\n       motlc lsp";
+const USAGE: &str = "usage: motlc INPUT.motl -o OUTPUT.c\n       motlc build PACKAGE_DIR -o OUTPUT.c\n       motlc test INPUT.motl|PACKAGE_DIR -o OUTPUT.c\n       motlc run [--test] INPUT.motl|PACKAGE_DIR [ARGS...]\n       motlc fmt ...\n       motlc lsp";
 
 enum Failure {
     Error(CompileError),
@@ -40,12 +41,28 @@ fn package(dir: &str, testing: bool) -> Result<String, Failure> {
     Ok(motlc::compile_package(dir, testing)?)
 }
 
+/// `motlc run`: checks, then runs in the interpreter with `arguments`.
+/// Its exit status is the program's.
+fn run(input: &str, testing: bool, arguments: Vec<Vec<u8>>) -> Result<u8, Failure> {
+    let options = motlc::RunOptions { arguments, ..motlc::RunOptions::default() };
+    let outcome = if std::path::Path::new(input).is_dir() {
+        motlc::run_package(input, testing, options)?
+    } else {
+        let bytes = std::fs::read(input).map_err(|e| Failure::Usage(format!("motlc: cannot read {input}: {e}")))?;
+        motlc::run_file(&bytes, input, testing, options)?
+    };
+    Ok(outcome.status)
+}
+
 /// Where a panic happened. The compiler has none, but if one slipped
 /// through, it is reported as the compiler bug it is (MESSAGES.md section 9).
 static PANIC_AT: Mutex<Option<String>> = Mutex::new(None);
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    // A program's arguments need not be UTF-8 (SPEC.md section 9.5), so
+    // they are read as bytes; motlc's own are read as text.
+    let raw: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    let args: Vec<String> = raw.iter().map(|a| a.to_string_lossy().into_owned()).collect();
     if args.first().is_some_and(|a| a == "fmt") {
         let rest = args.get(1..).unwrap_or_default().to_vec();
         let Some((out, err, status)) = motlc::on_big_stack(move || motlc::fmt(&rest)) else {
@@ -62,6 +79,36 @@ fn main() -> ExitCode {
             return ExitCode::from(motlc::lsp());
         }
     }
+    std::panic::set_hook(Box::new(|info| {
+        let place = info.location().map_or_else(|| "an unknown place".to_string(), |l| format!("{}:{}", l.file(), l.line()));
+        if let Ok(mut slot) = PANIC_AT.lock() {
+            *slot = Some(place);
+        }
+    }));
+    if args.first().is_some_and(|a| a == "run") {
+        // `motlc run [--test] INPUT [ARGS...]`: ARGS go to the program, as
+        // `argument_copy` gives them. A test run has none.
+        let rest = args.get(1..).unwrap_or_default();
+        let (testing, rest) = match rest.split_first() {
+            Some((flag, rest)) if flag == "--test" => (true, rest),
+            Some(_) | None => (false, rest),
+        };
+        let input = match rest {
+            [input] => input.clone(),
+            [input, ..] if !testing => input.clone(),
+            _ => {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            }
+        };
+        let first = 2 + usize::from(testing);
+        let arguments = raw.into_iter().skip(first).map(std::os::unix::ffi::OsStringExt::into_vec).collect();
+        let result = motlc::on_big_stack(move || run(&input, testing, arguments));
+        return match result.unwrap_or_else(|| Err(Failure::Error(panicked()))) {
+            Ok(status) => ExitCode::from(status),
+            Err(failure) => report(failure),
+        };
+    }
     let (input, output, mode) = match args.as_slice() {
         [mode, input, flag, output] if flag == "-o" && (mode == "build" || mode == "test") => {
             (input.clone(), output, Some(mode.clone()))
@@ -72,23 +119,13 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    std::panic::set_hook(Box::new(|info| {
-        let place = info.location().map_or_else(|| "an unknown place".to_string(), |l| format!("{}:{}", l.file(), l.line()));
-        if let Ok(mut slot) = PANIC_AT.lock() {
-            *slot = Some(place);
-        }
-    }));
     let result = motlc::on_big_stack(move || match mode.as_deref() {
         Some("build") => package(&input, false),
         Some(_) if std::path::Path::new(&input).is_dir() => package(&input, true),
         Some(_) => single(&input, true),
         None => single(&input, false),
     });
-    let result = result.unwrap_or_else(|| {
-        let place = PANIC_AT.lock().ok().and_then(|mut slot| slot.take());
-        let place = place.unwrap_or_else(|| "an unknown place".to_string());
-        Err(Failure::Error(CompileError::bug_named(&place, Pos::START)))
-    });
+    let result = result.unwrap_or_else(|| Err(Failure::Error(panicked())));
     match result {
         Ok(c) => match std::fs::write(output, c) {
             Ok(()) => ExitCode::SUCCESS,
@@ -97,11 +134,24 @@ fn main() -> ExitCode {
                 ExitCode::from(2)
             }
         },
-        Err(Failure::Error(e)) => {
+        Err(failure) => report(failure),
+    }
+}
+
+/// The bug a panic was: one slipped through, reported where it happened.
+fn panicked() -> CompileError {
+    let place = PANIC_AT.lock().ok().and_then(|mut slot| slot.take());
+    let place = place.unwrap_or_else(|| "an unknown place".to_string());
+    CompileError::bug_named(&place, Pos::START)
+}
+
+fn report(failure: Failure) -> ExitCode {
+    match failure {
+        Failure::Error(e) => {
             eprintln!("{e}");
             ExitCode::from(1)
         }
-        Err(Failure::Usage(text)) => {
+        Failure::Usage(text) => {
             eprintln!("{text}");
             ExitCode::from(2)
         }
