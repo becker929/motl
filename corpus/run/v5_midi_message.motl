@@ -26,8 +26,8 @@ function silent_note
   returns midi_message
  mutable rest: midi_message = note;
  let channel: u8 = channel_of(note);
- set rest.status to bit_or(channel,
-   128);
+ set rest.status to
+   bit_or(channel, 128);
  set rest.second to 0;
  return rest;
 end function
@@ -54,8 +54,8 @@ function main
  show(note: silent_note(note: middle));
  mutable messages: array 2 of midi_message =
    fill(value: middle);
- set messages at 1 to silent_note(
-   note: middle);
+ set messages at 1 to
+   silent_note(note: middle);
  for note in messages do
   show(note);
  end for

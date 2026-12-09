@@ -1,4 +1,4 @@
-// expect: error unhandled_error 19:25
+// expect: error unhandled_error 20:4
 // When nothing proves a `set` target's
 // last index, the handler is the
 // index's, so a failing call in the
@@ -16,8 +16,8 @@ function run takes place: u64
   returns u64 fails format_error
  mutable totals: array 4 of u64 =
    fill(value: 0);
- set totals at place to value_of(
-   number: 3) otherwise
+ set totals at place to
+   value_of(number: 3) otherwise
   return 0;
  end otherwise
  return totals at 0;

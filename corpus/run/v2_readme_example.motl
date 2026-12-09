@@ -11,8 +11,8 @@ function multiply_point
    array(origin.east, origin.north);
  for index in 0 until length(
    values: numbers) do
-  set numbers at index to multiply(
-    numbers at index, factor);
+  set numbers at index to
+    multiply(numbers at index, factor);
  end for
  return make point(east: numbers at 0,
    north: numbers at 1);

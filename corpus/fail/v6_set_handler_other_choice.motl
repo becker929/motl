@@ -1,4 +1,4 @@
-// expect: error type_mismatch 21:25
+// expect: error type_mismatch 21:34
 // `otherwise fail;` on `set` fails with
 // the same error, so the function must
 // fail with the same choice (SPEC.md
@@ -17,8 +17,8 @@ end function
 
 function run returns u64 fails problem
  mutable total: u64 = 1;
- set total to value_of(
-   number: 3) otherwise fail;
+ set total to
+   value_of(number: 3) otherwise fail;
  return total;
 end function
 

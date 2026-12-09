@@ -110,10 +110,10 @@ function main
    decay: 0.5);
  let hat: sound =
    make sound.hat(open: false);
- set steps at 1 to make step(beat: 4,
-   sound: kick);
- set steps at 2 to make step(beat: 8,
-   sound: hat);
+ set steps at 1 to
+   make step(beat: 4, sound: kick);
+ set steps at 2 to
+   make step(beat: 8, sound: hat);
  for current in steps do
   print_u64(value: current.beat);
   print(text: ": ");

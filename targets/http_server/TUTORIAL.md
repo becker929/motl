@@ -133,7 +133,7 @@ error: type_mismatch at src/main.motl:3:34: `reply` is declared `array 80 of u8`
 
 The string escapes are `\n`, `\t`, `\r`, `\\`, `\"` and `\u{...}`.
 
-**Slices are made at the call.** `buffer from got until length(values: buffer)` is a slice: a view of part of an array, half-open, `u64` positions. In MotL a slice exists only as an argument. You can't keep one in a variable or a struct. That shapes the rest of this program: positions are kept as pairs of `u64`, and slices are made from them when a function needs one.
+**Slices are made at the call.** `buffer from 0 until 4_096` is a slice: a view of part of an array, half-open, `u64` positions. In MotL a slice exists only as an argument. You can't keep one in a variable or a struct. That shapes the rest of this program: positions are kept as pairs of `u64`, and slices are made from them when a function needs one.
 
 ## 2. Searching bytes
 
@@ -148,21 +148,20 @@ public function has_at
   takes haystack: slice of u8,
   position: u64, needle: slice of u8
   returns bool
- if greater(
-   add(position,
-   length(values: needle)),
+ let span: u64 = length(values: needle);
+ let limit: u64 = add(position, span);
+ if greater(limit,
    length(values: haystack)) then
   return false;
  end if
- for index in 0 until length(
-   values: needle) do
+ for index in 0 until span do
+  let place: u64 = add(position, index);
   let byte: u8 =
-    haystack at add(position,
-    index) otherwise
+    haystack at place otherwise
    return false;
   end otherwise
-  if not_equal(byte,
-    needle at index) then
+  let want: u8 = needle at index;
+  if not_equal(byte, want) then
    return false;
   end if
  end for
@@ -171,15 +170,13 @@ end function
 ```
 
 - `public` makes it visible to other modules. Without it, other modules get `not_public`.
-- `for index in 0 until length(values: needle) do` counts from 0 up to, but not including, `length(values: needle)`. The literal `0` takes the type of `length(...)`, which is `u64`. Names need at least two characters, so `index` instead of `i`.
-- **An index must be proven in range, or handled.** `needle at index` is proven by the loop: `index` stops before `length(values: needle)`. Nothing proves that `add(position, index)` is inside `haystack`, so that index gets a handler. Its `otherwise` block runs when the index is past the end. Leave the handler off and you get `unproven_index`, whose help shows both ways.
+- `for index in 0 until span do` counts from 0 up to, but not including, `span`. The literal `0` takes the type of `span`, which is `u64`. Names need at least two characters, so `index` instead of `i`.
+- **An index must be proven in range, or handled.** `needle at index` is proven by the loop: `index` stops before `span`, and a `let` of `length(values: needle)` counts as that length. Nothing proves that `place` is inside `haystack`, so that index gets a handler. Its `otherwise` block runs when the index is past the end. Leave the handler off and you get `unproven_index`, whose help shows both ways.
 
-**`and` and `or` stop early.** `and` runs its second argument only when the first is `true`, and a `less` check on an index proves it there:
+**`and` and `or` stop early.** `and` runs its second argument only when the first is `true`, and a `less` check on an index proves it there. Here `size` is a `let` of `length(values: haystack)`:
 
 ```motl
-return and(
-  less(index,
-  length(values: haystack)),
+return and(less(index, size),
   equal(haystack at index, want));
 ```
 
@@ -196,20 +193,21 @@ constant letter: array of u8 =
   bytes_of(text: "o");
 
 test "has_at matches at a position"
- expect(
-   condition: has_at(haystack: hello,
-   position: 6, needle: world));
- expect(
-   condition: not(
+ let found: bool =
+   has_at(haystack: hello, position: 6,
+   needle: world);
+ expect(condition: found);
+ let one_less: bool =
    has_at(haystack: hello, position: 5,
-   needle: world)));
+   needle: world);
+ expect(condition: not(one_less));
 end test
 
 test "has_at is false past the end"
- expect(
-   condition: not(
+ let late: bool =
    has_at(haystack: hello, position: 8,
-   needle: world)));
+   needle: world);
+ expect(condition: not(late));
 end test
 ```
 
@@ -252,31 +250,34 @@ test "find returns the first match at or after start"
  expect_equal(got: second, expected: 7);
 end test
 
-test "find returns none when there is no match"
- expect(
-   condition: not(
-   is_some(
-   value: find(haystack: hello,
-   start: 8, needle: letter))));
- expect(
-   condition: not(
-   is_some(
-   value: find(haystack: letter,
-   start: 0, needle: world))));
+test "find returns none past the last match"
+ let late: optional u64 =
+   find(haystack: hello, start: 8,
+   needle: letter);
+ let found: bool = is_some(value: late);
+ expect(condition: not(found));
+end test
+
+test "find returns none for a longer needle"
+ let big: optional u64 =
+   find(haystack: letter, start: 0,
+   needle: world);
+ let found: bool = is_some(value: big);
+ expect(condition: not(found));
 end test
 
 test "ends_with"
  expect(
    condition: ends_with(haystack: hello,
    needle: world));
- expect(
-   condition: not(
+ let bigger: bool =
    ends_with(haystack: world,
-   needle: hello)));
- expect(
-   condition: not(
+   needle: hello);
+ expect(condition: not(bigger));
+ let letter_end: bool =
    ends_with(haystack: hello,
-   needle: letter)));
+   needle: letter);
+ expect(condition: not(letter_end));
 end test
 ```
 
@@ -303,13 +304,12 @@ public function read_head
   takes inout peer: connection,
   inout buffer: slice of u8
   returns optional u64 fails net_error
+ let size: u64 = length(values: buffer);
  mutable got: u64 = 0;
- while less(got,
-   length(values: buffer)) do
+ while less(got, size) do
   let count: u64 =
     connection_read(inout peer,
-    inout buffer: buffer from got until length(
-    values: buffer),
+    inout buffer: buffer from got until size,
     timeout_milliseconds: 5_000) otherwise fail;
   if equal(count, 0) then
    return none;
@@ -330,7 +330,7 @@ end function
 
 - `use bytes;` makes the module available as `bytes`, and its `public` items as `bytes.find`. A `use` that nothing mentions is an error (`unused_use`), so the `use` line won't compile until `bytes.find` appears below it.
 - **The result is `optional u64 fails net_error`.** It has three outcomes, and the caller handles each one. A network error comes through `fail`. A full buffer or an early close comes back as `none`. A complete head comes back as `some(length)`.
-- `inout buffer: slice of u8` is a slice the function may write into. The caller's array changes. `buffer from got until length(values: buffer)` hands `connection_read` the part not yet filled.
+- `inout buffer: slice of u8` is a slice the function may write into. The caller's array changes. `buffer from got until size` hands `connection_read` the part not yet filled.
 - `fail read_failure;` passes the error on. You can't write `fail;` with no error, or let it pass silently. Every error is named where it goes.
 - `let found ... otherwise` with `continue;` inside unwraps an optional. If there's no blank line yet, it reads more.
 
@@ -348,8 +348,9 @@ constant space: array of u8 =
 constant slash: array of u8 =
   bytes_of(text: "/");
 
+// The method and the space after it.
 constant get_word: array of u8 =
-  bytes_of(text: "GET");
+  bytes_of(text: "GET ");
 
 constant http_10: array of u8 =
   bytes_of(text: "HTTP/1.0");
@@ -377,64 +378,58 @@ public function parse_request_line
    needle: crlf) otherwise
   return none;
  end otherwise
- let first_space: u64 =
+ let method_end: u64 =
    bytes.find(
    haystack: head from 0 until line_end,
    start: 0, needle: space) otherwise
   return none;
  end otherwise
- let path_low: u64 =
-   add(first_space, 1);
- let second_space: u64 =
+ let path_low: u64 = add(method_end, 1);
+ let path_high: u64 =
    bytes.find(
    haystack: head from 0 until line_end,
    start: path_low,
    needle: space) otherwise
   return none;
  end otherwise
- let version_low: u64 =
-   add(second_space, 1);
- if not_equal(
-   subtract(line_end, version_low),
-   8) then
+ let version: u64 = add(path_high, 1);
+ let want_end: u64 = add(version, 8);
+ if not_equal(line_end, want_end) then
   return none;
  end if
  let is_10: bool =
    bytes.has_at(haystack: head,
-   position: version_low,
-   needle: http_10);
+   position: version, needle: http_10);
  let is_11: bool =
    bytes.has_at(haystack: head,
-   position: version_low,
-   needle: http_11);
+   position: version, needle: http_11);
  if not(or(is_10, is_11)) then
   return none;
  end if
- if equal(first_space, 0) then
+ if equal(method_end, 0) then
   return none;
  end if
- if not(
+ let has_slash: bool =
    bytes.has_at(haystack: head,
-   position: path_low,
-   needle: slash)) then
+   position: path_low, needle: slash);
+ if not(has_slash) then
   return none;
  end if
  let is_get: bool =
-   and(equal(first_space, 3),
    bytes.has_at(haystack: head,
-   position: 0, needle: get_word));
+   position: 0, needle: get_word);
  return some make request_line(is_get,
-   path_low, path_high: second_space);
+   path_low, path_high);
 end function
 ```
 
 - **`request_line` holds positions, not slices.** The caller makes the slice when it needs it: `buffer from line.path_low until line.path_high`. This is the "index pairs" the brief asks for.
 - A struct literal names every field, in declaration order. A field out of order is `field_order`, and a missing one is `missing_field`.
-- Searching `head from 0 until line_end` keeps the spaces from being found in the headers.
+- `method_end` is the first space, and `path_high` is the second. Searching `head from 0 until line_end` keeps the spaces from being found in the headers.
 - The version check covers a third space too. `GET / HTTP/1.0 ` leaves 9 bytes after the second space, not 8.
-- `and(equal(first_space, 3), bytes.has_at(...))` is safe either way, because `has_at` handles its own indexes.
+- `get_word` holds the space after `GET`, so it matches only a method that is exactly `GET`. A head shorter than that is safe too, because `has_at` handles its own indexes.
 
-The tests use constants for whole requests, typed `array of u8`, so there is nothing to count.
+The tests use constants for whole requests, typed `array of u8`, so there is nothing to count. A helper, `expect_bad`, checks that a line doesn't parse.
 
 ```motl
 constant simple: array of u8 =
@@ -468,10 +463,10 @@ test "parses a GET"
   return;
  end otherwise
  expect(condition: line.is_get);
- expect_equal(got: line.path_low,
-   expected: 4);
- expect_equal(got: line.path_high,
-   expected: 5);
+ let low: u64 = line.path_low;
+ expect_equal(got: low, expected: 4);
+ let high: u64 = line.path_high;
+ expect_equal(got: high, expected: 5);
 end test
 
 test "parses another method and finds its path"
@@ -482,33 +477,27 @@ test "parses another method and finds its path"
   return;
  end otherwise
  expect(condition: not(line.is_get));
- expect_equal(got: line.path_low,
-   expected: 5);
- expect_equal(got: line.path_high,
-   expected: 16);
+ let low: u64 = line.path_low;
+ expect_equal(got: low, expected: 5);
+ let high: u64 = line.path_high;
+ expect_equal(got: high, expected: 16);
 end test
 
+// Expects head's first line not to
+// parse.
+function expect_bad
+  takes head: slice of u8
+ let line: optional request_line =
+   parse_request_line(head);
+ let found: bool = is_some(value: line);
+ expect(condition: not(found));
+end function
+
 test "rejects lines of the wrong shape"
- expect(
-   condition: not(
-   is_some(
-   value: parse_request_line(
-   head: garbage))));
- expect(
-   condition: not(
-   is_some(
-   value: parse_request_line(
-   head: no_slash))));
- expect(
-   condition: not(
-   is_some(
-   value: parse_request_line(
-   head: bad_version))));
- expect(
-   condition: not(
-   is_some(
-   value: parse_request_line(
-   head: extra_space))));
+ expect_bad(head: garbage);
+ expect_bad(head: no_slash);
+ expect_bad(head: bad_version);
+ expect_bad(head: extra_space);
 end test
 ```
 
@@ -633,31 +622,31 @@ public function write_head
    outcome) otherwise
   fail format_error.no_room;
  end otherwise
- set position to add(position,
-   status_length);
+ set position to
+   add(position, status_length);
  let type_label_length: u64 =
    copy_bytes(inout destination: out,
    position,
    source: type_label) otherwise
   fail format_error.no_room;
  end otherwise
- set position to add(position,
-   type_label_length);
+ set position to
+   add(position, type_label_length);
  let type_length: u64 =
    write_type(inout out, position,
    kind) otherwise
   fail format_error.no_room;
  end otherwise
- set position to add(position,
-   type_length);
+ set position to
+   add(position, type_length);
  let length_label_length: u64 =
    copy_bytes(inout destination: out,
    position,
    source: length_label) otherwise
   fail format_error.no_room;
  end otherwise
- set position to add(position,
-   length_label_length);
+ set position to
+   add(position, length_label_length);
  let digits: u64 =
    format_u64(inout buffer: out,
    position,
@@ -725,7 +714,7 @@ public function write_error
 
 Build the body in a small local buffer first, with `write_status` and a newline, so you know its length. Then write the head with that length, then copy the body after it.
 
-These tests check all four. They use one helper, `same`, that's worth keeping:
+These tests check all four. They use two helpers, and `same` is worth keeping:
 
 ```motl
 constant root: array of u8 =
@@ -757,19 +746,28 @@ constant missing: array of u8 =
 function same
   takes left: slice of u8,
   right: slice of u8 returns bool
- return and(
-   equal(length(values: left),
-   length(values: right)),
-   bytes.has_at(haystack: left,
-   position: 0, needle: right));
+ let size: u64 = length(values: left);
+ let other: u64 = length(values: right);
+ if not_equal(size, other) then
+  return false;
+ end if
+ return bytes.has_at(haystack: left,
+   position: 0, needle: right);
+end function
+
+// True if path's content type is kind.
+function has_type
+  takes path: slice of u8, kind: content
+  returns bool
+ let got: content = content_type(path);
+ return equal(got, kind);
 end function
 
 test "the root means index.html"
  mutable out: array 64 of u8 =
    fill(value: 0);
  let out_length: u64 =
-   file_name(
-   inout out: out from 0 until 64,
+   file_name(inout out,
    path: root) otherwise
   expect(condition: false);
   return;
@@ -784,8 +782,7 @@ test "a path loses its first slash"
  mutable out: array 64 of u8 =
    fill(value: 0);
  let out_length: u64 =
-   file_name(
-   inout out: out from 0 until 64,
+   file_name(inout out,
    path: notes) otherwise
   expect(condition: false);
   return;
@@ -800,8 +797,7 @@ test "a path that doesn't fit fails"
  mutable out: array 8 of u8 =
    fill(value: 0);
  let out_length: u64 =
-   file_name(
-   inout out: out from 0 until 8,
+   file_name(inout out,
    path: notes) otherwise
   expect(
     condition: equal(failure,
@@ -814,29 +810,24 @@ end test
 
 test "content types come from the extension"
  expect(
-   condition: equal(
-   content_type(path: index_full),
-   content.html));
+   condition: has_type(path: index_full,
+   kind: content.html));
  expect(
-   condition: equal(
-   content_type(path: notes),
-   content.text));
+   condition: has_type(path: notes,
+   kind: content.text));
  expect(
-   condition: equal(
-   content_type(path: logo),
-   content.png));
+   condition: has_type(path: logo,
+   kind: content.png));
  expect(
-   condition: equal(
-   content_type(path: folder),
-   content.binary));
+   condition: has_type(path: folder,
+   kind: content.binary));
 end test
 
 test "writes a 200 head"
  mutable out: array 128 of u8 =
    fill(value: 0);
  let head_length: u64 =
-   write_head(
-   inout out: out from 0 until 128,
+   write_head(inout out,
    outcome: status.ok,
    kind: content.html,
    body_length: 1_234) otherwise
@@ -853,8 +844,7 @@ test "writes a whole error response"
  mutable out: array 128 of u8 =
    fill(value: 0);
  let reply_length: u64 =
-   write_error(
-   inout out: out from 0 until 128,
+   write_error(inout out,
    outcome: status.not_found) otherwise
   expect(condition: false);
   return;
@@ -866,7 +856,7 @@ test "writes a whole error response"
 end test
 ```
 
-`mutable out: array 64 of u8 = fill(value: 0);` makes an array with every byte 0. `fill` takes its size from the declared type.
+`mutable out: array 64 of u8 = fill(value: 0);` makes an array with every byte 0. `fill` takes its size from the declared type. `inout out` passes the whole array as a slice.
 
 ## 6. Serving files
 
@@ -899,13 +889,21 @@ function serve
    fill(value: 0);
  let head: optional u64 =
    request.read_head(inout peer,
-   inout buffer: buffer from 0 until 4_096) otherwise
+   inout buffer) otherwise
   return false;
  end otherwise
- respond(inout peer,
-   buffer: buffer from 0 until 4_096,
-   head);
+ respond(inout peer, buffer, head);
  return true;
+end function
+
+// Closes input. A failure to close
+// leaves nothing more to do.
+function close_file
+  takes sink input: file
+ file_close(
+   sink handle: input) otherwise
+  return;
+ end otherwise
 end function
 
 // Answers the request in buffer. Any
@@ -926,8 +924,10 @@ function respond
     outcome: response.status.bad_request);
   return;
  end otherwise
+ let low: u64 = line.path_low;
+ let high: u64 = line.path_high;
  if request.has_dot_dot(
-   path: buffer from line.path_low until line.path_high)
+   path: buffer from low until high)
    then
   send_error(inout peer,
     outcome: response.status.bad_request);
@@ -941,9 +941,8 @@ function respond
  mutable name: array 1_024 of u8 =
    fill(value: 0);
  let name_length: u64 =
-   response.file_name(
-   inout out: name from 0 until 1_024,
-   path: buffer from line.path_low until line.path_high) otherwise
+   response.file_name(inout out: name,
+   path: buffer from low until high) otherwise
   send_error(inout peer,
     outcome: response.status.not_found);
   return;
@@ -958,10 +957,7 @@ function respond
  let size: u64 =
    file_size(
    inout handle: input) otherwise
-  file_close(
-    sink handle: input) otherwise
-   return;
-  end otherwise
+  close_file(sink input);
   send_error(inout peer,
     outcome: response.status.not_found);
   return;
@@ -972,45 +968,32 @@ function respond
    response.content_type(
    path: name from 0 until name_length);
  let out_length: u64 =
-   response.write_head(
-   inout out: out from 0 until 256,
+   response.write_head(inout out,
    outcome: response.status.ok, kind,
    body_length: size) otherwise
-  file_close(
-    sink handle: input) otherwise
-   return;
-  end otherwise
+  close_file(sink input);
   return;
  end otherwise
  send_all(inout peer,
    bytes: out from 0 until out_length) otherwise
-  file_close(
-    sink handle: input) otherwise
-   return;
-  end otherwise
+  close_file(sink input);
   return;
  end otherwise
  send_body(inout peer, inout input,
    size) otherwise
-  file_close(
-    sink handle: input) otherwise
-   return;
-  end otherwise
+  close_file(sink input);
   return;
  end otherwise
- file_close(
-   sink handle: input) otherwise
-  return;
- end otherwise
+ close_file(sink input);
 end function
 ```
 
 - `send_error`, `send_all` and `send_body` are yours, below. The package compiles once they exist.
 - `read_head`'s three outcomes are handled in two places. A network error (a silent client times out) means no reply, and `serve` returns `false`. `none` reaches `respond`, which sends a 400.
-- `respond` takes `buffer` as a plain `slice of u8`, because it only reads it. The caller's `mutable` is passed as a slice.
+- `respond` takes `buffer` as a plain `slice of u8`, because it only reads it. The caller's `mutable` is passed by name, as a slice of the whole array.
 - Types and variants from another module are written `request.request_line` and `response.status.bad_request`.
-- `buffer from line.path_low until line.path_high` is where the index pairs become a slice again.
-- **`input` is closed on every path out of `respond`.** Count them: after `file_size`, `write_head`, `send_all` and `send_body` fail, and at the end. Closing can fail too, and that needs its own handler. Delete any one of those `file_close` calls and the compiler names the line where `input` leaks.
+- `buffer from low until high` is where the index pairs become a slice again.
+- **`input` is closed on every path out of `respond`.** Count them: after `file_size`, `write_head`, `send_all` and `send_body` fail, and at the end. Closing can fail too, and `close_file` handles that in one place. Passing `input` to it with `sink` consumes it. Delete any one of those `close_file` calls and the compiler names the line where `input` leaks.
 
 **Why `file_open_under`, not `file_open_read`.** Opening `www/` followed by the path with `file_open_read` would pass the checker's `..` cases and still be wrong in three ways. An earlier version of this tutorial did that, and [fuzz_http.py](../fuzz_http.py) found all three:
 

@@ -95,8 +95,8 @@ function main
  mutable got: u64 =
    pair(values, first: 0, second: 3);
  print_u64(value: got);
- set got to pair(values, first: 0,
-   second: 4);
+ set got to
+   pair(values, first: 0, second: 4);
  print_u64(value: got);
  print(text: "\n");
  show(values, place: 2);
@@ -106,8 +106,8 @@ function main
  set got to sum_at(values, places);
  print_u64(value: got);
  print(text: "\n");
- set got to find_small(values,
-   limit: 0);
+ set got to
+   find_small(values, limit: 0);
  print_u64(value: got);
  print(text: "\n");
  let place: u64 = 1;

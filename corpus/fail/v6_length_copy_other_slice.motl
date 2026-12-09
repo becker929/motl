@@ -1,4 +1,4 @@
-// expect: error unproven_index 11:33
+// expect: error unproven_index 12:12
 // A copy of one slice's length proves
 // nothing about another slice (SPEC.md
 // section 7.3).
@@ -8,7 +8,8 @@ function copy_values
  let count: u64 =
    length(values: target);
  for index in 0 until count do
-  set target at index to source at index;
+  set target at index to
+    source at index;
  end for
 end function
 
