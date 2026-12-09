@@ -11,6 +11,6 @@ function greatest_common_divisor takes first: i64, second: i64 returns i64
 end function
 
 function main
- print_i64(value: greatest_common_divisor(first: 1071, second: 462));
+ print_i64(value: greatest_common_divisor(first: 1_071, second: 462));
  print(text: "\n");
 end function

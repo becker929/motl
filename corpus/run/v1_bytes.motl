@@ -22,7 +22,7 @@ function main
  print_bytes(bytes: buffer from 0 until add(position, 1));
  let tiny: array 2 of u8 = array(0, 0);
  mutable room: array 2 of u8 = tiny;
- let wrote: u64 = format_u64(inout buffer: room from 0 until 2, position: 0, value: 12345) otherwise
+ let wrote: u64 = format_u64(inout buffer: room from 0 until 2, position: 0, value: 12_345) otherwise
   print_bool(value: equal(failure, format_error.no_room));
   print(text: "\n");
   return;

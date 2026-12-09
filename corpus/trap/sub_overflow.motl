@@ -1,4 +1,4 @@
 // expect: trap overflow
 function main
- print_i64(value: subtract(negate(9223372036854775807), 2));
+ print_i64(value: subtract(negate(9_223_372_036_854_775_807), 2));
 end function

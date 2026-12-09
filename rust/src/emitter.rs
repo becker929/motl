@@ -343,8 +343,9 @@ impl<'a> Em<'a> {
                 Some(arg) => format!("-{}", arg.text),
                 None => String::new(),
             },
+            // digits may be grouped with `_`, which C doesn't allow
+            ExprKind::Float => e.text.replace('_', ""),
             ExprKind::Int(_)
-            | ExprKind::Float
             | ExprKind::Str(_)
             | ExprKind::Bool(_)
             | ExprKind::None
@@ -413,7 +414,9 @@ impl<'a> Em<'a> {
             }
             ExprKind::Path(path) => self.path(path),
             ExprKind::Call { .. } => self.call(e).0,
-            ExprKind::Str(_) | ExprKind::Int(_) | ExprKind::Float => e.text.clone(),
+            ExprKind::Str(_) => e.text.clone(),
+            // digits may be grouped with `_`, which C doesn't allow
+            ExprKind::Int(_) | ExprKind::Float => e.text.replace('_', ""),
         }
     }
 

@@ -212,6 +212,12 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "bad_number.grouping",
+        message: r#"The digits of `${run}` are grouped wrongly."#,
+        help: r#"Group digits from the right, by threes in decimal and octal and by fours in hex and binary: `${grouped}`. Or write them with no `_` at all."#,
+        names: false,
+    },
+    Template {
         key: "bad_number.letters",
         message: r#"A number can't run straight into letters: `${run}`."#,
         help: r#"Names start with a letter, and numbers stand alone. Separate them with a space or a comma."#,

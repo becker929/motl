@@ -562,6 +562,7 @@ impl<'a> Fx<'a> {
     }
 
     fn float_lit(&mut self, digits: &str, e: &Expr, expected: Option<&Type>) -> Type {
+        let digits = &digits.replace('_', "");
         let t = match expected {
             Some(t @ (Type::F32 | Type::F64)) => t.clone(),
             Some(t @ Type::Int(_)) => {

@@ -1,11 +1,11 @@
 // expect: exit 0
 function main
  let third: f64 = divide(1.0, 3.0);
- print_i64(value: truncate multiply(third, 1000000.0) to i64);
+ print_i64(value: truncate multiply(third, 1_000_000.0) to i64);
  print(text: " ");
  print_bool(value: equal(add(0.1, 0.2), 0.3));
  print(text: " ");
- print_i64(value: truncate multiply(fused_multiply_add(0.1, 10.0, negate(1.0)), 100000000000000000000.0) to i64);
+ print_i64(value: truncate multiply(fused_multiply_add(0.1, 10.0, negate(1.0)), 100_000_000_000_000_000_000.0) to i64);
  print(text: " ");
  print_i64(value: truncate subtract(multiply(0.1, 10.0), 1.0) to i64);
  print(text: " ");

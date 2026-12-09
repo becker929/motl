@@ -52,7 +52,20 @@ fn parse(src: &str) -> Option<Parsed> {
         let pieces = (from..to)
             .filter(|i| !layout.dropped.contains(i))
             .filter_map(|i| tokens.get(i).map(|t| (i, t)))
-            .map(|(index, t)| Piece { text: t.text.clone(), kind: t.kind.clone(), index })
+            .map(|(index, t)| {
+                // numbers are stored with their digits grouped (SPEC.md section 3)
+                let text = match t.kind {
+                    TokenKind::Int(_) | TokenKind::Float => crate::lexer::grouped(&t.text),
+                    TokenKind::Str(_)
+                    | TokenKind::Char(_)
+                    | TokenKind::Ident(_)
+                    | TokenKind::Keyword(_)
+                    | TokenKind::Punct(_)
+                    | TokenKind::Eof
+                    | TokenKind::Error => t.text.clone(),
+                };
+                Piece { text, kind: t.kind.clone(), index }
+            })
             .collect();
         lines.push(Line::Code { depth: usize::try_from(depth).unwrap_or(0), pieces });
     }

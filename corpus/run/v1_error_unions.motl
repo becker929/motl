@@ -15,7 +15,7 @@ function parse_digits takes text: slice of u8 returns u64 fails parse_error
   if or(less(character, 48), greater(character, 57)) then
    fail parse_error.bad_digit;
   end if
-  if greater(value, 1000000) then
+  if greater(value, 1_000_000) then
    fail parse_error.too_big;
   end if
   let digit: u64 = subtract(character, 48);

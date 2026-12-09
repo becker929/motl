@@ -65,8 +65,12 @@ Tokens are matched at the current position by trying these patterns in order. Th
 ```
 space    [ \n]+
 comment  //[\x20-\x7e]*
-float    (?:0|[1-9][0-9]*)\.[0-9]+(?![A-Za-z0-9_.])
-int      (?:0x[0-9a-f]+|0o[0-7]+|0b[01]+|0|[1-9][0-9]*)(?![A-Za-z0-9_])(?!\.(?!\.))
+float    (?:0|DEC)\.[0-9]+(?![A-Za-z0-9_.])
+int      (?:0x(?:HEX)|0o(?:OCT)|0b(?:BIN)|0|DEC)(?![A-Za-z0-9_])(?!\.(?!\.))
+DEC      [1-9](?:[0-9]*|[0-9]{0,2}(?:_[0-9]{3})+)
+HEX      [0-9a-f]+|[0-9a-f]{1,4}(?:_[0-9a-f]{4})+
+OCT      [0-7]+|[0-7]{1,3}(?:_[0-7]{3})+
+BIN      [01]+|[01]{1,4}(?:_[01]{4})+
 ident    (?=[A-Za-z0-9_]{2,31}(?![A-Za-z0-9_]))[a-z][a-z0-9]*(?:_[a-z0-9]+)*(?![A-Za-z0-9_])
 string   "(?:[\x20\x21\x23-\x5b\x5d-\x7e]|\\[ntr\\"]|\\u\{UHEX\})*"
 char     '(?:[\x20-\x26\x28-\x5b\x5d-\x7e]|\\[ntr\\']|\\u\{CHEX\})'
@@ -74,6 +78,8 @@ UHEX     [0-8bcef]|1[0-9a-f]|7f|[89a-f][0-9a-f]|[1-9a-f][0-9a-f]{2}|[1-9a-ce-f][
 CHEX     [0-8bcef]|1[0-9a-f]|7f
 punct    _(?![A-Za-z0-9_])|=(?!=)|\.(?!\.)|[(),:;]
 ```
+
+A number's digits may be grouped with `_`, from the right: by threes in decimal and octal, by fours in hex and binary, and only in the whole part of a float. The stored form (section 4.1) always groups them: `1_000`, `0xdead_beef`, `0b1_0101`, `12_345.678`. Digits grouped any other way are `bad_number`.
 
 `space` and `comment` produce no token. The lookaheads include uppercase letters on purpose: `abC`, `12AB` and `0X1f` must fail as one piece, so the error points at the start of the whole word, not at its uppercase letter. A comment runs to the end of the line, so the `\n` after it is `space`.
 

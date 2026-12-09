@@ -1,4 +1,4 @@
 // expect: error literal_range 3:19
 function main
- print_i64(value: 9223372036854775808);
+ print_i64(value: 9_223_372_036_854_775_808);
 end function

@@ -261,6 +261,11 @@ H: After `0b`, use only the digits `0` and `1`.
 M: `${run}` is not a valid number.
 H: A float has digits on both sides of its point and no exponent, like `1.0` or `0.25`. A whole number has no point: `${before}`.
 
+[bad_number.grouping]
+# Digits joined by _ in groups of the wrong size. ${grouped} is the run grouped as SPEC.md section 3 says.
+M: The digits of `${run}` are grouped wrongly.
+H: Group digits from the right, by threes in decimal and octal and by fours in hex and binary: `${grouped}`. Or write them with no `_` at all.
+
 [bad_number.letters]
 # Anything else: digits running into letters or _.
 M: A number can't run straight into letters: `${run}`.

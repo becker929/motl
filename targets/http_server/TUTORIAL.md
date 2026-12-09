@@ -50,7 +50,7 @@ constant localhost: array 4 of u8 = array(127, 0, 0, 1);
 constant reply: array 86 of u8 = bytes_of(text: "HTTP/1.0 404 Not Found\r\nContent-Type: text/plain\r\nContent-Length: 14\r\n\r\n404 Not Found\n");
 
 function main
- mutable server: listener = tcp_listen(address: localhost, port: 8089, backlog: 16) otherwise
+ mutable server: listener = tcp_listen(address: localhost, port: 8_089, backlog: 16) otherwise
   print(text: "can't listen on 127.0.0.1:8089\n");
   exit(code: add(convert failure to i64, 1));
  end otherwise
@@ -59,7 +59,7 @@ function main
    continue;
   end otherwise
   answer(inout peer);
-  connection_close(sink peer, linger_milliseconds: 2000) otherwise
+  connection_close(sink peer, linger_milliseconds: 2_000) otherwise
    continue;
   end otherwise
  end while
@@ -69,12 +69,12 @@ function main
 end function
 
 function answer takes inout peer: connection
- mutable buffer: array 4096 of u8 = fill(value: 0);
- let got: u64 = connection_read(inout peer, inout buffer: buffer from 0 until 4096, timeout_milliseconds: 5000) otherwise
+ mutable buffer: array 4_096 of u8 = fill(value: 0);
+ let got: u64 = connection_read(inout peer, inout buffer: buffer from 0 until 4_096, timeout_milliseconds: 5_000) otherwise
   return;
  end otherwise
  _ = got;
- let sent: u64 = connection_write(inout peer, bytes: reply from 0 until 86, timeout_milliseconds: 5000) otherwise
+ let sent: u64 = connection_write(inout peer, bytes: reply from 0 until 86, timeout_milliseconds: 5_000) otherwise
   return;
  end otherwise
  _ = sent;
@@ -233,7 +233,7 @@ constant blank_line: array 4 of u8 = bytes_of(text: "\r\n\r\n");
 public function read_head takes inout peer: connection, inout buffer: slice of u8 returns optional u64 fails net_error
  mutable got: u64 = 0;
  while less(got, length(values: buffer)) do
-  let count: u64 = connection_read(inout peer, inout buffer: buffer from got until length(values: buffer), timeout_milliseconds: 5000) otherwise fail;
+  let count: u64 = connection_read(inout peer, inout buffer: buffer from got until length(values: buffer), timeout_milliseconds: 5_000) otherwise fail;
   if equal(count, 0) then
    return none;
   end if
@@ -564,7 +564,7 @@ end test
 
 test "writes a 200 head"
  mutable out: array 128 of u8 = fill(value: 0);
- let head_length: u64 = write_head(inout out: out from 0 until 128, outcome: status.ok, kind: content.html, body_length: 1234) otherwise
+ let head_length: u64 = write_head(inout out: out from 0 until 128, outcome: status.ok, kind: content.html, body_length: 1_234) otherwise
   expect(condition: false);
   return;
  end otherwise
@@ -603,11 +603,11 @@ constant web_root: array 3 of u8 = bytes_of(text: "www");
 // Reads one request and answers it. Returns false if the client failed or
 // timed out before sending a whole head, so it got no reply.
 function serve takes inout peer: connection returns bool
- mutable buffer: array 4096 of u8 = fill(value: 0);
- let head: optional u64 = request.read_head(inout peer, inout buffer: buffer from 0 until 4096) otherwise
+ mutable buffer: array 4_096 of u8 = fill(value: 0);
+ let head: optional u64 = request.read_head(inout peer, inout buffer: buffer from 0 until 4_096) otherwise
   return false;
  end otherwise
- respond(inout peer, buffer: buffer from 0 until 4096, head);
+ respond(inout peer, buffer: buffer from 0 until 4_096, head);
  return true;
 end function
 
@@ -629,8 +629,8 @@ function respond takes inout peer: connection, buffer: slice of u8, head: option
   send_error(inout peer, outcome: response.status.not_allowed);
   return;
  end if
- mutable name: array 1024 of u8 = fill(value: 0);
- let name_length: u64 = response.file_name(inout out: name from 0 until 1024, path: buffer from line.path_low until line.path_high) otherwise
+ mutable name: array 1_024 of u8 = fill(value: 0);
+ let name_length: u64 = response.file_name(inout out: name from 0 until 1_024, path: buffer from line.path_low until line.path_high) otherwise
   send_error(inout peer, outcome: response.status.not_found);
   return;
  end otherwise

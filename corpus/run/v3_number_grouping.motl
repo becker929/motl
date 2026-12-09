@@ -1,0 +1,14 @@
+// expect: exit 0
+// Digits are grouped from the right: threes in decimal, fours in hex and binary.
+function main
+ print_u64(value: 1_000_000);
+ print(text: " ");
+ print_u64(value: 0xdead_beef);
+ print(text: " ");
+ print_u64(value: 0b1_0101);
+ print(text: " ");
+ print_u64(value: 0o1_777);
+ print(text: " ");
+ print_i64(value: truncate 12_345.5 to i64);
+ print(text: "\n");
+end function
