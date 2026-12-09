@@ -62,6 +62,7 @@
     <div id="welcome">
       <h2>MotL IDE</h2>
       <p>Your packages are in the Workspace. Open <code>scratch/src/main.motl</code> to start, or make a new program.</p>
+      <p>Errors show as you type. This page checks and formats code itself, with the compiler built for WebAssembly.</p>
       <p>Run builds and runs the open file's package with every compiler. Test runs its tests. Debug stops at <code>main</code>: tap a line number to set a breakpoint.</p>
       <p>MotL source holds the language itself: the spec, the three compilers, the runtime and the corpus. You can read and change all of it.</p>
       <div class="row">
@@ -106,6 +107,7 @@
   </div>
   <div id="dockBody">
     <div class="dtabs" role="tablist">
+      <button class="tab" data-panel="check" role="tab">Check</button>
       <button class="tab" data-panel="output" role="tab">Output</button>
       <button class="tab" data-panel="tests" role="tab">Tests</button>
       <button class="tab" data-panel="debug" role="tab">Debug</button>
@@ -116,6 +118,8 @@
 </section>
 
 <script src="highlight.js"></script>
+<script src="wasi.js"></script>
+<script src="motlc.js"></script>
 <script src="ide.js"></script>
 </body>
 </html>

@@ -13,15 +13,22 @@ Endpoints (JSON):
     POST /api/new {root, path, kind}      kind: file | folder | package (workspace)
     POST /api/rename {root, path, to}     workspace only
     POST /api/delete {root, path}         workspace only
+    POST /api/format {text, stored | indent, width}  the stored form, or a view
+    POST /api/check {files, package, test}  a file's or a package's first error
     POST /api/run {root, path, compilers} build and run a file or package with each compiler
     POST /api/test {root, path, compiler} build and run its tests
     POST /api/debug {action, ...}         start, command and stop debug sessions
     POST /api/job {kind}                  start a repo job (make all, make test ...)
     GET  /api/job?id=N                    its output so far
 
+The page checks and formats code itself, with build/motlc.wasm (`make wasm`;
+rust/README.md, "WebAssembly"), served at /motlc.wasm. /api/check and
+/api/format do the same work here, for a browser that can't run it.
+
 Anyone who can reach the server can edit these files and run programs, so it
 binds 127.0.0.1 only; `tailscale serve` publishes it to your own tailnet.
 """
+import gzip
 import http.server
 import json
 import os
@@ -51,7 +58,13 @@ busy = threading.BoundedSemaphore(3)
 STATIC = {'/': ('index.html', 'text/html; charset=utf-8'),
           '/ide.js': ('ide.js', 'text/javascript; charset=utf-8'),
           '/highlight.js': ('highlight.js', 'text/javascript; charset=utf-8'),
+          '/wasi.js': ('wasi.js', 'text/javascript; charset=utf-8'),
+          '/motlc.js': ('motlc.js', 'text/javascript; charset=utf-8'),
           '/ide.css': ('ide.css', 'text/css; charset=utf-8')}
+# The compiler for the page, as `make wasm` builds it, and the same program
+# built for this Mac, for /api/check.
+WASM = os.path.join(ROOT, 'build', 'motlc.wasm')
+MOTLC_WASM = os.path.join(ROOT, 'rust', 'target', 'release', 'motlc_wasm')
 
 
 class Bad(Exception):
@@ -476,6 +489,34 @@ def format_text(req):
     return {'parsed': True, 'text': out, 'lines': [int(n) for n in origins.split()]}
 
 
+def check(req):
+    """What the page's own check gives, for a browser that can't run it: the
+    native motlc_wasm on the same files. `files` maps paths to text: one
+    .motl file, or with `package` a package's motl.toml, glossary.txt and
+    src/ files. `test` checks as `motlc test` does. Returns {status, stderr}:
+    0, or 1 with the two lines of SPEC.md section 1."""
+    files = req.get('files')
+    if not isinstance(files, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in files.items()):
+        raise Bad('expected files')
+    if sum(len(v) for v in files.values()) > MAX_FILE:
+        raise Bad('request too large')
+    args = ['check'] + (['--test'] if req.get('test') else [])
+    if req.get('package'):
+        args.append('--package')
+        data = b''
+        for path, text in files.items():
+            body = text.encode('utf-8')
+            data += path.encode('utf-8') + b'\n' + str(len(body)).encode() + b'\n' + body
+    elif len(files) == 1:
+        data = next(iter(files.values())).encode('utf-8')
+    else:
+        raise Bad('expected one file, or a package')
+    if not os.path.exists(MOTLC_WASM):
+        raise Bad('The compiler is not built yet. Use Build compilers under MotL source.')
+    p = subprocess.run([MOTLC_WASM, *args], input=data, capture_output=True, timeout=30)
+    return {'status': p.returncode, 'stderr': p.stderr.decode('utf-8', 'replace')}
+
+
 # ---------------------------------------------------------------- HTTP
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -524,6 +565,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return {'saved': True}
         if method == 'POST' and p == '/api/format':
             return format_text(req)
+        if method == 'POST' and p == '/api/check':
+            return check(req)
         if method == 'POST' and p == '/api/new':
             new_item(req.get('root'), req.get('path'), req.get('kind'))
             return {'tree': tree(req.get('root'))}
@@ -558,7 +601,38 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return {'id': start_job(req.get('kind'))}
         raise Bad('not found')
 
+    def send_wasm(self):
+        """build/motlc.wasm, gzipped when the browser takes it, and cached by
+        the browser until `make wasm` changes it."""
+        try:
+            st = os.stat(WASM)
+        except OSError:
+            return self.send(404, {'error': 'build/motlc.wasm is not built: make wasm'})
+        tag = '"%d-%d"' % (st.st_mtime_ns, st.st_size)
+        if self.headers.get('If-None-Match') == tag:
+            self.send_response(304)
+            self.send_header('ETag', tag)
+            self.end_headers()
+            return
+        with open(WASM, 'rb') as f:
+            data = f.read()
+        zipped = 'gzip' in (self.headers.get('Accept-Encoding') or '')
+        if zipped:
+            data = gzip.compress(data, 6)
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/wasm')
+        self.send_header('Content-Length', str(len(data)))
+        self.send_header('Cache-Control', 'no-cache')
+        self.send_header('ETag', tag)
+        self.send_header('Vary', 'Accept-Encoding')
+        if zipped:
+            self.send_header('Content-Encoding', 'gzip')
+        self.end_headers()
+        self.wfile.write(data)
+
     def dispatch(self, method):
+        if method == 'GET' and urllib.parse.urlparse(self.path).path == '/motlc.wasm':
+            return self.send_wasm()
         if method == 'GET' and urllib.parse.urlparse(self.path).path in STATIC:
             name, kind = STATIC[urllib.parse.urlparse(self.path).path]
             with open(os.path.join(HERE, name), 'rb') as f:
