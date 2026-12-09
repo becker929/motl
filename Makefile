@@ -112,7 +112,8 @@ kernel:
 
 # The IDE runs in tmux session motl-ide on 127.0.0.1:8850. It checks and
 # formats in the browser with build/motlc.wasm, or on the server without it.
-play: all wasm
+play: all
+	-$(MAKE) --no-print-directory wasm
 	tmux has-session -t motl-ide 2>/dev/null || tmux new-session -d -s motl-ide ./ide/serve.sh
 	@echo "http://127.0.0.1:8850/"
 

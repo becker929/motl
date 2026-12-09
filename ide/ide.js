@@ -413,6 +413,7 @@
   function checkHtml() {
     const c = state.check;
     if (!c) return '<p class="hint">A MotL file is checked as you type, with the rest of its package.</p>';
+    if (c.failed) return '<div class="outcome bad">The check could not run: ' + esc(c.failed) + '</div>';
     const how = '<p class="hint">Checked ' + (c.where === 'browser' ? 'in this browser' : 'on the server') + ' in ' + c.ms + ' ms.</p>';
     if (!c.error) return '<div class="strip ok">No errors in ' + esc(c.name) + '.</div>' + how;
     return errorCard(c.error) + how;
@@ -523,7 +524,11 @@
 
   function scheduleCheck(delay) {
     clearTimeout(checkTimer);
-    checkTimer = setTimeout(() => checkNow().catch((e) => setSummary('warn', e.message)), delay === undefined ? 250 : delay);
+    checkTimer = setTimeout(() => checkNow().catch((e) => {
+      // Say so in the Check panel only: the status line keeps the last run.
+      state.check = { failed: e.message };
+      if (state.panel === 'check') renderPanel();
+    }), delay === undefined ? 250 : delay);
   }
 
   // The package folder holding root:path, and its tree node, or null.
