@@ -2,6 +2,36 @@
 
 Each row names a choice, the options, and what was decided. Status moves from Open to Leaning to Decided, or to Dropped. The project is early, so a decision can still be reversed if using it shows it is wrong.
 
+## v0.6: phase 5, the engine
+
+**Taken 9 Dec 2026.** Anthony asked Claude to go on through the plan on its own defaults (ROADMAP.md). Every v0.6 row below is Claude's default, made while drawing the `engine` target (targets/engine/README.md) after a survey of what zpkt asks Live to do. A row says which PR builds it once one does. Rows marked Leaning wait for a measurement of the engine.
+
+### Where the engine meets zpkt
+
+| Decision | Options | Decided | Status |
+| --- | --- | --- | --- |
+| What `hands` drives | The Python strings `zpkt.live` sends Live; the app's bus commands; the agent song spec | The agent song spec (`zpkt.app.songbuild`). `zpkt.live` sends Live Python to run against its object model, not named intents, so there is nothing to translate one for one. The song spec is the one stream of named steps from a new song to a bounce, and its bounce is what `ears` measures. A zpkt adapter turns a spec into an engine project and runs the engine where `render.bounce` would ask Live | Decided |
+| The project file | JSON; the song spec itself; lines | Lines, like `render`'s score and `effects`' chain. MotL has no maps or JSON, and the adapter expands patterns, lines, paints and transposes into plain notes in Python, where `zpkt.live.steps.to_notes` already does it | Decided |
+| Time | Bars and steps; beats; frames | Beats from the song's start, as decimals to a thousandth, four to a bar, turned into frames exactly with whole numbers | Decided |
+| Instruments | Host Live's devices and plug-ins; MotL's own | MotL's own: a sampler for kits, and the `realtime` target's synthesizer for every other instrument (Operator, Serum 2 and the rest). Hosting VST3 or AU plug-ins needs C++ and an unbounded host. The engine won't sound like Serum; the gate is the path, and `ears` measures what it gets | Decided |
+| Kits | Samples in the repo; Live's own | Live's: the adapter reads the kit's Drum Rack preset (gzipped XML) for each pad's sample and converts it to 48 kHz. Nothing of Live's library goes in a repo, and the target's fixtures use made-up drum sounds | Decided |
+| Effects | New ones; the `effects` target's | The `effects` target's EQ, compressor, saturator, delay and reverb, sample for sample, streamed. The reference reuses its arithmetic, and the checker confirms the streamed version matches | Decided |
+| Mixer | Live's whole mixer; a small fixed one | Per track a fader, a balance and sends to two returns, `space` (reverb) and `echo` (delay), as ZPKT's mix desk has. No groups, sidechains or master chain | Decided |
+| Automation | Any parameter; a few | The fader, balance, both sends and a synth's cutoff, as straight lines between points. Effect parameters wait for a song that needs them | Decided |
+| Rate | Any; 48000 | 48000 only, as `realtime`. The adapter resamples samples | Decided |
+| Threads | Render tracks on threads; one thread | One thread. It renders offline, so the interpreter runs it too and the corpus keeps two opinions. Playing the engine live waits for phase 6 | Decided |
+
+### The language
+
+| Decision | Options | Decided | Status |
+| --- | --- | --- | --- |
+| A profiler | Instrument the code; sample it from outside | Sample it from outside. `motl.py profile` builds with `-O2 -g` and no sanitizers, which is the program that ships plus line tables, runs it under the system's sampler, and reports time by MotL function and line through the `#line` directives the C already has. Nothing is added to the program, so profiling can't change what it does | Decided |
+| Vectorizable loops | A vector type; operations on whole slices; leave plain loops to clang | Measure first. Profile the engine, then use clang's vectorization remarks to see which hot loops vectorize and why the others don't. A language change comes only for a loop the profile says matters and clang can't vectorize as written | Leaning |
+| Incremental builds | Cache each module's C; cache the whole build; none | Cache the whole build, keyed by a hash of every source, the compiler and the flags, so an unchanged package doesn't rebuild. Per-module C waits until a build of the engine takes more than about 2 s | Leaning |
+| Libraries shared between packages | Package dependencies; copying | Not yet. The engine is one package, and copies what it needs from the earlier targets. Dependencies come with the kernel-as-a-library work | Decided |
+| Threads in the interpreter (v0.5: "reopen at phase 5") | Real threads; one at a time; not yet | Still not yet: the engine renders on one thread. Reopen when it plays live | Decided |
+| Sample-accurate MIDI (v0.5: "waits for phase 5") | Timestamps in frames; the next block | Still the next block. The engine renders from notes, whose frames are exact, and doesn't take MIDI | Decided |
+
 ## v0.5: phase 4, real time
 
 **Taken 9 Dec 2026.** Anthony asked Claude to go on through the plan on its own defaults (ROADMAP.md). Every v0.5 row below is Claude's default, made while drawing the `realtime` target in the proposed syntax. A row says which PR builds it once one does.

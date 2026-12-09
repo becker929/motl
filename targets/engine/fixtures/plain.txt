@@ -1,0 +1,19 @@
+# One bar of drums with nothing set: no bounce, no effects, the defaults.
+tempo 140
+bars 1
+track beat kit
+sample beat 36 kit/kick.wav
+sample beat 38 kit/snare.wav
+sample beat 42 kit/closed.wav
+note beat 0 0.5 42 60
+note beat 0 0.5 36 127
+note beat 0.5 0.5 42 65
+note beat 1 0.5 42 70
+note beat 1 0.5 38 117
+note beat 1.5 0.5 42 75
+note beat 2 0.5 42 80
+note beat 2 0.5 36 107
+note beat 2.5 0.5 42 85
+note beat 3 0.5 42 90
+note beat 3 0.5 38 97
+note beat 3.5 0.5 42 95

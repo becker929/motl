@@ -1,0 +1,151 @@
+$ engine song.txt song.wav drums song_drums.wav bass song_bass.wav keys song_keys.wav perc song_perc.wav
+wrote 66667 frames
+exit 0
+
+$ engine steal.txt steal.wav
+wrote 57600 frames
+exit 0
+
+$ engine edge/edges.txt edges.wav hats edges_hats.wav quiet edges_quiet.wav
+wrote 38400 frames
+exit 0
+
+$ engine plain.txt plain.wav beat plain_beat.wav beat plain_beat_2.wav
+wrote 82285 frames
+exit 0
+
+$ engine bad_word.txt bad.wav
+bad project at line 4
+exit 1
+
+$ engine bad_number.txt bad.wav
+bad project at line 4
+exit 1
+
+$ engine bad_range.txt bad.wav
+bad project at line 4
+exit 1
+
+$ engine bad_length.txt bad.wav
+bad project at line 4
+exit 1
+
+$ engine bad_order.txt bad.wav
+bad project at line 3
+exit 1
+
+$ engine bad_kind.txt bad.wav
+bad project at line 4
+exit 1
+
+$ engine bad_name.txt bad.wav
+bad project at line 3
+exit 1
+
+$ engine bad_twice.txt bad.wav
+bad project at line 5
+exit 1
+
+$ engine bad_tracks.txt bad.wav
+bad project at line 11
+exit 1
+
+$ engine bad_effect.txt bad.wav
+bad project at line 4
+exit 1
+
+$ engine bad_effects.txt bad.wav
+bad project at line 12
+exit 1
+
+$ engine bad_choke.txt bad.wav
+bad project at line 5
+exit 1
+
+$ engine bad_crlf.txt bad.wav
+bad project at line 2
+exit 1
+
+$ engine too_many_notes.txt bad.wav
+bad project at line 65540
+exit 1
+
+$ engine past_end.txt bad.wav
+bad project at line 5
+exit 1
+
+$ engine bad_bounce.txt bad.wav
+bad project at line 3
+exit 1
+
+$ engine first_error.txt bad.wav
+bad project at line 7
+exit 1
+
+$ engine no_tempo.txt bad.wav
+bad project: no tempo
+exit 1
+
+$ engine no_bars.txt bad.wav
+bad project: no bars
+exit 1
+
+$ engine past_end_sample.txt bad.wav
+bad project at line 5
+exit 1
+
+$ engine missing_sample.txt bad.wav
+bad sample at line 6
+exit 1
+
+$ engine not_a_wav.txt bad.wav
+bad sample at line 4
+exit 1
+
+$ engine low_rate.txt bad.wav
+bad sample at line 4
+exit 1
+
+$ engine eight_bit.txt bad.wav
+bad sample at line 4
+exit 1
+
+$ engine missing.txt bad.wav
+can't open the project
+exit 1
+
+$ engine plain.txt bad.wav guitar bad_guitar.wav
+no track guitar
+exit 1
+
+$ engine plain.txt plain.txt
+can't write plain.txt
+exit 1
+
+$ engine plain.txt bad.wav beat song.txt
+can't write song.txt
+exit 1
+
+$ engine plain.txt twice.wav beat twice.wav
+can't write twice.wav
+exit 1
+
+$ engine plain.txt no_folder/bad.wav
+can't write no_folder/bad.wav
+exit 1
+
+$ engine plain.txt
+usage: engine PROJECT MIX [TRACK STEM]...
+exit 2
+
+$ engine plain.txt bad.wav beat
+usage: engine PROJECT MIX [TRACK STEM]...
+exit 2
+
+$ engine song.txt bad.wav drums a.wav bass b.wav keys c.wav perc d.wav drums e.wav
+usage: engine PROJECT MIX [TRACK STEM]...
+exit 2
+
+$ engine 
+usage: engine PROJECT MIX [TRACK STEM]...
+exit 2

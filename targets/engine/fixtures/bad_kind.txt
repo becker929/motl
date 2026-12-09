@@ -1,0 +1,4 @@
+tempo 120
+bars 1
+track d kit
+automate d cutoff 0 300

@@ -1,0 +1,4 @@
+tempo 120
+bars 1
+track d synth
+effect d reverb 0.5 0.5

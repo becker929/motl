@@ -1,0 +1,5 @@
+tempo 120
+bars 1
+track d kit
+choke d 42 46
+choke d 44 46

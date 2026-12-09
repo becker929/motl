@@ -160,7 +160,9 @@ class Synth:
     def set_volume(self, decibels):
         self.volume = 10.0 ** (decibels / 20.0)
 
-    def frame(self):
+    def voices_frame(self):
+        """The voices' frame, before the echo and the volume. The engine
+        target (engine.py) plays these alone."""
         left = right = 0.0
         f = self.tune
         for v in self.voices:
@@ -186,6 +188,10 @@ class Synth:
             out = v.low * v.env * v.gain
             left += out * v.left
             right += out * v.right
+        return left, right
+
+    def frame(self):
+        left, right = self.voices_frame()
         middle = 0.5 * (left + right)
         late_left, late_right = self.line_left[self.place], self.line_right[self.place]
         self.line_left[self.place] = middle + FEEDBACK * late_right
