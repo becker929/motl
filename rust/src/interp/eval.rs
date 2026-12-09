@@ -161,11 +161,26 @@ pub struct Machine<'p> {
     /// When true, every runtime function that reaches the OS stops the run
     /// instead (the fuzzer runs programs it made up).
     pub sandbox: bool,
+    /// Where the stack was when the run began, to tell how much it uses.
+    base: usize,
+}
+
+/// How much stack the calls may use before the run stops: half of what
+/// `on_big_stack` gives. The rest is room for one function's statements
+/// and values, which the parser bounds at 200 levels.
+const MOST_STACK: usize = crate::STACK_BYTES / 2;
+
+/// Where the stack is now, roughly: the address of a local.
+#[inline(never)]
+fn stack_here() -> usize {
+    let here = 0u8;
+    std::hint::black_box(std::ptr::addr_of!(here)).addr()
 }
 
 impl<'p> Machine<'p> {
     pub fn new(p: &'p Program, out: Output, fuel: Option<u64>, sandbox: bool) -> Machine<'p> {
-        Machine { p, consts: Vec::new(), out, handles: Vec::new(), start: Instant::now(), fuel, sandbox }
+        let base = stack_here();
+        Machine { p, consts: Vec::new(), out, handles: Vec::new(), start: Instant::now(), fuel, sandbox, base }
     }
 
     /// Works out every constant's value. Constants are literals (SPEC.md
@@ -694,6 +709,14 @@ impl<'p> Machine<'p> {
 
     fn user_call(&mut self, f: &mut Frame<'p>, id: usize, args: &'p [Arg], pos: Pos) -> Eval<Result<Value, u32>> {
         self.tick()?;
+        // MotL has no recursion, so only a very long chain of functions,
+        // each calling the next, gets here.
+        if self.base.abs_diff(stack_here()) > MOST_STACK {
+            return Err(Stop::Unsupported(format!(
+                "the call at {} is nested deeper than the interpreter's stack allows",
+                self.location(pos, None)
+            )));
+        }
         let (info, func) = self.function(id)?;
         let params: Vec<(Mode, &Type)> = info.params.iter().map(|(mode, _, t)| (*mode, t)).collect();
         let pending = self.pending(f, args, &params)?;
