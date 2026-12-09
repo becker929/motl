@@ -58,6 +58,8 @@ double motl_pow_f64(double a, double b);
  * build doesn't, so it has none (SPEC.md section 9.5). */
 void motl_arguments(int argc, char **argv);
 uint64_t motl_argument_count(void);
+/* The length of argument index in bytes; missing when there is no such argument. */
+uint32_t motl_argument_length(uint64_t index, uint64_t *length);
 uint32_t motl_argument_copy(uint64_t index, uint8_t *buf, uint64_t len, uint64_t *count);
 
 /* Program start and end. main calls motl_start() first and returns

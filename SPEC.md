@@ -693,9 +693,10 @@ The variants, in ordinal order, and the errno values each maps from. Any other e
 | Function | Signature |
 |---|---|
 | `argument_count` | `returns u64` — how many arguments the program was started with, not counting its own name |
+| `argument_length` | `takes index: u64 returns u64 fails argument_error` — the length in bytes of argument `index`, counted from 0 |
 | `argument_copy` | `takes index: u64, inout buffer: slice of u8 returns u64 fails argument_error` — copies argument `index`, counted from 0, to the start of `buffer`, and returns its length in bytes |
 
-`argument_copy` fails with `missing` when `index` is not less than `argument_count()`, and with `no_room` when the argument is longer than `buffer`; then it copies nothing. An argument's bytes are the bytes the program was given, which need not be UTF-8. A test build (section 13) has no arguments.
+`argument_length` and `argument_copy` fail with `missing` when `index` is not less than `argument_count()`. `argument_copy` fails with `no_room` when the argument is longer than `buffer`; then it copies nothing. So a program can ask an argument's length first and take just that much from a region (section 9.6). An argument's bytes are the bytes the program was given, which need not be UTF-8. A test build (section 13) has no arguments.
 
 ### 9.6 Regions
 

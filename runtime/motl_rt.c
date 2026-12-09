@@ -282,6 +282,12 @@ uint64_t motl_argument_count(void) {
     return argument_total;
 }
 
+uint32_t motl_argument_length(uint64_t index, uint64_t *length) {
+    if (index >= argument_total || argument_values == NULL) return MOTL_ARGUMENT_MISSING + 1;
+    *length = (uint64_t)strlen(argument_values[index]);
+    return 0;
+}
+
 uint32_t motl_argument_copy(uint64_t index, uint8_t *buf, uint64_t len, uint64_t *count) {
     size_t n;
     if (index >= argument_total || argument_values == NULL) return MOTL_ARGUMENT_MISSING + 1;
