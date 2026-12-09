@@ -1016,135 +1016,18 @@ fn find_recursion(count: usize, calls: &[(usize, usize, Pos)]) -> Option<(usize,
 /// Every name a module's code starts a path or a type with: the use names
 /// among them are the modules it mentions.
 fn mentions(module: &Module, out: &mut HashSet<String>) {
-    fn ty(t: &TypeExpr, out: &mut HashSet<String>) {
-        match &t.kind {
-            TypeExprKind::Array { elem, .. }
-            | TypeExprKind::Slice(elem)
-            | TypeExprKind::Optional(elem) => ty(elem, out),
-            TypeExprKind::Named { module: Some((m, _)), .. } => {
-                out.insert(m.clone());
-            }
-            TypeExprKind::Named { .. } => {}
-        }
-    }
-    fn path(p: &Path, out: &mut HashSet<String>) {
-        out.insert(p.root.clone());
-        for part in &p.parts {
-            match part {
-                PathPart::Index { index, .. } => expr(index, out),
-                PathPart::Slice { lo, hi, .. } => {
-                    expr(lo, out);
-                    expr(hi, out);
-                }
-                PathPart::Field { .. } => {}
+    struct Names<'o>(&'o mut HashSet<String>);
+    impl crate::walk::read::Visit for Names<'_> {
+        fn ty(&mut self, t: &TypeExpr) {
+            if let TypeExprKind::Named { module: Some((m, _)), .. } = &t.kind {
+                self.0.insert(m.clone());
             }
         }
-    }
-    fn expr(e: &Expr, out: &mut HashSet<String>) {
-        match &e.kind {
-            ExprKind::Some(inner) => expr(inner, out),
-            ExprKind::Convert { ty: t, value, .. } => {
-                ty(t, out);
-                expr(value, out);
-            }
-            ExprKind::Array(elems) => elems.iter().for_each(|x| expr(x, out)),
-            ExprKind::Path(p) => path(p, out),
-            ExprKind::Call { callee, args, .. } => {
-                path(callee, out);
-                args.iter().for_each(|a| expr(&a.expr, out));
-            }
-            ExprKind::Struct { name, fields, .. } => {
-                path(name, out);
-                fields.iter().for_each(|f| expr(&f.2, out));
-            }
-            ExprKind::Int(_) | ExprKind::Float | ExprKind::Str(_) | ExprKind::Bool(_) | ExprKind::None => {}
+        fn path(&mut self, p: &Path) {
+            self.0.insert(p.root.clone());
         }
     }
-    fn block(b: &Block, out: &mut HashSet<String>) {
-        b.statements.iter().for_each(|s| statement(s, out));
-    }
-    fn statement(s: &Statement, out: &mut HashSet<String>) {
-        let oc = |o: &Option<ElseClause>, out: &mut HashSet<String>| {
-            if let Some(o) = o {
-                block(&o.block, out);
-            }
-        };
-        match &s.kind {
-            StatementKind::Declare { ty: t, init, otherwise, .. } => {
-                ty(t, out);
-                expr(init, out);
-                oc(otherwise, out);
-            }
-            StatementKind::Assign { target, value, otherwise, .. } => {
-                path(target, out);
-                expr(value, out);
-                oc(otherwise, out);
-            }
-            StatementKind::Discard { value: x, otherwise } | StatementKind::Return { value: Some(x), otherwise } => {
-                expr(x, out);
-                oc(otherwise, out);
-            }
-            StatementKind::Fail(x) => expr(x, out),
-            StatementKind::Call { call, otherwise } => {
-                expr(call, out);
-                oc(otherwise, out);
-            }
-            StatementKind::If { cond, then, otherwise } => {
-                expr(cond, out);
-                block(then, out);
-                match otherwise {
-                    Some(Else::Block(b)) => block(b, out),
-                    Some(Else::If(s)) => statement(s, out),
-                    None => {}
-                }
-            }
-            StatementKind::While { cond, body } => {
-                expr(cond, out);
-                block(body, out);
-            }
-            StatementKind::For { lo, hi, body, .. } => {
-                expr(lo, out);
-                if let Some(hi) = hi {
-                    expr(hi, out);
-                }
-                block(body, out);
-            }
-            StatementKind::Match { value, arms, else_arm, .. } => {
-                expr(value, out);
-                for a in arms {
-                    a.values.iter().for_each(|v| expr(v, out));
-                    block(&a.block, out);
-                }
-                if let Some((_, b)) = else_arm {
-                    block(b, out);
-                }
-            }
-            StatementKind::Return { value: None, .. } | StatementKind::Break | StatementKind::Continue => {}
-        }
-    }
-    for item in &module.items {
-        match item {
-            Item::Function(f) => {
-                for q in &f.params {
-                    ty(&q.ty, out);
-                }
-                if let Some(t) = &f.result {
-                    ty(t, out);
-                }
-                if let Some(t) = &f.fails {
-                    ty(t, out);
-                }
-                block(&f.body, out);
-            }
-            Item::Struct(st) => st.fields.iter().for_each(|f| ty(&f.2, out)),
-            Item::Const(c) => {
-                ty(&c.ty, out);
-                expr(&c.value, out);
-            }
-            Item::Test(t) => block(&t.body, out),
-            Item::Enum(_) => {}
-        }
-    }
+    crate::walk::read::module(&mut Names(out), module);
 }
 
 /// SPEC.md section 8.2: a call whose name names a struct is a struct literal,
@@ -1183,130 +1066,35 @@ fn struct_literals(p: &mut Program) {
                 _ => false,
             }
         };
-        for item in &mut module.ast.items {
-            match item {
-                Item::Function(f) => walk_block(&mut f.body, &is_struct),
-                Item::Test(t) => walk_block(&mut t.body, &is_struct),
-                Item::Const(c) => walk_expr(&mut c.value, &is_struct),
-                Item::Struct(_) | Item::Enum(_) => {}
-            }
-        }
+        crate::walk::write::module(&mut Literals(&is_struct), &mut module.ast);
     }
 
-    fn walk_block(b: &mut Block, f: &dyn Fn(&Path) -> bool) {
-        for s in &mut b.statements {
-            walk_stmt(s, f);
+    struct Literals<'f>(&'f dyn Fn(&Path) -> bool);
+    impl crate::walk::write::Visit for Literals<'_> {
+        fn expr(&mut self, e: &mut Expr) {
+            if !matches!(&e.kind, ExprKind::Call { callee, .. } if (self.0)(callee)) {
+                return;
+            }
+            let kind = std::mem::replace(&mut e.kind, ExprKind::None);
+            let ExprKind::Call { callee, open, args, close, made } = kind else {
+                e.kind = kind;
+                return;
+            };
+            let modes = args.iter().map(|a| (a.mode, a.pos)).collect();
+            // a value that is just a variable named like its field needs no label
+            let fields = args
+                .into_iter()
+                .map(|a| {
+                    let label = if a.label.is_empty() {
+                        crate::body::bare_name(&a.expr).unwrap_or("").to_string()
+                    } else {
+                        a.label
+                    };
+                    (label, a.label_pos, a.expr)
+                })
+                .collect();
+            e.kind = ExprKind::Struct { name: callee, open, fields, close, modes, made: made.is_some() };
         }
-    }
-    fn walk_else(o: &mut Option<ElseClause>, f: &dyn Fn(&Path) -> bool) {
-        if let Some(o) = o {
-            walk_block(&mut o.block, f);
-        }
-    }
-    fn walk_stmt(s: &mut Statement, f: &dyn Fn(&Path) -> bool) {
-        match &mut s.kind {
-            StatementKind::Declare { init, otherwise, .. } => {
-                walk_expr(init, f);
-                walk_else(otherwise, f);
-            }
-            StatementKind::Assign { target, value, otherwise, .. } => {
-                walk_path(target, f);
-                walk_expr(value, f);
-                walk_else(otherwise, f);
-            }
-            StatementKind::Discard { value: e, otherwise } | StatementKind::Return { value: Some(e), otherwise } => {
-                walk_expr(e, f);
-                walk_else(otherwise, f);
-            }
-            StatementKind::Fail(e) => walk_expr(e, f),
-            StatementKind::Call { call, otherwise } => {
-                walk_expr(call, f);
-                walk_else(otherwise, f);
-            }
-            StatementKind::If { cond, then, otherwise } => {
-                walk_expr(cond, f);
-                walk_block(then, f);
-                match otherwise {
-                    Some(Else::Block(b)) => walk_block(b, f),
-                    Some(Else::If(s)) => walk_stmt(s, f),
-                    None => {}
-                }
-            }
-            StatementKind::While { cond, body } => {
-                walk_expr(cond, f);
-                walk_block(body, f);
-            }
-            StatementKind::For { lo, hi, body, .. } => {
-                walk_expr(lo, f);
-                if let Some(hi) = hi {
-                    walk_expr(hi, f);
-                }
-                walk_block(body, f);
-            }
-            StatementKind::Match { value, arms, else_arm, .. } => {
-                walk_expr(value, f);
-                for a in arms {
-                    for v in &mut a.values {
-                        walk_expr(v, f);
-                    }
-                    walk_block(&mut a.block, f);
-                }
-                if let Some((_, b)) = else_arm {
-                    walk_block(b, f);
-                }
-            }
-            StatementKind::Return { value: None, .. } | StatementKind::Break | StatementKind::Continue => {}
-        }
-    }
-    fn walk_path(p: &mut Path, f: &dyn Fn(&Path) -> bool) {
-        for part in &mut p.parts {
-            match part {
-                PathPart::Index { index, .. } => walk_expr(index, f),
-                PathPart::Slice { lo, hi, .. } => {
-                    walk_expr(lo, f);
-                    walk_expr(hi, f);
-                }
-                PathPart::Field { .. } => {}
-            }
-        }
-    }
-    fn walk_expr(e: &mut Expr, f: &dyn Fn(&Path) -> bool) {
-        match &mut e.kind {
-            ExprKind::Some(x) => walk_expr(x, f),
-            ExprKind::Convert { value, .. } => walk_expr(value, f),
-            ExprKind::Array(es) => es.iter_mut().for_each(|x| walk_expr(x, f)),
-            ExprKind::Path(p) => walk_path(p, f),
-            ExprKind::Call { callee, args, .. } => {
-                walk_path(callee, f);
-                for a in args.iter_mut() {
-                    walk_expr(&mut a.expr, f);
-                }
-            }
-            ExprKind::Struct { fields, .. } => fields.iter_mut().for_each(|x| walk_expr(&mut x.2, f)),
-            ExprKind::Int(_) | ExprKind::Float | ExprKind::Str(_) | ExprKind::Bool(_) | ExprKind::None => {}
-        }
-        if !matches!(&e.kind, ExprKind::Call { callee, .. } if f(callee)) {
-            return;
-        }
-        let kind = std::mem::replace(&mut e.kind, ExprKind::None);
-        let ExprKind::Call { callee, open, args, close, made } = kind else {
-            e.kind = kind;
-            return;
-        };
-        let modes = args.iter().map(|a| (a.mode, a.pos)).collect();
-        // a value that is just a variable named like its field needs no label
-        let fields = args
-            .into_iter()
-            .map(|a| {
-                let label = if a.label.is_empty() {
-                    crate::body::bare_name(&a.expr).unwrap_or("").to_string()
-                } else {
-                    a.label
-                };
-                (label, a.label_pos, a.expr)
-            })
-            .collect();
-        e.kind = ExprKind::Struct { name: callee, open, fields, close, modes, made: made.is_some() };
     }
 }
 

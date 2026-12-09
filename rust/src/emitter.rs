@@ -1531,19 +1531,15 @@ fn c_string_path(path: &str) -> String {
 }
 
 fn contains_call(e: &Expr) -> bool {
-    match &e.kind {
-        ExprKind::Call { .. } => !is_literal(e),
-        ExprKind::Some(inner) => contains_call(inner),
-        ExprKind::Convert { value, .. } => contains_call(value),
-        ExprKind::Array(elems) => elems.iter().any(contains_call),
-        ExprKind::Struct { fields, .. } => fields.iter().any(|f| contains_call(&f.2)),
-        ExprKind::Path(p) => p.parts.iter().any(|part| match part {
-            PathPart::Index { index, .. } => contains_call(index),
-            PathPart::Slice { lo, hi, .. } => contains_call(lo) || contains_call(hi),
-            PathPart::Field { .. } => false,
-        }),
-        ExprKind::Int(_) | ExprKind::Float | ExprKind::Str(_) | ExprKind::Bool(_) | ExprKind::None => false,
+    struct Found(bool);
+    impl crate::walk::read::Visit for Found {
+        fn expr(&mut self, e: &Expr) {
+            self.0 |= matches!(e.kind, ExprKind::Call { .. }) && !is_literal(e);
+        }
     }
+    let mut found = Found(false);
+    crate::walk::read::expr(&mut found, e);
+    found.0
 }
 
 /// `fill(0)`, `fill(false)`, `fill(0.0)` or `fill(fill(...))` of those.
@@ -1595,102 +1591,20 @@ fn reachable(p: &Program, roots: &[(usize, usize)]) -> Result<Vec<bool>> {
     Ok(seen)
 }
 
+/// The user functions a block calls.
 fn calls_in_block(p: &Program, b: &Block, out: &mut Vec<usize>) {
-    for s in &b.statements {
-        calls_in_statement(p, s, out);
+    struct Calls<'a> {
+        p: &'a Program,
+        out: &'a mut Vec<usize>,
     }
-}
-
-fn calls_in_statement(p: &Program, s: &Statement, out: &mut Vec<usize>) {
-    let e = |x: &Expr, out: &mut Vec<usize>| calls_in_expr(p, x, out);
-    let oc = |o: &Option<ElseClause>, out: &mut Vec<usize>| {
-        if let Some(oc) = o {
-            calls_in_block(p, &oc.block, out);
-        }
-    };
-    match &s.kind {
-        StatementKind::Declare { init, otherwise, .. } => {
-            e(init, out);
-            oc(otherwise, out);
-        }
-        StatementKind::Assign { target, value, otherwise, .. } => {
-            calls_in_path(p, target, out);
-            e(value, out);
-            oc(otherwise, out);
-        }
-        StatementKind::Discard { value: x, otherwise } | StatementKind::Return { value: Some(x), otherwise } => {
-            e(x, out);
-            oc(otherwise, out);
-        }
-        StatementKind::Fail(x) => e(x, out),
-        StatementKind::Call { call, otherwise } => {
-            e(call, out);
-            oc(otherwise, out);
-        }
-        StatementKind::If { cond, then, otherwise } => {
-            e(cond, out);
-            calls_in_block(p, then, out);
-            match otherwise {
-                Some(Else::Block(b)) => calls_in_block(p, b, out),
-                Some(Else::If(s)) => calls_in_statement(p, s, out),
-                None => {}
+    impl crate::walk::read::Visit for Calls<'_> {
+        fn expr(&mut self, e: &Expr) {
+            if let Some(CallTarget::User(f)) = self.p.annot.call.get(e.id) {
+                self.out.push(*f);
             }
-        }
-        StatementKind::While { cond, body } => {
-            e(cond, out);
-            calls_in_block(p, body, out);
-        }
-        StatementKind::For { lo, hi, body, .. } => {
-            e(lo, out);
-            if let Some(hi) = hi {
-                e(hi, out);
-            }
-            calls_in_block(p, body, out);
-        }
-        StatementKind::Match { value, arms, else_arm, .. } => {
-            e(value, out);
-            for a in arms {
-                calls_in_block(p, &a.block, out);
-            }
-            if let Some((_, b)) = else_arm {
-                calls_in_block(p, b, out);
-            }
-        }
-        StatementKind::Return { value: None, .. } | StatementKind::Break | StatementKind::Continue => {}
-    }
-}
-
-fn calls_in_path(p: &Program, path: &Path, out: &mut Vec<usize>) {
-    for part in &path.parts {
-        match part {
-            PathPart::Index { index, .. } => calls_in_expr(p, index, out),
-            PathPart::Slice { lo, hi, .. } => {
-                calls_in_expr(p, lo, out);
-                calls_in_expr(p, hi, out);
-            }
-            PathPart::Field { .. } => {}
         }
     }
-}
-
-fn calls_in_expr(p: &Program, e: &Expr, out: &mut Vec<usize>) {
-    match &e.kind {
-        ExprKind::Call { callee, args, .. } => {
-            if let Some(CallTarget::User(f)) = p.annot.call.get(e.id) {
-                out.push(*f);
-            }
-            calls_in_path(p, callee, out);
-            for a in args {
-                calls_in_expr(p, &a.expr, out);
-            }
-        }
-        ExprKind::Some(inner) => calls_in_expr(p, inner, out),
-        ExprKind::Convert { value, .. } => calls_in_expr(p, value, out),
-        ExprKind::Array(elems) => elems.iter().for_each(|x| calls_in_expr(p, x, out)),
-        ExprKind::Struct { fields, .. } => fields.iter().for_each(|f| calls_in_expr(p, &f.2, out)),
-        ExprKind::Path(path) => calls_in_path(p, path, out),
-        ExprKind::Int(_) | ExprKind::Float | ExprKind::Str(_) | ExprKind::Bool(_) | ExprKind::None => {}
-    }
+    crate::walk::read::block(&mut Calls { p, out }, b);
 }
 
 /// The C program. `testing` emits the tests and the test harness instead of

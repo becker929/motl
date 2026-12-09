@@ -27,6 +27,7 @@ mod package;
 mod parser;
 mod source;
 mod types;
+mod walk;
 mod words;
 
 pub use error::{CompileError, Pos};

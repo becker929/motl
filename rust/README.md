@@ -20,9 +20,10 @@ python3 -I tools/rust_target.py --report  # what is in rust/target
 | `src/lib.rs` | The compiler as a library, and the big stack it runs on |
 | `src/main.rs` | The command line of SPEC.md section 1 |
 | `src/bin/motlc_fuzz.rs` | The fuzzer |
-| `src/source.rs` `lexer.rs` `parser.rs` | File checks, tokens, the syntax tree |
+| `src/source.rs` `lexer.rs` `parser.rs` `ast.rs` | File checks, tokens, the syntax tree, whose nodes are numbered |
+| `src/walk.rs` | One walk over the tree, for passes that only need to see every node |
 | `src/package.rs` `words.rs` | `motl.toml`, `glossary.txt`, modules, names made of words |
-| `src/check.rs` `body.rs` `handles.rs` | Program checks, function bodies, the handle walk |
+| `src/check.rs` `body.rs` `handles.rs` | Program checks, function bodies, the handle walk. Facts about nodes go in `check::Annot`, by node number |
 | `src/emitter.rs` | The C |
 | `src/error.rs` | Positions, errors, and lookups that report compiler bugs |
 | `src/messages.rs` `lexicon_data.rs` `nfc_data.rs` | Generated tables: don't edit them |

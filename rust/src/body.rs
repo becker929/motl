@@ -128,53 +128,19 @@ fn array_of(t: &Type, to: &Type) -> bool {
 }
 
 fn collect_declared(params: &[Param], body: &Block) -> Vec<Declared> {
-    fn block(b: &Block, out: &mut Vec<Declared>) {
-        for s in &b.statements {
-            statement(s, b.close, out);
+    struct Names(Vec<Declared>);
+    impl crate::walk::read::Visit for Names {
+        fn statement(&mut self, s: &Statement, close: Pos) {
+            if let StatementKind::Declare { name, name_pos, .. } = &s.kind {
+                self.0.push(Declared { name: name.clone(), pos: *name_pos, block_close: Some(close) });
+            }
         }
     }
-    fn else_clause(o: &Option<ElseClause>, out: &mut Vec<Declared>) {
-        if let Some(oc) = o {
-            block(&oc.block, out);
-        }
-    }
-    fn statement(s: &Statement, close: Pos, out: &mut Vec<Declared>) {
-        match &s.kind {
-            StatementKind::Declare { name, name_pos, otherwise, .. } => {
-                else_clause(otherwise, out);
-                out.push(Declared { name: name.clone(), pos: *name_pos, block_close: Some(close) });
-            }
-            StatementKind::Call { otherwise, .. }
-            | StatementKind::Assign { otherwise, .. }
-            | StatementKind::Discard { otherwise, .. }
-            | StatementKind::Return { otherwise, .. } => else_clause(otherwise, out),
-            StatementKind::If { then, otherwise, .. } => {
-                block(then, out);
-                match otherwise {
-                    Some(Else::Block(b)) => block(b, out),
-                    Some(Else::If(s)) => statement(s, close, out),
-                    None => {}
-                }
-            }
-            StatementKind::While { body, .. } | StatementKind::For { body, .. } => block(body, out),
-            StatementKind::Match { arms, else_arm, .. } => {
-                for arm in arms {
-                    block(&arm.block, out);
-                }
-                if let Some((_, b)) = else_arm {
-                    block(b, out);
-                }
-            }
-            StatementKind::Fail(_)
-            | StatementKind::Break
-            | StatementKind::Continue => {}
-        }
-    }
-    let mut out: Vec<Declared> =
-        params.iter().map(|p| Declared { name: p.name.clone(), pos: p.pos, block_close: None }).collect();
-    block(body, &mut out);
-    out.sort_by_key(|d| d.pos);
-    out
+    let mut names =
+        Names(params.iter().map(|p| Declared { name: p.name.clone(), pos: p.pos, block_close: None }).collect());
+    crate::walk::read::block(&mut names, body);
+    names.0.sort_by_key(|d| d.pos);
+    names.0
 }
 
 /// The alias table of MESSAGES.md section 7, for calls.
