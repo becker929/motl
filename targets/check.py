@@ -1,16 +1,16 @@
 """Check a target program against its fixtures.
 
-    python3 -I targets/check.py NAME PACKAGE_DIR [--compiler c|ocaml|rust]
-    python3 -I targets/check.py all WORKSPACE_DIR [--compiler c|ocaml|rust]
+    python3 -I targets/check.py NAME PACKAGE_DIR [--compiler rust|c|ocaml]
+    python3 -I targets/check.py all WORKSPACE_DIR [--compiler rust|c|ocaml|all]
 
 NAME is parser, graph_search, game_loop, mp3_to_wav or http_server.
 PACKAGE_DIR is your MotL package for it (with motl.toml). The checker
 builds it with the driver, copies the fixtures into a fresh directory, runs
 the program there, and compares what it did with what the README asks for.
 
-`all` checks each target that has a package of its name in WORKSPACE_DIR,
-with all three compilers unless --compiler names one. The IDE's Check
-targets button runs it on the workspace.
+`all` checks each target that has a package of its name in WORKSPACE_DIR.
+Both forms use the Rust compiler unless --compiler names another, or `all`
+for all three. The IDE's Check targets button runs it on the workspace.
 """
 import math
 import os
@@ -27,6 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = 8089  # targets/http_server/README.md
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'tools'))
 import motl  # noqa: E402
+import motlkit  # noqa: E402
 
 
 def build(pkg, compiler):
@@ -257,8 +258,9 @@ def main(argv):
         compiler = argv[i + 1]
         argv = argv[:i] + argv[i + 2:]
     if len(argv) == 2 and argv[0] == 'all':
-        return check_all(os.path.abspath(argv[1]), [compiler] if compiler else ['c', 'ocaml', 'rust'])
-    compiler = compiler or 'c'
+        compilers = motlkit.ORDER if compiler == 'all' else [compiler or motlkit.DEFAULT]
+        return check_all(os.path.abspath(argv[1]), compilers)
+    compiler = compiler or motlkit.DEFAULT
     if len(argv) != 2 or argv[0] not in TARGETS:
         sys.stderr.write(__doc__)
         return 2

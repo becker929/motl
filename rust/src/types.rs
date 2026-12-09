@@ -147,7 +147,22 @@ impl Type {
     pub fn int(&self) -> Option<IntK> {
         match self {
             Type::Int(k) => Some(*k),
-            _ => None,
+            Type::F32
+            | Type::F64
+            | Type::Bool
+            | Type::Array(..)
+            | Type::Slice(_)
+            | Type::Optional(_)
+            | Type::Struct(_)
+            | Type::Enum(_)
+            | Type::Handle(_)
+            | Type::Void
+            | Type::Str
+            | Type::IntLit
+            | Type::FloatLit
+            | Type::NoneLit
+            | Type::FillLit
+            | Type::Unknown => None,
         }
     }
     pub fn unknown(&self) -> bool {
@@ -156,7 +171,44 @@ impl Type {
     pub fn array_elem(&self) -> Option<&Type> {
         match self {
             Type::Array(_, e) | Type::Slice(e) => Some(e),
-            _ => None,
+            Type::Int(_)
+            | Type::F32
+            | Type::F64
+            | Type::Bool
+            | Type::Optional(_)
+            | Type::Struct(_)
+            | Type::Enum(_)
+            | Type::Handle(_)
+            | Type::Void
+            | Type::Str
+            | Type::IntLit
+            | Type::FloatLit
+            | Type::NoneLit
+            | Type::FillLit
+            | Type::Unknown => None,
+        }
+    }
+
+    /// The element type of a slice.
+    pub fn slice_elem(&self) -> Option<&Type> {
+        match self {
+            Type::Slice(e) => Some(e),
+            Type::Int(_)
+            | Type::F32
+            | Type::F64
+            | Type::Bool
+            | Type::Array(..)
+            | Type::Optional(_)
+            | Type::Struct(_)
+            | Type::Enum(_)
+            | Type::Handle(_)
+            | Type::Void
+            | Type::Str
+            | Type::IntLit
+            | Type::FloatLit
+            | Type::NoneLit
+            | Type::FillLit
+            | Type::Unknown => None,
         }
     }
 
@@ -178,7 +230,20 @@ impl Type {
             Type::Int(k) => Some(k.bits()),
             Type::F32 => Some(32),
             Type::F64 => Some(64),
-            _ => None,
+            Type::Bool
+            | Type::Array(..)
+            | Type::Slice(_)
+            | Type::Optional(_)
+            | Type::Struct(_)
+            | Type::Enum(_)
+            | Type::Handle(_)
+            | Type::Void
+            | Type::Str
+            | Type::IntLit
+            | Type::FloatLit
+            | Type::NoneLit
+            | Type::FillLit
+            | Type::Unknown => None,
         }
     }
 
@@ -188,7 +253,20 @@ impl Type {
             Type::Int(k) => k.name(),
             Type::F32 => "f32",
             Type::F64 => "f64",
-            _ => "",
+            Type::Bool
+            | Type::Array(..)
+            | Type::Slice(_)
+            | Type::Optional(_)
+            | Type::Struct(_)
+            | Type::Enum(_)
+            | Type::Handle(_)
+            | Type::Void
+            | Type::Str
+            | Type::IntLit
+            | Type::FloatLit
+            | Type::NoneLit
+            | Type::FillLit
+            | Type::Unknown => "",
         }
     }
 }
@@ -258,3 +336,38 @@ pub const BUILTIN_ENUMS: &[(&str, &[&str])] = &[
     ),
     ("format_error", &["no_room"]),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn integer_ranges() {
+        assert_eq!((IntK::I8.min_value(), IntK::I8.max_value()), (-128, 127));
+        assert_eq!((IntK::U16.min_value(), IntK::U16.max_value()), (0, 65535));
+        assert_eq!(IntK::U64.max_value(), i128::from(u64::MAX));
+        assert_eq!(IntK::I64.min_value(), i128::from(i64::MIN));
+    }
+
+    #[test]
+    fn widening_is_lossless_only() {
+        assert!(IntK::U8.widens_to(IntK::I16));
+        assert!(IntK::U8.widens_to(IntK::U64));
+        assert!(!IntK::U8.widens_to(IntK::I8));
+        assert!(!IntK::I8.widens_to(IntK::U64));
+        assert!(Type::F32.widens_to(&Type::F64));
+        assert!(!Type::F64.widens_to(&Type::F32));
+        assert!(Type::Unknown.widens_to(&Type::Bool), "an error type causes no more errors");
+    }
+
+    #[test]
+    fn built_in_names() {
+        assert_eq!(builtin_type("u32"), Some(Type::Int(IntK::U32)));
+        assert_eq!(builtin_type("file_error"), Some(Type::Enum(1)));
+        assert_eq!(builtin_type("str"), None, "reserved, but not a type");
+        assert_eq!(Type::Slice(Rc::new(Type::Bool)).slice_elem(), Some(&Type::Bool));
+        assert_eq!(Type::Array(2, Rc::new(Type::Bool)).slice_elem(), None);
+        assert_eq!(Type::Int(IntK::I16).suffix(), "i16");
+        assert_eq!(Type::Bool.bits(), None);
+    }
+}

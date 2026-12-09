@@ -144,6 +144,23 @@ the file, the spec section, the readings, and the choice.
 - `some(value)` with no expected type, where the value is an optional,
   slice, handle or string: `type_mismatch.argument` on `some`.
 
+### 15. A directory under `src/` that links back to one around it
+
+- Spec: section 12.2, "Every file under `src/` whose name ends in `.motl` is
+  a module". It says nothing of links.
+- Following such a link never ends: `src/a/loop` → `src/a` → ...
+- Choice: links are followed, as before, but a directory already being
+  walked, reached again inside itself, is skipped. A link to anywhere else
+  is still walked.
+
+### 16. Compiler bugs
+
+- Spec: section 11.2's `internal_error` and MESSAGES.md section 9.
+- Where the checker or emitter finds a table entry missing that it made
+  itself, it reports `internal_error` naming the line of `src/` that found
+  it. The position is the statement being checked, or the line being
+  emitted, when known, and 1:1 otherwise. No corpus program reaches one.
+
 ## Resolved by the lead during this work
 
 - An `inout` parameter that is assigned counts as used, and a handle `mutable`

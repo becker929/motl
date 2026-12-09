@@ -1,6 +1,6 @@
 """The MotL driver (SPEC.md section 15): build, run and test programs.
 
-    python3 -I tools/motl.py build DIR_OR_FILE [--compiler c|ocaml|rust] [--debug] [-o PROGRAM]
+    python3 -I tools/motl.py build DIR_OR_FILE [--compiler rust|c|ocaml] [--debug] [-o PROGRAM]
     python3 -I tools/motl.py run   DIR_OR_FILE [--compiler ...] [--debug]
     python3 -I tools/motl.py test  DIR_OR_FILE [--compiler ...] [--debug] [--one N]
     python3 -I tools/motl.py check-c FILE.c
@@ -137,7 +137,7 @@ def read_budget(pkg):
     return SINGLE_FILE_BUDGET
 
 
-def build(target, compiler='c', mode='build', debug=False, exe=None):
+def build(target, compiler=motlkit.DEFAULT, mode='build', debug=False, exe=None):
     """Build a file or package. mode is 'build' or 'test'. Returns a dict:
     ok, stage ('compile', 'check', 'clang', 'stack' or 'done'), error (text),
     c (emitted C path), exe, stack (bytes needed, when known)."""
@@ -204,7 +204,7 @@ def main(argv):
     cmd, rest = argv[0], argv[1:]
     if cmd == 'check-c':
         return check_c.main(rest)
-    opts = {'compiler': 'c', 'debug': False, 'out': None, 'one': None}
+    opts = {'compiler': motlkit.DEFAULT, 'debug': False, 'out': None, 'one': None}
     args = []
     i = 0
     while i < len(rest):

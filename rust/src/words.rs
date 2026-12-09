@@ -12,9 +12,19 @@ struct State {
     glossary: HashSet<String>,
 }
 
+impl State {
+    fn new() -> Self {
+        State { single_file: false, used: vec![false; NAMES.len()], glossary: HashSet::new() }
+    }
+}
+
 thread_local! {
-    static STATE: RefCell<State> =
-        RefCell::new(State { single_file: false, used: vec![false; NAMES.len()], glossary: HashSet::new() });
+    static STATE: RefCell<State> = RefCell::new(State::new());
+}
+
+/// Forgets the lexicons and glossary of the last compilation.
+pub fn reset() {
+    STATE.with(|s| *s.borrow_mut() = State::new());
 }
 
 /// A single file uses every lexicon.
@@ -28,7 +38,11 @@ pub fn lexicon_index(name: &str) -> Option<usize> {
 }
 
 pub fn use_lexicon(index: usize) {
-    STATE.with(|s| s.borrow_mut().used[index] = true);
+    STATE.with(|s| {
+        if let Some(used) = s.borrow_mut().used.get_mut(index) {
+            *used = true;
+        }
+    });
 }
 
 pub fn add_glossary_word(word: &str) {
@@ -39,12 +53,15 @@ pub fn add_glossary_word(word: &str) {
 
 /// The lexicon a word is in.
 pub fn lexicon_of(word: &str) -> Option<usize> {
-    WORDS.binary_search_by(|(w, _)| w.as_bytes().cmp(word.as_bytes())).ok().map(|i| WORDS[i].1)
+    let i = WORDS.binary_search_by(|(w, _)| w.as_bytes().cmp(word.as_bytes())).ok()?;
+    WORDS.get(i).map(|&(_, lexicon)| lexicon)
 }
 
 fn one_letter_repeated(part: &str) -> bool {
-    let b = part.as_bytes();
-    b.len() >= 2 && b[0].is_ascii_lowercase() && b.iter().all(|&c| c == b[0])
+    match part.as_bytes() {
+        [first, rest @ ..] => !rest.is_empty() && first.is_ascii_lowercase() && rest.iter().all(|c| c == first),
+        [] => false,
+    }
 }
 
 /// `unknown_word` for a declared name at `pos`, if it isn't made of words.
@@ -56,16 +73,68 @@ pub fn check(name: &str, pos: Pos) -> Option<CompileError> {
                 return true;
             }
             match lexicon_of(part) {
-                Some(l) => l == 0 || s.single_file || s.used[l],
+                Some(l) => l == 0 || s.single_file || s.used.get(l).copied().unwrap_or(false),
                 None => !s.single_file && s.glossary.contains(part),
             }
         };
         let part = name.split('_').find(|p| !ok(p))?;
         Some(match lexicon_of(part) {
-            Some(l) => CompileError::new("unknown_word.lexicon", pos, &[("word", part), ("lexicon", NAMES[l])]),
+            Some(l) => {
+                let lexicon = NAMES.get(l).copied().unwrap_or("");
+                CompileError::new("unknown_word.lexicon", pos, &[("word", part), ("lexicon", lexicon)])
+            }
             None if one_letter_repeated(part) => CompileError::new("unknown_word.repeated", pos, &[("word", part)]),
             None if s.single_file => CompileError::new("unknown_word.file", pos, &[("word", part)]),
             None => CompileError::new("unknown_word.package", pos, &[("word", part)]),
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn core_words_and_numbers_pass() {
+        reset();
+        assert!(check("count_2", Pos::START).is_none());
+        assert!(check("value", Pos::START).is_none());
+    }
+
+    #[test]
+    fn a_domain_word_needs_its_lexicon() {
+        reset();
+        let net = lexicon_index("net").expect("the net lexicon");
+        let word = WORDS.iter().find(|(_, l)| *l == net).map(|(w, _)| *w).expect("a net word");
+        let e = check(word, Pos::START).expect("not listed");
+        assert_eq!(e.code, "unknown_word");
+        use_lexicon(net);
+        assert!(check(word, Pos::START).is_none());
+        reset();
+        assert!(check(word, Pos::START).is_some(), "reset forgets the lexicon");
+        single_file();
+        assert!(check(word, Pos::START).is_none(), "a single file uses every lexicon");
+        reset();
+    }
+
+    #[test]
+    fn glossary_words_and_repeated_letters() {
+        reset();
+        assert!(check("zorp", Pos::START).is_some());
+        add_glossary_word("zorp");
+        assert!(check("zorp", Pos::START).is_none());
+        reset();
+        let e = check("xx", Pos::START).expect("not a word");
+        assert!(e.message.contains("xx"));
+        assert!(one_letter_repeated("aaa"));
+        assert!(!one_letter_repeated("a"));
+        assert!(!one_letter_repeated("ab"));
+        assert!(!one_letter_repeated("11"));
+    }
+
+    #[test]
+    fn core_is_not_an_optional_lexicon() {
+        assert_eq!(lexicon_index("core"), None);
+        assert_eq!(lexicon_index("no_such_lexicon"), None);
+    }
 }

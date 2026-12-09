@@ -1,0 +1,157 @@
+# The Rust compiler
+
+This is MotL's reference compiler. Every tool uses it by default (ROADMAP.md, phase 1). It reads `.motl` files and writes C99. It passes the same corpus as the C and OCaml compilers. This file says how it stays safe on any input.
+
+## Commands
+
+```bash
+make rust                       # build rust/target/release/motlc and motlc_fuzz
+make rust-check                 # clippy, unit tests, 2,000 fuzz cases; part of make check
+make fuzz-rust FUZZ_SECONDS=3600 SEED=7   # a longer fuzz run
+python3 -I tools/rust_target.py --report  # what is in rust/target
+```
+
+`rust-toolchain.toml`, at the top of the repo, pins the toolchain. rustup installs Rust 1.97.0 with clippy and rustfmt on first use. Without rustup, use Rust 1.97 or newer.
+
+## Layout
+
+| File | What it does |
+|---|---|
+| `src/lib.rs` | The compiler as a library, and the big stack it runs on |
+| `src/main.rs` | The command line of SPEC.md section 1 |
+| `src/bin/motlc_fuzz.rs` | The fuzzer |
+| `src/source.rs` `lexer.rs` `parser.rs` | File checks, tokens, the syntax tree |
+| `src/package.rs` `words.rs` | `motl.toml`, `glossary.txt`, modules, names made of words |
+| `src/check.rs` `body.rs` `handles.rs` | Program checks, function bodies, the handle walk |
+| `src/emitter.rs` | The C |
+| `src/error.rs` | Positions, errors, and lookups that report compiler bugs |
+| `src/messages.rs` `lexicon_data.rs` `nfc_data.rs` | Generated tables: don't edit them |
+
+## Never panic
+
+The compiler stops at the first error and prints it. A crash is never that error. Clippy enforces this rule. `Cargo.toml` denies `unwrap`, `expect`, `panic!`, `unreachable!`, `todo!` and `unimplemented!`. It also denies indexing and slicing that could go out of range. Tests may still unwrap and index (`clippy.toml`).
+
+Some lookups can't fail in a correct compiler. A failure there is a compiler bug, never a mistake in the program. The compiler reports it as `internal_error`, naming the line of its own source that found it (MESSAGES.md section 9).
+
+- `table.at(i)?` and `map.lookup(&key)?` return `internal_error` instead of panicking. Both are in `error.rs`.
+- The body checker and the emitter can't stop mid-expression. They record the bug, use a placeholder and go on. The bug is reported at the end of the statement or program. It outranks every other error found with it.
+- `main` catches any panic that slips through. It reports that as `internal_error` too, never a backtrace.
+- Arithmetic that overflows stops release builds as well (`overflow-checks`). Wrong numbers in the C are worse than an error.
+
+Two things bound the stack. The parser stops at 200 levels of nesting (`nesting_too_deep`, SPEC.md section 4.3). So every later pass recurses at most that deep. Each compilation also runs on a 64 MiB thread, far more than 200 levels need. Deep recursion the limit doesn't bound is written as a loop. That covers struct definitions in the C, and the module, type and call graphs.
+
+## Exhaustive matches
+
+Some `match`es are on syntax-tree types or on `Type`. These name every variant: no `_` arm. Clippy's `wildcard_enum_match_arm` is an error. So adding a variant lists every match to update. `_` stays only where variants can't be named: strings, numbers, slice shapes, and some `Option`s. A `matches!` test is a yes-or-no question, so it keeps its hidden `_`.
+
+## Tests
+
+- **Unit tests** (`cargo test`). Each pass has its own, from tokens to the order of C types. One more checks that the compiler has no dependencies.
+- **The corpus** (`tools/run_corpus.py`). Every program in `corpus/`, compared with the C and OCaml compilers.
+- **The fuzzer** (`motlc_fuzz`). See below.
+
+The tests come in two tiers. Times are warm, on a 2-core Linux machine.
+
+| Command | When | What | Time |
+|---|---|---|---|
+| `make check` | Every CI run, and before each commit | Clippy, the unit tests, 2,000 fuzz cases, the lexicon, grammar and stored-form checks, and the corpus against this compiler | 11 s; 15 s after an edit |
+| `make test-long` | Before a merge, and on a schedule in CI | What `check` leaves out: unit tests marked `#[ignore]`, 20,000 fuzz cases, the C and OCaml compilers against the corpus, and 1,000 differential mutants | 30 s |
+| `make test` | Before a release | Both | 45 s |
+
+A unit test slower than about 0.1 seconds goes in the long tier. Mark it `#[ignore = "long tier, ...: make test-long"]`. Keep a smaller copy in the fast tier if one can still catch the bug. The struct-chain test is an example. 100 levels check the order of the C types. 5,000 levels, in the long tier, check that no recursion is left.
+
+## The fuzzer
+
+`motlc_fuzz` uses the corpus as seeds. It reads every `.motl`, `motl.toml` and `glossary.txt` under the paths given. It mutates each seed a few times. It deletes, copies and swaps ranges. It splices in MotL's words and marks, numbers at type edges and bad string escapes. It adds bytes that aren't UTF-8. It wraps code in hundreds of levels of calls, blocks and types.
+
+Each mutant is compiled twice, in the same process. The fuzzer saves anything that must never happen:
+
+- a panic, with where it happened;
+- an `internal_error`;
+- two runs that disagree, which would mean hidden state such as hash order;
+- an error positioned outside the file;
+- a case slower than `--hang` seconds (10 by default), caught by a watchdog thread.
+
+Findings go to `build/fuzz/`. Each is a `finding-N.motl` with a `.txt` saying why. Each cause is saved once. The case being compiled is always in `build/fuzz/current.motl` too. So an abort still leaves its input behind.
+
+```bash
+make fuzz-rust FUZZ_SECONDS=600 SEED=7
+```
+
+It runs from the release build, about 5,000 cases a second.
+
+The fuzzer checks this compiler alone. `tools/differential.py` checks the three compilers against each other. `targets/fuzz_http.py` checks a program the compiler built.
+
+## Dependencies
+
+There are none. `cargo test` fails if `Cargo.toml` lists one. It also fails if `Cargo.lock` holds another package. So the compiler builds from this repo alone. Nothing outside it can change the C it writes.
+
+An exception goes in the list below before it goes in `Cargo.toml`. Its entry says what it replaces and why that's worth it. It must be for building or testing only, never part of `motlc`. It must be pinned to one version.
+
+The exceptions:
+
+- None yet.
+
+The likely first is coverage-guided fuzzing (`cargo fuzz` with `libfuzzer-sys`). It needs nightly Rust, so it would get its own crate beside this one. `motlc_fuzz` would stay, for `make check`.
+
+## Builds
+
+`rust/target` holds every build, and Cargo never deletes from it. Left alone, it had grown past 600 MB. The settings below keep it near 200 MB, and keep rebuilds quick.
+
+- **Tests build with line numbers only** (`debug = "line-tables-only"`). Backtraces keep their lines. `target/debug` is half the size, and test builds are quicker. For a debugger, build with `CARGO_PROFILE_DEV_DEBUG=true`.
+- **The release build is incremental.** After an edit it takes 1 to 2 seconds, not 10. That costs about 65 MB. The fuzzer ran no slower.
+- **There is one optimized build.** The fuzzer runs from the release build. A separate `fuzz` profile cost a second optimized build: 11 seconds per edit. It bought nothing. The code has no `debug_assert!`, and release checks overflow too.
+- **There are no empty test builds.** The binaries have no tests (`test = false`). The library has no doc tests (`doctest = false`).
+- **The target has a budget.** `make` runs `tools/rust_target.py` before each Rust build. It cleans `rust/target` when another toolchain built it. It also cleans it past 500 MB (`make RUST_TARGET_MB=300`). A clean build takes about 15 seconds.
+- **CI builds without incremental files.** The Makefile sets `CARGO_INCREMENTAL=0` when `CI` is set. A CI build starts empty, so those files would only take disk. The whole target is then 21 MB.
+
+Measured on the same machine, before and after:
+
+| | Before | After |
+|---|---|---|
+| Clippy, tests and optimized builds, after an edit | 25 s | 5 s |
+| `rust/target` after a few edits | 282 MB | 195 MB |
+| `rust/target` here, with old toolchains' files | 622 MB | cleaned at the first `make` |
+
+A toolchain bump also leaves the old toolchain installed, about 600 MB. `tools/rust_target.py` names it when it cleans: `rustup toolchain uninstall 1.97.0`, say.
+
+Options tried or read about, and not used:
+
+- `build.build-dir` (Cargo 1.91) moves the intermediate files elsewhere. It doesn't make them smaller.
+- Cargo's garbage collection covers its download cache, not target directories. `cargo-sweep` does that, but it is a dependency, and the budget does the same job here.
+- Leaner build files (`-Zembed-metadata=no`), Cranelift and the parallel front end all need nightly Rust.
+- Faster linkers matter little here. Linux has used `lld` by default since Rust 1.90.
+- On a Mac, macOS scans each new program on its first run. Each test build is a new program. Adding Terminal as a developer tool in System Settings skips the scan, and speeds up builds. It turns off a security check, so it is your call.
+
+## When it gets slow
+
+Each tier has a time budget in the Makefile. `make check` has 30 s, and `make test-long` 60 s. That is about twice what each takes now on a 2-core Linux machine. A tier that passes but runs over its budget fails. It prints its five slowest steps. A run that began with a clean Rust build isn't held to it. On a slower machine, such as a CI runner, pass a bigger one: `make check CHECK_SECONDS=60`.
+
+When it fires, find what grew:
+
+1. Read the slowest steps. `python3 -I tools/time_budget.py --report` shows each step of the last run. It also lists past runs. The logs are in `build/timings/`.
+2. For a slow build, `cargo build --release --timings` shows where compile time goes.
+3. For a slow unit test, make it smaller, or move it to the long tier (see Tests).
+4. The corpus run is most of `make check` now. Clang compiles each program at `-O2`, one per core. Caching each binary by a hash of its C would skip most of that work.
+5. Look again at the options in Builds that weren't used. Some may be stable by then.
+
+Raise a budget only with the reason in the commit message. `make check-steps` and `make test-long-steps` run a tier without its budget.
+
+## Glossary
+
+| Term | Meaning |
+|---|---|
+| CI | Continuous integration: a server that builds and tests each push |
+| Clippy | Rust's linter: it checks code for patterns to avoid |
+| Coverage-guided fuzzing | Fuzzing that keeps the mutants that reach new code |
+| Debug info | What a debugger needs to map machine code back to source |
+| Fuzzer | A program that feeds another one many changed inputs, looking for failures |
+| Incremental build | A build that reuses saved work, and redoes only what an edit changed |
+| Mutant | A seed with random changes |
+| Panic | Rust stopping a program on a broken assumption |
+| Profile | A named set of Cargo build settings, such as `dev` for tests and `release` |
+| Seed | An input a fuzzer starts from |
+| Syntax tree | The parsed program: items, statements, values and types |
+| Target directory | Where Cargo keeps builds: `rust/target` |
+| Toolchain | One Rust version: the compiler, Cargo and Clippy |
+| Watchdog | A thread that stops a run stuck on one case |

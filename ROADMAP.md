@@ -50,15 +50,17 @@ This moves the cut to one compiler earlier than first discussed. Implementing v0
 
 Rust becomes the one reference compiler. It was chosen for checked exhaustiveness, its toolchain on the Mac, and its ecosystem for large-codebase tools. Its costs are more code than OCaml and some borrow-checker friction.
 
-**Where it stands (7 Dec 2026).** All 520 corpus tests pass. Unsafe code is forbidden. It has no dependencies. Against that:
+**Where it stands (7 Dec 2026).** Phase 1 is done. All 527 corpus tests pass. Unsafe code is forbidden. It has no dependencies. [rust/README.md](rust/README.md) says how it never panics, and how it is fuzzed.
 
-| Measure | Now | Target | Phase |
-| --- | --- | --- | --- |
-| Lines (without generated tables) | 8,900 | about 6,000 | 2 |
-| Wildcard `_ =>` arms | 129 | 0 on syntax-tree types | 1 |
-| `unwrap`, `expect`, `panic!` | 27 | 0, enforced by lint | 1 |
-| `.clone()` calls | 158 | Most gone with typed ids | 2 |
-| Unit tests | 1 | Per pass, plus fuzzing | 1 |
+| Measure | Before phase 1 | Now | Target | Phase |
+| --- | --- | --- | --- | --- |
+| Code lines (no generated tables, tests, blanks or comments) | 7,170 | 7,840 | about 6,000 | 2 |
+| Wildcard `_ =>` arms | 129 | 0 on syntax-tree types; clippy denies them on every enum | 0 on syntax-tree types | 1 |
+| `unwrap`, `expect`, `panic!` | 27 | 0, enforced by lint, with indexing | 0, enforced by lint | 1 |
+| `.clone()` calls | 158 | 150 | Most gone with typed ids | 2 |
+| Unit tests | 1 | 61 (2 in the long tier), plus a fuzzer | Per pass, plus fuzzing | 1 |
+
+Explicit match arms added most of the new lines. Phase 2's node table should more than win them back.
 
 **Steps, in order:**
 

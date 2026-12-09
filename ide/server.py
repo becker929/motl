@@ -368,7 +368,7 @@ def debug(req):
     action = req.get('action')
     if action == 'start':
         target = target_of(req['root'], req['path'])
-        compiler = req.get('compiler', 'c')
+        compiler = req.get('compiler', motlkit.DEFAULT)
         mode = 'test' if req.get('test') is not None else 'build'
         r = motl.build(target, compiler, mode, debug=True)
         if not r['ok']:
@@ -547,7 +547,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if method == 'POST' and p == '/api/run':
             return run_all(target_of(req.get('root'), req.get('path')), req.get('compilers') or motlkit.ORDER)
         if method == 'POST' and p == '/api/test':
-            return run_tests(target_of(req.get('root'), req.get('path')), req.get('compiler', 'c'))
+            return run_tests(target_of(req.get('root'), req.get('path')), req.get('compiler', motlkit.DEFAULT))
         if method == 'POST' and p == '/api/debug':
             return debug(req)
         if method == 'POST' and p == '/api/job':

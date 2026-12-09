@@ -14,7 +14,7 @@ const N_COUNT: u32 = V_COUNT * T_COUNT;
 const S_COUNT: u32 = L_COUNT * N_COUNT;
 
 pub fn ccc(c: u32) -> u8 {
-    CCC.binary_search_by_key(&c, |&(cp, _)| cp).map_or(0, |i| CCC[i].1)
+    CCC.binary_search_by_key(&c, |&(cp, _)| cp).ok().and_then(|i| CCC.get(i)).map_or(0, |&(_, class)| class)
 }
 
 fn decompose(c: u32, out: &mut Vec<u32>) {
@@ -22,20 +22,20 @@ fn decompose(c: u32, out: &mut Vec<u32>) {
         let s = c - S_BASE;
         out.push(L_BASE + s / N_COUNT);
         out.push(V_BASE + (s % N_COUNT) / T_COUNT);
-        if s % T_COUNT != 0 {
+        if !s.is_multiple_of(T_COUNT) {
             out.push(T_BASE + s % T_COUNT);
         }
         return;
     }
-    match DECOMPOSITIONS.binary_search_by_key(&c, |&(cp, _, _)| cp) {
-        Ok(i) => {
-            let (_, start, len) = DECOMPOSITIONS[i];
+    let found = DECOMPOSITIONS.binary_search_by_key(&c, |&(cp, _, _)| cp).ok().and_then(|i| DECOMPOSITIONS.get(i));
+    match found {
+        Some(&(_, start, len)) => {
             let start = usize::from(start);
-            for &part in &DECOMPOSITION_PARTS[start..start + usize::from(len)] {
+            for &part in DECOMPOSITION_PARTS.get(start..start + usize::from(len)).unwrap_or_default() {
                 decompose(part, out);
             }
         }
-        Err(_) => out.push(c),
+        None => out.push(c),
     }
 }
 
@@ -44,12 +44,13 @@ fn compose_pair(a: u32, b: u32) -> Option<u32> {
         return Some(S_BASE + ((a - L_BASE) * V_COUNT + (b - V_BASE)) * T_COUNT);
     }
     if (S_BASE..S_BASE + S_COUNT).contains(&a)
-        && (a - S_BASE) % T_COUNT == 0
+        && (a - S_BASE).is_multiple_of(T_COUNT)
         && (T_BASE + 1..T_BASE + T_COUNT).contains(&b)
     {
         return Some(a + (b - T_BASE));
     }
-    COMPOSITIONS.binary_search_by_key(&(a, b), |&(pair, _)| pair).ok().map(|i| COMPOSITIONS[i].1)
+    let i = COMPOSITIONS.binary_search_by_key(&(a, b), |&(pair, _)| pair).ok()?;
+    COMPOSITIONS.get(i).map(|&(_, composite)| composite)
 }
 
 /// The NFC form of `text`.
@@ -61,15 +62,15 @@ pub fn nfc(text: &[u32]) -> Vec<u32> {
     // Canonical ordering: stable sort of each run of nonzero classes.
     let mut i = 0;
     while i < d.len() {
-        if ccc(d[i]) == 0 {
+        let run = d.get(i..).unwrap_or_default().iter().take_while(|&&c| ccc(c) != 0).count();
+        if run == 0 {
             i += 1;
             continue;
         }
-        let start = i;
-        while i < d.len() && ccc(d[i]) != 0 {
-            i += 1;
+        if let Some(classes) = d.get_mut(i..i + run) {
+            classes.sort_by_key(|&c| ccc(c));
         }
-        d[start..i].sort_by_key(|&c| ccc(c));
+        i += run;
     }
     // Composition.
     let mut out: Vec<u32> = Vec::with_capacity(d.len());
@@ -85,9 +86,11 @@ pub fn nfc(text: &[u32]) -> Vec<u32> {
                 Some(lc) => lc == 0 || lc >= class,
             };
             if !blocked {
-                if let Some(composite) = compose_pair(out[s], c) {
-                    out[s] = composite;
-                    continue;
+                if let Some(slot) = out.get_mut(s) {
+                    if let Some(composite) = compose_pair(*slot, c) {
+                        *slot = composite;
+                        continue;
+                    }
                 }
             }
         }
@@ -136,5 +139,18 @@ mod tests {
             count += 1;
         }
         assert!(count > 300);
+    }
+
+    #[test]
+    fn composes_hangul_and_marks() {
+        // e + combining acute composes to é.
+        assert_eq!(nfc(&[0x65, 0x301]), vec![0xE9]);
+        // A Hangul leading consonant and vowel compose to one syllable.
+        assert_eq!(nfc(&[0x1100, 0x1161]), vec![0xAC00]);
+        // Marks are put in class order (220 before 230), then the 230 one
+        // still composes with the starter: á, then the 220 mark.
+        assert_eq!(nfc(&[0x61, 0x301, 0x316]), vec![0xE1, 0x316]);
+        assert_eq!(first_change(&['e', '\u{301}']), Some(0));
+        assert_eq!(first_change(&['a', 'b']), None);
     }
 }

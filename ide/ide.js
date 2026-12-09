@@ -449,7 +449,7 @@
   // ---------------------------------------------------------------- actions
 
   function compilerChoice() { return $('compiler').value; }
-  function oneCompiler() { const c = compilerChoice(); return c === 'all' ? 'c' : c; }
+  function oneCompiler() { const c = compilerChoice(); return c === 'all' ? 'rust' : c; }
 
   function requireTab() {
     const t = tab();
@@ -472,7 +472,7 @@
     $('runBtn').disabled = true;
     try {
       const c = compilerChoice();
-      const d = await api('POST', '/api/run', { root: t.root, path: t.path, compilers: c === 'all' ? ['c', 'ocaml', 'rust'] : [c] });
+      const d = await api('POST', '/api/run', { root: t.root, path: t.path, compilers: c === 'all' ? ['rust', 'c', 'ocaml'] : [c] });
       state.results = d;
       const err = d.results.find((x) => x.outcome === 'error');
       markError(err);
@@ -701,7 +701,7 @@
   (async function start() {
     state.collapsed = new Set(load('collapsed', []));
     state.breakpoints = load('breakpoints', {});
-    $('compiler').value = load('compiler', 'all');
+    $('compiler').value = load('compiler', 'rust');
     setDock(load('dock', false));
     showPanel('output');
     if ((state.display.choice || '').endsWith('/fit')) state.display.width = fitWidth();

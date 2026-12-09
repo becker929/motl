@@ -21,11 +21,11 @@ These are the five programs the design doc names as v0.1's proof. Each is yours 
 python3 -I targets/check.py http_server workspace/http_server
 ```
 
-Or tap **Check targets** in the IDE menu. It checks every package in the workspace named after a target, with all three compilers, and shows the output under Jobs. From a shell, `python3 -I targets/check.py all workspace` does the same.
+Or tap **Check targets** in the IDE menu. It checks every package in the workspace named after a target, with the Rust compiler, and shows the output under Jobs. From a shell, `python3 -I targets/check.py all workspace` does the same.
 
 For the HTTP server there's also a fuzzer, [fuzz_http.py](fuzz_http.py), which sends thousands of generated requests and compares each response with a model of the brief.
 
-The checker builds the package with the driver (checker, stack bound and all), copies the fixtures into a fresh directory, runs the program there, and compares. Add `--compiler ocaml` or `--compiler rust` to check the build from another compiler; all three should pass.
+The checker builds the package with the driver (checker, stack bound and all), copies the fixtures into a fresh directory, runs the program there, and compares. Add `--compiler c` or `--compiler ocaml` to check the build from another compiler, or `--compiler all` for all three; all three should pass.
 
 Programs get no command-line arguments in v0.2, so each one reads and writes fixed file names in the current directory.
 

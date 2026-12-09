@@ -213,6 +213,20 @@ end function
 
 Messages show types, signatures and paths as MotL writes them, with the spacing of the stored form: `array 4 of u8`, `slice of u8`, `optional i64`, `http.request`, `values at 0`. A function's signature is written `name takes first: i64, inout second: slice of u8 returns u64 fails file_error`, leaving out `takes ...`, `returns ...` and `fails ...` when there is nothing to say.
 
+### 4.3 Nesting
+
+A program nests at most 200 levels deep. No readable program comes near that. The limit bounds the compilers' own stacks, and how deep the C they emit nests.
+
+Statements, values and types each have a level. A function's or test's statements are at level 1. So are the types and values an item declares directly: parameter, result, `fails` and field types, and a constant's type and value. Anything else is one level deeper than the nearest statement, value or type around it:
+
+- a value in a statement or in another value: a condition, a range bound, an argument, an array element, the value after `some` or a conversion, an index after `at`, a slice bound. An index is a value even when it is a name;
+- a type in a statement, a value or another type;
+- a statement in a block of another statement, including an `else_clause`.
+
+An `else if` chain nests too, as the grammar's `else_tail` does. Each `else if` is one level deeper than the branch before it. Its condition and statements are one level deeper than the `else if` itself. An `else if` begins at its `else`. The statements after a final `else` are at the level of the last branch's statements.
+
+The first statement, value or type deeper than level 200 is `nesting_too_deep`, at its first token. If lexing failed at that token, the lexing error is reported instead.
+
 ## 5. Types
 
 | Type | Values | C |
@@ -568,7 +582,7 @@ The compiler stops at the first error, in this order:
 | package | `bad_config` `bad_module_name` |
 | file | `not_utf8` `not_nfc` `bad_whitespace` |
 | lexing | `bad_whitespace` `illegal_character` `ascii_operator` `bad_number` `bad_identifier` `bad_string` |
-| parsing | `syntax_error` `literal_overflow` |
+| parsing | `syntax_error` `literal_overflow` `nesting_too_deep` |
 | modules | `unknown_module` `duplicate_use` `module_cycle` `unused_use` `not_public` |
 | declarations | `reserved_name` `duplicate_function` `duplicate_name` `duplicate_test` `duplicate_field` `duplicate_variant` `recursive_type` `not_constant` `bad_array_size` `slice_position` `handle_in_value` |
 | names | `unknown_word` `unknown_type` `unknown_name` `unknown_field` `unknown_variant` `shadowing` `unused_variable` `var_never_assigned` `not_assignable` |
@@ -578,6 +592,7 @@ The compiler stops at the first error, in this order:
 | handles | `handle_copy` `handle_used_after_close` `handle_not_closed` `handle_maybe_closed` `handle_closed_in_loop` |
 | flow | `unreachable_code` `missing_return` `break_outside` `missing_arm` `duplicate_arm` `match_else` |
 | program | `missing_main` `bad_main` `recursion` |
+| compiler | `internal_error`: a bug in the compiler, never in the program (MESSAGES.md section 9) |
 
 ### 11.3 The handle walk
 

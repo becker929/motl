@@ -26,7 +26,7 @@ lexicons = ["net", "parse", "time"]
 Two buttons give you feedback:
 
 - **Test** runs every `test` block in the package. Each test runs in its own process, so a trap fails only that test.
-- **Check targets**, in the menu under the workspace, runs [check.py](../check.py) with all three compilers. It starts your server, sends it 17 requests and a silent client, and prints PASS or FAIL for each, with what it got and what it wanted. The output is under **Jobs**.
+- **Check targets**, in the menu under the workspace, runs [check.py](../check.py) with the Rust compiler. It starts your server, sends it 17 requests and a silent client, and prints PASS or FAIL for each, with what it got and what it wanted. The output is under **Jobs**.
 
 Run is less useful here. The server never exits, so the IDE stops it after 10 seconds, and nothing has connected to it in that time. To try it by hand on the Mac, copy the fixtures into the package and run it from a shell:
 
@@ -770,7 +770,7 @@ The fuzzer checks steps 7 and 8 together. It sends thousands of generated reques
 python3 -I targets/fuzz_http.py workspace/http_server -n 5000 --slow
 ```
 
-With step 8 done but not step 7, that next request waits 2 seconds. `connection_close` sent the end of data, but the dropped client ignored it, so the server sat out the whole linger time with nobody else served. With both, it waits for nothing. Without step 8, `--slow` fails sooner: a client trickling a byte every 1.2 seconds is never dropped, because each byte restarts the 5-second read. Add `--compiler ocaml` or `--compiler rust` for the other builds. A failure prints the request and saves it to `fuzz-http-failure.bin`.
+With step 8 done but not step 7, that next request waits 2 seconds. `connection_close` sent the end of data, but the dropped client ignored it, so the server sat out the whole linger time with nobody else served. With both, it waits for nothing. Without step 8, `--slow` fails sooner: a client trickling a byte every 1.2 seconds is never dropped, because each byte restarts the 5-second read. Add `--compiler c` or `--compiler ocaml` for the other builds. A failure prints the request and saves it to `fuzz-http-failure.bin`.
 
 ## 9. Done
 

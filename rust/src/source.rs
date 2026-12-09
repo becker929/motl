@@ -43,10 +43,33 @@ pub fn load(bytes: &[u8]) -> Result<Source> {
     if !source.chars.is_empty() && source.chars.last() != Some(&'\n') {
         return Err(CompileError::new("bad_whitespace.final_newline", source.end_pos(), &[]));
     }
-    for (i, pair) in source.chars.windows(2).enumerate() {
-        if pair == [' ', '\n'] {
-            return Err(CompileError::new("bad_whitespace.trailing_space", source.positions[i], &[]));
-        }
+    if let Some(i) = source.chars.windows(2).position(|pair| pair == [' ', '\n']) {
+        return Err(CompileError::new("bad_whitespace.trailing_space", source.pos(i), &[]));
     }
     Ok(source)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn positions_count_code_points() {
+        let s = load("é x\nab\n".as_bytes()).expect("loads");
+        assert_eq!(s.chars.len(), 7);
+        assert_eq!(s.pos(2), Pos { line: 1, col: 3 });
+        assert_eq!(s.pos(4), Pos { line: 2, col: 1 });
+        assert_eq!(s.pos(99), s.end_pos(), "past the end is the end");
+    }
+
+    #[test]
+    fn the_four_file_checks_in_order() {
+        let code = |bytes: &[u8]| load(bytes).err().map(|e| (e.code, e.pos.line, e.pos.col));
+        assert_eq!(code(b"\xff\n"), Some(("not_utf8".to_string(), 1, 1)));
+        assert_eq!(code("e\u{301}\n".as_bytes()), Some(("not_nfc".to_string(), 1, 1)));
+        assert_eq!(code(b"ab"), Some(("bad_whitespace".to_string(), 1, 2)));
+        assert_eq!(code(b"ab \ncd\n"), Some(("bad_whitespace".to_string(), 1, 3)));
+        assert_eq!(code(b""), None);
+        assert_eq!(code(b"ok\n"), None);
+    }
 }

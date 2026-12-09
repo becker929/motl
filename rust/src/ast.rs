@@ -18,8 +18,15 @@ impl Use {
     pub fn path(&self) -> String {
         self.parts.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>().join(".")
     }
+    /// The position of the first part, where `use` errors are reported.
+    pub fn pos(&self) -> Pos {
+        self.parts.first().map_or(Pos::START, |(_, pos)| *pos)
+    }
+
+    /// The last part: the name the module is used by. The parser never
+    /// makes a `use` without one.
     pub fn name(&self) -> &str {
-        &self.parts.last().expect("a use has a part").0
+        self.parts.last().map_or("", |(part, _)| part.as_str())
     }
 }
 

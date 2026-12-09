@@ -1,6 +1,6 @@
 """Fuzz an http_server package against a model of targets/http_server/README.md.
 
-    python3 -I targets/fuzz_http.py PACKAGE_DIR [-n CASES] [--seed N] [--compiler c|ocaml|rust] [--slow]
+    python3 -I targets/fuzz_http.py PACKAGE_DIR [-n CASES] [--seed N] [--compiler rust|c|ocaml] [--slow]
 
 The fuzzer builds the package, starts it in a fresh copy of the fixtures
 (plus some extra files: empty, large, odd names), and sends generated and
@@ -32,6 +32,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'tools'))
 import motl  # noqa: E402
+import motlkit  # noqa: E402
 
 PORT = 8089
 LIMIT = 4096
@@ -346,7 +347,7 @@ def fail(proc, what, data, got=None, want=None):
 
 
 def main(argv):
-    opts = {'n': 2000, 'seed': None, 'compiler': 'c', 'slow': False}
+    opts = {'n': 2000, 'seed': None, 'compiler': motlkit.DEFAULT, 'slow': False}
     args = []
     i = 0
     while i < len(argv):

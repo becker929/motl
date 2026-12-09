@@ -374,6 +374,12 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "nesting_too_deep",
+        message: r#"This is nested more than 200 levels deep."#,
+        help: r#"Move the inner part into a function, or name an inner value with `let` first. Each block, each value or type inside another, and each `else if` is one level."#,
+        names: false,
+    },
+    Template {
         key: "syntax.program_foreign",
         message: r#"MotL functions start with `function`, not `${name}`."#,
         help: r#"Write `function main` to start the main function, and `end function` to end it."#,
@@ -1733,6 +1739,12 @@ pub const TEMPLATES: &[Template] = &[
         key: "stack_budget.dynamic",
         message: r#"`${fn}` has a stack frame whose size isn't fixed."#,
         help: r#"This is a compiler bug: MotL's C never has variable-sized frames. Report it."#,
+        names: false,
+    },
+    Template {
+        key: "internal_error",
+        message: r#"The compiler found a bug in itself, at `${where}`."#,
+        help: r#"This is a compiler bug, not a mistake in your program. Report it with the program that caused it."#,
         names: false,
     },
 ];

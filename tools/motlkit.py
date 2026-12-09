@@ -12,7 +12,10 @@ COMPILERS = {
     'ocaml': os.path.join(ROOT, 'ocaml', '_build', 'default', 'bin', 'motlc.exe'),
     'rust': os.path.join(ROOT, 'rust', 'target', 'release', 'motlc'),
 }
-ORDER = ['c', 'ocaml', 'rust']
+# Rust is the reference compiler and every tool's default (ROADMAP.md,
+# phase 1). C and OCaml stay, checked against it.
+ORDER = ['rust', 'c', 'ocaml']
+DEFAULT = 'rust'
 
 # SPEC.md section 14.1: the one fixed set of flags.
 CFLAGS = ['-std=c99', '-O2', '-ffp-contract=off', '-Wall', '-Wextra', '-Werror',
