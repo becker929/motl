@@ -54,11 +54,11 @@ vim.lsp.config('motl', { cmd = { 'motlc', 'lsp' }, filetypes = { 'motl' }, root_
 vim.lsp.enable('motl')
 ```
 
-VS Code needs a small extension for a new language. Its `package.json` declares the language, and its `extension.js` starts the server with `vscode-languageclient`:
+VS Code needs a small extension for a new language. Make a folder with two files. `package.json` declares the language, and `extension.js` starts the server with `vscode-languageclient`. Run `npm install` in the folder, then copy it into `~/.vscode/extensions/`.
 
 ```json
 {
-  "name": "motl", "version": "0.0.1", "main": "extension.js", "engines": { "vscode": "^1.90.0" },
+  "name": "motl", "publisher": "local", "version": "0.0.1", "main": "extension.js", "engines": { "vscode": "^1.90.0" },
   "activationEvents": ["onLanguage:motl"],
   "contributes": { "languages": [{ "id": "motl", "extensions": [".motl"] }] },
   "dependencies": { "vscode-languageclient": "^9.0.0" }
