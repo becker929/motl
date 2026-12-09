@@ -70,9 +70,11 @@ SEED ?= 1
 fuzz-rust: rust
 	rust/target/release/motlc_fuzz --seconds $(FUZZ_SECONDS) --seed $(SEED) corpus
 
-# Regenerate the compiler's word table from lexicon/ (SPEC.md section 7.5).
+# Regenerate the compiler's word table from lexicon/ (SPEC.md section 7.5),
+# and its table of built-ins from SPEC.md (sections 6, 9 and 14.2).
 lexicon:
 	python3 -I rust/tools/gen_lexicon.py rust/src/lexicon_data.rs
+	python3 -I rust/tools/gen_builtins.py rust/src/builtins_data.rs
 
 # The runtime's kernel contracts against the real OS (runtime/test/test_kernel.c).
 kernel:

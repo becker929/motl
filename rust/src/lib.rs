@@ -12,6 +12,7 @@
 mod ast;
 mod body;
 mod builtins;
+mod builtins_data;
 mod check;
 mod emitter;
 mod error;

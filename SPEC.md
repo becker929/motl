@@ -293,7 +293,25 @@ An integer literal has no type of its own. It takes the type **expected** where 
 
 Every operation is a call. Arguments are evaluated left to right, every one of them, always. There is no short-circuit evaluation.
 
-The **operations** are `add`, `subtract`, `multiply`, `divide`, `divide_truncate`, `divide_floor`, `remainder`, `modulo`, `wrap_add`, `wrap_subtract`, `wrap_multiply`, `negate`, `bit_and`, `bit_or`, `bit_exclusive_or`, `bit_not`, `shift_left`, `shift_right`, `fused_multiply_add`, `equal`, `not_equal`, `less`, `less_or_equal`, `greater`, `greater_or_equal`, `and`, `or` and `not`. An operation takes its arguments in order, with no labels: `add(count, 1)`. Every other built-in labels its arguments (section 8.1), with these names: `got` and `expected` for `expect_equal`; `value` for `fill`, `is_some`, `print_i64`, `print_u64` and `print_bool`; `values` for `length`; `values`, `first` and `second` for `swap_elements`; `text` for `print` and `bytes_of`; `bytes` for `print_bytes`; `code` for `exit`; `condition` for `expect`; and `destination`, `position` and `source` for `copy_bytes`. Runtime functions use the parameter names of section 9.
+The **operations** are `add`, `subtract`, `multiply`, `divide`, `divide_truncate`, `divide_floor`, `remainder`, `modulo`, `wrap_add`, `wrap_subtract`, `wrap_multiply`, `negate`, `bit_and`, `bit_or`, `bit_exclusive_or`, `bit_not`, `shift_left`, `shift_right`, `fused_multiply_add`, `equal`, `not_equal`, `less`, `less_or_equal`, `greater`, `greater_or_equal`, `and`, `or` and `not`. An operation takes its arguments in order, with no labels: `add(count, 1)`. Every other built-in labels its arguments with its parameters' names (section 8.1): `got` and `expected` for `expect_equal`, and for the rest the names in this table and in section 9. The compiler's table of built-ins is generated from these tables (`rust/tools/gen_builtins.py`).
+
+| Built-in | Signature |
+|---|---|
+| `print` | `takes text: string` |
+| `print_i64` | `takes value: i64` |
+| `print_u64` | `takes value: u64` |
+| `print_bool` | `takes value: bool` |
+| `print_bytes` | `takes bytes: slice of u8` |
+| `exit` | `takes code: i64` |
+| `expect` | `takes condition: bool` |
+| `length` | `takes values: array returns u64` |
+| `is_some` | `takes value: optional returns bool` |
+| `swap_elements` | `takes inout values: array, first: u64, second: u64` |
+| `copy_bytes` | `takes inout destination: slice of u8, position: u64, source: slice of u8 returns u64 fails format_error` |
+| `bytes_of` | `takes text: string` |
+| `fill` | `takes value` |
+
+In this table, `string` is a string literal, `array` any array or slice, `optional` any optional, and `fill`'s `value` any value of the expected array's element type.
 
 If an argument has a type the operation doesn't accept (`add(true, 1)`), the error is `type_mismatch` at that argument, and the call itself then has no type: it is accepted wherever it appears, so it causes no second error. That holds whatever the operation's result, so `print(text: less(array(1, 2), 3))` reports only the array, not a `bool` given to `print`. The same holds for a call to a function whose result type is unknown. (A wrong argument count is different: the call keeps its declared result type, section 8.1.) **Only that call loses its type.** An argument that merely differs from the shared type (`add(small, big)` with `small: u8` and `big: u32`, or a float literal where the shared type is `i64`) is a `type_mismatch` at that argument, but the call keeps the shared type. So does an operation whose arguments are all untyped (section 5.2) when one of them fails: in `truncate multiply(fused_multiply_add(2, 1.0, 1.0), 3) to i64`, `fused_multiply_add` has no type, `multiply` is still `i64`, and the error reported is the `bad_conversion` at `truncate`, the smallest position.
 
@@ -686,7 +704,40 @@ A debug build uses `-O0 -g` in place of `-O2`. Nothing else changes, and since t
 - A function `name` in module `main` becomes the C function `m_name`. In another module `a.b` it becomes `m_a__b__name`. Tests become `t_` followed by their index in check order. Parameters and locals `name` become `v_name`. The compiler's own names start with `t_` followed by a digit, or with `motl_` only when they come from the runtime. MotL names never contain `__` or start with `_`, so these never collide.
 - All functions are `static` and forward-declared before any definition.
 - Every call is evaluated into its own temporary, in left-to-right order, before the statement that uses it. Each C statement has at most one call, so evaluation order is fixed.
-- Integer operations call the runtime: `motl_OP_T` for `T` in `i8 … u64` (where the operation exists for T). The runtime keeps short names for its C functions, so `OP` is the operation's name with these exceptions: `subtract` is `sub`, `multiply` is `mul`, `negate` is `neg`, `divide_truncate` is `div_trunc`, `divide_floor` is `div_floor`, `remainder` is `rem`, `modulo` is `mod`, `wrap_subtract` is `wrap_sub`, `wrap_multiply` is `wrap_mul`, `bit_exclusive_or` is `bit_xor`, `shift_left` is `shl` and `shift_right` is `shr`. The runtime functions of section 9 keep short C names too: `connection_read` calls `motl_conn_read`, and likewise `connection_write`, `connection_close`, `write_standard_output` (`motl_write_stdout`), `clock_monotonic_nanoseconds` (`motl_clock_mono_ns`) and `sleep_milliseconds` (`motl_sleep_ms`). `expect_equal` calls `motl_expect_eq_T` and `fused_multiply_add` calls `motl_fma_T`. Conversions call `motl_as_FROM_TO` (for `convert`), `motl_truncate_FROM_TO` and `motl_bitcast_FROM_TO`. Bounds checks call `motl_check_index(index, length)` and `motl_check_slice(lo, hi, length)`. `fused_multiply_add` calls `motl_fma_f32` or `motl_fma_f64`. Float arithmetic and all comparisons are plain C operators on already-evaluated temporaries.
+- Integer operations call the runtime: `motl_OP_T` for `T` in `i8 … u64` (where the operation exists for T). The runtime keeps short names for its C functions: `OP` is the operation's name, except for those in the table below. The runtime functions of section 9 call `motl_NAME`, with the same exceptions, so `connection_read` calls `motl_conn_read`. Every runtime function's C name is declared in `runtime/motl_rt.h`; the generator checks it. Conversions call `motl_as_FROM_TO` (for `convert`), `motl_truncate_FROM_TO` and `motl_bitcast_FROM_TO`. Bounds checks call `motl_check_index(index, length)` and `motl_check_slice(lo, hi, length)`. `fused_multiply_add` calls `motl_fma_f32` or `motl_fma_f64`. Float arithmetic and all comparisons are plain C operators on already-evaluated temporaries.
+
+  | Built-in | C name |
+  |---|---|
+  | `subtract` | `sub` |
+  | `multiply` | `mul` |
+  | `negate` | `neg` |
+  | `divide` | `div` |
+  | `divide_truncate` | `div_trunc` |
+  | `divide_floor` | `div_floor` |
+  | `remainder` | `rem` |
+  | `modulo` | `mod` |
+  | `wrap_subtract` | `wrap_sub` |
+  | `wrap_multiply` | `wrap_mul` |
+  | `bit_exclusive_or` | `bit_xor` |
+  | `shift_left` | `shl` |
+  | `shift_right` | `shr` |
+  | `fused_multiply_add` | `fma` |
+  | `equal` | `eq` |
+  | `not_equal` | `ne` |
+  | `less` | `lt` |
+  | `less_or_equal` | `le` |
+  | `greater` | `gt` |
+  | `greater_or_equal` | `ge` |
+  | `length` | `len` |
+  | `swap_elements` | `swap_elems` |
+  | `expect_equal` | `expect_eq` |
+  | `write_standard_output` | `write_stdout` |
+  | `connection_read` | `conn_read` |
+  | `connection_write` | `conn_write` |
+  | `connection_close` | `conn_close` |
+  | `connection_abort` | `conn_abort` |
+  | `clock_monotonic_nanoseconds` | `clock_mono_ns` |
+  | `sleep_milliseconds` | `sleep_ms` |
 - Inside function bodies, **every line of C** is preceded by its own `#line LINE "PATH"` directive naming the MotL line it comes from: the line of the statement's first token, and for the C lines that evaluate a loop's condition or range, the line of `while` or `for`. (A `#line N` numbers the line after it N, the next N+1, and so on, so one directive per statement would drift.) This is how a debugger stops on MotL lines. `PATH` is the input path as given (single file) or the package directory as given joined with the file's path under it.
 - `print("…")` passes a C string literal and its length: `motl_print("…", N)`. Bytes outside printable ASCII, `"`, `\` and `?` are written as octal escapes `\NNN` (three digits), never `\value`. Non-ASCII code points become their UTF-8 bytes. The same goes for `bytes_of` and for test descriptions.
 - A `while` condition is evaluated again before every iteration: `while (1) { /* condition */ if (!t_N) break; /* body */ }`.

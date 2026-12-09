@@ -94,7 +94,7 @@ def names_in_use():
     sys.path.insert(0, os.path.join(ROOT, 'tools'))
     import lexicon  # noqa: E402
     words |= lexicon.KEYWORDS
-    builtins = open(os.path.join(ROOT, 'rust', 'src', 'builtins.rs'), encoding='utf-8').read()
+    builtins = open(os.path.join(ROOT, 'rust', 'src', 'builtins_data.rs'), encoding='utf-8').read()
     names = re.search(r'BUILTIN_NAMES: &\[&str\] = &\[(.*?)\];', builtins, re.S).group(1)
     words |= set(re.findall(r'"([a-z0-9_]+)"', names))
     return words

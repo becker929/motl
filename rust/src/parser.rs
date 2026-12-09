@@ -11,7 +11,7 @@
 //! every pass after it recurses at most that deep.
 
 use crate::ast::*;
-use crate::builtins::is_builtin;
+use crate::builtins::{is_builtin, is_operation};
 use crate::error::{CompileError, Pos, Result};
 use crate::lexer::{Punct, Token, TokenKind};
 
@@ -1034,17 +1034,7 @@ pub fn layout(tokens: Vec<Token>, chars: &[char], lex_error: Option<CompileError
     Ok(p.layout)
 }
 
-/// The operations, whose arguments take no labels (SPEC.md section 8.1).
-pub const OPERATIONS: &[&str] = &[
-    "add", "subtract", "multiply", "divide", "divide_truncate", "divide_floor", "remainder", "modulo", "wrap_add",
-    "wrap_subtract", "wrap_multiply", "negate", "bit_and", "bit_or", "bit_exclusive_or", "bit_not", "shift_left",
-    "shift_right", "fused_multiply_add", "equal", "not_equal", "less", "less_or_equal", "greater", "greater_or_equal",
-    "and", "or", "not",
-];
 
-fn is_operation(name: &str) -> bool {
-    OPERATIONS.contains(&name)
-}
 
 /// MotL's keywords before they became whole words, and what they are now.
 fn old_keyword(word: &str) -> Option<&'static str> {

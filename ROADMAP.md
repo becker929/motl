@@ -68,7 +68,7 @@ Explicit match arms added most of the new lines. Phase 2's node table should mor
 2. **Never panic (phase 1).** Deny `unwrap_used`, `expect_used`, `panic` and `indexing_slicing`. Fuzz the compiler with the corpus as seeds. Add a nesting-depth limit with its own message.
 3. **Pin and default (phase 1).** Add `rust-toolchain.toml`. Make Rust the default in `tools/motl.py`, `targets/check.py` and the IDE. Keep zero dependencies, with a short written exception list.
 4. **Remove the others (phase 2).** Done 8 Dec. C, OCaml and the differential fuzzer are gone; git history keeps them, with the v0.2 corpus they agreed on.
-5. **One source for built-ins (phase 2).** Generate signatures and labels from SPEC's tables and `motl_rt.h`. Hand-copied tables drifted during the #4 merge.
+5. **One source for built-ins (phase 2).** Done 8 Dec. `rust/tools/gen_builtins.py` writes the names, signatures, labels, C names and parameter types from SPEC.md's tables, and checks each runtime function against `motl_rt.h`. `make check` fails if the table is stale. Hand-copied tables drifted during the #4 merge.
 6. **One parser (phase 2).** Done 8 Dec. `motlc fmt` prints the stored form from the compiler's own parser; `tools/format.py`, its separate parser and the v0.1 converter are gone. It printed the same text as `format.py` for every program, view and document it parses.
 7. **Smaller code (phase 2).** One node table with typed ids, and one shared walker for the passes.
 8. **A second opinion (phase 3).** A reference interpreter runs programs; its results must match the compiled C. It brings back what three-way agreement gave, and later powers a step debugger.

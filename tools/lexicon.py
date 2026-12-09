@@ -94,9 +94,10 @@ def doc_problems(words):
     return sorted(set(problems))
 
 
-# The compiler's generator, and the table it writes.
+# The compiler's generated tables, and the generator that writes each.
 GENERATED = [
     ('rust/tools/gen_lexicon.py', 'rust/src/lexicon_data.rs'),
+    ('rust/tools/gen_builtins.py', 'rust/src/builtins_data.rs'),
 ]
 
 
