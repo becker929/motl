@@ -1,0 +1,8 @@
+// expect: error unhandled_error 4:26
+// There may be no audio device: audio_open's failure is handled.
+function main
+ mutable device: audio = audio_open(rate: 48_000, channels: 2, frames: 256);
+ audio_close(sink device) otherwise
+  return;
+ end otherwise
+end function

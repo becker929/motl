@@ -1,0 +1,42 @@
+// expect: exit 0
+// The audio device and MIDI check what they are given before they start
+// (SPEC.md sections 9.8 and 9.9), so these fail without opening anything:
+// a format out of range is bad_format, and a name that is empty, longer
+// than 255 bytes or not UTF-8 is bad_name.
+constant bad_bytes: array 2 of u8 = array(255, 254);
+
+// Opens the default output; true if that fails with `bad_format`.
+function check_format takes rate: u32, channels: u32, frames: u32 returns bool
+ mutable device: audio = audio_open(rate, channels, frames) otherwise
+  return equal(failure, audio_error.bad_format);
+ end otherwise
+ audio_close(sink device) otherwise
+  return false;
+ end otherwise
+ return false;
+end function
+
+// Opens MIDI input; true if that fails with `bad_name`.
+function check_name takes name: slice of u8 returns bool
+ mutable input: midi = midi_open(name) otherwise
+  return equal(failure, midi_error.bad_name);
+ end otherwise
+ midi_close(sink input);
+ return false;
+end function
+
+function main
+ // 8000 to 192000 frames a second, 1 or 2 channels, 16 to 4096 frames a block
+ print_bool(value: check_format(rate: 7_999, channels: 2, frames: 256));
+ print_bool(value: check_format(rate: 192_001, channels: 2, frames: 256));
+ print_bool(value: check_format(rate: 48_000, channels: 0, frames: 256));
+ print_bool(value: check_format(rate: 48_000, channels: 3, frames: 256));
+ print_bool(value: check_format(rate: 48_000, channels: 2, frames: 15));
+ print_bool(value: check_format(rate: 48_000, channels: 2, frames: 4_097));
+ print(text: "\n");
+ let letters: array 256 of u8 = fill(value: 97);
+ print_bool(value: check_name(name: letters from 0 until 0));
+ print_bool(value: check_name(name: letters from 0 until 256));
+ print_bool(value: check_name(name: bad_bytes from 0 until 2));
+ print(text: "\n");
+end function

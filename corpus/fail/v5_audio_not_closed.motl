@@ -1,0 +1,10 @@
+// expect: error handle_not_closed 10:1
+// An audio device is closed on every path (SPEC.md section 9.8).
+function main
+ mutable device: audio = audio_open(rate: 48_000, channels: 2, frames: 256) otherwise
+  return;
+ end otherwise
+ if equal(audio_late_blocks(inout device), 0) then
+  print(text: "on time\n");
+ end if
+end function

@@ -76,7 +76,7 @@ python3 -I targets/check.py http_server workspace/http_server   # check a target
 | `ROADMAP.md` | the plan from v0.3 to a ZPKT audio engine: one Rust compiler, a ladder of audio targets, then self-hosting |
 | `rust/` | the compiler; it reads `.motl` and writes C99. `rust/README.md` says how it never panics, and how it is fuzzed |
 | `rust-toolchain.toml` | the Rust toolchain the Rust compiler is built with |
-| `runtime/` | the trusted C runtime: checked arithmetic and conversions (generated, with 2.1 million generated tests), output, files, sockets, time, the test harness |
+| `runtime/` | the trusted C runtime: checked arithmetic and conversions (generated, with 2.1 million generated tests), standard input and output, files, sockets, time, queues and threads, the test harness; and in `motl_audio.c`, linked only into programs that use it, the audio device and MIDI |
 | `lexicon/` | the words names are made of: `core.txt` for every program, plus one file per domain (`net`, `audio`, `graph`, `parse`, `time`, `math`). Each word appears once, with what it means |
 | `unicode/` | Unicode 13.0.0 data for the NFC check |
 | `corpus/` | programs that must run, trap, fail with a named error, or pass and fail tests, plus packages (see `corpus/README.md`) |
@@ -109,4 +109,4 @@ To add a word to MotL, add a line to the right file in `lexicon/` (keep it sorte
 - `else` followed by `if` always continues the chain, so an `else` block can't begin with an `if`. Writing one leaves an extra `end if`, and the error is about the `end` after it, not the `else`. It needs its own MESSAGES.md entry.
 - `motlc fmt` keeps each comment where it was, except inside a statement: a comment after a token there moves to the end of the statement's line, and one on a line of its own moves below the statement.
 - A program nests at most 200 levels deep (SPEC.md section 4.3). Still, a `match` with more than about 250 arms, or a long `else_if` chain inside deep code, is emitted as C nested deeper than clang's limit of 256 brackets, and clang rejects it.
-- The interpreter can't do everything the compiled program does. `connection_abort` stops it, for one. [rust/README.md](rust/README.md) lists the gaps.
+- The interpreter can't do everything the compiled program does. `connection_abort`, `together`, and the audio device and MIDI stop it. [rust/README.md](rust/README.md) lists the gaps.

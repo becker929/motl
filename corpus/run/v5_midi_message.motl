@@ -1,0 +1,57 @@
+// expect: exit 0
+// midi_message is a built-in struct (SPEC.md sections 5 and 9.9): made,
+// read and set as any struct, kept in arrays and optionals, passed and
+// returned. This opens no MIDI, so the interpreter runs it too.
+// A note on, channel 2: status 0x91, key 60, velocity 100.
+constant middle: midi_message = make midi_message(status: 145, first: 60, second: 100);
+
+// The channel, 0 to 15, from the low four bits of the status.
+function channel_of takes note: midi_message returns u8
+ return bit_and(note.status, 15);
+end function
+
+// The note off for a note on: status 0x80, the same channel and key, velocity 0.
+function silent_note takes note: midi_message returns midi_message
+ mutable silent: midi_message = note;
+ set silent.status to bit_or(channel_of(note), 128);
+ set silent.second to 0;
+ return silent;
+end function
+
+function show takes note: midi_message
+ print_u64(value: convert note.status to u64);
+ print(text: " ");
+ print_u64(value: convert note.first to u64);
+ print(text: " ");
+ print_u64(value: convert note.second to u64);
+ print(text: "\n");
+end function
+
+function main
+ print_u64(value: convert channel_of(note: middle) to u64);
+ print(text: "\n");
+ show(note: middle);
+ show(note: silent_note(note: middle));
+ mutable messages: array 2 of midi_message = fill(value: middle);
+ set messages at 1 to silent_note(note: middle);
+ for note in messages do
+  show(note);
+ end for
+ mutable maybe: optional midi_message = none;
+ print_bool(value: is_some(value: maybe));
+ print(text: "\n");
+ set maybe to some make midi_message(status: 176, first: 74, second: 127);
+ let next: midi_message = maybe otherwise
+  return;
+ end otherwise
+ show(note: next);
+ print_bool(value: equal(next.first, 74));
+ print(text: "\n");
+end function
+
+test "a note off keeps the channel and the key"
+ let silent: midi_message = silent_note(note: middle);
+ expect_equal(got: silent.status, expected: 129);
+ expect_equal(got: silent.first, expected: 60);
+ expect_equal(got: silent.second, expected: 0);
+end test

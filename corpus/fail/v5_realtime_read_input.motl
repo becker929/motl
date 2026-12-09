@@ -1,0 +1,13 @@
+// expect: error not_realtime 6:19
+// Reading standard input waits for the system, so a realtime function
+// can't; read it on another thread and send what comes through a queue
+// (SPEC.md section 8.6).
+realtime function read_line takes inout buffer: slice of u8 returns u64
+ let count: u64 = read_standard_input(inout buffer, timeout_milliseconds: 0) otherwise
+  return 0;
+ end otherwise
+ return count;
+end function
+
+function main
+end function

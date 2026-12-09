@@ -14,7 +14,9 @@ A package is built with `motlc test` when `expect` says `test`, and with `motlc 
 
 A single file's second line may be `// arguments: A B ...`: the program then runs with those arguments, split at spaces.
 
-Each program runs in a fresh empty directory, so programs that create files don't see each other. `.err` files are written by `tools/snapshot_errors.py`, and then lock the text.
+A single file `NAME.motl` with a `NAME.in` beside it gets that file's bytes as its standard input, through a pipe that is closed after them. Any other program's standard input is empty.
+
+Each program runs in a fresh empty directory, so programs that create files don't see each other, and nothing they create lands in the repository. No program opens the real audio device or makes a sound: the audio programs record to files instead. `.err` files are written by `tools/snapshot_errors.py`, and then lock the text.
 
 ## Both ways
 
@@ -29,4 +31,4 @@ python3 -I tools/run_corpus.py interp        # the interpreter alone, in under a
 
 A program the interpreter can't run, such as one that calls `connection_abort`, is skipped, not failed. The runner counts the skipped programs and prints each one with the reason. None are skipped today.
 
-A program that reaches a `together` block is compiled only. The interpreter runs one thread, so it stops at the block with status 2 (SPEC.md section 1). The runner counts these programs apart from the skipped ones, says why, and names each one with the line of its block. A `fail/` program with `together` still runs both ways: the interpreter checks it before it runs.
+A program that reaches a `together` block is compiled only. The interpreter runs one thread, so it stops at the block with status 2 (SPEC.md section 1). So is a program that calls a function of the audio device or MIDI (SPEC.md sections 9.8 and 9.9): the interpreter has neither, so it stops at the call. The runner counts these programs apart from the skipped ones, says why, and names each one with what stopped it and where. A `fail/` program with `together` still runs both ways: the interpreter checks it before it runs.

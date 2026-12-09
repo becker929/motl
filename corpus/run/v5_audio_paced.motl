@@ -1,0 +1,130 @@
+// expect: exit 0
+// A paced recording (SPEC.md section 9.8) takes one block a period from
+// when its queue is first full, as a device does, so a loop that writes a
+// block a turn runs at its pace. A realtime function writes the blocks:
+// `audio_write` is real-time (section 8.6). A block not found in time is
+// recorded as a block of silence. How many are late depends on the
+// machine, so the program checks what doesn't: the file holds every block
+// found, in order, with only silence between them, and the writing elapsed
+// at least as long as the blocks the queue couldn't hold.
+constant path: array 9 of u8 = bytes_of(text: "paced.wav");
+
+// 25 blocks of 64 frames of one channel, at 8000 frames a second: 8 ms a
+// block, 200 ms in all
+constant blocks: u64 = 25;
+
+constant block_nanoseconds: u64 = 8_000_000;
+
+// Sample `index` of block `block`: never 0, so silence would show.
+realtime function tone takes block: u64, index: u64 returns f32
+ return divide(convert add(add(multiply(block, 64), index), 1) to f32, 2_048.0);
+end function
+
+realtime function play takes inout device: audio, inout samples: slice of f32 fails audio_error
+ for number in 0 until blocks do
+  for index in 0 until length(values: samples) do
+   set samples at index to tone(block: number, index);
+  end for
+  audio_write(inout device, samples) otherwise fail;
+ end for
+end function
+
+// The little-endian u32 at `position`, or 0 past the end.
+function word_at takes bytes: slice of u8, position: u64 returns u32
+ mutable word: u32 = 0;
+ mutable place: u64 = add(position, 4);
+ while greater(place, position) do
+  set place to subtract(place, 1);
+  let byte: u8 = bytes at place otherwise
+   return 0;
+  end otherwise
+  set word to bit_or(shift_left(word, 8), convert byte to u32);
+ end while
+ return word;
+end function
+
+// Reads until `buffer` is full or the file ends; how many bytes came.
+function read_full takes inout handle: file, inout buffer: slice of u8 returns u64 fails file_error
+ mutable count: u64 = 0;
+ while less(count, length(values: buffer)) do
+  let got: u64 = file_read(inout handle, inout buffer: buffer from count until length(values: buffer)) otherwise fail;
+  if equal(got, 0) then
+   break;
+  end if
+  set count to add(count, got);
+ end while
+ return count;
+end function
+
+function main
+ mutable device: audio = audio_record(path: path from 0 until 9, rate: 8_000, channels: 1, frames: 64, paced: true) otherwise
+  print(text: "no recording\n");
+  exit(code: 1);
+ end otherwise
+ mutable samples: array 64 of f32 = fill(value: 0.0);
+ let start: u64 = clock_monotonic_nanoseconds();
+ play(inout device, inout samples: samples from 0 until 64) otherwise
+  print(text: "write failed\n");
+  exit(code: 1);
+ end otherwise
+ let elapsed: u64 = subtract(clock_monotonic_nanoseconds(), start);
+ let late: u64 = audio_late_blocks(inout device);
+ audio_close(sink device) otherwise
+  print(text: "close failed\n");
+  exit(code: 1);
+ end otherwise
+ // the queue holds 4 blocks, so the last write waited for the 21st block
+ // to be taken, 21 periods after the queue was full
+ print_bool(value: greater_or_equal(elapsed, multiply(20, block_nanoseconds)));
+ print(text: "\n");
+ mutable take: file = file_open_read(path: path from 0 until 9) otherwise
+  print(text: "no file\n");
+  exit(code: 1);
+ end otherwise
+ mutable header: array 44 of u8 = fill(value: 0);
+ mutable block: array 256 of u8 = fill(value: 0);
+ let got: u64 = read_full(inout handle: take, inout buffer: header from 0 until 44) otherwise
+  exit(code: 1);
+ end otherwise
+ // the data's size, after `data`
+ let size: u64 = convert word_at(bytes: header from 0 until got, position: 40) to u64;
+ mutable found: u64 = 0;
+ mutable silent: u64 = 0;
+ mutable good: bool = equal(got, 44);
+ while true do
+  let count: u64 = read_full(inout handle: take, inout buffer: block from 0 until 256) otherwise
+   exit(code: 1);
+  end otherwise
+  if equal(count, 0) then
+   break;
+  end if
+  set good to and(good, equal(count, 256));
+  // a block found, the next in order, or a block of silence
+  mutable next: bool = less(found, blocks);
+  mutable zero: bool = true;
+  for index in 0 until convert 64 to u64 do
+   let sample: f32 = bitcast word_at(bytes: block from 0 until count, position: multiply(index, 4)) to f32;
+   set next to and(next, equal(sample, tone(block: found, index)));
+   set zero to and(zero, equal(sample, 0.0));
+  end for
+  if next then
+   set found to add(found, 1);
+  else_if zero then
+   set silent to add(silent, 1);
+  else
+   set good to false;
+  end if
+ end while
+ file_close(sink handle: take) otherwise
+  exit(code: 1);
+ end otherwise
+ print_bool(value: good);
+ print(text: "\n");
+ print_u64(value: found);
+ print(text: "\n");
+ print_bool(value: equal(size, multiply(add(found, silent), 256)));
+ print(text: "\n");
+ // a late block is counted once the next is found; those counted are in the file
+ print_bool(value: less_or_equal(late, silent));
+ print(text: "\n");
+end function
