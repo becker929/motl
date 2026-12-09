@@ -1,0 +1,2 @@
+error: syntax_error at 3:45: Expected `of` after `queue`, found `u8`.
+  help: A queue type names the type of its messages: `queue of u64`.

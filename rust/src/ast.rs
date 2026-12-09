@@ -187,6 +187,8 @@ pub enum TypeExprKind {
     Array { size: u64, size_pos: Pos, size_text: String, elem: Box<TypeExpr> },
     Slice(Box<TypeExpr>),
     Optional(Box<TypeExpr>),
+    /// `queue of T` (SPEC.md section 9.7).
+    Queue(Box<TypeExpr>),
     Named { module: Option<(String, Pos)>, name: String, name_pos: Pos },
 }
 

@@ -496,7 +496,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.type",
         message: r#"Expected a type, found ${found}."#,
-        help: r#"Types are names like `i64`, `u8`, `f64` and `bool`, arrays like `array 16 of u8`, slices like `slice of u8` (parameters only), and optionals like `optional i64`."#,
+        help: r#"Types are names like `i64`, `u8`, `f64` and `bool`, arrays like `array 16 of u8`, slices like `slice of u8` (parameters only), optionals like `optional i64`, and queues like `queue of u64`."#,
         names: false,
     },
     Template {
@@ -515,6 +515,12 @@ pub const TEMPLATES: &[Template] = &[
         key: "syntax.slice_of",
         message: r#"Expected `of` after `slice`, found ${found}."#,
         help: r#"A slice type names its element type: `slice of u8`."#,
+        names: false,
+    },
+    Template {
+        key: "syntax.queue_of",
+        message: r#"Expected `of` after `queue`, found ${found}."#,
+        help: r#"A queue type names the type of its messages: `queue of u64`."#,
         names: false,
     },
     Template {
@@ -1400,6 +1406,12 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "no_type_context.queue",
+        message: r#"The type of the messages `queue_create` makes room for isn't known here."#,
+        help: r#"Hold the queue in a `mutable` declared with its type, like `mutable notes: queue of u64 = queue_create(capacity: 64) otherwise ... end otherwise`, or return it from a function whose result is a queue."#,
+        names: false,
+    },
+    Template {
         key: "array_length",
         message: r#"This array has ${n} elements, but ${type} needs ${m}."#,
         help: r#"Give exactly ${m} values, or use `fill(value: ...)` to repeat one."#,
@@ -1906,7 +1918,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "not_realtime.memory",
         message: r#"`${name}` can't be called in a realtime function: taking or giving back memory can wait for the system."#,
-        help: r#"Take all the memory the real-time work needs before it starts, with `region_take` outside the realtime function, and pass the slices in as parameters."#,
+        help: r#"Take all the memory the real-time work needs before it starts, outside the realtime function, and pass it in as parameters: slices from `region_take`, and queues from `queue_create`."#,
         names: false,
     },
     Template {

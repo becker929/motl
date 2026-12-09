@@ -71,6 +71,7 @@ fn type_key(t: &Type) -> Option<(u8, Type)> {
         | Type::F64
         | Type::Bool
         | Type::Handle(_)
+        | Type::Queue(_)
         | Type::Void
         | Type::Str
         | Type::IntLit
@@ -226,6 +227,7 @@ impl<'a> Em<'a> {
             | Type::F64
             | Type::Bool
             | Type::Handle(_)
+            | Type::Queue(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -291,6 +293,7 @@ impl<'a> Em<'a> {
             | Type::F64
             | Type::Bool
             | Type::Handle(_)
+            | Type::Queue(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -311,6 +314,7 @@ impl<'a> Em<'a> {
             Type::Bool => "bool".to_string(),
             Type::Enum(e) if !self.p.enums.get(*e).is_some_and(crate::check::EnumInfo::has_data) => "uint32_t".to_string(),
             Type::Handle(h) => h.c_name().to_string(),
+            Type::Queue(_) => "motl_queue".to_string(),
             Type::Array(..) | Type::Optional(_) | Type::Slice(_) | Type::Struct(_) | Type::Enum(_) => {
                 match type_key(t).and_then(|key| self.type_names.get(&key)) {
                     Some(name) => name.clone(),
@@ -352,6 +356,7 @@ impl<'a> Em<'a> {
             | Type::Optional(_)
             | Type::Struct(_)
             | Type::Handle(_)
+            | Type::Queue(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -397,6 +402,7 @@ impl<'a> Em<'a> {
             | Type::Struct(_)
             | Type::Enum(_)
             | Type::Handle(_)
+            | Type::Queue(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -608,6 +614,7 @@ impl<'a> Em<'a> {
                         | Type::Optional(_)
                         | Type::Enum(_)
                         | Type::Handle(_)
+                        | Type::Queue(_)
                         | Type::Void
                         | Type::Str
                         | Type::IntLit
@@ -645,6 +652,7 @@ impl<'a> Em<'a> {
             | Type::Struct(_)
             | Type::Enum(_)
             | Type::Handle(_)
+            | Type::Queue(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -685,6 +693,7 @@ impl<'a> Em<'a> {
             | Type::Struct(_)
             | Type::Enum(_)
             | Type::Handle(_)
+            | Type::Queue(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -909,6 +918,7 @@ impl<'a> Em<'a> {
                     | Type::Struct(_)
                     | Type::Enum(_)
                     | Type::Handle(_)
+                    | Type::Queue(_)
                     | Type::Void
                     | Type::Str
                     | Type::IntLit
@@ -995,6 +1005,7 @@ impl<'a> Em<'a> {
                     | Type::Struct(_)
                     | Type::Enum(_)
                     | Type::Handle(_)
+                    | Type::Queue(_)
                     | Type::Void
                     | Type::Str
                     | Type::IntLit
@@ -1020,6 +1031,16 @@ impl<'a> Em<'a> {
                 none
             }
             "region_take" => self.region_take(args, t),
+            "queue_create" => self.queue_create(args, t),
+            "queue_send" => self.queue_send(args),
+            "queue_receive" => self.queue_receive(args, t),
+            "queue_release" => {
+                if let Some(messages) = self.first(args) {
+                    let v = self.expr(messages);
+                    self.line(&format!("motl_queue_release({v});"));
+                }
+                none
+            }
             _ => self.runtime_call(name, args, t),
         }
     }
@@ -1099,6 +1120,53 @@ impl<'a> Em<'a> {
         let cs = self.slice_cty(&elem, true);
         let out = self.temp(&cs, &format!("{{ {raw}, {count} }}"));
         (out, Some(code))
+    }
+
+    /// `queue_create(capacity: n)` for a `queue of T`: the runtime gets the
+    /// message size as `sizeof(T)` (SPEC.md section 9.7).
+    fn queue_create(&mut self, args: &[Arg], t: &Type) -> (String, Option<String>) {
+        let (Some(capacity), Type::Queue(message)) = (args.first(), t) else {
+            self.bug();
+            return (String::new(), None);
+        };
+        let capacity = self.expr(&capacity.expr);
+        let capacity = self.temp("uint64_t", &capacity);
+        let cm = self.cty(message);
+        let out = self.temp("motl_queue", "{0}");
+        let code = self.temp("uint32_t", &format!("motl_queue_create({capacity}, sizeof({cm}), &{out})"));
+        (out, Some(code))
+    }
+
+    /// `queue_send(inout messages, message: value)`: the runtime copies the
+    /// message from memory, so it is held in a temporary of the queue's
+    /// message type first, which also widens it.
+    fn queue_send(&mut self, args: &[Arg]) -> (String, Option<String>) {
+        let (Some(messages), Some(message)) = (args.first(), args.get(1)) else {
+            self.bug();
+            return (String::new(), None);
+        };
+        let Type::Queue(mt) = self.ty_of(&messages.expr) else {
+            self.bug();
+            return (String::new(), None);
+        };
+        let queue = format!("&{}", self.expr(&messages.expr));
+        let v = self.expr(&message.expr);
+        let cm = self.cty(&mt);
+        let held = self.temp(&cm, &v);
+        let code = self.temp("uint32_t", &format!("motl_queue_send({queue}, &{held})"));
+        (String::new(), Some(code))
+    }
+
+    /// `queue_receive(inout messages)`: an optional whose value the runtime
+    /// writes, and whose `has` says if it did.
+    fn queue_receive(&mut self, args: &[Arg], t: &Type) -> (String, Option<String>) {
+        let Some(messages) = self.first(args) else { return (String::new(), None) };
+        let queue = format!("&{}", self.expr(messages));
+        let co = self.cty(t);
+        let out = self.temp(&co, "{0}");
+        let got = self.temp("bool", &format!("motl_queue_receive({queue}, &{out}.value)"));
+        self.line(&format!("{out}.has = {got};"));
+        (out, None)
     }
 
     fn runtime_call(&mut self, name: &str, args: &[Arg], t: &Type) -> (String, Option<String>) {
@@ -1395,6 +1463,7 @@ impl<'a> Em<'a> {
                     | Type::Struct(_)
                     | Type::Enum(_)
                     | Type::Handle(_)
+                    | Type::Queue(_)
                     | Type::Void
                     | Type::Str
                     | Type::IntLit

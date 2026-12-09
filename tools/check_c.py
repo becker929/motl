@@ -17,7 +17,7 @@ import messages  # noqa: E402
 
 INT_TYPES = {'int8_t', 'int16_t', 'int32_t', 'int64_t', 'uint8_t', 'uint16_t', 'uint32_t', 'uint64_t'}
 BASE_TYPES = INT_TYPES | {'void', 'bool', 'float', 'double'}
-RUNTIME_TYPES = {'motl_file', 'motl_listener', 'motl_conn', 'motl_region'}
+RUNTIME_TYPES = {'motl_file', 'motl_listener', 'motl_conn', 'motl_region', 'motl_queue'}
 BANNED_WORDS = {
     'goto': 'no_goto', 'union': 'no_union', 'sizeof': 'no_sizeof', 'volatile': 'no_volatile',
     'register': 'no_register', 'extern': 'no_extern', 'asm': 'no_asm', '__asm__': 'no_asm',
@@ -46,10 +46,16 @@ TOKEN = re.compile(r'''
 ''', re.X | re.S)
 
 
-def region_size(toks, i):
-    """Whether the `sizeof` at toks[i] is the one allowed: `sizeof(TYPE)` as
-    the third argument of `motl_region_take`, where TYPE is a type's name
-    (SPEC.md section 15.2)."""
+# The runtime functions that take an element's size, and which argument it
+# is, counting from 0 (SPEC.md sections 9.6, 9.7 and 15.2).
+SIZE_ARGUMENT = {'motl_region_take': 2, 'motl_queue_create': 1}
+
+
+def element_size(toks, i):
+    """Whether the `sizeof` at toks[i] is one allowed: `sizeof(TYPE)` as the
+    third argument of `motl_region_take` or the second of
+    `motl_queue_create`, where TYPE is a type's name (SPEC.md section
+    15.2)."""
     def text(k):
         return toks[k].text if 0 <= k < len(toks) else None
     if text(i + 1) != '(':
@@ -60,7 +66,7 @@ def region_size(toks, i):
         k += 1
     if k >= len(toks) or toks[k].kind != 'ident' or text(k + 1) != ')' or text(k + 2) != ',':
         return False
-    # the call it is an argument of, and that it is the third argument
+    # the call it is an argument of, and that it is the size argument
     depth, commas, j = 0, 0, i - 1
     while j >= 0:
         if text(j) == ')':
@@ -72,7 +78,7 @@ def region_size(toks, i):
         elif text(j) == ',' and depth == 0:
             commas += 1
         j -= 1
-    return j > 0 and text(j - 1) == 'motl_region_take' and commas == 2
+    return j > 0 and SIZE_ARGUMENT.get(text(j - 1)) == commas
 
 
 class Reject(Exception):
@@ -161,7 +167,7 @@ def check(src):
         top = stack[-1][0] if stack else None
         x = t.text
         if t.kind == 'ident':
-            if x in BANNED_WORDS and not (x == 'sizeof' and region_size(toks, i)):
+            if x in BANNED_WORDS and not (x == 'sizeof' and element_size(toks, i)):
                 raise Reject(BANNED_WORDS[x], t)
             if x.startswith('__builtin') or x.startswith('__'):
                 raise Reject('no_builtins', t)

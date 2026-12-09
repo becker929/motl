@@ -5,7 +5,6 @@ edge: a link between two nodes
 graph: nodes joined by edges
 maze: a grid of walls and open cells
 parent: the node that another was first reached from
-queue: a store where the first item added is the first taken out
 route: the cells walked from the start to the end
 search: look through nodes for a target
 shortest: having the fewest steps

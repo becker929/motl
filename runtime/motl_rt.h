@@ -106,6 +106,11 @@ typedef struct { int32_t fd; } motl_conn;
 /* A region (SPEC.md section 9.6): memory reserved at run time, taken from in
  * order and released all at once. base is NULL for a region of 0 bytes. */
 typedef struct { uint8_t *base; uint64_t size; uint64_t used; } motl_region;
+/* A queue (SPEC.md section 9.7): messages of one value type passed between
+ * threads. The state lives on the heap, so every thread that has a pointer
+ * to the handle sees the same queue. */
+typedef struct motl_queue_state motl_queue_state;
+typedef struct { motl_queue_state *state; } motl_queue;
 
 /* Every fallible function returns 0 on success, or the error variant's
  * ordinal plus 1 (SPEC.md section 9.4). Results come back through the last
@@ -146,6 +151,8 @@ typedef struct { uint8_t *base; uint64_t size; uint64_t used; } motl_region;
 /* memory_error ordinals */
 #define MOTL_MEMORY_NO_MEMORY 0
 #define MOTL_MEMORY_NO_ROOM 1
+/* queue_error ordinals */
+#define MOTL_QUEUE_FULL 0
 
 /* Regions (SPEC.md section 9.6). The memory starts zeroed and is never reused
  * before the region is released, so everything taken starts at zero.
@@ -155,6 +162,32 @@ typedef struct { uint8_t *base; uint64_t size; uint64_t used; } motl_region;
 uint32_t motl_region_create(uint64_t bytes, motl_region *out);
 uint32_t motl_region_take(motl_region *memory, uint64_t count, uint64_t size, void **out);
 void motl_region_release(motl_region memory);
+
+/* Queues (SPEC.md section 9.7): bounded, lock-free, any number of senders
+ * and receivers, after Dmitry Vyukov's bounded MPMC queue. capacity is from
+ * 1 to 16777216 (otherwise no_room); size is the message's size in bytes,
+ * which the emitted C passes as sizeof(T). Each message is copied in and
+ * out by size. motl_queue_send fails with full when capacity messages are
+ * waiting (and, while another thread is still copying a message out, it may
+ * find the queue full a little early); it never waits. motl_queue_receive
+ * copies the oldest message to *out and returns true, or returns false and
+ * writes nothing when there is none; it never waits. Messages one thread
+ * sends are received in the order it sent them. Only send and receive may
+ * run on several threads at once; create and release take and give back
+ * memory. */
+uint32_t motl_queue_create(uint64_t capacity, uint64_t size, motl_queue *out);
+uint32_t motl_queue_send(motl_queue *messages, const void *message);
+bool motl_queue_receive(motl_queue *messages, void *out);
+void motl_queue_release(motl_queue messages);
+
+/* together (SPEC.md section 8.7): a task is a function of the emitted file
+ * and a pointer to its arguments. motl_together runs each of the count tasks
+ * on a new thread whose stack is at least stack bytes, and returns when every
+ * one has returned. If a thread can't be started, it traps "thread". Output
+ * is locked, so each print call's text stays whole, and a trap or exit on
+ * any thread ends the program. */
+typedef struct { void (*run)(void *args); void *args; } motl_task;
+void motl_together(motl_task *tasks, uint64_t count, uint64_t stack);
 
 /* write_stdout: flushes the print buffer, then writes every byte. */
 uint32_t motl_write_stdout(const uint8_t *bytes, uint64_t len, uint64_t *count);

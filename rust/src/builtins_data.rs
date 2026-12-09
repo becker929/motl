@@ -138,6 +138,10 @@ pub const BUILTIN_NAMES: &[&str] = &[
     "region_create",
     "region_take",
     "region_release",
+    "queue_create",
+    "queue_send",
+    "queue_receive",
+    "queue_release",
 ];
 
 /// The built-ins a realtime function may call (SPEC.md section 8.6).
@@ -195,6 +199,8 @@ pub const REALTIME: &[&str] = &[
     "fill",
     "clock_monotonic_nanoseconds",
     "format_u64",
+    "queue_send",
+    "queue_receive",
 ];
 
 /// A built-in's signature as messages write it, without backticks.
@@ -237,6 +243,10 @@ pub const SIGNATURES: &[(&str, &str)] = &[
     ("region_create", "region_create takes bytes: u64 returns region fails memory_error"),
     ("region_take", "region_take takes inout memory: region, count: u64 returns slice of T fails memory_error"),
     ("region_release", "region_release takes sink memory: region"),
+    ("queue_create", "queue_create takes capacity: u64 returns queue of T fails memory_error"),
+    ("queue_send", "queue_send takes inout messages: queue of T, message: T fails queue_error"),
+    ("queue_receive", "queue_receive takes inout messages: queue of T returns optional T"),
+    ("queue_release", "queue_release takes sink messages: queue of T"),
 ];
 
 /// The labels of a built-in's arguments: its parameters' names.
@@ -280,6 +290,10 @@ pub const LABELS: &[(&str, &[&str])] = &[
     ("region_create", &["bytes"]),
     ("region_take", &["memory", "count"]),
     ("region_release", &["memory"]),
+    ("queue_create", &["capacity"]),
+    ("queue_send", &["messages", "message"]),
+    ("queue_receive", &["messages"]),
+    ("queue_release", &["messages"]),
 ];
 
 /// The C names that differ from the built-in's name (SPEC.md section 14.2).

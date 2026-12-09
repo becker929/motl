@@ -69,7 +69,10 @@ macro_rules! walker {
         pub fn ty<V: Visit + ?Sized>(v: &mut V, t: &$($m)? TypeExpr) {
             v.ty(t);
             match &$($m)? t.kind {
-                TypeExprKind::Array { elem, .. } | TypeExprKind::Slice(elem) | TypeExprKind::Optional(elem) => ty(v, elem),
+                TypeExprKind::Array { elem, .. }
+                | TypeExprKind::Slice(elem)
+                | TypeExprKind::Optional(elem)
+                | TypeExprKind::Queue(elem) => ty(v, elem),
                 TypeExprKind::Named { .. } => {}
             }
         }

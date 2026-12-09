@@ -7,7 +7,7 @@ use std::net::{TcpListener, TcpStream};
 
 use std::rc::Rc;
 
-use super::eval::{bug, fault, place_mut, trap, Eval, Frame, Machine, Region, Resource, Stop};
+use super::eval::{bug, fault, place_mut, trap, Eval, Frame, Machine, Queue, Region, Resource, Stop};
 use super::float;
 use super::ops;
 use super::system;
@@ -97,6 +97,8 @@ pub fn call<'p>(
             Value::Void
         }
         "region_take" => return region_take(m, f, e, args),
+        "queue_create" => return queue_create(m, f, e, args),
+        "queue_send" | "queue_receive" | "queue_release" => return queue_use(m, f, e, name, args),
         _ => match builtin(name) {
             Some(Builtin::Shared(_)) => {
                 let mut values = Vec::with_capacity(args.len());
@@ -224,10 +226,78 @@ fn region_take<'p>(m: &mut Machine<'p>, f: &mut Frame<'p>, e: &'p Expr, args: &'
     Ok(Ok(Value::Slice(Rc::new(values), 0, n)))
 }
 
+/// The most messages a queue may hold (SPEC.md section 9.7).
+const MOST_QUEUE_MESSAGES: u64 = 16_777_216;
+
+/// `queue_create(capacity: n)` for the `queue of T` expected. It fails as
+/// motl_queue_create does: `no_room` outside 1 to 16777216 messages, and
+/// `no_memory` past 1 TiB, counting each of its power-of-two cells as 8
+/// bytes and the message's C size rounded up to 8.
+fn queue_create<'p>(m: &mut Machine<'p>, f: &mut Frame<'p>, e: &'p Expr, args: &'p [Arg]) -> Eval<Result<Value, Value>> {
+    let pos = e.pos;
+    let (Type::Queue(message), [capacity]) = (m.ty(e)?, args) else { return Err(bug(pos)) };
+    let capacity = u64::try_from(m.expr(f, &capacity.expr)?.int().ok_or_else(|| bug(pos))?).map_err(|_| bug(pos))?;
+    if !(1..=MOST_QUEUE_MESSAGES).contains(&capacity) {
+        return Ok(Err(Value::Choice(system::MEMORY_NO_ROOM, None)));
+    }
+    let Some(layout) = m.layouts.layout(m.p, &message, pos)? else {
+        return Err(Stop::Unsupported(format!(
+            "the message type of the queue_create at {} is too large for C to lay out",
+            m.location(pos, Some(f.module))
+        )));
+    };
+    let slots = capacity.next_power_of_two();
+    let stride = layout.size.div_ceil(8).saturating_mul(8).saturating_add(8);
+    if layout.size > MOST_REGION_BYTES || stride > MOST_REGION_BYTES / slots {
+        return Ok(Err(Value::Choice(system::MEMORY_NO_MEMORY, None)));
+    }
+    Ok(Ok(open(m, Resource::Queue(Queue { capacity, messages: std::collections::VecDeque::new() }))))
+}
+
+/// `queue_send`, `queue_receive` and `queue_release`, on the queue that the
+/// first argument names.
+fn queue_use<'p>(
+    m: &mut Machine<'p>,
+    f: &mut Frame<'p>,
+    e: &'p Expr,
+    name: &str,
+    args: &'p [Arg],
+) -> Eval<Result<Value, Value>> {
+    let pos = e.pos;
+    let Some(ExprKind::Path(path)) = args.first().map(|a| &a.expr.kind) else { return Err(bug(pos)) };
+    let place = m.place(f, path, path.parts.len())?;
+    if name == "queue_release" {
+        // `sink messages`: the handle leaves its variable and the table
+        let h = m.take(f, &place, pos)?.handle().ok_or_else(|| bug(pos))?;
+        close(m, h, pos)?;
+        return Ok(Ok(Value::Void));
+    }
+    let h = m.get(f, &place, pos)?.handle().ok_or_else(|| bug(pos))?;
+    if name == "queue_receive" {
+        let got = queue(m, h, pos)?.messages.pop_front();
+        return Ok(Ok(Value::Optional(got.map(Rc::new))));
+    }
+    let Some(message) = args.get(1) else { return Err(bug(pos)) };
+    let v = m.expr(f, &message.expr)?;
+    let q = queue(m, h, pos)?;
+    if q.messages.len() as u64 >= q.capacity {
+        return Ok(Err(Value::Choice(system::QUEUE_FULL, None)));
+    }
+    q.messages.push_back(v);
+    Ok(Ok(Value::Void))
+}
+
+fn queue<'a>(m: &'a mut Machine<'_>, h: usize, pos: Pos) -> Eval<&'a mut Queue> {
+    match resource(m, h, pos)? {
+        Resource::Queue(q) => Ok(q),
+        Resource::File(_) | Resource::Listener(_) | Resource::Conn(_) | Resource::Region(_) => Err(bug(pos)),
+    }
+}
+
 fn region<'a>(m: &'a mut Machine<'_>, h: usize, pos: Pos) -> Eval<&'a mut Region> {
     match resource(m, h, pos)? {
         Resource::Region(region) => Ok(region),
-        Resource::File(_) | Resource::Listener(_) | Resource::Conn(_) => Err(bug(pos)),
+        Resource::File(_) | Resource::Listener(_) | Resource::Conn(_) | Resource::Queue(_) => Err(bug(pos)),
     }
 }
 
@@ -284,21 +354,21 @@ fn resource<'a>(m: &'a mut Machine<'_>, h: usize, pos: Pos) -> Eval<&'a mut Reso
 fn file<'a>(m: &'a mut Machine<'_>, h: usize, pos: Pos) -> Eval<&'a mut File> {
     match resource(m, h, pos)? {
         Resource::File(file) => Ok(file),
-        Resource::Listener(_) | Resource::Conn(_) | Resource::Region(_) => Err(bug(pos)),
+        Resource::Listener(_) | Resource::Conn(_) | Resource::Region(_) | Resource::Queue(_) => Err(bug(pos)),
     }
 }
 
 fn listener<'a>(m: &'a mut Machine<'_>, h: usize, pos: Pos) -> Eval<&'a mut TcpListener> {
     match resource(m, h, pos)? {
         Resource::Listener(server) => Ok(server),
-        Resource::File(_) | Resource::Conn(_) | Resource::Region(_) => Err(bug(pos)),
+        Resource::File(_) | Resource::Conn(_) | Resource::Region(_) | Resource::Queue(_) => Err(bug(pos)),
     }
 }
 
 fn conn<'a>(m: &'a mut Machine<'_>, h: usize, pos: Pos) -> Eval<&'a mut TcpStream> {
     match resource(m, h, pos)? {
         Resource::Conn(peer) => Ok(peer),
-        Resource::File(_) | Resource::Listener(_) | Resource::Region(_) => Err(bug(pos)),
+        Resource::File(_) | Resource::Listener(_) | Resource::Region(_) | Resource::Queue(_) => Err(bug(pos)),
     }
 }
 
@@ -496,7 +566,7 @@ fn runtime(m: &mut Machine<'_>, name: &str, values: &mut [Value], pos: Pos, modu
             let linger = u32_arg(values, 1, pos)?;
             match close(m, handle(values, 0, pos)?, pos)? {
                 Resource::Conn(peer) => either(system::connection_close(peer, linger).map(|()| Value::Void)),
-                Resource::File(_) | Resource::Listener(_) | Resource::Region(_) => Err(bug(pos)),
+                Resource::File(_) | Resource::Listener(_) | Resource::Region(_) | Resource::Queue(_) => Err(bug(pos)),
             }
         }
         // Resetting a connection needs SO_LINGER with a zero time, which

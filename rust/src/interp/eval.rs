@@ -3,6 +3,7 @@
 //! working it out again: each expression's type, what each path's first
 //! name is, which call is which function, and how each handler unwraps.
 
+use std::collections::VecDeque;
 use std::fs::File;
 use std::mem;
 use std::net::{TcpListener, TcpStream};
@@ -76,6 +77,15 @@ pub enum Resource {
     Listener(TcpListener),
     Conn(TcpStream),
     Region(Region),
+    Queue(Queue),
+}
+
+/// A queue (SPEC.md section 9.7): the messages waiting, oldest first, and
+/// how many it may hold. The interpreter runs one thread, so no message is
+/// ever half sent or half received.
+pub struct Queue {
+    pub capacity: u64,
+    pub messages: VecDeque<Value>,
 }
 
 /// A region (SPEC.md section 9.6): its size and how much of it is taken,

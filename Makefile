@@ -1,7 +1,7 @@
 # MotL: the Rust compiler, one corpus, the runtime, the IDE.
 # C and OCaml were frozen at v0.2 and live in git history (ROADMAP.md, phase 2).
 
-.PHONY: all rust rust-target rust-check check check-steps test-long test-long-steps test fuzz-rust fuzz-interp kernel play stop lexicon
+.PHONY: all rust rust-target rust-check check check-steps test-long test-long-steps test fuzz-rust fuzz-interp kernel threads threads-tsan play stop lexicon
 
 all: rust
 
@@ -90,6 +90,21 @@ kernel:
 	clang -std=c99 -O1 -g -Wall -Wextra -Werror -fsanitize=undefined,address -fno-sanitize-recover=all \
 		-I runtime runtime/test/test_kernel.c runtime/motl_rt.c -o build/test_kernel
 	build/test_kernel
+
+# The runtime's queues and threads (runtime/test/test_threads.c): one thread,
+# then senders and receivers on threads at once. `make threads-tsan` runs the
+# same under ThreadSanitizer, which can't share a build with AddressSanitizer.
+threads:
+	mkdir -p build
+	clang -std=c99 -O1 -g -Wall -Wextra -Werror -fsanitize=undefined,address -fno-sanitize-recover=all \
+		-I runtime runtime/test/test_threads.c runtime/motl_rt.c -o build/test_threads
+	build/test_threads
+
+threads-tsan:
+	mkdir -p build
+	clang -std=c99 -O1 -g -Wall -Wextra -Werror -fsanitize=thread \
+		-I runtime runtime/test/test_threads.c runtime/motl_rt.c -o build/test_threads_tsan
+	TSAN_OPTIONS=halt_on_error=1 build/test_threads_tsan
 
 # The IDE runs in tmux session motl-ide on 127.0.0.1:8850.
 play: all

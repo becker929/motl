@@ -553,7 +553,7 @@ H: Each parameter has a type: `${name}: i64` or `${name}: bool`.
 [syntax.type]
 # Where a type was expected (when no entry below applies).
 M: Expected a type, found ${found}.
-H: Types are names like `i64`, `u8`, `f64` and `bool`, arrays like `array 16 of u8`, slices like `slice of u8` (parameters only), and optionals like `optional i64`.
+H: Types are names like `i64`, `u8`, `f64` and `bool`, arrays like `array 16 of u8`, slices like `slice of u8` (parameters only), optionals like `optional i64`, and queues like `queue of u64`.
 
 [syntax.array_size]
 # After array in a type: an integer was expected.
@@ -569,6 +569,11 @@ H: Write the length, then `of` and the element type: `array 16 of u8`.
 # After slice in a type.
 M: Expected `of` after `slice`, found ${found}.
 H: A slice type names its element type: `slice of u8`.
+
+[syntax.queue_of]
+# After queue in a type.
+M: Expected `of` after `queue`, found ${found}.
+H: A queue type names the type of its messages: `queue of u64`.
 
 [syntax.type_after_dot] (name)
 # After module. in a type.
@@ -1384,6 +1389,11 @@ H: ${type} holds ${range}.
 M: The type of ${what} isn't known here.
 H: Give it a declared type, like `let empty: optional i64 = none;` or `mutable buffer: array 64 of u8 = fill(value: 0);`.
 
+[no_type_context.queue]
+# queue_create where no queue type is expected (SPEC.md section 9.7). At queue_create.
+M: The type of the messages `queue_create` makes room for isn't known here.
+H: Hold the queue in a `mutable` declared with its type, like `mutable notes: queue of u64 = queue_create(capacity: 64) otherwise ... end otherwise`, or return it from a function whose result is a queue.
+
 [array_length]
 M: This array has ${n} elements, but ${type} needs ${m}.
 H: Give exactly ${m} values, or use `fill(value: ...)` to repeat one.
@@ -1631,7 +1641,7 @@ M: `${name}` is opened outside this loop, and closed inside it.
 H: The loop could run again and use it after it's closed. Close it after the loop, or open it inside.
 ```
 
-`${close}` is `` `file_close(sink handle: ${name}) otherwise ...` `` for a `file`, `` `connection_close(sink peer: ${name}, linger_milliseconds: 1000) ...` `` for a `connection`, and `` `listener_close(sink server: ${name}) ...` `` for a `listener`.
+`${close}` is `` `file_close(sink handle: ${name}) otherwise ...` `` for a `file`, `` `connection_close(sink peer: ${name}, linger_milliseconds: 1000) ...` `` for a `connection`, `` `listener_close(sink server: ${name}) ...` `` for a `listener`, `` `region_release(sink memory: ${name});` `` for a `region`, and `` `queue_release(sink messages: ${name});` `` for a `queue of T`. The label is left out when `${name}` is the parameter's name.
 
 ### Modules
 
@@ -1815,9 +1825,9 @@ M: `${name}` can't be called in a realtime function: it can wait for the system,
 H: A realtime function calls only realtime functions, built-in operations and the real-time runtime functions listed in SPEC.md section 8.6. Call `${name}` before or after the real-time work, outside the realtime function.
 
 [not_realtime.memory]
-# As not_realtime, for region_create, region_take and region_release.
+# As not_realtime, for region_create, region_take, region_release, queue_create and queue_release.
 M: `${name}` can't be called in a realtime function: taking or giving back memory can wait for the system.
-H: Take all the memory the real-time work needs before it starts, with `region_take` outside the realtime function, and pass the slices in as parameters.
+H: Take all the memory the real-time work needs before it starts, outside the realtime function, and pass it in as parameters: slices from `region_take`, and queues from `queue_create`.
 
 [not_realtime.function]
 # As not_realtime, for a user function not declared realtime. ${name} is as written in the call.

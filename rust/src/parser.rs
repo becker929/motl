@@ -486,6 +486,10 @@ impl Parser<'_> {
         } else if self.is_kw("optional") {
             self.advance()?;
             TypeExprKind::Optional(Box::new(self.type_expr()?))
+        } else if self.is_kw("queue") {
+            self.advance()?;
+            self.expect_kw("of", "syntax.queue_of", &[])?;
+            TypeExprKind::Queue(Box::new(self.type_expr()?))
         } else if let TokenKind::Ident(name) = self.peek().kind.clone() {
             let name_pos = self.advance()?.pos;
             if self.is_punct(Punct::Dot) {

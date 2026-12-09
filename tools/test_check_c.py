@@ -52,6 +52,8 @@ BAD = {
     'no_sizeof ': 'motl_region v_m = {0}; void *t_1 = 0; uint32_t t_2 = motl_region_take(&v_m, sizeof(double), 4, &t_1);',
     'no_sizeof  ': 'motl_region v_m = {0}; void *t_1 = 0; uint32_t t_2 = motl_region_take(&v_m, 4, sizeof(double) + 1, &t_1);',
     'no_sizeof   ': 'uint64_t n = m_f(1, sizeof(double), 2);',
+    'no_sizeof    ': 'motl_queue v_q = {0}; uint32_t t_2 = motl_queue_create(sizeof(double), 4, &v_q);',
+    'no_sizeof     ': 'motl_queue v_q = {0}; uint32_t t_2 = motl_queue_create(4, 8, &v_q, sizeof(double));',
     'loops_are_while_1': 'for (;;) { break; }',
     'no_increment': 'int64_t a = 0; a++;',
     'no_compound_assignment': 'int64_t a = 0; a += 1;',
@@ -98,6 +100,12 @@ def main():
     except check_c.Reject as r:
         print('FAIL sizeof as motl_region_take\'s size was rejected: %s' % r.rule)
         failures += 1
+    create = 'motl_queue v_q = {0}; uint32_t t_2 = motl_queue_create(UINT64_C(4), sizeof(struct t_0a1), &v_q);'
+    try:
+        check_c.check(wrap(create))
+    except check_c.Reject as r:
+        print('FAIL sizeof as motl_queue_create\'s size was rejected: %s' % r.rule)
+        failures += 1
     for rule, body in BAD.items():
         rule = rule.strip()
         try:
@@ -108,7 +116,7 @@ def main():
             if r.rule != rule:
                 print('FAIL %s: rejected as %s instead (%r)' % (rule, r.rule, body))
                 failures += 1
-    print('%d checks, %d failures' % (len(BAD) + 2, failures))
+    print('%d checks, %d failures' % (len(BAD) + 4, failures))
     return 1 if failures else 0
 
 
