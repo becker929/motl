@@ -1,0 +1,6 @@
+// expect: error type_mismatch 4:30
+function main
+ let count: i64 = 2;
+ let side: f64 = square_root(count);
+ print_f64(value: side);
+end function

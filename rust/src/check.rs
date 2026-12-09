@@ -38,9 +38,14 @@ pub enum ItemRef {
 
 pub struct StructInfo {
     pub module: usize,
+    /// For a variant's data, `choice.variant`.
     pub name: String,
     pub public: bool,
     pub fields: Vec<(String, Type)>,
+    /// The item that declares it, and for a variant's data, the variant's
+    /// index among the choice's variants.
+    pub item: usize,
+    pub variant: Option<usize>,
 }
 
 pub struct EnumInfo {
@@ -49,6 +54,17 @@ pub struct EnumInfo {
     pub name: String,
     pub public: bool,
     pub variants: Vec<String>,
+    /// For each variant, the struct that holds its data, if it has any
+    /// (SPEC.md section 5, choices with data).
+    pub data: Vec<Option<usize>>,
+}
+
+impl EnumInfo {
+    /// Whether any variant carries data: then the choice is a struct in C,
+    /// with no equality and no conversion.
+    pub fn has_data(&self) -> bool {
+        self.data.iter().any(Option::is_some)
+    }
 }
 
 pub struct FuncInfo {
@@ -195,7 +211,7 @@ const RANKS: &[&str] = &[
     "unknown_variant", "reserved_name", "unknown_word", "shadowing", "unknown_type", "bad_array_size", "slice_position",
     "handle_in_value", "wrong_arity", "wrong_label", "not_callable", "not_indexable", "unproven_index", "mode_mismatch", "not_a_place",
     "not_assignable", "exclusive_access", "handle_copy", "unhandled_error", "bad_else", "void_value",
-    "unused_result", "no_type_context", "array_length", "missing_field", "duplicate_field", "field_order",
+    "unused_result", "no_type_context", "variant_data", "array_length", "missing_field", "duplicate_field", "field_order",
     "bad_conversion", "literal_range", "type_mismatch",
 ];
 
@@ -554,6 +570,7 @@ pub fn check(modules: Vec<ModInfo>, single_file: bool, program: bool, testing: b
                 name: name.to_string(),
                 public: true,
                 variants: variants.iter().map(|v| v.to_string()).collect(),
+                data: vec![None; variants.len()],
             })
             .collect(),
         funcs: Vec::new(),
@@ -846,7 +863,7 @@ fn item_names(p: &mut Program, m: usize) -> Result<()> {
     // Assign table indices in module order and source order.
     let mut func_count = p.funcs.len() + p.modules.iter().take(m).map(|md| count_fns(&md.ast)).sum::<usize>();
     let module = p.modules.at(m)?;
-    for item in module.ast.items.iter() {
+    for (i, item) in module.ast.items.iter().enumerate() {
         match item {
             Item::Function(f) => {
                 items.insert(f.name.clone(), ItemRef::Func(func_count));
@@ -854,15 +871,28 @@ fn item_names(p: &mut Program, m: usize) -> Result<()> {
             }
             Item::Struct(s) => {
                 items.insert(s.name.clone(), ItemRef::Struct(p.structs.len()));
-                p.structs.push(StructInfo { module: m, name: s.name.clone(), public: s.public, fields: Vec::new() });
+                p.struct_of.insert((m, i), p.structs.len());
+                let public = s.public;
+                p.structs.push(StructInfo { module: m, name: s.name.clone(), public, fields: Vec::new(), item: i, variant: None });
             }
             Item::Enum(e) => {
                 items.insert(e.name.clone(), ItemRef::Enum(p.enums.len()));
+                let mut data = Vec::new();
+                for (k, v) in e.variants.iter().enumerate() {
+                    if v.fields.is_empty() {
+                        data.push(None);
+                        continue;
+                    }
+                    data.push(Some(p.structs.len()));
+                    let name = format!("{}.{}", e.name, v.name);
+                    p.structs.push(StructInfo { module: m, name, public: e.public, fields: Vec::new(), item: i, variant: Some(k) });
+                }
                 p.enums.push(EnumInfo {
                     module: Some(m),
                     name: e.name.clone(),
                     public: e.public,
-                    variants: e.variants.iter().map(|v| v.0.clone()).collect(),
+                    variants: e.variants.iter().map(|v| v.name.clone()).collect(),
+                    data,
                 });
             }
             Item::Const(c) => {
@@ -879,14 +909,6 @@ fn item_names(p: &mut Program, m: usize) -> Result<()> {
             p.consts.at_mut(ci)?.item = i;
             p.const_of.insert((m, i), ci);
             ci += 1;
-        }
-    }
-    let struct_count = module.ast.items.iter().filter(|i| matches!(i, Item::Struct(_))).count();
-    let mut si = p.structs.len().saturating_sub(struct_count);
-    for (i, item) in module.ast.items.iter().enumerate() {
-        if let Item::Struct(_) = item {
-            p.struct_of.insert((m, i), si);
-            si += 1;
         }
     }
     p.modules.at_mut(m)?.items = items;
@@ -922,13 +944,35 @@ fn declarations(p: &mut Program, m: usize) -> Result<()> {
             }
             Item::Enum(e) => {
                 let mut seen: HashSet<&str> = HashSet::new();
-                for (name, pos) in &e.variants {
-                    if let Some(e) = crate::words::check(name, *pos) {
+                for v in &e.variants {
+                    if let Some(e) = crate::words::check(&v.name, v.pos) {
                         return Err(e);
                     }
-                    if !seen.insert(name) {
-                        return err("duplicate_variant", *pos, &[("variant", name), ("field", name)]);
+                    if !seen.insert(&v.name) {
+                        return err("duplicate_variant", v.pos, &[("variant", &v.name), ("field", &v.name)]);
                     }
+                    let mut names: HashSet<&str> = HashSet::new();
+                    for (name, pos, _) in &v.fields {
+                        if let Some(e) = crate::words::check(name, *pos) {
+                            return Err(e);
+                        }
+                        if !names.insert(name) {
+                            return err("duplicate_field", *pos, &[("field", name)]);
+                        }
+                    }
+                }
+                let ids = p.enums.iter().position(|info| info.module == Some(m) && info.name == e.name);
+                let data = ids.and_then(|id| p.enums.get(id)).map(|info| info.data.clone()).unwrap_or_default();
+                for (v, id) in e.variants.iter().zip(data) {
+                    let Some(id) = id else { continue };
+                    let mut fields = Vec::new();
+                    for (name, _, te) in &v.fields {
+                        let mut errs = Errors::default();
+                        let t = p.resolve_type(te, m, TypePlace::Value, name, &mut errs);
+                        errs.flush()?;
+                        fields.push((name.clone(), t));
+                    }
+                    p.structs.at_mut(id)?.fields = fields;
                 }
             }
             Item::Function(_) | Item::Const(_) | Item::Test(_) => {}
@@ -938,16 +982,17 @@ fn declarations(p: &mut Program, m: usize) -> Result<()> {
 }
 
 /// The structs a type contains directly or through arrays.
-fn contained_structs(t: &Type, out: &mut Vec<usize>) {
+fn contained_structs(enums: &[EnumInfo], t: &Type, out: &mut Vec<usize>) {
     match t {
         Type::Struct(id) => out.push(*id),
-        Type::Array(_, e) | Type::Optional(e) => contained_structs(e, out),
+        Type::Array(_, e) | Type::Optional(e) => contained_structs(enums, e, out),
+        // a choice holds its variants' data
+        Type::Enum(id) => out.extend(enums.get(*id).into_iter().flat_map(|info| info.data.iter().flatten())),
         Type::Int(_)
         | Type::F32
         | Type::F64
         | Type::Bool
         | Type::Slice(_)
-        | Type::Enum(_)
         | Type::Handle(_)
         | Type::Void
         | Type::Str
@@ -982,17 +1027,21 @@ fn recursive_types(p: &Program) -> Result<()> {
         .map(|s| {
             let mut out = Vec::new();
             for (_, t) in &s.fields {
-                contained_structs(t, &mut out);
+                contained_structs(&p.enums, t, &mut out);
             }
             out
         })
         .collect();
     for (id, s) in p.structs.iter().enumerate() {
-        let item_index = p.struct_of.iter().find(|(_, &v)| v == id).map(|(k, _)| k.1).unwrap_or(0);
-        let Item::Struct(decl) = p.module(s.module)?.ast.items.at(item_index)? else { continue };
-        for ((fname, _), (_, _, te)) in s.fields.iter().zip(&decl.fields) {
+        let declared = match (p.module(s.module)?.ast.items.at(s.item)?, s.variant) {
+            (Item::Struct(decl), None) => &decl.fields,
+            (Item::Enum(decl), Some(k)) => &decl.variants.at(k)?.fields,
+            (Item::Struct(_) | Item::Enum(_) | Item::Function(_) | Item::Const(_) | Item::Test(_), _) => continue,
+        };
+        for ((fname, _), (_, _, te)) in s.fields.iter().zip(declared) {
             let mut inner = Vec::new();
-            contained_structs(&s.fields.iter().find(|f| &f.0 == fname).map_or(Type::Void, |f| f.1.clone()), &mut inner);
+            let ft = s.fields.iter().find(|f| &f.0 == fname).map_or(Type::Void, |f| f.1.clone());
+            contained_structs(&p.enums, &ft, &mut inner);
             if inner.iter().any(|&t| reaches(&edges, t, id)) {
                 let e = CompileError::new("recursive_type", te.pos, &[("struct", &s.name), ("field", fname)]);
                 return Err(p.error_in(s.module, e));
@@ -1030,9 +1079,9 @@ fn mentions(module: &Module, out: &mut HashSet<String>) {
     crate::walk::read::module(&mut Names(out), module);
 }
 
-/// SPEC.md section 8.2: a call whose name names a struct is a struct literal,
-/// and so, for its `not_struct` error, is a call whose name is a built-in type
-/// or a choice. Such calls become `ExprKind::Struct`, labels as field names,
+/// SPEC.md section 8.2: a call whose name names a struct, or a choice's
+/// variant, is a struct literal, and so, for its `not_struct` error, is a
+/// call whose name is a built-in type or a choice. Such calls become `ExprKind::Struct`, labels as field names,
 /// before anything is checked. (A local with such a name is already an error
 /// at its declaration, so locals need not be consulted.)
 fn struct_literals(p: &mut Program) {
@@ -1048,10 +1097,16 @@ fn struct_literals(p: &mut Program) {
                 .collect()
         })
         .collect();
+    let choices: Vec<HashSet<String>> = p
+        .modules
+        .iter()
+        .map(|mi| mi.items.iter().filter(|(_, r)| matches!(r, ItemRef::Enum(_))).map(|(n, _)| n.clone()).collect())
+        .collect();
     for (m, module) in p.modules.iter_mut().enumerate() {
         let uses = module.use_names.clone();
         let items: HashSet<String> = module.items.keys().cloned().collect();
         let own = kinds.get(m);
+        let own_choices = choices.get(m);
         let is_struct = |path: &Path| -> bool {
             match path.parts.as_slice() {
                 [] => {
@@ -1060,8 +1115,14 @@ fn struct_literals(p: &mut Program) {
                             && path.root != "str"
                             && crate::types::BUILTIN_TYPE_NAMES.contains(&path.root.as_str()))
                 }
+                // `module.struct`, or `choice.variant` (SPEC.md section 8.2)
                 [PathPart::Field { name, .. }] => {
                     uses.get(&path.root).is_some_and(|&t| kinds.get(t).is_some_and(|k| k.contains(name)))
+                        || own_choices.is_some_and(|k| k.contains(&path.root))
+                }
+                // `module.choice.variant`
+                [PathPart::Field { name, .. }, PathPart::Field { .. }] => {
+                    uses.get(&path.root).is_some_and(|&t| choices.get(t).is_some_and(|k| k.contains(name)))
                 }
                 _ => false,
             }

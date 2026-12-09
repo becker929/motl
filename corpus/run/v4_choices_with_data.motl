@@ -1,0 +1,92 @@
+// expect: exit 0
+// Choices with data (SPEC.md sections 5, 8.2 and 8.3): make, match with as, fail with data.
+choice sound
+ kick with pitch: f64, decay: f64
+ rest
+ hat with open: bool
+end choice
+
+choice parse_error
+ empty
+ bad_byte with position: u64, byte: u8
+end choice
+
+struct step
+ beat: u64
+ sound: sound
+end struct
+
+constant first: sound = make sound.kick(pitch: 50.0, decay: 0.25);
+
+constant second: sound = sound.rest;
+
+function describe takes next: sound
+ match next
+  when sound.kick as drum then
+   print(text: "kick ");
+   print_f64(value: drum.pitch);
+   print(text: " ");
+   print_f64(value: drum.decay);
+   print(text: "\n");
+  when sound.rest then
+   print(text: "rest\n");
+  when sound.hat as hat then
+   if hat.open then
+    print(text: "open hat\n");
+   else
+    print(text: "closed hat\n");
+   end if
+ end match
+end function
+
+function first_digit takes text: slice of u8 returns u8 fails parse_error
+ if equal(length(values: text), 0) then
+  fail parse_error.empty;
+ end if
+ for index in 0 until length(values: text) do
+  let byte: u8 = text at index;
+  if or(less(byte, 48), greater(byte, 57)) then
+   fail make parse_error.bad_byte(position: index, byte);
+  end if
+ end for
+ let first_byte: u8 = text at 0 otherwise
+  fail parse_error.empty;
+ end otherwise
+ return subtract(first_byte, 48);
+end function
+
+function show_digit takes text: slice of u8
+ let digit: u8 = first_digit(text) otherwise
+  match failure
+   when parse_error.empty then
+    print(text: "empty\n");
+   when parse_error.bad_byte as bad then
+    print(text: "bad byte ");
+    print_u64(value: convert bad.byte to u64);
+    print(text: " at ");
+    print_u64(value: bad.position);
+    print(text: "\n");
+  end match
+  return;
+ end otherwise
+ print_u64(value: convert digit to u64);
+ print(text: "\n");
+end function
+
+function main
+ describe(next: first);
+ describe(next: second);
+ describe(next: make sound.hat(open: true));
+ mutable steps: array 3 of step = fill(value: make step(beat: 0, sound: sound.rest));
+ set steps at 1 to make step(beat: 4, sound: make sound.kick(pitch: 45.5, decay: 0.5));
+ set steps at 2 to make step(beat: 8, sound: make sound.hat(open: false));
+ for current in steps do
+  print_u64(value: current.beat);
+  print(text: ": ");
+  describe(next: current.sound);
+ end for
+ let digits: array 4 of u8 = bytes_of(text: "712x");
+ show_digit(text: digits from 0 until 1);
+ show_digit(text: digits from 0 until 0);
+ show_digit(text: digits from 1 until 4);
+end function

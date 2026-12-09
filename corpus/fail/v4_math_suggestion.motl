@@ -1,0 +1,5 @@
+// expect: error unknown_name 3:18
+function main
+ let side: f64 = sqrt(2.0);
+ print_f64(value: side);
+end function

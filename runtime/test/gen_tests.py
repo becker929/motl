@@ -60,6 +60,9 @@ def op_result(op, t, a, b):
     if op == 'sub': return checked(a - b)
     if op == 'mul': return checked(a * b)
     if op == 'neg': return checked(-a)
+    if op == 'abs': return checked(abs(a))
+    if op == 'min': return ('v', min(a, b))
+    if op == 'max': return ('v', max(a, b))
     if op in ('div_trunc', 'div_floor', 'rem', 'mod'):
         if b == 0: return ('t', 'divide_by_zero')
         if op == 'div_trunc': return checked(tdiv(a, b))
@@ -81,9 +84,9 @@ def op_result(op, t, a, b):
 
 def ops_for(t):
     s, _ = TYPES[t]
-    ops = ['add', 'sub', 'mul', 'div_trunc', 'div_floor', 'rem', 'mod', 'wrap_add', 'wrap_sub', 'wrap_mul']
+    ops = ['add', 'sub', 'mul', 'div_trunc', 'div_floor', 'rem', 'mod', 'wrap_add', 'wrap_sub', 'wrap_mul', 'min', 'max']
     if s:
-        ops.append('neg')
+        ops += ['neg', 'abs']
     else:
         ops += ['bit_and', 'bit_or', 'bit_xor', 'bit_not', 'shl', 'shr']
     return ops
@@ -213,7 +216,7 @@ def main():
         s, bits = TYPES[t]
         vals = list(range(rng(t)[0], rng(t)[1] + 1)) if bits == 8 else samples(t, r)
         for op in ops_for(t):
-            unary = op in ('neg', 'bit_not')
+            unary = op in ('neg', 'abs', 'bit_not')
             pairs = [(a, 0) for a in vals] if unary else [(a, b) for a in vals for b in vals]
             if bits > 8 and not unary and len(pairs) > 6000:
                 pairs = r.sample(pairs, 6000)

@@ -10,7 +10,8 @@ param         = [ mode ] IDENT ":" type ;
 mode          = "inout" | "sink" ;
 struct_decl   = "struct" IDENT field { field } "end" "struct" ;
 field         = IDENT ":" type ;
-choice_decl   = "choice" IDENT IDENT { IDENT } "end" "choice" ;
+choice_decl   = "choice" IDENT variant { variant } "end" "choice" ;
+variant       = IDENT [ "with" field { "," field } ] ;
 constant_decl = "constant" IDENT ":" type "=" expr ";" ;
 test_decl     = "test" STRING { statement } "end" "test" ;
 
@@ -31,7 +32,7 @@ if_stmt       = "if" expr "then" { statement } { "else_if" expr "then" { stateme
 while_stmt    = "while" expr "do" { statement } "end" "while" ;
 for_stmt      = "for" IDENT "in" expr [ "until" expr ] "do" { statement } "end" "for" ;
 match_stmt    = "match" expr arm { arm } [ "else" { statement } ] "end" "match" ;
-arm           = "when" expr { "," expr } "then" { statement } ;
+arm           = "when" expr { "," expr } [ "as" IDENT ] "then" { statement } ;
 return_stmt   = "return" ( ";" | expr ( ";" | handler ) ) ;
 fail_stmt     = "fail" expr ";" ;
 break_stmt    = "break" ";" ;

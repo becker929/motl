@@ -47,13 +47,13 @@ H: help template
 
 `${expected_bare}`, `${type_bare}` and `${t}` are the type's text with no backticks.
 
-When a built-in operation accepts several types (SPEC.md section 6), `${expected}` for argument 1 names the group, without backticks: `a number` (num), `an integer` (int), `an unsigned integer` (uint), `a signed integer or float` (negate), `a float` (divide, fused_multiply_add), `a number, bool or choice` (equal, not_equal), `an integer or bool` (expect_equal), `an array or slice` (length, swap_elements), `an optional` (is_some). For later arguments, it is the shared type: argument 1's type, or the expected type the literals took (and the entry is `type_mismatch.operands`). A string argument never sets the shared type.
+When a built-in operation accepts several types (SPEC.md section 6), `${expected}` for argument 1 names the group, without backticks: `a number` (num), `an integer` (int), `an unsigned integer` (uint), `a signed integer or float` (negate, absolute), `a float` (divide, fused_multiply_add, power, and the math operations of one argument), `a number, bool or choice` (equal, not_equal), `an integer or bool` (expect_equal), `an array or slice` (length, swap_elements), `an optional` (is_some). For later arguments, it is the shared type: argument 1's type, or the expected type the literals took (and the entry is `type_mismatch.operands`). A string argument never sets the shared type.
 
 **Signatures** (`${signature}`), always in backticks unless noted:
 
 - a user function: `` `name takes param: type, inout param: type returns type fails error` ``. Leave out ` takes ...` when it has no parameters, ` returns type` when it returns nothing, and ` fails error` when it can't fail: with none of them, `` `name` ``. Types are written as above.
 - runtime functions: as for user functions, from their signatures in SPEC.md section 9, like `` `file_read takes inout handle: file, inout buffer: slice of u8 returns u64 fails file_error` ``.
-- built-ins with fixed types: `` `and(bool, bool)`, which returns `bool` `` (and `or`), `` `not(bool)`, which returns `bool` ``, `` `print takes text: string` ``, `` `print_i64 takes value: i64` ``, `` `print_u64 takes value: u64` ``, `` `print_bool takes value: bool` ``, `` `print_bytes takes bytes: slice of u8` ``, `` `exit takes code: i64` ``, `` `expect takes condition: bool` ``, `` `length takes values: array returns u64` ``, `` `is_some takes value: optional returns bool` ``, `` `swap_elements takes inout values: array, first: u64, second: u64` ``, `` `copy_bytes takes inout destination: slice of u8, position: u64, source: slice of u8 returns u64 fails format_error` ``, `` `bytes_of takes text: string` ``, `` `fill takes value` ``.
+- built-ins with fixed types: `` `and(bool, bool)`, which returns `bool` `` (and `or`), `` `not(bool)`, which returns `bool` ``, `` `print takes text: string` ``, `` `print_i64 takes value: i64` ``, `` `print_u64 takes value: u64` ``, `` `print_bool takes value: bool` ``, `` `print_f32 takes value: f32` ``, `` `print_f64 takes value: f64` ``, `` `print_bytes takes bytes: slice of u8` ``, `` `exit takes code: i64` ``, `` `expect takes condition: bool` ``, `` `length takes values: array returns u64` ``, `` `is_some takes value: optional returns bool` ``, `` `swap_elements takes inout values: array, first: u64, second: u64` ``, `` `copy_bytes takes inout destination: slice of u8, position: u64, source: slice of u8 returns u64 fails format_error` ``, `` `bytes_of takes text: string` ``, `` `fill takes value` ``.
 - built-ins over several types, as a phrase:
   - `add subtract multiply`: `` `add(..., ...)`, where both are the same number type ``
   - `wrap_add wrap_subtract wrap_multiply divide_truncate divide_floor remainder modulo`: `` `divide_truncate(..., ...)`, where both are the same integer type ``
@@ -62,6 +62,10 @@ When a built-in operation accepts several types (SPEC.md section 6), `${expected
   - `bit_and bit_or bit_exclusive_or shift_left shift_right`: `` `shift_left(..., ...)`, where both are the same unsigned type ``
   - `bit_not`: `` `bit_not(...)`, where it is an unsigned type ``
   - `fused_multiply_add`: `` `fused_multiply_add(..., ..., ...)`, where all three are the same float type ``
+  - `square_root sine cosine tangent hyperbolic_tangent exponential logarithm logarithm_10 floor ceiling round`: `` `sine(...)`, where it is a float ``
+  - `power`: `` `power(..., ...)`, where both are the same float type ``
+  - `absolute`: `` `absolute(...)`, where it is a signed integer or a float ``
+  - `minimum maximum`: `` `minimum(..., ...)`, where both are the same number type ``
   - `equal not_equal`: `` `equal(..., ...)`, where both are the same number type, `bool`, or choice ``
   - `less less_or_equal greater greater_or_equal`: `` `less(..., ...)`, where both are the same number type ``
   - `expect_equal`: `` `expect_equal(got: ..., expected: ...)`, where both are the same integer type or `bool` ``
@@ -606,7 +610,12 @@ H: Each variant is a name on its own line. A choice has at least one.
 [syntax.variant_next] (name)
 # After a variant: a variant name or end was expected.
 M: Expected a variant name or `end`, found ${found}.
-H: Each variant is a name on its own line, with no commas. Close the choice with `end choice`.
+H: Each variant is a name on its own line, with no commas between variants. Data follows `with`: `kick with pitch: f64`. Close the choice with `end choice`.
+
+[syntax.variant_field] (name)
+# After with, or after a comma in a variant's fields: a field name was expected. ${name} is the variant.
+M: Expected a field name after `with`, found ${found}.
+H: A variant's data is fields, each with its type: `${name} with pitch: f64, decay: f64`.
 
 [syntax.const_name] (name)
 M: Expected a name after `constant`, found ${found}.
@@ -802,6 +811,16 @@ H: Each case is `when value then`, on its own line, followed by its statements. 
 M: Expected `,` or `then` after the value in `when`, found ${found}.
 H: List values with commas, then `then`: `when 1, 2 then`.
 
+[syntax.arm_as] (name)
+# After as in a when: the name for the variant's data was expected.
+M: Expected a name after `as`, found ${found}.
+H: `as` names the variant's data: `when sound.kick as drum then`.
+
+[syntax.arm_after_as]
+# After the name that follows as: then was expected.
+M: Expected `then` after the name, found ${found}.
+H: `as NAME` comes last, right before `then`: `when sound.kick as drum then`.
+
 [syntax.return]
 # After return, the next token is neither ; nor the start of a value.
 M: Expected `;` or a value after `return`, found ${found}.
@@ -941,6 +960,16 @@ H: Write ${type}, with one `?`. To tell two kinds of nothing apart, declare a ch
 # A call on a struct's name, ${name} as written, without make before it.
 M: `${name}(...)` makes a struct value, so it needs `make` before it.
 H: Write `make ${name}(...)`. The word tells a struct value from a call.
+
+[variant_data.missing]
+# A variant that carries data, written as a value without make. ${fields} are its fields with their types.
+M: `${variant}` carries data, so its value is built with `make`.
+H: Write `make ${variant}(...)`, with a value for each field: ${fields}.
+
+[variant_data.none]
+# make before a variant that carries no data. The error is at the variant's name.
+M: `${variant}` carries no data, so it has no fields to fill in.
+H: Write it without `make` and without parentheses: `${variant}`.
 
 [make_not_struct]
 # make before ${name}, which names no struct. The error is at make.
@@ -1085,6 +1114,20 @@ neg                                            -> negate
 shl                                            -> shift_left
 shr                                            -> shift_right
 fma                                            -> fused_multiply_add
+sqrt                                           -> square_root
+sin                                            -> sine
+cos                                            -> cosine
+tan                                            -> tangent
+tanh                                           -> hyperbolic_tangent
+exp                                            -> exponential
+log ln                                         -> logarithm
+log10                                          -> logarithm_10
+pow                                            -> power
+ceil                                           -> ceiling
+abs                                            -> absolute
+min                                            -> minimum
+max                                            -> maximum
+print_float print_double                       -> print_f64
 swap_elems                                     -> swap_elements
 quit                                           -> exit
 ```
@@ -1143,6 +1186,11 @@ H: `for` sets it on every pass. To count by hand, use `mutable` and `while`.
 [not_assignable.binding]
 M: `${name}` holds an error from `otherwise`, so it can't change.
 H: Copy it into a variable if you need to change it.
+
+[not_assignable.arm_binding]
+# A set on the name a when gives a variant's data with as.
+M: `${name}` is the data of the variant this `when` matched, so it can't change.
+H: Copy the field you need into a variable first: `mutable value: f64 = ${name}.field;`.
 ```
 
 ### Calls and types
@@ -1205,9 +1253,9 @@ M: An index must be `u64`, but this is ${actual}.
 H: Indexes count from 0 and are never negative. Convert with `convert value to u64`.
 
 [type_mismatch.not_comparable]
-# equal or not_equal on arrays, structs or optionals.
+# equal or not_equal on arrays, structs, optionals or choices with data.
 M: `${name}` can't compare ${actual} values.
-H: `equal` and `not_equal` compare numbers, bools and choices. Compare arrays and structs part by part.
+H: `equal` and `not_equal` compare numbers, bools and choices with no data. Compare arrays and structs part by part, and `match` a choice with data.
 
 [type_mismatch.widening]
 # A value of a numeric type that doesn't widen to the expected numeric type (SPEC.md section 5.1). ${where} is `the value of` followed by `${name}` for a declaration, `the new value of` for an assignment, `argument N of` for an argument, or `the returned value of` for a return, each followed by the name in backticks.
@@ -1472,8 +1520,8 @@ M: A ${type} handle can't be stored here.
 H: A handle lives in one `mutable` and is closed exactly once, so it can't be copied into other values. Declare it `mutable ${example}: ${type_bare} = ...`.
 
 [recursive_type]
-M: The struct `${struct}` contains itself, through the field `${field}`.
-H: A struct value can't contain itself, or it would be infinitely big. Store an index into an array instead.
+M: `${struct}` contains itself, through the field `${field}`.
+H: A value can't contain itself, or it would be infinitely big. Store an index into an array instead.
 
 [not_constant]
 M: A constant's value must be written out, and this is computed.
@@ -1687,6 +1735,21 @@ H: A `match` on a choice lists every variant, so adding a variant later shows ev
 [duplicate_arm]
 M: `${value}` is already handled, on line ${line}.
 H: Each value appears in one `when`.
+
+[arm_binding.no_data]
+# when VARIANT as NAME, where the variant carries no data. The error is at NAME.
+M: `${variant}` carries no data for `${name}` to name.
+H: Leave out `as ${name}`. Only a variant declared with `with` carries data.
+
+[arm_binding.several]
+# when A, B as NAME: as needs exactly one variant.
+M: `as ${name}` names the data of one variant, but this `when` lists several.
+H: Give the variant its own `when`: `when sound.kick as ${name} then`.
+
+[arm_binding.not_choice]
+# when VALUE as NAME in a match on ${actual}, which is not a choice.
+M: `as ${name}` names a variant's data, but this `match` is on ${actual}.
+H: Only a `match` on a choice has variants with data. Leave out `as ${name}`.
 
 [match_else.enum]
 M: A `match` on a choice can't have `else`.

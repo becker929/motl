@@ -20,7 +20,6 @@ reply: the bytes sent back for a request
 request: what a client sends to ask for something
 respond: send a response
 response: what a server sends back
-root: the folder that served paths start from
 send: write bytes to a connection
 sent: written to a connection
 serve: answer requests

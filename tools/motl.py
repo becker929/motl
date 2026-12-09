@@ -1,7 +1,7 @@
 """The MotL driver (SPEC.md section 15): build, run and test programs.
 
     python3 -I tools/motl.py build DIR_OR_FILE [--compiler rust] [--debug] [-o PROGRAM]
-    python3 -I tools/motl.py run   DIR_OR_FILE [--compiler ...] [--debug]
+    python3 -I tools/motl.py run   DIR_OR_FILE [--compiler ...] [--debug] [-- ARGUMENTS...]
     python3 -I tools/motl.py test  DIR_OR_FILE [--compiler ...] [--debug] [--one N]
     python3 -I tools/motl.py check-c FILE.c
 
@@ -221,6 +221,9 @@ def main(argv):
         elif a == '--one':
             opts['one'] = rest[i + 1]
             i += 2
+        elif a == '--':
+            opts['program_args'] = rest[i + 1:]
+            break
         else:
             args.append(a)
             i += 1
@@ -234,7 +237,7 @@ def main(argv):
     if cmd == 'build':
         print(r['exe'])
         return 0
-    run_args = ['--one', opts['one']] if opts['one'] is not None else []
+    run_args = ['--one', opts['one']] if opts['one'] is not None else opts.get('program_args', [])
     return subprocess.run([r['exe'], *run_args], cwd=program_dir(args[0])).returncode
 
 

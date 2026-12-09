@@ -382,7 +382,21 @@ impl Parser<'_> {
                 self.starter(1)?;
             }
             let (variant, pos) = self.expect_ident(key, &[("name", &name)])?;
-            variants.push((variant.clone(), pos));
+            let mut fields = Vec::new();
+            if self.is_kw("with") {
+                self.advance()?;
+                loop {
+                    let (field, at) = self.expect_ident("syntax.variant_field", &[("name", &variant)])?;
+                    self.expect_punct(Punct::Colon, "syntax.field_colon", &[("name", &field)])?;
+                    let ty = self.type_expr()?;
+                    fields.push((field, at, ty));
+                    if !self.is_punct(Punct::Comma) {
+                        break;
+                    }
+                    self.advance()?;
+                }
+            }
+            variants.push(Variant { name: variant, pos, fields });
             if self.is_kw("end") {
                 break;
             }
@@ -797,10 +811,18 @@ impl Parser<'_> {
             self.starter(depth + 1)?;
             let at = self.advance()?.pos;
             let mut values = vec![self.expr(Ctx::Other)?];
+            let mut binding = None;
             loop {
                 if self.is_punct(Punct::Comma) {
                     self.advance()?;
                     values.push(self.expr(Ctx::Other)?);
+                } else if self.is_kw("as") {
+                    self.advance()?;
+                    binding = Some(self.expect_ident("syntax.arm_as", &[])?);
+                    if !self.is_kw("then") {
+                        return self.error("syntax.arm_after_as", &[]);
+                    }
+                    break;
                 } else if self.is_kw("then") {
                     break;
                 } else {
@@ -809,7 +831,7 @@ impl Parser<'_> {
             }
             self.advance()?;
             let block = self.body(depth + 2, "match", line, &["when", "else"], at)?;
-            arms.push(Arm { values, block });
+            arms.push(Arm { values, binding, block });
         }
         let else_arm = if self.is_kw("else") {
             self.starter(depth + 1)?;

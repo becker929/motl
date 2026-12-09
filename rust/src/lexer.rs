@@ -10,7 +10,8 @@ pub const KEYWORDS: &[&str] = &[
     "function", "takes", "returns", "fails", "let", "mutable", "set", "to", "if", "then", "else", "while", "do",
     "for", "in", "match", "when", "end", "break", "continue", "return", "fail", "true", "false", "none", "some",
     "public", "use", "struct", "choice", "constant", "inout", "sink", "test", "convert", "truncate", "bitcast",
-    "array", "slice", "optional", "of", "at", "from", "until", "otherwise", "failure", "else_if", "make",
+    "array", "slice", "optional", "of", "at", "from", "until", "otherwise", "failure", "else_if", "make", "as",
+    "with",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

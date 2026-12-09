@@ -1,0 +1,2 @@
+error: variant_data at 8:31: `sound.rest` carries no data, so it has no fields to fill in.
+  help: Write it without `make` and without parentheses: `sound.rest`.

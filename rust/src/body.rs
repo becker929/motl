@@ -69,6 +69,8 @@ struct Ex {
     slice_ok: bool,
     /// A handle variable may be named here.
     handle_ok: bool,
+    /// A `when` value: a variant with data may be named without `make`.
+    arm: bool,
 }
 
 /// What a value check is for, to pick the `type_mismatch` entry.
@@ -169,6 +171,20 @@ fn alias(name: &str) -> Option<&'static str> {
         "shl" => "shift_left",
         "shr" => "shift_right",
         "fma" => "fused_multiply_add",
+        "sqrt" => "square_root",
+        "sin" => "sine",
+        "cos" => "cosine",
+        "tan" => "tangent",
+        "tanh" => "hyperbolic_tangent",
+        "exp" => "exponential",
+        "log" | "ln" => "logarithm",
+        "log10" => "logarithm_10",
+        "pow" => "power",
+        "ceil" => "ceiling",
+        "abs" => "absolute",
+        "min" => "minimum",
+        "max" => "maximum",
+        "print_float" | "print_double" => "print_f64",
         "swap_elems" => "swap_elements",
         "quit" => "exit",
         _ => return None,
@@ -1012,7 +1028,7 @@ impl<'a> Fx<'a> {
                     self.an.path.insert(path.id, PathRoot::Const(c));
                     return Some((self.entry(&p.consts, c, *item_pos)?.ty.clone(), 1));
                 }
-                ItemRef::Enum(e) => return self.variant(path, e, 1),
+                ItemRef::Enum(e) => return self.variant(path, e, 1, ex),
                 ItemRef::Func(_) => {
                     self.report("unknown_name.function_as_value", *item_pos, &[("name", item)]);
                     return None;
@@ -1031,14 +1047,14 @@ impl<'a> Fx<'a> {
             },
         };
         if let Some(e) = enum_id {
-            return self.variant(path, e, 0);
+            return self.variant(path, e, 0, ex);
         }
         self.unknown_value(name, pos, false);
         None
     }
 
     /// `enum.variant` where the enum is named by the parts before `at`.
-    fn variant(&mut self, path: &Path, e: usize, at: usize) -> Option<(Type, usize)> {
+    fn variant(&mut self, path: &Path, e: usize, at: usize, ex: Ex) -> Option<(Type, usize)> {
         let p = self.p;
         let info = self.entry(&p.enums, e, path.root_pos)?;
         let Some(PathPart::Field { name, pos }) = path.parts.get(at) else {
@@ -1049,6 +1065,12 @@ impl<'a> Fx<'a> {
         match info.variants.iter().position(|v| v == name) {
             Some(ordinal) => {
                 self.an.path.insert(path.id, PathRoot::Variant(e, ordinal as u32));
+                if !ex.arm && info.data.get(ordinal).is_some_and(Option::is_some) {
+                    // a variant with data is built with `make` (SPEC.md section 8.2)
+                    let shown = format!("{}.{}", self.bare(&Type::Enum(e)), name);
+                    let fields = self.variant_fields(e, ordinal);
+                    self.report("variant_data.missing", *pos, &[("variant", &shown), ("fields", &fields)]);
+                }
                 Some((Type::Enum(e), at + 1))
             }
             None => {
@@ -1089,6 +1111,7 @@ impl<'a> Fx<'a> {
             LocalKind::Let => Some("not_assignable.let"),
             LocalKind::Param(_) => Some("not_assignable.parameter"),
             LocalKind::For => Some("not_assignable.for_variable"),
+            LocalKind::Binding if matches!(local.ty, Type::Struct(_)) => Some("not_assignable.arm_binding"),
             LocalKind::Binding => Some("not_assignable.binding"),
         };
         if let Some(key) = key {
@@ -1115,8 +1138,11 @@ impl<'a> Fx<'a> {
                 self.report("wrong_label.field", *fpos, &[("struct", &name.text)]);
             }
         }
-        let id = self.struct_name(name, open);
-        let Some(id) = id else {
+        let found = match self.choice_of(name) {
+            Some((e, at)) => self.variant_struct(name, e, at).map(|id| (id, Type::Enum(e))),
+            None => self.struct_name(name, open).map(|id| (id, Type::Struct(id))),
+        };
+        let Some((id, made)) = found else {
             for (_, _, v) in fields {
                 self.expr(v, None, Ex::default());
             }
@@ -1159,7 +1185,96 @@ impl<'a> Fx<'a> {
         if let Some((_, (missing, _))) = decl.iter().enumerate().find(|(k, _)| !given.iter().any(|g| g.0 == *k)) {
             self.report("missing_field", close, &[("struct", &sname), ("field", missing), ("fields", &all)]);
         }
-        Type::Struct(id)
+        made
+    }
+
+    /// The choice a struct literal's name starts with, `choice.variant` or
+    /// `module.choice.variant`, and the index of the variant's part.
+    fn choice_of(&mut self, name: &Path) -> Option<(usize, usize)> {
+        if self.visible(&name.root).is_some() {
+            return None;
+        }
+        let module = self.module;
+        match name.parts.as_slice() {
+            [PathPart::Field { .. }] => match module.items.get(&name.root) {
+                Some(ItemRef::Enum(e)) => Some((*e, 0)),
+                _ => None,
+            },
+            [PathPart::Field { name: item, pos }, PathPart::Field { .. }] => {
+                let &target = module.use_names.get(&name.root)?;
+                let p = self.p;
+                let is_enum = p
+                    .modules
+                    .get(target)
+                    .is_some_and(|md| matches!(md.items.get(item.as_str()), Some(ItemRef::Enum(_))));
+                if !is_enum {
+                    return None;
+                }
+                match self.module_item(&name.root, target, item, *pos)? {
+                    ItemRef::Enum(e) => Some((e, 1)),
+                    ItemRef::Struct(_) | ItemRef::Func(_) | ItemRef::Const(_) => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// The struct that holds the data of the variant a struct literal
+    /// names; `None` after an error.
+    fn variant_struct(&mut self, name: &Path, e: usize, at: usize) -> Option<usize> {
+        let p = self.p;
+        let info = self.entry(&p.enums, e, name.root_pos)?;
+        let Some(PathPart::Field { name: variant, pos }) = name.parts.get(at) else {
+            self.bug(name.root_pos);
+            return None;
+        };
+        let shown = self.bare(&Type::Enum(e));
+        let Some(ordinal) = info.variants.iter().position(|v| v == variant) else {
+            let variants = list_and(&info.variants);
+            self.report("unknown_variant", *pos, &[("enum", &shown), ("variant", variant), ("variants", &variants)]);
+            return None;
+        };
+        self.an.path.insert(name.id, PathRoot::Variant(e, ordinal as u32));
+        match info.data.get(ordinal).copied().flatten() {
+            Some(id) => Some(id),
+            None => {
+                let text = format!("{shown}.{variant}");
+                self.report("variant_data.none", *pos, &[("variant", &text)]);
+                None
+            }
+        }
+    }
+
+    /// A variant's fields, for messages: `pitch: f64, decay: f64`.
+    fn variant_fields(&self, e: usize, ordinal: usize) -> String {
+        let p = self.p;
+        let id = p.enums.get(e).and_then(|info| info.data.get(ordinal).copied().flatten());
+        let Some(s) = id.and_then(|id| p.structs.get(id)) else { return String::new() };
+        let parts: Vec<String> = s.fields.iter().map(|(n, t)| format!("{n}: {}", self.bare(t))).collect();
+        parts.join(", ")
+    }
+
+    /// Whether `t` is a choice some variant of which carries data.
+    fn has_data(&self, t: &Type) -> bool {
+        match t {
+            Type::Enum(e) => self.p.enums.get(*e).is_some_and(crate::check::EnumInfo::has_data),
+            Type::Int(_)
+            | Type::F32
+            | Type::F64
+            | Type::Bool
+            | Type::Array(..)
+            | Type::Slice(_)
+            | Type::Optional(_)
+            | Type::Struct(_)
+            | Type::Handle(_)
+            | Type::Void
+            | Type::Str
+            | Type::IntLit
+            | Type::FloatLit
+            | Type::NoneLit
+            | Type::FillLit
+            | Type::Unknown => false,
+        }
     }
 
     /// The struct a struct literal names.
@@ -1221,7 +1336,7 @@ impl<'a> Fx<'a> {
         if to.unknown() || from.unknown() {
             return to;
         }
-        if !conversion_allowed(kind, &from, &to) {
+        if !conversion_allowed(kind, &from, &to) || self.has_data(&from) || self.has_data(&to) {
             let f = self.show(&from);
             let t = self.show(&to);
             let help = conversion_help(kind, &from, &to, &t);
@@ -1643,9 +1758,10 @@ impl<'a> Fx<'a> {
                 }
                 // The argument that sets the shared type is checked against
                 // the operation's group first, at its own position.
-                if !t.unknown() && !op.group.accepts(&t) {
+                let data = op.group == Group::Equatable && self.has_data(&t);
+                if !t.unknown() && (!op.group.accepts(&t) || data) {
                     let actual = self.show(&t);
-                    if op.group == Group::Equatable && matches!(t, Type::Array(..) | Type::Struct(_) | Type::Optional(_)) {
+                    if op.group == Group::Equatable && (data || matches!(t, Type::Array(..) | Type::Struct(_) | Type::Optional(_))) {
                         self.report("type_mismatch.not_comparable", value.pos, &[("name", name), ("actual", &actual)]);
                     } else {
                         let i = (k + 1).to_string();
@@ -1700,9 +1816,10 @@ impl<'a> Fx<'a> {
             return failed(op);
         }
         let first_pos = args.first().map_or(pos, |a| a.expr.pos);
-        if !op.group.accepts(&t1) {
+        let data = op.group == Group::Equatable && self.has_data(&t1);
+        if !op.group.accepts(&t1) || data {
             let actual = self.show(&t1);
-            if op.group == Group::Equatable && matches!(t1, Type::Array(..) | Type::Struct(_) | Type::Optional(_)) {
+            if op.group == Group::Equatable && (data || matches!(t1, Type::Array(..) | Type::Struct(_) | Type::Optional(_))) {
                 self.report("type_mismatch.not_comparable", first_pos, &[("name", name), ("actual", &actual)]);
             } else {
                 self.report(
@@ -2311,15 +2428,47 @@ impl<'a> Fx<'a> {
                 keys.push(self.arm_value(v, &t));
             }
             self.flush()?;
-            for (v, key) in arm.values.iter().zip(keys) {
+            for (v, key) in arm.values.iter().zip(&keys) {
                 let Some(key) = key else { continue };
-                if let Some((_, first)) = seen.iter().find(|(k, _)| *k == key) {
+                if let Some((_, first)) = seen.iter().find(|(k, _)| k == key) {
                     let line = first.line.to_string();
                     return err("duplicate_arm", v.pos, &[("value", &v.text), ("line", &line)]);
                 }
-                seen.push((key, v.pos));
+                seen.push((key.clone(), v.pos));
             }
-            ends &= self.block(&arm.block)?;
+            let Some((name, pos)) = &arm.binding else {
+                ends &= self.block(&arm.block)?;
+                continue;
+            };
+            // `when choice.variant as NAME then` (SPEC.md section 8.3)
+            let data = match (&t, keys.as_slice()) {
+                (Type::Enum(e), [Some(variant)]) => {
+                    let info = self.p.enums.at(*e)?;
+                    let ordinal = info.variants.iter().position(|v| v == variant);
+                    match ordinal.and_then(|k| info.data.get(k).copied().flatten()) {
+                        Some(id) => Ok(id),
+                        None => {
+                            let shown = format!("{}.{}", self.bare(&t), variant);
+                            Err(("arm_binding.no_data", shown))
+                        }
+                    }
+                }
+                (Type::Enum(_), [_]) => Err(("arm_binding.no_data", String::new())),
+                (Type::Enum(_), _) => Err(("arm_binding.several", String::new())),
+                _ => Err(("arm_binding.not_choice", self.show(&t))),
+            };
+            let id = match data {
+                Ok(id) => id,
+                Err((key, shown)) => return err(key, *pos, &[("name", name), ("variant", &shown), ("actual", &shown)]),
+            };
+            self.name_check(name, *pos, "variable");
+            let text = self.bare(&Type::Struct(id));
+            let local = self.add_local(name, *pos, LocalKind::Binding, Type::Struct(id), text);
+            self.flush()?;
+            self.scopes.push(vec![local]);
+            let r = self.block(&arm.block);
+            self.scopes.pop();
+            ends &= r?;
         }
         if let Some((else_pos, block)) = else_arm {
             if let Type::Enum(_) = t {
@@ -2374,7 +2523,7 @@ impl<'a> Fx<'a> {
                 None
             }
             Type::Enum(_) => {
-                let got = self.expr(v, Some(t), Ex::default());
+                let got = self.expr(v, Some(t), Ex { arm: true, ..Ex::default() });
                 let variant = match &v.kind {
                     ExprKind::Path(p) => match self.an.path.get(p.id) {
                         Some(PathRoot::Variant(e, ord)) if Type::Enum(*e) == *t => {

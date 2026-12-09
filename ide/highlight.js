@@ -7,15 +7,15 @@
 
   const words = (list) => new RegExp('\\b(?:' + list.trim().split(/\s+/).join('|') + ')\\b', 'y');
 
-  const MOTL_OPS = 'add subtract multiply negate divide divide_truncate divide_floor remainder modulo wrap_add wrap_subtract wrap_multiply bit_and bit_or bit_exclusive_or bit_not shift_left shift_right fused_multiply_add equal not_equal less less_or_equal greater greater_or_equal and or not length fill bytes_of is_some swap_elements copy_bytes print print_i64 print_u64 print_bool print_bytes exit expect expect_equal write_standard_output file_open_read file_create file_open_under file_size file_read file_write file_close tcp_listen tcp_accept connection_read connection_write connection_close connection_abort listener_close clock_monotonic_nanoseconds sleep_milliseconds format_u64';
+  const MOTL_OPS = 'add subtract multiply negate divide divide_truncate divide_floor remainder modulo wrap_add wrap_subtract wrap_multiply bit_and bit_or bit_exclusive_or bit_not shift_left shift_right fused_multiply_add square_root sine cosine tangent hyperbolic_tangent exponential logarithm logarithm_10 power floor ceiling round absolute minimum maximum equal not_equal less less_or_equal greater greater_or_equal and or not length fill bytes_of is_some swap_elements copy_bytes print print_i64 print_u64 print_bool print_f32 print_f64 print_bytes exit expect expect_equal write_standard_output file_open_read file_create file_open_under file_size file_read file_write file_close tcp_listen tcp_accept connection_read connection_write connection_close connection_abort listener_close clock_monotonic_nanoseconds sleep_milliseconds format_u64 argument_count argument_copy';
 
   const LANGS = {
     motl: [
       ['com', /\/\/[^\n]*/y],
       ['str', /"(?:[^"\\\n]|\\.)*"?/y],
       ['num', /\b[0-9][A-Za-z0-9_.]*/y],
-      ['kw', words('function takes returns fails let mutable set to if then else while do for in match when end break continue return fail true false none some public use struct choice constant inout sink test convert truncate bitcast array slice optional of at from until otherwise failure else_if make')],
-      ['ty', words('i8 i16 i32 i64 u8 u16 u32 u64 f32 f64 bool str file listener connection io_error file_error net_error format_error')],
+      ['kw', words('function takes returns fails let mutable set to if then else while do for in match when end break continue return fail true false none some public use struct choice constant inout sink test convert truncate bitcast array slice optional of at from until otherwise failure else_if make as with')],
+      ['ty', words('i8 i16 i32 i64 u8 u16 u32 u64 f32 f64 bool str file listener connection io_error file_error net_error format_error argument_error')],
       ['op', words(MOTL_OPS)],
       ['fn', /\b[a-z][a-z0-9_]*(?=\()/y],
       // a name followed by its type or value: a label, a parameter, a field

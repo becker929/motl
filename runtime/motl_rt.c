@@ -8,6 +8,7 @@
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -127,12 +128,123 @@ void motl_print_bool(bool value) {
     else motl_print("false", 5);
 }
 
+/* The fewest significant digits, 1 to `most`, whose correctly rounded value
+ * reads back as x (SPEC.md section 6, "Printing floats"). x is finite and
+ * positive. Writes the digits, with no point, to digits[] and returns how
+ * many; *exponent is the power of ten of the first digit. */
+static int shortest_digits(double x, bool single, char digits[24], int *exponent) {
+    char text[48];
+    const char *at;
+    int most = single ? 9 : 17;
+    int p, n = 0, e = 0;
+    bool negative = false;
+    for (p = 0; p < most; p++) {
+        snprintf(text, sizeof text, "%.*e", p, x);
+        if (single ? strtof(text, NULL) == (float)x : strtod(text, NULL) == x) break;
+    }
+    /* text is "D.DDDe+XX" or "De-XX": digits, then the exponent. */
+    for (at = text; *at != 'e' && *at != '\0'; at++) {
+        if (*at >= '0' && *at <= '9' && n < 24) digits[n++] = *at;
+    }
+    if (*at == 'e') at++;
+    if (*at == '-') negative = true;
+    if (*at == '-' || *at == '+') at++;
+    for (; *at >= '0' && *at <= '9'; at++) e = e * 10 + (*at - '0');
+    *exponent = negative ? -e : e;
+    return n;
+}
+
+static void print_float(double x, bool single) {
+    char digits[24];
+    char out[64];
+    size_t len = 0;
+    int n, e, i;
+    if (x != x) {
+        motl_print("nan", 3);
+        return;
+    }
+    if (signbit(x)) {
+        out[len++] = '-';
+        x = -x;
+    }
+    if (x == HUGE_VAL) {
+        motl_print(out, len);
+        motl_print("infinity", 8);
+        return;
+    }
+    if (x == 0.0) {
+        motl_print(out, len);
+        motl_print("0.0", 3);
+        return;
+    }
+    n = shortest_digits(x, single, digits, &e);
+    if (e > -7 && e < 21) {
+        if (e >= 0) {
+            for (i = 0; i <= e; i++) out[len++] = i < n ? digits[i] : '0';
+            out[len++] = '.';
+            if (n > e + 1) {
+                for (i = e + 1; i < n; i++) out[len++] = digits[i];
+            } else {
+                out[len++] = '0';
+            }
+        } else {
+            out[len++] = '0';
+            out[len++] = '.';
+            for (i = 0; i < -e - 1; i++) out[len++] = '0';
+            for (i = 0; i < n; i++) out[len++] = digits[i];
+        }
+        motl_print(out, len);
+        return;
+    }
+    out[len++] = digits[0];
+    if (n > 1) {
+        out[len++] = '.';
+        for (i = 1; i < n; i++) out[len++] = digits[i];
+    }
+    out[len++] = 'e';
+    motl_print(out, len);
+    if (e < 0) motl_print_i64(e);
+    else motl_print_u64((uint64_t)e);
+}
+
+void motl_print_f32(float value) {
+    print_float((double)value, true);
+}
+
+void motl_print_f64(double value) {
+    print_float(value, false);
+}
+
 void motl_exit_now(int64_t code) {
     flush_out();
     _exit((int)code);
 }
 
 void motl_start(void) {}
+
+static uint64_t argument_total = 0;
+static char **argument_values = NULL;
+
+void motl_arguments(int argc, char **argv) {
+    if (argc > 1 && argv != NULL) {
+        argument_total = (uint64_t)(argc - 1);
+        argument_values = argv + 1;
+    }
+}
+
+uint64_t motl_argument_count(void) {
+    return argument_total;
+}
+
+uint32_t motl_argument_copy(uint64_t index, uint8_t *buf, uint64_t len, uint64_t *count) {
+    size_t n;
+    if (index >= argument_total || argument_values == NULL) return MOTL_ARGUMENT_MISSING + 1;
+    n = strlen(argument_values[index]);
+    if ((uint64_t)n > len) return MOTL_ARGUMENT_NO_ROOM + 1;
+    memcpy(buf, argument_values[index], n);
+    *count = (uint64_t)n;
+    return 0;
+}
 
 int motl_finish(void) {
     flush_out();

@@ -1,23 +1,36 @@
 # Audio: decoding MP3 and writing WAV.
 alias: a false frequency made by sampling
+attack: how fast a sound rises at its start
+beat: one count of the music's pulse
 block: a group of samples transformed together
 channel: one stream of samples, such as the left speaker's
 channels: more than one channel
-cosine: the trigonometric cosine function
+decay: how fast a sound falls after its attack
+decibel: a tenth of a bel, a ratio of levels on a log scale
 decode: turn encoded data back into samples
 decoder: the state that decoding keeps
+drum: an instrument that is struck
+envelope: how a sound's level changes over its length
 frame: one unit of an MP3 stream, with its own header
 frames: more than one frame
 frequency: how many cycles happen each second
+gain: an amount a signal is multiplied by
 granule: half of an MP3 frame
+hat: a hi-hat, a pair of cymbals played together
 huffman: the Huffman code that compresses MP3 values
 joint: coding two channels together
+kick: a bass drum
 layer: the part of the MPEG audio standard in use
+loudness: how loud a sound seems to a listener
 mid: the sum of two stereo channels
 mp3: the MPEG-1 Audio Layer III format
 mpeg: the Moving Picture Experts Group standards
+note: a sound of one pitch, played for a time
 overlap: the part of a block that is added to the next
+pad: a long, soft sustained sound
 pcm: pulse-code modulation, raw samples
+peak: the largest absolute value of a signal
+pitch: how high or low a sound is
 rate: how many samples are taken each second
 reservoir: bits saved from earlier frames for later ones
 riff: the Resource Interchange File Format container
@@ -25,7 +38,9 @@ sample: one measured value of a sound
 samples: more than one sample
 scale: the amount that values are multiplied by
 side: the difference of two stereo channels
+sound: vibration that can be heard
 stereo: having two channels
 synthesis: building output samples from frequency values
+tempo: how many beats happen each minute
 wav: the Waveform Audio File Format
 window: weights applied across a block of samples

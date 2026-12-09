@@ -16,10 +16,8 @@ natural: a whole number zero or above
 origin: the point where all coordinates are zero
 pi: the ratio of a circle's circumference to its diameter
 point: a position in a plane
-power: a number multiplied by itself a given number of times
 powers: more than one power
 prime: a number above 1 divisible only by 1 and itself
 product: the result of multiplying
 shape: a figure in a plane
-square: a number times itself
 squared: multiplied by itself

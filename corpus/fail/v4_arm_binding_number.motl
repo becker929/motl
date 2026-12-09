@@ -1,0 +1,9 @@
+// expect: error arm_binding 4:13
+function main
+ match 3
+  when 1 as one then
+   print(text: "one\n");
+  else
+   print(text: "other\n");
+ end match
+end function

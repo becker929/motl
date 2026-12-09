@@ -7,6 +7,8 @@ static inline int16_t motl_bits_i16(uint16_t u) { int16_t r; memcpy(&r, &u, size
 static inline int32_t motl_bits_i32(uint32_t u) { int32_t r; memcpy(&r, &u, sizeof r); return r; }
 static inline int64_t motl_bits_i64(uint64_t u) { int64_t r; memcpy(&r, &u, sizeof r); return r; }
 
+static inline int8_t motl_min_i8(int8_t a, int8_t b) { return a < b ? a : b; }
+static inline int8_t motl_max_i8(int8_t a, int8_t b) { return a > b ? a : b; }
 static inline int8_t motl_add_i8(int8_t a, int8_t b) {
     int64_t r = (int64_t)a + (int64_t)b;
     if (r < INT8_MIN || r > INT8_MAX) motl_trap(MOTL_TRAP_OVERFLOW);
@@ -25,6 +27,10 @@ static inline int8_t motl_mul_i8(int8_t a, int8_t b) {
 static inline int8_t motl_neg_i8(int8_t a) {
     if (a == INT8_MIN) motl_trap(MOTL_TRAP_OVERFLOW);
     return (int8_t)(-a);
+}
+static inline int8_t motl_abs_i8(int8_t a) {
+    if (a == INT8_MIN) motl_trap(MOTL_TRAP_OVERFLOW);
+    return a < 0 ? (int8_t)(-a) : a;
 }
 static inline int8_t motl_div_trunc_i8(int8_t a, int8_t b) {
     if (b == 0) motl_trap(MOTL_TRAP_DIVIDE_BY_ZERO);
@@ -65,6 +71,8 @@ static inline int8_t motl_wrap_mul_i8(int8_t a, int8_t b) {
     return motl_bits_i8((uint8_t)r);
 }
 
+static inline int16_t motl_min_i16(int16_t a, int16_t b) { return a < b ? a : b; }
+static inline int16_t motl_max_i16(int16_t a, int16_t b) { return a > b ? a : b; }
 static inline int16_t motl_add_i16(int16_t a, int16_t b) {
     int64_t r = (int64_t)a + (int64_t)b;
     if (r < INT16_MIN || r > INT16_MAX) motl_trap(MOTL_TRAP_OVERFLOW);
@@ -83,6 +91,10 @@ static inline int16_t motl_mul_i16(int16_t a, int16_t b) {
 static inline int16_t motl_neg_i16(int16_t a) {
     if (a == INT16_MIN) motl_trap(MOTL_TRAP_OVERFLOW);
     return (int16_t)(-a);
+}
+static inline int16_t motl_abs_i16(int16_t a) {
+    if (a == INT16_MIN) motl_trap(MOTL_TRAP_OVERFLOW);
+    return a < 0 ? (int16_t)(-a) : a;
 }
 static inline int16_t motl_div_trunc_i16(int16_t a, int16_t b) {
     if (b == 0) motl_trap(MOTL_TRAP_DIVIDE_BY_ZERO);
@@ -123,6 +135,8 @@ static inline int16_t motl_wrap_mul_i16(int16_t a, int16_t b) {
     return motl_bits_i16((uint16_t)r);
 }
 
+static inline int32_t motl_min_i32(int32_t a, int32_t b) { return a < b ? a : b; }
+static inline int32_t motl_max_i32(int32_t a, int32_t b) { return a > b ? a : b; }
 static inline int32_t motl_add_i32(int32_t a, int32_t b) {
     int64_t r = (int64_t)a + (int64_t)b;
     if (r < INT32_MIN || r > INT32_MAX) motl_trap(MOTL_TRAP_OVERFLOW);
@@ -141,6 +155,10 @@ static inline int32_t motl_mul_i32(int32_t a, int32_t b) {
 static inline int32_t motl_neg_i32(int32_t a) {
     if (a == INT32_MIN) motl_trap(MOTL_TRAP_OVERFLOW);
     return (int32_t)(-a);
+}
+static inline int32_t motl_abs_i32(int32_t a) {
+    if (a == INT32_MIN) motl_trap(MOTL_TRAP_OVERFLOW);
+    return a < 0 ? (int32_t)(-a) : a;
 }
 static inline int32_t motl_div_trunc_i32(int32_t a, int32_t b) {
     if (b == 0) motl_trap(MOTL_TRAP_DIVIDE_BY_ZERO);
@@ -181,6 +199,8 @@ static inline int32_t motl_wrap_mul_i32(int32_t a, int32_t b) {
     return motl_bits_i32((uint32_t)r);
 }
 
+static inline int64_t motl_min_i64(int64_t a, int64_t b) { return a < b ? a : b; }
+static inline int64_t motl_max_i64(int64_t a, int64_t b) { return a > b ? a : b; }
 static inline int64_t motl_add_i64(int64_t a, int64_t b) {
     if ((b > 0 && a > INT64_MAX - b) || (b < 0 && a < INT64_MIN - b)) motl_trap(MOTL_TRAP_OVERFLOW);
     return a + b;
@@ -202,6 +222,10 @@ static inline int64_t motl_mul_i64(int64_t a, int64_t b) {
 static inline int64_t motl_neg_i64(int64_t a) {
     if (a == INT64_MIN) motl_trap(MOTL_TRAP_OVERFLOW);
     return (int64_t)(-a);
+}
+static inline int64_t motl_abs_i64(int64_t a) {
+    if (a == INT64_MIN) motl_trap(MOTL_TRAP_OVERFLOW);
+    return a < 0 ? (int64_t)(-a) : a;
 }
 static inline int64_t motl_div_trunc_i64(int64_t a, int64_t b) {
     if (b == 0) motl_trap(MOTL_TRAP_DIVIDE_BY_ZERO);
@@ -242,6 +266,8 @@ static inline int64_t motl_wrap_mul_i64(int64_t a, int64_t b) {
     return motl_bits_i64((uint64_t)r);
 }
 
+static inline uint8_t motl_min_u8(uint8_t a, uint8_t b) { return a < b ? a : b; }
+static inline uint8_t motl_max_u8(uint8_t a, uint8_t b) { return a > b ? a : b; }
 static inline uint8_t motl_add_u8(uint8_t a, uint8_t b) {
     int64_t r = (int64_t)a + (int64_t)b;
     if (r < 0 || r > UINT8_MAX) motl_trap(MOTL_TRAP_OVERFLOW);
@@ -298,6 +324,8 @@ static inline uint8_t motl_shr_u8(uint8_t a, uint8_t b) {
     return (uint8_t)((uint64_t)a >> b);
 }
 
+static inline uint16_t motl_min_u16(uint16_t a, uint16_t b) { return a < b ? a : b; }
+static inline uint16_t motl_max_u16(uint16_t a, uint16_t b) { return a > b ? a : b; }
 static inline uint16_t motl_add_u16(uint16_t a, uint16_t b) {
     int64_t r = (int64_t)a + (int64_t)b;
     if (r < 0 || r > UINT16_MAX) motl_trap(MOTL_TRAP_OVERFLOW);
@@ -354,6 +382,8 @@ static inline uint16_t motl_shr_u16(uint16_t a, uint16_t b) {
     return (uint16_t)((uint64_t)a >> b);
 }
 
+static inline uint32_t motl_min_u32(uint32_t a, uint32_t b) { return a < b ? a : b; }
+static inline uint32_t motl_max_u32(uint32_t a, uint32_t b) { return a > b ? a : b; }
 static inline uint32_t motl_add_u32(uint32_t a, uint32_t b) {
     int64_t r = (int64_t)a + (int64_t)b;
     if (r < 0 || r > UINT32_MAX) motl_trap(MOTL_TRAP_OVERFLOW);
@@ -410,6 +440,8 @@ static inline uint32_t motl_shr_u32(uint32_t a, uint32_t b) {
     return (uint32_t)((uint64_t)a >> b);
 }
 
+static inline uint64_t motl_min_u64(uint64_t a, uint64_t b) { return a < b ? a : b; }
+static inline uint64_t motl_max_u64(uint64_t a, uint64_t b) { return a > b ? a : b; }
 static inline uint64_t motl_add_u64(uint64_t a, uint64_t b) {
     if (a > UINT64_MAX - b) motl_trap(MOTL_TRAP_OVERFLOW);
     return a + b;
@@ -1054,5 +1086,56 @@ static inline float motl_as_f64_f32(double x) {
 static inline double motl_as_f32_f64(float x) { return (double)x; }
 static inline float motl_fma_f32(float a, float b, float c) { return fmaf(a, b, c); }
 static inline double motl_fma_f64(double a, double b, double c) { return fma(a, b, c); }
+
+static inline float motl_sqrt_f32(float a) { return sqrtf(a); }
+static inline float motl_sin_f32(float a) { return sinf(a); }
+static inline float motl_cos_f32(float a) { return cosf(a); }
+static inline float motl_tan_f32(float a) { return tanf(a); }
+static inline float motl_tanh_f32(float a) { return tanhf(a); }
+static inline float motl_exp_f32(float a) { return expf(a); }
+static inline float motl_log_f32(float a) { return logf(a); }
+static inline float motl_log10_f32(float a) { return log10f(a); }
+static inline float motl_floor_f32(float a) { return floorf(a); }
+static inline float motl_ceil_f32(float a) { return ceilf(a); }
+static inline float motl_round_f32(float a) { return rintf(a); }
+static inline float motl_abs_f32(float a) { return fabsf(a); }
+static inline float motl_pow_f32(float a, float b) { return powf(a, b); }
+static inline float motl_min_f32(float a, float b) {
+    if (a != a) return a;
+    if (b != b) return b;
+    if (a == b) return signbit(a) ? a : b;
+    return a < b ? a : b;
+}
+static inline float motl_max_f32(float a, float b) {
+    if (a != a) return a;
+    if (b != b) return b;
+    if (a == b) return signbit(a) ? b : a;
+    return a > b ? a : b;
+}
+static inline double motl_sqrt_f64(double a) { return sqrt(a); }
+static inline double motl_sin_f64(double a) { return sin(a); }
+static inline double motl_cos_f64(double a) { return cos(a); }
+static inline double motl_tan_f64(double a) { return tan(a); }
+static inline double motl_tanh_f64(double a) { return tanh(a); }
+static inline double motl_exp_f64(double a) { return exp(a); }
+static inline double motl_log_f64(double a) { return log(a); }
+static inline double motl_log10_f64(double a) { return log10(a); }
+static inline double motl_floor_f64(double a) { return floor(a); }
+static inline double motl_ceil_f64(double a) { return ceil(a); }
+static inline double motl_round_f64(double a) { return rint(a); }
+static inline double motl_abs_f64(double a) { return fabs(a); }
+static inline double motl_pow_f64(double a, double b) { return pow(a, b); }
+static inline double motl_min_f64(double a, double b) {
+    if (a != a) return a;
+    if (b != b) return b;
+    if (a == b) return signbit(a) ? a : b;
+    return a < b ? a : b;
+}
+static inline double motl_max_f64(double a, double b) {
+    if (a != a) return a;
+    if (b != b) return b;
+    if (a == b) return signbit(a) ? b : a;
+    return a > b ? a : b;
+}
 
 #endif
