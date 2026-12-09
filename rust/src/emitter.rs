@@ -338,9 +338,9 @@ impl<'a> Em<'a> {
 
     fn literal(&mut self, e: &Expr, t: &Type) -> String {
         let text = match &e.kind {
-            // `negate` of a literal
+            // `negate` of a literal, whose digits may be grouped
             ExprKind::Call { args, .. } => match self.first(args) {
-                Some(arg) => format!("-{}", arg.text),
+                Some(arg) => format!("-{}", arg.text.replace('_', "")),
                 None => String::new(),
             },
             // digits may be grouped with `_`, which C doesn't allow

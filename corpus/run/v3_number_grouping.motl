@@ -10,5 +10,10 @@ function main
  print_u64(value: 0o1_777);
  print(text: " ");
  print_i64(value: truncate 12_345.5 to i64);
+ print(text: " ");
+ print_i64(value: truncate negate(12_345.5) to i64);
+ print(text: " ");
+ let low: i64 = negate(1_000);
+ print_i64(value: low);
  print(text: "\n");
 end function
