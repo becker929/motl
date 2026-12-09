@@ -1,0 +1,181 @@
+advance: go on to the next token
+alone: with nothing else
+an: one
+any: at least one
+arm: one `when` of a match
+ascii: the 7-bit character set
+asked: what the command line asks for
+begins: starts
+between: in the middle of two
+blocked: kept from being something by what follows
+break: the keyword break
+bullet: a mark that starts a list item
+by: through, using
+call: a use of a function
+candidate: one that might be chosen
+canonical: the one standard form
+changed: made different
+char: a one-byte character literal
+checked: tested
+classes: groups a character belongs to
+closing: the one that ends something
+colon: the character :
+combining: joining the character before it
+comma: the character ,
+comment: text after // that the compiler skips
+compose: join characters into one
+composed: joined into one character
+composing: joining characters
+composite: a character made of parts
+continue: the keyword continue
+control: an ASCII control character
+conversion: a change of a value to another type
+counted: with its count
+cursor: where reading has got to
+dash: the character -
+dashes: two - characters
+declaration: a statement that names a new variable
+decompose: split a character into its parts
+deep: many levels in
+depth: how many blocks in a line is
+discard: throw away
+doing: what a frame is doing
+drop: leave a token out of the stored form
+dropped: left out of the stored form
+each: every one, one at a time
+earlier: before this one
+earliest: the first of all
+element: one value of an array
+else: the keyword else
+ended: has come to its end
+enter: go one level deeper
+escape: a backslash and what follows it in a string
+explain: tell the reason
+fail: give up with an error
+failed: has given up with an error
+failing: giving up with an error
+fault: what went wrong, as an error code
+field: one named part of a struct
+fields: the named parts of a struct
+final: last
+finish: end, complete
+fixed: put right
+floating: with a decimal point
+for: the keyword for
+foreign: from another language
+form: a shape or layout
+four: the number 4
+fraction: the digits after a decimal point
+fresh: new, not used before
+gap: the spaces between two tokens
+gather: collect
+go: carry out
+goes: carries on
+group: digits that go together between underscores
+grouped: put in groups
+handled: dealt with
+handler: the `otherwise` block that handles a failure
+hex: base 16
+identifier: a name in a program
+if: the keyword if
+illegal: not allowed
+indent: spaces at the start of a line
+inout: the keyword inout
+internal: inside this program
+joined: put together
+joins: puts together
+keep: hold on to for later
+keyword: a word the language keeps for itself
+labeled: with a label before it
+lead: the spaces before a line
+leading: first, at the start
+let: the keyword let
+lex: split a file into tokens
+lexed: split into tokens
+lexer: the part that splits a file into tokens
+lexing: splitting into tokens
+literal: a value written out in the source
+long: of more than one letter
+look: examine
+make: build a struct or choice value
+mark: a punctuation token: ( ) , : ; . = _
+marked: with a mark on it
+matches: is the same as
+mode: how an argument is passed: inout or sink
+motlfmt: MotL's formatter, written in MotL
+moved: put somewhere else
+named: having a name
+nesting: blocks or values inside one another
+normal: in the standard form NFC
+old: from an older version of the language
+on: further, continuing
+only: no more than
+operation: one of the built-in functions that compute
+operations: the built-in functions that compute
+options: the flags given on the command line
+ordered: in order
+otherwise: the keyword otherwise
+overflow: a value too big for its type
+overflows: is too big for its type
+own: a comment on a line of its own
+parameters: the names a function takes
+parsed: read by the parser
+passes: hands on unchanged
+peek: look at the next token without taking it
+piece: a token on a printed line
+plain: with nothing added
+prefix: what comes first, before the rest
+prefixed: with a prefix before it
+printable: shown as a visible ASCII character
+printed: written to the output
+printer: the part that prints the stored form
+printing: writing to the output
+put: write one thing to the output
+quote: a quotation mark
+quoted: between quotes
+radix: the base a number is written in
+reorder: put in another order
+return: the keyword return
+saved: kept for later
+scan: a look along a line
+semicolon: the character ;
+sequence: the bytes of one character
+setting: a `set` statement
+shorten: make shorter
+shortened: made shorter
+sink: pass ownership of a value
+skip: go past
+split: divided into parts
+started: has begun
+starter: a token that begins a line of the stored form
+state: where a process has got to
+statement: one step of a function's body
+stops: ends what came before
+stored: as the stored form keeps it
+strict: taking more as wrong
+string: text between double quotes
+struct: a type made of named fields
+summary: the last line of a check
+syllable: a Hangul block of two or three letters
+syntax: the rules of how a program is written
+ten: the number 10
+tight: with no space
+trail: the comments at the end of a line
+trailing: last, at the end
+trouble: what went wrong
+truncating: cutting off the extra
+truth: a true or false value
+underscore: the character _
+unicode: the standard that numbers every character
+unmark: take a mark off
+until: the keyword until
+used: taken already
+utf8: the UTF-8 encoding
+variant: one of a choice's options
+vowel: the middle letter of a Hangul syllable
+while: the keyword while
+whitespace: spaces, tabs and newlines
+why: the reason
+work: space to do a computation in
+wrapped: broken across rows
+written: put down in order

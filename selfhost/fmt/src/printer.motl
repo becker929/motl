@@ -1,0 +1,1336 @@
+// printer: the stored form of a parsed
+// file (SPEC.md section 4.1), as
+// rust/src/format.rs prints it: one
+// space a block, lines no wider than 40
+// where they can break, comments where
+// they were.
+use lexer;
+
+// How wide the stored form's lines are.
+public constant stored_width: u64 = 40;
+
+// What has been printed, and what is
+// still to find.
+public struct printed
+ size: u64
+ full: bool
+ line: u64
+ column: u64
+ lines: u64
+ own: u64
+ target_line: u64
+ target_column: u64
+ line_only: bool
+ found_line: u64
+ found_column: u64
+end struct
+
+// A fresh record, looking for the token
+// at line and column (or the first on
+// line, if line_only).
+public function start_printing
+  takes line: u64, column: u64,
+  line_only: bool returns printed
+ return make printed(size: 0,
+   full: false, line: 1, column: 0,
+   lines: 0, own: 0, target_line: line,
+   target_column: column, line_only,
+   found_line: lexer.missing,
+   found_column: 0);
+end function
+
+// One byte more, if there is room.
+function put
+  takes inout out: slice of u8,
+  inout done: printed, letter: u8
+ set out at done.size to
+   letter otherwise
+  set done.full to true;
+  return;
+ end otherwise
+ set done.size to add(done.size, 1);
+ set done.column to add(done.column, 1);
+end function
+
+function put_bytes
+  takes inout out: slice of u8,
+  inout done: printed,
+  bytes: slice of u8
+ for letter in bytes do
+  put(inout out, inout done, letter);
+ end for
+end function
+
+function put_spaces
+  takes inout out: slice of u8,
+  inout done: printed, count: u64
+ mutable left: u64 = count;
+ while greater(left, 0) do
+  put(inout out, inout done,
+    letter: ' ');
+  set left to subtract(left, 1);
+ end while
+end function
+
+// The end of a line.
+function end_line
+  takes inout out: slice of u8,
+  inout done: printed
+ put(inout out, inout done, letter: 10);
+ set done.line to add(done.line, 1);
+ set done.column to 0;
+end function
+
+function is_number
+  takes found: lexer.token returns bool
+ let whole: bool =
+   equal(found.kind,
+   lexer.token_kind.integer);
+ return or(whole,
+   equal(found.kind,
+   lexer.token_kind.float));
+end function
+
+// Where a number's whole digits start,
+// and their radix's group size.
+struct digits
+ start: u64
+ point: u64
+ group: u64
+ count: u64
+end struct
+
+// The digits of the number from first
+// until last.
+function digits_of
+  takes text: slice of u8, first: u64,
+  last: u64 returns digits
+ mutable found: digits =
+   make digits(start: first,
+   point: last, group: 3, count: 0);
+ let second: u8 =
+   lexer.byte_at(text,
+   place: add(first, 1));
+ let prefixed: bool =
+   equal(
+   lexer.byte_at(text, place: first),
+   '0');
+ let by_fours: bool =
+   or(equal(second, 'x'),
+   equal(second, 'b'));
+ if and(prefixed, by_fours) then
+  set found.start to add(first, 2);
+  set found.group to 4;
+ else_if and(prefixed,
+   equal(second, 'o')) then
+  set found.start to add(first, 2);
+ end if
+ for place in found.start until last do
+  let letter: u8 =
+    lexer.byte_at(text, place);
+  if equal(letter, '.') then
+   set found.point to place;
+   return counted(text, found);
+  end if
+ end for
+ return counted(text, found);
+end function
+
+// found with the count of its whole
+// digits.
+function counted
+  takes text: slice of u8, found: digits
+  returns digits
+ mutable result: digits = found;
+ for place in found.start until found.point
+   do
+  if not_equal(
+    lexer.byte_at(text, place),
+    '_') then
+   set result.count to
+     add(result.count, 1);
+  end if
+ end for
+ return result;
+end function
+
+// How long found is printed: a number
+// with its digits grouped.
+function piece_size
+  takes text: slice of u8,
+  found: lexer.token returns u64
+ let plain: u64 =
+   subtract(found.last, found.first);
+ if not(is_number(found)) then
+  return plain;
+ end if
+ let number: digits =
+   digits_of(text, first: found.first,
+   last: found.last);
+ let groups: u64 =
+   divide_truncate(
+   subtract(number.count, 1),
+   number.group);
+ let prefix: u64 =
+   subtract(number.start, found.first);
+ let whole: u64 =
+   add(add(prefix, number.count),
+   groups);
+ return add(whole,
+   fraction_size(text, number,
+   last: found.last));
+end function
+
+// The point and fraction's digits, with
+// no `_`.
+function fraction_size
+  takes text: slice of u8,
+  number: digits, last: u64 returns u64
+ mutable size: u64 = 0;
+ for place in number.point until last do
+  if not_equal(
+    lexer.byte_at(text, place),
+    '_') then
+   set size to add(size, 1);
+  end if
+ end for
+ return size;
+end function
+
+// Prints found as the stored form
+// writes it.
+function put_piece
+  takes text: slice of u8,
+  inout out: slice of u8,
+  inout done: printed,
+  found: lexer.token
+ if not(is_number(found)) then
+  put_bytes(inout out, inout done,
+    bytes: text from found.first until found.last);
+  return;
+ end if
+ let number: digits =
+   digits_of(text, first: found.first,
+   last: found.last);
+ put_bytes(inout out, inout done,
+   bytes: text from found.first until number.start);
+ mutable left: u64 = number.count;
+ for place in number.start until number.point
+   do
+  let letter: u8 =
+    lexer.byte_at(text, place);
+  if equal(letter, '_') then
+   continue;
+  end if
+  let grouped: bool =
+    equal(remainder(left, number.group),
+    0);
+  if and(not_equal(left, number.count),
+    grouped) then
+   put(inout out, inout done,
+     letter: '_');
+  end if
+  put(inout out, inout done, letter);
+  set left to subtract(left, 1);
+ end for
+ put_fraction(text, inout out,
+   inout done, number,
+   last: found.last);
+end function
+
+function put_fraction
+  takes text: slice of u8,
+  inout out: slice of u8,
+  inout done: printed, number: digits,
+  last: u64
+ for place in number.point until last do
+  let letter: u8 =
+    lexer.byte_at(text, place);
+  if not_equal(letter, '_') then
+   put(inout out, inout done, letter);
+  end if
+ end for
+end function
+
+function is_sign
+  takes found: lexer.token,
+  sign: lexer.mark returns bool
+ let marked: bool =
+   equal(found.kind,
+   lexer.token_kind.mark);
+ return and(marked,
+   equal(found.sign, sign));
+end function
+
+function is_word
+  takes found: lexer.token,
+  word: lexer.keyword returns bool
+ let keyword: bool =
+   equal(found.kind,
+   lexer.token_kind.keyword);
+ return and(keyword,
+   equal(found.word, word));
+end function
+
+// The spaces between two tokens on one
+// line (SPEC.md section 3).
+function gap
+  takes one: lexer.token,
+  other: lexer.token returns u64
+ let closing: bool =
+   or(
+   is_sign(found: other,
+   sign: lexer.mark.close),
+   is_sign(found: other,
+   sign: lexer.mark.dot));
+ let tight: bool =
+   or(
+   is_sign(found: other,
+   sign: lexer.mark.comma),
+   is_sign(found: other,
+   sign: lexer.mark.semicolon));
+ let colon: bool =
+   is_sign(found: other,
+   sign: lexer.mark.colon);
+ if or(closing, or(tight, colon)) then
+  return 0;
+ end if
+ if or(
+   is_sign(found: one,
+   sign: lexer.mark.open),
+   is_sign(found: one,
+   sign: lexer.mark.dot)) then
+  return 0;
+ end if
+ if not(
+   is_sign(found: other,
+   sign: lexer.mark.open)) then
+  return 1;
+ end if
+ if or(
+   equal(one.kind,
+   lexer.token_kind.name),
+   is_word(found: one,
+   word: lexer.keyword.array_word)) then
+  return 0;
+ end if
+ return 1;
+end function
+
+// The token of the piece at place.
+function piece_at
+  takes tokens: slice of lexer.token,
+  pieces: slice of u64, place: u64
+  returns lexer.token
+ let index: u64 =
+   pieces at place otherwise
+  return lexer.plain_token(
+    kind: lexer.token_kind.file_end,
+    first: 0, last: 0);
+ end otherwise
+ let found: lexer.token =
+   tokens at index otherwise
+  return lexer.plain_token(
+    kind: lexer.token_kind.file_end,
+    first: 0, last: 0);
+ end otherwise
+ return found;
+end function
+
+// How wide the pieces from first until
+// last are on one row.
+function span
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  pieces: slice of u64, first: u64,
+  last: u64 returns u64
+ mutable size: u64 = 0;
+ for place in first until last do
+  let found: lexer.token =
+    piece_at(tokens, pieces, place);
+  set size to
+    add(size, piece_size(text, found));
+  if greater(place, first) then
+   let before: lexer.token =
+     piece_at(tokens, pieces,
+     place: subtract(place, 1));
+   set size to add(size,
+     gap(one: before, other: found));
+  end if
+ end for
+ return size;
+end function
+
+// Where a line is being broken: its
+// rows start at the pieces in breaks,
+// from 0 until rows.
+public struct line_shape
+ first: u64
+ last: u64
+ lead: u64
+ rows: u64
+end struct
+
+// What a scan for a break has found:
+// the place of each kind of break, or
+// missing.
+struct scan
+ depth: i64
+ set_split: bool
+ is_set: bool
+ column: u64
+ prefix: u64
+ total: u64
+ equals: u64
+ header: u64
+ least: i64
+ mark: u64
+ word: u64
+ earliest: u64
+end struct
+
+// Splits the line's pieces into rows no
+// wider than the stored width where it
+// can. A row may end after `(`, `,`,
+// `=` or a `set`'s `to`, or before
+// then, do, else, returns, fails or
+// takes (format.rs, wrap).
+public function wrap
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  pieces: slice of u64,
+  inout breaks: slice of u64,
+  shape: line_shape returns line_shape
+ mutable result: line_shape = shape;
+ mutable start: u64 = shape.first;
+ mutable column: u64 = shape.lead;
+ set result.rows to 0;
+ while less(start, shape.last) do
+  let size: u64 =
+    span(text, tokens, pieces,
+    first: start, last: shape.last);
+  if less_or_equal(add(column, size),
+    stored_width) then
+   return result;
+  end if
+  let pick: u64 =
+    pick_break(text, tokens, pieces,
+    start, last: shape.last, column,
+    lead: shape.lead);
+  if equal(pick, lexer.missing) then
+   return result;
+  end if
+  set breaks at result.rows to
+    add(pick, 1) otherwise
+   return result;
+  end otherwise
+  set result.rows to
+    add(result.rows, 1);
+  set start to add(pick, 1);
+  set column to add(shape.lead, 2);
+ end while
+ return result;
+end function
+
+// The piece a row from start ends at,
+// or missing.
+function pick_break
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  pieces: slice of u64, start: u64,
+  last: u64, column: u64, lead: u64
+  returns u64
+ let first: lexer.token =
+   piece_at(tokens, pieces,
+   place: start);
+ let total: u64 =
+   span(text, tokens, pieces,
+   first: start, last);
+ let setting: bool =
+   and(equal(column, lead),
+   is_word(found: first,
+   word: lexer.keyword.set_word));
+ mutable found: scan =
+   make scan(depth: 0, set_split: false,
+   is_set: setting, column, prefix: 0,
+   total, equals: lexer.missing,
+   header: lexer.missing, least: 0,
+   mark: lexer.missing,
+   word: lexer.missing,
+   earliest: lexer.missing);
+ for place in start until subtract(last,
+   1) do
+  look(text, tokens, pieces,
+    inout found, place, start, lead);
+ end for
+ if not_equal(found.equals,
+   lexer.missing) then
+  return found.equals;
+ end if
+ if not_equal(found.header,
+   lexer.missing) then
+  return found.header;
+ end if
+ if not_equal(found.mark,
+   lexer.missing) then
+  return found.mark;
+ end if
+ if not_equal(found.word,
+   lexer.missing) then
+  return found.word;
+ end if
+ return found.earliest;
+end function
+
+// Whether a row from the scan's column
+// through prefix fits.
+function fits takes found: scan
+  returns bool
+ return less_or_equal(
+   add(found.column, found.prefix),
+   stored_width);
+end function
+
+// The pair of pieces at place and the
+// next: a break between them?
+function look
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  pieces: slice of u64,
+  inout found: scan, place: u64,
+  start: u64, lead: u64
+ let one: lexer.token =
+   piece_at(tokens, pieces, place);
+ let next: lexer.token =
+   piece_at(tokens, pieces,
+   place: add(place, 1));
+ set found.prefix to add(found.prefix,
+   piece_size(text, found: one));
+ if greater(place, start) then
+  let before: lexer.token =
+    piece_at(tokens, pieces,
+    place: subtract(place, 1));
+  set found.prefix to add(found.prefix,
+    gap(one: before, other: one));
+ end if
+ if is_sign(found: one,
+   sign: lexer.mark.open) then
+  set found.depth to
+    add(found.depth, 1);
+ end if
+ if is_sign(found: one,
+   sign: lexer.mark.close) then
+  set found.depth to
+    subtract(found.depth, 1);
+ end if
+ let level: bool =
+   equal(found.depth, 0);
+ let open: bool =
+   and(level, not(found.set_split));
+ let setting: bool =
+   and(found.is_set, open);
+ if and(setting,
+   is_word(found: one,
+   word: lexer.keyword.to_word)) then
+  set found.set_split to true;
+  equals_break(inout found, place, lead,
+    after: gap(one, other: next));
+ else_if breaks_after(found: one) then
+  mark_break(inout found, place);
+  if and(level,
+    is_sign(found: one,
+    sign: lexer.mark.equals)) then
+   equals_break(inout found, place,
+     lead,
+     after: gap(one, other: next));
+  end if
+ else_if breaks_before(found: next) then
+  word_break(inout found, place, next);
+ end if
+end function
+
+function breaks_after
+  takes found: lexer.token returns bool
+ let opens: bool =
+   or(
+   is_sign(found,
+   sign: lexer.mark.open),
+   is_sign(found,
+   sign: lexer.mark.comma));
+ return or(opens,
+   is_sign(found,
+   sign: lexer.mark.equals));
+end function
+
+constant before_words: array of u8 =
+  bytes_of(
+  text: "then do else returns fails takes");
+
+function breaks_before
+  takes found: lexer.token returns bool
+ if not_equal(found.kind,
+   lexer.token_kind.keyword) then
+  return false;
+ end if
+ return lexer.word_in(word: found.word,
+   list: before_words);
+end function
+
+constant header_words: array of u8 =
+  bytes_of(text: "returns fails takes");
+
+function starts_header
+  takes found: lexer.token returns bool
+ if not_equal(found.kind,
+   lexer.token_kind.keyword) then
+  return false;
+ end if
+ return lexer.word_in(word: found.word,
+   list: header_words);
+end function
+
+// A break after `=` or a set's `to`: it
+// wins if the rest fits a row.
+function equals_break
+  takes inout found: scan, place: u64,
+  lead: u64, after: u64
+ let used: u64 =
+   add(found.prefix, after);
+ let rest: u64 =
+   subtract(found.total,
+   minimum(used, found.total));
+ let row: u64 = add(add(lead, 2), rest);
+ if and(fits(found),
+   less_or_equal(row,
+   stored_width)) then
+  set found.equals to place;
+ end if
+end function
+
+function mark_break
+  takes inout found: scan, place: u64
+ set found.earliest to
+   minimum(found.earliest, place);
+ if not(fits(found)) then
+  return;
+ end if
+ let fresh: bool =
+   equal(found.mark, lexer.missing);
+ if or(fresh,
+   less_or_equal(found.depth,
+   found.least)) then
+  set found.least to found.depth;
+  set found.mark to place;
+ end if
+end function
+
+function word_break
+  takes inout found: scan, place: u64,
+  next: lexer.token
+ set found.earliest to
+   minimum(found.earliest, place);
+ if not(fits(found)) then
+  return;
+ end if
+ set found.word to place;
+ if starts_header(found: next) then
+  set found.header to place;
+ end if
+end function
+
+constant comment_start: array of u8 =
+  bytes_of(text: "// ");
+
+constant expect_start: array of u8 =
+  bytes_of(text: "expect:");
+
+constant arguments_start: array of u8 =
+  bytes_of(text: "arguments:");
+
+constant format_start: array of u8 =
+  bytes_of(text: "format:");
+
+constant two_spaces: array of u8 =
+  bytes_of(text: "  ");
+
+constant item_start: array of u8 =
+  bytes_of(text: "- ");
+
+// The text of the comment at index.
+function comment_of
+  takes comments: slice of lexer.comment,
+  index: u64 returns lexer.comment
+ let found: lexer.comment =
+   comments at index otherwise
+  return make lexer.comment(before: 0,
+    line: 0, first: 0, last: 0);
+ end otherwise
+ return found;
+end function
+
+// Whether text from first until last
+// starts with start.
+public function starts_with
+  takes text: slice of u8, first: u64,
+  last: u64, start: slice of u8
+  returns bool
+ if less(subtract(last, first),
+   length(values: start)) then
+  return false;
+ end if
+ for index in 0 until length(
+   values: start) do
+  let letter: u8 =
+    lexer.byte_at(text,
+    place: add(first, index));
+  if not_equal(letter,
+    start at index) then
+   return false;
+  end if
+ end for
+ return true;
+end function
+
+// A comment line that is kept as it is:
+// a test's header, a switch for the
+// formatter, or one that isn't `// `
+// and words.
+function kept_as_is
+  takes text: slice of u8, line: u64,
+  found: lexer.comment returns bool
+ if not(
+   starts_with(text, first: found.first,
+   last: found.last,
+   start: comment_start)) then
+  return true;
+ end if
+ let body: u64 = add(found.first, 3);
+ if equal(
+   skip_spaces(text, place: body,
+   last: found.last), found.last) then
+  return true;
+ end if
+ let header: bool =
+   or(
+   starts_with(text, first: body,
+   last: found.last,
+   start: expect_start),
+   starts_with(text, first: body,
+   last: found.last,
+   start: arguments_start));
+ if and(less_or_equal(line, 2),
+   header) then
+  return true;
+ end if
+ if starts_with(text, first: body,
+   last: found.last,
+   start: format_start) then
+  return true;
+ end if
+ return starts_with(text, first: body,
+   last: found.last, start: two_spaces);
+end function
+
+function skip_spaces
+  takes text: slice of u8, place: u64,
+  last: u64 returns u64
+ mutable here: u64 = place;
+ while less(here, last) do
+  if not_equal(
+    lexer.byte_at(text, place: here),
+    ' ') then
+   return here;
+  end if
+  set here to add(here, 1);
+ end while
+ return here;
+end function
+
+function word_after
+  takes text: slice of u8, place: u64,
+  last: u64 returns u64
+ mutable here: u64 = place;
+ while less(here, last) do
+  if equal(
+    lexer.byte_at(text, place: here),
+    ' ') then
+   return here;
+  end if
+  set here to add(here, 1);
+ end while
+ return here;
+end function
+
+// A word that would read as the start
+// of a list item if a line began with
+// it, so a line is never broken before
+// it.
+function starts_an_item
+  takes text: slice of u8, first: u64,
+  last: u64 returns bool
+ let size: u64 = subtract(last, first);
+ let letter: u8 =
+   lexer.byte_at(text, place: first);
+ if equal(size, 1) then
+  let bullet: bool =
+    or(equal(letter, '-'),
+    equal(letter, '*'));
+  let other: bool =
+    or(equal(letter, '|'),
+    equal(letter, '+'));
+  if or(bullet, other) then
+   return true;
+  end if
+ end if
+ let final: u8 =
+   lexer.byte_at(text,
+   place: subtract(last, 1));
+ if or(less(size, 2),
+   not_equal(final, '.')) then
+  return false;
+ end if
+ for place in first until subtract(last,
+   1) do
+  let digit: u8 =
+    lexer.byte_at(text, place);
+  if not(
+    lexer.is_digit(letter: digit)) then
+   return false;
+  end if
+ end for
+ return true;
+end function
+
+// A comment on its own lines, lead
+// spaces in. One too wide is broken
+// between words; a list item's (`- `)
+// next lines are 2 spaces further.
+function comment_rows
+  takes text: slice of u8,
+  inout out: slice of u8,
+  inout done: printed,
+  found: lexer.comment, line: u64,
+  lead: u64
+ put_spaces(inout out, inout done,
+   count: lead);
+ if kept_as_is(text, line, found) then
+  put_bytes(inout out, inout done,
+    bytes: text from found.first until found.last);
+  end_line(inout out, inout done);
+  return;
+ end if
+ put_bytes(inout out, inout done,
+   bytes: comment_start);
+ let body: u64 = add(found.first, 3);
+ let item: bool =
+   starts_with(text, first: body,
+   last: found.last, start: item_start);
+ let used: u64 =
+   minimum(add(lead, 3), stored_width);
+ let room: u64 =
+   maximum(subtract(stored_width, used),
+   20);
+ mutable row: u64 = 0;
+ mutable rows: u64 = 0;
+ mutable place: u64 =
+   skip_spaces(text, place: body,
+   last: found.last);
+ while less(place, found.last) do
+  let after: u64 =
+    word_after(text, place,
+    last: found.last);
+  let size: u64 =
+    subtract(after, place);
+  mutable indent: u64 = 0;
+  if and(item, greater(rows, 0)) then
+   set indent to 2;
+  end if
+  let wanted: u64 =
+    add(add(indent, row), add(size, 1));
+  let room_left: bool =
+    less_or_equal(wanted, room);
+  let joins: bool =
+    or(room_left,
+    starts_an_item(text, first: place,
+    last: after));
+  if and(greater(row, 0),
+    not(joins)) then
+   next_row(inout out, inout done, lead,
+     item);
+   set rows to add(rows, 1);
+   set row to 0;
+  end if
+  if greater(row, 0) then
+   put(inout out, inout done,
+     letter: ' ');
+   set row to add(row, 1);
+  end if
+  put_bytes(inout out, inout done,
+    bytes: text from place until after);
+  set row to add(row, size);
+  set place to skip_spaces(text,
+    place: after, last: found.last);
+ end while
+ end_line(inout out, inout done);
+end function
+
+function next_row
+  takes inout out: slice of u8,
+  inout done: printed, lead: u64,
+  item: bool
+ end_line(inout out, inout done);
+ put_spaces(inout out, inout done,
+   count: lead);
+ put_bytes(inout out, inout done,
+   bytes: comment_start);
+ if item then
+  put_bytes(inout out, inout done,
+    bytes: two_spaces);
+ end if
+end function
+
+// Marks each comment that ends a line
+// of code on its token: the others are
+// on lines of their own.
+public function mark_trailing
+  takes inout tokens: slice of lexer.token,
+  comments: slice of lexer.comment
+ for index in 0 until length(
+   values: comments) do
+  if is_trailing(tokens, comments,
+    index) then
+   let found: lexer.comment =
+     comment_of(comments, index);
+   mark_comment(inout tokens,
+     place: subtract(found.before, 1),
+     index);
+  end if
+ end for
+end function
+
+// The token at place ends with the
+// comment at index.
+function mark_comment
+  takes inout tokens: slice of lexer.token,
+  place: u64, index: u64
+ mutable before: lexer.token =
+   tokens at place otherwise
+  return;
+ end otherwise
+ set before.comment to index;
+ set tokens at place to before otherwise
+  return;
+ end otherwise
+end function
+
+// Whether the comment at index ends a
+// line of code.
+function is_trailing
+  takes tokens: slice of lexer.token,
+  comments: slice of lexer.comment,
+  index: u64 returns bool
+ let found: lexer.comment =
+   comment_of(comments, index);
+ if equal(found.before, 0) then
+  return false;
+ end if
+ let before: lexer.token =
+   tokens at subtract(found.before,
+   1) otherwise
+  return false;
+ end otherwise
+ return equal(before.line, found.line);
+end function
+
+// The comments on lines of their own
+// before the token at first, and the
+// next own comment after them.
+function own_comments
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  comments: slice of lexer.comment,
+  inout out: slice of u8,
+  inout done: printed, first: u64,
+  lead: u64
+ while less(done.own,
+   length(values: comments)) do
+  let found: lexer.comment =
+    comment_of(comments,
+    index: done.own);
+  let trailing: bool =
+    is_trailing(tokens, comments,
+    index: done.own);
+  if and(not(trailing),
+    greater(found.before, first)) then
+   return;
+  end if
+  if not(trailing) then
+   comment_rows(text, inout out,
+     inout done, found,
+     line: found.line, lead);
+  end if
+  set done.own to add(done.own, 1);
+ end while
+end function
+
+// Prints the stored form of the parsed
+// tokens, from 0 until count.
+public function print_file
+  takes text: slice of u8,
+  inout tokens: slice of lexer.token,
+  count: u64,
+  comments: slice of lexer.comment,
+  inout pieces: slice of u64,
+  inout breaks: slice of u64,
+  inout out: slice of u8,
+  inout done: printed
+ let last: u64 = subtract(count, 1);
+ mutable place: u64 = 0;
+ while less(place, last) do
+  let next: u64 =
+    next_line(tokens,
+    place: add(place, 1), last);
+  let found: lexer.token =
+    tokens at place otherwise
+   return;
+  end otherwise
+  if and(found.item,
+    greater(done.lines, 0)) then
+   end_line(inout out, inout done);
+  end if
+  print_line(text, inout tokens,
+    comments, inout pieces,
+    inout breaks, inout out, inout done,
+    first: place, last: next);
+  set done.lines to add(done.lines, 1);
+  set place to next;
+ end while
+ own_comments(text, tokens, comments,
+   inout out, inout done,
+   first: lexer.missing, lead: 0);
+ left_over(text, tokens, comments,
+   inout out, inout done);
+ if equal(done.size, 0) then
+  end_line(inout out, inout done);
+ end if
+end function
+
+// The next token after place that
+// begins a line, or last.
+function next_line
+  takes tokens: slice of lexer.token,
+  place: u64, last: u64 returns u64
+ for index in place until last do
+  let found: lexer.token =
+    tokens at index otherwise
+   return last;
+  end otherwise
+  if found.starts then
+   return index;
+  end if
+ end for
+ return last;
+end function
+
+// Comments at the ends of lines whose
+// tokens the stored form leaves out:
+// they go at the end of the file.
+function left_over
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  comments: slice of lexer.comment,
+  inout out: slice of u8,
+  inout done: printed
+ for index in 0 until length(
+   values: comments) do
+  if is_left_over(tokens, comments,
+    index) then
+   let found: lexer.comment =
+     comment_of(comments, index);
+   put_bytes(inout out, inout done,
+     bytes: text from found.first until found.last);
+   end_line(inout out, inout done);
+  end if
+ end for
+end function
+
+// Whether the comment at index ends a
+// line at a token left out.
+function is_left_over
+  takes tokens: slice of lexer.token,
+  comments: slice of lexer.comment,
+  index: u64 returns bool
+ if not(
+   is_trailing(tokens, comments,
+   index)) then
+  return false;
+ end if
+ let found: lexer.comment =
+   comment_of(comments, index);
+ let before: lexer.token =
+   tokens at subtract(found.before,
+   1) otherwise
+  return false;
+ end otherwise
+ return before.dropped;
+end function
+
+// The line of tokens from first until
+// last: its comments above, its rows,
+// and the comments at its end.
+function print_line
+  takes text: slice of u8,
+  inout tokens: slice of lexer.token,
+  comments: slice of lexer.comment,
+  inout pieces: slice of u64,
+  inout breaks: slice of u64,
+  inout out: slice of u8,
+  inout done: printed, first: u64,
+  last: u64
+ let start: lexer.token =
+   tokens at first otherwise
+  return;
+ end otherwise
+ let lead: u64 = start.depth;
+ let count: u64 =
+   gather(tokens, inout pieces, first,
+   last);
+ if equal(count, 0) then
+  return;
+ end if
+ let leading: lexer.token =
+   piece_at(tokens, pieces, place: 0);
+ let lead_index: u64 =
+   pieces at 0 otherwise
+  return;
+ end otherwise
+ own_comments(text, tokens, comments,
+   inout out, inout done,
+   first: lead_index, lead);
+ let shape: line_shape =
+   make line_shape(first: 0,
+   last: count, lead, rows: 0);
+ let wrapped: line_shape =
+   wrap(text, tokens, pieces,
+   inout breaks, shape);
+ let tail: u64 =
+   trail_size(tokens, comments, pieces,
+   count);
+ let row_start: u64 =
+   last_row_start(breaks, wrapped);
+ mutable column: u64 = lead;
+ if greater(wrapped.rows, 0) then
+  set column to add(lead, 2);
+ end if
+ let row: u64 =
+   span(text, tokens, pieces,
+   first: row_start, last: count);
+ let wide: u64 =
+   add(add(column, row), tail);
+ let above: bool =
+   greater(wide, stored_width);
+ if above then
+  trail_above(text, tokens, comments,
+    pieces, count, inout out,
+    inout done, line: leading.line,
+    lead);
+ end if
+ print_rows(text, tokens, pieces,
+   breaks, wrapped, inout out,
+   inout done);
+ if not(above) then
+  trail_after(text, tokens, comments,
+    pieces, count, inout out,
+    inout done);
+ end if
+ end_line(inout out, inout done);
+end function
+
+// The pieces of the line: its tokens
+// the stored form keeps.
+function gather
+  takes tokens: slice of lexer.token,
+  inout pieces: slice of u64,
+  first: u64, last: u64 returns u64
+ mutable count: u64 = 0;
+ for index in first until last do
+  let found: lexer.token =
+    tokens at index otherwise
+   return count;
+  end otherwise
+  if found.dropped then
+   continue;
+  end if
+  set pieces at count to index otherwise
+   return count;
+  end otherwise
+  set count to add(count, 1);
+ end for
+ return count;
+end function
+
+function last_row_start
+  takes breaks: slice of u64,
+  wrapped: line_shape returns u64
+ if equal(wrapped.rows, 0) then
+  return 0;
+ end if
+ let found: u64 =
+   breaks at subtract(wrapped.rows,
+   1) otherwise
+  return 0;
+ end otherwise
+ return found;
+end function
+
+// The comment at the end of the piece
+// at place, or missing.
+function trailing_of
+  takes tokens: slice of lexer.token,
+  pieces: slice of u64, place: u64
+  returns u64
+ let found: lexer.token =
+   piece_at(tokens, pieces, place);
+ return found.comment;
+end function
+
+// How wide the line's comments at its
+// end make it: a space and each.
+function trail_size
+  takes tokens: slice of lexer.token,
+  comments: slice of lexer.comment,
+  pieces: slice of u64, count: u64
+  returns u64
+ mutable size: u64 = 0;
+ for place in 0 until count do
+  let index: u64 =
+    trailing_of(tokens, pieces, place);
+  if not_equal(index,
+    lexer.missing) then
+   let found: lexer.comment =
+     comment_of(comments, index);
+   let comment_size: u64 =
+     subtract(found.last, found.first);
+   set size to
+     add(size, add(comment_size, 1));
+  end if
+ end for
+ return size;
+end function
+
+// The line's comments at its end go
+// above it, as the line's own.
+function trail_above
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  comments: slice of lexer.comment,
+  pieces: slice of u64, count: u64,
+  inout out: slice of u8,
+  inout done: printed, line: u64,
+  lead: u64
+ for place in 0 until count do
+  let index: u64 =
+    trailing_of(tokens, pieces, place);
+  if not_equal(index,
+    lexer.missing) then
+   let found: lexer.comment =
+     comment_of(comments, index);
+   comment_rows(text, inout out,
+     inout done, found, line, lead);
+  end if
+ end for
+end function
+
+function trail_after
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  comments: slice of lexer.comment,
+  pieces: slice of u64, count: u64,
+  inout out: slice of u8,
+  inout done: printed
+ for place in 0 until count do
+  let index: u64 =
+    trailing_of(tokens, pieces, place);
+  if not_equal(index,
+    lexer.missing) then
+   let found: lexer.comment =
+     comment_of(comments, index);
+   put(inout out, inout done,
+     letter: ' ');
+   put_bytes(inout out, inout done,
+     bytes: text from found.first until found.last);
+  end if
+ end for
+end function
+
+// The line's rows, each but the first 2
+// spaces further in.
+function print_rows
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  pieces: slice of u64,
+  breaks: slice of u64,
+  wrapped: line_shape,
+  inout out: slice of u8,
+  inout done: printed
+ put_spaces(inout out, inout done,
+   count: wrapped.lead);
+ mutable row: u64 = 0;
+ for place in 0 until wrapped.last do
+  let found: lexer.token =
+    piece_at(tokens, pieces, place);
+  let next_break: u64 =
+    break_at(breaks, row);
+  if and(less(row, wrapped.rows),
+    equal(place, next_break)) then
+   end_line(inout out, inout done);
+   put_spaces(inout out, inout done,
+     count: add(wrapped.lead, 2));
+   set row to add(row, 1);
+  else_if greater(place, 0) then
+   let before: lexer.token =
+     piece_at(tokens, pieces,
+     place: subtract(place, 1));
+   put_spaces(inout out, inout done,
+     count: gap(one: before,
+     other: found));
+  end if
+  mark_place(inout done, found);
+  put_piece(text, inout out, inout done,
+    found);
+ end for
+end function
+
+function break_at
+  takes breaks: slice of u64, row: u64
+  returns u64
+ let found: u64 =
+   breaks at row otherwise
+  return lexer.missing;
+ end otherwise
+ return found;
+end function
+
+// Whether found is the token the header
+// names: where it went.
+function mark_place
+  takes inout done: printed,
+  found: lexer.token
+ if not_equal(found.line,
+   done.target_line) then
+  return;
+ end if
+ if done.line_only then
+  if equal(done.found_line,
+    lexer.missing) then
+   set done.found_line to done.line;
+  end if
+  return;
+ end if
+ if equal(found.column,
+   done.target_column) then
+  set done.found_line to done.line;
+  set done.found_column to
+    add(done.column, 1);
+ end if
+end function

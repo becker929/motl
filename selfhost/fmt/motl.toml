@@ -1,0 +1,4 @@
+name = "motlfmt"
+kind = "program"
+stack_budget = 262144
+lexicons = ["math", "parse"]

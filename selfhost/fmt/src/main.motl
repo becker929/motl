@@ -1,0 +1,745 @@
+// motlfmt: MotL's formatter, written in
+// MotL. It prints a file's stored form
+// (SPEC.md section 4.1) byte for byte
+// as `motlc fmt` does, and checks files
+// as `motlc fmt --check` does.
+//
+// - `motlfmt FILE...` prints the stored
+//   form to standard output.
+// - `motlfmt --check FILE...` names the
+//   files not in it.
+// - `motlfmt --why FILE...` prints the
+//   first error, as motlc reports it.
+//
+// `-` reads standard input. MotL has no
+// standard error, so what motlc writes
+// there goes to standard output.
+use lexer;
+use parser;
+use printer;
+use source;
+
+// A region's first block: more blocks
+// come as it is taken from.
+constant region_start: u64 = 1_048_576;
+
+// How many frames the parser may hold:
+// about two a level.
+constant frame_count: u64 = 4_096;
+
+// What the command line asks for.
+struct asked
+ check: bool
+ strict: bool
+ why: bool
+ paths: u64
+ good: bool
+end struct
+
+// Where an argument's bytes are in the
+// copied arguments.
+struct span
+ first: u64
+ last: u64
+end struct
+
+function main
+ let count: u64 = argument_count();
+ mutable total: u64 = 0;
+ for index in 0 until count do
+  let size: u64 =
+    argument_length(index) otherwise
+   exit(code: 2);
+  end otherwise
+  set total to add(total, size);
+ end for
+ mutable memory: region =
+   region_create(
+   bytes: add(total, 64)) otherwise
+  exit(code: 2);
+ end otherwise
+ let bad: u64 =
+   copy_arguments(inout memory, count,
+   total);
+ region_release(sink memory);
+ if greater(bad, 0) then
+  exit(code: 1);
+ end if
+end function
+
+// Copies the arguments, total bytes,
+// and formats each path: how many were
+// bad.
+function copy_arguments
+  takes inout memory: region,
+  count: u64, total: u64 returns u64
+ mutable text: slice of u8 =
+   region_take(inout memory,
+   count: total) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable starts: slice of u64 =
+   region_take(inout memory,
+   count: add(count, 1)) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable filled: u64 = 0;
+ for index in 0 until count do
+  let rest: u64 = length(values: text);
+  let size: u64 =
+    argument_copy(index,
+    inout buffer: text from filled until rest) otherwise
+   exit(code: 2);
+  end otherwise
+  set filled to add(filled, size);
+  set starts at add(index, 1) to
+    filled otherwise
+   exit(code: 2);
+  end otherwise
+ end for
+ let options: asked =
+   read_options(text, starts, count);
+ if not(options.good) then
+  print(
+    text: "usage: motlfmt [--check [--strict]] [--print] [--why] FILE...  the stored form (- reads standard input)\n");
+  exit(code: 2);
+ end if
+ let bad: u64 =
+   each_path(text, starts, count,
+   options);
+ if options.check then
+  summary(bad);
+ end if
+ return bad;
+end function
+
+function summary takes bad: u64
+ if equal(bad, 0) then
+  print(
+    text: "format: every file is in the stored form\n");
+  return;
+ end if
+ print(text: "format: ");
+ print_u64(value: bad);
+ print(text: " files to format\n");
+end function
+
+function argument_at
+  takes starts: slice of u64, index: u64
+  returns span
+ let first: u64 =
+   starts at index otherwise
+  return make span(first: 0, last: 0);
+ end otherwise
+ let last: u64 =
+   starts at add(index, 1) otherwise
+  return make span(first: 0, last: 0);
+ end otherwise
+ return make span(first, last);
+end function
+
+constant flags: array of u8 =
+  bytes_of(
+  text: "--check --print --strict --why");
+
+// The flags, and whether the command
+// line makes sense.
+function read_options
+  takes text: slice of u8,
+  starts: slice of u64, count: u64
+  returns asked
+ mutable options: asked =
+   make asked(check: false,
+   strict: false, why: false, paths: 0,
+   good: true);
+ for index in 0 until count do
+  let name: span =
+    argument_at(starts, index);
+  let flag: u64 =
+    lexer.find_word(list: flags, text,
+    first: name.first, last: name.last);
+  if equal(flag, 0) then
+   set options.check to true;
+  else_if equal(flag, 2) then
+   set options.strict to true;
+  else_if equal(flag, 3) then
+   set options.why to true;
+  else_if and(
+    equal(flag, lexer.missing),
+    is_flag(text, name)) then
+   set options.good to false;
+  else_if equal(flag,
+    lexer.missing) then
+   set options.paths to
+     add(options.paths, 1);
+  end if
+ end for
+ if equal(options.paths, 0) then
+  set options.good to false;
+ end if
+ return options;
+end function
+
+// Whether the argument starts with
+// `--`.
+function is_flag
+  takes text: slice of u8, name: span
+  returns bool
+ let first: u8 =
+   lexer.byte_at(text,
+   place: name.first);
+ let second: u8 =
+   lexer.byte_at(text,
+   place: add(name.first, 1));
+ let long: bool =
+   greater_or_equal(
+   subtract(name.last, name.first), 2);
+ let dashes: bool =
+   and(equal(first, '-'),
+   equal(second, '-'));
+ return and(long, dashes);
+end function
+
+// Formats each path in turn: how many
+// were bad.
+function each_path
+  takes text: slice of u8,
+  starts: slice of u64, count: u64,
+  options: asked returns u64
+ mutable bad: u64 = 0;
+ for index in 0 until count do
+  let name: span =
+    argument_at(starts, index);
+  if not(is_flag(text, name)) then
+   let one: u64 =
+     format_path(
+     path: text from name.first until name.last,
+     options);
+   set bad to add(bad, one);
+  end if
+ end for
+ return bad;
+end function
+
+// The most standard input may hold.
+constant input_most: u64 = 268_435_456;
+
+constant dash: array of u8 =
+  bytes_of(text: "-");
+
+// Reads the file at path, or standard
+// input for `-`, and formats it: 1 if
+// it is bad, else 0. A file that can't
+// be read is left out, as motlc leaves
+// it.
+function format_path
+  takes path: slice of u8,
+  options: asked returns u64
+ mutable memory: region =
+   region_create(
+   bytes: region_start) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable bad: u64 = 0;
+ if source.same_at(text: path, place: 0,
+   other: dash) then
+  if equal(length(values: path), 1) then
+   set bad to format_input(inout memory,
+     path, options);
+   region_release(sink memory);
+   return bad;
+  end if
+ end if
+ mutable handle: file =
+   file_open_read(path) otherwise
+  region_release(sink memory);
+  return 0;
+ end otherwise
+ let size: u64 =
+   file_size(inout handle) otherwise
+  close_file(sink handle);
+  region_release(sink memory);
+  return 0;
+ end otherwise
+ mutable bytes: slice of u8 =
+   region_take(inout memory,
+   count: size) otherwise
+  exit(code: 2);
+ end otherwise
+ let read: u64 =
+   read_all(inout handle, inout bytes,
+   path);
+ close_file(sink handle);
+ if equal(read, lexer.missing) then
+  region_release(sink memory);
+  return 0;
+ end if
+ set bad to format_bytes(inout memory,
+   path, text: bytes from 0 until read,
+   options);
+ region_release(sink memory);
+ return bad;
+end function
+
+function close_file
+  takes sink handle: file
+ file_close(sink handle) otherwise
+  return;
+ end otherwise
+end function
+
+// Fills bytes from the file: how many
+// it read, or missing if it can't be
+// read. A directory stops the run: MotL
+// can't list one.
+function read_all
+  takes inout handle: file,
+  inout bytes: slice of u8,
+  path: slice of u8 returns u64
+ mutable done: u64 = 0;
+ while less(done,
+   length(values: bytes)) do
+  let rest: u64 = length(values: bytes);
+  let count: u64 =
+    file_read(inout handle,
+    inout buffer: bytes from done until rest) otherwise
+   no_directory(path, trouble: failure);
+   return lexer.missing;
+  end otherwise
+  if equal(count, 0) then
+   return done;
+  end if
+  set done to add(done, count);
+ end while
+ return done;
+end function
+
+function no_directory
+  takes path: slice of u8,
+  trouble: file_error
+ match trouble
+  when file_error.is_directory then
+   print(text: "motlfmt: ");
+   print_bytes(bytes: path);
+   print(
+     text: " is a directory: name its .motl files\n");
+   exit(code: 2);
+  when file_error.not_found,
+    file_error.permission_denied,
+    file_error.already_exists,
+    file_error.not_directory,
+    file_error.no_space,
+    file_error.too_many_open,
+    file_error.bad_path,
+    file_error.is_link,
+    file_error.not_regular,
+    file_error.io,
+    file_error.unexpected then
+   return;
+ end match
+end function
+
+// Reads standard input to its end, and
+// formats it.
+function format_input
+  takes inout memory: region,
+  path: slice of u8, options: asked
+  returns u64
+ mutable bytes: slice of u8 =
+   region_take(inout memory,
+   count: input_most) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable done: u64 = 0;
+ while less(done, input_most) do
+  let count: u64 =
+    read_standard_input(
+    inout buffer: bytes from done until input_most,
+    timeout_milliseconds: 0) otherwise
+   return 0;
+  end otherwise
+  if equal(count, 0) then
+   return format_bytes(inout memory,
+     path,
+     text: bytes from 0 until done,
+     options);
+  end if
+  set done to add(done, count);
+ end while
+ print(
+   text: "motlfmt: standard input is too long\n");
+ exit(code: 2);
+end function
+
+// Formats text, the bytes of the file
+// at path: 1 if it is bad, else 0. A
+// file that isn't UTF-8, or that says
+// `// format: off`, or whose test
+// expects an error formatting removes,
+// is left as it is.
+function format_bytes
+  takes inout memory: region,
+  path: slice of u8, text: slice of u8,
+  options: asked returns u64
+ let size: u64 = length(values: text);
+ if not(
+   source.is_utf8(bytes: text)) then
+  return 0;
+ end if
+ let header: source.header =
+   source.header_of(text);
+ let fixed: bool =
+   source.is_fixed(text, found: header);
+ let left: bool =
+   or(fixed, source.is_off(text));
+ if and(left, not(options.why)) then
+  return 0;
+ end if
+ mutable tokens: slice of lexer.token =
+   region_take(inout memory,
+   count: add(size, 2)) otherwise
+  exit(code: 2);
+ end otherwise
+ let half: u64 =
+   divide_truncate(size, 2);
+ mutable comments: slice of lexer.comment =
+   region_take(inout memory,
+   count: add(half, 2)) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable points: slice of u32 =
+   region_take(inout memory,
+   count: add(size, 2)) otherwise
+  exit(code: 2);
+ end otherwise
+ let four: u64 = multiply(size, 4);
+ mutable work: slice of u32 =
+   region_take(inout memory,
+   count: add(four, 16)) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable frames: slice of parser.frame =
+   region_take(inout memory,
+   count: frame_count) otherwise
+  exit(code: 2);
+ end otherwise
+ let lexed: lexer.lexed =
+   lexer.lex(text, inout tokens,
+   inout comments, inout points,
+   inout work);
+ let parsed: parser.state =
+   parser.parse(text, inout tokens,
+   count: lexed.tokens, inout frames,
+   lexing: lexed.problem);
+ if options.why then
+  explain(path, parsed);
+  return 0;
+ end if
+ if parsed.failed then
+  return no_parse(path, options);
+ end if
+ let kept: u64 = lexed.comments;
+ printer.mark_trailing(inout tokens,
+   comments: comments from 0 until kept);
+ return print_form(inout memory, path,
+   text, inout tokens,
+   count: lexed.tokens,
+   comments: comments from 0 until kept,
+   header, options);
+end function
+
+// A file that doesn't parse has no
+// stored form: 1 if that makes it bad.
+function no_parse
+  takes path: slice of u8,
+  options: asked returns u64
+ mutable bad: u64 = 0;
+ if and(options.check,
+   options.strict) then
+  print_bytes(bytes: path);
+  print(text: ": does not parse\n");
+  set bad to 1;
+ end if
+ if not(options.check) then
+  print_bytes(bytes: path);
+  print(text: ": does not parse\n");
+  set bad to 1;
+ end if
+ return bad;
+end function
+
+constant codes: array of u8 =
+  bytes_of(
+  text: "syntax_error literal_overflow nesting_too_deep bad_whitespace illegal_character ascii_operator bad_number bad_identifier bad_string bad_char internal_error");
+
+// The first error, as `error: CODE at
+// LINE:COLUMN`.
+function explain
+  takes path: slice of u8,
+  parsed: parser.state
+ print_bytes(bytes: path);
+ if not(parsed.failed) then
+  print(text: ": parses\n");
+  return;
+ end if
+ print(text: ": error: ");
+ let index: u64 =
+   convert parsed.problem to u64;
+ print_word(list: codes, index);
+ print(text: " at ");
+ print_u64(value: parsed.line);
+ print(text: ":");
+ print_u64(value: parsed.column);
+ print(text: "\n");
+end function
+
+// Prints the word at index in list,
+// words with a space between.
+function print_word
+  takes list: slice of u8, index: u64
+ mutable start: u64 = 0;
+ mutable count: u64 = 0;
+ while less(start,
+   length(values: list)) do
+  let after: u64 =
+    lexer.word_end(list, start);
+  if equal(count, index) then
+   print_bytes(
+     bytes: list from start until after);
+   return;
+  end if
+  set count to add(count, 1);
+  set start to add(after, 1);
+ end while
+end function
+
+// Prints the stored form, into a buffer
+// twice as big each time it doesn't
+// fit, then shows it or checks it: 1 if
+// the file is bad.
+function print_form
+  takes inout memory: region,
+  path: slice of u8, text: slice of u8,
+  inout tokens: slice of lexer.token,
+  count: u64,
+  comments: slice of lexer.comment,
+  header: source.header, options: asked
+  returns u64
+ mutable pieces: slice of u64 =
+   region_take(inout memory,
+   count) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable breaks: slice of u64 =
+   region_take(inout memory,
+   count) otherwise
+  exit(code: 2);
+ end otherwise
+ let four: u64 =
+   multiply(length(values: text), 4);
+ mutable room: u64 = add(four, 4_096);
+ let line_only: bool =
+   equal(header.column, 0);
+ while true do
+  mutable out: slice of u8 =
+    region_take(inout memory,
+    count: room) otherwise
+   exit(code: 2);
+  end otherwise
+  mutable done: printer.printed =
+    printer.start_printing(
+    line: header.line,
+    column: header.column, line_only);
+  printer.print_file(text, inout tokens,
+    count, comments, inout pieces,
+    inout breaks, inout out,
+    inout done);
+  if not(done.full) then
+   let form: stored_form =
+     form_of(header, printed: done);
+   return finish(path, text,
+     out: out from 0 until done.size,
+     form, options);
+  end if
+  set room to multiply(room, 2);
+ end while
+ return 0;
+end function
+
+// The stored form: its header line,
+// made again if the token it names
+// moved, then the rest of what was
+// printed.
+struct stored_form
+ moved: bool
+ code_first: u64
+ code_last: u64
+ line: u64
+ column: u64
+end struct
+
+function form_of
+  takes header: source.header,
+  printed: printer.printed
+  returns stored_form
+ let moved: bool =
+   and(header.found,
+   not_equal(printed.found_line,
+   lexer.missing));
+ return make stored_form(moved,
+   code_first: header.first,
+   code_last: header.last,
+   line: printed.found_line,
+   column: printed.found_column);
+end function
+
+constant header_start: array of u8 =
+  bytes_of(text: "// expect: error ");
+
+// Shows the stored form, or checks that
+// text is in it.
+function finish
+  takes path: slice of u8,
+  text: slice of u8, out: slice of u8,
+  form: stored_form, options: asked
+  returns u64
+ mutable rest: u64 = 0;
+ if form.moved then
+  set rest to
+    add(source.line_end(text: out), 1);
+  set rest to
+    minimum(rest, length(values: out));
+ end if
+ if not(options.check) then
+  show_header(text, form);
+  print_bytes(
+    bytes: out from rest until length(
+    values: out));
+  return 0;
+ end if
+ let start: u64 =
+   header_matches(text, form);
+ let size: u64 =
+   subtract(length(values: out), rest);
+ mutable same: bool =
+   not_equal(start, lexer.missing);
+ if same then
+  let tail: u64 =
+    subtract(length(values: text),
+    start);
+  let out_size: u64 =
+    length(values: out);
+  let equal_bytes: bool =
+    source.same_at(text, place: start,
+    other: out from rest until out_size);
+  set same to
+    and(equal(tail, size), equal_bytes);
+ end if
+ if same then
+  return 0;
+ end if
+ print_bytes(bytes: path);
+ print(
+   text: ": not in the stored form\n");
+ return 1;
+end function
+
+function show_header
+  takes text: slice of u8,
+  form: stored_form
+ if not(form.moved) then
+  return;
+ end if
+ print_bytes(bytes: header_start);
+ print_bytes(
+   bytes: text from form.code_first until form.code_last);
+ print(text: " ");
+ print_u64(value: form.line);
+ if not_equal(form.column, 0) then
+  print(text: ":");
+  print_u64(value: form.column);
+ end if
+ print(text: "\n");
+end function
+
+// Where text goes on past a header line
+// like the one form makes, or missing
+// if it doesn't start with one.
+function header_matches
+  takes text: slice of u8,
+  form: stored_form returns u64
+ if not(form.moved) then
+  return 0;
+ end if
+ mutable place: u64 =
+   add(form.code_last, 1);
+ if not_equal(
+   lexer.byte_at(text,
+   place: form.code_last), ' ') then
+  return lexer.missing;
+ end if
+ set place to number_matches(text,
+   place, value: form.line);
+ if equal(form.column, 0) then
+  return line_ends(text, place);
+ end if
+ if not_equal(
+   lexer.byte_at(text, place), ':') then
+  return lexer.missing;
+ end if
+ set place to number_matches(text,
+   place: add(place, 1),
+   value: form.column);
+ return line_ends(text, place);
+end function
+
+// Past the newline at place, or
+// missing.
+function line_ends
+  takes text: slice of u8, place: u64
+  returns u64
+ if equal(place, lexer.missing) then
+  return lexer.missing;
+ end if
+ if not_equal(
+   lexer.byte_at(text, place), 10) then
+  return lexer.missing;
+ end if
+ let text_size: u64 =
+   length(values: text);
+ if not(less(place, text_size)) then
+  return lexer.missing;
+ end if
+ return add(place, 1);
+end function
+
+// Past value's digits at place, or
+// missing.
+function number_matches
+  takes text: slice of u8, place: u64,
+  value: u64 returns u64
+ mutable power_of_ten: u64 = 1;
+ while greater_or_equal(
+   divide_truncate(value, power_of_ten),
+   10) do
+  set power_of_ten to
+    multiply(power_of_ten, 10);
+ end while
+ mutable here: u64 = place;
+ while greater(power_of_ten, 0) do
+  let digit: u64 =
+    remainder(
+    divide_truncate(value,
+    power_of_ten), 10);
+  let letter: u8 =
+    lexer.byte_at(text, place: here);
+  if not_equal(convert letter to u64,
+    add(digit, 48)) then
+   return lexer.missing;
+  end if
+  set here to add(here, 1);
+  set power_of_ten to
+    divide_truncate(power_of_ten, 10);
+ end while
+ return here;
+end function
