@@ -238,14 +238,14 @@ fn collect(dir: &Path, rel: &str, out: &mut Vec<String>, open: &mut Vec<PathBuf>
 }
 
 /// Parses one source file into a module.
-pub fn module(bytes: &[u8], path: String, file: Option<String>, line_path: String) -> Result<ModInfo> {
+pub fn module(bytes: &[u8], path: String, file: Option<String>, line_path: String, ids: crate::ast::Ids) -> Result<ModInfo> {
     let set_path = |mut e: CompileError| {
         e.path = file.clone();
         e
     };
     let source = crate::source::load(bytes).map_err(set_path)?;
     let (tokens, lex_error) = crate::lexer::lex(&source);
-    let ast = crate::parser::parse(tokens, &source.chars, lex_error).map_err(set_path)?;
+    let ast = crate::parser::parse(tokens, &source.chars, lex_error, ids).map_err(set_path)?;
     let c_prefix = if path == "main" { "m_".to_string() } else { format!("m_{}__", path.replace('.', "__")) };
     Ok(ModInfo {
         path,
@@ -292,7 +292,8 @@ pub fn load(dir_text: &str, building: bool) -> Result<(Config, Vec<ModInfo>)> {
         let rel = format!("src/{file}");
         let line_path = if dir_text.ends_with('/') { format!("{dir_text}{rel}") } else { format!("{dir_text}/{rel}") };
         let bytes = std::fs::read(dir.join(&rel)).unwrap_or_default();
-        modules.push(module(&bytes, module_path, Some(rel), line_path)?);
+        let ids = modules.last().map_or_else(crate::ast::Ids::default, |m: &ModInfo| m.ast.ids);
+        modules.push(module(&bytes, module_path, Some(rel), line_path, ids)?);
     }
     Ok((cfg, modules))
 }
@@ -300,6 +301,20 @@ pub fn load(dir_text: &str, building: bool) -> Result<(Config, Vec<ModInfo>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn modules_number_their_nodes_apart() {
+        crate::words::reset();
+        // a cycle is found later, by the checker; the three modules load
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../corpus/pkg/module_cycle");
+        let (_, modules) = load(dir, true).expect("loads");
+        assert!(modules.len() > 1);
+        let mut from = crate::ast::Ids::default();
+        for m in &modules {
+            assert!(m.ast.ids.expr > from.expr && m.ast.ids.stmt > from.stmt && m.ast.ids.path > from.path);
+            from = m.ast.ids;
+        }
+    }
 
     fn config_error(text: &str) -> Option<(String, u32, u32)> {
         crate::words::reset();

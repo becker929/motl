@@ -29,6 +29,8 @@ enum Ctx<'a> {
 }
 
 struct Parser<'a> {
+    /// The next free node numbers.
+    ids: Ids,
     tokens: Vec<Token>,
     chars: &'a [char],
     lex_error: Option<CompileError>,
@@ -212,7 +214,7 @@ impl Parser<'_> {
             self.layout.items.push(self.next);
             items.push(self.item()?);
         }
-        Ok(Module { uses, items, end: self.peek().pos })
+        Ok(Module { uses, items, end: self.peek().pos, ids: self.ids })
     }
 
     fn use_decl(&mut self) -> Result<Use> {
@@ -622,7 +624,7 @@ impl Parser<'_> {
                 StatementKind::Discard { value, otherwise }
             }
         };
-        Ok(Statement { pos, kind })
+        Ok(Statement { id: self.ids.stmt(), pos, kind })
     }
 
     /// The end of `_ =` or `return` with a value: `;`, or a handler.
@@ -663,9 +665,9 @@ impl Parser<'_> {
         if self.is_kw("fail") && *self.kind_at(1) == TokenKind::Punct(Punct::Semicolon) {
             let fail = self.advance()?.pos;
             let close = self.advance()?.pos;
-            let path = Path { root: "failure".to_string(), root_pos: fail, parts: Vec::new(), text: "failure".to_string() };
-            let value = Expr { pos: fail, text: "failure".to_string(), kind: ExprKind::Path(path) };
-            let statement = Statement { pos: fail, kind: StatementKind::Fail(value) };
+            let path = Path { id: self.ids.path(), root: "failure".to_string(), root_pos: fail, parts: Vec::new(), text: "failure".to_string() };
+            let value = Expr { id: self.ids.expr(), pos: fail, text: "failure".to_string(), kind: ExprKind::Path(path) };
+            let statement = Statement { id: self.ids.stmt(), pos: fail, kind: StatementKind::Fail(value) };
             let block = Block { statements: vec![statement], open: pos, close };
             return Ok(ElseClause { pos, binding: Binding::Name("failure".to_string(), fail), block });
         }
@@ -746,7 +748,7 @@ impl Parser<'_> {
         } else {
             return self.error("syntax.call_end", &[("name", &callee)]);
         };
-        Ok(Statement { pos, kind: StatementKind::Call { call, otherwise } })
+        Ok(Statement { id: self.ids.stmt(), pos, kind: StatementKind::Call { call, otherwise } })
     }
 
     /// if_stmt = "if" expr "then" { statement } [ "else" else_tail ] "end" "if";
@@ -780,7 +782,7 @@ impl Parser<'_> {
         } else {
             None
         };
-        Ok(Statement { pos, kind: StatementKind::If { cond, then, otherwise } })
+        Ok(Statement { id: self.ids.stmt(), pos, kind: StatementKind::If { cond, then, otherwise } })
     }
 
     /// match_stmt = "match" expr arm { arm } [ "else" { statement } ] "end" "match"
@@ -886,7 +888,7 @@ impl Parser<'_> {
                 };
                 used.get_or_insert(pos);
                 self.advance()?;
-                let path = Path { root: "failure".to_string(), root_pos: pos, parts: Vec::new(), text: "failure".to_string() };
+                let path = Path { id: self.ids.path(), root: "failure".to_string(), root_pos: pos, parts: Vec::new(), text: "failure".to_string() };
                 ExprKind::Path(path)
             }
             TokenKind::Keyword("make") => {
@@ -948,7 +950,7 @@ impl Parser<'_> {
                 return self.value_error(ctx)
             }
         };
-        Ok(Expr { pos, text: self.text_from(start), kind })
+        Ok(Expr { id: self.ids.expr(), pos, text: self.text_from(start), kind })
     }
 
     /// index = INT | IDENT [ args ]: a value, even when it is a name.
@@ -969,7 +971,7 @@ impl Parser<'_> {
                 if self.is_punct(Punct::LParen) {
                     return self.call_rest(path, token.start, token.pos, None);
                 }
-                Ok(Expr { pos: token.pos, text: self.text_from(token.start), kind: ExprKind::Path(path) })
+                Ok(Expr { id: self.ids.expr(), pos: token.pos, text: self.text_from(token.start), kind: ExprKind::Path(path) })
             }
             TokenKind::Float
             | TokenKind::Str(_)
@@ -1011,7 +1013,7 @@ impl Parser<'_> {
             let hi = self.expr(Ctx::Other)?;
             parts.push(PathPart::Slice { lo: Box::new(lo), hi: Box::new(hi), open, dots });
         }
-        Ok(Path { root, root_pos, parts, text: self.text_from(start) })
+        Ok(Path { id: self.ids.path(), root, root_pos, parts, text: self.text_from(start) })
     }
 
     /// args = "(" [ arg { "," arg } ] ")" ;
@@ -1082,7 +1084,7 @@ impl Parser<'_> {
                 }
             }
         }
-        Ok(Expr { pos, text: self.text_from(start), kind: ExprKind::Call { callee, open, args, close, made } })
+        Ok(Expr { id: self.ids.expr(), pos, text: self.text_from(start), kind: ExprKind::Call { callee, open, args, close, made } })
     }
 }
 
@@ -1098,8 +1100,11 @@ fn path_last_name(path: &Path) -> String {
         .unwrap_or_else(|| path.root.clone())
 }
 
-pub fn parse(tokens: Vec<Token>, chars: &[char], lex_error: Option<CompileError>) -> Result<Module> {
-    parser(tokens, chars, lex_error).module()
+/// Parses a module, numbering its nodes from `ids`.
+pub fn parse(tokens: Vec<Token>, chars: &[char], lex_error: Option<CompileError>, ids: Ids) -> Result<Module> {
+    let mut p = parser(tokens, chars, lex_error);
+    p.ids = ids;
+    p.module()
 }
 
 fn parser(tokens: Vec<Token>, chars: &[char], lex_error: Option<CompileError>) -> Parser<'_> {
@@ -1111,7 +1116,7 @@ fn parser(tokens: Vec<Token>, chars: &[char], lex_error: Option<CompileError>) -
         start: end,
         end,
     });
-    Parser { tokens, chars, lex_error, next: 0, level: 0, last, layout: Layout::default(), handlers: Vec::new() }
+    Parser { tokens, chars, lex_error, next: 0, level: 0, last, layout: Layout::default(), handlers: Vec::new(), ids: Ids::default() }
 }
 
 /// The stored form's lines of a file that parses, for `motlc fmt`.
@@ -1146,7 +1151,7 @@ mod tests {
         crate::on_big_stack(move || {
             let source = crate::source::load(text.as_bytes()).expect("a valid file");
             let (tokens, lex_error) = crate::lexer::lex(&source);
-            parse(tokens, &source.chars, lex_error)
+            parse(tokens, &source.chars, lex_error, Ids::default())
         })
         .expect("no panic")
     }

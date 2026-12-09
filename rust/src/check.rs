@@ -106,21 +106,70 @@ pub enum ElseKind {
     Index,
 }
 
-/// What the checker learned, keyed by the address of the syntax node.
-#[derive(Default)]
-pub struct Annot {
-    pub ty: HashMap<usize, Type>,
-    pub path: HashMap<usize, PathRoot>,
-    pub call: HashMap<usize, CallTarget>,
-    /// Declared type of a `let`/`var`, or the counter type of a `for`.
-    pub decl: HashMap<usize, Type>,
-    pub else_kind: HashMap<usize, ElseKind>,
-    /// The shared argument type of an operation over several types.
-    pub operand: HashMap<usize, Type>,
+/// A node number that indexes a `Table`.
+pub trait NodeId: Copy {
+    fn index(self) -> usize;
 }
 
-pub fn addr<T>(node: &T) -> usize {
-    node as *const T as usize
+impl NodeId for ExprId {
+    fn index(self) -> usize {
+        self.0 as usize
+    }
+}
+
+impl NodeId for StmtId {
+    fn index(self) -> usize {
+        self.0 as usize
+    }
+}
+
+impl NodeId for PathId {
+    fn index(self) -> usize {
+        self.0 as usize
+    }
+}
+
+/// One fact about the nodes of one kind, in a row per node number.
+pub struct Table<I, T> {
+    rows: Vec<Option<T>>,
+    id: std::marker::PhantomData<I>,
+}
+
+impl<I, T> Default for Table<I, T> {
+    fn default() -> Self {
+        Table { rows: Vec::new(), id: std::marker::PhantomData }
+    }
+}
+
+impl<I: NodeId, T> Table<I, T> {
+    pub fn get(&self, id: I) -> Option<&T> {
+        self.rows.get(id.index()).and_then(Option::as_ref)
+    }
+    pub fn contains(&self, id: I) -> bool {
+        self.get(id).is_some()
+    }
+    pub fn insert(&mut self, id: I, value: T) {
+        let i = id.index();
+        if self.rows.len() <= i {
+            self.rows.resize_with(i.saturating_add(1), || None);
+        }
+        if let Some(row) = self.rows.get_mut(i) {
+            *row = Some(value);
+        }
+    }
+}
+
+/// What the checker learned about the syntax tree, by node number.
+#[derive(Default)]
+pub struct Annot {
+    pub ty: Table<ExprId, Type>,
+    pub path: Table<PathId, PathRoot>,
+    pub call: Table<ExprId, CallTarget>,
+    /// Declared type of a `let`/`mutable`, or the counter type of a `for`.
+    pub decl: Table<StmtId, Type>,
+    pub else_kind: Table<StmtId, ElseKind>,
+    /// The shared argument type of an operation over several types.
+    pub operand: Table<ExprId, Type>,
 }
 
 pub struct Program {

@@ -2,11 +2,54 @@
 
 use crate::error::Pos;
 
+/// The number of an expression, unique in the program. The parser numbers
+/// nodes as it makes them; the checker's facts about a node are kept in a
+/// table under its number (`check::Annot`), never under its address.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ExprId(pub u32);
+
+/// The number of a statement, unique in the program.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct StmtId(pub u32);
+
+/// The number of a path, unique in the program.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct PathId(pub u32);
+
+/// The next free number of each kind. A program's modules are parsed in
+/// turn, each starting where the last one stopped.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Ids {
+    pub expr: u32,
+    pub stmt: u32,
+    pub path: u32,
+}
+
+impl Ids {
+    pub fn expr(&mut self) -> ExprId {
+        let id = ExprId(self.expr);
+        self.expr = self.expr.saturating_add(1);
+        id
+    }
+    pub fn stmt(&mut self) -> StmtId {
+        let id = StmtId(self.stmt);
+        self.stmt = self.stmt.saturating_add(1);
+        id
+    }
+    pub fn path(&mut self) -> PathId {
+        let id = PathId(self.path);
+        self.path = self.path.saturating_add(1);
+        id
+    }
+}
+
 pub struct Module {
     pub uses: Vec<Use>,
     pub items: Vec<Item>,
     /// The end position of the file, for `missing_main`.
     pub end: Pos,
+    /// The numbers the next module starts from.
+    pub ids: Ids,
 }
 
 pub struct Use {
@@ -147,6 +190,7 @@ pub struct Block {
 }
 
 pub struct Statement {
+    pub id: StmtId,
     pub pos: Pos,
     pub kind: StatementKind,
 }
@@ -205,6 +249,7 @@ pub enum Else {
 }
 
 pub struct Expr {
+    pub id: ExprId,
     pub pos: Pos,
     /// The source text, as written.
     pub text: String,
@@ -257,6 +302,7 @@ pub enum ExprKind {
 }
 
 pub struct Path {
+    pub id: PathId,
     pub root: String,
     pub root_pos: Pos,
     pub parts: Vec<PathPart>,
