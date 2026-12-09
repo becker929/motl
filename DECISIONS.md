@@ -1,12 +1,54 @@
-# MotL decision log: v0.3
+# MotL decision log
 
-Every decision here was made before v0.3 ships. Each row names the choice, the options, and what was decided. Status moved from Open to Leaning to Decided, or to Dropped.
+Each row names a choice, the options, and what was decided. Status moves from Open to Leaning to Decided, or to Dropped. The project is early, so a decision can still be reversed if using it shows it is wrong.
 
-**Settled 8 Dec 2026.** Anthony took every lean as it stood and left the three Open rows to Claude's defaults, which are marked below. The project is early, so a decision can still be reversed if using it shows it is wrong. Most entries come from the v0.2 design critique of 2026-12-06. The rest came up while drawing programs in the proposed syntax.
+## v0.4: phase 3, offline audio
 
-The baseline is v0.2 with free whitespace (PR #12). Examples use the proposed syntax unless marked "today". When a row is decided, record the decision and the PR that makes it. **Every Decided row is built in PR #18** (8 Dec), with its SPEC rule and corpus tests.
+**Taken 8 Dec 2026.** Anthony asked Claude to go through phase 3 on its own defaults (ROADMAP.md). Every v0.4 row below is Claude's default, made while drawing `wav_tools`, `render` and `effects` in the proposed syntax. A row says which PR builds it once one does.
 
-## Ready to take
+### Choices with data
+
+| Decision | Options | Decided | Status |
+| --- | --- | --- | --- |
+| Variants that carry data | Fields on the variant's line; one value per variant; structs only (today) | Fields on the line after `with`: `kick with pitch: f64, decay: f64`. A long list goes in a struct, held in one field | Decided |
+| Building a variant with data | `make sound.kick(pitch: 50.0, decay: 0.3)`; a call with no `make` | `make`, with the rules of a struct literal. A variant with no data is still `sound.rest` | Decided |
+| Reading the data | `when sound.kick as drum then` names it; the fields become names in the arm; the matched name changes type in the arm | `as NAME`, on an arm with one variant: `drum.pitch` reads a field. In v0.4 the name is used only through its fields | Decided |
+| Equality and conversion | Compare field by field; not at all | Not at all, as for structs. `convert` to and from integers only for a choice with no data | Decided |
+| Failures with data | Error choices may carry data; error choices stay plain | They may: `fail make parse_error.bad_byte(position: index);`. The runtime's error choices stay plain | Decided |
+
+### Numbers
+
+| Decision | Options | Decided | Status |
+| --- | --- | --- | --- |
+| Math functions | Operations like `negate`; labeled functions (`sine(angle: x)`); a module | Operations: `square_root`, `sine`, `cosine`, `tangent`, `hyperbolic_tangent`, `exponential`, `logarithm`, `logarithm_10`, `power`, `floor`, `ceiling`, `round`, `absolute`, `minimum`, `maximum` | Decided |
+| How exact | All correctly rounded; whatever the C library gives | `square_root`, `floor`, `ceiling`, `round`, `absolute`, `minimum` and `maximum` are exact. The rest are the platform C library's, and the interpreter calls the same library | Decided |
+| `round` and ties | Away from zero, as C's `round`; to even | To even, as IEEE and `convert` round | Decided |
+| `minimum` with NaN | NaN wins (IEEE 754-2019); the number wins (C's `fmin`) | NaN wins. A NaN that `minimum` quietly drops is a bug that hides | Decided |
+| Printing floats | None (today); the fewest digits that read back; a format string | `print_f32` and `print_f64`: the fewest digits that read back exactly. `1.0`, not `1`. An exponent below 0.000001 or from 1e21. `nan`, `infinity`, `-infinity` | Decided |
+
+### The outside world
+
+| Decision | Options | Decided | Status |
+| --- | --- | --- | --- |
+| Program arguments | `argument_count` and `argument_copy`; `main` takes the arguments | Two runtime functions. `main` keeps no parameters. A test build has no arguments | Decided |
+| WAV files | Runtime functions that read WAV; MotL code over bytes | MotL code over bytes, in `wav_tools`. The runtime only reads and writes bytes: the kernel is a library | Decided |
+
+### Memory
+
+| Decision | Options | Decided | Status |
+| --- | --- | --- | --- |
+| Memory sized at run time | Regions reserved up front; fixed arrays only (today); a general allocator | Regions | Decided |
+| What a region is | A handle; a budget in `motl.toml`; a block statement | A handle, `region`, made by `region_create(bytes: ...)` and released exactly once by `region_release(sink memory)`, like a file. A path that ends in `exit` releases nothing | Decided |
+| Memory taken from a region | A new `buffer of T`; a slice held by a `mutable` | A slice: `mutable samples: slice of f32 = region_take(inout memory, count: frames) otherwise ...`. No new type or keyword (`buffer` is a common name). Every element starts at zero | Decided |
+| What such a slice can do | What an array can; what a slice parameter can | What a slice parameter can: index, set, `for`, `length`, pass on as a slice. It is never copied, returned or stored, so it never outlives its region | Decided |
+| Freeing part of a region | Never; reset all at once; marks | Never, in v0.4. Real-time code will take all its memory before it starts | Decided |
+| Cleanup when leaving (from v0.3) | `defer`; release by hand | By hand. A region is passed `inout` to the functions that take from it, so only `main` releases it, and `exit` needs no release. Reopen if `wav_tools` or `effects` shows otherwise | Decided |
+
+## v0.3: settled 8 Dec 2026
+
+Anthony took every lean as it stood and left the three Open rows to Claude's defaults, which are marked below. Most entries come from the v0.2 design critique of 2026-12-06. The rest came up while drawing programs in the proposed syntax. The baseline was v0.2 with free whitespace (PR #12). **Every Decided row is built in PR #18** (8 Dec), with its SPEC rule and corpus tests.
+
+### Ready to take
 
 These are small and low-risk. Each fixes something the critique showed is wrong or wordy.
 
@@ -20,7 +62,7 @@ These are small and low-risk. Each fixes something the critique showed is wrong 
 | Reusing names in separate blocks | Allow in sibling blocks only, or keep the ban | Allow in sibling blocks. Still ban shadowing a live name | Decided |
 | Carriage return in strings | Add `\r`, or keep `\u{d}` | Add `\r` | Decided |
 
-## Words and marks
+### Words and marks
 
 These change how programs read. Each one touches the grammar.
 
@@ -33,7 +75,7 @@ These change how programs read. Each one touches the grammar.
 | A word for building a struct | `make point(...)`; no word (today) | `make`. Today `point(east, north: 2)` looks like a call, and the compilers must look the name up to tell | Decided |
 | Order of operation arguments | Keep order, document the rule; labels on non-commutative operations | Keep order. State the rule in SPEC §6: the order you'd write with a symbol. IDE hover shows `a < b` | Decided |
 
-## What programs mean
+### What programs mean
 
 These change what a program does, not just how it looks.
 
@@ -44,7 +86,7 @@ These change what a program does, not just how it looks.
 | A loop over values | Add `for value in values`, or keep index loops only | Add it. Most indexing then disappears | Decided |
 | Which guards count as proof | A fixed list in SPEC; flow analysis | A fixed list, written out exactly in SPEC. Otherwise "proven" becomes a guess. Default taken 8 Dec | Decided |
 
-## Flat code
+### Flat code
 
 Flat code is a norm, not a rule. The compilers accept deep code. Examples and tools steer toward flat.
 
@@ -56,7 +98,7 @@ Flat code is a norm, not a rule. The compilers accept deep code. Examples and to
 | `otherwise` when a call wraps | Keep `otherwise` on the line of the closing `)`; give it its own line | Keep it with the `)`. Alone, it looks like an afterthought | Decided |
 | Cleanup when leaving | Scope-exit cleanup (like `defer`); keep nested handlers | Not in v0.3. Cleanup belongs with regions and resources in v0.4, where `wav_tools` will show what it needs. Default taken 8 Dec | Dropped |
 
-## Numbers, characters and words
+### Numbers, characters and words
 
 | Decision | Options | Decided | Status |
 | --- | --- | --- | --- |
@@ -67,7 +109,7 @@ Flat code is a norm, not a rule. The compilers accept deep code. Examples and to
 | Screen coordinates | `east`/`north` (today); add `across`/`down`; use `column`/`row` | Add `across`/`down`. On screens, y grows downward | Decided |
 | The word `left` | Keep "first of two operands"; reword | Reword. Operations no longer use `left` as a label | Decided |
 
-## Raised but not worked through
+### Raised but not worked through
 
 These came up without options. Each was closed on 8 Dec with Claude's default; none changes the grammar in v0.3.
 
@@ -91,3 +133,6 @@ These came up without options. Each was closed on 8 Dec with Claude's default; n
 | Shadowing | Declaring a name that hides another name still in use |
 | Trap | The program stops with a line and column: a bug, not a failure |
 | Mode | `inout` (may change the caller's variable) or `sink` (takes it away) |
+| Region | Memory reserved up front, then handed out in pieces and never freed piece by piece |
+| Choice with data | A closed set of variants, each carrying its own fields |
+| Operation | A built-in called with no labels, such as `add` or `sine` |
