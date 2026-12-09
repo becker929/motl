@@ -15,7 +15,7 @@ Each row names a choice, the options, and what was decided. Status moves from Op
 | Warping | Stretch in the engine; play files as they are | Not in phase 6. Files play at 48 kHz as they are. The adapter refuses a clip that Live would stretch to another tempo, as `lane.put` already refuses regions at two tempos. Time-stretching is a later target of its own | Decided |
 | Groups and buses | None; groups of tracks; any routing | `track NAME group` and `route TRACK GROUP`. A group sums its tracks after their faders and pans, then runs its own effects, fader, pan and sends. Groups may hold groups, without cycles. Any track, group or return can be a stem | Decided |
 | Sidechain | None; a key on `compress` | `key SOURCE` at the end of a `compress` effect: its detector hears `SOURCE` after `SOURCE`'s own chain and fader, in place of its own input. `SOURCE` must not depend on the keyed track. zpkt's rumble ducks under the kick this way | Decided |
-| The main's chain | None; effects on the main; a fixed mastering chain | Effects on `main` as on any track, plus one new effect, `limit CEILING RELEASE`: a lookahead peak limiter. `ears` measures the true peak, as it does for a Live bounce, and the adapter lowers the ceiling and renders again if a render is over | Decided |
+| The main's chain | None; effects on the main; a fixed mastering chain | Effects on `main` as on any track, up to 8, plus one new effect, `limit CEILING RELEASE`: a lookahead peak limiter (48 frames, instant attack). The main has no fader, pan or sends. Its limiters are made up for, as Live makes up for delay: `MIX` is read 48 frames later for each one, so a limited mix lines up with its stems. A limiter on a track or group delays it, uncompensated. `ears` measures the true peak, as it does for a Live bounce, and the adapter lowers the ceiling and renders again if a render is over | Decided |
 | Instruments | Host plug-ins; more synth parameters; one synth | One synth still (v0.6). Kits gain each pad's `tune`, `volume` and `pan`, since step IV picks a kick by its sound | Decided |
 | Automation targets | The five of v0.6; any effect parameter | Also any effect's numeric parameter, by the effect's place in its track's chain and the parameter's place in the effect, read every 128 frames as the cutoff is. It covers the kick's scooping EQ | Decided |
 | Limits | Those of v0.6; larger | 64 tracks, groups included; 512 bars; any number of stems. Still 4/4 and one tempo | Decided |
@@ -33,6 +33,8 @@ Each row names a choice, the options, and what was decided. Status moves from Op
 | Decision | Options | Decided | Status |
 | --- | --- | --- | --- |
 | When MotL is stable | Now; after phase 6 | After phase 6's track is made and the formatter self-hosts. Stable means v1.0: the syntax, the built-ins and the corpus freeze, and any change needs a row here and a new major version | Leaning |
+
+**As built (9 Dec).** The brief pins what the rows leave open: a track is routed at most once; notes, points and clips are each capped at 65,536, and effect points count as points; clip gain is −70 to 24 dB and pad volume −70 to 6 dB, with −70 silent; a sidechain key hears its source after the source's fader and before its balance; an automated number replaces the value on its effect line; a track may still be named `main`, as in `engine`.
 
 The order: the `song` brief, its Python reference and checker; a MotL solution; zpkt's adapter, extended, and one track made end to end; then `motlfmt`.
 
