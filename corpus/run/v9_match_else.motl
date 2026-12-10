@@ -1,0 +1,45 @@
+// expect: exit 0
+// A match on a choice may end with an
+// `else` for the variants it doesn't
+// list (SPEC.md section 8.4).
+choice sound
+ kick with pitch: f64
+ hat
+ noise
+ rest
+end choice
+
+function describe takes hit: sound
+ match hit
+  when sound.kick as drum then
+   print(text: "kick ");
+   print_f64(value: drum.pitch);
+   print(text: "\n");
+  when sound.rest then
+   print(text: "rest\n");
+  else
+   print(text: "no pitch\n");
+ end match
+end function
+
+// An else that ends: the match ends.
+function has_pitch takes hit: sound
+  returns bool
+ match hit
+  when sound.kick then
+   return true;
+  else
+   return false;
+ end match
+end function
+
+function main
+ describe(
+   hit: make sound.kick(pitch: 50.0));
+ describe(hit: sound.hat);
+ describe(hit: sound.noise);
+ describe(hit: sound.rest);
+ print_bool(
+   value: has_pitch(hit: sound.noise));
+ print(text: "\n");
+end function

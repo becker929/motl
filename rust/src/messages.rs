@@ -1972,7 +1972,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "missing_arm",
         message: r#"This `match` doesn't handle `${enum}.${variant}`."#,
-        help: r#"A `match` on a choice lists every variant, so adding a variant later shows every place to update. Add `when ${enum}.${variant} then`."#,
+        help: r#"A `match` on a choice lists every variant, or ends with an `else` for the rest. Add `when ${enum}.${variant} then`, or `else` after the last `when`."#,
         names: false,
     },
     Template {
@@ -2001,8 +2001,8 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "match_else.enum",
-        message: r#"A `match` on a choice can't have `else`."#,
-        help: r#"List every variant instead, so adding a variant later shows every place to update."#,
+        message: r#"This `else` catches no variant: every variant of `${enum}` has its own `when`."#,
+        help: r#"Leave out the `else`. Then a variant added to `${enum}` later is `missing_arm` here, and shows this place to update."#,
         names: false,
     },
     Template {

@@ -1879,7 +1879,7 @@ H: `break` leaves the innermost `while` or `for`, and `continue` starts its next
 [missing_arm]
 # ${variant} is the first missing variant in declaration order.
 M: This `match` doesn't handle `${enum}.${variant}`.
-H: A `match` on a choice lists every variant, so adding a variant later shows every place to update. Add `when ${enum}.${variant} then`.
+H: A `match` on a choice lists every variant, or ends with an `else` for the rest. Add `when ${enum}.${variant} then`, or `else` after the last `when`.
 
 [duplicate_arm]
 M: `${value}` is already handled, on line ${line}.
@@ -1901,8 +1901,8 @@ M: `as ${name}` names a variant's data, but this `match` is on ${actual}.
 H: Only a `match` on a choice has variants with data. Leave out `as ${name}`.
 
 [match_else.enum]
-M: A `match` on a choice can't have `else`.
-H: List every variant instead, so adding a variant later shows every place to update.
+M: This `else` catches no variant: every variant of `${enum}` has its own `when`.
+H: Leave out the `else`. Then a variant added to `${enum}` later is `missing_arm` here, and shows this place to update.
 
 [match_else.missing]
 M: A `match` on a number needs `else` for the values it doesn't list.

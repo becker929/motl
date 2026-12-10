@@ -3031,15 +3031,22 @@ impl<'a> Fx<'a> {
             ends &= r?;
         }
         if let Some((else_pos, block)) = else_arm {
-            if let Type::Enum(_) = t {
-                return err("match_else.enum", *else_pos, &[]);
+            // a choice's `else` catches the variants no arm lists, and must
+            // catch one (SPEC.md section 8.4)
+            if let Type::Enum(e) = &t {
+                let info = self.p.enums.at(*e)?;
+                if info.variants.iter().all(|v| seen.iter().any(|(k, _)| k == v)) {
+                    let shown = self.bare(&t);
+                    return err("match_else.enum", *else_pos, &[("enum", &shown)]);
+                }
             }
             ends &= self.block(block)?;
         }
         match &t {
             Type::Enum(e) => {
                 let info = self.p.enums.at(*e)?;
-                if let Some(missing) = info.variants.iter().find(|v| !seen.iter().any(|(k, _)| k == *v)) {
+                let missing = info.variants.iter().find(|v| !seen.iter().any(|(k, _)| k == *v));
+                if let (Some(missing), None) = (missing, else_arm) {
                     let shown = self.bare(&t);
                     return err("missing_arm", close, &[("enum", &shown), ("variant", missing)]);
                 }
