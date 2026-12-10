@@ -1,4 +1,4 @@
-(* MotL v0.3 grammar: SPEC.md section 4. tools/grammar.py checks that it is LL(1)
+(* MotL v0.10 grammar: SPEC.md section 4. tools/grammar.py checks that it is LL(1)
    and that it matches the copy in SPEC.md. *)
 
 file          = { use_decl } { item } ;
@@ -6,10 +6,10 @@ use_decl      = "use" IDENT { "." IDENT } ";" ;
 item          = [ "public" ] ( function | struct_decl | choice_decl | number_decl | constant_decl ) | test_decl ;
 function      = [ "realtime" ] "function" IDENT [ "takes" param { "," param } ] [ "returns" type ] [ "fails" type ]
                 [ "recurses" ( INT | IDENT ) ] { statement } "end" "function" ;
-param         = [ mode ] IDENT ":" type ;
-mode          = "inout" | "sink" ;
+param         = mode IDENT ":" type ;
+mode          = "view" | "edit" | "sink" ;
 struct_decl   = "struct" IDENT struct_field { struct_field } "end" "struct" ;
-struct_field  = [ "inout" ] field ;
+struct_field  = [ "edit" ] field ;
 field         = IDENT ":" type ;
 choice_decl   = "choice" IDENT variant { variant } "end" "choice" ;
 variant       = IDENT [ "with" field { "," field } ] ;
@@ -54,4 +54,5 @@ place         = IDENT { "." IDENT } place_rest ;
 place_rest    = { "at" index } [ "from" expr "until" expr ] ;
 index         = INT | IDENT { "." IDENT } [ args ] ;
 args          = "(" [ arg { "," arg } ] ")" ;
-arg           = [ mode ] IDENT ( ":" expr | name_tail ) | value ;
+arg           = [ arg_mode ] IDENT ( ":" expr | name_tail ) | value ;
+arg_mode      = "edit" | "sink" ;

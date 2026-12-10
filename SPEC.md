@@ -1,8 +1,8 @@
-# MotL v0.9
+# MotL v0.10
 
-This is the language the compiler implements: MotL v0.9, as far as it is built. It is MotL v0.1 as described in the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB). v0.2 changed the syntax so every mark has one job and everything else is a word; v0.3 settled the decisions in DECISIONS.md (section 4); v0.4 adds what offline audio needs. It adds math operations, float printing, program arguments, choices with data and regions. v0.5 adds what real-time audio needs: real-time functions (section 8.6), threads (section 8.7), queues (section 9.7), standard input (section 9.1), the audio device (section 9.8) and MIDI input (section 9.9). v0.6 adds what the engine's friction log asked for: handlers on `set` (section 8.3), more index proofs (section 7.3), `file_remove` (section 9.2) and `argument_length` (section 9.5). v0.7 adds what the song's friction log asked for: file tables (section 9.2), regions that grow (section 9.6), guards that prove constants and `minimum` as a loop bound (section 7.3), and `u64` loops over literals (section 5.2). v0.8 begins epoch 2, the compiler in MotL. Its part 1 adds what a compiler written in MotL needs first: a string stands for its bytes where a `slice of u8` is expected (section 6), `print_error` (section 9.1), `folder_list` (section 9.2), a `let` that names a slice, and a condition kept in a `let` that proves an index (section 7.3). Its part 2 adds number types (section 5.3), recursion with a stated depth (section 8.8), lookup tables (section 9.10) and packages that use packages (section 12.4). v0.9 adds what the parser in MotL asked for: a struct that holds slices, a view (section 5.4), `else` in a match on a choice (section 8.4), `recurses` with a constant's name (section 8.8), a `let` of a bound as a bound (section 7.3), a field of an `inout` argument passed by value beside it (section 7.2), and `main` on a thread whose stack is the budget (section 14.2). Where this file and the compilers disagree, this file wins. Where this file is unclear, fix this file first, then the compilers.
+This is the language the compiler implements: MotL v0.10, as far as it is built. It is MotL v0.1 as described in the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB). v0.2 changed the syntax so every mark has one job and everything else is a word; v0.3 settled the decisions in DECISIONS.md (section 4); v0.4 adds what offline audio needs. It adds math operations, float printing, program arguments, choices with data and regions. v0.5 adds what real-time audio needs: real-time functions (section 8.6), threads (section 8.7), queues (section 9.7), standard input (section 9.1), the audio device (section 9.8) and MIDI input (section 9.9). v0.6 adds what the engine's friction log asked for: handlers on `set` (section 8.3), more index proofs (section 7.3), `file_remove` (section 9.2) and `argument_length` (section 9.5). v0.7 adds what the song's friction log asked for: file tables (section 9.2), regions that grow (section 9.6), guards that prove constants and `minimum` as a loop bound (section 7.3), and `u64` loops over literals (section 5.2). v0.8 begins epoch 2, the compiler in MotL. Its part 1 adds what a compiler written in MotL needs first: a string stands for its bytes where a `slice of u8` is expected (section 6), `print_error` (section 9.1), `folder_list` (section 9.2), a `let` that names a slice, and a condition kept in a `let` that proves an index (section 7.3). Its part 2 adds number types (section 5.3), recursion with a stated depth (section 8.8), lookup tables (section 9.10) and packages that use packages (section 12.4). v0.9 adds what the parser in MotL asked for: a struct that holds slices (section 5.4), `else` in a match on a choice (section 8.4), `recurses` with a constant's name (section 8.8), a `let` of a bound as a bound (section 7.3), a field of an `edit` argument passed by value beside it (section 7.2), and `main` on a thread whose stack is the budget (section 14.2). v0.10 names every parameter's mode: `inout` became `edit`, a parameter the function only looks at says `view`, and every parameter in a header says one of `view`, `edit` and `sink` (section 7.2). A call still marks only `edit` and `sink`. What v0.9 called a view is now just a struct that holds a slice. Where this file and the compilers disagree, this file wins. Where this file is unclear, fix this file first, then the compilers.
 
-v0.9 has integer and float types, booleans, fixed arrays, slices (as parameters, `let`s and fields of views), structs, closed choices (whose variants may carry data), optionals, number types, error unions, functions with parameter modes and bounded recursion, move-only handles, threads that share only queues, modules and packages, tests, and a small runtime for standard input and output, files, sockets, memory, queues, lookup tables, time, program arguments, the audio device and MIDI. Anything not described here is absent.
+v0.10 has integer and float types, booleans, fixed arrays, slices (as parameters, `let`s and fields of structs), structs, closed choices (whose variants may carry data), optionals, number types, error unions, functions with parameter modes and bounded recursion, move-only handles, threads that share only queues, modules and packages, tests, and a small runtime for standard input and output, files, sockets, memory, queues, lookup tables, time, program arguments, the audio device and MIDI. Anything not described here is absent.
 
 Section 16 lists where this file narrows the design doc, and why.
 
@@ -139,7 +139,7 @@ These match `ident` but are keyword tokens, not identifiers:
 ```
 function takes returns fails let mutable set to if then else else_if while do for in until
 match when as end break continue return fail otherwise failure true false none some public use
-struct choice with constant inout sink test make convert truncate bitcast array slice optional
+struct choice with constant view edit sink test make convert truncate bitcast array slice optional
 of at from realtime together queue recurses number is table
 ```
 
@@ -157,10 +157,10 @@ use_decl      = "use" IDENT { "." IDENT } ";" ;
 item          = [ "public" ] ( function | struct_decl | choice_decl | number_decl | constant_decl ) | test_decl ;
 function      = [ "realtime" ] "function" IDENT [ "takes" param { "," param } ] [ "returns" type ] [ "fails" type ]
                 [ "recurses" ( INT | IDENT ) ] { statement } "end" "function" ;
-param         = [ mode ] IDENT ":" type ;
-mode          = "inout" | "sink" ;
+param         = mode IDENT ":" type ;
+mode          = "view" | "edit" | "sink" ;
 struct_decl   = "struct" IDENT struct_field { struct_field } "end" "struct" ;
-struct_field  = [ "inout" ] field ;
+struct_field  = [ "edit" ] field ;
 field         = IDENT ":" type ;
 choice_decl   = "choice" IDENT variant { variant } "end" "choice" ;
 variant       = IDENT [ "with" field { "," field } ] ;
@@ -205,7 +205,8 @@ place         = IDENT { "." IDENT } place_rest ;
 place_rest    = { "at" index } [ "from" expr "until" expr ] ;
 index         = INT | IDENT { "." IDENT } [ args ] ;
 args          = "(" [ arg { "," arg } ] ")" ;
-arg           = [ mode ] IDENT ( ":" expr | name_tail ) | value ;
+arg           = [ arg_mode ] IDENT ( ":" expr | name_tail ) | value ;
+arg_mode      = "edit" | "sink" ;
 ```
 
 The grammar is LL(1): one token always decides which rule applies. The parser never looks at names, types or whitespace to decide.
@@ -213,7 +214,8 @@ The grammar is LL(1): one token always decides which rule applies. The parser ne
 - Only a name, or names joined by `.`, can be called: `print(...)`, `http.parse(...)`. A call's result can't be indexed, and an indexed value can't be called.
 - `at` takes one index: an integer, a name, a field of a name, or a call: `buffer at line.path_low` indexes by the field `path_low` of `line`. To index by anything else, or to take a field of an element, name it first with `let`.
 - A slice, `from` … `until`, is legal only as an argument (section 7.3); the grammar accepts it in any place, and the checker rejects it elsewhere.
-- An argument is a value, or a label and a value: `add(count, 1)`, `area(width: 3, height: 4)`. A mode comes first: `inout buffer: chunk`. Section 8.1 says which calls take labels.
+- Every parameter starts with its mode: `view count: u64`, `edit buffer: slice of u8`, `sink handle: file` (section 7.2). A parameter that has none is `mode_missing` at its name.
+- An argument is a value, or a label and a value: `add(count, 1)`, `area(width: 3, height: 4)`. A mode comes first: `edit buffer: chunk`. Only `edit` and `sink` are written in a call; an argument with neither goes to a `view` parameter. `view` in a call, a `make` or a struct's field is `view_outside_header` at the `view`. Section 8.1 says which calls take labels.
 - `make` and a struct's name is a struct literal: `make point(east: 1, north: 2)` (section 8.2).
 - `else_if` continues an `if`: `if ... then ... else_if ... then ... else ... end if`, with one `end if`. An `else` block may begin with an `if` of its own.
 - A `handler` follows a value that can fail or be `none` (section 8.3). Inside it, `failure` is the error the value failed with. `otherwise fail;` fails with that same error.
@@ -234,7 +236,7 @@ A program still has one stored form: the text `motlc fmt` prints from its syntax
 - spacing within a line as section 4.2 writes it: no space before `, ; : ) .` (but one between an integer and a `.`, as in `points at 0 .place`, since `0.place` would read as a number), none after `( .`, none between a name or `array` and its `(`, and one space between other tokens;
 - one blank line between items and after the `use` lines, comments where they were, and no labels that section 8.1 leaves out.
 
-An editor may show the same program another way, with any indentation and wrapped to the width of the screen: `motlc fmt --indent N --width W` prints that view. The stored form is the view at 1 space and 40 characters, with comments wrapped too. Saving goes back through the formatter, so the files always hold the stored form.
+An editor may show the same program another way, with any indentation and wrapped to the width of the screen: `motlc fmt --indent N --width W` prints that layout. The stored form is the layout at 1 space and 40 characters, with comments wrapped too. Saving goes back through the formatter, so the files always hold the stored form.
 
 ```
 function multiply_point takes origin: point, factor: i64 returns point
@@ -248,7 +250,7 @@ end function
 
 ### 4.2 Written forms
 
-Messages show types, signatures and paths as MotL writes them, with the spacing of the stored form: `array 4 of u8`, `slice of u8`, `optional i64`, `http.request`, `values at 0`. A function's signature is written `name takes first: i64, inout second: slice of u8 returns u64 fails file_error`, leaving out `takes ...`, `returns ...` and `fails ...` when there is nothing to say.
+Messages show types, signatures and paths as MotL writes them, with the spacing of the stored form: `array 4 of u8`, `slice of u8`, `optional i64`, `http.request`, `values at 0`. A function's signature is written `name takes view first: i64, edit second: slice of u8 returns u64 fails file_error`, leaving out `takes ...`, `returns ...` and `fails ...` when there is nothing to say.
 
 ### 4.3 Nesting
 
@@ -273,7 +275,7 @@ The first statement, value or type deeper than level 200 is `nesting_too_deep`, 
 | `f32` `f64` | IEEE 754 binary32 and binary64 | `float`, `double` |
 | `bool` | `true`, `false` | `bool` |
 | `array N of T` | a fixed array of N values of type T | compiler's choice |
-| `slice of T` | a slice: a view of part of an array, as a parameter or a `let` | compiler's choice |
+| `slice of T` | a slice: part of an array, reached in place, as a parameter or a `let` | compiler's choice |
 | `optional T` | an optional: `some value` or `none` | compiler's choice |
 | a struct name | a struct value | compiler's choice |
 | a choice name | one of the choice's variants | compiler's choice |
@@ -290,7 +292,7 @@ Every type except the handles is a **value type**: assigning or passing it copie
 - `N` in `array N of T` is an `INT` from 1 to 4294967295. Otherwise `bad_array_size` at the `INT`.
 - `T` in `array N of T`, `slice of T`, `queue of T` and `table of T` is any value type except a slice. `T` in `optional T` is any value type except a slice or an optional. A slice there is `slice_position`; an optional there is `unknown_type` at `T` (`optional optional i64` is at the second `optional`).
 - A slice type is legal only as the type of a parameter, of a `let` (section 7.3), or of a `mutable` whose value is `region_take(...)` (section 9.6). Anywhere else: `slice_position` at the `slice`.
-- A handle type is legal only as the type of a parameter, a function result, or a `mutable`. Inside an array, struct field, optional, queue, table or constant, or as a `let`: `handle_in_value` at the type's name. A handle parameter must be `inout` or `sink`: otherwise `mode_mismatch` at the parameter's name.
+- A handle type is legal only as the type of a parameter, a function result, or a `mutable`. Inside an array, struct field, optional, queue, table or constant, or as a `let`: `handle_in_value` at the type's name. A handle parameter must be `edit` or `sink`: otherwise `mode_mismatch` at the parameter's name.
 - A struct may not contain itself, directly or through other structs, arrays, optionals or the data of a choice's variants: `recursive_type` at the type of the field that leads into the cycle, in the struct or variant declared first (in module order and source order) among those in the cycle; if it has several such fields, the first.
 - A type name is a built-in type, a struct, choice or number type declared in this module, or `module.name` for a `public` one of a used module. Otherwise `unknown_type`.
 - A function result type may be any type except a slice. `fails E` names a choice type E, the error type.
@@ -353,7 +355,7 @@ A number type is an integer type of its own. It is declared as an item: `number 
 number node_id is u32
 
 function next_node
-  takes current: node_id returns node_id
+  takes view current: node_id returns node_id
  return add(current, 1);
 end function
 ```
@@ -369,29 +371,29 @@ end function
 - Printing goes through a conversion: `print_u64(value: convert current to u64)`.
 - In C, a number type is its base type, and its values are its base's values.
 
-### 5.4 Views
+### 5.4 Structs that hold slices
 
-A struct may hold a slice. It is then a **view**: it views what its slices view, so it may live no longer than they do. A parser's state can be one value this way: the text, the tokens, the tree, and where it has reached.
+A struct may hold a slice. It then holds what its slices hold, so it may live no longer than they do. A parser's state can be one value this way: the text, the tokens, the tree, and where it has reached. The error keys of this section call such a struct a **holder** (lexicon/core.txt: a struct that holds another value).
 
 ```motl
 struct reader
  text: slice of u8
- inout tree: slice of node
+ edit tree: slice of node
  next: u64
 end struct
 ```
 
 - A struct's field may be a slice (section 7.3). A choice's variant may hold none: `slice_position.type`.
-- A slice field marked `inout` lets its elements change through the view. `inout` on a field that isn't a slice is `mode_mismatch.field_inout`.
-- A view is the type of a parameter, a `let` or a `mutable` only. It is never a result, a field, an element, an optional, a queue's or table's value, or a constant's type: `slice_position.view` at its name.
-- A view is made only as the value of a `let` or `mutable`: `mutable now: reader = make reader(text, inout tree, next: 0);`. A `make` of it anywhere else is `slice_position.make`. A `let` or `mutable` of a view whose value isn't a `make` is `slice_position.view_copy`: a view is never copied. It is passed on to parameters, `let` or `inout`.
-- In a `make`, a slice field takes what a `let` slice parameter takes: `place from lo until hi`, a slice by name, a whole array, or a string. An `inout` field takes what an `inout` slice parameter takes, written with `inout`, and the place must be changeable (a `mutable` or an `inout` parameter). Without `inout`: `mode_mismatch.field_missing`. Not a changeable place: `not_a_place.field`. A slice from a region is given to no field: `slice_position.region_view`.
-- **A view's roots.** The root of a slice field's value is fixed while the view is visible, as for a named slice (section 7.3): `not_assignable.view_root`. The root of an `inout` field's value is **lent** to the view: from the `let` or `mutable` to the end of its block, naming the root at all is `exclusive_access.lent`. The view is then the only way to it, as an `inout` parameter is the only way to the caller's place. A lent root is given to no other field of the same `make`: `exclusive_access.view`.
-- A slice field is never set, through any view: `not_assignable.slice_field`. So `length(values: now.text)` is a bound of `now.text` (section 7.3).
-- The elements of an `inout` field change through a view held in a `mutable` or an `inout` parameter: `set now.tree at index to value;`, or `grow(inout tree: now.tree)`. A slice field without `inout` only reads: setting its elements, or passing it `inout`, is `not_assignable.view_field`. A view held in a `let`, or passed as a `let` parameter, only reads.
-- A view passed `inout` goes alone, as any `inout` argument does (section 7.2): `step(inout now, tree: now.tree)` is `exclusive_access`. A field of it that isn't a slice is copied, so `step(inout now, place: now.next)` is allowed.
-- Why this is sound: a view's roots are named before it, in its block or an outer one, so they outlive it. It is never returned, stored or copied, so it can't outlive its block. A lent root is reached only through the view; a viewed root never changes. So no slice in a view ever sees memory that changed under it, or memory that is gone.
-- In C, a view is a struct whose slice fields are the slice structs of section 14.2: a pointer and a length, with a pointer to `const` unless the field is `inout`.
+- A slice field marked `edit` lets its elements change through the struct. A field says no other mode: fields aren't parameters, and a slice field without `edit` only reads. `edit` on a field that isn't a slice is `mode_mismatch.field_edit`; `view` on a field is `view_outside_header`.
+- A struct that holds a slice is the type of a parameter, a `let` or a `mutable` only. It is never a result, a field, an element, an optional, a queue's or table's value, or a constant's type: `slice_position.holder` at its name.
+- It is made only as the value of a `let` or `mutable`: `mutable now: reader = make reader(text, edit tree, next: 0);`. A `make` of it anywhere else is `slice_position.make`. A `let` or `mutable` of it whose value isn't a `make` is `slice_position.holder_copy`: such a struct is never copied. It is passed on to `view` or `edit` parameters.
+- In a `make`, a slice field takes what a `view` slice parameter takes: `place from lo until hi`, a slice by name, a whole array, or a string. An `edit` field takes what an `edit` slice parameter takes, written with `edit`, and the place must be changeable (a `mutable` or an `edit` parameter). Without `edit`: `mode_mismatch.field_missing`. Not a changeable place: `not_a_place.field`. A slice from a region is given to no field: `slice_position.region_holder`.
+- **Its roots.** The root of a slice field's value is fixed while the struct is visible, as for a named slice (section 7.3): `not_assignable.holder_root`. The root of an `edit` field's value is **lent** to the struct: from the `let` or `mutable` to the end of its block, naming the root at all is `exclusive_access.lent`. The struct is then the only way to it, as an `edit` parameter is the only way to the caller's place. A lent root is given to no other field of the same `make`: `exclusive_access.holder`.
+- A slice field is never set, through any struct: `not_assignable.slice_field`. So `length(values: now.text)` is a bound of `now.text` (section 7.3).
+- The elements of an `edit` field change through a struct held in a `mutable` or an `edit` parameter: `set now.tree at index to value;`, or `grow(edit tree: now.tree)`. A slice field without `edit` only reads: setting its elements, or passing it `edit`, is `not_assignable.holder_field`. A struct held in a `let`, or passed to a `view` parameter, only reads.
+- A struct that holds a slice, passed `edit`, goes alone, as any `edit` argument does (section 7.2): `step(edit now, tree: now.tree)` is `exclusive_access`. A field of it that isn't a slice is copied, so `step(edit now, place: now.next)` is allowed.
+- Why this is sound: the struct's roots are named before it, in its block or an outer one, so they outlive it. It is never returned, stored or copied, so it can't outlive its block. A lent root is reached only through the struct; a root its slices only read never changes. So no slice in it ever sees memory that changed under it, or memory that is gone.
+- In C, it is a struct whose slice fields are the slice structs of section 14.2: a pointer and a length, with a pointer to `const` unless the field is `edit`.
 
 ## 6. Operations
 
@@ -401,20 +403,20 @@ The **operations** are `add`, `subtract`, `multiply`, `divide`, `divide_truncate
 
 | Built-in | Signature |
 |---|---|
-| `print` | `takes text: string` |
-| `print_i64` | `takes value: i64` |
-| `print_u64` | `takes value: u64` |
-| `print_bool` | `takes value: bool` |
-| `print_f32` | `takes value: f32` |
-| `print_f64` | `takes value: f64` |
-| `print_bytes` | `takes bytes: slice of u8` |
-| `exit` | `takes code: i64` |
-| `expect` | `takes condition: bool` |
-| `length` | `takes values: array returns u64` |
-| `is_some` | `takes value: optional returns bool` |
-| `swap_elements` | `takes inout values: array, first: u64, second: u64` |
-| `copy_bytes` | `takes inout destination: slice of u8, position: u64, source: slice of u8 returns u64 fails format_error` |
-| `bytes_of` | `takes text: string` |
+| `print` | `takes view text: string` |
+| `print_i64` | `takes view value: i64` |
+| `print_u64` | `takes view value: u64` |
+| `print_bool` | `takes view value: bool` |
+| `print_f32` | `takes view value: f32` |
+| `print_f64` | `takes view value: f64` |
+| `print_bytes` | `takes view bytes: slice of u8` |
+| `exit` | `takes view code: i64` |
+| `expect` | `takes view condition: bool` |
+| `length` | `takes view values: array returns u64` |
+| `is_some` | `takes view value: optional returns bool` |
+| `swap_elements` | `takes edit values: array, view first: u64, view second: u64` |
+| `copy_bytes` | `takes edit destination: slice of u8, view position: u64, view source: slice of u8 returns u64 fails format_error` |
+| `bytes_of` | `takes view text: string` |
 | `fill` | `takes value` |
 
 In this table, `string` is a string literal, `array` any array or slice, `optional` any optional, and `fill`'s `value` any value of the expected array's element type.
@@ -450,8 +452,8 @@ In the table, `int` is any integer type, `sint` any signed integer type, `uint` 
 | `fill` | one value | the expected array type, every element that value | none |
 | `bytes_of` | a string literal | `array N of u8`, the string's UTF-8 bytes | none. `bytes_of(text: "")` is `bad_array_size` at the string |
 | `is_some` | an optional | bool | none |
-| `swap_elements` | `inout` array or slice, `u64`, `u64` | void | `bounds` |
-| `copy_bytes` | `inout slice of u8`, `u64` position, `slice of u8` | `u64` count copied, `fails format_error` | none |
+| `swap_elements` | `edit` array or slice, `u64`, `u64` | void | `bounds` |
+| `copy_bytes` | `edit slice of u8`, `u64` position, `slice of u8` | `u64` count copied, `fails format_error` | none |
 | `print` | a string literal | void | `io` |
 | `print_i64` `print_u64` | `i64` / `u64` | void | `io` |
 | `print_bool` | bool | void | `io` |
@@ -474,11 +476,11 @@ In the table, `int` is any integer type, `sint` any signed integer type, `uint` 
 - Otherwise: an optional `-`, the first digit, then `.` and the other digits if there are any, `e`, and the exponent with `-` if it is negative: `1e21`, `1.5e-7`, `-2.5e300`.
 
 
-A string literal is the argument of `print` or `bytes_of`, or stands for its UTF-8 bytes where a `slice of u8` is expected. That is an argument to a `slice of u8` parameter that isn't `inout`: `print_bytes(bytes: "hi\n")`, `file_open_read(path: "notes.txt")`, or a function of the program's own. The bytes are a read-only slice, so a string given to an `inout` parameter is `not_a_place`. `""` is a slice of length 0. As an argument anywhere else: `type_mismatch` at the string (`type_mismatch.string_argument`). Anywhere else at all: `type_mismatch` at the string, with the string's own message (`type_mismatch.string`) rather than the place's, as in `match "one"`. A string is never an array: `bytes_of` makes one.
+A string literal is the argument of `print` or `bytes_of`, or stands for its UTF-8 bytes where a `slice of u8` is expected. That is an argument to a `view` parameter of type `slice of u8`: `print_bytes(bytes: "hi\n")`, `file_open_read(path: "notes.txt")`, or a function of the program's own. The bytes are a read-only slice, so a string given to an `edit` parameter is `not_a_place`. `""` is a slice of length 0. As an argument anywhere else: `type_mismatch` at the string (`type_mismatch.string_argument`). Anywhere else at all: `type_mismatch` at the string, with the string's own message (`type_mismatch.string`) rather than the place's, as in `match "one"`. A string is never an array: `bytes_of` makes one.
 
 `fill(value: ...)`: the value takes the element type of the expected array, so `mutable buffer: array 512 of u8 = fill(value: 0);` and `mutable grid: array 8 of array 8 of bool = fill(value: fill(value: false));` work.
 
-`copy_bytes(inout destination: buffer, position: start, source: bytes)` copies all of `source` into `destination` starting at `position` and returns the length of `source`. If `position` plus that length is more than the length of `destination`, it copies nothing and fails with `format_error.no_room`.
+`copy_bytes(edit destination: buffer, position: start, source: bytes)` copies all of `source` into `destination` starting at `position` and returns the length of `source`. If `position` plus that length is more than the length of `destination`, it copies nothing and fails with `format_error.no_room`.
 
 The runtime functions of section 9 are also built-ins, with the signatures given there.
 
@@ -491,10 +493,10 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 - The names of the built-in operations and runtime functions, the built-in type names (`i8` … `u64`, `f32`, `f64`, `bool`, `str`, `file`, `file_table`, `listener`, `connection`, `region`, `audio`, `midi`, `midi_message`, `io_error`, `file_error`, `net_error`, `format_error`, `argument_error`, `memory_error`, `queue_error`, `input_error`, `audio_error`, `midi_error`), and the words `loop until repeat foreach switch case select elif elsif elseif` are reserved. The last group is reserved so that habits from other languages get a clear message, and so that MotL can use them later. Declaring anything with a reserved name: `reserved_name`. Struct fields and choice variants are not names in this sense: they may be any identifier, reserved words included, except that two fields of one struct, or two variants of one choice, may not share a name (`duplicate_field`, `duplicate_variant`). They must still be made of words (section 7.5).
 - A local is visible from the statement after its declaration to the end of its block. A `for` variable and a handler's `failure` are visible in their block. Using a name that is not visible: `unknown_name`.
 - Items are visible everywhere in their module, before and after their definition. An item of another module is written `module.item`, where `module` is the last part of a `use` (section 12.2), and must be `public`: otherwise `not_public` at the item's name.
-- Every parameter, local, `for` variable and handler's `failure` must be read at least once. Otherwise `unused_variable` at its declaration. Being assigned does not count as being read, except for an `inout` parameter: assigning it (as a whole or in part) passes a result back to the caller, so it counts as a use. `_ = name;` counts as a read; so does passing it as an argument in any mode.
-- A `mutable` must change at least once after its declaration: be assigned (as a whole, or one of its elements or fields), passed as `inout` or `sink`, or (a handle) returned. Otherwise `var_never_assigned`. Use `let` instead.
-- Assigning to (any part of) a `let`, a parameter that isn't `inout`, a constant, a `for` variable or `failure`: `not_assignable` at the path's first name.
-- Setting a whole `inout` slice parameter, `set values to ...;`: `not_assignable` at its name. `inout` lets a slice's elements change, not which elements they are. A slice variable is the same (section 9.6).
+- Every parameter, local, `for` variable and handler's `failure` must be read at least once. Otherwise `unused_variable` at its declaration. Being assigned does not count as being read, except for an `edit` parameter: assigning it (as a whole or in part) passes a result back to the caller, so it counts as a use. `_ = name;` counts as a read; so does passing it as an argument in any mode.
+- A `mutable` must change at least once after its declaration: be assigned (as a whole, or one of its elements or fields), passed as `edit` or `sink`, or (a handle) returned. Otherwise `var_never_assigned`. Use `let` instead.
+- Assigning to (any part of) a `let`, a `view` parameter, a constant, a `for` variable or `failure`: `not_assignable` at the path's first name.
+- Setting a whole `edit` slice parameter, `set values to ...;`: `not_assignable` at its name. `edit` lets a slice's elements change, not which elements they are. A slice variable is the same (section 9.6).
 
 `unused_variable` and `var_never_assigned` are checked when the function's body has been checked, in declaration order. If a declaration breaks both rules, report `unused_variable`.
 
@@ -502,23 +504,25 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 
 | Mode | In the signature | At the call | Meaning |
 |---|---|---|---|
-| let | `name: T` | `name: value` | read-only; the callee gets a copy (the default) |
-| inout | `inout name: T` | `inout name: place` | the callee may change the caller's place; exclusive for the call |
+| view | `view name: T` | `name: value` | the callee only looks; it gets a copy |
+| edit | `edit name: T` | `edit name: place` | the callee may change the caller's place; exclusive for the call |
 | sink | `sink name: T` | `sink name: variable` | the value moves to the callee. Handles only |
 
-- The mode written at the call must match the parameter's: otherwise `mode_mismatch` at the argument's `inout` or `sink` keyword if it has one, or at the start of its value if it has none.
-- An `inout` argument must be a **place**: a `mutable`, an `inout` parameter, or an element or field of one, or (for a slice parameter) a slice of one. Otherwise `not_a_place` at the start of the expression after `inout`.
+- Every parameter in a header says its mode, `view` included: `function area takes view width: i64, view height: i64`. A parameter without one is `mode_missing` at its name.
+- A call writes only `edit` and `sink`, the modes that can change the caller's variable. An argument with no mode goes to a `view` parameter. `view` written in a call, or before a field of a `make`, is `view_outside_header` at the `view`.
+- The mode written at the call must match the parameter's: otherwise `mode_mismatch` at the argument's `edit` or `sink` keyword if it has one, or at the start of its value if it has none.
+- An `edit` argument must be a **place**: a `mutable`, an `edit` parameter, or an element or field of one, or (for a slice parameter) a slice of one. Otherwise `not_a_place` at the start of the expression after `edit`.
 - A `sink` argument must be a plain variable name of a handle type. Otherwise `not_a_place` at the start of the expression after `sink`. `sink` parameters must have a handle type: otherwise `mode_mismatch` at the parameter's name.
-- **Exclusive access.** In one call, if two arguments have the same root variable (the first name of the path) and at least one of them is `inout` or `sink`, the error is `exclusive_access` at the later argument. A **copied part** is the one exception: an argument with no mode that is a field or element of a variable (a path with `.` or `at` after its first name, and no `from`), whose type is not a slice and holds none. Its value is copied before the call starts, so it takes no part: `refuse(inout now, place: now.next)` passes a copy of `now.next` and lets the call change `now`. A field passed `inout` or `sink`, the whole variable, or a slice still clash. A `together` block (section 8.7) is checked as if its calls were one call, except that a `queue` may be passed `inout` to several of them: `exclusive_access.together`. `swap_elements(inout values: numbers, first: index, second: place)` swaps two elements of one array.
+- **Exclusive access.** In one call, if two arguments have the same root variable (the first name of the path) and at least one of them is `edit` or `sink`, the error is `exclusive_access` at the later argument. A **copied part** is the one exception: an argument with no mode that is a field or element of a variable (a path with `.` or `at` after its first name, and no `from`), whose type is not a slice and holds none. Its value is copied before the call starts, so it takes no part: `refuse(edit now, place: now.next)` passes a copy of `now.next` and lets the call change `now`. A field passed `edit` or `sink`, the whole variable, or a slice still clash. A `together` block (section 8.7) is checked as if its calls were one call, except that a `queue` may be passed `edit` to several of them: `exclusive_access.together`. `swap_elements(edit values: numbers, first: index, second: place)` swaps two elements of one array.
 
 ### 7.3 Slices
 
-- A slice is made only as an argument, as a slice field of a view (section 5.4), or as the value of a `let` (below), written `place from lo until hi` (half-open: `lo` up to but not including `hi`), where `place` is an array (any variable, parameter or constant) or a slice parameter. Elsewhere: `slice_position` at the `from`. `lo` and `hi` are `u64` (narrower unsigned types widen). At run time `lo ≤ hi ≤ length(place)`, or the program traps `bounds`.
-- A slice parameter may also be passed on whole, by name, to another slice parameter. So may an array of the slice's element type: a variable, parameter, constant, or element or field of one, written without `from`. It is a slice of the whole array: `total(values: numbers)` is `total(values: numbers from 0 until length(values: numbers))`. For `inout`, the array must be a place, as for any `inout` argument.
+- A slice is made only as an argument, as a slice field in a `make` (section 5.4), or as the value of a `let` (below), written `place from lo until hi` (half-open: `lo` up to but not including `hi`), where `place` is an array (any variable, parameter or constant) or a slice parameter. Elsewhere: `slice_position` at the `from`. `lo` and `hi` are `u64` (narrower unsigned types widen). At run time `lo ≤ hi ≤ length(place)`, or the program traps `bounds`.
+- A slice parameter may also be passed on whole, by name, to another slice parameter. So may an array of the slice's element type: a variable, parameter, constant, or element or field of one, written without `from`. It is a slice of the whole array: `total(values: numbers)` is `total(values: numbers from 0 until length(values: numbers))`. For `edit`, the array must be a place, as for any `edit` argument.
 - A slice argument has the type `slice of T`. Passed to a parameter that isn't a slice, it is `type_mismatch` at the argument, like any other wrong type (`print(text: buffer from 0 until 4)`: use `print_bytes`).
-- For an `inout` slice parameter, the argument is `inout place from lo until hi` and the place must be changeable (a `mutable` or an `inout` parameter). Writing `set buffer at index to value;` inside the callee changes the caller's array.
-- **Naming a slice.** A `let` may name a slice: `let window: slice of f32 = samples from 2 until 6;`. Its value is what a `slice of T` parameter that isn't `inout` takes: `place from lo until hi`, a slice variable by name, a whole array of `T`, or for `slice of u8` a string (section 6). Anything else is `type_mismatch`, as for an argument. The name is a slice like a parameter: index it, loop over it, take its `length`, slice it again, and pass it on to a parameter that isn't `inout`. It is a `let`, so its elements can't be set through it (`not_assignable`), and it can't be passed `inout` (`not_a_place`).
-- **What a named slice views can't change while it is visible.** The root of its value, the first name of `place`, is fixed from the `let` to the end of the `let`'s block: setting any part of the root, or passing it `inout`, is `not_assignable` at the root's name (`not_assignable.viewed`). So the slice always holds what it held when it was named, whether the program reads the array through it or by its own name. A string or a constant never changes, and a slice of a slice is fixed through the first: the root of `window from 0 until 2` is `window`, and `samples` stays fixed while `window` is visible. To change the array, end the block first, or move the work with the slice into a function.
+- For an `edit` slice parameter, the argument is `edit place from lo until hi` and the place must be changeable (a `mutable` or an `edit` parameter). Writing `set buffer at index to value;` inside the callee changes the caller's array.
+- **Naming a slice.** A `let` may name a slice: `let window: slice of f32 = samples from 2 until 6;`. Its value is what a `view` parameter of type `slice of T` takes: `place from lo until hi`, a slice variable by name, a whole array of `T`, or for `slice of u8` a string (section 6). Anything else is `type_mismatch`, as for an argument. The name is a slice like a parameter: index it, loop over it, take its `length`, slice it again, and pass it on to a `view` parameter. It is a `let`, so its elements can't be set through it (`not_assignable`), and it can't be passed `edit` (`not_a_place`).
+- **What a named slice reads can't change while it is visible.** The root of its value, the first name of `place`, is fixed from the `let` to the end of the `let`'s block: setting any part of the root, or passing it `edit`, is `not_assignable` at the root's name (`not_assignable.viewed`). So the slice always holds what it held when it was named, whether the program reads the array through it or by its own name. A string or a constant never changes, and a slice of a slice is fixed through the first: the root of `window from 0 until 2` is `window`, and `samples` stays fixed while `window` is visible. To change the array, end the block first, or move the work with the slice into a function.
 - A slice named from a slice that a region gave (section 9.6) belongs to that region too: once the region is released, using it is `handle_used_after_close.slice`.
 - Indexing: `values at index` on an array or slice, where `index` is `u64` (narrower unsigned types widen, and so does a number type whose base is unsigned, section 5.3; a signed index is `type_mismatch`). Indexing anything else: `not_indexable` at the `at`.
 - **An index is proven or handled.** `values at index` is *proven* in range when one of these holds, where `values` is compared as written up to its `at`:
@@ -528,7 +532,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
      - when `values` is an array: an integer literal, or `length(values: V)` where `V` is an array, no larger than the length of `values`. An array's length is its size, so an index less than one array's length is in range in every array at least that long: `for index in 0 until length(values: flags) do` proves `totals at index` when `totals` has at least as many elements as `flags`;
      - `minimum(A, B)` where `A` or `B` is a bound of `values`: the minimum is at most each. `for index in 0 until minimum(count, length(values: samples)) do` proves `samples at index`, whatever `count` is. When neither is a bound, it proves nothing;
      - the name of a `let` declared `u64` whose value is a bound, with no handler: it is a bound wherever its value would be, as long as it is visible. `let size: u64 = minimum(count, length(values: samples));` then `for index in 0 until size do` proves `samples at index`. Neither can change: a `let` is never set, an array's length is its size, and a slice is never set (section 7.1). A `let` whose value is the name of such a `let` is a bound too. A `mutable` proves nothing, nor does any other value, such as `add(length(values: samples), 0)`.
-  3. `index` is a value that can't change, and a condition known where the indexing is says `less(index, B)`, where `B` is a bound of `values`. A value that can't change is the plain name of a `let`, a `for` variable or a parameter that isn't `inout`, or a constant (section 8.5) or a field of one, written the same way in the condition and the indexing: `place`, `layout.place` or `geometry.place`.
+  3. `index` is a value that can't change, and a condition known where the indexing is says `less(index, B)`, where `B` is a bound of `values`. A value that can't change is the plain name of a `let`, a `for` variable or a `view` parameter, or a constant (section 8.5) or a field of one, written the same way in the condition and the indexing: `place`, `layout.place` or `geometry.place`.
 
   **Known conditions.** A condition `C` is known true in the `then` block of `if C then`, and in the second argument of `and(C, ...)`. It is known false in the `else` block of `if C then`, in an `else_if` after it (its condition and its block), and in the second argument of `or(C, ...)`, which runs only when `C` is false. After an `if` where one branch reaches its end and every other branch ends (section 8.4), the statements after it, to the end of its block, know what that branch knows. An `if` with no `else` has an empty one, which reaches its end. So after a **guard**, `if not(less(index, length(values: samples))) then fail ...; end if`, `samples at index` is proven.
 
@@ -543,7 +547,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 `file`, `file_table`, `listener`, `connection`, `region`, `queue of T`, `table of T`, `audio` and `midi` are move-only handles to OS resources: a file table is several open files (section 9.2), a region is memory (section 9.6), a queue carries messages between threads (section 9.7), a table finds values by key (section 9.10), `audio` is an audio device (section 9.8) and `midi` is MIDI input (section 9.9). They come only from runtime functions, or from user functions that return one.
 
 - A handle is held only in a `mutable` declared with an initializer that is a call returning a handle (with its handler). Any other source, including another variable: `handle_copy` at the initializer. Assigning to a handle variable: `handle_copy` at the `to` of the `set`.
-- A handle is used only as an `inout` argument, a `sink` argument, or as `return name;` in a function whose result is that handle type. Any other use (`_ = document;`, `let duplicate: file = document;`, passing it without a mode): `handle_copy` at the name.
+- A handle is used only as an `edit` argument, a `sink` argument, or as `return name;` in a function whose result is that handle type. Any other use (`_ = document;`, `let duplicate: file = document;`, passing it without a mode): `handle_copy` at the name.
 - **It must be consumed exactly once on every path.** Consuming means passing it as `sink` or returning it. The rules, checked by walking the body (section 11.3):
   - Using a handle after it has been consumed: `handle_used_after_close` at the use.
   - Leaving the scope of a handle variable while it is live: `handle_not_closed`. The position is the statement that leaves the scope (a `return`, `fail`, `break` or `continue`) or the `end` that closes the variable's block.
@@ -591,8 +595,8 @@ The compilers take the lexicons from these files when they are built, the way th
 
 ### 8.1 Values and calls
 
-- The arguments come in the parameters' order. An operation (section 6) takes them with no labels: `add(count, 1)`. Every other call labels each argument with the name of its parameter: `area(width: 3, height: 4)` for `function area takes width: i64, height: i64`. A built-in's labels are in sections 6 and 9.
-- An argument that is just a variable's name, with or without `inout` or `sink`, needs no label when the name is the parameter's: `area(width, height: 4)`, `swap_elements(inout values, first: 0, second: 1)`. That is the stored form: `motlc fmt` leaves such labels out.
+- The arguments come in the parameters' order. An operation (section 6) takes them with no labels: `add(count, 1)`. Every other call labels each argument with the name of its parameter: `area(width: 3, height: 4)` for `function area takes view width: i64, view height: i64`. A built-in's labels are in sections 6 and 9.
+- An argument that is just a variable's name, with or without `edit` or `sink`, needs no label when the name is the parameter's: `area(width, height: 4)`, `swap_elements(edit values, first: 0, second: 1)`. That is the stored form: `motlc fmt` leaves such labels out.
 - The count must match: otherwise `wrong_arity` at the call's name, and the call still has its declared result type. Then, left to right, the labels. On an operation, any label is `wrong_label` at it (`wrong_label.operation`). On any other call, a label that isn't the name of the parameter in its place is `wrong_label` at the label, and an argument with no label that isn't the parameter's name is `wrong_label` at the argument (`wrong_label.missing`). Then each argument must have the parameter's type (with widening): otherwise `type_mismatch` at that argument.
 - A `void` call used where a value is needed: `void_value` at the call's name.
 - An expression statement that is a call must have a `void` result: `unused_result` at the call's name. A void operation stays void when an argument is wrong (section 6), so `expect_equal(got: level, expected: 1.5);` with `level` an `f64` is `type_mismatch` at `level`, not `unused_result`. Use `_ = call(...);` to discard a value. A call that can fail is discarded with a handler: `_ = call(...) otherwise ... end otherwise`. A handle can't be discarded at all; it is kept in a `mutable` and closed.
@@ -607,7 +611,7 @@ The compilers take the lexicons from these files when they are built, the way th
 
 - `make` and a struct's name (`point` or `module.point`), then fields in parentheses, is a **struct literal**: its labels are field names. As for a call, a value that is just a variable named like its field needs no label: `make point(east, north: 2)`. Any other value with no label: `wrong_label` at it (`wrong_label.field`). A name that is a built-in type other than the built-in struct `midi_message`, or a choice (`make bool(value: 1)`, `make color(red: 1)`): `unknown_type` at the name, as `unknown_type.not_struct`. `make` before any other name: `make_not_struct` at `make`. A struct's name called without `make`: `struct_needs_make` at the name.
 - `make` and a variant that carries data (`sound.kick` or `module.sound.kick`), then fields in parentheses, is a **variant literal**: `make sound.kick(pitch: 50.0, decay: 0.3)`. It follows every rule of a struct literal, with the variant's fields, and its value has the choice's type. `make` before a variant that carries no data: `variant_data` at the variant's name (`variant_data.none`); such a variant is written `sound.rest`, also in a choice with data.
-- A struct literal gives every field exactly once, in declaration order: `make point(east: 1, north: 2)`. A field the struct doesn't have: `unknown_field`. A field given twice: `duplicate_field`. A field written with `inout` or `sink`: `mode_mismatch` at that keyword. A missing field: `missing_field` at the `)`. Fields out of order: `field_order` at the first field that a later field in the literal is declared before. Only the struct's own fields count, each at its first appearance: an unknown or repeated field is ignored for the order, and a missing field is `missing_field`, not `field_order` (`make point(north: 2)` is missing `east`; it is not out of order).
+- A struct literal gives every field exactly once, in declaration order: `make point(east: 1, north: 2)`. A field the struct doesn't have: `unknown_field`. A field given twice: `duplicate_field`. A field written with `edit` or `sink`: `mode_mismatch` at that keyword. A missing field: `missing_field` at the `)`. Fields out of order: `field_order` at the first field that a later field in the literal is declared before. Only the struct's own fields count, each at its first appearance: an unknown or repeated field is ignored for the order, and a missing field is `missing_field`, not `field_order` (`make point(north: 2)` is missing `east`; it is not out of order).
 - An array literal `array(first, second, third)` has the expected array type, which must exist (`no_type_context` at `array`), and exactly N elements (`array_length` at `array`). Its elements are values, not arguments, so they have no labels.
 - Equality (`equal`, `not_equal`) is not defined on arrays, structs, optionals or choices with data: `type_mismatch` at the argument.
 
@@ -659,15 +663,15 @@ A `together` block runs calls at the same time, each on its own thread, and ends
 
 ```motl
 together
- play(inout device: speakers,
-   inout notes, inout lines);
- steer(inout notes);
+ play(edit device: speakers,
+   edit notes, edit lines);
+ steer(edit notes);
 end together
 ```
 
 - Each statement in the block is a call of a user function that has no result type and no `fails`. A call of a built-in: `together_call` at its name (`together_call.builtin`). A function with a result type or `fails`: `together_call` at its name (`together_call.result`). Anything else in the block, a handler included, is a syntax error.
 - The arguments of every call are evaluated first, in source order, on the current thread. Then each call starts on a new thread, and the current thread waits until every call has returned. The statement after the block runs only then.
-- Exclusive access (section 7.2) holds across the block's calls as if they were one call, so no two threads share a variable that either may change. The one exception is a `queue`: several calls may take the same queue `inout`. Any other root passed `inout` or `sink` to one call and also to another: `exclusive_access` at the later argument (`exclusive_access.together`). A `let` argument is a copy, so any number of calls may take it, and a copied part (section 7.2) may go to one call while another takes its variable `inout`.
+- Exclusive access (section 7.2) holds across the block's calls as if they were one call, so no two threads share a variable that either may change. The one exception is a `queue`: several calls may take the same queue `edit`. Any other root passed `edit` or `sink` to one call and also to another: `exclusive_access` at the later argument (`exclusive_access.together`). A `let` argument is a copy, so any number of calls may take it, and a copied part (section 7.2) may go to one call while another takes its variable `edit`.
 - Threads share nothing else. A queue (section 9.7) is how they pass values to each other while they run.
 - A call in the block may run its own `together`. `together` in a realtime function: `not_realtime` (section 8.6).
 - Text printed by different threads goes to stdout in an order that isn't specified, but each `print` call's text stays whole.
@@ -680,7 +684,7 @@ A function may call itself, directly or through other functions, only if its hea
 
 ```motl
 function walk
-  takes nodes: slice of node, place: u64
+  takes view nodes: slice of node, view place: u64
   returns u64 recurses 200
 ```
 
@@ -696,15 +700,15 @@ function walk
 
 ## 9. Runtime functions
 
-The runtime is the program's whole view of the OS. Each function below is a built-in with the signature shown, as section 4.2 writes it. Its labels are its parameters' names: `file_read(inout handle: document, inout buffer: bytes)`. Bytes and samples are passed as slices; no function keeps a slice after the call. Every socket gets `SO_NOSIGPIPE`.
+The runtime is all the program sees of the OS. Each function below is a built-in with the signature shown, as section 4.2 writes it. Its labels are its parameters' names: `file_read(edit handle: document, edit buffer: bytes)`. Bytes and samples are passed as slices; no function keeps a slice after the call. Every socket gets `SO_NOSIGPIPE`.
 
 ### 9.1 Standard input and output
 
 | Function | Signature |
 |---|---|
-| `write_standard_output` | `takes bytes: slice of u8 returns u64 fails io_error` — writes directly, after flushing the print buffer |
-| `read_standard_input` | `takes inout buffer: slice of u8, timeout_milliseconds: u32 returns u64 fails input_error` — reads what is waiting on standard input, at most `length(values: buffer)` bytes, waiting at most `timeout_milliseconds` for the first (0: no limit); returns the count, 0 at the end of the input |
-| `print_error` | `takes text: slice of u8` — writes `text` to standard error now, after flushing the print buffer |
+| `write_standard_output` | `takes view bytes: slice of u8 returns u64 fails io_error` — writes directly, after flushing the print buffer |
+| `read_standard_input` | `takes edit buffer: slice of u8, view timeout_milliseconds: u32 returns u64 fails input_error` — reads what is waiting on standard input, at most `length(values: buffer)` bytes, waiting at most `timeout_milliseconds` for the first (0: no limit); returns the count, 0 at the end of the input |
+| `print_error` | `takes view text: slice of u8` — writes `text` to standard error now, after flushing the print buffer |
 
 `read_standard_input` writes the bytes it reads at the start of `buffer`, and leaves the rest of it as it was. With nothing to read in time, it fails with `timed_out` and reads nothing. A line typed at a terminal arrives whole, newline included; from a pipe, the bytes come as they were written, so a line may arrive in pieces. It doesn't flush the print buffer.
 
@@ -714,21 +718,21 @@ The runtime is the program's whole view of the OS. Each function below is a buil
 
 | Function | Signature |
 |---|---|
-| `file_open_read` | `takes path: slice of u8 returns file fails file_error` |
-| `file_create` | `takes path: slice of u8 returns file fails file_error` — fails with `already_exists` if the file exists |
-| `file_read` | `takes inout handle: file, inout buffer: slice of u8 returns u64 fails file_error` — count read; 0 at the end of the file |
-| `file_write` | `takes inout handle: file, bytes: slice of u8 returns u64 fails file_error` — count written |
-| `file_open_under` | `takes root: slice of u8, path: slice of u8 returns file fails file_error` — opens a regular file inside the directory `root`, by the rules below |
-| `file_size` | `takes inout handle: file returns u64 fails file_error` — the file's size in bytes at the time of the call |
+| `file_open_read` | `takes view path: slice of u8 returns file fails file_error` |
+| `file_create` | `takes view path: slice of u8 returns file fails file_error` — fails with `already_exists` if the file exists |
+| `file_read` | `takes edit handle: file, edit buffer: slice of u8 returns u64 fails file_error` — count read; 0 at the end of the file |
+| `file_write` | `takes edit handle: file, view bytes: slice of u8 returns u64 fails file_error` — count written |
+| `file_open_under` | `takes view root: slice of u8, view path: slice of u8 returns file fails file_error` — opens a regular file inside the directory `root`, by the rules below |
+| `file_size` | `takes edit handle: file returns u64 fails file_error` — the file's size in bytes at the time of the call |
 | `file_close` | `takes sink handle: file fails file_error` |
-| `file_remove` | `takes path: slice of u8 fails file_error` — removes the file at `path`, by the rules below |
-| `folder_list` | `takes path: slice of u8, inout buffer: slice of u8 returns u64 fails file_error` — writes the names in the folder `path` to the start of `buffer`, sorted, each followed by a zero byte; returns the count of bytes written |
+| `file_remove` | `takes view path: slice of u8 fails file_error` — removes the file at `path`, by the rules below |
+| `folder_list` | `takes view path: slice of u8, edit buffer: slice of u8 returns u64 fails file_error` — writes the names in the folder `path` to the start of `buffer`, sorted, each followed by a zero byte; returns the count of bytes written |
 
 Paths are relative to the current directory or absolute. A path that is empty, longer than 1023 bytes, or contains a zero byte fails with `bad_path`.
 
 `file_remove(path)` removes the directory entry `path`, so the name is gone. It removes a file, or a symbolic link itself, never what the link points to. A directory fails with `is_directory`, and nothing is removed. A name that isn't there fails with `not_found`, and a name below something that isn't a directory with `not_directory`. A file that is open stays readable and writable through its handle until it is closed: the program that made a file can remove it when a later step fails, before or after closing it.
 
-`folder_list(path, inout buffer)` lists a folder, so a program can find its files without a shell, as a compiler finds a package's modules. What it gives never depends on the disk's own order:
+`folder_list(path, edit buffer)` lists a folder, so a program can find its files without a shell, as a compiler finds a package's modules. What it gives never depends on the disk's own order:
 
 - `path` follows the path rules above. A name that isn't there fails with `not_found`, and one that isn't a folder with `not_directory`. A link to a folder lists the folder.
 - Every entry but `.` and `..` is listed: files, folders, links and anything else, by name only.
@@ -740,11 +744,11 @@ Paths are relative to the current directory or absolute. A path that is empty, l
 
 | Function | Signature |
 |---|---|
-| `file_table_create` | `takes capacity: u64 returns file_table fails memory_error` — a table with room for `capacity` open files, holding none |
-| `file_table_create_file` | `takes inout files: file_table, path: slice of u8 returns u64 fails file_error` — creates a file as `file_create` does and holds it in the next place; returns the place |
-| `file_table_open_read` | `takes inout files: file_table, path: slice of u8 returns u64 fails file_error` — opens a file as `file_open_read` does and holds it in the next place; returns the place |
-| `file_table_write` | `takes inout files: file_table, place: u64, bytes: slice of u8 returns u64 fails file_error` — writes to the file in `place`, as `file_write` does |
-| `file_table_read` | `takes inout files: file_table, place: u64, inout buffer: slice of u8 returns u64 fails file_error` — reads from the file in `place`, as `file_read` does |
+| `file_table_create` | `takes view capacity: u64 returns file_table fails memory_error` — a table with room for `capacity` open files, holding none |
+| `file_table_create_file` | `takes edit files: file_table, view path: slice of u8 returns u64 fails file_error` — creates a file as `file_create` does and holds it in the next place; returns the place |
+| `file_table_open_read` | `takes edit files: file_table, view path: slice of u8 returns u64 fails file_error` — opens a file as `file_open_read` does and holds it in the next place; returns the place |
+| `file_table_write` | `takes edit files: file_table, view place: u64, view bytes: slice of u8 returns u64 fails file_error` — writes to the file in `place`, as `file_write` does |
+| `file_table_read` | `takes edit files: file_table, view place: u64, edit buffer: slice of u8 returns u64 fails file_error` — reads from the file in `place`, as `file_read` does |
 | `file_table_close` | `takes sink files: file_table fails file_error` — closes every file the table holds, then the table |
 
 - `capacity` is from 1 to 65536; otherwise `file_table_create` fails with `no_room`. It fails with `no_memory` if the system won't give the table's memory.
@@ -764,16 +768,16 @@ Paths are relative to the current directory or absolute. A path that is empty, l
 
 | Function | Signature |
 |---|---|
-| `tcp_listen` | `takes address: array 4 of u8, port: u16, backlog: u32 returns listener fails net_error` — IPv4, with `SO_REUSEADDR` |
-| `tcp_accept` | `takes inout server: listener returns connection fails net_error` |
-| `connection_read` | `takes inout peer: connection, inout buffer: slice of u8, timeout_milliseconds: u32 returns u64 fails net_error` — 0 when the peer closed |
-| `connection_write` | `takes inout peer: connection, bytes: slice of u8, timeout_milliseconds: u32 returns u64 fails net_error` |
-| `connection_close` | `takes sink peer: connection, linger_milliseconds: u32 fails net_error` — ends the connection without a reset, as below |
+| `tcp_listen` | `takes view address: array 4 of u8, view port: u16, view backlog: u32 returns listener fails net_error` — IPv4, with `SO_REUSEADDR` |
+| `tcp_accept` | `takes edit server: listener returns connection fails net_error` |
+| `connection_read` | `takes edit peer: connection, edit buffer: slice of u8, view timeout_milliseconds: u32 returns u64 fails net_error` — 0 when the peer closed |
+| `connection_write` | `takes edit peer: connection, view bytes: slice of u8, view timeout_milliseconds: u32 returns u64 fails net_error` |
+| `connection_close` | `takes sink peer: connection, view linger_milliseconds: u32 fails net_error` — ends the connection without a reset, as below |
 | `connection_abort` | `takes sink peer: connection` — resets the connection now; anything unsent or unread is dropped |
 | `listener_close` | `takes sink server: listener fails net_error` |
 | `clock_monotonic_nanoseconds` | `returns u64` — nanoseconds from a monotonic clock |
-| `sleep_milliseconds` | `takes milliseconds: u32` |
-| `format_u64` | `takes inout buffer: slice of u8, position: u64, value: u64 returns u64 fails format_error` — writes the decimal digits at `position`, returns the count |
+| `sleep_milliseconds` | `takes view milliseconds: u32` |
+| `format_u64` | `takes edit buffer: slice of u8, view position: u64, view value: u64 returns u64 fails format_error` — writes the decimal digits at `position`, returns the count |
 
 A timeout of 0 means wait without limit.
 
@@ -803,8 +807,8 @@ The variants, in ordinal order, and the errno values each maps from. Any other e
 | Function | Signature |
 |---|---|
 | `argument_count` | `returns u64` — how many arguments the program was started with, not counting its own name |
-| `argument_length` | `takes index: u64 returns u64 fails argument_error` — the length in bytes of argument `index`, counted from 0 |
-| `argument_copy` | `takes index: u64, inout buffer: slice of u8 returns u64 fails argument_error` — copies argument `index`, counted from 0, to the start of `buffer`, and returns its length in bytes |
+| `argument_length` | `takes view index: u64 returns u64 fails argument_error` — the length in bytes of argument `index`, counted from 0 |
+| `argument_copy` | `takes view index: u64, edit buffer: slice of u8 returns u64 fails argument_error` — copies argument `index`, counted from 0, to the start of `buffer`, and returns its length in bytes |
 
 `argument_length` and `argument_copy` fail with `missing` when `index` is not less than `argument_count()`. `argument_copy` fails with `no_room` when the argument is longer than `buffer`; then it copies nothing. So a program can ask an argument's length first and take just that much from a region (section 9.6). An argument's bytes are the bytes the program was given, which need not be UTF-8. A test build (section 13) has no arguments.
 
@@ -814,13 +818,13 @@ A **region** is memory reserved while the program runs, for data whose size is k
 
 | Function | Signature |
 |---|---|
-| `region_create` | `takes bytes: u64 returns region fails memory_error` — reserves a first block of `bytes` bytes; fails with `no_memory` if the system won't give them |
-| `region_take` | `takes inout memory: region, count: u64 returns slice of T fails memory_error` — `count` elements of type T from the region, every one zero; when they don't fit, it takes another block from the system, and fails with `no_room` if the system won't give it |
+| `region_create` | `takes view bytes: u64 returns region fails memory_error` — reserves a first block of `bytes` bytes; fails with `no_memory` if the system won't give them |
+| `region_take` | `takes edit memory: region, view count: u64 returns slice of T fails memory_error` — `count` elements of type T from the region, every one zero; when they don't fit, it takes another block from the system, and fails with `no_room` if the system won't give it |
 | `region_release` | `takes sink memory: region` — gives every block back |
 
-`region_take` gives a slice, and a slice from a region is held by a `mutable` declared with its type: `mutable samples: slice of f32 = region_take(inout memory, count: frames) otherwise ... end otherwise`. The declared type gives T, any value type. That is the only place `region_take` may appear: anywhere else it is `slice_position` at its name (`slice_position.take`). A `mutable` declared `slice of T` with any other value is `slice_position` at `slice`, as before.
+`region_take` gives a slice, and a slice from a region is held by a `mutable` declared with its type: `mutable samples: slice of f32 = region_take(edit memory, count: frames) otherwise ... end otherwise`. The declared type gives T, any value type. That is the only place `region_take` may appear: anywhere else it is `slice_position` at its name (`slice_position.take`). A `mutable` declared `slice of T` with any other value is `slice_position` at `slice`, as before.
 
-Such a variable does what a slice parameter does: index it, `set` its elements, loop over it with `for`, take its `length`, take a slice of it with `from ... until`, and pass it on as a slice, `inout` to change its elements. It is never copied, returned or stored: `set samples to ...` is `not_assignable` at `samples` (`not_assignable.slice`). A `let` may name a slice of it (section 7.3). Every element starts at zero: integers 0, floats `0.0`, `false`, `none`, a choice's first variant with its data zero, and so on inside arrays and structs.
+Such a variable does what a slice parameter does: index it, `set` its elements, loop over it with `for`, take its `length`, take a slice of it with `from ... until`, and pass it on as a slice, `edit` to change its elements. It is never copied, returned or stored: `set samples to ...` is `not_assignable` at `samples` (`not_assignable.slice`). A `let` may name a slice of it (section 7.3). Every element starts at zero: integers 0, floats `0.0`, `false`, `none`, a choice's first variant with its data zero, and so on inside arrays and structs.
 
 Its memory belongs to the region. Once the region is released (or passed on with `sink`), using a slice taken from it is `handle_used_after_close` at the slice's name (`handle_used_after_close.slice`), by the handle walk (section 11.3). Memory is taken in order and never given back on its own: the whole region is released at once. A path that ends in `exit` releases nothing.
 
@@ -834,9 +838,9 @@ A **queue** carries messages of one value type between threads. It holds at most
 
 | Function | Signature |
 |---|---|
-| `queue_create` | `takes capacity: u64 returns queue of T fails memory_error` — room for `capacity` messages, from 1 to 16777216; otherwise it fails with `no_room` |
-| `queue_send` | `takes inout messages: queue of T, message: T fails queue_error` — adds a copy of `message`; fails with `full` when `capacity` messages are waiting |
-| `queue_receive` | `takes inout messages: queue of T returns optional T` — takes the oldest message, or gives `none` when there is none |
+| `queue_create` | `takes view capacity: u64 returns queue of T fails memory_error` — room for `capacity` messages, from 1 to 16777216; otherwise it fails with `no_room` |
+| `queue_send` | `takes edit messages: queue of T, view message: T fails queue_error` — adds a copy of `message`; fails with `full` when `capacity` messages are waiting |
+| `queue_receive` | `takes edit messages: queue of T returns optional T` — takes the oldest message, or gives `none` when there is none |
 | `queue_release` | `takes sink messages: queue of T` — gives the queue's memory back |
 
 `T` in `queue_create` comes from the queue type expected where the call is: the declared type of the `mutable` that holds it, `mutable notes: queue of note = queue_create(capacity: 64) otherwise ... end otherwise`, or the result type of the function, for `return queue_create(...)`. With no queue type expected: `no_type_context` at `queue_create` (`no_type_context.queue`). In `queue_send`, `message` is expected as `T`; in `queue_receive` the result is `optional T`.
@@ -853,10 +857,10 @@ An **audio device** plays blocks of samples as a program writes them, at the dev
 
 | Function | Signature |
 |---|---|
-| `audio_open` | `takes rate: u32, channels: u32, frames: u32 returns audio fails audio_error` — the system's default output, playing blocks of `frames` frames |
-| `audio_record` | `takes path: slice of u8, rate: u32, channels: u32, frames: u32, paced: bool returns audio fails audio_error` — a device that writes a WAV file at `path` instead of playing |
-| `audio_write` | `takes inout device: audio, samples: slice of f32 fails audio_error` — one block; waits while the device has no room |
-| `audio_late_blocks` | `takes inout device: audio returns u64` — how many blocks the device has played as silence because they weren't written in time |
+| `audio_open` | `takes view rate: u32, view channels: u32, view frames: u32 returns audio fails audio_error` — the system's default output, playing blocks of `frames` frames |
+| `audio_record` | `takes view path: slice of u8, view rate: u32, view channels: u32, view frames: u32, view paced: bool returns audio fails audio_error` — a device that writes a WAV file at `path` instead of playing |
+| `audio_write` | `takes edit device: audio, view samples: slice of f32 fails audio_error` — one block; waits while the device has no room |
+| `audio_late_blocks` | `takes edit device: audio returns u64` — how many blocks the device has played as silence because they weren't written in time |
 | `audio_close` | `takes sink device: audio fails audio_error` — plays or records what was written, then closes |
 
 - `rate` is 8000 to 192000 frames a second, `channels` 1 or 2, and `frames` 16 to 4096. Otherwise `bad_format`, and nothing is opened or created. A device that can't play the format also fails with `bad_format`.
@@ -876,8 +880,8 @@ An **audio device** plays blocks of samples as a program writes them, at the dev
 
 | Function | Signature |
 |---|---|
-| `midi_open` | `takes name: slice of u8 returns midi fails midi_error` — listens to every MIDI source present now, and to a new virtual destination called `name` that other programs can send to |
-| `midi_receive` | `takes inout input: midi returns optional midi_message` — the oldest message not yet received, or `none`; never waits |
+| `midi_open` | `takes view name: slice of u8 returns midi fails midi_error` — listens to every MIDI source present now, and to a new virtual destination called `name` that other programs can send to |
+| `midi_receive` | `takes edit input: midi returns optional midi_message` — the oldest message not yet received, or `none`; never waits |
 | `midi_close` | `takes sink input: midi` |
 
 - `midi_message` is a built-in struct (section 5) with the fields `status`, `first` and `second`, all `u8`. `status` is the status byte: the kind of message in its high four bits, the channel (0 to 15) in its low four. `first` and `second` are its data bytes, 0 when it has fewer.
@@ -892,9 +896,9 @@ A **table** finds a value by its key, a run of bytes, such as a name. It holds a
 
 | Function | Signature |
 |---|---|
-| `table_create` | `takes capacity: u64 returns table of T fails memory_error` — room for `capacity` keys, from 1 to 16777216; otherwise it fails with `no_room` |
-| `table_put` | `takes inout entries: table of T, key: slice of u8, value: T fails memory_error` — gives `key` the value `value`, in place of any value it had; fails with `no_room` when `key` is new and the table holds `capacity` keys |
-| `table_find` | `takes inout entries: table of T, key: slice of u8 returns optional T` — the value of `key`, or `none` when the table doesn't hold it |
+| `table_create` | `takes view capacity: u64 returns table of T fails memory_error` — room for `capacity` keys, from 1 to 16777216; otherwise it fails with `no_room` |
+| `table_put` | `takes edit entries: table of T, view key: slice of u8, view value: T fails memory_error` — gives `key` the value `value`, in place of any value it had; fails with `no_room` when `key` is new and the table holds `capacity` keys |
+| `table_find` | `takes edit entries: table of T, view key: slice of u8 returns optional T` — the value of `key`, or `none` when the table doesn't hold it |
 | `table_release` | `takes sink entries: table of T` — gives the table's memory back |
 
 `T` in `table_create` comes from the table type expected where the call is, as for `queue_create` (section 9.7): with none, `no_type_context` at `table_create` (`no_type_context.table`). In `table_put`, `value` is expected as `T`; in `table_find` the result is `optional T`. A missing key is `none`, so nothing is guessed: the program says what a missing key means.
@@ -967,8 +971,8 @@ The compiler stops at the first error, in this order:
 For each function and test, walk the body in source order, keeping a state (live or consumed) for each handle variable in scope:
 
 - A `mutable` holding a handle starts live after its statement.
-- An argument `sink name`, labeled or not, or `return name;`: if `name` is consumed, `handle_used_after_close`; otherwise it becomes consumed. An argument `inout name` when consumed: `handle_used_after_close`.
-- A `mutable` whose value is `region_take(inout memory, ...)` is a slice of `memory`, and so is a `let` whose value is a path that starts with the name of a slice of `memory`. Wherever a path starts with its name, if `memory` is consumed: `handle_used_after_close.slice` at the name.
+- An argument `sink name`, labeled or not, or `return name;`: if `name` is consumed, `handle_used_after_close`; otherwise it becomes consumed. An argument `edit name` when consumed: `handle_used_after_close`.
+- A `mutable` whose value is `region_take(edit memory, ...)` is a slice of `memory`, and so is a `let` whose value is a path that starts with the name of a slice of `memory`. Wherever a path starts with its name, if `memory` is consumed: `handle_used_after_close.slice` at the name.
 - `if`: walk the then-block, then the else-block (if any), each from the state before the `if`. Then merge the branches that don't end: if they disagree on any handle, `handle_maybe_closed` at `if`. If all branches end, the code after is unreachable anyway. `match` works the same over its arms, in order.
 - `while` and `for`: walk the body from the state before the loop. A handle declared outside the loop must have its starting state at the body's end and at each `break` and `continue` inside it (not inside a nested loop): otherwise `handle_closed_in_loop` there.
 - At `return`, `fail`, `break` and `continue`: every handle that is live and declared in a scope this statement leaves (for `return` and `fail`: all of them) is `handle_not_closed` at the keyword. The handle returned by `return name;` is consumed first.
