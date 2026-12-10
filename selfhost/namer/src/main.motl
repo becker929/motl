@@ -4,28 +4,22 @@
 // what each name means, as the hidden
 // `motlc names INPUT` does. The first
 // name error is printed instead, as
-// motlc reports it. A file that
-// doesn't lex or parse gets its first
-// error, as motltree prints it.
+// motlc reports it; for another kind
+// of error, only its code.
 use front.checks;
 use front.lexer;
 use front.nodes;
 use front.parser;
 use front.problem;
 use front.reader;
-use front.report;
-use names.errors;
-use names.listing;
+use checking;
+use config;
+use folder;
 use names.program;
-use names.steps;
 
 // A region's first block: more blocks
 // come as it is taken from.
 constant region_start: u64 = 4_194_304;
-
-// Room for an error's two lines and
-// the values they name.
-constant message_room: u64 = 65_536;
 
 function main
  let count: u64 = argument_count();
@@ -56,8 +50,14 @@ function main
    edit buffer: path) otherwise
   exit(code: 2);
  end otherwise
- let status: u64 =
-   read_file(edit memory, path);
+ mutable status: u64 = 0;
+ if folder.is_folder(path) then
+  set status to folder.check_folder(
+    edit memory, path);
+ else
+  set status to
+    read_file(edit memory, path);
+ end if
  region_release(sink memory);
  exit(code: convert status to i64);
 end function
@@ -153,7 +153,7 @@ function parse_file
  mutable out: slice of u8 =
    region_take(edit memory,
    count: add(size,
-   message_room)) otherwise
+   checking.message_room)) otherwise
   exit(code: 2);
  end otherwise
  mutable tokens: slice of lexer.token =
@@ -166,9 +166,7 @@ function parse_file
    edit points, edit work);
  if not_equal(checked.key,
    problem.no_key) then
-  report.print_problem(text, tokens,
-    found: checked, edit out);
-  return 1;
+  return stopped_at(found: checked);
  end if
  mutable comments: slice of lexer.comment =
    region_take(edit memory,
@@ -194,9 +192,8 @@ function parse_file
    parser.parse(text, edit tokens,
    edit tree, count, stopped);
  if parsed.failed then
-  report.print_problem(text, tokens,
-    found: parsed.problem, edit out);
-  return 1;
+  return stopped_at(
+    found: parsed.problem);
  end if
  return check_file(edit memory, text,
    tokens: tokens from 0 until count,
@@ -229,151 +226,41 @@ function check_file
    nodes: 0, package: 0));
  let all_lexicons: array 8 of bool =
    fill(value: true);
+ let used: array 32 of bool =
+   fill(value: false);
+ let package_made: program.package =
+   make program.package(
+   lexicons: all_lexicons, first: true,
+   name: empty, glossary: empty, used);
  let packages: array 1 of program.package =
-   fill(
-   value: make program.package(
-   lexicons: all_lexicons,
-   first: true));
+   fill(value: package_made);
  let read: program.loaded =
    make program.loaded(text, tokens,
    tree, paths: "main", packages,
    modules, module_count: 1,
    single: true);
- return check_modules(edit memory, read,
-   room: count, edit out);
-end function
-
-// Checks the names of the modules
-// given: the exit status. room is how
-// many tokens there are in all.
-function check_modules
-  takes edit memory: region,
-  view read: program.loaded,
-  view room: u64, edit out: slice of u8
-  returns u64
- mutable items: slice of program.item =
-   region_take(edit memory,
-   count: room) otherwise
-  exit(code: 2);
- end otherwise
- mutable spelled: slice of program.spelling =
-   region_take(edit memory,
-   count: room) otherwise
-  exit(code: 2);
- end otherwise
- mutable values: slice of u8 =
-   region_take(edit memory,
-   count: message_room) otherwise
-  exit(code: 2);
- end otherwise
- let letters: u64 =
-   length(values: read.text);
- mutable distances: slice of u64 =
-   region_take(edit memory,
-   count: add(letters, 2)) otherwise
-  exit(code: 2);
- end otherwise
- mutable links: slice of program.link =
-   region_take(edit memory,
-   count: room) otherwise
-  exit(code: 2);
- end otherwise
- mutable locals: slice of program.local =
-   region_take(edit memory,
-   count: room) otherwise
-  exit(code: 2);
- end otherwise
- mutable reach: slice of u64 =
-   region_take(edit memory,
-   count: room) otherwise
-  exit(code: 2);
- end otherwise
- mutable holders: slice of program.slice_holder =
-   region_take(edit memory,
-   count: room) otherwise
-  exit(code: 2);
- end otherwise
- return start_checks(read, edit out,
-   edit items, edit spelled,
-   edit values, edit distances,
-   edit links, edit locals, edit reach,
-   edit holders);
-end function
-
-// The checker, holding the room taken
-// from the region: a struct may hold
-// it only as a parameter, so it is
-// made here. Then the checks: the exit
-// status.
-function start_checks
-  takes view read: program.loaded,
-  edit out: slice of u8,
-  edit items: slice of program.item,
-  edit spelled: slice of program.spelling,
-  edit values: slice of u8,
-  edit distances: slice of u64,
-  edit links: slice of program.link,
-  edit locals: slice of program.local,
-  edit reach: slice of u64,
-  edit holders: slice of program.slice_holder
-  returns u64
- mutable check: program.checker =
-   make program.checker(text: read.text,
-   tokens: read.tokens, tree: read.tree,
-   paths: read.paths,
-   packages: read.packages,
-   modules: read.modules,
-   module_count: read.module_count,
-   single: read.single, edit items,
-   item_count: 0, edit spelled,
-   edit values, value_size: 0, edit out,
-   out_size: 0, edit distances,
-   edit links, link_count: 0,
-   edit locals, local_count: 0,
-   edit reach, reach_count: 0,
-   edit holders, holder_count: 0,
-   item: 0,
-   declaring: program.none_here,
-   printing: false, module: 0,
-   problem: make program.error(
-   key: program.none_here, rank: 0,
+ let none_pending: array 1 of program.pending_name =
+   fill(
+   value: make program.pending_name(
+   run: empty, package: 0, module: 0,
    line: 0, column: 0));
- return run_checks(edit check);
+ return checking.check_modules(
+   edit memory, read, room: count,
+   edit out,
+   pending: none_pending from 0 until 0,
+   ended: make checking.outcome(
+   stopped: config.stop.none_stop,
+   problem: 0));
 end function
 
-// Checks the names, then prints the
-// table or the first error: the exit
-// status.
-function run_checks
-  takes edit check: program.checker
+// The code of a problem, as motlc names
+// prints it: exit status 3.
+function stopped_at
+  takes view found: problem.problem
   returns u64
- mutable entries: table of u8 =
-   table_create(
-   capacity: 8_192) otherwise
-  exit(code: 2);
- end otherwise
- mutable glossary: table of u64 =
-   table_create(
-   capacity: 1_024) otherwise
-  table_release(sink entries);
-  exit(code: 2);
- end otherwise
- let declarations: bool =
-   equal(argument_count(), 2);
- let clean: bool =
-   steps.check_names(edit check,
-   edit entries, edit glossary,
-   with_bodies: not(declarations));
- table_release(sink entries);
- table_release(sink entries: glossary);
- if not(clean) then
-  errors.print_found(check);
-  return 1;
- end if
- if declarations then
-  listing.print_table(edit check);
-  return 0;
- end if
- steps.print_names(edit check);
- return 0;
+ checking.print_stop(
+   ended: make checking.outcome(
+   stopped: config.stop.problem,
+   problem: found.key));
+ return 3;
 end function

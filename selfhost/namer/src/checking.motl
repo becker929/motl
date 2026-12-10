@@ -1,0 +1,214 @@
+// checking: the name checks of the
+// modules read, then the table of what
+// each name means or the first error,
+// as motlc names prints them.
+use front.report;
+use config;
+use names.errors;
+use names.listing;
+use names.program;
+use names.steps;
+
+// Room for an error's two lines and
+// the values they name.
+public constant message_room: u64 =
+  65_536;
+
+// Why reading stopped before the
+// checks, if it did: the code motlc
+// names gives, and for a problem in a
+// file, its key.
+public struct outcome
+ stopped: config.stop
+ problem: u64
+end struct
+
+// Checks the names of the modules
+// given, after the names pending: the
+// exit status. room is how many tokens
+// there are in all.
+public function check_modules
+  takes edit memory: region,
+  view read: program.loaded,
+  view room: u64, edit out: slice of u8,
+  view pending: slice of program.pending_name,
+  view ended: outcome returns u64
+ mutable items: slice of program.item =
+   region_take(edit memory,
+   count: room) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable spelled: slice of program.spelling =
+   region_take(edit memory,
+   count: room) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable values: slice of u8 =
+   region_take(edit memory,
+   count: message_room) otherwise
+  exit(code: 2);
+ end otherwise
+ let letters: u64 =
+   length(values: read.text);
+ mutable distances: slice of u64 =
+   region_take(edit memory,
+   count: add(letters, 2)) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable links: slice of program.link =
+   region_take(edit memory,
+   count: room) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable locals: slice of program.local =
+   region_take(edit memory,
+   count: room) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable reach: slice of u64 =
+   region_take(edit memory,
+   count: room) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable holders: slice of program.slice_holder =
+   region_take(edit memory,
+   count: room) otherwise
+  exit(code: 2);
+ end otherwise
+ return start_checks(read, pending,
+   ended, edit out, edit items,
+   edit spelled, edit values,
+   edit distances, edit links,
+   edit locals, edit reach,
+   edit holders);
+end function
+
+// The checker, holding the room taken
+// from the region: a struct may hold
+// it only as a parameter, so it is
+// made here. Then the checks: the exit
+// status.
+function start_checks
+  takes view read: program.loaded,
+  view pending: slice of program.pending_name,
+  view ended: outcome,
+  edit out: slice of u8,
+  edit items: slice of program.item,
+  edit spelled: slice of program.spelling,
+  edit values: slice of u8,
+  edit distances: slice of u64,
+  edit links: slice of program.link,
+  edit locals: slice of program.local,
+  edit reach: slice of u64,
+  edit holders: slice of program.slice_holder
+  returns u64
+ mutable check: program.checker =
+   make program.checker(text: read.text,
+   tokens: read.tokens, tree: read.tree,
+   paths: read.paths,
+   packages: read.packages,
+   modules: read.modules,
+   module_count: read.module_count,
+   single: read.single, edit items,
+   item_count: 0, edit spelled,
+   edit values, value_size: 0, edit out,
+   out_size: 0, edit distances,
+   edit links, link_count: 0,
+   edit locals, local_count: 0,
+   edit reach, reach_count: 0,
+   edit holders, holder_count: 0,
+   item: 0,
+   declaring: program.none_here,
+   printing: false, module: 0,
+   problem: make program.error(
+   key: program.none_here, rank: 0,
+   line: 0, column: 0));
+ return run_checks(edit check, pending,
+   ended);
+end function
+
+// Spells the names pending, then
+// checks the names, then prints the
+// table or the first error: the exit
+// status.
+function run_checks
+  takes edit check: program.checker,
+  view pending: slice of program.pending_name,
+  view ended: outcome returns u64
+ mutable entries: table of u8 =
+   table_create(
+   capacity: 8_192) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable glossary: table of u64 =
+   table_create(
+   capacity: 1_024) otherwise
+  table_release(sink entries);
+  exit(code: 2);
+ end otherwise
+ let status: u64 =
+   checks_after(edit check,
+   edit entries, edit glossary, pending,
+   ended);
+ table_release(sink entries);
+ table_release(sink entries: glossary);
+ return status;
+end function
+
+// The checks, once the tables are made:
+// the exit status.
+function checks_after
+  takes edit check: program.checker,
+  edit entries: table of u8,
+  edit glossary: table of u64,
+  view pending: slice of program.pending_name,
+  view ended: outcome returns u64
+ if not(
+   steps.check_pending(edit check,
+   edit entries, edit glossary,
+   pending)) then
+  errors.print_found(check);
+  return 1;
+ end if
+ if not_equal(ended.stopped,
+   config.stop.none_stop) then
+  print_stop(ended);
+  return 3;
+ end if
+ let declarations: bool =
+   equal(argument_count(), 2);
+ let clean: bool =
+   steps.check_names(edit check,
+   edit entries, edit glossary,
+   with_bodies: not(declarations));
+ if not(clean) then
+  errors.print_found(check);
+  return 1;
+ end if
+ if declarations then
+  listing.print_table(edit check);
+  return 0;
+ end if
+ steps.print_names(edit check);
+ return 0;
+end function
+
+// Prints why reading stopped, as motlc
+// names does: `not a name error: CODE`.
+public function print_stop
+  takes view ended: outcome
+ print(text: "not a name error: ");
+ match ended.stopped
+  when config.stop.bad_config then
+   print(text: "bad_config");
+  when config.stop.bad_whitespace then
+   print(text: "bad_whitespace");
+  when config.stop.bad_module_name then
+   print(text: "bad_module_name");
+  when config.stop.problem then
+   report.print_code(
+     key: ended.problem);
+  else
+ end match
+ print(text: "\n");
+end function

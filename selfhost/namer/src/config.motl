@@ -1,0 +1,959 @@
+// config: a package's motl.toml and
+// glossary.txt, as rust/src/package.rs
+// reads them (SPEC.md sections 12.1
+// and 12.3). Each is checked line by
+// line; the first thing wrong stops
+// the load, and motlc names says only
+// its code. The name, the lexicons
+// and the folders used are kept.
+use front.words;
+use names.lexicon;
+use names.program;
+
+// Why a load stopped, if it did: the
+// code motlc names gives.
+public choice stop
+ none_stop
+ bad_config
+ bad_whitespace
+ bad_module_name
+ problem
+end choice
+
+// What motl.toml says: whether the
+// package is a program, its name in
+// text and where it is, the lexicons it
+// uses, a flag each, and the folders
+// it uses, in text.
+public struct settings
+ stopped: stop
+ runs: bool
+ name: program.range
+ line: u64
+ lexicons: array 8 of bool
+ uses: array 16 of program.range
+ use_count: u64
+end struct
+
+// The keys of motl.toml, in order.
+constant keys: array of u8 =
+  bytes_of(
+  text: "name kind stack_budget lexicons uses");
+
+// How many keys must be given.
+constant required_keys: u64 = 4;
+
+// One line of a file: where it starts
+// and ends in text, and how many
+// lines it ends.
+struct line_at
+ first: u64
+ last: u64
+ count: u64
+end struct
+
+// A key and its value on a line, in
+// text.
+struct pair
+ key: program.range
+ value: program.range
+end struct
+
+// Reads motl.toml, at run in text.
+public function read_settings
+  takes view text: slice of u8,
+  view run: program.range
+  returns settings
+ mutable found: settings =
+   make settings(
+   stopped: stop.none_stop, runs: true,
+   name: run, line: 0,
+   lexicons: fill(value: false),
+   uses: fill(value: run),
+   use_count: 0);
+ if has_byte(text, run,
+   letter: '\t') then
+  set found.stopped to
+    stop.bad_whitespace;
+  return found;
+ end if
+ mutable seen: u64 = 0;
+ mutable here: line_at =
+   make line_at(first: run.first,
+   last: run.first, count: 0);
+ while less(here.last, run.last) do
+  set here to
+    next_line(text, run, after: here);
+  if is_setting(text, line: here) then
+   read_line(text, line: here,
+     edit found, edit seen);
+  end if
+  if not_equal(found.stopped,
+    stop.none_stop) then
+   return found;
+  end if
+ end while
+ if less(seen, required_keys) then
+  set found.stopped to stop.bad_config;
+ end if
+ return found;
+end function
+
+// The line after the one before, in
+// run: its first byte and the one past
+// its last, before its line break.
+function next_line
+  takes view text: slice of u8,
+  view run: program.range,
+  view after: line_at returns line_at
+ mutable first: u64 = after.last;
+ if greater(after.count, 0) then
+  set first to add(first, 1);
+ end if
+ mutable last: u64 = first;
+ while less(last, run.last) do
+  if byte_is(text, place: last,
+    letter: '\n') then
+   return make line_at(first, last,
+     count: add(after.count, 1));
+  end if
+  set last to add(last, 1);
+ end while
+ return make line_at(first, last,
+   count: add(after.count, 1));
+end function
+
+// The byte at place of text, or 0.
+public function byte_of
+  takes view text: slice of u8,
+  view place: u64 returns u8
+ let letter: u8 =
+   text at place otherwise
+  return 0;
+ end otherwise
+ return letter;
+end function
+
+// Whether letter is somewhere in run.
+public function has_byte
+  takes view text: slice of u8,
+  view run: program.range,
+  view letter: u8 returns bool
+ for place in run.first until run.last
+   do
+  if equal(byte_of(text, place),
+    letter) then
+   return true;
+  end if
+ end for
+ return false;
+end function
+
+// Whether a line says something: it is
+// neither empty nor a comment.
+function is_setting
+  takes view text: slice of u8,
+  view line: line_at returns bool
+ if equal(line.first, line.last) then
+  return false;
+ end if
+ return byte_is_not(text,
+   place: line.first, letter: '#');
+end function
+
+// One `key = value` line: the key must
+// be the next one, and its value right.
+function read_line
+  takes view text: slice of u8,
+  view line: line_at,
+  edit found: settings, edit seen: u64
+ let split: pair = pair_of(text, line);
+ if not(good_pair(text, split)) then
+  set found.stopped to stop.bad_config;
+  return;
+ end if
+ let index: u64 =
+   words.find_word(list: keys, text,
+   first: split.key.first,
+   last: split.key.last);
+ if not_equal(index, seen) then
+  set found.stopped to stop.bad_config;
+  return;
+ end if
+ set seen to add(seen, 1);
+ read_value(text, index, split,
+   edit found);
+ if equal(index, 0) then
+  set found.line to line.count;
+ end if
+end function
+
+// The key and the value of a line: the
+// parts before and after its first
+// ` = `, or an empty key if it has
+// none.
+function pair_of
+  takes view text: slice of u8,
+  view line: line_at returns pair
+ for place in line.first until line.last
+   do
+  if is_equals(text, place) then
+   let key: program.range =
+     make program.range(
+     first: line.first, last: place);
+   let value: program.range =
+     make program.range(
+     first: add(place, 3),
+     last: line.last);
+   return make pair(key, value);
+  end if
+ end for
+ let empty: program.range =
+   make program.range(first: line.first,
+   last: line.first);
+ return make pair(key: empty,
+   value: empty);
+end function
+
+// Whether ` = ` starts at place.
+function is_equals
+  takes view text: slice of u8,
+  view place: u64 returns bool
+ let space: bool =
+   byte_is(text, place, letter: ' ');
+ let sign: bool =
+   byte_is(text, place: add(place, 1),
+   letter: '=');
+ let after: bool =
+   byte_is(text, place: add(place, 2),
+   letter: ' ');
+ return and(space, and(sign, after));
+end function
+
+// Whether a key and a value are well
+// made: neither empty, no space or `=`
+// in the key, no space first in the
+// value.
+function good_pair
+  takes view text: slice of u8,
+  view split: pair returns bool
+ let key: program.range = split.key;
+ let value: program.range = split.value;
+ if or(equal(key.first, key.last),
+   greater_or_equal(value.first,
+   value.last)) then
+  return false;
+ end if
+ if or(
+   has_byte(text, run: key,
+   letter: ' '),
+   has_byte(text, run: key,
+   letter: '=')) then
+  return false;
+ end if
+ return byte_is_not(text,
+   place: value.first, letter: ' ');
+end function
+
+// The value of key number index.
+function read_value
+  takes view text: slice of u8,
+  view index: u64, view split: pair,
+  edit found: settings
+ let value: program.range = split.value;
+ match index
+  when 0 then
+   read_name(text, value, edit found);
+  when 1 then
+   read_kind(text, value, edit found);
+  when 2 then
+   read_budget(text, value, edit found);
+  when 3 then
+   read_lexicons(text, value,
+     edit found);
+  else
+   read_uses(text, value, edit found);
+ end match
+end function
+
+// `stack_budget = NUMBER`.
+function read_budget
+  takes view text: slice of u8,
+  view value: program.range,
+  edit found: settings
+ if not(good_budget(text, value)) then
+  set found.stopped to stop.bad_config;
+ end if
+end function
+
+// `name = "NAME"`: a quoted name.
+function read_name
+  takes view text: slice of u8,
+  view value: program.range,
+  edit found: settings
+ let inside: program.range =
+   quoted(text, value);
+ if not(is_name(text, run: inside)) then
+  set found.stopped to stop.bad_config;
+  return;
+ end if
+ set found.name to inside;
+end function
+
+// The run inside the quotes of value,
+// or an empty one if it isn't quoted.
+function quoted
+  takes view text: slice of u8,
+  view value: program.range
+  returns program.range
+ let empty: program.range =
+   make program.range(
+   first: value.first,
+   last: value.first);
+ if less(
+   subtract(value.last, value.first),
+   2) then
+  return empty;
+ end if
+ let open: bool =
+   byte_is(text, place: value.first,
+   letter: '"');
+ let close: bool =
+   byte_is(text,
+   place: subtract(value.last, 1),
+   letter: '"');
+ if not(and(open, close)) then
+  return empty;
+ end if
+ return make program.range(
+   first: add(value.first, 1),
+   last: subtract(value.last, 1));
+end function
+
+// Whether run is a name as motl.toml
+// and
+// module paths need: 2 to 31 lowercase
+// letters, digits and `_`, a letter
+// first, no `_` last or twice running.
+public function is_name
+  takes view text: slice of u8,
+  view run: program.range returns bool
+ let size: u64 =
+   subtract(run.last, run.first);
+ if or(less(size, 2),
+   greater(size, 31)) then
+  return false;
+ end if
+ let first_letter: u8 =
+   byte_of(text, place: run.first);
+ if not(
+   is_lower(letter: first_letter)) then
+  return false;
+ end if
+ if byte_is(text,
+   place: subtract(run.last, 1),
+   letter: '_') then
+  return false;
+ end if
+ return good_letters(text, run);
+end function
+
+// Whether each byte of run is a
+// lowercase letter, a digit or a `_`
+// not after another.
+function good_letters
+  takes view text: slice of u8,
+  view run: program.range returns bool
+ mutable before: u8 = 0;
+ for place in run.first until run.last
+   do
+  let letter: u8 = byte_of(text, place);
+  let lower: bool = is_lower(letter);
+  let digit: bool = is_digit(letter);
+  let line: bool = equal(letter, '_');
+  let allowed: bool =
+    or(or(lower, digit), line);
+  if not(allowed) then
+   return false;
+  end if
+  if and(line, equal(before, '_')) then
+   return false;
+  end if
+  set before to letter;
+ end for
+ return true;
+end function
+
+// Whether letter is a lowercase letter.
+public function is_lower
+  takes view letter: u8 returns bool
+ return and(
+   greater_or_equal(letter, 'a'),
+   less_or_equal(letter, 'z'));
+end function
+
+// Whether letter is a digit.
+public function is_digit
+  takes view letter: u8 returns bool
+ return and(
+   greater_or_equal(letter, '0'),
+   less_or_equal(letter, '9'));
+end function
+
+// `kind = "program"` or "library".
+function read_kind
+  takes view text: slice of u8,
+  view value: program.range,
+  edit found: settings
+ if text_is(text, run: value,
+   word: "\"program\"") then
+  set found.runs to true;
+  return;
+ end if
+ if text_is(text, run: value,
+   word: "\"library\"") then
+  set found.runs to false;
+  return;
+ end if
+ set found.stopped to stop.bad_config;
+end function
+
+// Whether run of text is word.
+public function text_is
+  takes view text: slice of u8,
+  view run: program.range,
+  view word: slice of u8 returns bool
+ return words.same_bytes(list: word,
+   start: 0,
+   after: length(values: word), text,
+   first: run.first, last: run.last);
+end function
+
+// Whether a stack budget is digits, no
+// 0 first, from 4096 to 67108864.
+function good_budget
+  takes view text: slice of u8,
+  view value: program.range returns bool
+ let size: u64 =
+   subtract(value.last, value.first);
+ if or(greater(size, 9),
+   byte_is(text, place: value.first,
+   letter: '0')) then
+  return false;
+ end if
+ mutable total: u64 = 0;
+ for place in value.first until value.last
+   do
+  let letter: u8 = byte_of(text, place);
+  if not(is_digit(letter)) then
+   return false;
+  end if
+  set total to add(multiply(total, 10),
+    convert subtract(letter,
+    '0') to u64);
+ end for
+ let low: bool =
+   greater_or_equal(total, 4_096);
+ return and(low,
+   less_or_equal(total, 67_108_864));
+end function
+
+// An entry of a list value: its run
+// inside its quotes, where the next one
+// starts, whether it is the last, and
+// whether it is well made.
+struct entry_at
+ run: program.range
+ next: u64
+ last: bool
+ good: bool
+end struct
+
+// The entry of a list that starts at
+// start: `"..."`, then `]` or `, `.
+// For folders its bytes are letters,
+// digits, `_`, `.` and `/`; else
+// letters and digits.
+function entry_from
+  takes view text: slice of u8,
+  view value: program.range,
+  view start: u64, view folders: bool
+  returns entry_at
+ let bad: entry_at =
+   make entry_at(
+   run: make program.range(first: start,
+   last: start), next: start,
+   last: true, good: false);
+ if byte_is_not(text, place: start,
+   letter: '"') then
+  return bad;
+ end if
+ mutable after: u64 = add(start, 1);
+ while is_allowed(
+   letter: byte_of(text, place: after),
+   folders) do
+  set after to add(after, 1);
+ end while
+ if byte_is_not(text, place: after,
+   letter: '"') then
+  return bad;
+ end if
+ let run: program.range =
+   make program.range(
+   first: add(start, 1), last: after);
+ return ending(text, value, run);
+end function
+
+// The entry run, ended right: by the
+// list's `]` or by `, ` and more.
+function ending
+  takes view text: slice of u8,
+  view value: program.range,
+  view run: program.range
+  returns entry_at
+ let close: u64 = add(run.last, 1);
+ let end_place: u64 =
+   subtract(value.last, 1);
+ if equal(close, end_place) then
+  return make entry_at(run, next: close,
+    last: true, good: true);
+ end if
+ let comma: bool =
+   byte_is(text, place: close,
+   letter: ',');
+ let space: bool =
+   byte_is(text, place: add(close, 1),
+   letter: ' ');
+ let next: u64 = add(close, 2);
+ let more: bool = less(next, end_place);
+ let good: bool =
+   and(and(comma, space), more);
+ return make entry_at(run, next,
+   last: false, good);
+end function
+
+// Whether letter may be in an entry.
+function is_allowed
+  takes view letter: u8,
+  view folders: bool returns bool
+ let lower: bool = is_lower(letter);
+ let digit: bool = is_digit(letter);
+ if or(lower, digit) then
+  return true;
+ end if
+ if not(folders) then
+  return false;
+ end if
+ let line: bool = equal(letter, '_');
+ let dot: bool = equal(letter, '.');
+ let divider: bool = equal(letter, '/');
+ return or(line, or(dot, divider));
+end function
+
+// Whether value is a list: `[`, then
+// `]` last.
+function is_list
+  takes view text: slice of u8,
+  view value: program.range returns bool
+ let open: bool =
+   byte_is(text, place: value.first,
+   letter: '[');
+ let close: bool =
+   byte_is(text,
+   place: subtract(value.last, 1),
+   letter: ']');
+ let long: bool =
+   greater_or_equal(
+   subtract(value.last, value.first),
+   2);
+ return and(long, and(open, close));
+end function
+
+// `lexicons = [...]`: each a lexicon
+// besides core, once.
+function read_lexicons
+  takes view text: slice of u8,
+  view value: program.range,
+  edit found: settings
+ if not(is_list(text, value)) then
+  set found.stopped to stop.bad_config;
+  return;
+ end if
+ mutable start: u64 =
+   add(value.first, 1);
+ mutable done: bool =
+   equal(start,
+   subtract(value.last, 1));
+ while not(done) do
+  let entry: entry_at =
+    entry_from(text, value, start,
+    folders: false);
+  if not(
+    add_lexicon(text, entry,
+    edit found)) then
+   set found.stopped to stop.bad_config;
+   return;
+  end if
+  set start to entry.next;
+  set done to entry.last;
+ end while
+end function
+
+// Marks the lexicon entry names as
+// used: whether it is well made, a
+// lexicon besides core, and new.
+function add_lexicon
+  takes view text: slice of u8,
+  view entry: entry_at,
+  edit found: settings returns bool
+ if not(entry.good) then
+  return false;
+ end if
+ let first_letter: u8 =
+   byte_of(text,
+   place: entry.run.first);
+ if not(
+   is_lower(letter: first_letter)) then
+  return false;
+ end if
+ let index: u64 =
+   words.find_word(
+   list: lexicon.lexicon_names, text,
+   first: entry.run.first,
+   last: entry.run.last);
+ if or(equal(index, words.missing),
+   equal(index, 0)) then
+  return false;
+ end if
+ let used: bool =
+   found.lexicons at index otherwise
+  return false;
+ end otherwise
+ if used then
+  return false;
+ end if
+ set found.lexicons at index to
+   true otherwise
+  return false;
+ end otherwise
+ return true;
+end function
+
+// `uses = [...]`: each a folder, once.
+function read_uses
+  takes view text: slice of u8,
+  view value: program.range,
+  edit found: settings
+ if not(is_list(text, value)) then
+  set found.stopped to stop.bad_config;
+  return;
+ end if
+ mutable start: u64 =
+   add(value.first, 1);
+ mutable done: bool =
+   equal(start,
+   subtract(value.last, 1));
+ while not(done) do
+  let entry: entry_at =
+    entry_from(text, value, start,
+    folders: true);
+  if not(
+    add_use(text, entry,
+    edit found)) then
+   set found.stopped to stop.bad_config;
+   return;
+  end if
+  set start to entry.next;
+  set done to entry.last;
+ end while
+end function
+
+// Keeps the folder entry names: whether
+// it is well made and new.
+function add_use
+  takes view text: slice of u8,
+  view entry: entry_at,
+  edit found: settings returns bool
+ if not(entry.good) then
+  return false;
+ end if
+ if not(
+   good_folder(text,
+   run: entry.run)) then
+  return false;
+ end if
+ for place in 0 until found.use_count do
+  let other: program.range =
+    found.uses at place otherwise
+   return false;
+  end otherwise
+  if same_run(text, one: other,
+    another: entry.run) then
+   return false;
+  end if
+ end for
+ set found.uses at found.use_count to
+   entry.run otherwise
+  return false;
+ end otherwise
+ set found.use_count to
+   add(found.use_count, 1);
+ return true;
+end function
+
+// Whether a folder is `..` parts, then
+// names, at least one.
+function good_folder
+  takes view text: slice of u8,
+  view run: program.range returns bool
+ mutable start: u64 = run.first;
+ mutable names: u64 = 0;
+ while less(start, run.last) do
+  let after: u64 =
+    part_end(text, start,
+    last: run.last, letter: '/');
+  let part: program.range =
+    make program.range(first: start,
+    last: after);
+  let up: bool =
+    text_is(text, run: part,
+    word: "..");
+  if and(up, greater(names, 0)) then
+   return false;
+  end if
+  let named: bool =
+    is_name(text, run: part);
+  if not(or(up, named)) then
+   return false;
+  end if
+  if not(up) then
+   set names to add(names, 1);
+  end if
+  set start to add(after, 1);
+ end while
+ let good_end: bool =
+   byte_is_not(text,
+   place: subtract(run.last, 1),
+   letter: '/');
+ return and(greater(names, 0),
+   good_end);
+end function
+
+// Where the part that starts at start
+// ends: at letter or at last.
+public function part_end
+  takes view text: slice of u8,
+  view start: u64, view last: u64,
+  view letter: u8 returns u64
+ mutable here: u64 = start;
+ while less(here, last) do
+  if equal(byte_of(text, place: here),
+    letter) then
+   return here;
+  end if
+  set here to add(here, 1);
+ end while
+ return last;
+end function
+
+// Whether two runs of text hold the
+// same bytes.
+public function same_run
+  takes view text: slice of u8,
+  view one: program.range,
+  view another: program.range
+  returns bool
+ return words.same_bytes(list: text,
+   start: one.first, after: one.last,
+   text, first: another.first,
+   last: another.last);
+end function
+
+// Checks glossary.txt, at run in text:
+// what stops the load, if anything.
+public function check_glossary
+  takes view text: slice of u8,
+  view run: program.range returns stop
+ let tab: bool =
+   has_byte(text, run, letter: '\t');
+ if or(tab,
+   has_byte(text, run,
+   letter: '\r')) then
+  return stop.bad_whitespace;
+ end if
+ mutable here: line_at =
+   make line_at(first: run.first,
+   last: run.first, count: 0);
+ mutable before: program.range =
+   make program.range(first: 0,
+   last: 0);
+ while less(here.last, run.last) do
+  set here to
+    next_line(text, run, after: here);
+  let stopped: stop =
+    glossary_line(text, run, line: here,
+    edit before);
+  if not_equal(stopped,
+    stop.none_stop) then
+   return stopped;
+  end if
+ end while
+ return stop.none_stop;
+end function
+
+// Checks one line of a glossary: a word
+// defined once. before is the word on
+// the line before.
+function glossary_line
+  takes view text: slice of u8,
+  view run: program.range,
+  view line: line_at,
+  edit before: program.range
+  returns stop
+ if not(is_setting(text, line)) then
+  return stop.none_stop;
+ end if
+ let word: program.range =
+   glossary_word(text, line);
+ if equal(word.first, word.last) then
+  return stop.bad_config;
+ end if
+ if defined_again(text, run, word,
+   before) then
+  return stop.bad_config;
+ end if
+ set before to word;
+ return stop.none_stop;
+end function
+
+// The word a glossary line defines, or
+// an empty run if the line isn't
+// `word: meaning`.
+function glossary_word
+  takes view text: slice of u8,
+  view line: line_at
+  returns program.range
+ let empty: program.range =
+   make program.range(first: line.first,
+   last: line.first);
+ mutable after: u64 = line.first;
+ while is_word_at(text, place: after,
+   last: line.last) do
+  set after to add(after, 1);
+ end while
+ let size: u64 =
+   subtract(after, line.first);
+ let first_letter: bool =
+   is_lower(
+   letter: byte_of(text,
+   place: line.first));
+ if or(greater(size, 31),
+   not(first_letter)) then
+  return empty;
+ end if
+ if not(
+   has_meaning(text, after,
+   last: line.last)) then
+  return empty;
+ end if
+ return make program.range(
+   first: line.first, last: after);
+end function
+
+// Whether letter is a lowercase letter
+// or a digit.
+function is_word_letter
+  takes view letter: u8 returns bool
+ return or(is_lower(letter),
+   is_digit(letter));
+end function
+
+// Whether `: ` and a meaning follow at
+// after, the meaning starting with no
+// space.
+function has_meaning
+  takes view text: slice of u8,
+  view after: u64, view last: u64
+  returns bool
+ let colon: bool =
+   byte_is(text, place: after,
+   letter: ':');
+ let space: bool =
+   byte_is(text, place: add(after, 1),
+   letter: ' ');
+ let start: u64 = add(after, 2);
+ let room: bool = less(start, last);
+ let good: bool =
+   and(and(colon, space), room);
+ if not(good) then
+  return false;
+ end if
+ return byte_is_not(text, place: start,
+   letter: ' ');
+end function
+
+// Whether word was defined on an
+// earlier line of the glossary at run,
+// not just on the line before, which
+// defined before.
+function defined_again
+  takes view text: slice of u8,
+  view run: program.range,
+  view word: program.range,
+  view before: program.range
+  returns bool
+ if same_run(text, one: word,
+   another: before) then
+  return false;
+ end if
+ mutable here: line_at =
+   make line_at(first: run.first,
+   last: run.first, count: 0);
+ while less(here.last, word.first) do
+  set here to
+    next_line(text, run, after: here);
+  let other: program.range =
+    glossary_word(text, line: here);
+  let earlier: bool =
+    less(other.first, word.first);
+  if and(earlier,
+    same_run(text, one: other,
+    another: word)) then
+   return true;
+  end if
+ end while
+ return false;
+end function
+
+// Whether the byte of text at place is
+// letter.
+public function byte_is
+  takes view text: slice of u8,
+  view place: u64, view letter: u8
+  returns bool
+ return equal(byte_of(text, place),
+   letter);
+end function
+
+// Whether the byte of text at place is
+// not letter.
+function byte_is_not
+  takes view text: slice of u8,
+  view place: u64, view letter: u8
+  returns bool
+ return not_equal(byte_of(text, place),
+   letter);
+end function
+
+// Whether place is before last and has
+// a letter of a word.
+function is_word_at
+  takes view text: slice of u8,
+  view place: u64, view last: u64
+  returns bool
+ if greater_or_equal(place, last) then
+  return false;
+ end if
+ return is_word_letter(
+   letter: byte_of(text, place));
+end function

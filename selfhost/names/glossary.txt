@@ -106,3 +106,12 @@ sink: pass a handle on, so the caller can't use it again
 alone: with nothing after it
 views: what a held slice keeps from changing
 holding: keeping a slice of another local
+qualified: with a module's name before it
+usable: that a `use` line may name
+reaches: leads to, through `use` lines
+reversed: in the other order
+mentions: names, as a path or a type does
+mentioned: named by a path or a type
+waiting: found but not yet looked at
+reached: found by following `use` lines
+pending: waiting to be done later

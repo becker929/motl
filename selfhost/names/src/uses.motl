@@ -1,0 +1,752 @@
+// uses: the `use` lines of a package's
+// modules (SPEC.md section 11.1 step 3,
+// and step 8). A `use` names a module
+// of its own package by its path there,
+// or a module of a package its package
+// uses by its full path. No module may
+// use itself, and no two may use each
+// other, even through others.
+use front.lexer;
+use front.nodes;
+use errors;
+use items;
+use named;
+use program;
+
+// A module path, as a `use` line
+// writes it: its bytes and how many.
+struct path_text
+ bytes: array 256 of u8
+ size: u64
+end struct
+
+// Step 3 for the module being checked:
+// each `use` line names a module, and
+// no two the same name.
+public function check_uses
+  takes edit check: program.checker
+  fails program.name_error
+ let here: program.module =
+   program.current(check);
+ let root: nodes.node =
+   program.node_in(check, owner: here,
+   place: 0);
+ mutable child: nodes.node_id =
+   root.first;
+ while not_equal(child,
+   nodes.no_node) do
+  let found: nodes.node =
+    program.node_of(check,
+    place: child);
+  if not_equal(found.kind,
+    nodes.node_kind.use_line) then
+   return;
+  end if
+  check_use(edit check,
+    found) otherwise fail;
+  set child to found.next;
+ end while
+end function
+
+// One `use` line.
+function check_use
+  takes edit check: program.checker,
+  view found: nodes.node
+  fails program.name_error
+ errors.clear(edit check);
+ if check.single then
+  errors.stop_at(edit check,
+    key: "unknown_module.single_file",
+    place: found.start) otherwise fail;
+ end if
+ let written: path_text =
+   text_of(check, found);
+ let own: u64 =
+   own_module(check, written);
+ if equal(own, check.module) then
+  errors.stop_at(edit check,
+    key: "unknown_module.self",
+    place: found.start) otherwise fail;
+ end if
+ mutable target: u64 = own;
+ if equal(own, program.none_here) then
+  set target to
+    used_module(check, written);
+ end if
+ if equal(target,
+   program.none_here) then
+  no_module(edit check, written,
+    place: found.start) otherwise fail;
+ end if
+ check_name(edit check,
+   found) otherwise fail;
+ add_link(edit check, found, target);
+end function
+
+// The text of the path of a `use` line
+// found: its names joined by dots.
+function text_of
+  takes view check: program.checker,
+  view found: nodes.node
+  returns path_text
+ mutable written: path_text =
+   make path_text(bytes: fill(value: 0),
+   size: 0);
+ let first: u64 =
+   program.whole_token(check,
+   place: found.start);
+ let last: u64 =
+   program.whole_token(check,
+   place: found.close);
+ for place in first until add(last,
+   1) do
+  let run: program.range =
+    program.bytes_at(check, place);
+  put_bytes(check, edit written, run);
+ end for
+ return written;
+end function
+
+// Adds the bytes of run to written.
+function put_bytes
+  takes view check: program.checker,
+  edit written: path_text,
+  view run: program.range
+ for place in run.first until run.last
+   do
+  let letter: u8 =
+    check.text at place otherwise
+   return;
+  end otherwise
+  set written.bytes at written.size to
+    letter otherwise
+   return;
+  end otherwise
+  set written.size to
+    add(written.size, 1);
+ end for
+end function
+
+// The module of the package of the
+// module being checked whose path
+// there is written, or none_here.
+function own_module
+  takes view check: program.checker,
+  view written: path_text returns u64
+ let here: program.module =
+   program.current(check);
+ for place in 0 until check.module_count
+   do
+  let other: program.module =
+    program.module_at(check, place);
+  let same: bool =
+    equal(other.package, here.package);
+  if and(same,
+    short_path_is(check, other,
+    written)) then
+   return place;
+  end if
+ end for
+ return program.none_here;
+end function
+
+// The module of a package the module
+// being checked's package uses whose
+// full path is written, or none_here.
+function used_module
+  takes view check: program.checker,
+  view written: path_text returns u64
+ let here: program.module =
+   program.current(check);
+ for place in 0 until check.module_count
+   do
+  let other: program.module =
+    program.module_at(check, place);
+  let reached: bool =
+    uses_package(check,
+    origin: here.package,
+    package: other.package);
+  if and(reached,
+    full_path_is(check, other,
+    written)) then
+   return place;
+  end if
+ end for
+ return program.none_here;
+end function
+
+// Whether package origin uses package.
+public function uses_package
+  takes view check: program.checker,
+  view origin: u64, view package: u64
+  returns bool
+ let found: program.package =
+   check.packages at origin otherwise
+  return false;
+ end otherwise
+ let used: bool =
+   found.used at package otherwise
+  return false;
+ end otherwise
+ return used;
+end function
+
+// The path of module other, without
+// its package's name: where its own
+// path starts in paths.
+public function short_start
+  takes view check: program.checker,
+  view other: program.module returns u64
+ let found: program.package =
+   check.packages at other.package otherwise
+  return other.path.first;
+ end otherwise
+ if found.first then
+  return other.path.first;
+ end if
+ let size: u64 =
+   subtract(found.name.last,
+   found.name.first);
+ return add(other.path.first,
+   add(size, 1));
+end function
+
+// Whether other's path, without its
+// package's name, is written.
+function short_path_is
+  takes view check: program.checker,
+  view other: program.module,
+  view written: path_text returns bool
+ let first: u64 =
+   short_start(check, other);
+ return paths_match(check, first,
+   last: other.path.last, written);
+end function
+
+// Whether other's full path is written.
+function full_path_is
+  takes view check: program.checker,
+  view other: program.module,
+  view written: path_text returns bool
+ return paths_match(check,
+   first: other.path.first,
+   last: other.path.last, written);
+end function
+
+// Whether paths from first until last
+// holds the bytes written.
+function paths_match
+  takes view check: program.checker,
+  view first: u64, view last: u64,
+  view written: path_text returns bool
+ if not_equal(subtract(last, first),
+   written.size) then
+  return false;
+ end if
+ for place in 0 until written.size do
+  let one: u8 =
+    check.paths at add(first,
+    place) otherwise
+   return false;
+  end otherwise
+  let other: u8 =
+    written.bytes at place otherwise
+   return false;
+  end otherwise
+  if not_equal(one, other) then
+   return false;
+  end if
+ end for
+ return true;
+end function
+
+// unknown_module: no module is written.
+function no_module
+  takes edit check: program.checker,
+  view written: path_text,
+  view place: nodes.token_id
+  fails program.name_error
+ errors.clear(edit check);
+ errors.put_value(edit check,
+   name: "module",
+   value: written.bytes from 0 until written.size);
+ put_modules(edit check);
+ errors.stop_at(edit check,
+   key: "unknown_module",
+   place) otherwise fail;
+end function
+
+// Adds the value modules: the sentence
+// naming the modules the module being
+// checked could use, or nothing in a
+// single file.
+public function put_modules
+  takes edit check: program.checker
+ errors.begin_value(edit check,
+   name: "modules");
+ if check.single then
+  errors.end_value(edit check);
+  return;
+ end if
+ errors.put_bytes(edit check,
+   bytes: "The modules are ");
+ let count: u64 = usable_count(check);
+ mutable shown: u64 = 0;
+ for place in 0 until check.module_count
+   do
+  if is_usable(check, place) then
+   put_between(edit check, shown,
+     count);
+   put_module(edit check, place);
+   set shown to add(shown, 1);
+  end if
+ end for
+ errors.put_bytes(edit check,
+   bytes: ".");
+ errors.end_value(edit check);
+end function
+
+// How many modules the module being
+// checked could use.
+function usable_count
+  takes view check: program.checker
+  returns u64
+ mutable count: u64 = 0;
+ for place in 0 until check.module_count
+   do
+  if is_usable(check, place) then
+   set count to add(count, 1);
+  end if
+ end for
+ return count;
+end function
+
+// Whether module place is of the same
+// package as the module being checked,
+// or of a package it uses.
+function is_usable
+  takes view check: program.checker,
+  view place: u64 returns bool
+ let here: program.module =
+   program.current(check);
+ let other: program.module =
+   program.module_at(check, place);
+ if equal(other.package,
+   here.package) then
+  return true;
+ end if
+ return uses_package(check,
+   origin: here.package,
+   package: other.package);
+end function
+
+// What goes before the module number
+// shown of count: nothing, a comma or
+// `and`.
+function put_between
+  takes edit check: program.checker,
+  view shown: u64, view count: u64
+ if equal(shown, 0) then
+  return;
+ end if
+ if equal(add(shown, 1), count) then
+  errors.put_bytes(edit check,
+    bytes: " and ");
+  return;
+ end if
+ errors.put_bytes(edit check,
+   bytes: ", ");
+end function
+
+// The path of module place in
+// backticks: without its package's
+// name in its own package.
+function put_module
+  takes edit check: program.checker,
+  view place: u64
+ let here: program.module =
+   program.current(check);
+ let other: program.module =
+   program.module_at(check, place);
+ mutable first: u64 = other.path.first;
+ if equal(other.package,
+   here.package) then
+  set first to
+    short_start(check, other);
+ end if
+ errors.put_bytes(edit check,
+   bytes: "`");
+ errors.put_path_bytes(edit check,
+   first, last: other.path.last);
+ errors.put_bytes(edit check,
+   bytes: "`");
+end function
+
+// duplicate_use, then reserved_name:
+// the module name of a `use` line, its
+// last part, is new and not reserved.
+function check_name
+  takes edit check: program.checker,
+  view found: nodes.node
+  fails program.name_error
+ let name: u64 =
+   program.whole_token(check,
+   place: found.close);
+ let earlier: u64 =
+   named.use_named(check,
+   owner: check.module, name);
+ if not_equal(earlier,
+   program.none_here) then
+  let link: program.link =
+    named.link_at(check,
+    place: earlier);
+  let line: lexer.token =
+    program.token_at(check,
+    place: link.first);
+  errors.clear(edit check);
+  errors.put_token(edit check,
+    name: "module", place: found.close);
+  errors.put_number(edit check,
+    name: "line", value: line.line);
+  errors.stop_at(edit check,
+    key: "duplicate_use",
+    place: found.start) otherwise fail;
+ end if
+ let run: program.range =
+   program.bytes_at(check, place: name);
+ let key: items.reserved_kind =
+   items.reserved_of(check, run);
+ if equal(key,
+   items.reserved_kind.none_reserved)
+   then
+  return;
+ end if
+ errors.clear(edit check);
+ errors.put_run(edit check,
+   name: "name", run);
+ errors.put_value(edit check,
+   name: "kind", value: "module name");
+ items.report_reserved(edit check, key,
+   place: found.close);
+ errors.flush(
+   edit check) otherwise fail;
+end function
+
+// Lists the `use` line found of the
+// module being checked: it means
+// target.
+function add_link
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view target: u64
+ let made: program.link =
+   make program.link(
+   module: check.module,
+   first: program.whole_token(check,
+   place: found.start),
+   name: program.whole_token(check,
+   place: found.close), target);
+ set check.links at check.link_count to
+   made otherwise
+  return;
+ end otherwise
+ set check.link_count to
+   add(check.link_count, 1);
+end function
+
+// The modules found so far from a
+// `use`'s target, each with the one
+// it was reached from.
+struct search
+ before: array 1_024 of u64
+ waiting: array 1_024 of u64
+ size: u64
+end struct
+
+// module_cycle (step 3, once every
+// module's `use` lines are known): the
+// first `use` line, in module order,
+// that leads back to its own module.
+public function check_cycles
+  takes edit check: program.checker
+  fails program.name_error
+ for place in 0 until check.link_count
+   do
+  let link: program.link =
+    named.link_at(check, place);
+  let found: search =
+    search_from(check, link);
+  if reaches(found,
+    module: link.module) then
+   cycle_error(edit check, link,
+     found) otherwise fail;
+  end if
+ end for
+end function
+
+// The modules reached from link's
+// target through `use` lines, breadth
+// first.
+function search_from
+  takes view check: program.checker,
+  view link: program.link returns search
+ mutable found: search =
+   make search(
+   before: fill(
+   value: program.none_here),
+   waiting: fill(value: 0), size: 1);
+ set found.waiting at 0 to link.target;
+ set found.before at link.target to
+   link.target otherwise
+  return found;
+ end otherwise
+ mutable next: u64 = 0;
+ while less(next, found.size) do
+  let origin: u64 =
+    found.waiting at next otherwise
+   return found;
+  end otherwise
+  visit(check, edit found, origin);
+  set next to add(next, 1);
+ end while
+ return found;
+end function
+
+// Adds the targets of origin's `use`
+// lines not reached yet.
+function visit
+  takes view check: program.checker,
+  edit found: search, view origin: u64
+ for place in 0 until check.link_count
+   do
+  let link: program.link =
+    named.link_at(check, place);
+  let own: bool =
+    equal(link.module, origin);
+  let reached: bool =
+    reaches(found, module: link.target);
+  if and(own, not(reached)) then
+   add_waiting(edit found, origin,
+     target: link.target);
+  end if
+ end for
+end function
+
+// Whether module was reached.
+function reaches
+  takes view found: search,
+  view module: u64 returns bool
+ let before: u64 =
+   found.before at module otherwise
+  return false;
+ end otherwise
+ return not_equal(before,
+   program.none_here);
+end function
+
+// Reports module_cycle for link: its
+// module, its target, the modules back
+// to its module, and its module again.
+function cycle_error
+  takes edit check: program.checker,
+  view link: program.link,
+  view found: search
+  fails program.name_error
+ set check.module to link.module;
+ errors.clear(edit check);
+ errors.begin_value(edit check,
+   name: "path");
+ put_path(edit check,
+   place: link.module);
+ put_back(edit check, link, found,
+   origin: link.module);
+ errors.put_bytes(edit check,
+   bytes: " \u{2192} ");
+ put_path(edit check,
+   place: link.module);
+ errors.end_value(edit check);
+ let line: lexer.token =
+   program.token_at(check,
+   place: link.first);
+ errors.report_at(edit check,
+   key: "module_cycle", line: line.line,
+   column: line.column);
+ errors.flush(
+   edit check) otherwise fail;
+end function
+
+// The modules from link's target to the
+// one before module origin, each after
+// an arrow: walked back from origin,
+// then
+// put down forward.
+function put_back
+  takes edit check: program.checker,
+  view link: program.link,
+  view found: search, view origin: u64
+ mutable back: array 1_024 of u64 =
+   fill(value: 0);
+ mutable count: u64 = 0;
+ mutable here: u64 = origin;
+ while not_equal(here, link.target) do
+  set here to
+    found.before at here otherwise
+   return;
+  end otherwise
+  set back at count to here otherwise
+   return;
+  end otherwise
+  set count to add(count, 1);
+ end while
+ put_reversed(edit check, back, count);
+end function
+
+// The first count modules of back, the
+// last first, each after an arrow.
+function put_reversed
+  takes edit check: program.checker,
+  view back: array 1_024 of u64,
+  view count: u64
+ mutable left: u64 = count;
+ while greater(left, 0) do
+  set left to subtract(left, 1);
+  let place: u64 =
+    back at left otherwise
+   return;
+  end otherwise
+  errors.put_bytes(edit check,
+    bytes: " \u{2192} ");
+  put_path(edit check, place);
+ end while
+end function
+
+// The full path of module place, in
+// backticks.
+function put_path
+  takes edit check: program.checker,
+  view place: u64
+ let other: program.module =
+   program.module_at(check, place);
+ errors.put_bytes(edit check,
+   bytes: "`");
+ errors.put_path_bytes(edit check,
+   first: other.path.first,
+   last: other.path.last);
+ errors.put_bytes(edit check,
+   bytes: "`");
+end function
+
+// Step 8: unused_use for the first
+// `use` line, in module order, whose
+// name no path and no type mentions.
+public function check_mentions
+  takes edit check: program.checker
+  fails program.name_error
+ for place in 0 until check.link_count
+   do
+  let link: program.link =
+    named.link_at(check, place);
+  set check.module to link.module;
+  if not(
+    is_mentioned(check,
+    name: link.name)) then
+   errors.clear(edit check);
+   let run: program.range =
+     program.bytes_at(check,
+     place: link.name);
+   errors.put_run(edit check,
+     name: "module", run);
+   let first: lexer.token =
+     program.token_at(check,
+     place: link.first);
+   errors.report_at(edit check,
+     key: "unused_use",
+     line: first.line,
+     column: first.column);
+   errors.flush(
+     edit check) otherwise fail;
+  end if
+ end for
+end function
+
+// Whether a path of the module being
+// checked starts with the name at
+// token name of the whole program, or
+// a type names it as its module.
+function is_mentioned
+  takes view check: program.checker,
+  view name: u64 returns bool
+ let count: u64 = node_count(check);
+ for place in 0 until count do
+  let node: nodes.node_id =
+    truncate place to nodes.node_id;
+  let found: nodes.node =
+    program.node_of(check, place: node);
+  if mentions(check, found, name) then
+   return true;
+  end if
+ end for
+ return false;
+end function
+
+// Whether the node found is a path that
+// starts with the name at token name,
+// or a type of the module so named.
+function mentions
+  takes view check: program.checker,
+  view found: nodes.node, view name: u64
+  returns bool
+ let path: bool =
+   equal(found.kind,
+   nodes.node_kind.path);
+ let qualified: bool =
+   and(
+   equal(found.kind,
+   nodes.node_kind.named_type),
+   not_equal(found.name,
+   nodes.no_token));
+ if not(or(path, qualified)) then
+  return false;
+ end if
+ let whole: u64 =
+   program.whole_token(check,
+   place: found.start);
+ return program.same_name(check,
+   one: whole, other: name);
+end function
+
+// How many nodes the module being
+// checked has room for.
+function node_count
+  takes view check: program.checker
+  returns u64
+ let here: program.module =
+   program.current(check);
+ let next: u64 = add(check.module, 1);
+ if less(next, check.module_count) then
+  let after: program.module =
+    program.module_at(check,
+    place: next);
+  return subtract(after.nodes,
+    here.nodes);
+ end if
+ return subtract(
+   length(values: check.tree),
+   here.nodes);
+end function
+
+// target is reached from origin, and
+// waits to be visited.
+function add_waiting
+  takes edit found: search,
+  view origin: u64, view target: u64
+ set found.before at target to
+   origin otherwise
+  return;
+ end otherwise
+ set found.waiting at found.size to
+   target otherwise
+  return;
+ end otherwise
+ set found.size to add(found.size, 1);
+end function

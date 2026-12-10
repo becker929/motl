@@ -62,29 +62,6 @@ function add_item
    add(check.item_count, 1);
 end function
 
-// Step 3 for a single file: it has no
-// other module to use.
-public function check_uses
-  takes edit check: program.checker
-  fails program.name_error
- let here: program.module =
-   program.current(check);
- let root: nodes.node =
-   program.node_in(check, owner: here,
-   place: 0);
- let first: nodes.node =
-   program.node_of(check,
-   place: root.first);
- if not_equal(first.kind,
-   nodes.node_kind.use_line) then
-  return;
- end if
- errors.clear(edit check);
- errors.stop_at(edit check,
-   key: "unknown_module.single_file",
-   place: first.start) otherwise fail;
-end function
-
 // Step 4: the names of the items of the
 // module being checked, then its
 // tests' descriptions.

@@ -42,10 +42,16 @@ end struct
 
 // A package: the lexicons it uses
 // besides core, a flag each, and
-// whether it is the first package.
+// whether it is the first package; its
+// name in paths, its glossary's lines
+// in text, and the packages it uses, a
+// flag each.
 public struct package
  lexicons: array 8 of bool
  first: bool
+ name: range
+ glossary: range
+ used: array 32 of bool
 end struct
 
 // An item of a module: what kind of
@@ -101,6 +107,18 @@ public struct loaded
  modules: slice of module
  module_count: u64
  single: bool
+end struct
+
+// A name of a package or a module to
+// spell before the checks: its run in
+// text, its package, the module whose
+// file an error names, and where.
+public struct pending_name
+ run: range
+ package: u64
+ module: u64
+ line: u64
+ column: u64
 end struct
 
 // A `use` line of a module: the

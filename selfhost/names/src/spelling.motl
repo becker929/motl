@@ -96,7 +96,7 @@ end function
 
 // The spelling of the name at run, in
 // package.
-function spell
+public function spell
   takes view check: program.checker,
   edit entries: table of u8,
   edit glossary: table of u64,
@@ -352,9 +352,8 @@ function repeated
  return true;
 end function
 
-// Reports unknown_word at token place
-// of the module being checked, if the
-// name there isn't made of words.
+// Reports the errors of the words of
+// the name at token place, if any.
 public function report_words
   takes edit check: program.checker,
   view place: nodes.token_id
@@ -364,47 +363,57 @@ public function report_words
    check.spelled at whole otherwise
   return;
  end otherwise
+ let found: lexer.token =
+   program.token_at(check,
+   place: whole);
+ report_spelling(edit check, spelled,
+   line: found.line,
+   column: found.column);
+end function
+
+// Reports what is wrong with a name
+// spelled, if anything, at line and
+// column.
+public function report_spelling
+  takes edit check: program.checker,
+  view spelled: program.spelling,
+  view line: u64, view column: u64
+ errors.clear(edit check);
+ errors.put_run(edit check,
+   name: "word", run: spelled.part);
  match spelled.wording
   when program.wording.good then
    return;
   when program.wording.in_lexicon then
-   errors.clear(edit check);
-   errors.put_run(edit check,
-     name: "word", run: spelled.part);
    put_lexicon(edit check,
      index: spelled.lexicon);
-   errors.report(edit check,
-     key: "unknown_word.lexicon",
-     place);
+   errors.report_at(edit check,
+     key: "unknown_word.lexicon", line,
+     column);
   when program.wording.repeated then
-   errors.clear(edit check);
-   errors.put_run(edit check,
-     name: "word", run: spelled.part);
-   errors.report(edit check,
-     key: "unknown_word.repeated",
-     place);
+   errors.report_at(edit check,
+     key: "unknown_word.repeated", line,
+     column);
   when program.wording.unknown then
-   report_unknown(edit check, spelled,
-     place);
+   report_unknown(edit check, line,
+     column);
  end match
 end function
 
 // unknown_word for a part in no
-// lexicon.
+// lexicon, its value given.
 function report_unknown
   takes edit check: program.checker,
-  view spelled: program.spelling,
-  view place: nodes.token_id
- errors.clear(edit check);
- errors.put_run(edit check,
-   name: "word", run: spelled.part);
+  view line: u64, view column: u64
  if check.single then
-  errors.report(edit check,
-    key: "unknown_word.file", place);
+  errors.report_at(edit check,
+    key: "unknown_word.file", line,
+    column);
   return;
  end if
- errors.report(edit check,
-   key: "unknown_word.package", place);
+ errors.report_at(edit check,
+   key: "unknown_word.package", line,
+   column);
 end function
 
 // Adds the value lexicon: the name of
@@ -423,4 +432,125 @@ function put_lexicon
  errors.put_value(edit check,
    name: "lexicon",
    value: lexicon.lexicon_names from first until last);
+end function
+
+// Lists the words of each package's
+// glossary: for each, a bit for each
+// package that defines it.
+public function fill_glossary
+  takes edit check: program.checker,
+  edit glossary: table of u64
+  fails program.name_error
+ let count: u64 =
+   length(values: check.packages);
+ for package in 0 until count do
+  let found: program.package =
+    check.packages at package;
+  fill_lines(check, edit glossary,
+    package,
+    lines: found.glossary) otherwise fail;
+ end for
+end function
+
+// The words that start the lines of a
+// glossary, at lines in text.
+function fill_lines
+  takes view check: program.checker,
+  edit glossary: table of u64,
+  view package: u64,
+  view lines: program.range
+  fails program.name_error
+ mutable start: u64 = lines.first;
+ while less(start, lines.last) do
+  let after: u64 =
+    word_after(check, start,
+    last: lines.last);
+  if greater(after, start) then
+   add_word(check, edit glossary,
+     package,
+     word: make program.range(
+     first: start,
+     last: after)) otherwise fail;
+  end if
+  set start to line_after(check,
+    start: after, last: lines.last);
+ end while
+end function
+
+// Where the word that starts at start
+// ends: at the first letter that is no
+// lowercase letter or digit.
+function word_after
+  takes view check: program.checker,
+  view start: u64, view last: u64
+  returns u64
+ mutable here: u64 = start;
+ while less(here, last) do
+  let letter: u8 =
+    check.text at here otherwise
+   return here;
+  end otherwise
+  let lower: bool =
+    and(greater_or_equal(letter, 'a'),
+    less_or_equal(letter, 'z'));
+  let digit: bool =
+    and(greater_or_equal(letter, '0'),
+    less_or_equal(letter, '9'));
+  if not(or(lower, digit)) then
+   return here;
+  end if
+  set here to add(here, 1);
+ end while
+ return here;
+end function
+
+// Where the line after the one start
+// is on starts.
+function line_after
+  takes view check: program.checker,
+  view start: u64, view last: u64
+  returns u64
+ mutable here: u64 = start;
+ while less(here, last) do
+  let letter: u8 =
+    check.text at here otherwise
+   return last;
+  end otherwise
+  set here to add(here, 1);
+  if equal(letter, '\n') then
+   return here;
+  end if
+ end while
+ return last;
+end function
+
+// Marks word as defined by package.
+function add_word
+  takes view check: program.checker,
+  edit glossary: table of u64,
+  view package: u64,
+  view word: program.range
+  fails program.name_error
+ let key: slice of u8 =
+   check.text from word.first until word.last;
+ let packages: u64 =
+   owners_of(edit glossary, key);
+ table_put(edit entries: glossary, key,
+   value: bit_or(packages,
+   shift_left(1, package))) otherwise
+  fail program.name_error.stopped;
+ end otherwise
+end function
+
+// The packages that define key, a bit
+// each.
+function owners_of
+  takes edit glossary: table of u64,
+  view key: slice of u8 returns u64
+ let packages: u64 =
+   table_find(edit entries: glossary,
+   key) otherwise
+  return 0;
+ end otherwise
+ return packages;
 end function

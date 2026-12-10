@@ -82,6 +82,20 @@ public function put_run_bytes
  end for
 end function
 
+// Adds the bytes of paths from first
+// until last to the values.
+public function put_path_bytes
+  takes edit check: program.checker,
+  view first: u64, view last: u64
+ for place in first until last do
+  let letter: u8 =
+    check.paths at place otherwise
+   return;
+  end otherwise
+  put_byte(edit check, letter);
+ end for
+end function
+
 // Adds a value: the text at run.
 public function put_run
   takes edit check: program.checker,
