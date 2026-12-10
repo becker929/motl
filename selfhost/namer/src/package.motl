@@ -697,8 +697,9 @@ function sort_files
   mutable here: u64 = place;
   while file_out_of_order(paths, now,
     here, first) do
-   swap_files(edit now, one: here,
-     other: subtract(here, 1));
+   swap_elements(edit values: now.files,
+     first: here,
+     second: subtract(here, 1));
    set here to subtract(here, 1);
   end while
  end for
@@ -1248,8 +1249,9 @@ function sort_modules
   mutable here: u64 = place;
   while module_out_of_order(paths,
     modules, here) do
-   swap_modules(edit modules, one: here,
-     other: subtract(here, 1));
+   swap_elements(edit values: modules,
+     first: here,
+     second: subtract(here, 1));
    set here to subtract(here, 1);
   end while
  end for
@@ -1358,47 +1360,6 @@ function package_of
    lexicons: found.settings.lexicons,
    first, name: found.name,
    glossary: found.glossary, used);
-end function
-
-// Swaps module files one and other.
-function swap_files
-  takes edit now: loader, view one: u64,
-  view other: u64
- let left: module_file =
-   now.files at one otherwise
-  return;
- end otherwise
- let right: module_file =
-   now.files at other otherwise
-  return;
- end otherwise
- set now.files at one to right otherwise
-  return;
- end otherwise
- set now.files at other to
-   left otherwise
-  return;
- end otherwise
-end function
-
-// Swaps modules one and other.
-function swap_modules
-  takes edit modules: slice of program.module,
-  view one: u64, view other: u64
- let left: program.module =
-   modules at one otherwise
-  return;
- end otherwise
- let right: program.module =
-   modules at other otherwise
-  return;
- end otherwise
- set modules at one to right otherwise
-  return;
- end otherwise
- set modules at other to left otherwise
-  return;
- end otherwise
 end function
 
 // A loader that found nothing yet.
