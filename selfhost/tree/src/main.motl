@@ -196,7 +196,7 @@ function parse_file
  let stopped: problem.problem =
    parser.lexing_problem(text, tokens,
    count, inout points, inout work);
- let parsed: reader.reader =
+ let parsed: reader.outcome =
    parser.parse(text, inout tokens,
    inout tree, count, stopped);
  if parsed.failed then

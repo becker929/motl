@@ -240,7 +240,8 @@ void motl_table_release(motl_table entries);
  * on a new thread whose stack is at least stack bytes, and returns when every
  * one has returned. If a thread can't be started, it traps "thread". Output
  * is locked, so each print call's text stays whole, and a trap or exit on
- * any thread ends the program. */
+ * any thread ends the program. A program's main runs m_main the same way,
+ * as one task, so it has the stack the budget asks for (section 14.2). */
 typedef struct { void (*run)(void *args); void *args; } motl_task;
 void motl_together(motl_task *tasks, uint64_t count, uint64_t stack);
 

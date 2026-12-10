@@ -294,7 +294,16 @@ impl<'a> Em<'a> {
                 let prefix = self.entry(&p.modules, module).map_or("", |md| md.c_prefix.as_str());
                 // a variant's data, `choice.variant`, is `choice_0variant`
                 let name = format!("struct {prefix}{}", s.name.replace('.', "_0"));
-                let fields: Vec<String> = s.fields.iter().map(|(f, ft)| format!("{} v_{f};", self.name_of(ft))).collect();
+                let mut fields = Vec::new();
+                for (k, (f, ft)) in s.fields.iter().enumerate() {
+                    // an `inout` slice field's elements change (SPEC.md section 5.4)
+                    let inout = s.inout.get(k).copied().unwrap_or(false);
+                    let c = match (ft, inout) {
+                        (Type::Slice(e), true) => self.slice_cty(e, true),
+                        (_, _) => self.name_of(ft),
+                    };
+                    fields.push(format!("{c} v_{f};"));
+                }
                 let _ = writeln!(self.types, "{name} {{ {} }};", fields.join(" "));
                 name
             }
@@ -480,7 +489,11 @@ impl<'a> Em<'a> {
             }
             ExprKind::Struct { name, fields, .. } => {
                 let exprs: Vec<&Expr> = fields.iter().map(|f| &f.2).collect();
-                let vals = self.values_ref(&exprs);
+                let view = if let Type::Struct(id) = &t { self.p.structs.get(*id).filter(|s| s.view).map(|_| *id) } else { None };
+                let vals = match view {
+                    Some(id) => self.view_values(id, &exprs),
+                    None => self.values_ref(&exprs),
+                };
                 let c = self.cty(&t);
                 let data = format!("{{ {} }}", vals.join(", "));
                 if let Type::Enum(e) = t {
@@ -503,6 +516,26 @@ impl<'a> Em<'a> {
             // digits may be grouped with `_`, which C doesn't allow
             ExprKind::Int(_) | ExprKind::Float => e.text.replace('_', ""),
         }
+    }
+
+    /// A view's fields (SPEC.md section 5.4): each slice as its C struct,
+    /// mutable for an `inout` field. A slice only reads its root, so no
+    /// later value changes it.
+    fn view_values(&mut self, id: usize, exprs: &[&Expr]) -> Vec<String> {
+        let p = self.p;
+        let Some(s) = p.structs.get(id) else { return Vec::new() };
+        let mut out = Vec::new();
+        for (k, e) in exprs.iter().enumerate() {
+            let inout = s.inout.get(k).copied().unwrap_or(false);
+            let v = if matches!(s.fields.get(k).map(|f| &f.1), Some(Type::Slice(_))) {
+                self.slice_arg(e, inout)
+            } else {
+                let v = self.expr(e);
+                self.snapshot(v, e, exprs.iter().skip(k + 1).any(|x| contains_call(x)))
+            };
+            out.push(v);
+        }
+        out
     }
 
     /// Values evaluated left to right; a plain read is copied into a
@@ -2247,19 +2280,37 @@ pub fn emit(p: &Program, testing: bool, stack_budget: u64) -> Result<String> {
             shown.len(),
             shown.join(", ")
         );
-        out.push_str("int main(int argc, char **argv) {\n    motl_start();\n");
-        let _ = writeln!(out, "    motl_test_start(argc, argv, UINT32_C({count}), t_0names);");
-        out.push_str("    int64_t t_0which = motl_test_next();\n    switch (t_0which) {\n");
+        // the test runs on a thread of its own, as main does
+        out.push_str("struct t_0job0 { int64_t t_0which; };\n\nstatic void t_0task0(void *t_0p) {\n");
+        out.push_str("    struct t_0job0 *t_0job = t_0p;\n    switch (t_0job->t_0which) {\n");
         for i in 0..count {
             let _ = writeln!(out, "    case {i}:\n        t_{i}();\n        break;");
         }
-        out.push_str("    default:\n        motl_trap_internal();\n    }\n    motl_test_pass();\n}\n");
+        out.push_str("    default:\n        motl_trap_internal();\n    }\n}\n\n");
+        out.push_str("int main(int argc, char **argv) {\n    motl_start();\n");
+        let _ = writeln!(out, "    motl_test_start(argc, argv, UINT32_C({count}), t_0names);");
+        out.push_str("    int64_t t_0which = motl_test_next();\n    struct t_0job0 t_0job = { t_0which };\n");
+        out.push_str(&main_thread(em.stack));
+        out.push_str("    motl_test_pass();\n}\n");
     } else {
-        out.push_str(
-            "int main(int argc, char **argv) {\n    motl_start();\n    motl_arguments(argc, argv);\n    m_main();\n    return motl_finish();\n}\n",
-        );
+        // `main` runs on a thread whose stack is the budget plus the
+        // reserve, as a `together` call does (SPEC.md section 14.2)
+        out.push_str("struct t_0job0 { uint8_t t_0none; };\n\nstatic void t_0task0(void *t_0p) {\n");
+        out.push_str("    struct t_0job0 *t_0job = t_0p;\n    (void)t_0job;\n    m_main();\n}\n\n");
+        out.push_str("int main(int argc, char **argv) {\n    motl_start();\n    motl_arguments(argc, argv);\n");
+        out.push_str("    struct t_0job0 t_0job = { 0 };\n");
+        out.push_str(&main_thread(em.stack));
+        out.push_str("    return motl_finish();\n}\n");
     }
     Ok(out)
+}
+
+/// The lines of C `main` that run `t_0task0` on a thread whose stack is
+/// `stack` bytes, the budget plus the reserve, and wait for it.
+fn main_thread(stack: u64) -> String {
+    format!(
+        "    motl_task t_0main[1] = {{ {{ t_0task0, &t_0job }} }};\n    motl_together(t_0main, UINT64_C(1), UINT64_C({stack}));\n"
+    )
 }
 
 #[cfg(test)]

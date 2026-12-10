@@ -45,16 +45,26 @@ Stage 1 wrote the lexer and a recursive-descent parser in MotL (`selfhost/front`
 
 | Friction | Today | Decided | Status |
 | --- | --- | --- | --- |
-| Parser state in four parameters | `reader` can't hold the tokens or the tree, since a struct holds no slice, so most of the parser's 107 functions take `text, inout tokens, inout tree, inout now` | A struct may hold a slice, so `takes inout now: reader` carries them. A struct holding a slice can't outlive what it views. This replaces the v0.8 row "Slices inside structs: later" | Decided |
-| `else` in a match on a choice | `match shown.kind` names all 54 node kinds | `else` after the variants a match cares about. An `else` that catches no variant is an error | Decided (Claude's pick; Anthony left it open) |
-| `recurses` on every function of a cycle | 20 functions each say `recurses 1_601` | `recurses` takes a named constant too: `recurses statement_depth`. Each function still says it | Decided |
+| Parser state in four parameters | `reader` can't hold the tokens or the tree, since a struct holds no slice, so most of the parser's 107 functions take `text, inout tokens, inout tree, inout now` | A struct may hold a slice, so `takes inout now: reader` carries them. A struct holding a slice can't outlive what it views. This replaces the v0.8 row "Slices inside structs: later" | Built |
+| `else` in a match on a choice | `match shown.kind` names all 54 node kinds | `else` after the variants a match cares about. An `else` that catches no variant is an error | Built (Claude's pick; Anthony left it open) |
+| `recurses` on every function of a cycle | 20 functions each say `recurses 1_601` | `recurses` takes a named constant too: `recurses statement_depth`. Each function still says it | Built |
 | A name that is a module | The parameter `tree` hid the module `tree` | Keep refusing. One name, one meaning | Decided |
 | Keywords as names | `end`, `then`, `number` and the rest can't name a local | Keep as is | Decided |
-| A `let` of `minimum` as a bound | `let size: u64 = minimum(...)` proves nothing as a loop bound | A `let` whose value is a bound is a bound | Decided (Claude's pick; Anthony left it open) |
-| A field of an `inout` argument | `refuse_at(tokens, inout now, place: now.next)` is `exclusive_access` | Allowed: a plain field is copied before the call starts | Decided |
+| A `let` of `minimum` as a bound | `let size: u64 = minimum(...)` proves nothing as a loop bound | A `let` whose value is a bound is a bound | Built (Claude's pick; Anthony left it open) |
+| A field of an `inout` argument | `refuse_at(tokens, inout now, place: now.next)` is `exclusive_access` | Allowed: a plain field is copied before the call starts | Built |
 | Stack budget of deep cycles | `recurses N` times the largest frame; motlfmt asks for 16 MiB | Keep the simple bound for now. A bound near the physical limit is a future project | Decided |
-| The main thread's stack | `main` runs on the system's main thread, 8 MiB on macOS, while a budget may be up to 64 MiB, so a budget over 8 MiB isn't backed | `main` runs on a thread whose stack is the budget plus the reserve, like a `together` call's | Decided |
+| The main thread's stack | `main` runs on the system's main thread, 8 MiB on macOS, while a budget may be up to 64 MiB, so a budget over 8 MiB isn't backed | `main` runs on a thread whose stack is the budget plus the reserve, like a `together` call's | Built |
 | A table's memory | Its own memory, a fixed capacity, released by hand (built in v0.8 part 2); a region's | Keep it as built: like a file or a queue, and the compiler refuses a table never released | Decided |
+
+Built in the v0.9 branch (9 Dec), with SPEC rules and corpus tests. A view (SPEC section 5.4) starts narrow. What it leaves out is Open:
+
+| Views: left out | Today | Options | Status |
+| --- | --- | --- | --- |
+| Returning a view | A view is made in the function that names its roots, so `parse` returns a plain `reader.outcome` | A view returned from a function that takes its roots `inout`, tied to them in the caller | Open |
+| A view inside a struct, array or choice | `slice_position.view` | Allow when the outer value is itself a view | Open |
+| Copying a view | `slice_position.view_copy`: only a `make` names one | A `let` copy that views the same roots and lends nothing | Open |
+| A region's slice in a view | `slice_position.region_view` | Track the view in the handle walk, as named slices are | Open |
+| An `inout` field from a part | An `inout` field lends its whole root, `inout grid.row` included | Lend only the part, as `exclusive_access` would allow | Open |
 
 ## v0.7: phase 6, retiring Live
 

@@ -1,0 +1,2 @@
+error: slice_position at 10:8: `record` holds a slice, so it can only be the type of a parameter, a `let` or a `mutable`.
+  help: A view lives no longer than what it views. Pass it to a function, or keep the values in a struct without slices.

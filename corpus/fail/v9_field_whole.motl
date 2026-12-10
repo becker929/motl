@@ -1,0 +1,20 @@
+// expect: error exclusive_access 18:11
+// The whole variable is no copied part:
+// only a field or element is.
+struct counter
+ next: u64
+ last: u64
+end struct
+
+function step_from
+  takes inout place: u64, whole: counter
+ set place to whole.last;
+end function
+
+function main
+ mutable now: counter =
+   make counter(next: 1, last: 0);
+ step_from(inout place: now.next,
+   whole: now);
+ print_u64(value: now.next);
+end function

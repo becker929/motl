@@ -61,6 +61,11 @@ pub struct StructInfo {
     pub name: String,
     pub public: bool,
     pub fields: Vec<(String, Type)>,
+    /// For each field, whether it is `inout`: a slice whose elements may
+    /// change through the struct (SPEC.md section 5.4).
+    pub inout: Vec<bool>,
+    /// It holds a slice: it is a view (SPEC.md section 5.4).
+    pub view: bool,
     /// The item that declares it, and for a variant's data, the variant's
     /// index among the choice's variants.
     pub item: usize,
@@ -103,6 +108,9 @@ pub struct FuncInfo {
     pub fails: Option<usize>,
     /// The limit of `recurses N` (SPEC.md section 8.8), once checked.
     pub recurses: Option<u32>,
+    /// The number `recurses` gives, a constant's value for `recurses
+    /// NAME`, once step 7 has checked the signature.
+    pub depth: Option<u64>,
     /// The cycle of calls the function is in, by number, once step 10
     /// has found it: functions in one cycle share it.
     pub cycle: Option<usize>,
@@ -345,7 +353,11 @@ pub enum TypePlace {
     Param,
     Result,
     Var,
-    /// A `let`, a field, a constant: no handles, no slices.
+    /// A `let` that isn't a slice: a view may be its type.
+    Let,
+    /// A struct's field: a slice may be its type (SPEC.md section 5.4).
+    Field,
+    /// A variant's field, a constant: no handles, no slices.
     Value,
     /// The target of a conversion.
     Convert,
@@ -503,7 +515,7 @@ impl Program {
                 Type::Array(*size, std::rc::Rc::new(e))
             }
             TypeExprKind::Slice(elem) => {
-                if !(top && place == TypePlace::Param) {
+                if !(top && matches!(place, TypePlace::Param | TypePlace::Field)) {
                     errs.push(CompileError::new("slice_position.type", te.pos, &[]));
                 }
                 let e = self.resolve(elem, m, place, false, owner, errs);
@@ -564,6 +576,15 @@ impl Program {
                             *name_pos,
                             &[("type", &shown), ("type_bare", h.name()), ("example", example)],
                         ));
+                    }
+                }
+                // A view lives only as long as what its slices view: a
+                // parameter, a `let` or a `mutable` (SPEC.md section 5.4).
+                if let Type::Struct(id) = &t {
+                    let ok = top && matches!(place, TypePlace::Param | TypePlace::Var | TypePlace::Let);
+                    if !ok && self.structs.get(*id).is_some_and(|s| s.view) {
+                        let shown = self.show_bare(&t, m);
+                        errs.push(CompileError::new("slice_position.view", *name_pos, &[("type", &shown)]));
                     }
                 }
                 t
@@ -673,6 +694,8 @@ pub fn check_keeping(modules: Vec<ModInfo>, single_file: bool, program: bool, te
                 name: name.to_string(),
                 public: true,
                 fields: fields.iter().map(|(f, k)| (f.to_string(), Type::Int(*k))).collect(),
+                inout: vec![false; fields.len()],
+                view: false,
                 item: 0,
                 variant: None,
             })
@@ -754,7 +777,7 @@ fn checks(p: &mut Program, program: bool, testing: bool) -> Result<()> {
                 let texts = f.params.iter().map(|q| q.ty.text.clone()).collect();
                 let result_text = f.result.as_ref().map_or(String::new(), |t| t.text.clone());
                 let fails_text = f.fails.as_ref().map_or(String::new(), |t| t.text.clone());
-                let info = FuncInfo { module: m, item: i, name: f.name.clone(), public: f.public, realtime: f.realtime, params, texts, result_text, fails_text, result, fails, recurses: None, cycle: None };
+                let info = FuncInfo { module: m, item: i, name: f.name.clone(), public: f.public, realtime: f.realtime, params, texts, result_text, fails_text, result, fails, recurses: None, depth: None, cycle: None };
                 p.func_of.insert((m, i), p.funcs.len());
                 p.funcs.push(info);
             }
@@ -865,7 +888,7 @@ fn checks(p: &mut Program, program: bool, testing: bool) -> Result<()> {
         let Item::Function(decl) = p.module(info.module)?.ast.items.at(info.item)? else {
             return Err(CompileError::bug(Pos::START));
         };
-        Ok(decl.recurses.as_ref().map(|r| (f, r.value, r.text.clone(), r.pos)))
+        Ok(decl.recurses.as_ref().map(|r| (f, info.depth.unwrap_or(r.value), r.text.clone(), r.pos)))
     };
     let mut unbounded = None;
     for &(from, to, pos) in &calls {
@@ -1126,7 +1149,10 @@ fn item_names(p: &mut Program, m: usize) -> Result<()> {
                 items.insert(s.name.clone(), ItemRef::Struct(p.structs.len()));
                 p.struct_of.insert((m, i), p.structs.len());
                 let public = s.public;
-                p.structs.push(StructInfo { module: Some(m), name: s.name.clone(), public, fields: Vec::new(), item: i, variant: None });
+                let inout = s.inout.iter().map(Option::is_some).collect();
+                let view = s.fields.iter().any(|f| matches!(f.2.kind, TypeExprKind::Slice(_)));
+                let name = s.name.clone();
+                p.structs.push(StructInfo { module: Some(m), name, public, fields: Vec::new(), inout, view, item: i, variant: None });
             }
             Item::Enum(e) => {
                 items.insert(e.name.clone(), ItemRef::Enum(p.enums.len()));
@@ -1138,7 +1164,10 @@ fn item_names(p: &mut Program, m: usize) -> Result<()> {
                     }
                     data.push(Some(p.structs.len()));
                     let name = format!("{}.{}", e.name, v.name);
-                    p.structs.push(StructInfo { module: Some(m), name, public: e.public, fields: Vec::new(), item: i, variant: Some(k) });
+                    let inout = vec![false; v.fields.len()];
+                    let fields = Vec::new();
+                    let (public, view, variant) = (e.public, false, Some(k));
+                    p.structs.push(StructInfo { module: Some(m), name, public, fields, inout, view, item: i, variant });
                 }
                 p.enums.push(EnumInfo {
                     module: Some(m),
@@ -1193,10 +1222,17 @@ fn declarations(p: &mut Program, m: usize) -> Result<()> {
                     }
                 }
                 let mut fields = Vec::new();
-                for (name, _, te) in &s.fields {
+                for ((name, _, te), mark) in s.fields.iter().zip(&s.inout) {
                     let mut errs = Errors::default();
-                    let t = p.resolve_type(te, m, TypePlace::Value, name, &mut errs);
+                    let t = p.resolve_type(te, m, TypePlace::Field, name, &mut errs);
                     errs.flush()?;
+                    // `inout` marks a slice whose elements may change
+                    // through the struct (SPEC.md section 5.4).
+                    if let Some(at) = mark {
+                        if !matches!(t, Type::Slice(_)) && !t.unknown() {
+                            return err("mode_mismatch.field_inout", *at, &[("field", name)]);
+                        }
+                    }
                     fields.push((name.clone(), t));
                 }
                 let id = *p.struct_of.lookup(&(m, i))?;

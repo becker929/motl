@@ -1,4 +1,4 @@
-// expect: error match_else 12:3
+// expect: error match_else 15:3
 choice color
  red
  green
@@ -9,6 +9,9 @@ function show takes shade: color
  match shade
   when color.red then
    print(text: "r");
+  when color.green, color.blue then
+   print(text: "g or b");
+  // every variant has its arm
   else
    print(text: "other");
  end match

@@ -1,0 +1,12 @@
+// expect: error bad_depth 6:12
+// A limit of 0 lets no call run.
+constant most: u8 = 0;
+
+function forever takes amount: u64
+  recurses most
+ forever(amount);
+end function
+
+function main
+ forever(amount: 1);
+end function

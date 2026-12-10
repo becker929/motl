@@ -1,0 +1,2 @@
+error: bad_depth at 7:12: `recurses most` is out of range: `most` is 10001.
+  help: A function recurses from 1 to 10000 levels deep. Give `most` a value in that range.

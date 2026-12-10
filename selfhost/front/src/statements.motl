@@ -21,6 +21,10 @@ use nodes;
 use types;
 use values;
 
+// How deep the statement rules call
+// one another: 1,601 calls, above.
+constant statement_depth: u64 = 1_601;
+
 // Which words end a block besides
 // `end`.
 public choice stops
@@ -44,31 +48,25 @@ end struct
 // { statement }, until `end` or a word
 // that ends it: a block.
 public function read_block
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   begun: opening returns nodes.node_id
   fails reader.parse_error
-  recurses 1_601
+  recurses statement_depth
  let block: nodes.node_id =
-   reader.begin_at(inout tree,
-   inout now,
+   reader.begin_at(inout now,
    kind: nodes.node_kind.block,
    start: begun.open);
  while not(
-   block_ends(tokens, now,
-   ends: begun.ends)) do
-  check_inside(tokens, inout now,
+   block_ends(now, ends: begun.ends)) do
+  check_inside(inout now,
     opener: begun.opener) otherwise fail;
   let statement: nodes.node_id =
-    read_statement(text, inout tokens,
-    inout tree, inout now,
+    read_statement(inout now,
     depth: begun.depth) otherwise fail;
-  nodes.attach(inout tree,
+  reader.attach(inout now,
     parent: block, child: statement);
  end while
- reader.close_node(inout tree,
+ reader.close_node(inout now,
    place: block, close: now.next);
  return block;
 end function
@@ -76,11 +74,10 @@ end function
 // Whether the next token ends a block:
 // `end`, or a word of ends.
 function block_ends
-  takes tokens: slice of lexer.token,
-  now: reader.reader, ends: stops
+  takes now: reader.reader, ends: stops
   returns bool
  let found: lexer.token =
-   reader.peek(tokens, now);
+   reader.peek(now);
  if reader.is_word(found,
    word: lexer.keyword.end_word) then
   return true;
@@ -102,22 +99,21 @@ end function
 // The file's end, a function or another
 // item can't be inside a block.
 function check_inside
-  takes tokens: slice of lexer.token,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   opener: nodes.token_id
   fails reader.parse_error
  let found: lexer.token =
-   reader.peek(tokens, now);
+   reader.peek(now);
  set now.problem.opener to opener;
  if equal(found.kind,
    lexer.token_kind.file_end) then
-  fail reader.refuse(tokens, inout now,
+  fail reader.refuse(inout now,
     key: "syntax.block_eof");
  end if
  if reader.is_word(found,
    word: lexer.keyword.function_word)
    then
-  fail reader.refuse(tokens, inout now,
+  fail reader.refuse(inout now,
     key: "syntax.block_fn");
  end if
  if not_equal(found.kind,
@@ -126,7 +122,7 @@ function check_inside
  end if
  if lexer.word_in(word: found.word,
    list: item_words) then
-  fail reader.refuse(tokens, inout now,
+  fail reader.refuse(inout now,
     key: "syntax.block_item");
  end if
 end function
@@ -138,21 +134,19 @@ constant item_words: array of u8 =
 // "end" WORD, where WORD is the word of
 // opener: where `end` is.
 public function read_end
-  takes inout tokens: slice of lexer.token,
-  inout now: reader.reader, depth: u64,
-  opener: nodes.token_id
+  takes inout now: reader.reader,
+  depth: u64, opener: nodes.token_id
   returns nodes.token_id
   fails reader.parse_error
- reader.starter(inout tokens, inout now,
+ reader.starter(inout now,
    depth) otherwise fail;
  let ending: nodes.token_id =
    reader.take(inout now);
  let opened: lexer.token =
-   reader.token_at(tokens, now,
-   place: opener);
+   reader.token_at(now, place: opener);
  set now.problem.opener to opener;
  _ =
-   reader.expect_word(tokens, inout now,
+   reader.expect_word(inout now,
    word: opened.word,
    key: "syntax.end_word") otherwise fail;
  return ending;
@@ -160,11 +154,10 @@ end function
 
 // The `;` that ends a statement.
 function semicolon
-  takes tokens: slice of lexer.token,
-  inout now: reader.reader
+  takes inout now: reader.reader
   fails reader.parse_error
  _ =
-   reader.expect_sign(tokens, inout now,
+   reader.expect_sign(inout now,
    sign: lexer.mark.semicolon,
    key: "syntax.semicolon") otherwise fail;
 end function
@@ -172,18 +165,13 @@ end function
 // A statement, one level deeper than
 // the statement whose block holds it.
 function read_statement
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader, depth: u64
-  returns nodes.node_id
+  takes inout now: reader.reader,
+  depth: u64 returns nodes.node_id
   fails reader.parse_error
-  recurses 1_601
- reader.enter(tokens,
-   inout now) otherwise fail;
+  recurses statement_depth
+ reader.enter(inout now) otherwise fail;
  let statement: nodes.node_id =
-   statement_inside(text, inout tokens,
-   inout tree, inout now,
+   statement_inside(inout now,
    depth) otherwise fail;
  reader.leave(inout now);
  return statement;
@@ -191,24 +179,20 @@ end function
 
 // statement = fail_stmt | fail_free
 function statement_inside
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader, depth: u64
-  returns nodes.node_id
+  takes inout now: reader.reader,
+  depth: u64 returns nodes.node_id
   fails reader.parse_error
-  recurses 1_601
+  recurses statement_depth
  let found: lexer.token =
-   reader.peek(tokens, now);
+   reader.peek(now);
  if reader.is_name(found) then
-  return name_statement(text,
-    inout tokens, inout tree, inout now,
+  return name_statement(inout now,
     depth) otherwise fail;
  end if
  if reader.is_word(found,
    word: lexer.keyword.constant_word)
    then
-  fail reader.refuse(tokens, inout now,
+  fail reader.refuse(inout now,
     key: "syntax.local_const");
  end if
  let discard: bool =
@@ -222,19 +206,16 @@ function statement_inside
    lexer.word_in(word: found.word,
    list: statement_words));
  if not(or(starts, discard)) then
-  fail reader.refuse(tokens, inout now,
+  fail reader.refuse(inout now,
     key: "syntax.statement");
  end if
- reader.starter(inout tokens, inout now,
+ reader.starter(inout now,
    depth) otherwise fail;
  if discard then
-  return discard_statement(text,
-    inout tokens, inout tree, inout now,
+  return discard_statement(inout now,
     depth) otherwise fail;
  end if
- return word_statement(text,
-   inout tokens, inout tree, inout now,
-   depth,
+ return word_statement(inout now, depth,
    word: found.word) otherwise fail;
 end function
 
@@ -245,77 +226,62 @@ constant statement_words: array of u8 =
 // A statement that begins with the
 // keyword word.
 function word_statement
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader, depth: u64,
-  word: lexer.keyword
+  takes inout now: reader.reader,
+  depth: u64, word: lexer.keyword
   returns nodes.node_id
   fails reader.parse_error
-  recurses 1_601
+  recurses statement_depth
  if lexer.word_in(word,
    list: "let mutable") then
-  return declaration(text, inout tokens,
-    inout tree, inout now,
+  return declaration(inout now,
     depth) otherwise fail;
  end if
  if equal(word,
    lexer.keyword.set_word) then
-  return set_statement(text,
-    inout tokens, inout tree, inout now,
+  return set_statement(inout now,
     depth) otherwise fail;
  end if
  if equal(word,
    lexer.keyword.if_word) then
-  return if_statement(text,
-    inout tokens, inout tree, inout now,
+  return if_statement(inout now,
     depth) otherwise fail;
  end if
  if lexer.word_in(word,
    list: "while for") then
-  return loop_statement(text,
-    inout tokens, inout tree, inout now,
+  return loop_statement(inout now,
     depth) otherwise fail;
  end if
  if equal(word,
    lexer.keyword.match_word) then
-  return match_statement(text,
-    inout tokens, inout tree, inout now,
+  return match_statement(inout now,
     depth) otherwise fail;
  end if
  if equal(word,
    lexer.keyword.together_word) then
-  return together_statement(text,
-    inout tokens, inout tree, inout now,
+  return together_statement(inout now,
     depth) otherwise fail;
  end if
- return leaving(text, inout tokens,
-   inout tree, inout now,
+ return leaving(inout now,
    depth) otherwise fail;
 end function
 
 // `return`, `fail`, `break` or
 // `continue`.
 function leaving
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader, depth: u64
-  returns nodes.node_id
+  takes inout now: reader.reader,
+  depth: u64 returns nodes.node_id
   fails reader.parse_error
-  recurses 1_601
+  recurses statement_depth
  let found: lexer.token =
-   reader.peek(tokens, now);
+   reader.peek(now);
  if reader.is_word(found,
    word: lexer.keyword.return_word) then
-  return return_statement(text,
-    inout tokens, inout tree, inout now,
+  return return_statement(inout now,
     depth) otherwise fail;
  end if
  if reader.is_word(found,
    word: lexer.keyword.fail_word) then
-  return fail_statement(text,
-    inout tokens, inout tree,
+  return fail_statement(
     inout now) otherwise fail;
  end if
  mutable kind: nodes.node_kind =
@@ -326,11 +292,9 @@ function leaving
     nodes.node_kind.break_statement;
  end if
  let statement: nodes.node_id =
-   reader.begin(inout tree, inout now,
-   kind);
+   reader.begin(inout now, kind);
  reader.advance(inout now);
- semicolon(tokens,
-   inout now) otherwise fail;
+ semicolon(inout now) otherwise fail;
  return statement;
 end function
 
@@ -338,50 +302,47 @@ end function
 //   expr ( ";" | handler ), and the
 // same for "mutable"
 function declaration
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader, depth: u64
-  returns nodes.node_id
+  takes inout now: reader.reader,
+  depth: u64 returns nodes.node_id
   fails reader.parse_error
-  recurses 1_601
+  recurses statement_depth
  let statement: nodes.node_id =
-   reader.begin(inout tree, inout now,
+   reader.begin(inout now,
    kind: nodes.node_kind.declaration);
  let word: nodes.token_id =
    reader.take(inout now);
  set now.problem.keyword to word;
  let name: nodes.token_id =
-   reader.expect_name(tokens, inout now,
+   reader.expect_name(inout now,
    key: "syntax.decl_name") otherwise fail;
- reader.name_node(inout tree,
+ reader.name_node(inout now,
    place: statement, name);
  set now.problem.name to
    problem.one_token(place: name);
  _ =
-   reader.expect_sign(tokens, inout now,
+   reader.expect_sign(inout now,
    sign: lexer.mark.colon,
    key: "syntax.decl_colon") otherwise fail;
  let kind: nodes.node_id =
-   type_named(tokens, inout tree,
-   inout now) otherwise fail;
+   type_named(inout now) otherwise fail;
  _ =
-   reader.expect_sign(tokens, inout now,
+   reader.expect_sign(inout now,
    sign: lexer.mark.equals,
    key: "syntax.decl_equals") otherwise fail;
- nodes.attach(inout tree,
+ reader.attach(inout now,
    parent: statement, child: kind);
  let value: nodes.node_id =
-   values.read_value(text, inout tokens,
-   inout tree, inout now,
+   values.read_value(inout now,
    around: values.context.plain) otherwise fail;
- nodes.attach(inout tree,
+ reader.attach(inout now,
    parent: statement, child: value);
+ // A conversion in the value names its
+ // own keyword.
+ set now.problem.keyword to word;
  let handler: nodes.node_id =
-   declaration_end(text, inout tokens,
-   inout tree, inout now, depth,
+   declaration_end(inout now, depth,
    name) otherwise fail;
- nodes.attach(inout tree,
+ reader.attach(inout now,
    parent: statement, child: handler);
  return statement;
 end function
@@ -389,14 +350,12 @@ end function
 // A type, which the message names if
 // what follows it is wrong.
 public function type_named
-  takes tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader
+  takes inout now: reader.reader
   returns nodes.node_id
   fails reader.parse_error
  let first: nodes.token_id = now.next;
  let kind: nodes.node_id =
-   types.read_type(tokens, inout tree,
+   types.read_type(
    inout now) otherwise fail;
  set now.problem.type to make problem.span(
    first, last: now.next);
@@ -406,177 +365,147 @@ end function
 // `;` or a handler, after a
 // declaration's value.
 function declaration_end
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader, depth: u64,
-  name: nodes.token_id
+  takes inout now: reader.reader,
+  depth: u64, name: nodes.token_id
   returns nodes.node_id
   fails reader.parse_error
-  recurses 1_601
- if reader.next_is_sign(tokens, now,
+  recurses statement_depth
+ if reader.next_is_sign(now,
    sign: lexer.mark.semicolon) then
   reader.advance(inout now);
   return nodes.no_node;
  end if
- if reader.next_is(tokens, now,
+ if reader.next_is(now,
    word: lexer.keyword.otherwise_word)
    then
-  return read_handler(text,
-    inout tokens, inout tree, inout now,
+  return read_handler(inout now,
     depth) otherwise fail;
  end if
  set now.problem.name to
    problem.one_token(place: name);
- fail reader.refuse(tokens, inout now,
+ fail reader.refuse(inout now,
    key: "syntax.decl_end");
 end function
 
 // set_stmt = "set" place "to" expr
 //   ( ";" | handler )
 function set_statement
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader, depth: u64
-  returns nodes.node_id
+  takes inout now: reader.reader,
+  depth: u64 returns nodes.node_id
   fails reader.parse_error
-  recurses 1_601
+  recurses statement_depth
  let statement: nodes.node_id =
-   reader.begin(inout tree, inout now,
+   reader.begin(inout now,
    kind: nodes.node_kind.setting);
  reader.advance(inout now);
  let first: nodes.token_id = now.next;
- if not(
-   reader.next_is_name(tokens,
-   now)) then
-  fail reader.refuse(tokens, inout now,
+ if not(reader.next_is_name(now)) then
+  fail reader.refuse(inout now,
     key: "syntax.set_target");
  end if
  let target: nodes.node_id =
-   values.read_path(text, inout tokens,
-   inout tree, inout now,
+   values.read_path(inout now,
    names_only: false) otherwise fail;
- nodes.attach(inout tree,
+ reader.attach(inout now,
    parent: statement, child: target);
  if not(
-   reader.next_is(tokens, now,
+   reader.next_is(now,
    word: lexer.keyword.to_word)) then
   set now.problem.name to make problem.span(
     first, last: now.next);
-  fail reader.refuse(tokens, inout now,
+  fail reader.refuse(inout now,
     key: "syntax.set_to");
  end if
  reader.advance(inout now);
- return value_and_end(text,
-   inout tokens, inout tree, inout now,
-   depth, statement,
+ return value_and_end(inout now, depth,
+   statement,
    around: values.context.plain) otherwise fail;
 end function
 
 // discard = "_" "=" expr
 //   ( ";" | handler )
 function discard_statement
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader, depth: u64
-  returns nodes.node_id
+  takes inout now: reader.reader,
+  depth: u64 returns nodes.node_id
   fails reader.parse_error
-  recurses 1_601
+  recurses statement_depth
  let statement: nodes.node_id =
-   reader.begin(inout tree, inout now,
+   reader.begin(inout now,
    kind: nodes.node_kind.discard);
  reader.advance(inout now);
  _ =
-   reader.expect_sign(tokens, inout now,
+   reader.expect_sign(inout now,
    sign: lexer.mark.equals,
    key: "syntax.discard_equals") otherwise fail;
- return value_and_end(text,
-   inout tokens, inout tree, inout now,
-   depth, statement,
+ return value_and_end(inout now, depth,
+   statement,
    around: values.context.plain) otherwise fail;
 end function
 
 // return_stmt = "return" ( ";"
 //   | expr ( ";" | handler ) )
 function return_statement
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader, depth: u64
-  returns nodes.node_id
+  takes inout now: reader.reader,
+  depth: u64 returns nodes.node_id
   fails reader.parse_error
-  recurses 1_601
+  recurses statement_depth
  let statement: nodes.node_id =
-   reader.begin(inout tree, inout now,
+   reader.begin(inout now,
    kind: nodes.node_kind.return_statement);
  reader.advance(inout now);
- if reader.next_is_sign(tokens, now,
+ if reader.next_is_sign(now,
    sign: lexer.mark.semicolon) then
   reader.advance(inout now);
   return statement;
  end if
- return value_and_end(text,
-   inout tokens, inout tree, inout now,
-   depth, statement,
+ return value_and_end(inout now, depth,
+   statement,
    around: values.context.returned) otherwise fail;
 end function
 
 // A statement's value, then `;` or a
 // handler, as its children.
 function value_and_end
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader, depth: u64,
-  statement: nodes.node_id,
+  takes inout now: reader.reader,
+  depth: u64, statement: nodes.node_id,
   around: values.context
   returns nodes.node_id
   fails reader.parse_error
-  recurses 1_601
+  recurses statement_depth
  let value: nodes.node_id =
-   values.read_value(text, inout tokens,
-   inout tree, inout now,
+   values.read_value(inout now,
    around) otherwise fail;
- nodes.attach(inout tree,
+ reader.attach(inout now,
    parent: statement, child: value);
- if reader.next_is(tokens, now,
+ if reader.next_is(now,
    word: lexer.keyword.otherwise_word)
    then
   let handler: nodes.node_id =
-    read_handler(text, inout tokens,
-    inout tree, inout now,
+    read_handler(inout now,
     depth) otherwise fail;
-  nodes.attach(inout tree,
+  reader.attach(inout now,
     parent: statement, child: handler);
   return statement;
  end if
- semicolon(tokens,
-   inout now) otherwise fail;
+ semicolon(inout now) otherwise fail;
  return statement;
 end function
 
 // fail_stmt = "fail" expr ";"
 function fail_statement
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader
+  takes inout now: reader.reader
   returns nodes.node_id
   fails reader.parse_error
  let statement: nodes.node_id =
-   reader.begin(inout tree, inout now,
+   reader.begin(inout now,
    kind: nodes.node_kind.fail_statement);
  reader.advance(inout now);
  let value: nodes.node_id =
-   values.read_value(text, inout tokens,
-   inout tree, inout now,
+   values.read_value(inout now,
    around: values.context.failed) otherwise fail;
- nodes.attach(inout tree,
+ reader.attach(inout now,
    parent: statement, child: value);
- semicolon(tokens,
-   inout now) otherwise fail;
+ semicolon(inout now) otherwise fail;
  return statement;
 end function
 
@@ -587,30 +516,27 @@ end function
 // `fail failure;` (SPEC.md section
 // 8.3), so that one is stored short.
 function read_handler
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader, depth: u64
-  returns nodes.node_id
+  takes inout now: reader.reader,
+  depth: u64 returns nodes.node_id
   fails reader.parse_error
-  recurses 1_601
+  recurses statement_depth
  let handler: nodes.node_id =
-   reader.begin(inout tree, inout now,
+   reader.begin(inout now,
    kind: nodes.node_kind.handler);
  let word: nodes.token_id =
    reader.take(inout now);
  let found: lexer.token =
-   reader.peek(tokens, now);
+   reader.peek(now);
  let after: lexer.token =
-   reader.peek_after(tokens, now);
+   reader.peek_after(now);
  let failing: bool =
    reader.is_word(found,
    word: lexer.keyword.fail_word);
  if and(failing,
    reader.is_sign(found: after,
    sign: lexer.mark.semicolon)) then
-  short_handler(inout tree, inout now,
-    handler, word);
+  short_handler(inout now, handler,
+    word);
   return handler;
  end if
  let lines: u64 = now.lines;
@@ -623,21 +549,20 @@ function read_handler
    opener: word, ends: stops.only_end,
    open: word);
  let block: nodes.node_id =
-   read_block(text, inout tokens,
-   inout tree, inout now,
+   read_block(inout now,
    begun) otherwise fail;
  set now.handlers to
    subtract(now.handlers, 1);
- reader.name_node(inout tree,
+ reader.name_node(inout now,
    place: handler, name: now.used);
  set now.used to outer;
- nodes.attach(inout tree,
+ reader.attach(inout now,
    parent: handler, child: block);
  _ =
-   read_end(inout tokens, inout now,
-   depth, opener: word) otherwise fail;
- store_short(inout tokens, tree,
-   inout now, block, lines, word);
+   read_end(inout now, depth,
+   opener: word) otherwise fail;
+ store_short(inout now, block, lines,
+   word);
  return handler;
 end function
 
@@ -645,8 +570,7 @@ end function
 // statement, `fail failure;`, from
 // `otherwise` until `;`.
 function short_handler
-  takes inout tree: slice of nodes.node,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   handler: nodes.node_id,
   word: nodes.token_id
  let fail_word: nodes.token_id =
@@ -654,29 +578,26 @@ function short_handler
  let close: nodes.token_id =
    reader.take(inout now);
  let block: nodes.node_id =
-   reader.begin_at(inout tree,
-   inout now,
+   reader.begin_at(inout now,
    kind: nodes.node_kind.block,
    start: word);
- reader.close_node(inout tree,
+ reader.close_node(inout now,
    place: block, close);
  let statement: nodes.node_id =
-   reader.begin_at(inout tree,
-   inout now,
+   reader.begin_at(inout now,
    kind: nodes.node_kind.fail_statement,
    start: fail_word);
  let passed: nodes.node_id =
-   reader.begin_at(inout tree,
-   inout now,
+   reader.begin_at(inout now,
    kind: nodes.node_kind.path,
    start: fail_word);
- nodes.attach(inout tree,
+ reader.attach(inout now,
    parent: statement, child: passed);
- nodes.attach(inout tree, parent: block,
+ reader.attach(inout now, parent: block,
    child: statement);
- nodes.attach(inout tree,
+ reader.attach(inout now,
    parent: handler, child: block);
- reader.name_node(inout tree,
+ reader.name_node(inout now,
    place: handler, name: fail_word);
 end function
 
@@ -687,45 +608,40 @@ end function
 // `otherwise` line, and `failure`,
 // `end` and `otherwise` go.
 function store_short
-  takes inout tokens: slice of lexer.token,
-  tree: slice of nodes.node,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   block: nodes.node_id, lines: u64,
   word: nodes.token_id
  let two_lines: bool =
    equal(now.lines, add(lines, 2));
  let short: bool =
-   passes_on(tokens, tree, now, block);
+   passes_on(now, block);
  if not(and(two_lines, short)) then
   return;
  end if
  let ending: nodes.token_id =
    subtract(now.next, 2);
- unstart(inout tokens, now,
+ unstart(inout now,
    place: add(word, 1));
- unstart(inout tokens, now,
-   place: ending);
+ unstart(inout now, place: ending);
  set now.lines to
    subtract(now.lines, 2);
- mark_dropped(inout tokens, now,
+ mark_dropped(inout now,
    place: add(word, 2));
- mark_dropped(inout tokens, now,
-   place: ending);
- mark_dropped(inout tokens, now,
+ mark_dropped(inout now, place: ending);
+ mark_dropped(inout now,
    place: add(ending, 1));
 end function
 
 // Whether block's one statement is
 // `fail failure;`.
 function passes_on
-  takes tokens: slice of lexer.token,
-  tree: slice of nodes.node,
-  now: reader.reader,
+  takes now: reader.reader,
   block: nodes.node_id returns bool
  let whole: nodes.node =
-   nodes.node_at(tree, place: block);
+   nodes.node_at(tree: now.tree,
+   place: block);
  let statement: nodes.node =
-   nodes.node_at(tree,
+   nodes.node_at(tree: now.tree,
    place: whole.first);
  let alone: bool =
    equal(whole.first, whole.last);
@@ -736,10 +652,10 @@ function passes_on
   return false;
  end if
  let value: nodes.node =
-   nodes.node_at(tree,
+   nodes.node_at(tree: now.tree,
    place: statement.first);
  let root: lexer.token =
-   reader.token_at(tokens, now,
+   reader.token_at(now,
    place: value.start);
  let bare: bool =
    and(
@@ -754,13 +670,13 @@ end function
 // The token at place no longer begins a
 // line.
 function unstart
-  takes inout tokens: slice of lexer.token,
-  now: reader.reader,
+  takes inout now: reader.reader,
   place: nodes.token_id
  mutable found: lexer.token =
-   reader.token_at(tokens, now, place);
+   reader.token_at(now, place);
  set found.starts to false;
- set tokens at place to found otherwise
+ set now.tokens at place to
+   found otherwise
   return;
  end otherwise
 end function
@@ -768,13 +684,13 @@ end function
 // The token at place is left out of the
 // stored form.
 function mark_dropped
-  takes inout tokens: slice of lexer.token,
-  now: reader.reader,
+  takes inout now: reader.reader,
   place: nodes.token_id
  mutable found: lexer.token =
-   reader.token_at(tokens, now, place);
+   reader.token_at(now, place);
  set found.dropped to true;
- set tokens at place to found otherwise
+ set now.tokens at place to
+   found otherwise
   return;
  end otherwise
 end function
@@ -782,43 +698,37 @@ end function
 // A statement that begins with a name:
 // a call, or another language's word.
 function name_statement
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader, depth: u64
-  returns nodes.node_id
+  takes inout now: reader.reader,
+  depth: u64 returns nodes.node_id
   fails reader.parse_error
-  recurses 1_601
- foreign_statement(text, tokens,
+  recurses statement_depth
+ foreign_statement(
    inout now) otherwise fail;
  let statement: nodes.node_id =
-   reader.begin(inout tree, inout now,
+   reader.begin(inout now,
    kind: nodes.node_kind.call_statement);
  let call: nodes.node_id =
-   call_head(text, inout tokens,
-   inout tree, inout now,
+   call_head(inout now,
    depth) otherwise fail;
- nodes.attach(inout tree,
+ reader.attach(inout now,
    parent: statement, child: call);
- if reader.next_is_sign(tokens, now,
+ if reader.next_is_sign(now,
    sign: lexer.mark.semicolon) then
   reader.advance(inout now);
   return statement;
  end if
  if not(
-   reader.next_is(tokens, now,
+   reader.next_is(now,
    word: lexer.keyword.otherwise_word))
    then
-  values.name_callee(tree, inout now,
-    call);
-  fail reader.refuse(tokens, inout now,
+  values.name_callee(inout now, call);
+  fail reader.refuse(inout now,
     key: "syntax.call_end");
  end if
  let handler: nodes.node_id =
-   read_handler(text, inout tokens,
-   inout tree, inout now,
+   read_handler(inout now,
    depth) otherwise fail;
- nodes.attach(inout tree,
+ reader.attach(inout now,
    parent: statement, child: handler);
  return statement;
 end function
@@ -849,34 +759,29 @@ constant type_words: array of u8 =
 // another language's word, or a
 // built-in's name with no `(`.
 function foreign_statement
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  inout now: reader.reader
+  takes inout now: reader.reader
   fails reader.parse_error
  let name: nodes.token_id = now.next;
  set now.problem.name to
    problem.one_token(place: name);
- foreign_word(text, tokens,
-   inout now) otherwise fail;
- if path_follows(tokens, now) then
+ foreign_word(inout now) otherwise fail;
+ if path_follows(now) then
   return;
  end if
- if reader.spelled(text, tokens, now,
-   place: name,
+ if reader.spelled(now, place: name,
    list: constant_words) then
-  fail reader.refuse(tokens, inout now,
+  fail reader.refuse(inout now,
     key: "syntax.foreign_const");
  end if
- if reader.spelled(text, tokens, now,
-   place: name, list: type_words) then
-  fail reader.refuse(tokens, inout now,
+ if reader.spelled(now, place: name,
+   list: type_words) then
+  fail reader.refuse(inout now,
     key: "syntax.foreign_type");
  end if
- if reader.spelled(text, tokens, now,
-   place: name,
+ if reader.spelled(now, place: name,
    list: language.built_in_names) then
-  fail reader.refuse_at(tokens,
-    inout now, found: add(name, 1),
+  fail reader.refuse_at(inout now,
+    found: add(name, 1),
     key: "syntax.after_builtin");
  end if
 end function
@@ -885,30 +790,27 @@ end function
 // switch or else-if of another
 // language.
 function foreign_word
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  inout now: reader.reader
+  takes inout now: reader.reader
   fails reader.parse_error
  let name: nodes.token_id = now.next;
- if reader.spelled(text, tokens, now,
-   place: name, list: old_words) then
-  fail reader.refuse(tokens, inout now,
+ if reader.spelled(now, place: name,
+   list: old_words) then
+  fail reader.refuse(inout now,
     key: "syntax.old_keyword");
  end if
- if reader.spelled(text, tokens, now,
-   place: name, list: loop_words) then
-  fail reader.refuse(tokens, inout now,
+ if reader.spelled(now, place: name,
+   list: loop_words) then
+  fail reader.refuse(inout now,
     key: "syntax.foreign_loop");
  end if
- if reader.spelled(text, tokens, now,
-   place: name, list: switch_words) then
-  fail reader.refuse(tokens, inout now,
+ if reader.spelled(now, place: name,
+   list: switch_words) then
+  fail reader.refuse(inout now,
     key: "syntax.foreign_switch");
  end if
- if reader.spelled(text, tokens, now,
-   place: name,
+ if reader.spelled(now, place: name,
    list: else_if_words) then
-  fail reader.refuse(tokens, inout now,
+  fail reader.refuse(inout now,
     key: "syntax.foreign_elif");
  end if
 end function
@@ -916,10 +818,9 @@ end function
 // Whether a path goes on after the
 // name: `(`, `=`, `.` or `at`.
 function path_follows
-  takes tokens: slice of lexer.token,
-  now: reader.reader returns bool
+  takes now: reader.reader returns bool
  let after: lexer.token =
-   reader.peek_after(tokens, now);
+   reader.peek_after(now);
  let open: bool =
    reader.is_sign(found: after,
    sign: lexer.mark.open);
@@ -938,33 +839,29 @@ end function
 
 // A call statement up to its `)`.
 function call_head
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader, depth: u64
-  returns nodes.node_id
+  takes inout now: reader.reader,
+  depth: u64 returns nodes.node_id
   fails reader.parse_error
- reader.starter(inout tokens, inout now,
+ reader.starter(inout now,
    depth) otherwise fail;
  let path: nodes.node_id =
-   values.read_path(text, inout tokens,
-   inout tree, inout now,
+   values.read_path(inout now,
    names_only: true) otherwise fail;
  set now.problem.name to problem.one_token(
-   place: last_name(tree, path));
- if reader.next_is_sign(tokens, now,
+   place: last_name(tree: now.tree,
+   path));
+ if reader.next_is_sign(now,
    sign: lexer.mark.equals) then
-  fail reader.refuse(tokens, inout now,
+  fail reader.refuse(inout now,
     key: "syntax.old_assign");
  end if
  if not(
-   reader.next_is_sign(tokens, now,
+   reader.next_is_sign(now,
    sign: lexer.mark.open)) then
-  fail reader.refuse(tokens, inout now,
+  fail reader.refuse(inout now,
     key: "syntax.after_name");
  end if
- return values.call_rest(text,
-   inout tokens, inout tree, inout now,
+ return values.call_rest(inout now,
    callee: path) otherwise fail;
 end function
 
@@ -991,40 +888,34 @@ end function
 // Each call is a call statement with no
 // handler, a level deeper.
 function together_statement
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader, depth: u64
-  returns nodes.node_id
+  takes inout now: reader.reader,
+  depth: u64 returns nodes.node_id
   fails reader.parse_error
  let statement: nodes.node_id =
-   reader.begin(inout tree, inout now,
+   reader.begin(inout now,
    kind: nodes.node_kind.together_block);
  let word: nodes.token_id =
    reader.take(inout now);
  let block: nodes.node_id =
-   reader.begin_at(inout tree,
-   inout now,
+   reader.begin_at(inout now,
    kind: nodes.node_kind.block,
    start: word);
  mutable calls: u64 = 0;
- while not(
-   together_ends(tokens, now, calls)) do
+ while not(together_ends(now, calls)) do
   set now.problem.opener to word;
   let call: nodes.node_id =
-    together_call(text, inout tokens,
-    inout tree, inout now,
+    together_call(inout now,
     depth) otherwise fail;
-  nodes.attach(inout tree,
+  reader.attach(inout now,
     parent: block, child: call);
   set calls to add(calls, 1);
  end while
  let ending: nodes.token_id =
-   read_end(inout tokens, inout now,
-   depth, opener: word) otherwise fail;
- reader.close_node(inout tree,
+   read_end(inout now, depth,
+   opener: word) otherwise fail;
+ reader.close_node(inout now,
    place: block, close: ending);
- nodes.attach(inout tree,
+ reader.attach(inout now,
    parent: statement, child: block);
  return statement;
 end function
@@ -1032,11 +923,10 @@ end function
 // Whether `end` closes the together
 // block: only after a call.
 function together_ends
-  takes tokens: slice of lexer.token,
-  now: reader.reader, calls: u64
+  takes now: reader.reader, calls: u64
   returns bool
  let ends: bool =
-   reader.next_is(tokens, now,
+   reader.next_is(now,
    word: lexer.keyword.end_word);
  return and(ends, greater(calls, 0));
 end function
@@ -1044,41 +934,35 @@ end function
 // together_call = IDENT { "." IDENT }
 //   args ";"
 function together_call
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader, depth: u64
-  returns nodes.node_id
+  takes inout now: reader.reader,
+  depth: u64 returns nodes.node_id
   fails reader.parse_error
  let found: lexer.token =
-   reader.peek(tokens, now);
+   reader.peek(now);
  if equal(found.kind,
    lexer.token_kind.file_end) then
-  fail reader.refuse(tokens, inout now,
+  fail reader.refuse(inout now,
     key: "syntax.block_eof");
  end if
  if not(reader.is_name(found)) then
-  fail reader.refuse(tokens, inout now,
+  fail reader.refuse(inout now,
     key: "syntax.together_call");
  end if
- reader.enter(tokens,
-   inout now) otherwise fail;
+ reader.enter(inout now) otherwise fail;
  let statement: nodes.node_id =
-   reader.begin(inout tree, inout now,
+   reader.begin(inout now,
    kind: nodes.node_kind.call_statement);
  let call: nodes.node_id =
-   call_head(text, inout tokens,
-   inout tree, inout now,
+   call_head(inout now,
    depth: add(depth, 1)) otherwise fail;
  reader.leave(inout now);
- nodes.attach(inout tree,
+ reader.attach(inout now,
    parent: statement, child: call);
  if not(
-   reader.next_is_sign(tokens, now,
+   reader.next_is_sign(now,
    sign: lexer.mark.semicolon)) then
-  values.name_callee(tree, inout now,
-    call);
-  fail reader.refuse(tokens, inout now,
+  values.name_callee(inout now, call);
+  fail reader.refuse(inout now,
     key: "syntax.together_end");
  end if
  reader.advance(inout now);
@@ -1090,21 +974,17 @@ end function
 //   "then" { statement } } [ "else"
 //   { statement } ] "end" "if"
 function if_statement
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader, depth: u64
-  returns nodes.node_id
+  takes inout now: reader.reader,
+  depth: u64 returns nodes.node_id
   fails reader.parse_error
-  recurses 1_601
+  recurses statement_depth
  let opener: nodes.token_id = now.next;
  let statement: nodes.node_id =
-   if_branch(text, inout tokens,
-   inout tree, inout now, depth,
+   if_branch(inout now, depth,
    opener) otherwise fail;
  _ =
-   read_end(inout tokens, inout now,
-   depth, opener) otherwise fail;
+   read_end(inout now, depth,
+   opener) otherwise fail;
  return statement;
 end function
 
@@ -1114,28 +994,24 @@ end function
 // `else_if` is one level deeper than
 // the branch before it.
 function if_branch
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader, depth: u64,
-  opener: nodes.token_id
+  takes inout now: reader.reader,
+  depth: u64, opener: nodes.token_id
   returns nodes.node_id
   fails reader.parse_error
-  recurses 1_601
+  recurses statement_depth
  let branch: nodes.node_id =
-   reader.begin(inout tree, inout now,
+   reader.begin(inout now,
    kind: nodes.node_kind.if_statement);
  let word: nodes.token_id =
    reader.take(inout now);
  let condition: nodes.node_id =
-   values.read_value(text, inout tokens,
-   inout tree, inout now,
+   values.read_value(inout now,
    around: values.context.plain) otherwise fail;
- nodes.attach(inout tree,
+ reader.attach(inout now,
    parent: branch, child: condition);
  set now.problem.keyword to word;
  _ =
-   reader.expect_word(tokens, inout now,
+   reader.expect_word(inout now,
    word: lexer.keyword.then_word,
    key: "syntax.cond_then") otherwise fail;
  let begun: opening =
@@ -1143,16 +1019,14 @@ function if_branch
    opener, ends: stops.branch_end,
    open: word);
  let body: nodes.node_id =
-   read_block(text, inout tokens,
-   inout tree, inout now,
+   read_block(inout now,
    begun) otherwise fail;
- nodes.attach(inout tree,
+ reader.attach(inout now,
    parent: branch, child: body);
  let rest: nodes.node_id =
-   else_rest(text, inout tokens,
-   inout tree, inout now, depth,
+   else_rest(inout now, depth,
    opener) otherwise fail;
- nodes.attach(inout tree,
+ reader.attach(inout now,
    parent: branch, child: rest);
  return branch;
 end function
@@ -1160,26 +1034,22 @@ end function
 // After a branch: an `else_if` branch,
 // an `else` part, or no node.
 function else_rest
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader, depth: u64,
-  opener: nodes.token_id
+  takes inout now: reader.reader,
+  depth: u64, opener: nodes.token_id
   returns nodes.node_id
   fails reader.parse_error
-  recurses 1_601
+  recurses statement_depth
  let found: lexer.token =
-   reader.peek(tokens, now);
+   reader.peek(now);
  if reader.is_word(found,
    word: lexer.keyword.else_if_word)
    then
-  reader.starter(inout tokens,
-    inout now, depth) otherwise fail;
-  reader.enter(tokens,
+  reader.starter(inout now,
+    depth) otherwise fail;
+  reader.enter(
     inout now) otherwise fail;
   let branch: nodes.node_id =
-    if_branch(text, inout tokens,
-    inout tree, inout now, depth,
+    if_branch(inout now, depth,
     opener) otherwise fail;
   reader.leave(inout now);
   return branch;
@@ -1189,10 +1059,10 @@ function else_rest
    word: lexer.keyword.else_word)) then
   return nodes.no_node;
  end if
- reader.starter(inout tokens, inout now,
+ reader.starter(inout now,
    depth) otherwise fail;
  let part: nodes.node_id =
-   reader.begin(inout tree, inout now,
+   reader.begin(inout now,
    kind: nodes.node_kind.else_part);
  let word: nodes.token_id =
    reader.take(inout now);
@@ -1201,10 +1071,9 @@ function else_rest
    opener, ends: stops.only_end,
    open: word);
  let block: nodes.node_id =
-   read_block(text, inout tokens,
-   inout tree, inout now,
+   read_block(inout now,
    begun) otherwise fail;
- nodes.attach(inout tree, parent: part,
+ reader.attach(inout now, parent: part,
    child: block);
  return part;
 end function
@@ -1215,15 +1084,12 @@ end function
 //   [ "until" expr ] "do" { statement }
 //   "end" "for"
 function loop_statement
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader, depth: u64
-  returns nodes.node_id
+  takes inout now: reader.reader,
+  depth: u64 returns nodes.node_id
   fails reader.parse_error
-  recurses 1_601
+  recurses statement_depth
  let found: lexer.token =
-   reader.peek(tokens, now);
+   reader.peek(now);
  mutable kind: nodes.node_kind =
    nodes.node_kind.while_loop;
  if reader.is_word(found,
@@ -1231,18 +1097,15 @@ function loop_statement
   set kind to nodes.node_kind.for_loop;
  end if
  let statement: nodes.node_id =
-   reader.begin(inout tree, inout now,
-   kind);
+   reader.begin(inout now, kind);
  let word: nodes.token_id =
    reader.take(inout now);
  if equal(kind,
    nodes.node_kind.for_loop) then
-  for_head(text, inout tokens,
-    inout tree, inout now,
+  for_head(inout now,
     statement) otherwise fail;
  else
-  while_head(text, inout tokens,
-    inout tree, inout now,
+  while_head(inout now,
     statement) otherwise fail;
  end if
  let begun: opening =
@@ -1250,33 +1113,28 @@ function loop_statement
    opener: word, ends: stops.only_end,
    open: word);
  let body: nodes.node_id =
-   read_block(text, inout tokens,
-   inout tree, inout now,
+   read_block(inout now,
    begun) otherwise fail;
- nodes.attach(inout tree,
+ reader.attach(inout now,
    parent: statement, child: body);
  _ =
-   read_end(inout tokens, inout now,
-   depth, opener: word) otherwise fail;
+   read_end(inout now, depth,
+   opener: word) otherwise fail;
  return statement;
 end function
 
 // expr "do", after `while`.
 function while_head
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   statement: nodes.node_id
   fails reader.parse_error
  let condition: nodes.node_id =
-   values.read_value(text, inout tokens,
-   inout tree, inout now,
+   values.read_value(inout now,
    around: values.context.plain) otherwise fail;
- nodes.attach(inout tree,
+ reader.attach(inout now,
    parent: statement, child: condition);
  _ =
-   reader.expect_word(tokens, inout now,
+   reader.expect_word(inout now,
    word: lexer.keyword.do_word,
    key: "syntax.cond_do") otherwise fail;
 end function
@@ -1285,70 +1143,61 @@ end function
 // "do",
 // after `for`.
 function for_head
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   statement: nodes.node_id
   fails reader.parse_error
  let name: nodes.token_id =
-   reader.expect_name(tokens, inout now,
+   reader.expect_name(inout now,
    key: "syntax.for_name") otherwise fail;
- reader.name_node(inout tree,
+ reader.name_node(inout now,
    place: statement, name);
  set now.problem.name to
    problem.one_token(place: name);
  _ =
-   reader.expect_word(tokens, inout now,
+   reader.expect_word(inout now,
    word: lexer.keyword.in_word,
    key: "syntax.for_in") otherwise fail;
  let low: nodes.node_id =
-   values.read_value(text, inout tokens,
-   inout tree, inout now,
+   values.read_value(inout now,
    around: values.context.plain) otherwise fail;
- nodes.attach(inout tree,
+ reader.attach(inout now,
    parent: statement, child: low);
  if not(
-   reader.next_is(tokens, now,
+   reader.next_is(now,
    word: lexer.keyword.do_word)) then
   let high: nodes.node_id =
-    for_until(text, inout tokens,
-    inout tree, inout now,
+    for_until(inout now,
     name) otherwise fail;
-  nodes.attach(inout tree,
+  reader.attach(inout now,
     parent: statement, child: high);
  end if
  set now.problem.name to
    problem.one_token(place: name);
  _ =
-   reader.expect_word(tokens, inout now,
+   reader.expect_word(inout now,
    word: lexer.keyword.do_word,
    key: "syntax.for_do") otherwise fail;
 end function
 
 // "until" expr, in a `for`.
 function for_until
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   name: nodes.token_id
   returns nodes.node_id
   fails reader.parse_error
  set now.problem.name to
    problem.one_token(place: name);
  let bound: nodes.node_id =
-   reader.begin(inout tree, inout now,
+   reader.begin(inout now,
    kind: nodes.node_kind.for_until);
  _ =
-   reader.expect_word(tokens, inout now,
+   reader.expect_word(inout now,
    word: lexer.keyword.until_word,
    key: "syntax.for_range") otherwise fail;
  let high: nodes.node_id =
-   values.read_value(text, inout tokens,
-   inout tree, inout now,
+   values.read_value(inout now,
    around: values.context.plain) otherwise fail;
- nodes.attach(inout tree, parent: bound,
+ reader.attach(inout now, parent: bound,
    child: high);
  return bound;
 end function
@@ -1357,52 +1206,46 @@ end function
 //   [ "else" { statement } ]
 //   "end" "match"
 function match_statement
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader, depth: u64
-  returns nodes.node_id
+  takes inout now: reader.reader,
+  depth: u64 returns nodes.node_id
   fails reader.parse_error
-  recurses 1_601
+  recurses statement_depth
  let statement: nodes.node_id =
-   reader.begin(inout tree, inout now,
+   reader.begin(inout now,
    kind: nodes.node_kind.match_statement);
  let word: nodes.token_id =
    reader.take(inout now);
  let value: nodes.node_id =
-   values.read_value(text, inout tokens,
-   inout tree, inout now,
+   values.read_value(inout now,
    around: values.context.plain) otherwise fail;
- nodes.attach(inout tree,
+ reader.attach(inout now,
    parent: statement, child: value);
  if not(
-   reader.next_is(tokens, now,
+   reader.next_is(now,
    word: lexer.keyword.when_word)) then
-  fail reader.refuse(tokens, inout now,
+  fail reader.refuse(inout now,
     key: "syntax.match_open");
  end if
- while reader.next_is(tokens, now,
+ while reader.next_is(now,
    word: lexer.keyword.when_word) do
   let arm: nodes.node_id =
-    read_arm(text, inout tokens,
-    inout tree, inout now, depth,
+    read_arm(inout now, depth,
     opener: word) otherwise fail;
-  nodes.attach(inout tree,
+  reader.attach(inout now,
     parent: statement, child: arm);
  end while
- if reader.next_is(tokens, now,
+ if reader.next_is(now,
    word: lexer.keyword.else_word) then
   let other: nodes.node_id =
-    else_arm(text, inout tokens,
-    inout tree, inout now, depth,
+    else_arm(inout now, depth,
     opener: word) otherwise fail;
-  nodes.attach(inout tree,
+  reader.attach(inout now,
     parent: statement, child: other);
  end if
  let ending: nodes.token_id =
-   read_end(inout tokens, inout now,
-   depth, opener: word) otherwise fail;
- reader.close_node(inout tree,
+   read_end(inout now, depth,
+   opener: word) otherwise fail;
+ reader.close_node(inout now,
    place: statement, close: ending);
  return statement;
 end function
@@ -1410,23 +1253,19 @@ end function
 // arm = "when" expr { "," expr }
 //   [ "as" IDENT ] "then" { statement }
 function read_arm
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader, depth: u64,
-  opener: nodes.token_id
+  takes inout now: reader.reader,
+  depth: u64, opener: nodes.token_id
   returns nodes.node_id
   fails reader.parse_error
-  recurses 1_601
- reader.starter(inout tokens, inout now,
+  recurses statement_depth
+ reader.starter(inout now,
    depth: add(depth, 1)) otherwise fail;
  let arm: nodes.node_id =
-   reader.begin(inout tree, inout now,
+   reader.begin(inout now,
    kind: nodes.node_kind.arm);
  let word: nodes.token_id =
    reader.take(inout now);
- arm_values(text, inout tokens,
-   inout tree, inout now,
+ arm_values(inout now,
    arm) otherwise fail;
  reader.advance(inout now);
  let begun: opening =
@@ -1434,10 +1273,9 @@ function read_arm
    opener, ends: stops.arm_end,
    open: word);
  let block: nodes.node_id =
-   read_block(text, inout tokens,
-   inout tree, inout now,
+   read_block(inout now,
    begun) otherwise fail;
- nodes.attach(inout tree, parent: arm,
+ reader.attach(inout now, parent: arm,
    child: block);
  return arm;
 end function
@@ -1445,21 +1283,17 @@ end function
 // An arm's values and its `as` name, up
 // to its `then`.
 function arm_values
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   arm: nodes.node_id
   fails reader.parse_error
  while true do
   let value: nodes.node_id =
-    values.read_value(text,
-    inout tokens, inout tree, inout now,
+    values.read_value(inout now,
     around: values.context.plain) otherwise fail;
-  nodes.attach(inout tree, parent: arm,
+  reader.attach(inout now, parent: arm,
     child: value);
   let found: lexer.token =
-    reader.peek(tokens, now);
+    reader.peek(now);
   if reader.is_word(found,
     word: lexer.keyword.then_word) then
    return;
@@ -1467,16 +1301,15 @@ function arm_values
   if reader.is_word(found,
     word: lexer.keyword.as_word) then
    let name: nodes.node_id =
-     arm_name(tokens, inout tree,
-     inout now) otherwise fail;
-   nodes.attach(inout tree, parent: arm,
+     arm_name(inout now) otherwise fail;
+   reader.attach(inout now, parent: arm,
      child: name);
    return;
   end if
   if not(
     reader.is_sign(found,
     sign: lexer.mark.comma)) then
-   fail reader.refuse(tokens, inout now,
+   fail reader.refuse(inout now,
      key: "syntax.arm_after");
   end if
   reader.advance(inout now);
@@ -1485,22 +1318,20 @@ end function
 
 // "as" IDENT, then `then`.
 function arm_name
-  takes tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader
+  takes inout now: reader.reader
   returns nodes.node_id
   fails reader.parse_error
  reader.advance(inout now);
  let name: nodes.node_id =
-   reader.begin(inout tree, inout now,
+   reader.begin(inout now,
    kind: nodes.node_kind.arm_name);
  _ =
-   reader.expect_name(tokens, inout now,
+   reader.expect_name(inout now,
    key: "syntax.arm_as") otherwise fail;
  if not(
-   reader.next_is(tokens, now,
+   reader.next_is(now,
    word: lexer.keyword.then_word)) then
-  fail reader.refuse(tokens, inout now,
+  fail reader.refuse(inout now,
     key: "syntax.arm_after_as");
  end if
  return name;
@@ -1508,18 +1339,15 @@ end function
 
 // "else" { statement }, in a match.
 function else_arm
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader, depth: u64,
-  opener: nodes.token_id
+  takes inout now: reader.reader,
+  depth: u64, opener: nodes.token_id
   returns nodes.node_id
   fails reader.parse_error
-  recurses 1_601
- reader.starter(inout tokens, inout now,
+  recurses statement_depth
+ reader.starter(inout now,
    depth: add(depth, 1)) otherwise fail;
  let other: nodes.node_id =
-   reader.begin(inout tree, inout now,
+   reader.begin(inout now,
    kind: nodes.node_kind.else_arm);
  let word: nodes.token_id =
    reader.take(inout now);
@@ -1528,10 +1356,9 @@ function else_arm
    opener, ends: stops.only_end,
    open: word);
  let block: nodes.node_id =
-   read_block(text, inout tokens,
-   inout tree, inout now,
+   read_block(inout now,
    begun) otherwise fail;
- nodes.attach(inout tree, parent: other,
+ reader.attach(inout now, parent: other,
    child: block);
  return other;
 end function

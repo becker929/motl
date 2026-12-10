@@ -5,10 +5,11 @@ file          = { use_decl } { item } ;
 use_decl      = "use" IDENT { "." IDENT } ";" ;
 item          = [ "public" ] ( function | struct_decl | choice_decl | number_decl | constant_decl ) | test_decl ;
 function      = [ "realtime" ] "function" IDENT [ "takes" param { "," param } ] [ "returns" type ] [ "fails" type ]
-                [ "recurses" INT ] { statement } "end" "function" ;
+                [ "recurses" ( INT | IDENT ) ] { statement } "end" "function" ;
 param         = [ mode ] IDENT ":" type ;
 mode          = "inout" | "sink" ;
-struct_decl   = "struct" IDENT field { field } "end" "struct" ;
+struct_decl   = "struct" IDENT struct_field { struct_field } "end" "struct" ;
+struct_field  = [ "inout" ] field ;
 field         = IDENT ":" type ;
 choice_decl   = "choice" IDENT variant { variant } "end" "choice" ;
 variant       = IDENT [ "with" field { "," field } ] ;

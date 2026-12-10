@@ -1,8 +1,8 @@
 // expect: error syntax_error 5:12
 // recurses is followed by its limit, a
-// number.
+// number or a constant's name.
 function forever takes amount: u64
-  recurses amount
+  recurses (amount)
  forever(amount);
 end function
 

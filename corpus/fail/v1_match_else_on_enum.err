@@ -1,2 +1,2 @@
-error: match_else at 12:3: A `match` on a choice can't have `else`.
-  help: List every variant instead, so adding a variant later shows every place to update.
+error: match_else at 15:3: This `else` catches no variant: every variant of `color` has its own `when`.
+  help: Leave out the `else`. Then a variant added to `color` later is `missing_arm` here, and shows this place to update.

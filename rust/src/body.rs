@@ -80,6 +80,9 @@ struct Ex {
     /// The value of a `set` whose handler is its target's index's: a
     /// failing call here is `unhandled_error.set_index`.
     set_index: bool,
+    /// The value of a `let` or `mutable`: a view may be made here
+    /// (SPEC.md section 5.4).
+    view_ok: bool,
 }
 
 /// What a value check is for, to pick the `type_mismatch` entry.
@@ -123,12 +126,15 @@ pub struct Fx<'a> {
     loops: usize,
     /// What makes an index proven here (SPEC.md section 7.3), innermost last.
     proofs: Vec<Proof>,
-    /// The `let` locals whose value is `length(values: V)`, by index: what
-    /// `length_of` gives for that call, which the local stands for.
-    lengths: HashMap<usize, (String, Option<u64>)>,
+    /// The `let` locals whose value is a bound (SPEC.md section 7.3), by
+    /// index: what that value proves, for an index named "".
+    bounds: HashMap<usize, Vec<Proof>>,
     /// Each `let` that names a slice, and the local its value views: that
     /// local can't change while the slice is visible (SPEC.md section 7.3).
     views: Vec<(usize, usize)>,
+    /// Each view, and a local lent to it by an `inout` field: that local
+    /// can't be named while the view is visible (SPEC.md section 5.4).
+    lends: Vec<(usize, usize)>,
     /// Each `let` declared `bool` whose value says something: what it says
     /// when true, and when false (SPEC.md section 7.3).
     held: HashMap<usize, (Vec<Proof>, Vec<Proof>)>,
@@ -141,6 +147,8 @@ pub struct Fx<'a> {
     item_names: HashMap<String, (&'static str, Pos)>,
     /// Void calls used as values.
     void_calls: std::collections::HashSet<ExprId>,
+    /// The number the function's `recurses` gives, once checked.
+    depth: Option<u64>,
 }
 
 /// A plain place, not a slice of one: it may be passed whole as a slice.
@@ -409,8 +417,9 @@ impl<'a> Fx<'a> {
             taking: false,
             loops: 0,
             proofs: Vec::new(),
-            lengths: HashMap::new(),
+            bounds: HashMap::new(),
             views: Vec::new(),
+            lends: Vec::new(),
             held: HashMap::new(),
             index_handled: false,
             errs: Errors::default(),
@@ -418,6 +427,7 @@ impl<'a> Fx<'a> {
             failing: Table::default(),
             item_names,
             void_calls: Default::default(),
+            depth: None,
         })
     }
 
@@ -518,6 +528,66 @@ impl<'a> Fx<'a> {
         }
     }
 
+    /// What a view's slices view (SPEC.md section 5.4): the root of an
+    /// `inout` field's value is lent to it, and the root of any other is
+    /// viewed. A lent root is named by no other field.
+    fn view_roots(&mut self, local: usize, init: &Expr) {
+        let ExprKind::Struct { fields, modes, .. } = &init.kind else { return };
+        let mut seen: Vec<(usize, bool)> = Vec::new();
+        for ((_, _, value), (mode, _)) in fields.iter().zip(modes) {
+            let Some(root) = view_root(value).and_then(|r| self.visible(r)) else { continue };
+            let slice = self.an.ty.get(value.id).is_some_and(|t| matches!(t, Type::Slice(_) | Type::Array(..)));
+            let inout = *mode == Mode::Inout;
+            if !slice && !inout {
+                continue;
+            }
+            if seen.iter().any(|&(r, lent)| r == root && (lent || inout)) {
+                let name = self.locals.get(root).map(|l| l.name.clone()).unwrap_or_default();
+                self.report("exclusive_access.view", value.pos, &[("root", &name)]);
+            }
+            seen.push((root, inout));
+            if inout {
+                self.lends.push((local, root));
+            } else {
+                self.views.push((local, root));
+            }
+        }
+    }
+
+    /// A change through `path`, whose root has type `t`: a view's slice
+    /// field is never set, and only an `inout` one's elements change
+    /// (SPEC.md section 5.4). `set` is false for an `inout` argument.
+    fn view_change(&mut self, t: &Type, path: &Path, set: bool) {
+        let Type::Struct(id) = t else { return };
+        let Some(s) = self.p.structs.get(*id).filter(|s| s.view) else { return };
+        let Some(PathPart::Field { name, pos }) = path.parts.first() else { return };
+        let Some(k) = s.fields.iter().position(|f| &f.0 == name) else { return };
+        if !matches!(s.fields.get(k).map(|f| &f.1), Some(Type::Slice(_))) {
+            return;
+        }
+        let inout = s.inout.get(k).copied().unwrap_or(false);
+        let whole = path.parts.len() == 1;
+        let key = if set && whole {
+            "not_assignable.slice_field"
+        } else if !inout {
+            "not_assignable.view_field"
+        } else {
+            return;
+        };
+        let shown = self.bare(t);
+        self.report(key, *pos, &[("field", name), ("struct", &shown), ("name", &path.root)]);
+    }
+
+    /// `exclusive_access.lent` when local `root` is named while a view
+    /// it is lent to is visible (SPEC.md section 5.4).
+    fn lent(&mut self, root: usize, pos: Pos) {
+        let in_scope = |i: usize| self.scopes.iter().any(|s| s.contains(&i));
+        let Some(&(view, _)) = self.lends.iter().find(|&&(v, r)| r == root && in_scope(v)) else { return };
+        let (Some(r), Some(v)) = (self.locals.get(root), self.locals.get(view)) else { return };
+        let (name, view_name, line) = (r.name.clone(), v.name.clone(), v.pos.line.to_string());
+        self.report("exclusive_access.lent", pos, &[("name", &name), ("view", &view_name), ("line", &line)]);
+    }
+
     /// `not_assignable.viewed` when a named slice of local `root` is
     /// visible: the local can't change then (SPEC.md section 7.3).
     fn viewed(&mut self, root: usize, pos: Pos) {
@@ -525,7 +595,8 @@ impl<'a> Fx<'a> {
         let Some(&(view, _)) = self.views.iter().find(|&&(v, r)| r == root && in_scope(v)) else { return };
         let (Some(r), Some(v)) = (self.locals.get(root), self.locals.get(view)) else { return };
         let (name, view_name, line) = (r.name.clone(), v.name.clone(), v.pos.line.to_string());
-        self.report("not_assignable.viewed", pos, &[("name", &name), ("view", &view_name), ("line", &line)]);
+        let key = if self.holds_slice(&v.ty) { "not_assignable.view_root" } else { "not_assignable.viewed" };
+        self.report(key, pos, &[("name", &name), ("view", &view_name), ("line", &line)]);
     }
 
     // ----- unknown names -----
@@ -806,7 +877,7 @@ impl<'a> Fx<'a> {
                 if !made {
                     self.report("struct_needs_make", name.root_pos, &[("name", &name.text)]);
                 }
-                self.struct_lit(name, *open, fields, *close, modes)
+                self.struct_lit(name, *open, fields, *close, modes, ex.view_ok)
             }
         }
     }
@@ -1163,46 +1234,35 @@ impl<'a> Fx<'a> {
         }
     }
 
-    /// The proofs that `index` is less than `bound`: one if `bound` is
-    /// `length(values: V)` for a path V, a `let` copy of one, or an integer
-    /// literal; and for `minimum(A, B)`, those of `A` and of `B`, since the
-    /// minimum is at most each (SPEC.md section 7.3).
+    /// The proofs that `index` is less than `bound` (SPEC.md section 7.3):
+    /// one if `bound` is `length(values: V)` for a path V or an integer
+    /// literal; for `minimum(A, B)`, those of `A` and of `B`, since the
+    /// minimum is at most each; and for the name of a `let` whose value is
+    /// a bound, what that value proves, since neither changes.
     fn bound(&self, index: &str, bound: &Expr) -> Vec<Proof> {
         if let ExprKind::Call { callee, args, .. } = &bound.kind {
             if callee.root == "minimum" && callee.parts.is_empty() && self.visible("minimum").is_none() {
                 return args.iter().filter(|a| a.mode == Mode::Let).flat_map(|a| self.bound(index, &a.expr)).collect();
             }
         }
+        if let ExprKind::Path(p) = &bound.kind {
+            if p.parts.is_empty() {
+                if let Some(held) = self.visible(&p.root).and_then(|i| self.bounds.get(&i)) {
+                    return held.iter().map(|b| Proof { index: index.to_string(), ..b.clone() }).collect();
+                }
+            }
+        }
         self.one_bound(index, bound).into_iter().collect()
     }
 
     /// The proof that `index` is less than `bound`, if `bound` is
-    /// `length(values: V)` for a path V, a `let` copy of one, or an integer
-    /// literal.
+    /// `length(values: V)` for a path V, or an integer literal.
     fn one_bound(&self, index: &str, bound: &Expr) -> Option<Proof> {
         let index = index.to_string();
         if let ExprKind::Int(n) = &bound.kind {
             return Some(Proof { index, values: None, upto: Some(*n) });
         }
-        // the name of a `let` copy of `length(values: V)`
-        let copy = match &bound.kind {
-            ExprKind::Path(p) if p.parts.is_empty() => self.visible(&p.root).and_then(|i| self.lengths.get(&i)).cloned(),
-            ExprKind::Path(_)
-            | ExprKind::Int(_)
-            | ExprKind::Float
-            | ExprKind::Str(_)
-            | ExprKind::Bool(_)
-            | ExprKind::None
-            | ExprKind::Some(_)
-            | ExprKind::Convert { .. }
-            | ExprKind::Array(_)
-            | ExprKind::Call { .. }
-            | ExprKind::Struct { .. } => None,
-        };
-        let (values, upto) = match copy {
-            Some(length) => length,
-            None => self.length_of(bound)?,
-        };
+        let (values, upto) = self.length_of(bound)?;
         Some(Proof { index, values: Some(values), upto })
     }
 
@@ -1244,6 +1304,7 @@ impl<'a> Fx<'a> {
         let name = path.root.as_str();
         let pos = path.root_pos;
         if let Some(i) = self.visible(name) {
+            self.lent(i, pos);
             let local = self.local_mut(i, pos)?;
             local.read = true;
             let t = local.ty.clone();
@@ -1347,6 +1408,7 @@ impl<'a> Fx<'a> {
             self.parts_quietly(path);
             return Type::Unknown;
         };
+        self.lent(i, pos);
         let Some(local) = self.local_mut(i, pos) else { return Type::Unknown };
         let line = local.pos.line.to_string();
         let vars: Vec<(&str, String)> = vec![("name", name.to_string()), ("t", local.ty_text.clone()), ("line", line)];
@@ -1370,6 +1432,8 @@ impl<'a> Fx<'a> {
             self.report(key, pos, &v);
         } else {
             self.viewed(i, pos);
+            let t = self.locals.get(i).map(|l| l.ty.clone()).unwrap_or(Type::Unknown);
+            self.view_change(&t, path, true);
         }
         let Some(local) = self.local_mut(i, pos) else { return Type::Unknown };
         local.changed = true;
@@ -1386,7 +1450,15 @@ impl<'a> Fx<'a> {
 
     // ----- struct literals and conversions -----
 
-    fn struct_lit(&mut self, name: &Path, open: Pos, fields: &[(String, Pos, Expr)], close: Pos, modes: &[(Mode, Pos)]) -> Type {
+    fn struct_lit(
+        &mut self,
+        name: &Path,
+        open: Pos,
+        fields: &[(String, Pos, Expr)],
+        close: Pos,
+        modes: &[(Mode, Pos)],
+        view_ok: bool,
+    ) -> Type {
         // SPEC.md section 8.2: a value with no label that isn't a variable named like its field
         for (fname, fpos, _) in fields {
             if fname.is_empty() {
@@ -1426,10 +1498,17 @@ impl<'a> Fx<'a> {
                     } else {
                         given.push((k, *fpos, fname));
                     }
-                    if *mode != Mode::Let {
+                    let inout = info.inout.get(k).copied().unwrap_or(false);
+                    if inout && *mode != Mode::Inout {
+                        self.report("mode_mismatch.field_missing", value.pos, &[("struct", &sname), ("field", fname)]);
+                    } else if !inout && *mode != Mode::Let {
                         self.report("mode_mismatch.field", *mode_pos, &[("struct", &sname), ("mode", mode.word())]);
                     }
-                    self.value(value, t, Want::Other, Ex::default());
+                    if matches!(t, Type::Slice(_)) {
+                        self.view_field(value, t, inout);
+                    } else {
+                        self.value(value, t, Want::Other, Ex::default());
+                    }
                 }
             }
         }
@@ -1440,7 +1519,50 @@ impl<'a> Fx<'a> {
         if let Some((_, (missing, _))) = decl.iter().enumerate().find(|(k, _)| !given.iter().any(|g| g.0 == *k)) {
             self.report("missing_field", close, &[("struct", &sname), ("field", missing), ("fields", &all)]);
         }
+        if info.view && !view_ok {
+            self.report("slice_position.make", name.root_pos, &[("struct", &sname)]);
+        }
         made
+    }
+
+    /// A slice field's value in a `make` (SPEC.md section 5.4). An `inout`
+    /// field's is a place that can change; a region's slice is neither.
+    fn view_field(&mut self, value: &Expr, t: &Type, inout: bool) {
+        let root = view_root(value).and_then(|r| self.visible(r));
+        let region = root.and_then(|i| self.locals.get(i)).is_some_and(|l| l.kind == LocalKind::Var && matches!(l.ty, Type::Slice(_)));
+        if region {
+            self.report("slice_position.region_view", value.pos, &[]);
+        }
+        if inout {
+            let place = root.filter(|&i| {
+                self.locals.get(i).is_some_and(|l| matches!(l.kind, LocalKind::Var | LocalKind::Param(Mode::Inout)))
+            });
+            match place {
+                None => self.report("not_a_place.field", value.pos, &[]),
+                Some(i) => {
+                    self.viewed(i, value.pos);
+                    if let ExprKind::Path(path) = &value.kind {
+                        let t = self.locals.get(i).map(|l| l.ty.clone()).unwrap_or(Type::Unknown);
+                        self.view_change(&t, path, false);
+                    }
+                }
+            }
+            if let Some(local) = place.and_then(|i| self.local_mut(i, value.pos)) {
+                local.changed = true;
+            }
+        }
+        if let ExprKind::Str(_) = value.kind {
+            if inout {
+                self.report("not_a_place.field", value.pos, &[]);
+            }
+            self.value(value, t, Want::Other, Ex::default());
+            return;
+        }
+        let got = self.expr(value, Some(t), Ex { slice_ok: true, ..Ex::default() });
+        let fits = if inout { got == *t || array_of(&got, t) } else { got.widens_to(t) || array_of(&got, t) };
+        if !fits && !got.unknown() {
+            self.mismatch(&got, t, &Want::Other, value.pos);
+        }
     }
 
     /// The choice a struct literal's name starts with, `choice.variant` or
@@ -1507,6 +1629,12 @@ impl<'a> Fx<'a> {
         let Some(s) = id.and_then(|id| p.structs.get(id)) else { return String::new() };
         let parts: Vec<String> = s.fields.iter().map(|(n, t)| format!("{n}: {}", self.bare(t))).collect();
         parts.join(", ")
+    }
+
+    /// Whether `t` is a struct that holds a slice: a view (SPEC.md
+    /// section 5.4).
+    fn holds_slice(&self, t: &Type) -> bool {
+        matches!(t, Type::Struct(id) if self.p.structs.get(*id).is_some_and(|s| s.view))
     }
 
     /// Whether `t` is a choice some variant of which carries data.
@@ -1995,13 +2123,26 @@ impl<'a> Fx<'a> {
         }
     }
 
+    /// A `let` argument that is a field or element of a variable, not a
+    /// slice: it is copied before the call starts, so it takes no part in
+    /// exclusive access (SPEC.md section 7.2).
+    fn copied_part(&self, arg: &Arg) -> bool {
+        let ExprKind::Path(p) = &arg.expr.kind else { return false };
+        let parts = !p.parts.is_empty() && p.parts.iter().all(|part| !matches!(part, PathPart::Slice { .. }));
+        let view = self.an.ty.get(arg.expr.id).is_none_or(|t| matches!(t, Type::Slice(_)) || self.holds_slice(t));
+        arg.mode == Mode::Let && parts && !view
+    }
+
     fn exclusive(&mut self, args: &[Arg]) {
         let roots: Vec<(&Arg, Option<String>)> = args.iter().map(|a| (a, self.arg_root(a))).collect();
         let mut clashes = Vec::new();
         for (j, (arg_j, root_j)) in roots.iter().enumerate().skip(1) {
             let Some(rj) = root_j else { continue };
             let clash = roots.iter().take(j).any(|(arg_i, root_i)| {
-                root_i.as_ref() == Some(rj) && (arg_i.mode != Mode::Let || arg_j.mode != Mode::Let)
+                root_i.as_ref() == Some(rj)
+                    && (arg_i.mode != Mode::Let || arg_j.mode != Mode::Let)
+                    && !self.copied_part(arg_i)
+                    && !self.copied_part(arg_j)
             });
             if clash {
                 clashes.push((rj.clone(), arg_j.pos));
@@ -2025,7 +2166,11 @@ impl<'a> Fx<'a> {
         });
         match place {
             None => self.report("not_a_place.inout", arg.expr.pos, &[]),
-            Some(i) => self.viewed(i, arg.expr.pos),
+            Some(i) => {
+                self.viewed(i, arg.expr.pos);
+                let t = self.locals.get(i).map(|l| l.ty.clone()).unwrap_or(Type::Unknown);
+                self.view_change(&t, path, false);
+            }
         }
         let t = self.expr(&arg.expr, Some(pty), Ex { slice_ok, handle_ok: true, ..Ex::default() });
         if let Some(local) = place.and_then(|i| self.local_mut(i, arg.expr.pos)) {
@@ -2573,7 +2718,7 @@ impl<'a> Fx<'a> {
                 } else if *mutable {
                     TypePlace::Var
                 } else {
-                    TypePlace::Value
+                    TypePlace::Let
                 };
                 let t = self.type_of(ty, place, name);
                 self.taking = taking;
@@ -2597,7 +2742,7 @@ impl<'a> Fx<'a> {
                                 self.mismatch(&got, &t, &Want::Decl(name), init.pos);
                             }
                         } else {
-                            self.value(init, &t, Want::Decl(name), Ex { slice_ok: viewing, ..top });
+                            self.value(init, &t, Want::Decl(name), Ex { slice_ok: viewing, view_ok: true, ..top });
                         }
                     }
                     Some(oc) => {
@@ -2616,18 +2761,28 @@ impl<'a> Fx<'a> {
                 }
                 self.declaring = None;
                 self.taking = false;
+                // A view is made where it is named (SPEC.md section 5.4).
+                let made = matches!(init.kind, ExprKind::Struct { .. });
+                if self.holds_slice(&t) && !made {
+                    let shown = self.bare(&t);
+                    self.report("slice_position.view_copy", init.pos, &[("type", &shown)]);
+                }
                 let kind = if *mutable { LocalKind::Var } else { LocalKind::Let };
-                // `let count: u64 = length(values: V);` stands for the call
-                // in index proofs: neither can change (SPEC.md section 7.3).
-                let length = if *mutable || otherwise.is_some() || t != U64 { None } else { self.length_of(init) };
+                // `let count: u64 = length(values: V);`, or any bound, stands
+                // for its value in index proofs: neither can change (SPEC.md
+                // section 7.3).
+                let held = if *mutable || otherwise.is_some() || t != U64 { Vec::new() } else { self.bound("", init) };
                 let local = self.add_local(name, *name_pos, kind, t, ty.text.clone());
-                if let Some(length) = length {
-                    self.lengths.insert(local, length);
+                if !held.is_empty() {
+                    self.bounds.insert(local, held);
                 }
                 if viewing {
                     if let Some(root) = view_root(init).and_then(|r| self.visible(r)) {
                         self.views.push((local, root));
                     }
+                }
+                if self.locals.get(local).is_some_and(|l| self.holds_slice(&l.ty)) {
+                    self.view_roots(local, init);
                 }
                 // `let inside: bool = less(index, count);` keeps what the
                 // condition says, for wherever `inside` is read.
@@ -2880,7 +3035,7 @@ impl<'a> Fx<'a> {
         self.flush()?;
         let top = Ex { top: true, ..Ex::default() };
         // (root, mode, whether it is a queue) of every earlier call's arguments
-        let mut earlier: Vec<(String, Mode, bool)> = Vec::new();
+        let mut earlier: Vec<(String, Mode, bool, bool)> = Vec::new();
         for s in &calls.statements {
             // the parser makes every statement of the block a call
             let StatementKind::Call { call, .. } = &s.kind else {
@@ -2910,15 +3065,18 @@ impl<'a> Fx<'a> {
             for arg in args {
                 let Some(root) = self.arg_root(arg) else { continue };
                 let queue = self.visible(&root).and_then(|i| self.locals.get(i)).is_some_and(|l| matches!(l.ty, Type::Queue(_)));
-                let clash = earlier.iter().any(|(r, mode, q)| {
+                // a field copied before the threads start is no one's
+                let copied = self.copied_part(arg);
+                let clash = earlier.iter().any(|(r, mode, q, c)| {
                     *r == root
                         && (*mode != Mode::Let || arg.mode != Mode::Let)
                         && !(*q && queue && *mode == Mode::Inout && arg.mode == Mode::Inout)
+                        && !(*c || copied)
                 });
                 if clash {
                     self.report("exclusive_access.together", arg.pos, &[("root", &root)]);
                 }
-                mine.push((root, arg.mode, queue));
+                mine.push((root, arg.mode, queue, copied));
             }
             earlier.extend(mine);
             self.flush()?;
@@ -3031,15 +3189,22 @@ impl<'a> Fx<'a> {
             ends &= r?;
         }
         if let Some((else_pos, block)) = else_arm {
-            if let Type::Enum(_) = t {
-                return err("match_else.enum", *else_pos, &[]);
+            // a choice's `else` catches the variants no arm lists, and must
+            // catch one (SPEC.md section 8.4)
+            if let Type::Enum(e) = &t {
+                let info = self.p.enums.at(*e)?;
+                if info.variants.iter().all(|v| seen.iter().any(|(k, _)| k == v)) {
+                    let shown = self.bare(&t);
+                    return err("match_else.enum", *else_pos, &[("enum", &shown)]);
+                }
             }
             ends &= self.block(block)?;
         }
         match &t {
             Type::Enum(e) => {
                 let info = self.p.enums.at(*e)?;
-                if let Some(missing) = info.variants.iter().find(|v| !seen.iter().any(|(k, _)| k == *v)) {
+                let missing = info.variants.iter().find(|v| !seen.iter().any(|(k, _)| k == *v));
+                if let (Some(missing), None) = (missing, else_arm) {
                     let shown = self.bare(&t);
                     return err("missing_arm", close, &[("enum", &shown), ("variant", missing)]);
                 }
@@ -3188,16 +3353,41 @@ impl<'a> Fx<'a> {
                 }
             }
         }
-        // `recurses N` (SPEC.md section 8.8)
+        // `recurses N` or `recurses NAME` (SPEC.md section 8.8)
         if let Some(r) = &f.recurses {
             if f.realtime {
                 return err("not_realtime.recurses", r.pos, &[]);
             }
-            if !(1..=MOST_DEPTH).contains(&r.value) {
-                return err("bad_depth", r.value_pos, &[("text", &r.text)]);
+            let value = if r.named { self.depth_constant(r)? } else { i128::from(r.value) };
+            if !(1..=i128::from(MOST_DEPTH)).contains(&value) {
+                let key = if r.named { "bad_depth.constant" } else { "bad_depth" };
+                return err(key, r.value_pos, &[("text", &r.text), ("value", &value.to_string())]);
             }
+            self.depth = u64::try_from(value).ok();
         }
         Ok(())
+    }
+
+    /// The value of the constant `recurses NAME` names: one of this module,
+    /// of an integer type (SPEC.md section 8.8).
+    fn depth_constant(&mut self, r: &Recurses) -> Result<i128> {
+        let p = self.p;
+        let found = match self.module.items.get(&r.text) {
+            Some(&ItemRef::Const(c)) => p.consts.get(c),
+            _ => None,
+        };
+        let Some(info) = found else {
+            return err("bad_depth.name", r.value_pos, &[("text", &r.text)]);
+        };
+        if !matches!(info.ty, Type::Int(_)) {
+            let shown = self.show(&info.ty);
+            return err("bad_depth.type", r.value_pos, &[("text", &r.text), ("type", &shown)]);
+        }
+        let value = match self.module.ast.items.get(info.item) {
+            Some(Item::Const(c)) => int_literal_value(&c.value),
+            _ => None,
+        };
+        value.ok_or_else(|| CompileError::bug(r.value_pos))
     }
 
     fn finish(&mut self, body: &Block, ends: bool) -> Result<()> {
@@ -3388,10 +3578,22 @@ pub fn check_function(p: &mut Program, m: usize, item: usize, calls: &mut Vec<(u
     let mut an = std::mem::take(&mut p.annot);
     let r = check_function_in(p, &mut an, m, item, calls);
     p.annot = an;
-    r
+    let depth = r?;
+    if let (Some(depth), Some(&f)) = (depth, p.func_of.get(&(m, item))) {
+        p.funcs.at_mut(f)?.depth = Some(depth);
+    }
+    Ok(())
 }
 
-fn check_function_in(p: &Program, an: &mut Annot, m: usize, item: usize, calls: &mut Vec<(usize, Pos)>) -> Result<()> {
+/// The checks of `check_function`: the number the function's `recurses`
+/// gives, if it says it.
+fn check_function_in(
+    p: &Program,
+    an: &mut Annot,
+    m: usize,
+    item: usize,
+    calls: &mut Vec<(usize, Pos)>,
+) -> Result<Option<u64>> {
     let mut fx = Fx::new(p, an, m)?;
     let (params, body): (&[Param], &Block) = match p.module(m)?.ast.items.at(item)? {
         Item::Function(f) => {
@@ -3405,7 +3607,7 @@ fn check_function_in(p: &Program, an: &mut Annot, m: usize, item: usize, calls: 
             fx.is_test = true;
             (&[], &t.body)
         }
-        Item::Struct(_) | Item::Enum(_) | Item::Const(_) | Item::Number(_) => return Ok(()),
+        Item::Struct(_) | Item::Enum(_) | Item::Const(_) | Item::Number(_) => return Ok(None),
     };
     fx.declared = collect_declared(params, body);
     let ends = fx.statements(body)?;
@@ -3415,7 +3617,7 @@ fn check_function_in(p: &Program, an: &mut Annot, m: usize, item: usize, calls: 
     fx.finish(body, ends)?;
     fx.flush()?;
     calls.extend(fx.calls.iter().copied());
-    Ok(())
+    Ok(fx.depth)
 }
 
 /// SPEC.md section 8.1: an argument that is just a variable's name.

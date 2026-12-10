@@ -1,0 +1,18 @@
+// expect: error slice_position 12:11
+// A view is never returned.
+struct record
+ text: slice of u8
+ inout counts: slice of u64
+ next: u64
+end struct
+
+function first_record
+  takes text: slice of u8,
+  inout counts: slice of u64
+  returns record
+ return make record(text, inout counts,
+   next: 0);
+end function
+
+function main
+end function

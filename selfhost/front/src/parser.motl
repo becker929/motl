@@ -26,18 +26,23 @@ public function parse
   inout tokens: slice of lexer.token,
   inout tree: slice of nodes.node,
   count: u64, stopped: problem.problem
-  returns reader.reader
+  returns reader.outcome
  let many: nodes.token_id =
    convert count to nodes.token_id;
  mutable now: reader.reader =
-   reader.start_reading(count: many,
+   make reader.reader(text,
+   inout tokens, inout tree, next: 0,
+   count: many, level: 0, handlers: 0,
+   used: nodes.no_token,
+   last_line: nodes.no_token, lines: 0,
+   nodes: 0, problem: stopped,
    lexing: stopped);
- read_file(text, inout tokens,
-   inout tree, inout now) otherwise
-  set now.failed to true;
-  return now;
+ read_file(inout now) otherwise
+  return make reader.outcome(
+    problem: now.problem, failed: true);
  end otherwise
- return now;
+ return make reader.outcome(
+   problem: now.problem, failed: false);
 end function
 
 // What is wrong where lexing stopped,
@@ -73,39 +78,32 @@ end function
 
 // file = { use_line } { item }
 function read_file
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader
+  takes inout now: reader.reader
   fails reader.parse_error
  let whole: nodes.node_id =
-   reader.begin(inout tree, inout now,
+   reader.begin(inout now,
    kind: nodes.node_kind.file);
- while reader.next_is(tokens, now,
+ while reader.next_is(now,
    word: lexer.keyword.use_word) do
   let line: nodes.node_id =
-    use_line(inout tokens, inout tree,
-    inout now) otherwise fail;
-  nodes.attach(inout tree,
+    use_line(inout now) otherwise fail;
+  reader.attach(inout now,
     parent: whole, child: line);
  end while
- while not(at_end(tokens, now)) do
-  mark_item(inout tokens, now);
+ while not(at_end(now)) do
+  mark_item(inout now);
   let item: nodes.node_id =
-    read_item(text, inout tokens,
-    inout tree,
-    inout now) otherwise fail;
-  nodes.attach(inout tree,
+    read_item(inout now) otherwise fail;
+  reader.attach(inout now,
     parent: whole, child: item);
  end while
 end function
 
 // Whether the next token ends the file.
-function at_end
-  takes tokens: slice of lexer.token,
-  now: reader.reader returns bool
+function at_end takes now: reader.reader
+  returns bool
  let found: lexer.token =
-   reader.peek(tokens, now);
+   reader.peek(now);
  return equal(found.kind,
    lexer.token_kind.file_end);
 end function
@@ -113,12 +111,11 @@ end function
 // The next token begins an item: a
 // blank line goes before it.
 function mark_item
-  takes inout tokens: slice of lexer.token,
-  now: reader.reader
+  takes inout now: reader.reader
  mutable found: lexer.token =
-   reader.peek(tokens, now);
+   reader.peek(now);
  set found.item to true;
- set tokens at now.next to
+ set now.tokens at now.next to
    found otherwise
   return;
  end otherwise
@@ -127,26 +124,23 @@ end function
 // use_line = "use" IDENT { "." IDENT }
 //   ";"
 function use_line
-  takes inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader
+  takes inout now: reader.reader
   returns nodes.node_id
   fails reader.parse_error
- reader.starter(inout tokens, inout now,
+ reader.starter(inout now,
    depth: 0) otherwise fail;
  reader.advance(inout now);
  let line: nodes.node_id =
-   reader.begin(inout tree, inout now,
+   reader.begin(inout now,
    kind: nodes.node_kind.use_line);
  while true do
   let name: nodes.token_id =
-    reader.expect_name(tokens,
-    inout now,
+    reader.expect_name(inout now,
     key: "syntax.use_name") otherwise fail;
-  reader.close_node(inout tree,
+  reader.close_node(inout now,
     place: line, close: name);
   let found: lexer.token =
-    reader.peek(tokens, now);
+    reader.peek(now);
   if reader.is_sign(found,
     sign: lexer.mark.semicolon) then
    reader.advance(inout now);
@@ -155,7 +149,7 @@ function use_line
   if not(
     reader.is_sign(found,
     sign: lexer.mark.dot)) then
-   fail reader.refuse(tokens, inout now,
+   fail reader.refuse(inout now,
      key: "syntax.use_after");
   end if
   reader.advance(inout now);
@@ -167,37 +161,31 @@ end function
 //   | "realtime" function_decl
 //   | test_decl
 function read_item
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader
+  takes inout now: reader.reader
   returns nodes.node_id
   fails reader.parse_error
  let start: nodes.token_id = now.next;
  let found: lexer.token =
-   reader.peek(tokens, now);
+   reader.peek(now);
  if reader.is_word(found,
    word: lexer.keyword.public_word) then
-  reader.starter(inout tokens,
-    inout now, depth: 0) otherwise fail;
+  reader.starter(inout now,
+    depth: 0) otherwise fail;
   reader.advance(inout now);
-  return public_item(text, inout tokens,
-    inout tree, inout now,
+  return public_item(inout now,
     start) otherwise fail;
  end if
  if not(starts_item(found)) then
-  fail no_item(text, tokens, inout now);
+  fail no_item(inout now);
  end if
- reader.starter(inout tokens, inout now,
+ reader.starter(inout now,
    depth: 0) otherwise fail;
  if reader.is_word(found,
    word: lexer.keyword.test_word) then
-  return test_item(text, inout tokens,
-    inout tree, inout now,
+  return test_item(inout now,
     start) otherwise fail;
  end if
- return public_item(text, inout tokens,
-   inout tree, inout now,
+ return public_item(inout now,
    start) otherwise fail;
 end function
 
@@ -223,79 +211,68 @@ constant item_words: array of u8 =
 // a function, a struct, a choice, a
 // constant or a number.
 function public_item
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   start: nodes.token_id
   returns nodes.node_id
   fails reader.parse_error
  let found: lexer.token =
-   reader.peek(tokens, now);
+   reader.peek(now);
  let word: lexer.keyword = found.word;
  if not(starts_item(found)) then
-  fail reader.refuse(tokens, inout now,
+  fail reader.refuse(inout now,
     key: "syntax.pub_item");
  end if
  if equal(word,
    lexer.keyword.realtime_word) then
   reader.advance(inout now);
   if not(
-    reader.next_is(tokens, now,
+    reader.next_is(now,
     word: lexer.keyword.function_word))
     then
-   fail reader.refuse(tokens, inout now,
+   fail reader.refuse(inout now,
      key: "syntax.realtime_item");
   end if
  end if
  if lexer.word_in(word,
    list: "function realtime") then
-  return function_item(text,
-    inout tokens, inout tree, inout now,
+  return function_item(inout now,
     start) otherwise fail;
  end if
- return data_item(text, inout tokens,
-   inout tree, inout now,
+ return data_item(inout now,
    start) otherwise fail;
 end function
 
 // A struct, a choice, a constant or a
 // number. `test` can't be public.
 function data_item
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   start: nodes.token_id
   returns nodes.node_id
   fails reader.parse_error
  let found: lexer.token =
-   reader.peek(tokens, now);
+   reader.peek(now);
  let word: lexer.keyword = found.word;
  if equal(word,
    lexer.keyword.struct_word) then
-  return struct_item(inout tokens,
-    inout tree, inout now,
+  return struct_item(inout now,
     start) otherwise fail;
  end if
  if equal(word,
    lexer.keyword.choice_word) then
-  return choice_item(inout tokens,
-    inout tree, inout now,
+  return choice_item(inout now,
     start) otherwise fail;
  end if
  if equal(word,
    lexer.keyword.constant_word) then
-  return constant_item(text,
-    inout tokens, inout tree, inout now,
+  return constant_item(inout now,
     start) otherwise fail;
  end if
  if equal(word,
    lexer.keyword.number_word) then
-  return number_item(tokens, inout tree,
-    inout now, start) otherwise fail;
+  return number_item(inout now,
+    start) otherwise fail;
  end if
- fail reader.refuse(tokens, inout now,
+ fail reader.refuse(inout now,
    key: "syntax.pub_item");
 end function
 
@@ -311,88 +288,76 @@ constant foreign_words: array of u8 =
 // No item where one must be: the error
 // says what was found.
 function no_item
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  inout now: reader.reader
+  takes inout now: reader.reader
   returns reader.parse_error
  let place: nodes.token_id = now.next;
  set now.problem.name to
    problem.one_token(place);
- if reader.next_is(tokens, now,
+ if reader.next_is(now,
    word: lexer.keyword.use_word) then
-  return reader.refuse(tokens,
-    inout now,
+  return reader.refuse(inout now,
     key: "syntax.program_use_late");
  end if
- if not(
-   reader.next_is_name(tokens,
-   now)) then
-  return reader.refuse(tokens,
-    inout now, key: "syntax.program");
+ if not(reader.next_is_name(now)) then
+  return reader.refuse(inout now,
+    key: "syntax.program");
  end if
- if reader.spelled(text, tokens, now,
-   place, list: old_words) then
-  return reader.refuse(tokens,
-    inout now,
+ if reader.spelled(now, place,
+   list: old_words) then
+  return reader.refuse(inout now,
     key: "syntax.old_keyword");
  end if
- if reader.spelled(text, tokens, now,
-   place, list: foreign_words) then
-  return reader.refuse(tokens,
-    inout now,
+ if reader.spelled(now, place,
+   list: foreign_words) then
+  return reader.refuse(inout now,
     key: "syntax.program_foreign");
  end if
- return reader.refuse(tokens, inout now,
+ return reader.refuse(inout now,
    key: "syntax.program");
 end function
 
 // function_decl = "function" IDENT
 //   [ "takes" params ] [ "returns" type ]
-//   [ "fails" type ] [ "recurses" INT ]
+//   [ "fails" type ]
+//   [ "recurses" ( INT | IDENT ) ]
 //   { statement } "end" "function"
 function function_item
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   start: nodes.token_id
   returns nodes.node_id
   fails reader.parse_error
  let item: nodes.node_id =
-   reader.begin_at(inout tree,
-   inout now,
+   reader.begin_at(inout now,
    kind: nodes.node_kind.function_item,
    start);
  let word: nodes.token_id =
    reader.take(inout now);
  let name: nodes.token_id =
-   reader.expect_name(tokens, inout now,
+   reader.expect_name(inout now,
    key: "syntax.fn_name") otherwise fail;
- reader.name_node(inout tree,
+ reader.name_node(inout now,
    place: item, name);
- if reader.next_is_sign(tokens, now,
+ if reader.next_is_sign(now,
    sign: lexer.mark.open) then
   set now.problem.name to
     problem.one_token(place: name);
-  fail reader.refuse(tokens, inout now,
+  fail reader.refuse(inout now,
     key: "syntax.fn_paren");
  end if
- header(tokens, inout tree, inout now,
-   item) otherwise fail;
+ header(inout now, item) otherwise fail;
  let begun: statements.opening =
    make statements.opening(depth: 1,
    opener: word,
    ends: statements.stops.only_end,
    open: now.next);
  let body: nodes.node_id =
-   statements.read_block(text,
-   inout tokens, inout tree, inout now,
+   statements.read_block(inout now,
    begun) otherwise fail;
- nodes.attach(inout tree, parent: item,
+ reader.attach(inout now, parent: item,
    child: body);
  _ =
-   statements.read_end(inout tokens,
-   inout now, depth: 0,
+   statements.read_end(inout now,
+   depth: 0,
    opener: word) otherwise fail;
  return item;
 end function
@@ -400,88 +365,84 @@ end function
 // What a function takes, returns and
 // fails with, and how deep it recurses.
 function header
-  takes tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   item: nodes.node_id
   fails reader.parse_error
- if reader.next_is(tokens, now,
+ if reader.next_is(now,
    word: lexer.keyword.takes_word) then
   reader.advance(inout now);
-  parameters(tokens, inout tree,
-    inout now, item) otherwise fail;
+  parameters(inout now,
+    item) otherwise fail;
  end if
- if reader.next_is(tokens, now,
+ if reader.next_is(now,
    word: lexer.keyword.returns_word)
    then
   let result: nodes.node_id =
-    word_and_type(tokens, inout tree,
-    inout now,
+    word_and_type(inout now,
     kind: nodes.node_kind.result_type) otherwise fail;
-  nodes.attach(inout tree, parent: item,
+  reader.attach(inout now, parent: item,
     child: result);
  end if
- if reader.next_is(tokens, now,
+ if reader.next_is(now,
    word: lexer.keyword.fails_word) then
   let error: nodes.node_id =
-    word_and_type(tokens, inout tree,
-    inout now,
+    word_and_type(inout now,
     kind: nodes.node_kind.error_type) otherwise fail;
-  nodes.attach(inout tree, parent: item,
+  reader.attach(inout now, parent: item,
     child: error);
  end if
- if reader.next_is(tokens, now,
+ if reader.next_is(now,
    word: lexer.keyword.recurses_word)
    then
   let limit: nodes.node_id =
-    depth_limit(tokens, inout tree,
+    depth_limit(
     inout now) otherwise fail;
-  nodes.attach(inout tree, parent: item,
+  reader.attach(inout now, parent: item,
     child: limit);
  end if
 end function
 
 // A word, then a type: a node of kind.
 function word_and_type
-  takes tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   kind: nodes.node_kind
   returns nodes.node_id
   fails reader.parse_error
  let held: nodes.node_id =
-   reader.begin(inout tree, inout now,
-   kind);
+   reader.begin(inout now, kind);
  reader.advance(inout now);
  let inner: nodes.node_id =
-   types.read_type(tokens, inout tree,
+   types.read_type(
    inout now) otherwise fail;
- nodes.attach(inout tree, parent: held,
+ reader.attach(inout now, parent: held,
    child: inner);
  return held;
 end function
 
-// "recurses" INT (SPEC.md section 8.8)
+// "recurses" ( INT | IDENT ) (SPEC.md
+// section 8.8)
 function depth_limit
-  takes tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader
+  takes inout now: reader.reader
   returns nodes.node_id
   fails reader.parse_error
  reader.advance(inout now);
  let found: lexer.token =
-   reader.peek(tokens, now);
- if not_equal(found.kind,
-   lexer.token_kind.integer) then
-  fail reader.refuse(tokens, inout now,
+   reader.peek(now);
+ let named: bool =
+   reader.is_name(found);
+ let digits: bool =
+   equal(found.kind,
+   lexer.token_kind.integer);
+ if not(or(named, digits)) then
+  fail reader.refuse(inout now,
     key: "syntax.recurses_depth");
  end if
  if found.overflow then
-  fail reader.refuse(tokens, inout now,
+  fail reader.refuse(inout now,
     key: "literal_overflow");
  end if
  let limit: nodes.node_id =
-   reader.begin(inout tree, inout now,
+   reader.begin(inout now,
    kind: nodes.node_kind.depth_limit);
  reader.advance(inout now);
  return limit;
@@ -490,34 +451,30 @@ end function
 // params = param { "," param }
 // param = [ mode ] IDENT ":" type
 function parameters
-  takes tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   item: nodes.node_id
   fails reader.parse_error
  mutable place: listed =
    listed.first_parameter;
  while true do
   let name: nodes.token_id =
-    parameter_name(tokens, inout now,
+    parameter_name(inout now,
     place) otherwise fail;
   let parameter: nodes.node_id =
-    reader.begin_at(inout tree,
-    inout now,
+    reader.begin_at(inout now,
     kind: nodes.node_kind.parameter,
     start: name);
-  reader.name_node(inout tree,
+  reader.name_node(inout now,
     place: parameter, name);
   let kind: nodes.node_id =
-    typed(tokens, inout tree, inout now,
-    name,
+    typed(inout now, name,
     key: "syntax.param_colon") otherwise fail;
-  nodes.attach(inout tree,
+  reader.attach(inout now,
     parent: parameter, child: kind);
-  nodes.attach(inout tree, parent: item,
+  reader.attach(inout now, parent: item,
     child: parameter);
   if not(
-    reader.next_is_sign(tokens, now,
+    reader.next_is_sign(now,
     sign: lexer.mark.comma)) then
    return;
   end if
@@ -529,12 +486,11 @@ end function
 // A parameter's name, after its mode if
 // it has one.
 function parameter_name
-  takes tokens: slice of lexer.token,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   place: listed returns nodes.token_id
   fails reader.parse_error
  let found: lexer.token =
-   reader.peek(tokens, now);
+   reader.peek(now);
  let changes: bool =
    reader.is_word(found,
    word: lexer.keyword.inout_word);
@@ -542,82 +498,82 @@ function parameter_name
    reader.is_word(found,
    word: lexer.keyword.sink_word);
  if not(or(changes, moves)) then
-  return expect_listed(tokens,
-    inout now, place) otherwise fail;
+  return expect_listed(inout now,
+    place) otherwise fail;
  end if
  set now.problem.keyword to
    reader.take(inout now);
- return reader.expect_name(tokens,
-   inout now,
+ return reader.expect_name(inout now,
    key: "syntax.param_mode") otherwise fail;
 end function
 
 // ":" type, after name: the type, or
 // key if `:` is missing.
 function typed
-  takes tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   name: nodes.token_id, key: slice of u8
   returns nodes.node_id
   fails reader.parse_error
  set now.problem.name to
    problem.one_token(place: name);
  _ =
-   reader.expect_sign(tokens, inout now,
+   reader.expect_sign(inout now,
    sign: lexer.mark.colon,
    key) otherwise fail;
- return types.read_type(tokens,
-   inout tree,
+ return types.read_type(
    inout now) otherwise fail;
 end function
 
-// struct_decl = "struct" IDENT field
-//   { field } "end" "struct"
+// struct_decl = "struct" IDENT
+//   struct_field { struct_field }
+//   "end" "struct"
+// struct_field = [ "inout" ] field
 // field = IDENT ":" type
 function struct_item
-  takes inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   start: nodes.token_id
   returns nodes.node_id
   fails reader.parse_error
  let item: nodes.node_id =
-   reader.begin_at(inout tree,
-   inout now,
+   reader.begin_at(inout now,
    kind: nodes.node_kind.struct_item,
    start);
  let word: nodes.token_id =
    reader.take(inout now);
  let name: nodes.token_id =
-   reader.expect_name(tokens, inout now,
+   reader.expect_name(inout now,
    key: "syntax.struct_name") otherwise fail;
- reader.name_node(inout tree,
+ reader.name_node(inout now,
    place: item, name);
  mutable place: listed =
    listed.first_field;
  while true do
-  if reader.next_is_name(tokens,
-    now) then
-   reader.starter(inout tokens,
-     inout now,
+  let marked: bool =
+    reader.next_is(now,
+    word: lexer.keyword.inout_word);
+  let named: bool =
+    reader.next_is_name(now);
+  if or(marked, named) then
+   reader.starter(inout now,
      depth: 1) otherwise fail;
   end if
+  if marked then
+   reader.advance(inout now);
+  end if
   let field: nodes.node_id =
-    read_field(tokens, inout tree,
-    inout now, owner: name,
+    read_field(inout now, owner: name,
     place) otherwise fail;
-  nodes.attach(inout tree, parent: item,
+  reader.attach(inout now, parent: item,
     child: field);
-  if reader.next_is(tokens, now,
+  if reader.next_is(now,
     word: lexer.keyword.end_word) then
    break;
   end if
   set place to listed.next_field;
  end while
  _ =
-   statements.read_end(inout tokens,
-   inout now, depth: 0,
+   statements.read_end(inout now,
+   depth: 0,
    opener: word) otherwise fail;
  return item;
 end function
@@ -625,29 +581,25 @@ end function
 // A field of the struct or variant
 // owner: a name and its type.
 function read_field
-  takes tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   owner: nodes.token_id, place: listed
   returns nodes.node_id
   fails reader.parse_error
  set now.problem.name to
    problem.one_token(place: owner);
  let name: nodes.token_id =
-   expect_listed(tokens, inout now,
+   expect_listed(inout now,
    place) otherwise fail;
  let field: nodes.node_id =
-   reader.begin_at(inout tree,
-   inout now,
+   reader.begin_at(inout now,
    kind: nodes.node_kind.field,
    start: name);
- reader.name_node(inout tree,
+ reader.name_node(inout now,
    place: field, name);
  let kind: nodes.node_id =
-   typed(tokens, inout tree, inout now,
-   name,
+   typed(inout now, name,
    key: "syntax.field_colon") otherwise fail;
- nodes.attach(inout tree, parent: field,
+ reader.attach(inout now, parent: field,
    child: kind);
  return field;
 end function
@@ -655,42 +607,38 @@ end function
 // enum_decl = "choice" IDENT variant
 //   { variant } "end" "choice"
 function choice_item
-  takes inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   start: nodes.token_id
   returns nodes.node_id
   fails reader.parse_error
  let item: nodes.node_id =
-   reader.begin_at(inout tree,
-   inout now,
+   reader.begin_at(inout now,
    kind: nodes.node_kind.choice_item,
    start);
  let word: nodes.token_id =
    reader.take(inout now);
  let name: nodes.token_id =
-   reader.expect_name(tokens, inout now,
+   reader.expect_name(inout now,
    key: "syntax.enum_name") otherwise fail;
- reader.name_node(inout tree,
+ reader.name_node(inout now,
    place: item, name);
  mutable place: listed =
    listed.first_variant;
  while true do
   let variant: nodes.node_id =
-    read_variant(inout tokens,
-    inout tree, inout now, owner: name,
+    read_variant(inout now, owner: name,
     place) otherwise fail;
-  nodes.attach(inout tree, parent: item,
+  reader.attach(inout now, parent: item,
     child: variant);
-  if reader.next_is(tokens, now,
+  if reader.next_is(now,
     word: lexer.keyword.end_word) then
    break;
   end if
   set place to listed.next_variant;
  end while
  _ =
-   statements.read_end(inout tokens,
-   inout now, depth: 0,
+   statements.read_end(inout now,
+   depth: 0,
    opener: word) otherwise fail;
  return item;
 end function
@@ -698,31 +646,27 @@ end function
 // variant = IDENT [ "with" IDENT ":"
 //   type { "," IDENT ":" type } ]
 function read_variant
-  takes inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   owner: nodes.token_id, place: listed
   returns nodes.node_id
   fails reader.parse_error
- if reader.next_is_name(tokens,
-   now) then
-  reader.starter(inout tokens,
-    inout now, depth: 1) otherwise fail;
+ if reader.next_is_name(now) then
+  reader.starter(inout now,
+    depth: 1) otherwise fail;
  end if
  set now.problem.name to
    problem.one_token(place: owner);
  let name: nodes.token_id =
-   expect_listed(tokens, inout now,
+   expect_listed(inout now,
    place) otherwise fail;
  let variant: nodes.node_id =
-   reader.begin_at(inout tree,
-   inout now,
+   reader.begin_at(inout now,
    kind: nodes.node_kind.variant,
    start: name);
- reader.name_node(inout tree,
+ reader.name_node(inout now,
    place: variant, name);
  if not(
-   reader.next_is(tokens, now,
+   reader.next_is(now,
    word: lexer.keyword.with_word)) then
   return variant;
  end if
@@ -731,13 +675,12 @@ function read_variant
   set now.problem.name to
     problem.one_token(place: name);
   let field: nodes.node_id =
-    read_field(tokens, inout tree,
-    inout now, owner: name,
+    read_field(inout now, owner: name,
     place: listed.variant_field) otherwise fail;
-  nodes.attach(inout tree,
+  reader.attach(inout now,
     parent: variant, child: field);
   if not(
-    reader.next_is_sign(tokens, now,
+    reader.next_is_sign(now,
     sign: lexer.mark.comma)) then
    return variant;
   end if
@@ -750,48 +693,42 @@ end function
 // type
 //   "=" expr ";"
 function constant_item
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   start: nodes.token_id
   returns nodes.node_id
   fails reader.parse_error
  let item: nodes.node_id =
-   reader.begin_at(inout tree,
-   inout now,
+   reader.begin_at(inout now,
    kind: nodes.node_kind.constant_item,
    start);
  reader.advance(inout now);
  let name: nodes.token_id =
-   reader.expect_name(tokens, inout now,
+   reader.expect_name(inout now,
    key: "syntax.const_name") otherwise fail;
- reader.name_node(inout tree,
+ reader.name_node(inout now,
    place: item, name);
  set now.problem.name to
    problem.one_token(place: name);
  _ =
-   reader.expect_sign(tokens, inout now,
+   reader.expect_sign(inout now,
    sign: lexer.mark.colon,
    key: "syntax.const_colon") otherwise fail;
  let kind: nodes.node_id =
-   statements.type_named(tokens,
-   inout tree,
+   statements.type_named(
    inout now) otherwise fail;
- nodes.attach(inout tree, parent: item,
+ reader.attach(inout now, parent: item,
    child: kind);
  _ =
-   reader.expect_sign(tokens, inout now,
+   reader.expect_sign(inout now,
    sign: lexer.mark.equals,
    key: "syntax.const_equals") otherwise fail;
  let value: nodes.node_id =
-   values.read_value(text, inout tokens,
-   inout tree, inout now,
+   values.read_value(inout now,
    around: values.context.plain) otherwise fail;
- nodes.attach(inout tree, parent: item,
+ reader.attach(inout now, parent: item,
    child: value);
  _ =
-   reader.expect_sign(tokens, inout now,
+   reader.expect_sign(inout now,
    sign: lexer.mark.semicolon,
    key: "syntax.semicolon") otherwise fail;
  return item;
@@ -800,33 +737,30 @@ end function
 // number_decl = "number" IDENT "is"
 //   IDENT (SPEC.md section 5.3)
 function number_item
-  takes tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   start: nodes.token_id
   returns nodes.node_id
   fails reader.parse_error
  let item: nodes.node_id =
-   reader.begin_at(inout tree,
-   inout now,
+   reader.begin_at(inout now,
    kind: nodes.node_kind.number_item,
    start);
  reader.advance(inout now);
  let name: nodes.token_id =
-   reader.expect_name(tokens, inout now,
+   reader.expect_name(inout now,
    key: "syntax.number_name") otherwise fail;
- reader.name_node(inout tree,
+ reader.name_node(inout now,
    place: item, name);
  set now.problem.name to
    problem.one_token(place: name);
  _ =
-   reader.expect_word(tokens, inout now,
+   reader.expect_word(inout now,
    word: lexer.keyword.is_word,
    key: "syntax.number_is") otherwise fail;
  let base: nodes.token_id =
-   reader.expect_name(tokens, inout now,
+   reader.expect_name(inout now,
    key: "syntax.number_base") otherwise fail;
- reader.close_node(inout tree,
+ reader.close_node(inout now,
    place: item, close: base);
  return item;
 end function
@@ -834,30 +768,26 @@ end function
 // test_decl = "test" STRING
 //   { statement } "end" "test"
 function test_item
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout tree: slice of nodes.node,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   start: nodes.token_id
   returns nodes.node_id
   fails reader.parse_error
  let item: nodes.node_id =
-   reader.begin_at(inout tree,
-   inout now,
+   reader.begin_at(inout now,
    kind: nodes.node_kind.test_item,
    start);
  let word: nodes.token_id =
    reader.take(inout now);
  let found: lexer.token =
-   reader.peek(tokens, now);
+   reader.peek(now);
  if not_equal(found.kind,
    lexer.token_kind.text) then
-  fail reader.refuse(tokens, inout now,
+  fail reader.refuse(inout now,
     key: "syntax.test_name");
  end if
  let name: nodes.token_id =
    reader.take(inout now);
- reader.name_node(inout tree,
+ reader.name_node(inout now,
    place: item, name);
  let begun: statements.opening =
    make statements.opening(depth: 1,
@@ -865,14 +795,13 @@ function test_item
    ends: statements.stops.only_end,
    open: name);
  let body: nodes.node_id =
-   statements.read_block(text,
-   inout tokens, inout tree, inout now,
+   statements.read_block(inout now,
    begun) otherwise fail;
- nodes.attach(inout tree, parent: item,
+ reader.attach(inout now, parent: item,
    child: body);
  _ =
-   statements.read_end(inout tokens,
-   inout now, depth: 0,
+   statements.read_end(inout now,
+   depth: 0,
    opener: word) otherwise fail;
  return item;
 end function
@@ -893,52 +822,42 @@ end choice
 // Takes a name, or refuses with the
 // error for place.
 function expect_listed
-  takes tokens: slice of lexer.token,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   place: listed returns nodes.token_id
   fails reader.parse_error
- if reader.next_is_name(tokens,
-   now) then
+ if reader.next_is_name(now) then
   return reader.take(inout now);
  end if
- fail no_name(tokens, inout now, place);
+ fail no_name(inout now, place);
 end function
 
 // The error for a name missing at
 // place.
 function no_name
-  takes tokens: slice of lexer.token,
-  inout now: reader.reader,
+  takes inout now: reader.reader,
   place: listed
   returns reader.parse_error
  match place
   when listed.first_parameter then
-   return reader.refuse(tokens,
-     inout now,
+   return reader.refuse(inout now,
      key: "syntax.param_first");
   when listed.next_parameter then
-   return reader.refuse(tokens,
-     inout now,
+   return reader.refuse(inout now,
      key: "syntax.param_next");
   when listed.first_field then
-   return reader.refuse(tokens,
-     inout now,
+   return reader.refuse(inout now,
      key: "syntax.field_first");
   when listed.next_field then
-   return reader.refuse(tokens,
-     inout now,
+   return reader.refuse(inout now,
      key: "syntax.field_next");
   when listed.first_variant then
-   return reader.refuse(tokens,
-     inout now,
+   return reader.refuse(inout now,
      key: "syntax.variant_first");
   when listed.next_variant then
-   return reader.refuse(tokens,
-     inout now,
+   return reader.refuse(inout now,
      key: "syntax.variant_next");
   when listed.variant_field then
-   return reader.refuse(tokens,
-     inout now,
+   return reader.refuse(inout now,
      key: "syntax.variant_field");
  end match
 end function

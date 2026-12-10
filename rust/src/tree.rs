@@ -74,7 +74,15 @@ impl Printer {
             }
             Item::Struct(s) => {
                 let words = public(vec!["struct".to_string(), at(s.name_pos), s.name.clone()], s.public);
-                self.node(&strs(&words), |p| p.fields(&s.fields));
+                self.node(&strs(&words), |p| {
+                    for ((name, pos, ty), mark) in s.fields.iter().zip(&s.inout) {
+                        let mut words = vec!["field".to_string(), at(*pos), name.clone()];
+                        if mark.is_some() {
+                            words.push("inout".to_string());
+                        }
+                        p.node(&strs(&words), |p| p.ty(ty));
+                    }
+                });
             }
             Item::Enum(e) => {
                 let words = public(vec!["choice".to_string(), at(e.name_pos), e.name.clone()], e.public);

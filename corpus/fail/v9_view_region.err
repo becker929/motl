@@ -1,0 +1,2 @@
+error: slice_position at 21:34: A view can't hold memory taken from a region.
+  help: Pass the region's slice to the function as a parameter instead.

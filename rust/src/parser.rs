@@ -374,10 +374,15 @@ impl Parser<'_> {
         Ok(Function { public, realtime, name, name_pos, params, result, fails, recurses, body })
     }
 
-    /// `recurses INT`, at `recurses` (SPEC.md section 8.8).
+    /// `recurses INT` or `recurses NAME`, at `recurses` (SPEC.md section
+    /// 8.8).
     fn recurses(&mut self) -> Result<Recurses> {
         let pos = self.advance()?.pos;
         let token = self.peek().clone();
+        if let TokenKind::Ident(_) = token.kind {
+            self.advance()?;
+            return Ok(Recurses { pos, value: 0, named: true, text: token.text, value_pos: token.pos });
+        }
         let TokenKind::Int(value) = token.kind else {
             return self.error("syntax.recurses_depth", &[]);
         };
@@ -385,29 +390,33 @@ impl Parser<'_> {
             return Err(CompileError::new("literal_overflow", token.pos, &[("text", &token.text)]));
         };
         self.advance()?;
-        Ok(Recurses { pos, value, text: token.text, value_pos: token.pos })
+        Ok(Recurses { pos, value, named: false, text: token.text, value_pos: token.pos })
     }
 
     fn struct_decl(&mut self, public: bool) -> Result<StructDecl> {
         let line = self.advance()?.pos.line;
         let (name, name_pos) = self.expect_ident("syntax.struct_name", &[])?;
         let mut fields = Vec::new();
+        let mut inout = Vec::new();
         let mut key = "syntax.field_first";
         loop {
-            if matches!(self.peek().kind, TokenKind::Ident(_)) {
+            let marked = self.is_kw("inout");
+            if marked || matches!(self.peek().kind, TokenKind::Ident(_)) {
                 self.starter(1)?;
             }
+            let mark = if marked { Some(self.advance()?.pos) } else { None };
             let (field, pos) = self.expect_ident(key, &[("name", &name)])?;
             self.expect_punct(Punct::Colon, "syntax.field_colon", &[("name", &field)])?;
             let ty = self.type_expr()?;
             fields.push((field.clone(), pos, ty));
+            inout.push(mark);
             if self.is_kw("end") {
                 break;
             }
             key = "syntax.field_next";
         }
         self.end(0, "struct", line)?;
-        Ok(StructDecl { public, name, name_pos, fields })
+        Ok(StructDecl { public, name, name_pos, fields, inout })
     }
 
     fn enum_decl(&mut self, public: bool) -> Result<EnumDecl> {

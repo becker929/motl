@@ -120,6 +120,10 @@ pub struct Region {
 pub struct Frame<'p> {
     pub module: usize,
     locals: Vec<(&'p str, Value)>,
+    /// What each view holds lent (SPEC.md section 5.4): the view's local,
+    /// the field, and the place it is given back to when the view's
+    /// block ends.
+    loans: Vec<(usize, usize, Place<'p>, Shape)>,
     /// The cycle of calls the function is in, and the call's depth in it
     /// (SPEC.md section 8.8); 0 outside every cycle.
     cycle: Option<usize>,
@@ -128,7 +132,7 @@ pub struct Frame<'p> {
 
 impl<'p> Frame<'p> {
     pub fn new(module: usize) -> Frame<'p> {
-        Frame { module, locals: Vec::new(), cycle: None, depth: 0 }
+        Frame { module, locals: Vec::new(), loans: Vec::new(), cycle: None, depth: 0 }
     }
 
     fn find(&self, name: &str) -> Option<usize> {
@@ -357,6 +361,15 @@ impl<'p> Machine<'p> {
                 break;
             }
         }
+        // A view's block ends: what it holds lent goes back.
+        while f.loans.last().is_some_and(|loan| loan.0 >= mark) {
+            let Some((view, k, place, shape)) = f.loans.pop() else { break };
+            let held = f.locals.get_mut(view).map(|l| &mut l.1);
+            let Some(Value::Struct(_, fields)) = held else { return Err(bug(b.close)) };
+            let slot = Rc::make_mut(fields).get_mut(k).ok_or_else(|| bug(b.close))?;
+            let back = from_view(mem::replace(slot, Value::Void), shape).ok_or_else(|| bug(b.close))?;
+            *place_mut(self.p, f, &place, b.close)? = back;
+        }
         f.locals.truncate(mark);
         Ok(flow)
     }
@@ -367,6 +380,13 @@ impl<'p> Machine<'p> {
 
     fn statement(&mut self, f: &mut Frame<'p>, s: &'p Statement) -> Eval<Flow> {
         match &s.kind {
+            StatementKind::Declare { name, init, otherwise: None, .. } if self.is_view(init) => {
+                let (v, loans) = self.view(f, init)?;
+                let local = f.locals.len();
+                f.locals.push((name, v));
+                f.loans.extend(loans.into_iter().map(|(k, place, shape)| (local, k, place, shape)));
+                Ok(Flow::Next)
+            }
             StatementKind::Declare { name, init, otherwise, .. } => match self.handled(f, s, init, otherwise.as_ref())? {
                 Ok(v) => {
                     // An array named whole as a slice is a view of all of
@@ -524,6 +544,48 @@ impl<'p> Machine<'p> {
         let id = self.p.enums.at(*e)?.data.get(*ordinal as usize).copied().flatten().ok_or_else(|| bug(*pos))?;
         let Value::Choice(_, Some(data)) = v else { return Err(bug(*pos)) };
         self.turn(f, name, Value::Struct(id, data), &arm.block)
+    }
+
+    /// Whether `init` makes a view (SPEC.md section 5.4).
+    fn is_view(&self, init: &Expr) -> bool {
+        matches!(init.kind, ExprKind::Struct { .. })
+            && matches!(self.p.annot.ty.get(init.id), Some(Type::Struct(id)) if self.p.structs.get(*id).is_some_and(|s| s.view))
+    }
+
+    /// Makes a view: each `inout` field takes its place's elements, as
+    /// an `inout` argument does, until the view's block ends.
+    #[allow(clippy::type_complexity)]
+    fn view(&mut self, f: &mut Frame<'p>, init: &'p Expr) -> Eval<(Value, Vec<(usize, Place<'p>, Shape)>)> {
+        let ExprKind::Struct { fields, modes, .. } = &init.kind else { return Err(bug(init.pos)) };
+        let Some(Type::Struct(id)) = self.p.annot.ty.get(init.id).cloned() else { return Err(bug(init.pos)) };
+        let names = &self.p.structs.at(id)?.fields;
+        let mut values = vec![Value::Void; names.len()];
+        let mut loans = Vec::new();
+        for ((name, _, value), (mode, _)) in fields.iter().zip(modes) {
+            let k = names.iter().position(|(n, _)| n == name).ok_or_else(|| bug(value.pos))?;
+            let slice = matches!(names.get(k).map(|n| &n.1), Some(Type::Slice(_)));
+            let path = if let (ExprKind::Path(path), true) = (&value.kind, slice) { Some(path) } else { None };
+            let v = match (path, *mode == Mode::Inout) {
+                (Some(path), true) => {
+                    let (place, lo, hi) = self.slice_or_whole(f, path, value.pos)?;
+                    let (view, shape) = into_view(self.take(f, &place, value.pos)?, lo, hi).ok_or_else(|| bug(value.pos))?;
+                    loans.push((k, place, shape));
+                    view
+                }
+                (Some(path), false) => {
+                    let (place, lo, hi) = self.slice_or_whole(f, path, value.pos)?;
+                    self.get(f, &place, value.pos)?.view(lo, hi).ok_or_else(|| bug(value.pos))?
+                }
+                (None, _) if slice => {
+                    let v = self.expr(f, value)?;
+                    let len = v.elems().ok_or_else(|| bug(value.pos))?.len();
+                    v.view(0, len).ok_or_else(|| bug(value.pos))?
+                }
+                (None, _) => self.expr(f, value)?,
+            };
+            *values.get_mut(k).ok_or_else(|| bug(value.pos))? = v;
+        }
+        Ok((Value::Struct(id, Rc::new(values)), loans))
     }
 
     /// One turn of a `for` loop, with its variable.
