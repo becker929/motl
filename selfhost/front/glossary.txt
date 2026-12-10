@@ -64,6 +64,7 @@ dropped: left out of the stored form
 each: every one, one at a time
 earlier: before this one
 earliest: the first of all
+edit: the keyword edit
 element: one value of an array
 else: the keyword else
 ended: has come to its end
@@ -106,7 +107,6 @@ if: the keyword if
 illegal: not allowed
 indent: spaces at the start of a line
 indexed: read with `at`
-inout: the keyword inout
 internal: inside this program
 joined: put together
 joins: puts together
@@ -132,11 +132,11 @@ mark: a punctuation token: ( ) , : ; . = _
 marked: with a mark on it
 mask: bits kept by an and
 matches: is the same as
-mode: how an argument is passed: inout or sink
-moded: with inout or sink before it
+mode: how an argument is passed: view, edit or sink
+moded: with edit or sink before it
 motlfmt: MotL's formatter, written in MotL
 moved: put somewhere else
-moves: how a value is passed: inout, sink or plain
+moves: how a value is passed: view, edit or sink
 named: having a name
 naming: a problem that names a key and a code point
 nesting: blocks or values inside one another
@@ -237,6 +237,7 @@ until: the keyword until
 used: taken already
 utf8: the UTF-8 encoding
 variant: one of a choice's options
+view: the keyword view
 vowel: the middle letter of a Hangul syllable
 waiting: a node still to be printed, and its depth
 while: the keyword while

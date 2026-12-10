@@ -17,35 +17,32 @@ constant nothing: u32 = 4_294_967_295;
 // two lines. out is room to build them
 // in.
 public function print_problem
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  found: problem.problem,
-  inout out: slice of u8
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view found: problem.problem,
+  edit out: slice of u8
  mutable size: u64 = 0;
- put(inout out, inout size,
+ put(edit out, edit size,
    bytes: "error: ");
- put_code(inout out, inout size,
+ put_code(edit out, edit size,
    key: found.key);
- put(inout out, inout size,
+ put(edit out, edit size,
    bytes: " at ");
- put_number(inout out, inout size,
+ put_number(edit out, edit size,
    value: found.line);
- put(inout out, inout size, bytes: ":");
- put_number(inout out, inout size,
+ put(edit out, edit size, bytes: ":");
+ put_number(edit out, edit size,
    value: found.column);
- put(inout out, inout size,
-   bytes: ": ");
+ put(edit out, edit size, bytes: ": ");
  let message: u64 =
    multiply(found.key, 2);
- put_text(text, tokens, found,
-   inout out, inout size,
-   place: message);
- put(inout out, inout size,
+ put_text(text, tokens, found, edit out,
+   edit size, place: message);
+ put(edit out, edit size,
    bytes: "\n  help: ");
- put_help(text, tokens, found,
-   inout out, inout size);
- put(inout out, inout size,
-   bytes: "\n");
+ put_help(text, tokens, found, edit out,
+   edit size);
+ put(edit out, edit size, bytes: "\n");
  print_error(
    text: out from 0 until size);
 end function
@@ -53,7 +50,7 @@ end function
 // Prints the code of key: the part of
 // it before `.`, or syntax_error.
 public function print_code
-  takes key: u64
+  takes view key: u64
  let first: u64 =
    words.word_start(list: messages.keys,
    place: key);
@@ -73,7 +70,7 @@ end function
 
 // Where the code of the key that starts
 // at first ends.
-function code_end takes first: u64
+function code_end takes view first: u64
   returns u64
  mutable last: u64 = first;
  while less(last,
@@ -92,8 +89,8 @@ end function
 
 // Puts the code of key.
 function put_code
-  takes inout out: slice of u8,
-  inout size: u64, key: u64
+  takes edit out: slice of u8,
+  edit size: u64, view key: u64
  let first: u64 =
    words.word_start(list: messages.keys,
    place: key);
@@ -105,23 +102,21 @@ function put_code
    after: length(values: code),
    text: "syntax", first: 0,
    last: 6) then
-  put(inout out, inout size,
+  put(edit out, edit size,
     bytes: "syntax_error");
   return;
  end if
- put(inout out, inout size,
-   bytes: code);
+ put(edit out, edit size, bytes: code);
 end function
 
 // Puts the help. A message that names
 // what was found has the keyword help
 // when that is a keyword.
 function put_help
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  found: problem.problem,
-  inout out: slice of u8,
-  inout size: u64
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view found: problem.problem,
+  edit out: slice of u8, edit size: u64
  let names: bool =
    messages.names at found.key otherwise
   return;
@@ -133,24 +128,24 @@ function put_help
    lexer.token_kind.keyword);
  if and(names, keyword) then
   put_template(text, tokens, found,
-    inout out, inout size,
+    edit out, edit size,
     template: messages.keyword_help);
   return;
  end if
  let help: u64 =
    add(multiply(found.key, 2), 1);
- put_text(text, tokens, found,
-   inout out, inout size, place: help);
+ put_text(text, tokens, found, edit out,
+   edit size, place: help);
 end function
 
 // Puts text number place of messages,
 // filled.
 function put_text
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  found: problem.problem,
-  inout out: slice of u8,
-  inout size: u64, place: u64
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view found: problem.problem,
+  edit out: slice of u8, edit size: u64,
+  view place: u64
  let first: u32 =
    messages.starts at place otherwise
   return;
@@ -163,18 +158,18 @@ function put_text
  let start: u64 = convert first to u64;
  let after: u64 = convert last to u64;
  put_template(text, tokens, found,
-   inout out, inout size,
+   edit out, edit size,
    template: messages.texts from start until after);
 end function
 
 // Puts template, with each `${NAME}` in
 // it filled.
 function put_template
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  found: problem.problem,
-  inout out: slice of u8,
-  inout size: u64, template: slice of u8
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view found: problem.problem,
+  edit out: slice of u8, edit size: u64,
+  view template: slice of u8
  mutable place: u64 = 0;
  let length_of: u64 =
    length(values: template);
@@ -189,10 +184,10 @@ function put_template
      text: template,
      first: add(place, 2), last: close);
    put_value(text, tokens, found,
-     inout out, inout size, name);
+     edit out, edit size, name);
    set place to add(close, 1);
   else
-   put_letter(inout out, inout size,
+   put_letter(edit out, edit size,
      letter: lexer.byte_at(
      text: template, place));
    set place to add(place, 1);
@@ -208,8 +203,8 @@ constant value_names: array of u8 =
 
 // Whether `${` starts at place.
 function starts_name
-  takes template: slice of u8,
-  place: u64 returns bool
+  takes view template: slice of u8,
+  view place: u64 returns bool
  let dollar: u8 =
    lexer.byte_at(text: template, place);
  let brace: u8 =
@@ -221,8 +216,8 @@ end function
 
 // Where the `}` after place is.
 function name_end
-  takes template: slice of u8,
-  place: u64 returns u64
+  takes view template: slice of u8,
+  view place: u64 returns u64
  mutable close: u64 = place;
  while less(close,
    length(values: template)) do
@@ -239,88 +234,87 @@ end function
 // Puts the value named name, by its
 // place in value_names.
 function put_value
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  found: problem.problem,
-  inout out: slice of u8,
-  inout size: u64, name: u64
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view found: problem.problem,
+  edit out: slice of u8, edit size: u64,
+  view name: u64
  if less(name, 9) then
   put_syntax(text, tokens, found,
-    inout out, inout size, name);
+    edit out, edit size, name);
   return;
  end if
  if less(name, 13) then
-  put_character(text, found, inout out,
-    inout size, name);
+  put_character(text, found, edit out,
+    edit size, name);
   return;
  end if
  let run: slice of u8 =
    text from found.first until found.last;
- put_run(inout out, inout size, run,
+ put_run(edit out, edit size, run,
    name);
 end function
 
 // A value a syntax error names.
 function put_syntax
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  found: problem.problem,
-  inout out: slice of u8,
-  inout size: u64, name: u64
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view found: problem.problem,
+  edit out: slice of u8, edit size: u64,
+  view name: u64
  match name
   when 0 then
    put_found(text, tokens, found,
-     inout out, inout size);
+     edit out, edit size);
   when 1 then
-   put_span(text, tokens, inout out,
-     inout size, span: found.name);
+   put_span(text, tokens, edit out,
+     edit size, span: found.name);
   when 2 then
-   put_token(text, tokens, inout out,
-     inout size, place: found.keyword);
+   put_token(text, tokens, edit out,
+     edit size, place: found.keyword);
   when 3 then
    put_new_word(text, tokens, found,
-     inout out, inout size);
+     edit out, edit size);
   when 4 then
-   put_token(text, tokens, inout out,
-     inout size, place: found.opener);
+   put_token(text, tokens, edit out,
+     edit size, place: found.opener);
   when 5 then
    let opener: lexer.token =
      token_of(tokens,
      place: found.opener);
-   put_number(inout out, inout size,
+   put_number(edit out, edit size,
      value: opener.line);
   when 6 then
-   put_span(text, tokens, inout out,
-     inout size, span: found.type);
+   put_span(text, tokens, edit out,
+     edit size, span: found.type);
   when 7 then
-   put_token(text, tokens, inout out,
-     inout size, place: found.label);
+   put_token(text, tokens, edit out,
+     edit size, place: found.label);
   else
-   put_token(text, tokens, inout out,
-     inout size, place: found.found);
+   put_token(text, tokens, edit out,
+     edit size, place: found.found);
  end match
 end function
 
 // `${found}`: how a token is shown in a
 // message (MESSAGES.md section 3).
 function put_found
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  found: problem.problem,
-  inout out: slice of u8,
-  inout size: u64
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view found: problem.problem,
+  edit out: slice of u8, edit size: u64
  let token: lexer.token =
    token_of(tokens, place: found.found);
  match token.kind
   when lexer.token_kind.text then
-   put(inout out, inout size,
+   put(edit out, edit size,
      bytes: "a string");
    return;
   when lexer.token_kind.character then
-   put(inout out, inout size,
+   put(edit out, edit size,
      bytes: "the character ");
   when lexer.token_kind.file_end then
-   put(inout out, inout size,
+   put(edit out, edit size,
      bytes: "the end of the file");
    return;
   when lexer.token_kind.integer,
@@ -329,23 +323,21 @@ function put_found
     lexer.token_kind.keyword,
     lexer.token_kind.mark,
     lexer.token_kind.broken then
-   put(inout out, inout size,
-     bytes: "");
+   put(edit out, edit size, bytes: "");
  end match
- put(inout out, inout size, bytes: "`");
- put_token(text, tokens, inout out,
-   inout size, place: found.found);
- put(inout out, inout size, bytes: "`");
+ put(edit out, edit size, bytes: "`");
+ put_token(text, tokens, edit out,
+   edit size, place: found.found);
+ put(edit out, edit size, bytes: "`");
 end function
 
 // The keyword an old keyword is
 // written as in MotL.
 function put_new_word
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  found: problem.problem,
-  inout out: slice of u8,
-  inout size: u64
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view found: problem.problem,
+  edit out: slice of u8, edit size: u64
  let token: lexer.token =
    token_of(tokens,
    place: found.name.first);
@@ -359,7 +351,7 @@ function put_new_word
  let last: u64 =
    words.word_end(list: new_words,
    start: first);
- put(inout out, inout size,
+ put(edit out, edit size,
    bytes: new_words from first until last);
 end function
 
@@ -374,8 +366,8 @@ constant new_words: array of u8 =
 // The token at place: a file_end past
 // the end.
 function token_of
-  takes tokens: slice of lexer.token,
-  place: nodes.token_id
+  takes view tokens: slice of lexer.token,
+  view place: nodes.token_id
   returns lexer.token
  let found: lexer.token =
    tokens at place otherwise
@@ -388,23 +380,23 @@ end function
 
 // Puts the text of the token at place.
 function put_token
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  inout out: slice of u8,
-  inout size: u64, place: nodes.token_id
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  edit out: slice of u8, edit size: u64,
+  view place: nodes.token_id
  let token: lexer.token =
    token_of(tokens, place);
- put(inout out, inout size,
+ put(edit out, edit size,
    bytes: text from token.first until token.last);
 end function
 
 // Puts the tokens of span, spaced as
 // SPEC.md section 3 says.
 function put_span
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  inout out: slice of u8,
-  inout size: u64, span: problem.span
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  edit out: slice of u8, edit size: u64,
+  view span: problem.span
  for place in span.first until span.last
    do
   let token: lexer.token =
@@ -421,11 +413,10 @@ function put_span
   let joined: bool =
     no_space(before, after: token);
   if not(or(first, joined)) then
-   put(inout out, inout size,
-     bytes: " ");
+   put(edit out, edit size, bytes: " ");
   end if
-  put_token(text, tokens, inout out,
-    inout size, place);
+  put_token(text, tokens, edit out,
+    edit size, place);
  end for
 end function
 
@@ -433,8 +424,8 @@ end function
 // and after, as rust/src/lexer.rs
 // says.
 function no_space
-  takes before: lexer.token,
-  after: lexer.token returns bool
+  takes view before: lexer.token,
+  view after: lexer.token returns bool
  let integer: bool =
    equal(before.kind,
    lexer.token_kind.integer);
@@ -470,7 +461,8 @@ end function
 
 // Whether found is `,`, `;`, `:`, `)`
 // or `.`.
-function closes takes found: lexer.token
+function closes
+  takes view found: lexer.token
   returns bool
  if not(
    equal(found.kind,
@@ -492,8 +484,8 @@ end function
 
 // Whether found is the mark sign.
 function is_sign
-  takes found: lexer.token,
-  sign: lexer.mark returns bool
+  takes view found: lexer.token,
+  view sign: lexer.mark returns bool
  let mark: bool =
    equal(found.kind,
    lexer.token_kind.mark);
@@ -504,38 +496,36 @@ end function
 // A value a lexing error names from its
 // character: ch, U, hex or c.
 function put_character
-  takes text: slice of u8,
-  found: problem.problem,
-  inout out: slice of u8,
-  inout size: u64, name: u64
+  takes view text: slice of u8,
+  view found: problem.problem,
+  edit out: slice of u8, edit size: u64,
+  view name: u64
  let point: u32 = found.point;
  let run: bool =
    less(found.first, found.last);
  if equal(name, 9) then
-  put_point(inout out, inout size,
-    point);
+  put_point(edit out, edit size, point);
  else_if equal(name, 10) then
-  put_code_point(inout out, inout size,
+  put_code_point(edit out, edit size,
     point);
  else_if and(equal(name, 11), run) then
   let digits: slice of u8 =
     text from found.first until found.last;
-  put_stripped(inout out, inout size,
+  put_stripped(edit out, edit size,
     run: digits);
  else_if equal(name, 11) then
-  put_hex(inout out, inout size,
+  put_hex(edit out, edit size,
     value: point, least: 1,
     upper: false);
  else_if is_character(point) then
-  put_point(inout out, inout size,
-    point);
+  put_point(edit out, edit size, point);
  end if
 end function
 
 // Whether point is a character: not a
 // surrogate, not past U+10FFFF.
-function is_character takes point: u32
-  returns bool
+function is_character
+  takes view point: u32 returns bool
  let surrogate: bool =
    and(greater_or_equal(point, 55_296),
    less_or_equal(point, 57_343));
@@ -546,23 +536,22 @@ end function
 // `U+` and at least four uppercase hex
 // digits, or nothing for no point.
 function put_code_point
-  takes inout out: slice of u8,
-  inout size: u64, point: u32
+  takes edit out: slice of u8,
+  edit size: u64, view point: u32
  if equal(point, nothing) then
   return;
  end if
- put(inout out, inout size,
-   bytes: "U+");
- put_hex(inout out, inout size,
+ put(edit out, edit size, bytes: "U+");
+ put_hex(edit out, edit size,
    value: point, least: 4, upper: true);
 end function
 
 // Hex digits of value, at least least
 // of them, in uppercase or lowercase.
 function put_hex
-  takes inout out: slice of u8,
-  inout size: u64, value: u32,
-  least: u64, upper: bool
+  takes edit out: slice of u8,
+  edit size: u64, view value: u32,
+  view least: u64, view upper: bool
  mutable count: u64 = 1;
  mutable rest: u32 =
    shift_right(value, 4);
@@ -581,14 +570,14 @@ function put_hex
     bit_and(
     shift_right(value,
     truncate shift to u32), 15);
-  put_letter(inout out, inout size,
+  put_letter(edit out, edit size,
     letter: hex_letter(nibble, upper));
  end for
 end function
 
 function hex_letter
-  takes nibble: u32, upper: bool
-  returns u8
+  takes view nibble: u32,
+  view upper: bool returns u8
  let small: u8 = truncate nibble to u8;
  if less(small, 10) then
   return add(small, '0');
@@ -602,10 +591,10 @@ end function
 
 // Puts point as UTF-8.
 function put_point
-  takes inout out: slice of u8,
-  inout size: u64, point: u32
+  takes edit out: slice of u8,
+  edit size: u64, view point: u32
  if less(point, 128) then
-  put_letter(inout out, inout size,
+  put_letter(edit out, edit size,
     letter: truncate point to u8);
   return;
  end if
@@ -627,7 +616,7 @@ function put_point
    marks at count otherwise
   return;
  end otherwise
- put_letter(inout out, inout size,
+ put_letter(edit out, edit size,
    letter: truncate bit_or(lead,
    mark) to u8);
  for index in 1 until count do
@@ -639,7 +628,7 @@ function put_point
     bit_and(
     shift_right(point,
     truncate shift to u32), 63);
-  put_letter(inout out, inout size,
+  put_letter(edit out, edit size,
     letter: truncate bit_or(low,
     128) to u8);
  end for
@@ -648,50 +637,46 @@ end function
 // A value a lexing error names from its
 // run of bytes.
 function put_run
-  takes inout out: slice of u8,
-  inout size: u64, run: slice of u8,
-  name: u64
+  takes edit out: slice of u8,
+  edit size: u64, view run: slice of u8,
+  view name: u64
  match name
   when 13, 15 then
-   put(inout out, inout size,
-     bytes: run);
+   put(edit out, edit size, bytes: run);
   when 14 then
-   put_lower(inout out, inout size,
-     run);
+   put_lower(edit out, edit size, run);
   when 16 then
-   put_stripped(inout out, inout size,
+   put_stripped(edit out, edit size,
      run);
   when 17 then
-   put_before(inout out, inout size,
-     run);
+   put_before(edit out, edit size, run);
   when 18 then
-   put_grouped(inout out, inout size,
+   put_grouped(edit out, edit size,
      run);
   when 19 then
-   put_trimmed(inout out, inout size,
-     run, collapse: false);
+   put_trimmed(edit out, edit size, run,
+     collapse: false);
   when 20 then
-   put_trimmed(inout out, inout size,
-     run, collapse: true);
+   put_trimmed(edit out, edit size, run,
+     collapse: true);
   when 21 then
-   put_number(inout out, inout size,
+   put_number(edit out, edit size,
      value: length(values: run));
   else
-   put(inout out, inout size,
-     bytes: "?");
+   put(edit out, edit size, bytes: "?");
  end match
 end function
 
 // run, in lowercase.
 function put_lower
-  takes inout out: slice of u8,
-  inout size: u64, run: slice of u8
+  takes edit out: slice of u8,
+  edit size: u64, view run: slice of u8
  for letter in run do
   mutable low: u8 = letter;
   if lexer.is_upper(letter) then
    set low to add(letter, 32);
   end if
-  put_letter(inout out, inout size,
+  put_letter(edit out, edit size,
     letter: low);
  end for
 end function
@@ -699,8 +684,8 @@ end function
 // run without its leading zeros, or `0`
 // if it is all zeros.
 function put_stripped
-  takes inout out: slice of u8,
-  inout size: u64, run: slice of u8
+  takes edit out: slice of u8,
+  edit size: u64, view run: slice of u8
  let total: u64 = length(values: run);
  mutable first: u64 = 0;
  while less(first, total) do
@@ -712,23 +697,22 @@ function put_stripped
   set first to add(first, 1);
  end while
  if equal(first, total) then
-  put(inout out, inout size,
-    bytes: "0");
+  put(edit out, edit size, bytes: "0");
   return;
  end if
- put(inout out, inout size,
+ put(edit out, edit size,
    bytes: run from first until total);
 end function
 
 // run up to its first `.`.
 function put_before
-  takes inout out: slice of u8,
-  inout size: u64, run: slice of u8
+  takes edit out: slice of u8,
+  edit size: u64, view run: slice of u8
  for letter in run do
   if equal(letter, '.') then
    return;
   end if
-  put_letter(inout out, inout size,
+  put_letter(edit out, edit size,
     letter);
  end for
 end function
@@ -738,9 +722,9 @@ end function
 // of
 // them.
 function put_trimmed
-  takes inout out: slice of u8,
-  inout size: u64, run: slice of u8,
-  collapse: bool
+  takes edit out: slice of u8,
+  edit size: u64, view run: slice of u8,
+  view collapse: bool
  let total: u64 = length(values: run);
  mutable first: u64 = 0;
  while less(first, total) do
@@ -770,7 +754,7 @@ function put_trimmed
     and(equal(letter, '_'),
     equal(previous, '_'));
   if not(and(collapse, doubled)) then
-   put_letter(inout out, inout size,
+   put_letter(edit out, edit size,
      letter);
   end if
   set previous to letter;
@@ -783,8 +767,8 @@ end function
 // and binary, and a fraction with no
 // `_`.
 function put_grouped
-  takes inout out: slice of u8,
-  inout size: u64, run: slice of u8
+  takes edit out: slice of u8,
+  edit size: u64, view run: slice of u8
  let second: u8 =
    lexer.byte_at(text: run, place: 1);
  let zero: bool =
@@ -800,7 +784,7 @@ function put_grouped
    or(hex, or(octal, binary));
  if and(zero, prefixed) then
   set start to 2;
-  put(inout out, inout size,
+  put(edit out, edit size,
     bytes: run from 0 until 2);
  end if
  if and(zero, or(hex, binary)) then
@@ -818,38 +802,39 @@ function put_grouped
   if not_equal(letter, '_') then
    let left: u64 =
      subtract(digits, seen);
-   put_digit(inout out, inout size,
+   put_digit(edit out, edit size,
      letter, left, group,
      first: equal(seen, 0));
    set seen to add(seen, 1);
   end if
  end for
- put_fraction(inout out, inout size,
-   run, point);
+ put_fraction(edit out, edit size, run,
+   point);
 end function
 
 // A digit of a grouped number, left
 // digits from the end: a `_` goes
 // before it when a group starts there.
 function put_digit
-  takes inout out: slice of u8,
-  inout size: u64, letter: u8,
-  left: u64, group: u64, first: bool
+  takes edit out: slice of u8,
+  edit size: u64, view letter: u8,
+  view left: u64, view group: u64,
+  view first: bool
  let breaks: bool =
    equal(remainder(left, group), 0);
  if and(not(first), breaks) then
-  put_letter(inout out, inout size,
+  put_letter(edit out, edit size,
     letter: '_');
  end if
- put_letter(inout out, inout size,
+ put_letter(edit out, edit size,
    letter);
 end function
 
 // Where the first `.` from start is, or
 // the end.
 function point_place
-  takes run: slice of u8, start: u64
-  returns u64
+  takes view run: slice of u8,
+  view start: u64 returns u64
  let total: u64 = length(values: run);
  for place in start until total do
   if equal(run at place, '.') then
@@ -862,8 +847,9 @@ end function
 // How many digits, not `_`, are from
 // start until last.
 function count_digits
-  takes run: slice of u8, start: u64,
-  last: u64 returns u64
+  takes view run: slice of u8,
+  view start: u64, view last: u64
+  returns u64
  mutable count: u64 = 0;
  for place in start until last do
   let letter: u8 =
@@ -878,9 +864,9 @@ end function
 // `.` and the fraction from point,
 // without `_`, if there is one.
 function put_fraction
-  takes inout out: slice of u8,
-  inout size: u64, run: slice of u8,
-  point: u64
+  takes edit out: slice of u8,
+  edit size: u64, view run: slice of u8,
+  view point: u64
  let total: u64 = length(values: run);
  if greater_or_equal(point, total) then
   return;
@@ -888,7 +874,7 @@ function put_fraction
  for place in point until total do
   let letter: u8 = run at place;
   if not_equal(letter, '_') then
-   put_letter(inout out, inout size,
+   put_letter(edit out, edit size,
      letter);
   end if
  end for
@@ -896,10 +882,10 @@ end function
 
 // Puts value in decimal.
 function put_number
-  takes inout out: slice of u8,
-  inout size: u64, value: u64
+  takes edit out: slice of u8,
+  edit size: u64, view value: u64
  let count: u64 =
-   format_u64(inout buffer: out,
+   format_u64(edit buffer: out,
    position: size, value) otherwise
   return;
  end otherwise
@@ -908,18 +894,19 @@ end function
 
 // Puts bytes.
 function put
-  takes inout out: slice of u8,
-  inout size: u64, bytes: slice of u8
+  takes edit out: slice of u8,
+  edit size: u64,
+  view bytes: slice of u8
  for letter in bytes do
-  put_letter(inout out, inout size,
+  put_letter(edit out, edit size,
     letter);
  end for
 end function
 
 // Puts one byte, if there is room.
 function put_letter
-  takes inout out: slice of u8,
-  inout size: u64, letter: u8
+  takes edit out: slice of u8,
+  edit size: u64, view letter: u8
  set out at size to letter otherwise
   return;
  end otherwise

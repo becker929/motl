@@ -38,17 +38,17 @@ function main
   exit(code: 2);
  end otherwise
  mutable path: slice of u8 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: size) otherwise
   exit(code: 2);
  end otherwise
  _ =
    argument_copy(index: 0,
-   inout buffer: path) otherwise
+   edit buffer: path) otherwise
   exit(code: 2);
  end otherwise
  let read: u64 =
-   read_file(inout memory, path);
+   read_file(edit memory, path);
  region_release(sink memory);
  exit(code: convert read to i64);
 end function
@@ -56,43 +56,43 @@ end function
 // Reads the file at path and prints its
 // tree: the exit code.
 function read_file
-  takes inout memory: region,
-  path: slice of u8 returns u64
+  takes edit memory: region,
+  view path: slice of u8 returns u64
  mutable handle: file =
    file_open_read(path) otherwise
   return cannot_read(path);
  end otherwise
  let size: u64 =
-   file_size(inout handle) otherwise
+   file_size(edit handle) otherwise
   close_file(sink handle);
   return cannot_read(path);
  end otherwise
  mutable bytes: slice of u8 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: size) otherwise
   exit(code: 2);
  end otherwise
  let done: u64 =
-   read_all(inout handle, inout bytes);
+   read_all(edit handle, edit bytes);
  close_file(sink handle);
  if equal(done, lexer.missing) then
   return cannot_read(path);
  end if
- return show_file(inout memory,
+ return show_file(edit memory,
    text: bytes from 0 until done);
 end function
 
 // Fills bytes from the file: how many
 // it read, or missing if it can't.
 function read_all
-  takes inout handle: file,
-  inout bytes: slice of u8 returns u64
+  takes edit handle: file,
+  edit bytes: slice of u8 returns u64
  mutable done: u64 = 0;
  let size: u64 = length(values: bytes);
  while less(done, size) do
   let count: u64 =
-    file_read(inout handle,
-    inout buffer: bytes from done until size) otherwise
+    file_read(edit handle,
+    edit buffer: bytes from done until size) otherwise
    return lexer.missing;
   end otherwise
   if equal(count, 0) then
@@ -113,7 +113,8 @@ end function
 // The error for a file that can't be
 // read: exit code 2.
 function cannot_read
-  takes path: slice of u8 returns u64
+  takes view path: slice of u8
+  returns u64
  print_error(
    text: "motltree: cannot read ");
  print_error(text: path);
@@ -125,91 +126,91 @@ end function
 // prints its tree or its first error:
 // the exit code.
 function show_file
-  takes inout memory: region,
-  text: slice of u8 returns u64
+  takes edit memory: region,
+  view text: slice of u8 returns u64
  let size: u64 = length(values: text);
  mutable points: slice of u32 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: add(size, 2)) otherwise
   exit(code: 2);
  end otherwise
  let four: u64 = multiply(size, 4);
  mutable work: slice of u32 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: add(four, 16)) otherwise
   exit(code: 2);
  end otherwise
  mutable out: slice of u8 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: add(size,
    report_room)) otherwise
   exit(code: 2);
  end otherwise
  mutable tokens: slice of lexer.token =
-   region_take(inout memory,
+   region_take(edit memory,
    count: add(size, 2)) otherwise
   exit(code: 2);
  end otherwise
  let checked: problem.problem =
    checks.file_problem(text,
-   inout points, inout work);
+   edit points, edit work);
  if not_equal(checked.key,
    problem.no_key) then
   report.print_problem(text, tokens,
-    found: checked, inout out);
+    found: checked, edit out);
   return 1;
  end if
- return parse_file(inout memory, text,
-   inout tokens, inout points,
-   inout work, inout out);
+ return parse_file(edit memory, text,
+   edit tokens, edit points, edit work,
+   edit out);
 end function
 
 // Lexes and parses text, and prints its
 // tree or its first error: the exit
 // code.
 function parse_file
-  takes inout memory: region,
-  text: slice of u8,
-  inout tokens: slice of lexer.token,
-  inout points: slice of u32,
-  inout work: slice of u32,
-  inout out: slice of u8 returns u64
+  takes edit memory: region,
+  view text: slice of u8,
+  edit tokens: slice of lexer.token,
+  edit points: slice of u32,
+  edit work: slice of u32,
+  edit out: slice of u8 returns u64
  let size: u64 = length(values: text);
  let half: u64 =
    divide_truncate(size, 2);
  mutable comments: slice of lexer.comment =
-   region_take(inout memory,
+   region_take(edit memory,
    count: add(half, 2)) otherwise
   exit(code: 2);
  end otherwise
  let lexed: lexer.lexed =
-   lexer.lex(text, inout tokens,
-   inout comments, inout points,
-   inout work);
+   lexer.lex(text, edit tokens,
+   edit comments, edit points,
+   edit work);
  let count: u64 = lexed.tokens;
  let room: u64 = nodes.tree_size(count);
  mutable tree: slice of nodes.node =
-   region_take(inout memory,
+   region_take(edit memory,
    count: room) otherwise
   exit(code: 2);
  end otherwise
  let stopped: problem.problem =
    parser.lexing_problem(text, tokens,
-   count, inout points, inout work);
+   count, edit points, edit work);
  let parsed: reader.outcome =
-   parser.parse(text, inout tokens,
-   inout tree, count, stopped);
+   parser.parse(text, edit tokens,
+   edit tree, count, stopped);
  if parsed.failed then
   report.print_problem(text, tokens,
-    found: parsed.problem, inout out);
+    found: parsed.problem, edit out);
   return 1;
  end if
  mutable stack: slice of show.waiting =
-   region_take(inout memory,
+   region_take(edit memory,
    count: room) otherwise
   exit(code: 2);
  end otherwise
  show.show_tree(text, tokens, tree,
-   inout stack);
+   edit stack);
  return 0;
 end function

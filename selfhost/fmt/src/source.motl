@@ -12,7 +12,8 @@ constant format_off: array of u8 =
 // Whether text holds the line `//
 // format: off` after another.
 public function is_off
-  takes text: slice of u8 returns bool
+  takes view text: slice of u8
+  returns bool
  let size: u64 =
    length(values: format_off);
  if less(length(values: text),
@@ -32,8 +33,9 @@ end function
 
 // Whether text has other at place.
 public function same_at
-  takes text: slice of u8, place: u64,
-  other: slice of u8 returns bool
+  takes view text: slice of u8,
+  view place: u64,
+  view other: slice of u8 returns bool
  for index in 0 until length(
    values: other) do
   let letter: u8 =
@@ -65,7 +67,8 @@ constant expect_start: array of u8 =
 // The header on text's first line, if
 // it has one.
 public function header_of
-  takes text: slice of u8 returns header
+  takes view text: slice of u8
+  returns header
  let none_found: header =
    make header(found: false, first: 0,
    last: 0, line: 0, column: 0);
@@ -96,8 +99,9 @@ end function
 // The header with its line and column
 // read from after its code.
 function place_of
-  takes text: slice of u8, code: header,
-  last: u64 returns header
+  takes view text: slice of u8,
+  view code: header, view last: u64
+  returns header
  let none_found: header =
    make header(found: false, first: 0,
    last: 0, line: 0, column: 0);
@@ -128,7 +132,8 @@ end function
 
 // Where the first line ends.
 public function line_end
-  takes text: slice of u8 returns u64
+  takes view text: slice of u8
+  returns u64
  return find_byte(text, first: 0,
    last: length(values: text),
    letter: 10);
@@ -137,8 +142,9 @@ end function
 // The first place of letter from first
 // until last, or last.
 function find_byte
-  takes text: slice of u8, first: u64,
-  last: u64, letter: u8 returns u64
+  takes view text: slice of u8,
+  view first: u64, view last: u64,
+  view letter: u8 returns u64
  for place in first until last do
   if equal(lexer.byte_at(text, place),
     letter) then
@@ -151,8 +157,9 @@ end function
 // Whether a byte from first until last
 // is ASCII white space.
 function has_space
-  takes text: slice of u8, first: u64,
-  last: u64 returns bool
+  takes view text: slice of u8,
+  view first: u64, view last: u64
+  returns bool
  for place in first until last do
   let letter: u8 =
     lexer.byte_at(text, place);
@@ -169,8 +176,9 @@ end function
 // The u32 the digits from first until
 // last spell, or missing.
 function number_of
-  takes text: slice of u8, first: u64,
-  last: u64 returns u64
+  takes view text: slice of u8,
+  view first: u64, view last: u64
+  returns u64
  if equal(first, last) then
   return lexer.missing;
  end if
@@ -198,8 +206,8 @@ constant fixed_codes: array of u8 =
 // Whether the header expects an error
 // that formatting removes.
 public function is_fixed
-  takes text: slice of u8, found: header
-  returns bool
+  takes view text: slice of u8,
+  view found: header returns bool
  if not(found.found) then
   return false;
  end if

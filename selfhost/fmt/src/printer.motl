@@ -29,8 +29,9 @@ end struct
 // at line and column (or the first on
 // line, if line_only).
 public function start_printing
-  takes line: u64, column: u64,
-  line_only: bool returns printed
+  takes view line: u64,
+  view column: u64, view line_only: bool
+  returns printed
  return make printed(size: 0,
    full: false, line: 1, column: 0,
    lines: 0, own: 0, target_line: line,
@@ -41,8 +42,8 @@ end function
 
 // One byte more, if there is room.
 function put
-  takes inout out: slice of u8,
-  inout done: printed, letter: u8
+  takes edit out: slice of u8,
+  edit done: printed, view letter: u8
  set out at done.size to
    letter otherwise
   set done.full to true;
@@ -53,36 +54,36 @@ function put
 end function
 
 function put_bytes
-  takes inout out: slice of u8,
-  inout done: printed,
-  bytes: slice of u8
+  takes edit out: slice of u8,
+  edit done: printed,
+  view bytes: slice of u8
  for letter in bytes do
-  put(inout out, inout done, letter);
+  put(edit out, edit done, letter);
  end for
 end function
 
 function put_spaces
-  takes inout out: slice of u8,
-  inout done: printed, count: u64
+  takes edit out: slice of u8,
+  edit done: printed, view count: u64
  mutable left: u64 = count;
  while greater(left, 0) do
-  put(inout out, inout done,
-    letter: ' ');
+  put(edit out, edit done, letter: ' ');
   set left to subtract(left, 1);
  end while
 end function
 
 // The end of a line.
 function end_line
-  takes inout out: slice of u8,
-  inout done: printed
- put(inout out, inout done, letter: 10);
+  takes edit out: slice of u8,
+  edit done: printed
+ put(edit out, edit done, letter: 10);
  set done.line to add(done.line, 1);
  set done.column to 0;
 end function
 
 function is_number
-  takes found: lexer.token returns bool
+  takes view found: lexer.token
+  returns bool
  let whole: bool =
    equal(found.kind,
    lexer.token_kind.integer);
@@ -103,8 +104,9 @@ end struct
 // The digits of the number from first
 // until last.
 function digits_of
-  takes text: slice of u8, first: u64,
-  last: u64 returns digits
+  takes view text: slice of u8,
+  view first: u64, view last: u64
+  returns digits
  mutable found: digits =
    make digits(start: first,
    point: last, group: 3, count: 0);
@@ -139,8 +141,8 @@ end function
 // found with the count of its whole
 // digits.
 function counted
-  takes text: slice of u8, found: digits
-  returns digits
+  takes view text: slice of u8,
+  view found: digits returns digits
  mutable result: digits = found;
  for place in found.start until found.point
    do
@@ -157,8 +159,8 @@ end function
 // How long found is printed: a number
 // with its digits grouped.
 function piece_size
-  takes text: slice of u8,
-  found: lexer.token returns u64
+  takes view text: slice of u8,
+  view found: lexer.token returns u64
  let plain: u64 =
    subtract(found.last, found.first);
  if not(is_number(found)) then
@@ -184,8 +186,9 @@ end function
 // The point and fraction's digits, with
 // no `_`.
 function fraction_size
-  takes text: slice of u8,
-  amount: digits, last: u64 returns u64
+  takes view text: slice of u8,
+  view amount: digits, view last: u64
+  returns u64
  mutable size: u64 = 0;
  for place in amount.point until last do
   if not_equal(
@@ -200,19 +203,19 @@ end function
 // Prints found as the stored form
 // writes it.
 function put_piece
-  takes text: slice of u8,
-  inout out: slice of u8,
-  inout done: printed,
-  found: lexer.token
+  takes view text: slice of u8,
+  edit out: slice of u8,
+  edit done: printed,
+  view found: lexer.token
  if not(is_number(found)) then
-  put_bytes(inout out, inout done,
+  put_bytes(edit out, edit done,
     bytes: text from found.first until found.last);
   return;
  end if
  let amount: digits =
    digits_of(text, first: found.first,
    last: found.last);
- put_bytes(inout out, inout done,
+ put_bytes(edit out, edit done,
    bytes: text from found.first until amount.start);
  mutable left: u64 = amount.count;
  for place in amount.start until amount.point
@@ -227,34 +230,33 @@ function put_piece
     0);
   if and(not_equal(left, amount.count),
     grouped) then
-   put(inout out, inout done,
+   put(edit out, edit done,
      letter: '_');
   end if
-  put(inout out, inout done, letter);
+  put(edit out, edit done, letter);
   set left to subtract(left, 1);
  end for
- put_fraction(text, inout out,
-   inout done, amount,
-   last: found.last);
+ put_fraction(text, edit out, edit done,
+   amount, last: found.last);
 end function
 
 function put_fraction
-  takes text: slice of u8,
-  inout out: slice of u8,
-  inout done: printed, amount: digits,
-  last: u64
+  takes view text: slice of u8,
+  edit out: slice of u8,
+  edit done: printed,
+  view amount: digits, view last: u64
  for place in amount.point until last do
   let letter: u8 =
     lexer.byte_at(text, place);
   if not_equal(letter, '_') then
-   put(inout out, inout done, letter);
+   put(edit out, edit done, letter);
   end if
  end for
 end function
 
 function is_sign
-  takes found: lexer.token,
-  sign: lexer.mark returns bool
+  takes view found: lexer.token,
+  view sign: lexer.mark returns bool
  let marked: bool =
    equal(found.kind,
    lexer.token_kind.mark);
@@ -263,8 +265,8 @@ function is_sign
 end function
 
 function is_word
-  takes found: lexer.token,
-  word: lexer.keyword returns bool
+  takes view found: lexer.token,
+  view word: lexer.keyword returns bool
  let keyword: bool =
    equal(found.kind,
    lexer.token_kind.keyword);
@@ -275,8 +277,8 @@ end function
 // The spaces between two tokens on one
 // line (SPEC.md section 3).
 function gap
-  takes one: lexer.token,
-  other: lexer.token returns u64
+  takes view one: lexer.token,
+  view other: lexer.token returns u64
  // `0 .place` keeps its space:
  // `0.place`
  // would read as a number
@@ -331,9 +333,9 @@ end function
 
 // The token of the piece at place.
 function piece_at
-  takes tokens: slice of lexer.token,
-  pieces: slice of u64, place: u64
-  returns lexer.token
+  takes view tokens: slice of lexer.token,
+  view pieces: slice of u64,
+  view place: u64 returns lexer.token
  let index: u64 =
    pieces at place otherwise
   return lexer.plain_token(
@@ -352,10 +354,11 @@ end function
 // How wide the pieces from first until
 // last are on one row.
 function span
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  pieces: slice of u64, first: u64,
-  last: u64 returns u64
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view pieces: slice of u64,
+  view first: u64, view last: u64
+  returns u64
  mutable size: u64 = 0;
  for place in first until last do
   let found: lexer.token =
@@ -408,11 +411,12 @@ end struct
 // then, do, else, returns, fails,
 // recurses or takes (format.rs, wrap).
 public function wrap
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  pieces: slice of u64,
-  inout breaks: slice of u64,
-  shape: line_shape returns line_shape
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view pieces: slice of u64,
+  edit breaks: slice of u64,
+  view shape: line_shape
+  returns line_shape
  mutable result: line_shape = shape;
  mutable start: u64 = shape.first;
  mutable column: u64 = shape.lead;
@@ -447,10 +451,11 @@ end function
 // The piece a row from start ends at,
 // or missing.
 function pick_break
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  pieces: slice of u64, start: u64,
-  last: u64, column: u64, lead: u64
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view pieces: slice of u64,
+  view start: u64, view last: u64,
+  view column: u64, view lead: u64
   returns u64
  let first: lexer.token =
    piece_at(tokens, pieces,
@@ -472,8 +477,8 @@ function pick_break
    earliest: lexer.missing);
  for place in start until subtract(last,
    1) do
-  look(text, tokens, pieces,
-    inout found, place, start, lead);
+  look(text, tokens, pieces, edit found,
+    place, start, lead);
  end for
  if not_equal(found.equals,
    lexer.missing) then
@@ -496,7 +501,7 @@ end function
 
 // Whether a row from the scan's column
 // through prefix fits.
-function fits takes found: scan
+function fits takes view found: scan
   returns bool
  return less_or_equal(
    add(found.column, found.prefix),
@@ -506,11 +511,11 @@ end function
 // The pair of pieces at place and the
 // next: a break between them?
 function look
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  pieces: slice of u64,
-  inout found: scan, place: u64,
-  start: u64, lead: u64
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view pieces: slice of u64,
+  edit found: scan, view place: u64,
+  view start: u64, view lead: u64
  let one: lexer.token =
    piece_at(tokens, pieces, place);
  let next: lexer.token =
@@ -545,24 +550,24 @@ function look
    is_word(found: one,
    word: lexer.keyword.to_word)) then
   set found.set_split to true;
-  equals_break(inout found, place, lead,
+  equals_break(edit found, place, lead,
     after: gap(one, other: next));
  else_if breaks_after(found: one) then
-  mark_break(inout found, place);
+  mark_break(edit found, place);
   if and(level,
     is_sign(found: one,
     sign: lexer.mark.equals)) then
-   equals_break(inout found, place,
-     lead,
+   equals_break(edit found, place, lead,
      after: gap(one, other: next));
   end if
  else_if breaks_before(found: next) then
-  word_break(inout found, place, next);
+  word_break(edit found, place, next);
  end if
 end function
 
 function breaks_after
-  takes found: lexer.token returns bool
+  takes view found: lexer.token
+  returns bool
  let opens: bool =
    or(
    is_sign(found,
@@ -580,7 +585,8 @@ constant before_words: array of u8 =
   bytes_of(text: "then do else");
 
 function breaks_before
-  takes found: lexer.token returns bool
+  takes view found: lexer.token
+  returns bool
  if starts_header(found) then
   return true;
  end if
@@ -597,7 +603,8 @@ constant header_words: array of u8 =
   text: "returns fails recurses takes");
 
 function starts_header
-  takes found: lexer.token returns bool
+  takes view found: lexer.token
+  returns bool
  if not_equal(found.kind,
    lexer.token_kind.keyword) then
   return false;
@@ -609,8 +616,9 @@ end function
 // A break after `=` or a set's `to`: it
 // wins if the rest fits a row.
 function equals_break
-  takes inout found: scan, place: u64,
-  lead: u64, after: u64
+  takes edit found: scan,
+  view place: u64, view lead: u64,
+  view after: u64
  let used: u64 =
    add(found.prefix, after);
  let rest: u64 =
@@ -625,7 +633,8 @@ function equals_break
 end function
 
 function mark_break
-  takes inout found: scan, place: u64
+  takes edit found: scan,
+  view place: u64
  set found.earliest to
    minimum(found.earliest, place);
  if not(fits(found)) then
@@ -642,8 +651,9 @@ function mark_break
 end function
 
 function word_break
-  takes inout found: scan, place: u64,
-  next: lexer.token
+  takes edit found: scan,
+  view place: u64,
+  view next: lexer.token
  set found.earliest to
    minimum(found.earliest, place);
  if not(fits(found)) then
@@ -675,8 +685,8 @@ constant item_start: array of u8 =
 
 // The text of the comment at index.
 function comment_of
-  takes comments: slice of lexer.comment,
-  index: u64 returns lexer.comment
+  takes view comments: slice of lexer.comment,
+  view index: u64 returns lexer.comment
  let found: lexer.comment =
    comments at index otherwise
   return make lexer.comment(before: 0,
@@ -688,9 +698,9 @@ end function
 // Whether text from first until last
 // starts with start.
 public function starts_with
-  takes text: slice of u8, first: u64,
-  last: u64, start: slice of u8
-  returns bool
+  takes view text: slice of u8,
+  view first: u64, view last: u64,
+  view start: slice of u8 returns bool
  if less(subtract(last, first),
    length(values: start)) then
   return false;
@@ -713,8 +723,9 @@ end function
 // formatter, or one that isn't `// `
 // and words.
 function kept_as_is
-  takes text: slice of u8, line: u64,
-  found: lexer.comment returns bool
+  takes view text: slice of u8,
+  view line: u64,
+  view found: lexer.comment returns bool
  if not(
    starts_with(text, first: found.first,
    last: found.last,
@@ -749,8 +760,9 @@ function kept_as_is
 end function
 
 function skip_spaces
-  takes text: slice of u8, place: u64,
-  last: u64 returns u64
+  takes view text: slice of u8,
+  view place: u64, view last: u64
+  returns u64
  mutable here: u64 = place;
  while less(here, last) do
   if not_equal(
@@ -764,8 +776,9 @@ function skip_spaces
 end function
 
 function word_after
-  takes text: slice of u8, place: u64,
-  last: u64 returns u64
+  takes view text: slice of u8,
+  view place: u64, view last: u64
+  returns u64
  mutable here: u64 = place;
  while less(here, last) do
   if equal(
@@ -783,8 +796,9 @@ end function
 // it, so a line is never broken before
 // it.
 function starts_an_item
-  takes text: slice of u8, first: u64,
-  last: u64 returns bool
+  takes view text: slice of u8,
+  view first: u64, view last: u64
+  returns bool
  let size: u64 = subtract(last, first);
  let letter: u8 =
    lexer.byte_at(text, place: first);
@@ -823,20 +837,20 @@ end function
 // between words; a list item's (`- `)
 // next lines are 2 spaces further.
 function comment_rows
-  takes text: slice of u8,
-  inout out: slice of u8,
-  inout done: printed,
-  found: lexer.comment, line: u64,
-  lead: u64
- put_spaces(inout out, inout done,
+  takes view text: slice of u8,
+  edit out: slice of u8,
+  edit done: printed,
+  view found: lexer.comment,
+  view line: u64, view lead: u64
+ put_spaces(edit out, edit done,
    count: lead);
  if kept_as_is(text, line, found) then
-  put_bytes(inout out, inout done,
+  put_bytes(edit out, edit done,
     bytes: text from found.first until found.last);
-  end_line(inout out, inout done);
+  end_line(edit out, edit done);
   return;
  end if
- put_bytes(inout out, inout done,
+ put_bytes(edit out, edit done,
    bytes: comment_start);
  let body: u64 = add(found.first, 3);
  let item: bool =
@@ -872,36 +886,36 @@ function comment_rows
     last: after));
   if and(greater(row, 0),
     not(joins)) then
-   next_row(inout out, inout done, lead,
+   next_row(edit out, edit done, lead,
      item);
    set rows to add(rows, 1);
    set row to 0;
   end if
   if greater(row, 0) then
-   put(inout out, inout done,
+   put(edit out, edit done,
      letter: ' ');
    set row to add(row, 1);
   end if
-  put_bytes(inout out, inout done,
+  put_bytes(edit out, edit done,
     bytes: text from place until after);
   set row to add(row, size);
   set place to skip_spaces(text,
     place: after, last: found.last);
  end while
- end_line(inout out, inout done);
+ end_line(edit out, edit done);
 end function
 
 function next_row
-  takes inout out: slice of u8,
-  inout done: printed, lead: u64,
-  item: bool
- end_line(inout out, inout done);
- put_spaces(inout out, inout done,
+  takes edit out: slice of u8,
+  edit done: printed, view lead: u64,
+  view item: bool
+ end_line(edit out, edit done);
+ put_spaces(edit out, edit done,
    count: lead);
- put_bytes(inout out, inout done,
+ put_bytes(edit out, edit done,
    bytes: comment_start);
  if item then
-  put_bytes(inout out, inout done,
+  put_bytes(edit out, edit done,
     bytes: two_spaces);
  end if
 end function
@@ -910,15 +924,15 @@ end function
 // of code on its token: the others are
 // on lines of their own.
 public function mark_trailing
-  takes inout tokens: slice of lexer.token,
-  comments: slice of lexer.comment
+  takes edit tokens: slice of lexer.token,
+  view comments: slice of lexer.comment
  for index in 0 until length(
    values: comments) do
   if is_trailing(tokens, comments,
     index) then
    let found: lexer.comment =
      comment_of(comments, index);
-   mark_comment(inout tokens,
+   mark_comment(edit tokens,
      place: subtract(found.before, 1),
      index);
   end if
@@ -928,8 +942,8 @@ end function
 // The token at place ends with the
 // comment at index.
 function mark_comment
-  takes inout tokens: slice of lexer.token,
-  place: u64, index: u64
+  takes edit tokens: slice of lexer.token,
+  view place: u64, view index: u64
  mutable before: lexer.token =
    tokens at place otherwise
   return;
@@ -943,9 +957,9 @@ end function
 // Whether the comment at index ends a
 // line of code.
 function is_trailing
-  takes tokens: slice of lexer.token,
-  comments: slice of lexer.comment,
-  index: u64 returns bool
+  takes view tokens: slice of lexer.token,
+  view comments: slice of lexer.comment,
+  view index: u64 returns bool
  let found: lexer.comment =
    comment_of(comments, index);
  if equal(found.before, 0) then
@@ -963,12 +977,12 @@ end function
 // before the token at first, and the
 // next own comment after them.
 function own_comments
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  comments: slice of lexer.comment,
-  inout out: slice of u8,
-  inout done: printed, first: u64,
-  lead: u64
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view comments: slice of lexer.comment,
+  edit out: slice of u8,
+  edit done: printed, view first: u64,
+  view lead: u64
  while less(done.own,
    length(values: comments)) do
   let found: lexer.comment =
@@ -982,9 +996,9 @@ function own_comments
    return;
   end if
   if not(trailing) then
-   comment_rows(text, inout out,
-     inout done, found,
-     line: found.line, lead);
+   comment_rows(text, edit out,
+     edit done, found, line: found.line,
+     lead);
   end if
   set done.own to add(done.own, 1);
  end while
@@ -993,14 +1007,14 @@ end function
 // Prints the stored form of the parsed
 // tokens, from 0 until count.
 public function print_file
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  count: u64,
-  comments: slice of lexer.comment,
-  inout pieces: slice of u64,
-  inout breaks: slice of u64,
-  inout out: slice of u8,
-  inout done: printed
+  takes view text: slice of u8,
+  edit tokens: slice of lexer.token,
+  view count: u64,
+  view comments: slice of lexer.comment,
+  edit pieces: slice of u64,
+  edit breaks: slice of u64,
+  edit out: slice of u8,
+  edit done: printed
  let last: u64 = subtract(count, 1);
  mutable place: u64 = 0;
  while less(place, last) do
@@ -1013,30 +1027,31 @@ public function print_file
   end otherwise
   if and(found.item,
     greater(done.lines, 0)) then
-   end_line(inout out, inout done);
+   end_line(edit out, edit done);
   end if
-  print_line(text, inout tokens,
-    comments, inout pieces,
-    inout breaks, inout out, inout done,
-    first: place, last: next);
+  print_line(text, edit tokens,
+    comments, edit pieces, edit breaks,
+    edit out, edit done, first: place,
+    last: next);
   set done.lines to add(done.lines, 1);
   set place to next;
  end while
  own_comments(text, tokens, comments,
-   inout out, inout done,
+   edit out, edit done,
    first: lexer.missing, lead: 0);
  left_over(text, tokens, comments,
-   inout out, inout done);
+   edit out, edit done);
  if equal(done.size, 0) then
-  end_line(inout out, inout done);
+  end_line(edit out, edit done);
  end if
 end function
 
 // The next token after place that
 // begins a line, or last.
 function next_line
-  takes tokens: slice of lexer.token,
-  place: u64, last: u64 returns u64
+  takes view tokens: slice of lexer.token,
+  view place: u64, view last: u64
+  returns u64
  for index in place until last do
   let found: lexer.token =
     tokens at index otherwise
@@ -1053,20 +1068,20 @@ end function
 // tokens the stored form leaves out:
 // they go at the end of the file.
 function left_over
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  comments: slice of lexer.comment,
-  inout out: slice of u8,
-  inout done: printed
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view comments: slice of lexer.comment,
+  edit out: slice of u8,
+  edit done: printed
  for index in 0 until length(
    values: comments) do
   if is_left_over(tokens, comments,
     index) then
    let found: lexer.comment =
      comment_of(comments, index);
-   put_bytes(inout out, inout done,
+   put_bytes(edit out, edit done,
      bytes: text from found.first until found.last);
-   end_line(inout out, inout done);
+   end_line(edit out, edit done);
   end if
  end for
 end function
@@ -1074,9 +1089,9 @@ end function
 // Whether the comment at index ends a
 // line at a token left out.
 function is_left_over
-  takes tokens: slice of lexer.token,
-  comments: slice of lexer.comment,
-  index: u64 returns bool
+  takes view tokens: slice of lexer.token,
+  view comments: slice of lexer.comment,
+  view index: u64 returns bool
  if not(
    is_trailing(tokens, comments,
    index)) then
@@ -1096,21 +1111,21 @@ end function
 // last: its comments above, its rows,
 // and the comments at its end.
 function print_line
-  takes text: slice of u8,
-  inout tokens: slice of lexer.token,
-  comments: slice of lexer.comment,
-  inout pieces: slice of u64,
-  inout breaks: slice of u64,
-  inout out: slice of u8,
-  inout done: printed, first: u64,
-  last: u64
+  takes view text: slice of u8,
+  edit tokens: slice of lexer.token,
+  view comments: slice of lexer.comment,
+  edit pieces: slice of u64,
+  edit breaks: slice of u64,
+  edit out: slice of u8,
+  edit done: printed, view first: u64,
+  view last: u64
  let start: lexer.token =
    tokens at first otherwise
   return;
  end otherwise
  let lead: u64 = start.depth;
  let count: u64 =
-   gather(tokens, inout pieces, first,
+   gather(tokens, edit pieces, first,
    last);
  if equal(count, 0) then
   return;
@@ -1122,14 +1137,14 @@ function print_line
   return;
  end otherwise
  own_comments(text, tokens, comments,
-   inout out, inout done,
+   edit out, edit done,
    first: lead_index, lead);
  let shape: line_shape =
    make line_shape(first: 0,
    last: count, lead, rows: 0);
  let wrapped: line_shape =
    wrap(text, tokens, pieces,
-   inout breaks, shape);
+   edit breaks, shape);
  let tail: u64 =
    trail_size(tokens, comments, pieces,
    count);
@@ -1148,27 +1163,26 @@ function print_line
    greater(wide, stored_width);
  if above then
   trail_above(text, tokens, comments,
-    pieces, count, inout out,
-    inout done, line: leading.line,
-    lead);
+    pieces, count, edit out, edit done,
+    line: leading.line, lead);
  end if
  print_rows(text, tokens, pieces,
-   breaks, wrapped, inout out,
-   inout done);
+   breaks, wrapped, edit out,
+   edit done);
  if not(above) then
   trail_after(text, tokens, comments,
-    pieces, count, inout out,
-    inout done);
+    pieces, count, edit out, edit done);
  end if
- end_line(inout out, inout done);
+ end_line(edit out, edit done);
 end function
 
 // The pieces of the line: its tokens
 // the stored form keeps.
 function gather
-  takes tokens: slice of lexer.token,
-  inout pieces: slice of u64,
-  first: u64, last: u64 returns u64
+  takes view tokens: slice of lexer.token,
+  edit pieces: slice of u64,
+  view first: u64, view last: u64
+  returns u64
  mutable count: u64 = 0;
  for index in first until last do
   let found: lexer.token =
@@ -1187,8 +1201,8 @@ function gather
 end function
 
 function last_row_start
-  takes breaks: slice of u64,
-  wrapped: line_shape returns u64
+  takes view breaks: slice of u64,
+  view wrapped: line_shape returns u64
  if equal(wrapped.rows, 0) then
   return 0;
  end if
@@ -1203,9 +1217,9 @@ end function
 // The comment at the end of the piece
 // at place, or missing.
 function trailing_of
-  takes tokens: slice of lexer.token,
-  pieces: slice of u64, place: u64
-  returns u64
+  takes view tokens: slice of lexer.token,
+  view pieces: slice of u64,
+  view place: u64 returns u64
  let found: lexer.token =
    piece_at(tokens, pieces, place);
  return found.comment;
@@ -1214,10 +1228,10 @@ end function
 // How wide the line's comments at its
 // end make it: a space and each.
 function trail_size
-  takes tokens: slice of lexer.token,
-  comments: slice of lexer.comment,
-  pieces: slice of u64, count: u64
-  returns u64
+  takes view tokens: slice of lexer.token,
+  view comments: slice of lexer.comment,
+  view pieces: slice of u64,
+  view count: u64 returns u64
  mutable size: u64 = 0;
  for place in 0 until count do
   let index: u64 =
@@ -1238,13 +1252,14 @@ end function
 // The line's comments at its end go
 // above it, as the line's own.
 function trail_above
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  comments: slice of lexer.comment,
-  pieces: slice of u64, count: u64,
-  inout out: slice of u8,
-  inout done: printed, line: u64,
-  lead: u64
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view comments: slice of lexer.comment,
+  view pieces: slice of u64,
+  view count: u64,
+  edit out: slice of u8,
+  edit done: printed, view line: u64,
+  view lead: u64
  for place in 0 until count do
   let index: u64 =
     trailing_of(tokens, pieces, place);
@@ -1252,19 +1267,20 @@ function trail_above
     lexer.missing) then
    let found: lexer.comment =
      comment_of(comments, index);
-   comment_rows(text, inout out,
-     inout done, found, line, lead);
+   comment_rows(text, edit out,
+     edit done, found, line, lead);
   end if
  end for
 end function
 
 function trail_after
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  comments: slice of lexer.comment,
-  pieces: slice of u64, count: u64,
-  inout out: slice of u8,
-  inout done: printed
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view comments: slice of lexer.comment,
+  view pieces: slice of u64,
+  view count: u64,
+  edit out: slice of u8,
+  edit done: printed
  for place in 0 until count do
   let index: u64 =
     trailing_of(tokens, pieces, place);
@@ -1272,9 +1288,9 @@ function trail_after
     lexer.missing) then
    let found: lexer.comment =
      comment_of(comments, index);
-   put(inout out, inout done,
+   put(edit out, edit done,
      letter: ' ');
-   put_bytes(inout out, inout done,
+   put_bytes(edit out, edit done,
      bytes: text from found.first until found.last);
   end if
  end for
@@ -1283,14 +1299,14 @@ end function
 // The line's rows, each but the first 2
 // spaces further in.
 function print_rows
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  pieces: slice of u64,
-  breaks: slice of u64,
-  wrapped: line_shape,
-  inout out: slice of u8,
-  inout done: printed
- put_spaces(inout out, inout done,
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view pieces: slice of u64,
+  view breaks: slice of u64,
+  view wrapped: line_shape,
+  edit out: slice of u8,
+  edit done: printed
+ put_spaces(edit out, edit done,
    count: wrapped.lead);
  mutable row: u64 = 0;
  for place in 0 until wrapped.last do
@@ -1300,27 +1316,27 @@ function print_rows
     break_at(breaks, row);
   if and(less(row, wrapped.rows),
     equal(place, next_break)) then
-   end_line(inout out, inout done);
-   put_spaces(inout out, inout done,
+   end_line(edit out, edit done);
+   put_spaces(edit out, edit done,
      count: add(wrapped.lead, 2));
    set row to add(row, 1);
   else_if greater(place, 0) then
    let before: lexer.token =
      piece_at(tokens, pieces,
      place: subtract(place, 1));
-   put_spaces(inout out, inout done,
+   put_spaces(edit out, edit done,
      count: gap(one: before,
      other: found));
   end if
-  mark_place(inout done, found);
-  put_piece(text, inout out, inout done,
+  mark_place(edit done, found);
+  put_piece(text, edit out, edit done,
     found);
  end for
 end function
 
 function break_at
-  takes breaks: slice of u64, row: u64
-  returns u64
+  takes view breaks: slice of u64,
+  view row: u64 returns u64
  let found: u64 =
    breaks at row otherwise
   return lexer.missing;
@@ -1331,8 +1347,8 @@ end function
 // Whether found is the token the header
 // names: where it went.
 function mark_place
-  takes inout done: printed,
-  found: lexer.token
+  takes edit done: printed,
+  view found: lexer.token
  if not_equal(found.line,
    done.target_line) then
   return;

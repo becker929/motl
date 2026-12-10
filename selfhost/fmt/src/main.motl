@@ -61,7 +61,7 @@ function main
   exit(code: 2);
  end otherwise
  let bad: u64 =
-   copy_arguments(inout memory, count,
+   copy_arguments(edit memory, count,
    total);
  region_release(sink memory);
  if greater(bad, 0) then
@@ -73,15 +73,16 @@ end function
 // and formats each path: how many were
 // bad.
 function copy_arguments
-  takes inout memory: region,
-  count: u64, total: u64 returns u64
+  takes edit memory: region,
+  view count: u64, view total: u64
+  returns u64
  mutable text: slice of u8 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: total) otherwise
   exit(code: 2);
  end otherwise
  mutable starts: slice of u64 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: add(count, 1)) otherwise
   exit(code: 2);
  end otherwise
@@ -90,7 +91,7 @@ function copy_arguments
   let rest: u64 = length(values: text);
   let size: u64 =
     argument_copy(index,
-    inout buffer: text from filled until rest) otherwise
+    edit buffer: text from filled until rest) otherwise
    exit(code: 2);
   end otherwise
   set filled to add(filled, size);
@@ -115,7 +116,7 @@ function copy_arguments
  return bad;
 end function
 
-function summary takes bad: u64
+function summary takes view bad: u64
  if equal(bad, 0) then
   print(
     text: "format: every file is in the stored form\n");
@@ -127,8 +128,8 @@ function summary takes bad: u64
 end function
 
 function argument_at
-  takes starts: slice of u64, index: u64
-  returns span
+  takes view starts: slice of u64,
+  view index: u64 returns span
  let first: u64 =
    starts at index otherwise
   return make span(first: 0, last: 0);
@@ -147,9 +148,9 @@ constant flags: array of u8 =
 // The flags, and whether the command
 // line makes sense.
 function read_options
-  takes text: slice of u8,
-  starts: slice of u64, count: u64
-  returns asked
+  takes view text: slice of u8,
+  view starts: slice of u64,
+  view count: u64 returns asked
  mutable options: asked =
    make asked(check: false,
    strict: false, why: false, paths: 0,
@@ -185,8 +186,8 @@ end function
 // Whether the argument starts with
 // `--`.
 function is_flag
-  takes text: slice of u8, name: span
-  returns bool
+  takes view text: slice of u8,
+  view name: span returns bool
  let first: u8 =
    lexer.byte_at(text,
    place: name.first);
@@ -205,9 +206,10 @@ end function
 // Formats each path in turn: how many
 // were bad.
 function each_path
-  takes text: slice of u8,
-  starts: slice of u64, count: u64,
-  options: asked returns u64
+  takes view text: slice of u8,
+  view starts: slice of u64,
+  view count: u64, view options: asked
+  returns u64
  mutable bad: u64 = 0;
  for index in 0 until count do
   let name: span =
@@ -235,8 +237,8 @@ constant dash: array of u8 =
 // be read is left out, as motlc leaves
 // it.
 function format_path
-  takes path: slice of u8,
-  options: asked returns u64
+  takes view path: slice of u8,
+  view options: asked returns u64
  mutable memory: region =
    region_create(
    bytes: region_start) otherwise
@@ -246,7 +248,7 @@ function format_path
  if source.same_at(text: path, place: 0,
    other: dash) then
   if equal(length(values: path), 1) then
-   set bad to format_input(inout memory,
+   set bad to format_input(edit memory,
      path, options);
    region_release(sink memory);
    return bad;
@@ -258,25 +260,25 @@ function format_path
   return 0;
  end otherwise
  let size: u64 =
-   file_size(inout handle) otherwise
+   file_size(edit handle) otherwise
   close_file(sink handle);
   region_release(sink memory);
   return 0;
  end otherwise
  mutable bytes: slice of u8 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: size) otherwise
   exit(code: 2);
  end otherwise
  let read: u64 =
-   read_all(inout handle, inout bytes,
+   read_all(edit handle, edit bytes,
    path);
  close_file(sink handle);
  if equal(read, lexer.missing) then
   region_release(sink memory);
   return 0;
  end if
- set bad to format_bytes(inout memory,
+ set bad to format_bytes(edit memory,
    path, text: bytes from 0 until read,
    options);
  region_release(sink memory);
@@ -295,16 +297,16 @@ end function
 // read. A directory stops the run: MotL
 // can't list one.
 function read_all
-  takes inout handle: file,
-  inout bytes: slice of u8,
-  path: slice of u8 returns u64
+  takes edit handle: file,
+  edit bytes: slice of u8,
+  view path: slice of u8 returns u64
  mutable done: u64 = 0;
  while less(done,
    length(values: bytes)) do
   let rest: u64 = length(values: bytes);
   let count: u64 =
-    file_read(inout handle,
-    inout buffer: bytes from done until rest) otherwise
+    file_read(edit handle,
+    edit buffer: bytes from done until rest) otherwise
    no_directory(path, trouble: failure);
    return lexer.missing;
   end otherwise
@@ -317,8 +319,8 @@ function read_all
 end function
 
 function no_directory
-  takes path: slice of u8,
-  trouble: file_error
+  takes view path: slice of u8,
+  view trouble: file_error
  match trouble
   when file_error.is_directory then
    print(text: "motlfmt: ");
@@ -344,11 +346,11 @@ end function
 // Reads standard input to its end, and
 // formats it.
 function format_input
-  takes inout memory: region,
-  path: slice of u8, options: asked
-  returns u64
+  takes edit memory: region,
+  view path: slice of u8,
+  view options: asked returns u64
  mutable bytes: slice of u8 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: input_most) otherwise
   exit(code: 2);
  end otherwise
@@ -356,12 +358,12 @@ function format_input
  while less(done, input_most) do
   let count: u64 =
     read_standard_input(
-    inout buffer: bytes from done until input_most,
+    edit buffer: bytes from done until input_most,
     timeout_milliseconds: 0) otherwise
    return 0;
   end otherwise
   if equal(count, 0) then
-   return format_bytes(inout memory,
+   return format_bytes(edit memory,
      path,
      text: bytes from 0 until done,
      options);
@@ -380,9 +382,10 @@ end function
 // expects an error formatting removes,
 // is left as it is.
 function format_bytes
-  takes inout memory: region,
-  path: slice of u8, text: slice of u8,
-  options: asked returns u64
+  takes edit memory: region,
+  view path: slice of u8,
+  view text: slice of u8,
+  view options: asked returns u64
  let size: u64 = length(values: text);
  if not(
    checks.is_utf8(bytes: text)) then
@@ -398,45 +401,45 @@ function format_bytes
   return 0;
  end if
  mutable tokens: slice of lexer.token =
-   region_take(inout memory,
+   region_take(edit memory,
    count: add(size, 2)) otherwise
   exit(code: 2);
  end otherwise
  let half: u64 =
    divide_truncate(size, 2);
  mutable comments: slice of lexer.comment =
-   region_take(inout memory,
+   region_take(edit memory,
    count: add(half, 2)) otherwise
   exit(code: 2);
  end otherwise
  mutable points: slice of u32 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: add(size, 2)) otherwise
   exit(code: 2);
  end otherwise
  let four: u64 = multiply(size, 4);
  mutable work: slice of u32 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: add(four, 16)) otherwise
   exit(code: 2);
  end otherwise
  let lexed: lexer.lexed =
-   lexer.lex(text, inout tokens,
-   inout comments, inout points,
-   inout work);
+   lexer.lex(text, edit tokens,
+   edit comments, edit points,
+   edit work);
  let count: u64 = lexed.tokens;
  let room: u64 = nodes.tree_size(count);
  mutable tree: slice of nodes.node =
-   region_take(inout memory,
+   region_take(edit memory,
    count: room) otherwise
   exit(code: 2);
  end otherwise
  let stopped: problem.problem =
    parser.lexing_problem(text, tokens,
-   count, inout points, inout work);
+   count, edit points, edit work);
  let parsed: reader.outcome =
-   parser.parse(text, inout tokens,
-   inout tree, count, stopped);
+   parser.parse(text, edit tokens,
+   edit tree, count, stopped);
  if options.why then
   explain(path, parsed);
   return 0;
@@ -445,10 +448,10 @@ function format_bytes
   return no_parse(path, options);
  end if
  let kept: u64 = lexed.comments;
- printer.mark_trailing(inout tokens,
+ printer.mark_trailing(edit tokens,
    comments: comments from 0 until kept);
- return print_form(inout memory, path,
-   text, inout tokens,
+ return print_form(edit memory, path,
+   text, edit tokens,
    count: lexed.tokens,
    comments: comments from 0 until kept,
    header, options);
@@ -457,8 +460,8 @@ end function
 // A file that doesn't parse has no
 // stored form: 1 if that makes it bad.
 function no_parse
-  takes path: slice of u8,
-  options: asked returns u64
+  takes view path: slice of u8,
+  view options: asked returns u64
  mutable bad: u64 = 0;
  if and(options.check,
    options.strict) then
@@ -478,8 +481,8 @@ end function
 // The first error, as `error: CODE at
 // LINE:COLUMN`.
 function explain
-  takes path: slice of u8,
-  parsed: reader.outcome
+  takes view path: slice of u8,
+  view parsed: reader.outcome
  print_bytes(bytes: path);
  if not(parsed.failed) then
   print(text: ": parses\n");
@@ -501,20 +504,21 @@ end function
 // fit, then shows it or checks it: 1 if
 // the file is bad.
 function print_form
-  takes inout memory: region,
-  path: slice of u8, text: slice of u8,
-  inout tokens: slice of lexer.token,
-  count: u64,
-  comments: slice of lexer.comment,
-  header: source.header, options: asked
-  returns u64
+  takes edit memory: region,
+  view path: slice of u8,
+  view text: slice of u8,
+  edit tokens: slice of lexer.token,
+  view count: u64,
+  view comments: slice of lexer.comment,
+  view header: source.header,
+  view options: asked returns u64
  mutable pieces: slice of u64 =
-   region_take(inout memory,
+   region_take(edit memory,
    count) otherwise
   exit(code: 2);
  end otherwise
  mutable breaks: slice of u64 =
-   region_take(inout memory,
+   region_take(edit memory,
    count) otherwise
   exit(code: 2);
  end otherwise
@@ -525,7 +529,7 @@ function print_form
    equal(header.column, 0);
  while true do
   mutable out: slice of u8 =
-    region_take(inout memory,
+    region_take(edit memory,
     count: room) otherwise
    exit(code: 2);
   end otherwise
@@ -533,10 +537,9 @@ function print_form
     printer.start_printing(
     line: header.line,
     column: header.column, line_only);
-  printer.print_file(text, inout tokens,
-    count, comments, inout pieces,
-    inout breaks, inout out,
-    inout done);
+  printer.print_file(text, edit tokens,
+    count, comments, edit pieces,
+    edit breaks, edit out, edit done);
   if not(done.full) then
    let form: stored_form =
      form_of(header, printed: done);
@@ -562,8 +565,8 @@ struct stored_form
 end struct
 
 function form_of
-  takes header: source.header,
-  printed: printer.printed
+  takes view header: source.header,
+  view printed: printer.printed
   returns stored_form
  let moved: bool =
    and(header.found,
@@ -582,10 +585,11 @@ constant header_start: array of u8 =
 // Shows the stored form, or checks that
 // text is in it.
 function finish
-  takes path: slice of u8,
-  text: slice of u8, out: slice of u8,
-  form: stored_form, options: asked
-  returns u64
+  takes view path: slice of u8,
+  view text: slice of u8,
+  view out: slice of u8,
+  view form: stored_form,
+  view options: asked returns u64
  mutable rest: u64 = 0;
  if form.moved then
   set rest to
@@ -628,8 +632,8 @@ function finish
 end function
 
 function show_header
-  takes text: slice of u8,
-  form: stored_form
+  takes view text: slice of u8,
+  view form: stored_form
  if not(form.moved) then
   return;
  end if
@@ -649,8 +653,8 @@ end function
 // like the one form makes, or missing
 // if it doesn't start with one.
 function header_matches
-  takes text: slice of u8,
-  form: stored_form returns u64
+  takes view text: slice of u8,
+  view form: stored_form returns u64
  if not(form.moved) then
   return 0;
  end if
@@ -679,8 +683,8 @@ end function
 // Past the newline at place, or
 // missing.
 function line_ends
-  takes text: slice of u8, place: u64
-  returns u64
+  takes view text: slice of u8,
+  view place: u64 returns u64
  if equal(place, lexer.missing) then
   return lexer.missing;
  end if
@@ -699,8 +703,9 @@ end function
 // Past value's digits at place, or
 // missing.
 function number_matches
-  takes text: slice of u8, place: u64,
-  value: u64 returns u64
+  takes view text: slice of u8,
+  view place: u64, view value: u64
+  returns u64
  mutable power_of_ten: u64 = 1;
  while greater_or_equal(
    divide_truncate(value, power_of_ten),

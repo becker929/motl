@@ -13,9 +13,9 @@ use unicode;
 // or a problem with no key. points and
 // work are room to check its NFC.
 public function file_problem
-  takes text: slice of u8,
-  inout points: slice of u32,
-  inout work: slice of u32
+  takes view text: slice of u8,
+  edit points: slice of u32,
+  edit work: slice of u32
   returns problem.problem
  if not(is_utf8(bytes: text)) then
   return problem.problem_at(
@@ -23,10 +23,10 @@ public function file_problem
     column: 1);
  end if
  let count: u64 =
-   decode(text, inout points);
+   decode(text, edit points);
  let changed: u64 =
-   unicode.first_change(inout points,
-   count, inout work);
+   unicode.first_change(edit points,
+   count, edit work);
  if not_equal(changed,
    unicode.no_place) then
   return problem.problem_at(
@@ -38,7 +38,7 @@ end function
 // The whitespace checks: a newline at
 // the end, and no space before one.
 function space_problem
-  takes text: slice of u8
+  takes view text: slice of u8
   returns problem.problem
  let size: u64 = length(values: text);
  mutable none_found: problem.problem =
@@ -75,7 +75,8 @@ end function
 // Where the last character of text
 // starts.
 function last_start
-  takes text: slice of u8 returns u64
+  takes view text: slice of u8
+  returns u64
  mutable place: u64 =
    subtract(length(values: text), 1);
  while greater(place, 0) do
@@ -91,8 +92,8 @@ end function
 
 // Whether letter is a UTF-8 byte after
 // the first of a character.
-function is_follower takes letter: u8
-  returns bool
+function is_follower
+  takes view letter: u8 returns bool
  return and(
    greater_or_equal(letter, 128),
    less(letter, 192));
@@ -102,8 +103,8 @@ end function
 // starts at place: its line, and its
 // column in characters.
 function problem_here
-  takes text: slice of u8,
-  key: slice of u8, place: u64
+  takes view text: slice of u8,
+  view key: slice of u8, view place: u64
   returns problem.problem
  mutable line: u64 = 1;
  mutable column: u64 = 1;
@@ -124,8 +125,8 @@ end function
 // The characters of text, UTF-8, in
 // points: how many.
 function decode
-  takes text: slice of u8,
-  inout points: slice of u32 returns u64
+  takes view text: slice of u8,
+  edit points: slice of u32 returns u64
  mutable count: u64 = 0;
  for place in 0 until length(
    values: text) do
@@ -145,7 +146,8 @@ end function
 // Whether bytes are UTF-8, as Rust's
 // str::from_utf8 reads it.
 public function is_utf8
-  takes bytes: slice of u8 returns bool
+  takes view bytes: slice of u8
+  returns bool
  mutable place: u64 = 0;
  while less(place,
    length(values: bytes)) do
@@ -162,8 +164,8 @@ end function
 // How long the UTF-8 sequence at place
 // is, or 0 if it is bad.
 function sequence_size
-  takes bytes: slice of u8, place: u64
-  returns u64
+  takes view bytes: slice of u8,
+  view place: u64 returns u64
  let first: u8 =
    lexer.byte_at(text: bytes, place);
  let second: u8 =
@@ -194,7 +196,7 @@ end function
 
 // The least second byte after first: no
 // overlong forms.
-function low_of takes first: u8
+function low_of takes view first: u8
   returns u8
  if or(equal(first, 224),
    equal(first, 240)) then
@@ -208,7 +210,7 @@ end function
 
 // The greatest second byte after first:
 // no surrogates, nothing past U+10FFFF.
-function high_of takes first: u8
+function high_of takes view first: u8
   returns u8
  if equal(first, 237) then
   return 159;
@@ -223,9 +225,10 @@ end function
 // to high and the rest are continuation
 // bytes; else 0.
 function checked
-  takes bytes: slice of u8, place: u64,
-  size: u64, low: u8, high: u8,
-  second: u8 returns u64
+  takes view bytes: slice of u8,
+  view place: u64, view size: u64,
+  view low: u8, view high: u8,
+  view second: u8 returns u64
  let size_left: u64 =
    subtract(length(values: bytes),
    place);

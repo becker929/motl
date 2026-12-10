@@ -10,9 +10,10 @@ public constant missing: u64 =
 // with one space between them, or
 // missing.
 public function find_word
-  takes list: slice of u8,
-  text: slice of u8, first: u64,
-  last: u64 returns u64
+  takes view list: slice of u8,
+  view text: slice of u8,
+  view first: u64, view last: u64
+  returns u64
  mutable index: u64 = 0;
  mutable start: u64 = 0;
  while less(start,
@@ -32,8 +33,8 @@ end function
 // Where word number place of list
 // starts.
 public function word_start
-  takes list: slice of u8, place: u64
-  returns u64
+  takes view list: slice of u8,
+  view place: u64 returns u64
  mutable start: u64 = 0;
  for count in 0 until place do
   _ = count;
@@ -47,8 +48,8 @@ end function
 // Where the word of list at start ends:
 // at a space or list's end.
 public function word_end
-  takes list: slice of u8, start: u64
-  returns u64
+  takes view list: slice of u8,
+  view start: u64 returns u64
  mutable after: u64 = start;
  while less(after,
    length(values: list)) do
@@ -65,9 +66,11 @@ end function
 // Whether list from start until after
 // is text from first until last.
 public function same_bytes
-  takes list: slice of u8, start: u64,
-  after: u64, text: slice of u8,
-  first: u64, last: u64 returns bool
+  takes view list: slice of u8,
+  view start: u64, view after: u64,
+  view text: slice of u8,
+  view first: u64, view last: u64
+  returns bool
  if not_equal(subtract(after, start),
    subtract(last, first)) then
   return false;
@@ -89,8 +92,8 @@ end function
 
 // The byte at place, or 0 past the end.
 function letter_at
-  takes text: slice of u8, place: u64
-  returns u8
+  takes view text: slice of u8,
+  view place: u64 returns u8
  if less(place,
    length(values: text)) then
   return text at place;
