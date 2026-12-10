@@ -5,7 +5,7 @@ choice problem
  empty
 end choice
 
-function check_all takes value: u64
+function check_all takes view value: u64
   fails problem
  if equal(value, 0) then
   fail problem.empty;

@@ -1,2 +1,2 @@
-error: exclusive_access at 14:13: `total` is passed to two calls in this `together` block, and one of them can change it.
-  help: The calls run at the same time, so a variable that one of them may change can't go to another. Give each call its own variable. Threads pass values through a queue: several calls may take the same queue `inout`.
+error: exclusive_access at 13:13: `total` is passed to two calls in this `together` block, and one of them can change it.
+  help: The calls run at the same time, so a variable that one of them may change can't go to another. Give each call its own variable. Threads pass values through a queue: several calls may take the same queue `edit`.

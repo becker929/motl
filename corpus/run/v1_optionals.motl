@@ -1,7 +1,7 @@
 // expect: exit 0
 function find
-  takes values: slice of i64,
-  target: i64 returns optional u64
+  takes view values: slice of i64,
+  view target: i64 returns optional u64
  for index in 0 until length(values) do
   if equal(values at index, target) then
    return some index;

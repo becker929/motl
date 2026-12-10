@@ -270,14 +270,14 @@ mod tests {
     }
 
     #[test]
-    fn inout_writes_back_even_on_failure() {
+    fn edit_writes_back_even_on_failure() {
         let src = "choice outcome\n bad\nend choice\n\n\
-                   function bump takes inout values: slice of i64 fails outcome\n \
+                   function bump takes edit values: slice of i64 fails outcome\n \
                    let first: i64 = values at 0 otherwise\n  fail outcome.bad;\n end otherwise\n \
                    set values at 0 to add(first, 10) otherwise\n  fail outcome.bad;\n end otherwise\n \
                    fail outcome.bad;\nend function\n\n\
                    function main\n mutable values: array 3 of i64 = array(1, 2, 3);\n \
-                   bump(inout values: values from 1 until 3) otherwise\n  print(text: \"failed \");\n  \
+                   bump(edit values: values from 1 until 3) otherwise\n  print(text: \"failed \");\n  \
                    print_i64(value: values at 1);\n  return;\n end otherwise\nend function\n";
         assert_eq!(normal(src), (0, "failed 12".to_string(), String::new()));
     }

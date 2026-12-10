@@ -1,0 +1,2 @@
+error: not_assignable at 13:11: `text` is a slice field of `record` without `edit`, so its elements can't change through it.
+  help: Declare the field `edit text: ...` and give it with `edit` in the `make`.

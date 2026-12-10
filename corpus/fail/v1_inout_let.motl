@@ -1,9 +1,0 @@
-// expect: error not_a_place 8:20
-function bump takes inout count: i64
- set count to add(count, 1);
-end function
-
-function main
- let amount: i64 = 0;
- bump(inout count: amount);
-end function

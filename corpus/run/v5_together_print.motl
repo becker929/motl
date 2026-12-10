@@ -7,7 +7,8 @@
 // output is then the same in any order.
 // The line after the block prints only
 // once both have returned.
-function print_lines takes count: u64
+function print_lines
+  takes view count: u64
  mutable left: u64 = count;
  while greater(left, 0) do
   print(

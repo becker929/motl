@@ -73,8 +73,8 @@ def params(sig):
         sys.exit('gen_builtins: cannot read the signature %r' % sig)
     out = []
     for part in (m.group(1) or '').split(', ') if m.group(1) else []:
-        mode = 'Let'
-        for word, name in (('inout ', 'Inout'), ('sink ', 'Sink')):
+        mode = 'View'
+        for word, name in (('view ', 'View'), ('edit ', 'Edit'), ('sink ', 'Sink')):
             if part.startswith(word):
                 mode, part = name, part[len(word):]
         name, _, ty = part.partition(': ')

@@ -12,7 +12,7 @@ function main
   return;
  end otherwise
  let place: u64 =
-   file_table_create_file(inout files,
+   file_table_create_file(edit files,
    path) otherwise
   file_table_close(sink files) otherwise
    return;
@@ -23,7 +23,7 @@ function main
  print(text: "\n");
  let next: u64 = add(place, 1);
  _ =
-   file_table_write(inout files,
+   file_table_write(edit files,
    place: next, bytes: path) otherwise
   print(text: "not written\n");
   file_table_close(sink files) otherwise

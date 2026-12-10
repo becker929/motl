@@ -1,5 +1,5 @@
 // expect: error make_not_struct 9:4
-function double takes value: i64
+function double takes view value: i64
   returns i64
  return multiply(value, 2);
 end function

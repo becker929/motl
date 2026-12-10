@@ -442,7 +442,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.pub_item",
         message: r#"Expected `function`, `realtime`, `struct`, `choice`, `number` or `constant` after `public`, found ${found}."#,
-        help: r#"`public` makes a declaration visible to other modules: `public function parse takes text: slice of u8`."#,
+        help: r#"`public` makes a declaration visible to other modules: `public function parse takes view text: slice of u8`."#,
         names: false,
     },
     Template {
@@ -472,20 +472,20 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.fn_paren",
         message: r#"MotL lists parameters after `takes`, without parentheses."#,
-        help: r#"Write `function ${name} takes width: i64, height: i64`, or just `function ${name}` when it has none."#,
+        help: r#"Write `function ${name} takes view width: i64, view height: i64`, or just `function ${name}` when it has none."#,
         names: false,
     },
     Template {
         key: "syntax.param_first",
-        message: r#"Expected a parameter name after `takes`, found ${found}."#,
-        help: r#"Parameters are written `name: type` and separated by commas: `function area takes width: i64, height: i64 returns i64`. Put `inout` or `sink` first to change the mode."#,
-        names: true,
+        message: r#"Expected a parameter after `takes`, found ${found}."#,
+        help: r#"Each parameter is a mode, a name and a type, separated by commas: `function area takes view width: i64, view height: i64 returns i64`. The mode is `view`, `edit` or `sink`."#,
+        names: false,
     },
     Template {
         key: "syntax.param_next",
-        message: r#"Expected a parameter name after `,`, found ${found}."#,
-        help: r#"Parameters are written `name: type` and separated by commas: `function area takes width: i64, height: i64 returns i64`."#,
-        names: true,
+        message: r#"Expected a parameter after `,`, found ${found}."#,
+        help: r#"Each parameter is a mode, a name and a type, separated by commas: `function area takes view width: i64, view height: i64 returns i64`. The mode is `view`, `edit` or `sink`."#,
+        names: false,
     },
     Template {
         key: "syntax.param_mode",
@@ -497,6 +497,12 @@ pub const TEMPLATES: &[Template] = &[
         key: "syntax.param_colon",
         message: r#"Expected `:` after the parameter `${name}`, found ${found}."#,
         help: r#"Each parameter has a type: `${name}: i64` or `${name}: bool`."#,
+        names: false,
+    },
+    Template {
+        key: "mode_missing",
+        message: r#"The parameter `${name}` doesn't say its mode."#,
+        help: r#"Every parameter starts with how the function uses it: `view ${name}` when it only looks at it, `edit ${name}` when it changes the caller's value, or `sink ${name}` when it takes a handle over."#,
         names: false,
     },
     Template {
@@ -646,7 +652,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.realtime_item",
         message: r#"Expected `function` after `realtime`, found ${found}."#,
-        help: r#"`realtime` marks a function that may run on an audio thread: `realtime function next_sample takes phase: f64 returns f64`. Only a function can be real-time."#,
+        help: r#"`realtime` marks a function that may run on an audio thread: `realtime function next_sample takes view phase: f64 returns f64`. Only a function can be real-time."#,
         names: false,
     },
     Template {
@@ -766,7 +772,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.set_target",
         message: r#"Expected a variable after `set`, found ${found}."#,
-        help: r#"Write `set count to value;`. The variable must be a `mutable`, or an `inout` parameter."#,
+        help: r#"Write `set count to value;`. The variable must be a `mutable`, or an `edit` parameter."#,
         names: true,
     },
     Template {
@@ -796,7 +802,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.together_call",
         message: r#"Expected a call in the `together` block, found ${found}."#,
-        help: r#"A `together` block holds only calls, each run on its own thread: `together`, then lines like `play(inout notes);`, then `end together`."#,
+        help: r#"A `together` block holds only calls, each run on its own thread: `together`, then lines like `play(edit notes);`, then `end together`."#,
         names: false,
     },
     Template {
@@ -886,7 +892,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.argument",
         message: r#"Expected an argument in the call to `${name}`, found ${found}."#,
-        help: r#"An argument is a value, or a parameter's name and a value: `add(count, 1)`, `area(width: 3, height: 4)`. Pass a variable to be changed with `inout`: `swap_elements(inout values, first: 0, second: 1)`."#,
+        help: r#"An argument is a value, or a parameter's name and a value: `add(count, 1)`, `area(width: 3, height: 4)`. Pass a variable to be changed with `edit`: `swap_elements(edit values, first: 0, second: 1)`."#,
         names: false,
     },
     Template {
@@ -899,6 +905,18 @@ pub const TEMPLATES: &[Template] = &[
         key: "syntax.mode_after_label",
         message: r#"`${kw}` goes before the label, not after it."#,
         help: r#"Write `${kw} ${label}: value`. The mode comes first, as in a parameter: `${kw} ${label}: buffer`."#,
+        names: false,
+    },
+    Template {
+        key: "view_outside_header",
+        message: r#"`view` is written only in a function's header, not in a call or a `make`."#,
+        help: r#"Pass the value with no mode: it goes to a `view` parameter. A call writes only `edit` and `sink`, the modes that can change the caller's variable."#,
+        names: false,
+    },
+    Template {
+        key: "view_outside_header.field",
+        message: r#"A struct's field takes no `view`."#,
+        help: r#"Write the field `name: type`. A field isn't a parameter: only a slice field its struct changes says a mode, `edit`."#,
         names: false,
     },
     Template {
@@ -1192,13 +1210,13 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "not_assignable.let_slice",
         message: r#"`${name}` is a slice named with `let` on line ${line}, so nothing can change through it."#,
-        help: r#"A named slice only reads. Set the array it views by the array's own name, after the block that holds `${name}` ends, or pass the array `inout` to a function."#,
+        help: r#"A named slice only reads. Set the array it reads by the array's own name, after the block that holds `${name}` ends, or pass the array `edit` to a function."#,
         names: false,
     },
     Template {
         key: "not_assignable.parameter",
-        message: r#"`${name}` is a parameter, and parameters can't change unless they are `inout`."#,
-        help: r#"Copy it into a variable first: `mutable current: ${t} = ${name};`. To change the caller's value, declare it `inout ${name}: ${t}`."#,
+        message: r#"`${name}` is a parameter, and parameters can't change unless they are `edit`."#,
+        help: r#"Copy it into a variable first: `mutable current: ${t} = ${name};`. To change the caller's value, declare it `edit ${name}: ${t}`."#,
         names: false,
     },
     Template {
@@ -1233,32 +1251,32 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "not_assignable.slice_parameter",
-        message: r#"`${name}` is an `inout` slice, so its elements can change, but it can't be set to another slice."#,
+        message: r#"`${name}` is an `edit` slice, so its elements can change, but it can't be set to another slice."#,
         help: r#"Set its elements one at a time: `set ${name} at index to value;`."#,
         names: false,
     },
     Template {
-        key: "not_assignable.viewed",
-        message: r#"`${name}` can't change while `${view}`, a slice of it named on line ${line}, is visible."#,
-        help: r#"A named slice keeps what it held when it was named. Change `${name}` after the block that holds `${view}` ends, or move the work with `${view}` into a function."#,
+        key: "not_assignable.named_slice",
+        message: r#"`${name}` can't change while `${slice}`, a slice of it named on line ${line}, is visible."#,
+        help: r#"A named slice keeps what it held when it was named. Change `${name}` after the block that holds `${slice}` ends, or move the work with `${slice}` into a function."#,
         names: false,
     },
     Template {
-        key: "not_assignable.view_root",
-        message: r#"`${name}` can't change while `${view}`, a view of it made on line ${line}, is visible."#,
-        help: r#"A view's slice keeps what it held when it was made. Change `${name}` after the block that holds `${view}` ends. Or give it to an `inout` field."#,
+        key: "not_assignable.holder_root",
+        message: r#"`${name}` can't change while `${holder}`, made on line ${line} with `${name}` passed into it by `view`, is visible."#,
+        help: r#"`${name}` was passed into `${holder}` by `view`, and a struct can never outlive what was passed into it by `view` or `edit`. Change `${name}` after the block that holds `${holder}` ends. Or pass it into an `edit` field."#,
         names: false,
     },
     Template {
         key: "not_assignable.slice_field",
         message: r#"`${field}` is a slice field of `${struct}`, so it can't be set to another slice."#,
-        help: r#"Make a new `${struct}` in a block of its own. Or, for an `inout` field, set its elements: `set ${name}.${field} at index to value;`."#,
+        help: r#"Make a new `${struct}` in a block of its own. Or, for an `edit` field, set its elements: `set ${name}.${field} at index to value;`."#,
         names: false,
     },
     Template {
-        key: "not_assignable.view_field",
-        message: r#"`${field}` is a slice field of `${struct}` without `inout`, so its elements can't change through it."#,
-        help: r#"Declare the field `inout ${field}: ...` and give it with `inout` in the `make`."#,
+        key: "not_assignable.holder_field",
+        message: r#"`${field}` is a slice field of `${struct}` without `edit`, so its elements can't change through it."#,
+        help: r#"Declare the field `edit ${field}: ...` and give it with `edit` in the `make`."#,
         names: false,
     },
     Template {
@@ -1611,38 +1629,38 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "mode_mismatch.field_missing",
-        message: r#"The field `${field}` of `${struct}` is `inout`, so the `make` must say so."#,
-        help: r#"Write `inout ${field}: name`. Then the reader sees that the struct can change what `name` holds."#,
+        message: r#"The field `${field}` of `${struct}` is `edit`, so the `make` must say so."#,
+        help: r#"Write `edit ${field}: name`. Then the reader sees that the struct can change what `name` holds."#,
         names: false,
     },
     Template {
-        key: "mode_mismatch.field_inout",
-        message: r#"Only a slice field can be `inout`, and `${field}` is not a slice."#,
-        help: r#"Remove `inout`. A field that isn't a slice changes when the struct does."#,
+        key: "mode_mismatch.field_edit",
+        message: r#"Only a slice field can be `edit`, and `${field}` is not a slice."#,
+        help: r#"Remove `edit`. A field that isn't a slice changes when the struct does."#,
         names: false,
     },
     Template {
         key: "mode_mismatch.sink_param",
         message: r#"Only handles can be `sink` parameters, and ${type} is not a handle."#,
-        help: r#"Values are copied when passed. Use `inout` to change the caller's value."#,
+        help: r#"Values are copied when passed. Use `edit` to change the caller's value."#,
         names: false,
     },
     Template {
         key: "mode_mismatch.handle_param",
-        message: r#"The handle parameter `${name}` must be `inout` or `sink`."#,
-        help: r#"Use `inout ${name}: ${t}` to use the handle, or `sink ${name}: ${t}` to take it over and close it."#,
+        message: r#"The handle parameter `${name}` must be `edit` or `sink`."#,
+        help: r#"Use `edit ${name}: ${t}` to use the handle, or `sink ${name}: ${t}` to take it over and close it."#,
         names: false,
     },
     Template {
-        key: "not_a_place.inout",
-        message: r#"An `inout` argument must be a variable you can change, and this is not."#,
-        help: r#"Pass a `mutable`, an `inout` parameter, or part of one: `inout buffer`, `inout point.east`, `inout buffer from 0 until 16`."#,
+        key: "not_a_place.edit",
+        message: r#"An `edit` argument must be a variable you can change, and this is not."#,
+        help: r#"Pass a `mutable`, an `edit` parameter, or part of one: `edit buffer`, `edit point.east`, `edit buffer from 0 until 16`."#,
         names: false,
     },
     Template {
         key: "not_a_place.field",
-        message: r#"An `inout` field must be given a variable you can change, and this is not."#,
-        help: r#"Give it a `mutable` array or an `inout` parameter: `inout tree: nodes`."#,
+        message: r#"An `edit` field must be given a variable you can change, and this is not."#,
+        help: r#"Give it a `mutable` array or an `edit` parameter: `edit tree: nodes`."#,
         names: false,
     },
     Template {
@@ -1654,31 +1672,31 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "exclusive_access",
         message: r#"`${root}` is passed twice in this call, and one of them can change it."#,
-        help: r#"While a call may change a variable, nothing else in the call may see it. A field or element passed without a mode is copied first, so it may go along: `step(inout ${root}, place: ${root}.next)`. To swap two elements, use `swap_elements(inout ${root}, index, place)`."#,
+        help: r#"While a call may change a variable, nothing else in the call may see it. A field or element passed without a mode is copied first, so it may go along: `step(edit ${root}, place: ${root}.next)`. To swap two elements, use `swap_elements(edit ${root}, index, place)`."#,
         names: false,
     },
     Template {
         key: "exclusive_access.together",
         message: r#"`${root}` is passed to two calls in this `together` block, and one of them can change it."#,
-        help: r#"The calls run at the same time, so a variable that one of them may change can't go to another. Give each call its own variable. Threads pass values through a queue: several calls may take the same queue `inout`."#,
+        help: r#"The calls run at the same time, so a variable that one of them may change can't go to another. Give each call its own variable. Threads pass values through a queue: several calls may take the same queue `edit`."#,
         names: false,
     },
     Template {
         key: "exclusive_access.lent",
-        message: r#"`${name}` is lent to `${view}` on line ${line}, so it can't be named while `${view}` is visible."#,
-        help: r#"Reach it through the view, like `${view}.field`. Or name `${name}` after the block that holds `${view}` ends."#,
+        message: r#"`${name}` was passed into `${holder}` by `edit` on line ${line}, so it can't be named while `${holder}` is visible."#,
+        help: r#"Reach it through the struct, like `${holder}.field`. Or name `${name}` after the block that holds `${holder}` ends."#,
         names: false,
     },
     Template {
-        key: "exclusive_access.view",
-        message: r#"`${root}` is given to an `inout` field here, so no other field may name it."#,
-        help: r#"An `inout` field is the only way to `${root}` while the view is visible. Read it through that field."#,
+        key: "exclusive_access.holder",
+        message: r#"`${root}` is given to an `edit` field here, so no other field may name it."#,
+        help: r#"What was passed into a struct by `edit` is reached only through that struct while it is visible. Read `${root}` through that field."#,
         names: false,
     },
     Template {
         key: "slice_position.type",
         message: r#"A slice type can only be the type of a parameter, a struct's field, a `let`, or a `mutable` that takes memory from a region."#,
-        help: r#"Slices are views into arrays. Name one with `let`: `let window: slice of u8 = buffer from 0 until 4;`. Store data in an array, `array 64 of u8`, or take it from a region: `mutable samples: slice of f32 = region_take(inout memory, count: 64) otherwise ...`."#,
+        help: r#"A slice is part of an array, reached in place. Name one with `let`: `let window: slice of u8 = buffer from 0 until 4;`. Store data in an array, `array 64 of u8`, or take it from a region: `mutable samples: slice of f32 = region_take(edit memory, count: 64) otherwise ...`."#,
         names: false,
     },
     Template {
@@ -1690,13 +1708,13 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "slice_position.take",
         message: r#"`region_take` gives memory that only a `mutable` declared `slice of T` can hold."#,
-        help: r#"Take it into a variable first: `mutable samples: slice of f32 = region_take(inout memory, count: 64) otherwise ...`. Then pass `samples`."#,
+        help: r#"Take it into a variable first: `mutable samples: slice of f32 = region_take(edit memory, count: 64) otherwise ...`. Then pass `samples`."#,
         names: false,
     },
     Template {
-        key: "slice_position.view",
+        key: "slice_position.holder",
         message: r#"`${type}` holds a slice, so it can only be the type of a parameter, a `let` or a `mutable`."#,
-        help: r#"A view lives no longer than what it views. Pass it to a function, or keep the values in a struct without slices."#,
+        help: r#"A struct can never outlive what was passed into it by `view` or `edit`. Pass it to a function, or keep the values in a struct without slices."#,
         names: false,
     },
     Template {
@@ -1706,14 +1724,14 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
-        key: "slice_position.view_copy",
+        key: "slice_position.holder_copy",
         message: r#"`${type}` holds a slice, so it can't be copied: a `let` or `mutable` of it takes a `make`."#,
-        help: r#"Pass the view itself to the function that needs it. Or make a new one from the same slices."#,
+        help: r#"Pass the struct itself to the function that needs it. Or make a new one from the same slices."#,
         names: false,
     },
     Template {
-        key: "slice_position.region_view",
-        message: r#"A view can't hold memory taken from a region."#,
+        key: "slice_position.region_holder",
+        message: r#"A struct can't hold memory taken from a region."#,
         help: r#"Pass the region's slice to the function as a parameter instead."#,
         names: false,
     },
@@ -1810,7 +1828,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "handle_copy",
         message: r#"`${name}` is a handle, so it can't be copied."#,
-        help: r#"A handle is used only as `inout ${name}` and closed with `sink ${name}`. One variable holds it for its whole life."#,
+        help: r#"A handle is used only as `edit ${name}` and closed with `sink ${name}`. One variable holds it for its whole life."#,
         names: false,
     },
     Template {
@@ -2128,7 +2146,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "not_realtime.device",
         message: r#"`${name}` can't be called in a realtime function: opening or closing a device can wait for the system."#,
-        help: r#"Open the device before the real-time work and close it after, outside the realtime function. Pass it in as a parameter: `realtime function play takes inout device: audio, inout input: midi`."#,
+        help: r#"Open the device before the real-time work and close it after, outside the realtime function. Pass it in as a parameter: `realtime function play takes edit device: audio, edit input: midi`."#,
         names: false,
     },
     Template {
@@ -2146,7 +2164,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "together_call.result",
         message: r#"`${name}` returns a value or can fail, so it can't run in a `together` block."#,
-        help: r#"A thread has nowhere to give a result or a failure. Call a function with no `returns` and no `fails`, and have it send what it finds through a queue: `queue_send(inout messages: results, message: total) otherwise ... end otherwise`."#,
+        help: r#"A thread has nowhere to give a result or a failure. Call a function with no `returns` and no `fails`, and have it send what it finds through a queue: `queue_send(edit messages: results, message: total) otherwise ... end otherwise`."#,
         names: false,
     },
     Template {

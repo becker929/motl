@@ -2,10 +2,10 @@
 // A block is samples of f32, as the
 // device plays them (SPEC.md section
 // 9.8).
-function play takes inout device: audio
+function play takes edit device: audio
  mutable samples: array 64 of f64 =
    fill(value: 0.0);
- audio_write(inout device,
+ audio_write(edit device,
    samples: samples from 0 until 64) otherwise
   return;
  end otherwise

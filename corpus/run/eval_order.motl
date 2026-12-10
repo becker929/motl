@@ -1,5 +1,5 @@
 // expect: exit 0
-function tag takes amount: i64
+function tag takes view amount: i64
   returns i64
  print_i64(value: amount);
  print(text: " ");

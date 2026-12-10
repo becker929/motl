@@ -31,7 +31,7 @@ pub fn text(p: &Program, m: usize, hit: &Hit<'_>) -> Option<String> {
             let id = p.struct_of.get(&(*im, *i)).copied();
             let ty = id.and_then(|id| p.structs.get(id)).and_then(|info| info.fields.get(*k)).map(|f| f.1.clone());
             let shown = shown(p, m, ty.as_ref(), &te.text);
-            let mode = if s.inout.get(*k).is_some_and(Option::is_some) { "inout " } else { "" };
+            let mode = if s.edit.get(*k).is_some_and(Option::is_some) { "edit " } else { "" };
             Some(format!("{}\nField of `{}`.", code(&format!("{mode}{name}: {shown}")), qualified(p, m, *im, &s.name)))
         }
         Thing::Variant(im, i, k) => {
@@ -115,7 +115,7 @@ fn local_text(p: &Program, m: usize, local: &Local) -> String {
     let typed = |name: &str| if ty.is_empty() { name.to_string() } else { format!("{name}: {ty}") };
     match local.kind {
         LocalKind::Param(mode) => {
-            let prefix = if mode == Mode::Let { String::new() } else { format!("{} ", mode.word()) };
+            let prefix = format!("{} ", mode.word());
             let of = if local.function.is_empty() { String::new() } else { format!(" of `{}`", local.function) };
             format!("{}\nParameter{of}.", code(&format!("{prefix}{}", typed(&local.name))))
         }
@@ -144,7 +144,7 @@ fn item_text(p: &Program, m: usize, im: usize, i: usize) -> Option<String> {
             let mut lines = vec![format!("{}struct {}", public(s.public), s.name)];
             for (k, (name, _, te)) in s.fields.iter().enumerate() {
                 let ty = id.and_then(|id| p.structs.get(id)).and_then(|info| info.fields.get(k)).map(|f| f.1.clone());
-                let mode = if s.inout.get(k).is_some_and(Option::is_some) { "inout " } else { "" };
+                let mode = if s.edit.get(k).is_some_and(Option::is_some) { "edit " } else { "" };
                 lines.push(format!(" {mode}{name}: {}", shown(p, im, ty.as_ref(), &te.text)));
             }
             lines.push("end struct".to_string());
@@ -177,7 +177,7 @@ fn written_signature(f: &Function) -> String {
         .params
         .iter()
         .map(|q| {
-            let mode = if q.mode == Mode::Let { String::new() } else { format!("{} ", q.mode.word()) };
+            let mode = format!("{} ", q.mode.word());
             format!("{mode}{}: {}", q.name, squash(&q.ty.text))
         })
         .collect();

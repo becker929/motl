@@ -1,0 +1,10 @@
+// expect: error mode_mismatch 8:7
+function show takes view value: i64
+ print_i64(value);
+end function
+
+function main
+ mutable amount: i64 = 0;
+ show(edit value: amount);
+ set amount to 1;
+end function

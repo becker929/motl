@@ -5,7 +5,7 @@ choice color
  blue
 end choice
 
-function show takes shade: color
+function show takes view shade: color
  match shade
   when 1 then
    print(text: "one");

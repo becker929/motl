@@ -1,0 +1,2 @@
+error: mode_mismatch at 4:26: The handle parameter `document` must be `edit` or `sink`.
+  help: Use `edit document: file` to use the handle, or `sink document: file` to take it over and close it.

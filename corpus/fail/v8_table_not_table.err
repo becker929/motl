@@ -1,2 +1,2 @@
-error: type_mismatch at 9:27: Argument 1 of `table_put` must be a table, but this is `queue of u8`.
-  help: It is written `table_put takes inout entries: table of T, key: slice of u8, value: T fails memory_error`.
+error: type_mismatch at 9:26: Argument 1 of `table_put` must be a table, but this is `queue of u8`.
+  help: It is written `table_put takes edit entries: table of T, view key: slice of u8, view value: T fails memory_error`.

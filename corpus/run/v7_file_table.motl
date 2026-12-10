@@ -17,7 +17,8 @@ constant hello: array of u8 =
 constant other: array of u8 =
   bytes_of(text: "there\n");
 
-function show takes text: slice of u8
+function show
+  takes view text: slice of u8
  print_bytes(bytes: text);
 end function
 
@@ -31,14 +32,14 @@ function close_table
 end function
 
 function read_back
-  takes path: slice of u8
+  takes view path: slice of u8
  mutable files: file_table =
    file_table_create(
    capacity: 1) otherwise
   return;
  end otherwise
  let place: u64 =
-   file_table_open_read(inout files,
+   file_table_open_read(edit files,
    path) otherwise
   print(text: "not opened\n");
   close_table(sink files);
@@ -47,8 +48,8 @@ function read_back
  mutable buffer: array 16 of u8 =
    fill(value: 0);
  let got: u64 =
-   file_table_read(inout files, place,
-   inout buffer) otherwise
+   file_table_read(edit files, place,
+   edit buffer) otherwise
   print(text: "not read\n");
   close_table(sink files);
   return;
@@ -58,9 +59,9 @@ function read_back
 end function
 
 function open_third
-  takes inout files: file_table
+  takes edit files: file_table
  _ =
-   file_table_create_file(inout files,
+   file_table_create_file(edit files,
    path: extra_path) otherwise
   let full: bool =
     equal(failure,
@@ -73,10 +74,11 @@ function open_third
 end function
 
 function write_place
-  takes inout files: file_table,
-  place: u64, bytes: slice of u8
+  takes edit files: file_table,
+  view place: u64,
+  view bytes: slice of u8
  _ =
-   file_table_write(inout files, place,
+   file_table_write(edit files, place,
    bytes) otherwise
   print(text: "not written\n");
   return;
@@ -91,13 +93,13 @@ function main
   return;
  end otherwise
  let mix: u64 =
-   file_table_create_file(inout files,
+   file_table_create_file(edit files,
    path: mix_path) otherwise
   close_table(sink files);
   return;
  end otherwise
  let second: u64 =
-   file_table_create_file(inout files,
+   file_table_create_file(edit files,
    path: second_path) otherwise
   close_table(sink files);
   return;
@@ -106,10 +108,10 @@ function main
  print_u64(value: second);
  print(text: "\n");
  // a full table: too_many_open
- open_third(inout files);
- write_place(inout files, place: mix,
+ open_third(edit files);
+ write_place(edit files, place: mix,
    bytes: hello);
- write_place(inout files, place: second,
+ write_place(edit files, place: second,
    bytes: other);
  file_table_close(sink files) otherwise
   print(text: "not closed\n");

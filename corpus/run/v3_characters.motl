@@ -3,7 +3,7 @@
 // typed u8.
 constant zero: u8 = '0';
 
-function digit_value takes byte: u8
+function digit_value takes view byte: u8
   returns optional u8
  if less(byte, zero) then
   return none;
@@ -14,7 +14,8 @@ function digit_value takes byte: u8
  return some subtract(byte, zero);
 end function
 
-function kind takes byte: u8 returns u64
+function kind takes view byte: u8
+  returns u64
  match byte
   when ' ' then
    return 1;

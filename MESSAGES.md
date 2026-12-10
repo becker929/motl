@@ -1,4 +1,4 @@
-# MotL v0.3: error messages
+# MotL v0.10: error messages
 
 Error messages are part of the spec. The compiler prints exactly this text, so a person can learn MotL from the messages alone, starting from an empty file. SPEC.md section 1 says where the text goes; this file says what it is.
 
@@ -51,9 +51,9 @@ When a built-in operation accepts several types (SPEC.md section 6), `${expected
 
 **Signatures** (`${signature}`), always in backticks unless noted:
 
-- a user function: `` `name takes param: type, inout param: type returns type fails error` ``. Leave out ` takes ...` when it has no parameters, ` returns type` when it returns nothing, and ` fails error` when it can't fail: with none of them, `` `name` ``. Types are written as above.
-- runtime functions: as for user functions, from their signatures in SPEC.md section 9, like `` `file_read takes inout handle: file, inout buffer: slice of u8 returns u64 fails file_error` ``.
-- built-ins with fixed types: `` `and(bool, bool)`, which returns `bool` `` (and `or`), `` `not(bool)`, which returns `bool` ``, `` `print takes text: string` ``, `` `print_i64 takes value: i64` ``, `` `print_u64 takes value: u64` ``, `` `print_bool takes value: bool` ``, `` `print_f32 takes value: f32` ``, `` `print_f64 takes value: f64` ``, `` `print_bytes takes bytes: slice of u8` ``, `` `exit takes code: i64` ``, `` `expect takes condition: bool` ``, `` `length takes values: array returns u64` ``, `` `is_some takes value: optional returns bool` ``, `` `swap_elements takes inout values: array, first: u64, second: u64` ``, `` `copy_bytes takes inout destination: slice of u8, position: u64, source: slice of u8 returns u64 fails format_error` ``, `` `bytes_of takes text: string` ``, `` `fill takes value` ``.
+- a user function: `` `name takes view param: type, edit param: type returns type fails error` ``. Leave out ` takes ...` when it has no parameters, ` returns type` when it returns nothing, and ` fails error` when it can't fail: with none of them, `` `name` ``. Types are written as above.
+- runtime functions: as for user functions, from their signatures in SPEC.md section 9, like `` `file_read takes edit handle: file, edit buffer: slice of u8 returns u64 fails file_error` ``.
+- built-ins with fixed types: `` `and(bool, bool)`, which returns `bool` `` (and `or`), `` `not(bool)`, which returns `bool` ``, `` `print takes view text: string` ``, `` `print_i64 takes view value: i64` ``, `` `print_u64 takes view value: u64` ``, `` `print_bool takes view value: bool` ``, `` `print_f32 takes view value: f32` ``, `` `print_f64 takes view value: f64` ``, `` `print_bytes takes view bytes: slice of u8` ``, `` `exit takes view code: i64` ``, `` `expect takes view condition: bool` ``, `` `length takes view values: array returns u64` ``, `` `is_some takes view value: optional returns bool` ``, `` `swap_elements takes edit values: array, view first: u64, view second: u64` ``, `` `copy_bytes takes edit destination: slice of u8, view position: u64, view source: slice of u8 returns u64 fails format_error` ``, `` `bytes_of takes view text: string` ``, `` `fill takes view value` ``.
 - built-ins over several types, as a phrase:
   - `add subtract multiply`: `` `add(..., ...)`, where both are the same number type ``
   - `wrap_add wrap_subtract wrap_multiply divide_truncate divide_floor remainder modulo`: `` `divide_truncate(..., ...)`, where both are the same integer type ``
@@ -500,7 +500,7 @@ H: Code goes inside functions, and every program starts in `main`. Write `functi
 [syntax.pub_item]
 # After public.
 M: Expected `function`, `realtime`, `struct`, `choice`, `number` or `constant` after `public`, found ${found}.
-H: `public` makes a declaration visible to other modules: `public function parse takes text: slice of u8`.
+H: `public` makes a declaration visible to other modules: `public function parse takes view text: slice of u8`.
 
 [syntax.use_name] (name)
 # After use, or after a . in a use.
@@ -529,20 +529,20 @@ H: `recurses` says how many calls deep the function may go: `recurses 200`, or `
 [syntax.fn_paren]
 # After function ${name}, ${found} is (.
 M: MotL lists parameters after `takes`, without parentheses.
-H: Write `function ${name} takes width: i64, height: i64`, or just `function ${name}` when it has none.
+H: Write `function ${name} takes view width: i64, view height: i64`, or just `function ${name}` when it has none.
 
-[syntax.param_first] (name)
-# After takes: a parameter name, inout or sink was expected.
-M: Expected a parameter name after `takes`, found ${found}.
-H: Parameters are written `name: type` and separated by commas: `function area takes width: i64, height: i64 returns i64`. Put `inout` or `sink` first to change the mode.
+[syntax.param_first]
+# After takes: view, edit or sink was expected, and ${found} is not a name (a name is mode_missing).
+M: Expected a parameter after `takes`, found ${found}.
+H: Each parameter is a mode, a name and a type, separated by commas: `function area takes view width: i64, view height: i64 returns i64`. The mode is `view`, `edit` or `sink`.
 
-[syntax.param_next] (name)
-# After a , in a parameter list.
-M: Expected a parameter name after `,`, found ${found}.
-H: Parameters are written `name: type` and separated by commas: `function area takes width: i64, height: i64 returns i64`.
+[syntax.param_next]
+# After a , in a parameter list, as syntax.param_first.
+M: Expected a parameter after `,`, found ${found}.
+H: Each parameter is a mode, a name and a type, separated by commas: `function area takes view width: i64, view height: i64 returns i64`. The mode is `view`, `edit` or `sink`.
 
 [syntax.param_mode] (name)
-# After inout or sink in a parameter list; ${kw} is that keyword.
+# After view, edit or sink in a parameter list; ${kw} is that keyword.
 M: Expected a parameter name after `${kw}`, found ${found}.
 H: The mode comes first, then the parameter: `${kw} buffer: array 64 of u8`.
 
@@ -550,6 +550,11 @@ H: The mode comes first, then the parameter: `${kw} buffer: array 64 of u8`.
 # After the parameter name ${name}.
 M: Expected `:` after the parameter `${name}`, found ${found}.
 H: Each parameter has a type: `${name}: i64` or `${name}: bool`.
+
+[mode_missing]
+# A parameter ${name} with no mode: a name right after takes or a comma in a function's header. At the name.
+M: The parameter `${name}` doesn't say its mode.
+H: Every parameter starts with how the function uses it: `view ${name}` when it only looks at it, `edit ${name}` when it changes the caller's value, or `sink ${name}` when it takes a handle over.
 ```
 
 **Types**
@@ -682,7 +687,7 @@ H: Close it with `end ${word}`. Every block closes with `end` and its word.
 [syntax.realtime_item]
 # After realtime.
 M: Expected `function` after `realtime`, found ${found}.
-H: `realtime` marks a function that may run on an audio thread: `realtime function next_sample takes phase: f64 returns f64`. Only a function can be real-time.
+H: `realtime` marks a function that may run on an audio thread: `realtime function next_sample takes view phase: f64 returns f64`. Only a function can be real-time.
 
 [syntax.block_fn]
 # A statement or end was expected, and ${found} is function.
@@ -783,7 +788,7 @@ H: A declaration ends with `;`. If the value can fail, handle it with `otherwise
 [syntax.set_target] (name)
 # After set: a variable was expected.
 M: Expected a variable after `set`, found ${found}.
-H: Write `set count to value;`. The variable must be a `mutable`, or an `inout` parameter.
+H: Write `set count to value;`. The variable must be a `mutable`, or an `edit` parameter.
 
 [syntax.set_to]
 # After set and its path.
@@ -808,7 +813,7 @@ H: A call statement ends with `;`. If the call can fail, handle it with `otherwi
 [syntax.together_call]
 # In a together block (SPEC.md section 8.7), where a call was expected: after `together`, or after a call's `;` when ${found} is not `end`.
 M: Expected a call in the `together` block, found ${found}.
-H: A `together` block holds only calls, each run on its own thread: `together`, then lines like `play(inout notes);`, then `end together`.
+H: A `together` block holds only calls, each run on its own thread: `together`, then lines like `play(edit notes);`, then `end together`.
 
 [syntax.together_end]
 # After the ) of a call in a together block: only ; may follow. ${found} is often `otherwise`.
@@ -887,17 +892,27 @@ H: Parentheses only hold a call's arguments. Conditions need none: `if less(coun
 [syntax.argument]
 # After the ( or a , of a call to ${name}, an argument was expected (after ( a ) is also accepted).
 M: Expected an argument in the call to `${name}`, found ${found}.
-H: An argument is a value, or a parameter's name and a value: `add(count, 1)`, `area(width: 3, height: 4)`. Pass a variable to be changed with `inout`: `swap_elements(inout values, first: 0, second: 1)`.
+H: An argument is a value, or a parameter's name and a value: `add(count, 1)`, `area(width: 3, height: 4)`. Pass a variable to be changed with `edit`: `swap_elements(edit values, first: 0, second: 1)`.
 
 [syntax.mode_value]
-# After inout or sink in an argument; ${kw} is that keyword.
+# After edit or sink in an argument; ${kw} is that keyword.
 M: Expected a variable after `${kw}`, found ${found}.
 H: Write `${kw}` before the variable you pass: `fill_buffer(${kw} buffer: bytes);`.
 
 [syntax.mode_after_label]
-# After a label and its : in an argument, the next token is inout or sink; ${kw} is that keyword and ${label} the label.
+# After a label and its : in an argument, the next token is edit or sink; ${kw} is that keyword and ${label} the label.
 M: `${kw}` goes before the label, not after it.
 H: Write `${kw} ${label}: value`. The mode comes first, as in a parameter: `${kw} ${label}: buffer`.
+
+[view_outside_header]
+# `view` where an argument starts, in a call, a together call or a make, or right after an argument's label and its :. At the view.
+M: `view` is written only in a function's header, not in a call or a `make`.
+H: Pass the value with no mode: it goes to a `view` parameter. A call writes only `edit` and `sink`, the modes that can change the caller's variable.
+
+[view_outside_header.field]
+# `view` where a struct's field starts. At the view.
+M: A struct's field takes no `view`.
+H: Write the field `name: type`. A field isn't a parameter: only a slice field its struct changes says a mode, `edit`.
 
 [syntax.call_after]
 # After an argument of a call to ${name}: , or ) was expected.
@@ -1202,7 +1217,7 @@ M: `${name}` is never used.
 H: Every variable must be read. Use it, remove it, or write `_ = ${name};` to ignore it on purpose.
 
 [var_never_assigned]
-# Changing means being assigned, having an element or field assigned, or being passed as inout or sink.
+# Changing means being assigned, having an element or field assigned, or being passed as edit or sink.
 M: `${name}` is a `mutable`, but it never changes.
 H: If it should change, change it somewhere, like `set ${name} to ...;`. If it shouldn't, declare it with `let`: `let ${name}: ${t} = ...;`.
 
@@ -1213,11 +1228,11 @@ H: To change it, declare it with `mutable`: `mutable ${name}: ${t} = ...;`.
 [not_assignable.let_slice]
 # A set on a named slice, a let declared slice of T, or on one of its elements.
 M: `${name}` is a slice named with `let` on line ${line}, so nothing can change through it.
-H: A named slice only reads. Set the array it views by the array's own name, after the block that holds `${name}` ends, or pass the array `inout` to a function.
+H: A named slice only reads. Set the array it reads by the array's own name, after the block that holds `${name}` ends, or pass the array `edit` to a function.
 
 [not_assignable.parameter]
-M: `${name}` is a parameter, and parameters can't change unless they are `inout`.
-H: Copy it into a variable first: `mutable current: ${t} = ${name};`. To change the caller's value, declare it `inout ${name}: ${t}`.
+M: `${name}` is a parameter, and parameters can't change unless they are `edit`.
+H: Copy it into a variable first: `mutable current: ${t} = ${name};`. To change the caller's value, declare it `edit ${name}: ${t}`.
 
 [not_assignable.function]
 # The name is a user function or a built-in.
@@ -1242,29 +1257,29 @@ M: `${name}` holds memory taken from a region, so it can't be set to another sli
 H: Set its elements one at a time: `set ${name} at index to value;`.
 
 [not_assignable.slice_parameter]
-# set on a whole inout slice parameter, ${name}.
-M: `${name}` is an `inout` slice, so its elements can change, but it can't be set to another slice.
+# set on a whole edit slice parameter, ${name}.
+M: `${name}` is an `edit` slice, so its elements can change, but it can't be set to another slice.
 H: Set its elements one at a time: `set ${name} at index to value;`.
 
-[not_assignable.viewed]
-# A set on, or an inout argument of, ${name} while ${view}, a let slice of it named on line ${line}, is visible.
-M: `${name}` can't change while `${view}`, a slice of it named on line ${line}, is visible.
-H: A named slice keeps what it held when it was named. Change `${name}` after the block that holds `${view}` ends, or move the work with `${view}` into a function.
+[not_assignable.named_slice]
+# A set on, or an edit argument of, ${name} while ${slice}, a let slice of it named on line ${line}, is visible.
+M: `${name}` can't change while `${slice}`, a slice of it named on line ${line}, is visible.
+H: A named slice keeps what it held when it was named. Change `${name}` after the block that holds `${slice}` ends, or move the work with `${slice}` into a function.
 
-[not_assignable.view_root]
-# A set on, or an inout argument of, ${name} while ${view}, a view with a slice of it made on line ${line}, is visible.
-M: `${name}` can't change while `${view}`, a view of it made on line ${line}, is visible.
-H: A view's slice keeps what it held when it was made. Change `${name}` after the block that holds `${view}` ends. Or give it to an `inout` field.
+[not_assignable.holder_root]
+# A set on, or an edit argument of, ${name} while ${holder}, a struct with a slice of it made on line ${line}, is visible.
+M: `${name}` can't change while `${holder}`, made on line ${line} with `${name}` passed into it by `view`, is visible.
+H: `${name}` was passed into `${holder}` by `view`, and a struct can never outlive what was passed into it by `view` or `edit`. Change `${name}` after the block that holds `${holder}` ends. Or pass it into an `edit` field.
 
 [not_assignable.slice_field]
-# A set on a whole slice field ${field} of a view ${struct}.
+# A set on a whole slice field ${field} of a struct ${struct}.
 M: `${field}` is a slice field of `${struct}`, so it can't be set to another slice.
-H: Make a new `${struct}` in a block of its own. Or, for an `inout` field, set its elements: `set ${name}.${field} at index to value;`.
+H: Make a new `${struct}` in a block of its own. Or, for an `edit` field, set its elements: `set ${name}.${field} at index to value;`.
 
-[not_assignable.view_field]
-# A change to an element of a slice field ${field} that isn't inout.
-M: `${field}` is a slice field of `${struct}` without `inout`, so its elements can't change through it.
-H: Declare the field `inout ${field}: ...` and give it with `inout` in the `make`.
+[not_assignable.holder_field]
+# A change to an element of a slice field ${field} that isn't edit.
+M: `${field}` is a slice field of `${struct}` without `edit`, so its elements can't change through it.
+H: Declare the field `edit ${field}: ...` and give it with `edit` in the `make`.
 
 [not_assignable.arm_binding]
 # A set on the name a when gives a variant's data with as.
@@ -1524,7 +1539,7 @@ M: Nothing shows that `${index}` is less than the length of `${values}`.
 H: Check first with `if less(${index}, length(values: ${values})) then`, or leave first with `if not(less(${index}, length(values: ${values}))) then return; end if`. Or handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`.
 
 [unproven_index.changeable]
-# As unproven_index, when the index names a `mutable` or an `inout` parameter, which no check proves (SPEC.md section 7.3, rule 3).
+# As unproven_index, when the index names a `mutable` or an `edit` parameter, which no check proves (SPEC.md section 7.3, rule 3).
 M: Nothing shows that `${index}` is less than the length of `${values}`.
 H: `${index}` can change, so checking it proves nothing. Copy it first, `let place: u64 = ${index};`, then check `if less(place, length(values: ${values})) then`. Or handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`.
 
@@ -1550,7 +1565,7 @@ H: Indexing is written `items at index`.
 
 ```
 [mode_mismatch.missing]
-# The parameter is inout or sink (${mode}), and the argument has no mode.
+# The parameter is edit or sink (${mode}), and the argument has no mode.
 M: Argument ${i} of `${name}` is `${mode}`, so the call must say so.
 H: Write `${mode}` before the value, like `${mode} buffer`. Then everyone reading the call sees it can change.
 
@@ -1565,38 +1580,38 @@ M: Argument ${i} of `${name}` is `${param_mode}`, not `${mode}`.
 H: Write `${param_mode}` instead.
 
 [mode_mismatch.field]
-# A field of a struct literal written with inout or sink (${mode}); ${struct} is the struct's name.
+# A field of a struct literal written with edit or sink (${mode}); ${struct} is the struct's name.
 M: A field of `${struct}` takes a value, not `${mode}`.
 H: Remove `${mode}`. A struct value copies the values it is given.
 
 [mode_mismatch.field_missing]
-# A make of a struct whose field ${field} is inout, and the value has no inout.
-M: The field `${field}` of `${struct}` is `inout`, so the `make` must say so.
-H: Write `inout ${field}: name`. Then the reader sees that the struct can change what `name` holds.
+# A make of a struct whose field ${field} is edit, and the value has no edit.
+M: The field `${field}` of `${struct}` is `edit`, so the `make` must say so.
+H: Write `edit ${field}: name`. Then the reader sees that the struct can change what `name` holds.
 
-[mode_mismatch.field_inout]
-# inout on a struct field whose type is not a slice.
-M: Only a slice field can be `inout`, and `${field}` is not a slice.
-H: Remove `inout`. A field that isn't a slice changes when the struct does.
+[mode_mismatch.field_edit]
+# edit on a struct field whose type is not a slice.
+M: Only a slice field can be `edit`, and `${field}` is not a slice.
+H: Remove `edit`. A field that isn't a slice changes when the struct does.
 
 [mode_mismatch.sink_param]
 # A sink parameter whose type is not a handle.
 M: Only handles can be `sink` parameters, and ${type} is not a handle.
-H: Values are copied when passed. Use `inout` to change the caller's value.
+H: Values are copied when passed. Use `edit` to change the caller's value.
 
 [mode_mismatch.handle_param]
 # A handle parameter with no mode.
-M: The handle parameter `${name}` must be `inout` or `sink`.
-H: Use `inout ${name}: ${t}` to use the handle, or `sink ${name}: ${t}` to take it over and close it.
+M: The handle parameter `${name}` must be `edit` or `sink`.
+H: Use `edit ${name}: ${t}` to use the handle, or `sink ${name}: ${t}` to take it over and close it.
 
-[not_a_place.inout]
-M: An `inout` argument must be a variable you can change, and this is not.
-H: Pass a `mutable`, an `inout` parameter, or part of one: `inout buffer`, `inout point.east`, `inout buffer from 0 until 16`.
+[not_a_place.edit]
+M: An `edit` argument must be a variable you can change, and this is not.
+H: Pass a `mutable`, an `edit` parameter, or part of one: `edit buffer`, `edit point.east`, `edit buffer from 0 until 16`.
 
 [not_a_place.field]
-# The value of an inout field in a make is not a variable that can change.
-M: An `inout` field must be given a variable you can change, and this is not.
-H: Give it a `mutable` array or an `inout` parameter: `inout tree: nodes`.
+# The value of an edit field in a make is not a variable that can change.
+M: An `edit` field must be given a variable you can change, and this is not.
+H: Give it a `mutable` array or an `edit` parameter: `edit tree: nodes`.
 
 [not_a_place.sink]
 M: A `sink` argument must be a handle variable, like `sink connection`.
@@ -1605,30 +1620,30 @@ H: `sink` hands the handle over, so the name can't be used afterwards.
 [exclusive_access]
 # ${root} is the shared root variable.
 M: `${root}` is passed twice in this call, and one of them can change it.
-H: While a call may change a variable, nothing else in the call may see it. A field or element passed without a mode is copied first, so it may go along: `step(inout ${root}, place: ${root}.next)`. To swap two elements, use `swap_elements(inout ${root}, index, place)`.
+H: While a call may change a variable, nothing else in the call may see it. A field or element passed without a mode is copied first, so it may go along: `step(edit ${root}, place: ${root}.next)`. To swap two elements, use `swap_elements(edit ${root}, index, place)`.
 
 [exclusive_access.together]
-# A root passed to two calls of one together block, inout or sink in at least one, and not a queue passed inout to both (SPEC.md section 8.7). At the later argument.
+# A root passed to two calls of one together block, edit or sink in at least one, and not a queue passed edit to both (SPEC.md section 8.7). At the later argument.
 M: `${root}` is passed to two calls in this `together` block, and one of them can change it.
-H: The calls run at the same time, so a variable that one of them may change can't go to another. Give each call its own variable. Threads pass values through a queue: several calls may take the same queue `inout`.
+H: The calls run at the same time, so a variable that one of them may change can't go to another. Give each call its own variable. Threads pass values through a queue: several calls may take the same queue `edit`.
 ```
 
 [exclusive_access.lent]
-# ${name} is named while ${view}, a view it is lent to on line ${line}, is visible.
-M: `${name}` is lent to `${view}` on line ${line}, so it can't be named while `${view}` is visible.
-H: Reach it through the view, like `${view}.field`. Or name `${name}` after the block that holds `${view}` ends.
+# ${name} is named while ${holder}, a struct it is lent to on line ${line}, is visible.
+M: `${name}` was passed into `${holder}` by `edit` on line ${line}, so it can't be named while `${holder}` is visible.
+H: Reach it through the struct, like `${holder}.field`. Or name `${name}` after the block that holds `${holder}` ends.
 
-[exclusive_access.view]
-# One make of a view names ${root} in an inout field and in another field.
-M: `${root}` is given to an `inout` field here, so no other field may name it.
-H: An `inout` field is the only way to `${root}` while the view is visible. Read it through that field.
+[exclusive_access.holder]
+# One make of a struct that holds a slice names ${root} in an edit field and in another field.
+M: `${root}` is given to an `edit` field here, so no other field may name it.
+H: What was passed into a struct by `edit` is reached only through that struct while it is visible. Read `${root}` through that field.
 
 ### Slices, arrays and declarations
 
 ```
 [slice_position.type]
 M: A slice type can only be the type of a parameter, a struct's field, a `let`, or a `mutable` that takes memory from a region.
-H: Slices are views into arrays. Name one with `let`: `let window: slice of u8 = buffer from 0 until 4;`. Store data in an array, `array 64 of u8`, or take it from a region: `mutable samples: slice of f32 = region_take(inout memory, count: 64) otherwise ...`.
+H: A slice is part of an array, reached in place. Name one with `let`: `let window: slice of u8 = buffer from 0 until 4;`. Store data in an array, `array 64 of u8`, or take it from a region: `mutable samples: slice of f32 = region_take(edit memory, count: 64) otherwise ...`.
 
 [slice_position.value]
 M: A slice can only be made as an argument of a call, a slice field of a `make`, or the value of a `let` declared `slice of T`.
@@ -1637,26 +1652,26 @@ H: Pass it straight to a function, `parse(text: buffer from 0 until count)`, or 
 [slice_position.take]
 # region_take anywhere but the value of a mutable declared slice of T. The error is at region_take.
 M: `region_take` gives memory that only a `mutable` declared `slice of T` can hold.
-H: Take it into a variable first: `mutable samples: slice of f32 = region_take(inout memory, count: 64) otherwise ...`. Then pass `samples`.
+H: Take it into a variable first: `mutable samples: slice of f32 = region_take(edit memory, count: 64) otherwise ...`. Then pass `samples`.
 
-[slice_position.view]
-# A struct that holds a slice (a view, ${type}) used as a type anywhere but a parameter, a let or a mutable.
+[slice_position.holder]
+# A struct that holds a slice, ${type}, used as a type anywhere but a parameter, a let or a mutable.
 M: `${type}` holds a slice, so it can only be the type of a parameter, a `let` or a `mutable`.
-H: A view lives no longer than what it views. Pass it to a function, or keep the values in a struct without slices.
+H: A struct can never outlive what was passed into it by `view` or `edit`. Pass it to a function, or keep the values in a struct without slices.
 
 [slice_position.make]
-# make of a view, ${struct}, anywhere but the value of a let or mutable.
+# make of a struct that holds a slice, ${struct}, anywhere but the value of a let or mutable.
 M: `${struct}` holds a slice, so it can only be made as the value of a `let` or `mutable`.
 H: Name it first: `mutable now: ${struct} = make ${struct}(...);`. Then pass `now`.
 
-[slice_position.view_copy]
-# A let or mutable of a view type, ${type}, whose value is not a make.
+[slice_position.holder_copy]
+# A let or mutable of a struct that holds a slice, ${type}, whose value is not a make.
 M: `${type}` holds a slice, so it can't be copied: a `let` or `mutable` of it takes a `make`.
-H: Pass the view itself to the function that needs it. Or make a new one from the same slices.
+H: Pass the struct itself to the function that needs it. Or make a new one from the same slices.
 
-[slice_position.region_view]
-# A field of a make of a view given a slice taken from a region.
-M: A view can't hold memory taken from a region.
+[slice_position.region_holder]
+# A field of a make of a struct given a slice taken from a region.
+M: A struct can't hold memory taken from a region.
 H: Pass the region's slice to the function as a parameter instead.
 
 [bad_array_size]
@@ -1741,7 +1756,7 @@ H: The code after it runs only when nothing went wrong, so the block must leave:
 ```
 [handle_copy]
 M: `${name}` is a handle, so it can't be copied.
-H: A handle is used only as `inout ${name}` and closed with `sink ${name}`. One variable holds it for its whole life.
+H: A handle is used only as `edit ${name}` and closed with `sink ${name}`. One variable holds it for its whole life.
 
 [handle_copy.source]
 # The initializer of a handle mutable isn't a call that returns a handle.
@@ -2001,7 +2016,7 @@ H: Take all the memory the real-time work needs before it starts, outside the re
 [not_realtime.device]
 # As not_realtime, for audio_open, audio_record, audio_close, midi_open and midi_close (SPEC.md sections 9.8 and 9.9).
 M: `${name}` can't be called in a realtime function: opening or closing a device can wait for the system.
-H: Open the device before the real-time work and close it after, outside the realtime function. Pass it in as a parameter: `realtime function play takes inout device: audio, inout input: midi`.
+H: Open the device before the real-time work and close it after, outside the realtime function. Pass it in as a parameter: `realtime function play takes edit device: audio, edit input: midi`.
 
 [not_realtime.together]
 # A together block in a realtime function (SPEC.md section 8.6). At together.
@@ -2016,7 +2031,7 @@ H: Each call in a `together` block runs a function of yours on its own thread. P
 [together_call.result]
 # A call in a together block of a user function with a result type or fails (SPEC.md section 8.7). ${name} is as written in the call. At its name.
 M: `${name}` returns a value or can fail, so it can't run in a `together` block.
-H: A thread has nowhere to give a result or a failure. Call a function with no `returns` and no `fails`, and have it send what it finds through a queue: `queue_send(inout messages: results, message: total) otherwise ... end otherwise`.
+H: A thread has nowhere to give a result or a failure. Call a function with no `returns` and no `fails`, and have it send what it finds through a queue: `queue_send(edit messages: results, message: total) otherwise ... end otherwise`.
 
 [not_realtime.function]
 # As not_realtime, for a user function not declared realtime. ${name} is as written in the call.

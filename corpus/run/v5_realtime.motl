@@ -3,15 +3,15 @@
 // functions, operations and the
 // real-time runtime functions; anything
 // may call it (SPEC.md section 8.6).
-realtime function gain takes level: f64
-  returns f64
+realtime function gain
+  takes view level: f64 returns f64
  let ratio: f64 = divide(level, 20.0);
  return power(10.0, ratio);
 end function
 
 realtime function scale
-  takes inout values: slice of f64,
-  level: f64
+  takes edit values: slice of f64,
+  view level: f64
  let factor: f64 = gain(level);
  for index in 0 until length(values) do
   let value: f64 = values at index;
@@ -22,12 +22,12 @@ realtime function scale
 end function
 
 realtime function digits
-  takes value: u64 returns u64
+  takes view value: u64 returns u64
   fails format_error
  mutable buffer: array 20 of u8 =
    fill(value: 0);
  let count: u64 =
-   format_u64(inout buffer, position: 0,
+   format_u64(edit buffer, position: 0,
    value) otherwise fail;
  let time: u64 =
    clock_monotonic_nanoseconds();
@@ -39,7 +39,7 @@ function main
  mutable samples: array 4 of f64 =
    array(1.0, 0.5, negate(0.5), 0.25);
  let level: f64 = negate(20.0);
- scale(inout values: samples, level);
+ scale(edit values: samples, level);
  for value in samples do
   print_f64(value);
   print(text: "\n");

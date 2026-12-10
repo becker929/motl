@@ -1,6 +1,6 @@
 // expect: exit 0
 function power_of_two
-  takes exponent: i64 returns i64
+  takes view exponent: i64 returns i64
  mutable result: i64 = 1;
  mutable done: i64 = 0;
  while less(done, exponent) do

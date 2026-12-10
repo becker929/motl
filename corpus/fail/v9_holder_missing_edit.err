@@ -1,0 +1,2 @@
+error: mode_mismatch at 13:28: The field `counts` of `record` is `edit`, so the `make` must say so.
+  help: Write `edit counts: name`. Then the reader sees that the struct can change what `name` holds.

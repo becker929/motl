@@ -1,0 +1,2 @@
+error: view_outside_header at 4:2: A struct's field takes no `view`.
+  help: Write the field `name: type`. A field isn't a parameter: only a slice field its struct changes says a mode, `edit`.

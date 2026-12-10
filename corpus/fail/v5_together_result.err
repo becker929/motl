@@ -1,2 +1,2 @@
 error: together_call at 11:3: `total` returns a value or can fail, so it can't run in a `together` block.
-  help: A thread has nowhere to give a result or a failure. Call a function with no `returns` and no `fails`, and have it send what it finds through a queue: `queue_send(inout messages: results, message: total) otherwise ... end otherwise`.
+  help: A thread has nowhere to give a result or a failure. Call a function with no `returns` and no `fails`, and have it send what it finds through a queue: `queue_send(edit messages: results, message: total) otherwise ... end otherwise`.

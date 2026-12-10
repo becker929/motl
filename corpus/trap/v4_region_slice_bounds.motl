@@ -7,7 +7,7 @@ function main
   return;
  end otherwise
  mutable samples: slice of f32 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: 4) otherwise
   region_release(sink memory);
   return;
@@ -20,7 +20,8 @@ function main
 end function
 
 function total
-  takes values: slice of f32 returns f32
+  takes view values: slice of f32
+  returns f32
  mutable sum: f32 = 0.0;
  for value in values do
   set sum to add(sum, value);

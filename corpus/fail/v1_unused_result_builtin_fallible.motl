@@ -8,7 +8,7 @@ function main
    path: name from 0 until 5) otherwise
   return;
  end otherwise
- file_size(inout handle) otherwise
+ file_size(edit handle) otherwise
   file_close(sink handle) otherwise
    return;
   end otherwise

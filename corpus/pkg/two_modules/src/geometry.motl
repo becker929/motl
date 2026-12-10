@@ -4,13 +4,13 @@ public struct point
 end struct
 
 function product
-  takes left: i64, right: i64
+  takes view left: i64, view right: i64
   returns i64
  return multiply(left, right);
 end function
 
 public function area
-  takes location: point returns i64
+  takes view location: point returns i64
  let left: i64 = location.east;
  let right: i64 = location.north;
  return product(left, right);

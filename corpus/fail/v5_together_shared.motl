@@ -1,17 +1,16 @@
-// expect: error exclusive_access 14:13
+// expect: error exclusive_access 13:13
 // Two calls in `together` can't both
 // take a variable that one may change
 // (SPEC.md section 8.7).
-function count_all
-  takes inout total: u64
+function count_all takes edit total: u64
  set total to add(total, 1);
 end function
 
 function main
  mutable total: u64 = 0;
  together
-  count_all(inout total);
-  count_all(inout total);
+  count_all(edit total);
+  count_all(edit total);
  end together
  print_u64(value: total);
 end function

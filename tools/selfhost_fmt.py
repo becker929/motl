@@ -44,7 +44,8 @@ SEED = 6
 # The codes the lexer and the parser report (motlfmt --why knows these).
 SYNTAX_CODES = {
     'syntax_error', 'literal_overflow', 'nesting_too_deep', 'bad_whitespace', 'illegal_character',
-    'ascii_operator', 'bad_number', 'bad_identifier', 'bad_string', 'bad_char',
+    'ascii_operator', 'bad_number', 'bad_identifier', 'bad_string', 'bad_char', 'mode_missing',
+    'view_outside_header',
 }
 
 TOKEN = re.compile(r'''//[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|[A-Za-z0-9_]+(?:\.[0-9][0-9_]*)?|\S''')

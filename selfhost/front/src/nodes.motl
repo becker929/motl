@@ -96,15 +96,15 @@ end struct
 // How many nodes a file of count tokens
 // may need: a few for each token.
 public function tree_size
-  takes count: u64 returns u64
+  takes view count: u64 returns u64
  return add(multiply(count, 4), 16);
 end function
 
 // The node at place, or a file node
 // with no children past the end.
 public function node_at
-  takes tree: slice of node,
-  place: node_id returns node
+  takes view tree: slice of node,
+  view place: node_id returns node
  let found: node =
    tree at place otherwise
   return empty_node(
@@ -117,8 +117,8 @@ end function
 // A node of kind that starts at a
 // token, with no children yet.
 public function empty_node
-  takes kind: node_kind, start: token_id
-  returns node
+  takes view kind: node_kind,
+  view start: token_id returns node
  return make node(kind, start,
    name: no_token, close: no_token,
    first: no_node, last: no_node,
@@ -127,8 +127,9 @@ end function
 
 // Puts changed at place.
 public function put_node
-  takes inout tree: slice of node,
-  place: node_id, changed: node
+  takes edit tree: slice of node,
+  view place: node_id,
+  view changed: node
  set tree at place to changed otherwise
   return;
  end otherwise
@@ -137,8 +138,9 @@ end function
 // Makes child the last child of
 // parent. No node does nothing.
 public function attach
-  takes inout tree: slice of node,
-  parent: node_id, child: node_id
+  takes edit tree: slice of node,
+  view parent: node_id,
+  view child: node_id
  if equal(child, no_node) then
   return;
  end if
@@ -150,10 +152,10 @@ public function attach
   mutable before: node =
     node_at(tree, place: above.last);
   set before.next to child;
-  put_node(inout tree,
-    place: above.last, changed: before);
+  put_node(edit tree, place: above.last,
+    changed: before);
  end if
  set above.last to child;
- put_node(inout tree, place: parent,
+ put_node(edit tree, place: parent,
    changed: above);
 end function

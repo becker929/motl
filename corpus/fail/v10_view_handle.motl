@@ -1,0 +1,10 @@
+// expect: error mode_mismatch 4:26
+// A handle is never a view: it is
+// passed edit or sink.
+function size takes view document: file
+  returns u64
+ return 0;
+end function
+
+function main
+end function

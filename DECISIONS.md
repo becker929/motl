@@ -4,13 +4,15 @@ Each row names a choice, the options, and what was decided. Status moves from Op
 
 ## Parameter modes: view, edit, sink
 
-**Decided 9 Dec 2026 by Anthony.** To be built right after v0.9.
+**Decided 9 Dec 2026 by Anthony.** Built as v0.10 (9 Dec), in SPEC.md sections 4, 5.4 and 7.2, with corpus programs `v10_*`.
 
 | Decision | Options | Decided | Status |
 | --- | --- | --- | --- |
-| The word for a parameter the function may change | `inout` (today); `edit`; `by_reference`; `changeable`; `mutable`; `borrows`; twenty more (change, update, modify, alter, amend, lend, writable, mutating, reference and others) | `edit`. Short, and reads the same in a call and a header: `advance(edit now)`, `takes edit now: reader`. `borrows` was out: in Rust a borrow may also only read. `mutable` was out: a mutable local doesn't send changes back | Decided |
-| A word for a parameter the function only looks at | None: a parameter with no word (today); `view`; `look`; `keep`; `see`. `read` and `copy` already have meanings in the lexicon | `view` | Decided |
-| Where the words are written | Headers only; headers and every call | Every parameter in a header says `view`, `edit` or `sink`. A call marks only `edit` and `sink`, the two that can affect the caller's variable | Decided |
+| The word for a parameter the function may change | `inout` (today); `edit`; `by_reference`; `changeable`; `mutable`; `borrows`; twenty more (change, update, modify, alter, amend, lend, writable, mutating, reference and others) | `edit`. Short, and reads the same in a call and a header: `advance(edit now)`, `takes edit now: reader`. `borrows` was out: in Rust a borrow may also only read. `mutable` was out: a mutable local doesn't send changes back | Built: `inout` is gone everywhere, `edit` in its place: parameters, calls, fields and `make`s, `mode_mismatch.field_edit`, `not_a_place.edit` |
+| A word for a parameter the function only looks at | None: a parameter with no word (today); `view`; `look`; `keep`; `see`. `read` and `copy` already have meanings in the lexicon | `view` | Built: `view` and `edit` are keywords, so neither names anything (`v10_view_as_name`, `v10_edit_as_name`) |
+| Where the words are written | Headers only; headers and every call | Every parameter in a header says `view`, `edit` or `sink`. A call marks only `edit` and `sink`, the two that can affect the caller's variable | Built: a parameter with none is `mode_missing` at its name; `view` in a call, after a label or in a `make` is `view_outside_header`. Signatures in messages and hovers say every mode |
+| A field of a struct that holds a slice | `inout` on a slice field (v0.9); `edit` on it, nothing on the rest; `view` on read-only slice fields too | `edit` on a slice field its struct may change, nothing on any other field. Fields aren't parameters: a bare field reads, as a bare argument does, and the `make` gives each field as a call gives an argument. `view` on a field is `view_outside_header.field` (Claude's pick) | Built |
+| v0.9's "view", now that `view` is a keyword | Keep it; "a struct that holds a slice"; a word of its own | "A struct that holds a slice" in prose, described by the mode words: a struct can never outlive what was passed into it by `view` or `edit` (Anthony's wording, 9 Dec). The error keys say `holder`, the core lexicon's word for a struct that holds another value: `slice_position.holder`, `slice_position.holder_copy`, `slice_position.region_holder`, `not_assignable.holder_root`, `not_assignable.holder_field`, `exclusive_access.holder` | Built |
 
 ```motl
 function while_head
@@ -45,26 +47,26 @@ Stage 1 wrote the lexer and a recursive-descent parser in MotL (`selfhost/front`
 
 | Friction | Today | Decided | Status |
 | --- | --- | --- | --- |
-| Parser state in four parameters | `reader` can't hold the tokens or the tree, since a struct holds no slice, so most of the parser's 107 functions take `text, inout tokens, inout tree, inout now` | A struct may hold a slice, so `takes inout now: reader` carries them. A struct holding a slice can't outlive what it views. This replaces the v0.8 row "Slices inside structs: later" | Built |
+| Parser state in four parameters | `reader` can't hold the tokens or the tree, since a struct holds no slice, so most of the parser's 107 functions take `text, edit tokens, edit tree, edit now` | A struct may hold a slice, so `takes edit now: reader` carries them. A struct holding a slice can't outlive what it views. This replaces the v0.8 row "Slices inside structs: later" | Built |
 | `else` in a match on a choice | `match shown.kind` names all 54 node kinds | `else` after the variants a match cares about. An `else` that catches no variant is an error | Built (Claude's pick; Anthony left it open) |
 | `recurses` on every function of a cycle | 20 functions each say `recurses 1_601` | `recurses` takes a named constant too: `recurses statement_depth`. Each function still says it | Built |
 | A name that is a module | The parameter `tree` hid the module `tree` | Keep refusing. One name, one meaning | Decided |
 | Keywords as names | `end`, `then`, `number` and the rest can't name a local | Keep as is | Decided |
 | A `let` of `minimum` as a bound | `let size: u64 = minimum(...)` proves nothing as a loop bound | A `let` whose value is a bound is a bound | Built (Claude's pick; Anthony left it open) |
-| A field of an `inout` argument | `refuse_at(tokens, inout now, place: now.next)` is `exclusive_access` | Allowed: a plain field is copied before the call starts | Built |
+| A field of an `edit` argument | `refuse_at(tokens, edit now, place: now.next)` is `exclusive_access` | Allowed: a plain field is copied before the call starts | Built |
 | Stack budget of deep cycles | `recurses N` times the largest frame; motlfmt asks for 16 MiB | Keep the simple bound for now. A bound near the physical limit is a future project | Decided |
 | The main thread's stack | `main` runs on the system's main thread, 8 MiB on macOS, while a budget may be up to 64 MiB, so a budget over 8 MiB isn't backed | `main` runs on a thread whose stack is the budget plus the reserve, like a `together` call's | Built |
 | A table's memory | Its own memory, a fixed capacity, released by hand (built in v0.8 part 2); a region's | Keep it as built: like a file or a queue, and the compiler refuses a table never released | Decided |
 
-Built in the v0.9 branch (9 Dec), with SPEC rules and corpus tests. A view (SPEC section 5.4) starts narrow. What it leaves out is Open:
+Built in the v0.9 branch (9 Dec), with SPEC rules and corpus tests. A struct that holds a slice (SPEC section 5.4; v0.9 called it a view) starts narrow. What it leaves out is Open:
 
-| Views: left out | Today | Options | Status |
+| Structs that hold slices: left out | Today | Options | Status |
 | --- | --- | --- | --- |
-| Returning a view | A view is made in the function that names its roots, so `parse` returns a plain `reader.outcome` | A view returned from a function that takes its roots `inout`, tied to them in the caller | Open |
-| A view inside a struct, array or choice | `slice_position.view` | Allow when the outer value is itself a view | Open |
-| Copying a view | `slice_position.view_copy`: only a `make` names one | A `let` copy that views the same roots and lends nothing | Open |
-| A region's slice in a view | `slice_position.region_view` | Track the view in the handle walk, as named slices are | Open |
-| An `inout` field from a part | An `inout` field lends its whole root, `inout grid.row` included | Lend only the part, as `exclusive_access` would allow | Open |
+| Returning one | It is made in the function that names what is passed into it, so `parse` returns a plain `reader.outcome` | One returned from a function that takes what is passed into it `edit`, tied to that in the caller | Open |
+| One inside a struct, array or choice | `slice_position.holder` | Allow when the outer value itself holds a slice | Open |
+| Copying one | `slice_position.holder_copy`: only a `make` names one | A `let` copy that holds the same slices, with nothing passed into it by `edit` | Open |
+| A region's slice in one | `slice_position.region_holder` | Track the struct in the handle walk, as named slices are | Open |
+| An `edit` field from a part | An `edit` field lends its whole root, `edit grid.row` included | Lend only the part, as `exclusive_access` would allow | Open |
 
 ## v0.7: phase 6, retiring Live
 
@@ -197,7 +199,7 @@ The MotL solution of `engine` (2,870 lines, 9 Dec) passes the checker and matche
 | Decision | Options | Decided | Status |
 | --- | --- | --- | --- |
 | How threads start | `spawn` with a handle to `join`; a block that waits for all; only the audio callback | A block: `together`, call statements, `end together`. Each call runs on its own thread, and the block ends when every call has returned. Nothing outlives the block, so what the calls borrow needs no lifetimes | Decided |
-| What threads may share | Anything behind a lock; only queues | Only queues. Exclusive access (SPEC 7.2) holds across all the calls of a `together`: a variable passed `inout` or `sink` to one call can't appear in another. `let` arguments are copies. The one exception is a `queue`, which several calls may have `inout` | Decided |
+| What threads may share | Anything behind a lock; only queues | Only queues. Exclusive access (SPEC 7.2) holds across all the calls of a `together`: a variable passed `edit` or `sink` to one call can't appear in another. `let` arguments are copies. The one exception is a `queue`, which several calls may have `edit` | Decided |
 | What a call in `together` may be | Any call; a call of a function with no result and no `fails` | A call statement of a user function with no result and no `fails`. A failure on another thread would need a rule for where it goes, and the target doesn't need one | Decided |
 | Locks | Mutexes; none | None. Queues only. Reopen at `engine` if a shared structure needs one | Decided |
 | Stack | One size for every thread; a size per call | One budget, 1 MiB, the same as `main`'s. The driver checks each call of a `together` against it, from that call down | Decided |
@@ -271,10 +273,10 @@ The MotL solution of `engine` (2,870 lines, 9 Dec) passes the checker and matche
 | --- | --- | --- | --- |
 | Memory sized at run time | Regions reserved up front; fixed arrays only (today); a general allocator | Regions | Decided |
 | What a region is | A handle; a budget in `motl.toml`; a block statement | A handle, `region`, made by `region_create(bytes: ...)` and released exactly once by `region_release(sink memory)`, like a file. A path that ends in `exit` releases nothing | Decided |
-| Memory taken from a region | A new `buffer of T`; a slice held by a `mutable` | A slice: `mutable samples: slice of f32 = region_take(inout memory, count: frames) otherwise ...`. No new type or keyword (`buffer` is a common name). Every element starts at zero | Decided |
+| Memory taken from a region | A new `buffer of T`; a slice held by a `mutable` | A slice: `mutable samples: slice of f32 = region_take(edit memory, count: frames) otherwise ...`. No new type or keyword (`buffer` is a common name). Every element starts at zero | Decided |
 | What such a slice can do | What an array can; what a slice parameter can | What a slice parameter can: index, set, `for`, `length`, pass on as a slice. It is never copied, returned or stored, so it never outlives its region | Decided |
 | Freeing part of a region | Never; reset all at once; marks | Never, in v0.4. Real-time code will take all its memory before it starts | Decided |
-| Cleanup when leaving (from v0.3) | `defer`; release by hand | By hand. A region is passed `inout` to the functions that take from it, so only `main` releases it, and `exit` needs no release. Reopen if `wav_tools` or `effects` shows otherwise. **8 Dec:** both worked by hand. Each resource gets an owner function that creates it, calls one inner function, and releases it on both paths. `effects` holds two files and three regions in three owner functions, each calling the next, each with the same shape. It is verbose but never wrong; `defer` would save lines, not bugs. Kept | Decided |
+| Cleanup when leaving (from v0.3) | `defer`; release by hand | By hand. A region is passed `edit` to the functions that take from it, so only `main` releases it, and `exit` needs no release. Reopen if `wav_tools` or `effects` shows otherwise. **8 Dec:** both worked by hand. Each resource gets an owner function that creates it, calls one inner function, and releases it on both paths. `effects` holds two files and three regions in three owner functions, each calling the next, each with the same shape. It is verbose but never wrong; `defer` would save lines, not bugs. Kept | Decided |
 
 ## v0.3: settled 8 Dec 2026
 
@@ -290,7 +292,7 @@ These are small and low-risk. Each fixes something the critique showed is wrong 
 | Handlers on `_ =` and `return` | Allow `_ = call(...) otherwise` and `return call(...) otherwise`, or keep temporaries | Allow. It removes throwaway names like `ok_length`. Fix the `unused_result` help too | Decided |
 | `at` with a dotted index | Make `buffer at line.path_low` index by the field, or keep "name it first" | Index by the field. Today it parses as `(buffer at line).path_low` | Decided |
 | Word for "up to, not including" | `until` for loops and slices, keep `to` | `until`: `0 until count`. `to` stays for `set` and `convert` | Decided |
-| Arrays where slices are expected | Pass an array whole as a slice; infer a constant's length | Both. `inout buffer: chunk` replaces `from 0 to 4096`; `array of u8` needs no count | Decided |
+| Arrays where slices are expected | Pass an array whole as a slice; infer a constant's length | Both. `edit buffer: chunk` replaces `from 0 to 4096`; `array of u8` needs no count | Decided |
 | Reusing names in separate blocks | Allow in sibling blocks only, or keep the ban | Allow in sibling blocks. Still ban shadowing a live name | Decided |
 | Carriage return in strings | Add `\r`, or keep `\u{d}` | Add `\r` | Decided |
 
@@ -303,7 +305,7 @@ These change how programs read. Each one touches the grammar.
 | A word for failure handlers | Keep `else`; use `otherwise` for handlers only | `otherwise ... end otherwise`. `else` then means only "the other branch" | Decided |
 | Naming the failure in a handler | `as failure` (today); drop `as` (needs 2-token lookahead, not LL(1)); `otherwise with failure`; `failure` as a keyword, no binding | `failure` as a keyword. Nested handlers see the innermost; save the outer with `let` | Decided |
 | `else if` chains | Keep `else` + `if` chaining, add a clear error; one keyword `else_if` | `else_if`. Today an `else` block cannot start with `if`, which is a gap in what the language can say | Decided |
-| Where `inout` and `sink` go | Mode first everywhere (`inout buffer: x`); mode after the colon everywhere (critique) | Mode first. Only labeled calls change; declarations and shorthand stay | Decided |
+| Where `edit` and `sink` go | Mode first everywhere (`edit buffer: x`); mode after the colon everywhere (critique) | Mode first. Only labeled calls change; declarations and shorthand stay | Decided |
 | A word for building a struct | `make point(...)`; no word (today) | `make`. Today `point(east, north: 2)` looks like a call, and the compilers must look the name up to tell | Decided |
 | Order of operation arguments | Keep order, document the rule; labels on non-commutative operations | Keep order. State the rule in SPEC §6: the order you'd write with a symbol. IDE hover shows `a < b` | Decided |
 
@@ -364,7 +366,7 @@ These came up without options. Each was closed on 8 Dec with Claude's default; n
 | Sibling blocks | Blocks side by side, like two loops one after the other |
 | Shadowing | Declaring a name that hides another name still in use |
 | Trap | The program stops with a line and column: a bug, not a failure |
-| Mode | `inout` (may change the caller's variable) or `sink` (takes it away) |
+| Mode | `edit` (may change the caller's variable) or `sink` (takes it away) |
 | Region | Memory reserved up front, then handed out in pieces and never freed piece by piece |
 | Choice with data | A closed set of variants, each carrying its own fields |
 | Operation | A built-in called with no labels, such as `add` or `sine` |

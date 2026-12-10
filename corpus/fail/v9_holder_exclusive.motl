@@ -1,0 +1,21 @@
+// expect: error exclusive_access 17:25
+// A struct passed edit goes alone.
+struct record
+ text: slice of u8
+ edit counts: slice of u64
+ next: u64
+end struct
+
+function show
+  takes edit now: record,
+  view counts: slice of u64
+ _ = now;
+ _ = counts;
+end function
+
+function other takes edit now: record
+ show(edit now, counts: now.counts);
+end function
+
+function main
+end function

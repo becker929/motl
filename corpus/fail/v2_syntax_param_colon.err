@@ -1,2 +1,2 @@
-error: syntax_error at 2:27: Expected `:` after the parameter `width`, found `i64`.
+error: syntax_error at 2:32: Expected `:` after the parameter `width`, found `i64`.
   help: Each parameter has a type: `width: i64` or `width: bool`.

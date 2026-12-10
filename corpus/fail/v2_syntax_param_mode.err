@@ -1,2 +1,2 @@
-error: syntax_error at 2:27: Expected a parameter name after `inout`, found `42`.
-  help: The mode comes first, then the parameter: `inout buffer: array 64 of u8`.
+error: syntax_error at 2:26: Expected a parameter name after `edit`, found `42`.
+  help: The mode comes first, then the parameter: `edit buffer: array 64 of u8`.

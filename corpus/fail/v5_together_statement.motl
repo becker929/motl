@@ -7,6 +7,6 @@ function main
  end together
 end function
 
-function show takes value: u64
+function show takes view value: u64
  print_u64(value);
 end function

@@ -1,0 +1,40 @@
+// expect: exit 0
+// The three modes. A header says each
+// one; a call writes only edit and
+// sink.
+function total
+  takes view values: slice of u64
+  returns u64
+ mutable sum: u64 = 0;
+ for value in values do
+  set sum to add(sum, value);
+ end for
+ return sum;
+end function
+
+function double_all
+  takes edit values: slice of u64
+ for index in 0 until length(values) do
+  set values at index to
+    multiply(values at index, 2);
+ end for
+end function
+
+function release
+  takes sink memory: region
+ region_release(sink memory);
+end function
+
+function main
+ mutable numbers: array 3 of u64 =
+   array(1, 2, 3);
+ double_all(edit values: numbers);
+ print_u64(
+   value: total(values: numbers));
+ print(text: "\n");
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  return;
+ end otherwise
+ release(sink memory);
+end function

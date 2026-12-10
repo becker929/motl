@@ -1,2 +1,2 @@
 error: syntax_error at 5:3: Expected a call in the `together` block, found `let`.
-  help: A `together` block holds only calls, each run on its own thread: `together`, then lines like `play(inout notes);`, then `end together`.
+  help: A `together` block holds only calls, each run on its own thread: `together`, then lines like `play(edit notes);`, then `end together`.

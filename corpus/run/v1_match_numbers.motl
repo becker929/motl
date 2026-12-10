@@ -1,5 +1,5 @@
 // expect: exit 0
-function kind takes amount: u8
+function kind takes view amount: u8
  match amount
   when 0 then
    print(text: "zero");
@@ -10,7 +10,7 @@ function kind takes amount: u8
  end match
 end function
 
-function sign takes amount: i32
+function sign takes view amount: i32
  match amount
   when negate(1) then
    print(text: "minus one");

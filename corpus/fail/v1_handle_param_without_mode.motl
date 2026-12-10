@@ -1,5 +1,5 @@
-// expect: error mode_mismatch 2:21
-function take takes handle: file
+// expect: error mode_mismatch 2:26
+function take takes view handle: file
  _ = handle;
 end function
 

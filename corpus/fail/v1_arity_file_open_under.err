@@ -1,2 +1,2 @@
 error: wrong_arity at 3:2: `file_open_under` takes 2 arguments, but this call gives no arguments.
-  help: It is written `file_open_under takes root: slice of u8, path: slice of u8 returns file fails file_error`.
+  help: It is written `file_open_under takes view root: slice of u8, view path: slice of u8 returns file fails file_error`.

@@ -26,7 +26,7 @@ MOTL = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'motl.py')
 FILES = {
     'motl.toml': 'name = "churn"\nkind = "program"\nstack_budget = 262144\nlexicons = []\n',
     'glossary.txt': 'churn: mix bits until they look random\nstir: mix bits once more\nwarm: spend a little time\n',
-    'src/churn.motl': '''public function stir takes start: u64, rounds: u64 returns u64
+    'src/churn.motl': '''public function stir takes view start: u64, view rounds: u64 returns u64
  mutable value: u64 = start;
  for index in 0 until rounds do
   set value to bit_exclusive_or(wrap_multiply(value, 6364136223846793005), shift_right(index, 3));
@@ -37,7 +37,7 @@ end function
     # With any argument, stir runs for minutes, to be stopped by --seconds.
     'src/main.motl': '''use churn;
 
-function warm takes start: u64, rounds: u64 returns u64
+function warm takes view start: u64, view rounds: u64 returns u64
  mutable total: u64 = start;
  for index in 0 until rounds do
   set total to wrap_add(shift_right(total, 1), multiply(index, 3));

@@ -1,2 +1,2 @@
 error: not_realtime at 12:4: `midi_open` can't be called in a realtime function: opening or closing a device can wait for the system.
-  help: Open the device before the real-time work and close it after, outside the realtime function. Pass it in as a parameter: `realtime function play takes inout device: audio, inout input: midi`.
+  help: Open the device before the real-time work and close it after, outside the realtime function. Pass it in as a parameter: `realtime function play takes edit device: audio, edit input: midi`.

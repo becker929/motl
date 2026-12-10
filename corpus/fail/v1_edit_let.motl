@@ -1,0 +1,9 @@
+// expect: error not_a_place 8:19
+function bump takes edit count: i64
+ set count to add(count, 1);
+end function
+
+function main
+ let amount: i64 = 0;
+ bump(edit count: amount);
+end function

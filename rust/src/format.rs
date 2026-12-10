@@ -512,7 +512,7 @@ fn motl_files(path: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
 pub const USAGE: &str = "usage: motlc fmt [--check [--strict]] [--print] [--fill] PATH...      the stored form (- reads standard input)
        motlc fmt --markdown [--check | --print] [--fill] FILE.md... the ```motl blocks of documents
        (--fill fills each paragraph of comments again to the width)
-       motlc fmt --indent N [--width W] [--origins] FILE   a view: N spaces a block, lines up to W";
+       motlc fmt --indent N [--width W] [--origins] FILE   a layout: N spaces a block, lines up to W";
 
 struct Options {
     check: bool,
@@ -673,7 +673,7 @@ mod tests {
 
     #[test]
     fn drops_a_label_that_repeats_the_name() {
-        let src = "function show takes value: i64\nend function\n\nfunction main\n let value: i64 = 1;\n show(value: value);\nend function\n";
+        let src = "function show takes view value: i64\nend function\n\nfunction main\n let value: i64 = 1;\n show(value: value);\nend function\n";
         assert!(fmt(src).is_some_and(|t| t.contains(" show(value);")));
     }
 
@@ -691,7 +691,7 @@ mod tests {
 
     #[test]
     fn the_stored_form_fits_a_phone() {
-        let src = "// A comment that runs on well past forty characters, as prose does.\nfunction show takes first: i64, second: i64, third: i64\n print_i64(value: add(first, multiply(second, third))); // the sum, shown\nend function\n";
+        let src = "// A comment that runs on well past forty characters, as prose does.\nfunction show takes view first: i64, view second: i64, view third: i64\n print_i64(value: add(first, multiply(second, third))); // the sum, shown\nend function\n";
         let text = fmt(src).expect("parses");
         assert!(text.lines().all(|l| l.chars().count() <= STORED_WIDTH), "{text}");
         assert!(text.contains("\nfunction show\n  takes "), "breaks before takes: {text}");

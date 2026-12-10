@@ -6,7 +6,7 @@ function main
    queue_create(capacity: 4) otherwise
   return;
  end otherwise
- queue_send(inout messages: notes,
+ queue_send(edit messages: notes,
    message: true) otherwise
   queue_release(sink messages: notes);
   return;

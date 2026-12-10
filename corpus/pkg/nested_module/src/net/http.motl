@@ -5,7 +5,7 @@ public choice class
 end choice
 
 public function status_class
-  takes code: u16 returns class
+  takes view code: u16 returns class
  if less(code, 200) then
   return class.other;
  end if

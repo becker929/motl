@@ -1,6 +1,7 @@
-// expect: error slice_position 14:12
+// expect: error slice_position 15:12
 function total
-  takes values: slice of f32 returns u64
+  takes view values: slice of f32
+  returns u64
  return length(values);
 end function
 
@@ -11,7 +12,7 @@ function main
  end otherwise
  let count: u64 =
    total(
-   values: region_take(inout memory,
+   values: region_take(edit memory,
    count: 4)) otherwise
   region_release(sink memory);
   return;

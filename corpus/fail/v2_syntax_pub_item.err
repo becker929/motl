@@ -1,2 +1,2 @@
 error: syntax_error at 2:8: Expected `function`, `realtime`, `struct`, `choice`, `number` or `constant` after `public`, found `test`.
-  help: `public` makes a declaration visible to other modules: `public function parse takes text: slice of u8`.
+  help: `public` makes a declaration visible to other modules: `public function parse takes view text: slice of u8`.

@@ -54,7 +54,8 @@ public choice keyword
  struct_word
  choice_word
  constant_word
- inout_word
+ view_word
+ edit_word
  sink_word
  test_word
  convert_word
@@ -151,12 +152,12 @@ public constant missing: u64 =
 
 constant keywords: array of u8 =
   bytes_of(
-  text: "function takes returns fails let mutable set to if then else while do for in match when end break continue return fail true false none some public use struct choice constant inout sink test convert truncate bitcast array slice optional of at from until otherwise failure else_if make as with realtime together queue recurses number is table");
+  text: "function takes returns fails let mutable set to if then else while do for in match when end break continue return fail true false none some public use struct choice constant view edit sink test convert truncate bitcast array slice optional of at from until otherwise failure else_if make as with realtime together queue recurses number is table");
 
 // The byte at place, or 0 past the end.
 public function byte_at
-  takes text: slice of u8, place: u64
-  returns u8
+  takes view text: slice of u8,
+  view place: u64 returns u8
  if less(place,
    length(values: text)) then
   return text at place;
@@ -165,29 +166,29 @@ public function byte_at
 end function
 
 public function is_digit
-  takes letter: u8 returns bool
+  takes view letter: u8 returns bool
  return and(
    greater_or_equal(letter, '0'),
    less_or_equal(letter, '9'));
 end function
 
 public function is_lower
-  takes letter: u8 returns bool
+  takes view letter: u8 returns bool
  return and(
    greater_or_equal(letter, 'a'),
    less_or_equal(letter, 'z'));
 end function
 
 public function is_upper
-  takes letter: u8 returns bool
+  takes view letter: u8 returns bool
  return and(
    greater_or_equal(letter, 'A'),
    less_or_equal(letter, 'Z'));
 end function
 
 // [A-Za-z0-9_]
-public function is_part takes letter: u8
-  returns bool
+public function is_part
+  takes view letter: u8 returns bool
  if or(is_lower(letter),
    is_upper(letter)) then
   return true;
@@ -197,7 +198,7 @@ public function is_part takes letter: u8
 end function
 
 public function is_printable
-  takes letter: u8 returns bool
+  takes view letter: u8 returns bool
  return and(
    greater_or_equal(letter, 32),
    less_or_equal(letter, 126));
@@ -206,7 +207,7 @@ end function
 // A digit of radix 16, 8 or 2
 // (lowercase), or 10.
 public function is_radix_digit
-  takes letter: u8, radix: u64
+  takes view letter: u8, view radix: u64
   returns bool
  if equal(radix, 16) then
   let low: bool =
@@ -229,8 +230,9 @@ end function
 // Past a run of digits of radix from
 // place.
 function digit_run
-  takes text: slice of u8, place: u64,
-  radix: u64 returns u64
+  takes view text: slice of u8,
+  view place: u64, view radix: u64
+  returns u64
  mutable here: u64 = place;
  while is_radix_digit(
    letter: byte_at(text, place: here),
@@ -243,8 +245,8 @@ end function
 // Past a run of [A-Za-z0-9_] from
 // place.
 public function part_run
-  takes text: slice of u8, place: u64
-  returns u64
+  takes view text: slice of u8,
+  view place: u64 returns u64
  mutable here: u64 = place;
  while is_part(
    letter: byte_at(text,
@@ -257,8 +259,8 @@ end function
 // Past a run of printable ASCII from
 // place.
 function printable_run
-  takes text: slice of u8, place: u64
-  returns u64
+  takes view text: slice of u8,
+  view place: u64 returns u64
  mutable here: u64 = place;
  while is_printable(
    letter: byte_at(text,
@@ -273,8 +275,9 @@ end function
 // first exactly group long. Past them,
 // or missing.
 function digits
-  takes text: slice of u8, place: u64,
-  radix: u64, group: u64 returns u64
+  takes view text: slice of u8,
+  view place: u64, view radix: u64,
+  view group: u64 returns u64
  let first: u64 =
    digit_run(text, place, radix);
  if equal(first, place) then
@@ -308,8 +311,8 @@ end function
 // `0|[1-9][0-9]*`, grouped by threes or
 // not at all.
 function decimal
-  takes text: slice of u8, place: u64
-  returns u64
+  takes view text: slice of u8,
+  view place: u64 returns u64
  let letter: u8 = byte_at(text, place);
  let size: u64 = length(values: text);
  if not(less(place, size)) then
@@ -328,8 +331,8 @@ end function
 // A float at place: past it, or
 // missing.
 function float_at
-  takes text: slice of u8, place: u64
-  returns u64
+  takes view text: slice of u8,
+  view place: u64 returns u64
  let point: u64 = decimal(text, place);
  if equal(point, missing) then
   return missing;
@@ -367,8 +370,9 @@ end struct
 // The candidate `0` and prefix gives at
 // place, or one ending at missing.
 function prefixed
-  takes text: slice of u8, place: u64,
-  prefix: u8, radix: u64 returns integer
+  takes view text: slice of u8,
+  view place: u64, view prefix: u8,
+  view radix: u64 returns integer
  let none_found: integer =
    make integer(first: 0, last: missing,
    radix);
@@ -396,8 +400,8 @@ end function
 // Whether what follows a candidate
 // keeps it from being an integer.
 function blocked
-  takes text: slice of u8, last: u64
-  returns bool
+  takes view text: slice of u8,
+  view last: u64 returns bool
  let next: u8 =
    byte_at(text, place: last);
  if is_part(letter: next) then
@@ -414,8 +418,8 @@ end function
 // The first candidate that is an
 // integer, or one ending at missing.
 function integer_at
-  takes text: slice of u8, place: u64
-  returns integer
+  takes view text: slice of u8,
+  view place: u64 returns integer
  mutable found: array 4 of integer =
    fill(
    value: make integer(first: 0,
@@ -445,8 +449,8 @@ end function
 
 // Whether the digits overflow a u64.
 function overflows
-  takes text: slice of u8,
-  found: integer returns bool
+  takes view text: slice of u8,
+  view found: integer returns bool
  mutable value: u64 = 0;
  for place in found.first until found.last
    do
@@ -472,8 +476,8 @@ end function
 // The value of an integer token that
 // doesn't overflow.
 public function integer_value
-  takes text: slice of u8, found: token
-  returns u64
+  takes view text: slice of u8,
+  view found: token returns u64
  let second: u8 =
    byte_at(text,
    place: add(found.first, 1));
@@ -505,8 +509,8 @@ end function
 
 // The value of a character token.
 public function character_value
-  takes text: slice of u8, found: token
-  returns u64
+  takes view text: slice of u8,
+  view found: token returns u64
  let place: u64 = found.first;
  let first: u8 =
    byte_at(text, place: add(place, 1));
@@ -523,8 +527,8 @@ end function
 
 // The value of a digit, 0 to 9 or a to
 // f.
-function digit_value takes letter: u8
-  returns u64
+function digit_value
+  takes view letter: u8 returns u64
  if greater_or_equal(letter, 'a') then
   let offset: u8 =
     subtract(letter, 'a');
@@ -539,8 +543,8 @@ end function
 // letter first, no `__`, not ending in
 // `_`.
 function name_at
-  takes text: slice of u8, place: u64
-  returns u64
+  takes view text: slice of u8,
+  view place: u64 returns u64
  let last: u64 = part_run(text, place);
  let size: u64 = subtract(last, place);
  if or(less(size, 2),
@@ -578,8 +582,8 @@ end function
 // Whether word is one of the keywords
 // in list.
 public function word_in
-  takes word: keyword, list: slice of u8
-  returns bool
+  takes view word: keyword,
+  view list: slice of u8 returns bool
  let index: u64 = convert word to u64;
  mutable start: u64 = 0;
  for count in 0 until index do
@@ -600,8 +604,9 @@ end function
 // A token's kind and keyword for an
 // identifier's bytes.
 function word_token
-  takes text: slice of u8, first: u64,
-  last: u64 returns token
+  takes view text: slice of u8,
+  view first: u64, view last: u64
+  returns token
  mutable found: token =
    plain_token(kind: token_kind.name,
    first, last);
@@ -617,8 +622,9 @@ function word_token
 end function
 
 public function plain_token
-  takes kind: token_kind, first: u64,
-  last: u64 returns token
+  takes view kind: token_kind,
+  view first: u64, view last: u64
+  returns token
  return make token(kind,
    word: keyword.function_word,
    sign: mark.underscore,
@@ -631,8 +637,8 @@ end function
 // A mark at place, as a token ending at
 // missing if there is none.
 function mark_at
-  takes text: slice of u8, place: u64
-  returns token
+  takes view text: slice of u8,
+  view place: u64 returns token
  let letter: u8 = byte_at(text, place);
  let next: u8 =
    byte_at(text, place: add(place, 1));
@@ -664,7 +670,7 @@ end function
 // The mark letter is, or underscore
 // when it is none.
 function mark_of
-  takes letter: u8, next: u8
+  takes view letter: u8, view next: u8
   returns mark
  if equal(letter, '=') then
   if equal(next, '=') then
@@ -688,8 +694,8 @@ end function
 constant marks: array of u8 =
   bytes_of(text: "(),:;");
 
-function find_letter takes letter: u8
-  returns u64
+function find_letter
+  takes view letter: u8 returns u64
  for index in 0 until length(
    values: marks) do
   if equal(marks at index, letter) then
@@ -705,7 +711,7 @@ constant operators: array of u8 =
 
 // The code of the error where no
 // pattern matches (SPEC.md section 3).
-function no_match takes letter: u8
+function no_match takes view letter: u8
   returns fault
  if or(equal(letter, 9),
    equal(letter, 13)) then
@@ -743,8 +749,8 @@ end struct
 
 // The escape whose letter is at place.
 function escape_at
-  takes text: slice of u8, place: u64
-  returns escape
+  takes view text: slice of u8,
+  view place: u64 returns escape
  let letter: u8 = byte_at(text, place);
  let after: u64 = add(place, 1);
  let bad: escape =
@@ -775,8 +781,8 @@ end function
 
 // `{H}` at place, after `\u`.
 function code_escape
-  takes text: slice of u8, place: u64
-  returns escape
+  takes view text: slice of u8,
+  view place: u64 returns escape
  let bad: escape =
    make escape(point: 0, last: place,
    good: false);
@@ -820,7 +826,7 @@ function code_escape
    good: allowed(point));
 end function
 
-function is_hex takes letter: u8
+function is_hex takes view letter: u8
   returns bool
  if is_radix_digit(letter,
    radix: 16) then
@@ -832,8 +838,9 @@ function is_hex takes letter: u8
 end function
 
 function hex_value
-  takes text: slice of u8, first: u64,
-  last: u64 returns u32
+  takes view text: slice of u8,
+  view first: u64, view last: u64
+  returns u32
  mutable value: u32 = 0;
  for place in first until last do
   let letter: u8 = byte_at(text, place);
@@ -852,7 +859,7 @@ function hex_value
 end function
 
 // Whether `\u{H}` may name point.
-function allowed takes point: u32
+function allowed takes view point: u32
   returns bool
  if or(equal(point, 34),
    equal(point, 92)) then
@@ -878,9 +885,10 @@ end function
 // A string at place: past it, or
 // missing. Its value goes in points.
 function string_at
-  takes text: slice of u8, place: u64,
-  inout points: slice of u32,
-  inout work: slice of u32 returns u64
+  takes view text: slice of u8,
+  view place: u64,
+  edit points: slice of u32,
+  edit work: slice of u32 returns u64
  mutable here: u64 = add(place, 1);
  mutable count: u64 = 0;
  while true do
@@ -893,15 +901,14 @@ function string_at
    return missing;
   end if
   if equal(letter, '"') then
-   return string_end(inout points,
-     count, inout work,
-     last: add(here, 1));
+   return string_end(edit points, count,
+     edit work, last: add(here, 1));
   end if
   let one: escape =
     string_letter(text, place: here);
   if not(
-    keep_point(inout points,
-    inout count, one)) then
+    keep_point(edit points, edit count,
+    one)) then
    return missing;
   end if
   set here to one.last;
@@ -912,12 +919,13 @@ end function
 // A string's closing quote: last, if
 // its value is in NFC.
 function string_end
-  takes inout points: slice of u32,
-  count: u64, inout work: slice of u32,
-  last: u64 returns u64
+  takes edit points: slice of u32,
+  view count: u64,
+  edit work: slice of u32,
+  view last: u64 returns u64
  let good: bool =
-   unicode.is_normal(inout points,
-   count, inout work);
+   unicode.is_normal(edit points, count,
+   edit work);
  if not(good) then
   return missing;
  end if
@@ -927,8 +935,8 @@ end function
 // Keeps a letter of a string's value:
 // false if it is bad.
 function keep_point
-  takes inout points: slice of u32,
-  inout count: u64, one: escape
+  takes edit points: slice of u32,
+  edit count: u64, view one: escape
   returns bool
  if not(one.good) then
   return false;
@@ -950,8 +958,8 @@ end function
 // skipped: the point is 4294967295,
 // which stands for nothing.
 function string_letter
-  takes text: slice of u8, place: u64
-  returns escape
+  takes view text: slice of u8,
+  view place: u64 returns escape
  let letter: u8 = byte_at(text, place);
  let after: u64 = add(place, 1);
  if equal(letter, 92) then
@@ -984,8 +992,8 @@ public struct literal
 end struct
 
 function character_at
-  takes text: slice of u8, place: u64
-  returns literal
+  takes view text: slice of u8,
+  view place: u64 returns literal
  let first: u8 =
    byte_at(text, place: add(place, 1));
  let second: u8 =
@@ -1039,8 +1047,9 @@ end function
 // The escape after `'\`; 4294967295 for
 // one that is bad_char.
 function character_escape
-  takes text: slice of u8, place: u64,
-  second: u8 returns escape
+  takes view text: slice of u8,
+  view place: u64, view second: u8
+  returns escape
  let last: u64 = add(place, 3);
  if equal(second, 39) then
   return make escape(point: 39, last,
@@ -1074,33 +1083,33 @@ end struct
 // a file_end or a broken token, and
 // comments.
 public function lex
-  takes text: slice of u8,
-  inout tokens: slice of token,
-  inout comments: slice of comment,
-  inout points: slice of u32,
-  inout work: slice of u32 returns lexed
+  takes view text: slice of u8,
+  edit tokens: slice of token,
+  edit comments: slice of comment,
+  edit points: slice of u32,
+  edit work: slice of u32 returns lexed
  mutable now: cursor =
    make cursor(place: 0, line: 1,
    column: 1, tokens: 0, comments: 0);
  let size: u64 = length(values: text);
  while less(now.place, size) do
   let found: literal =
-    lex_one(text, inout now,
-    inout tokens, inout comments,
-    inout points, inout work);
+    lex_one(text, edit now, edit tokens,
+    edit comments, edit points,
+    edit work);
   if not(found.good) then
    let ended: token =
      token_here(now,
      kind: token_kind.broken,
      last: now.place);
-   put_token(inout tokens, inout now,
+   put_token(edit tokens, edit now,
      found: ended);
    return make lexed(tokens: now.tokens,
      comments: now.comments,
      problem: found.problem);
   end if
  end while
- put_token(inout tokens, inout now,
+ put_token(edit tokens, edit now,
    found: end_token(text, now));
  return make lexed(tokens: now.tokens,
    comments: now.comments,
@@ -1110,12 +1119,12 @@ end function
 // Lexes a space, a newline, a comment
 // or a token at the cursor.
 function lex_one
-  takes text: slice of u8,
-  inout now: cursor,
-  inout tokens: slice of token,
-  inout comments: slice of comment,
-  inout points: slice of u32,
-  inout work: slice of u32
+  takes view text: slice of u8,
+  edit now: cursor,
+  edit tokens: slice of token,
+  edit comments: slice of comment,
+  edit points: slice of u32,
+  edit work: slice of u32
   returns literal
  let letter: u8 =
    byte_at(text, place: now.place);
@@ -1139,20 +1148,19 @@ function lex_one
  end if
  if and(equal(letter, '/'),
    equal(next, '/')) then
-  keep_comment(text, inout now,
-    inout comments);
+  keep_comment(text, edit now,
+    edit comments);
   return good;
  end if
- return next_token(text, inout now,
-   inout tokens, inout points,
-   inout work);
+ return next_token(text, edit now,
+   edit tokens, edit points, edit work);
 end function
 
 // The file_end token, at the file's
 // last character (1:1 if empty).
 function end_token
-  takes text: slice of u8, now: cursor
-  returns token
+  takes view text: slice of u8,
+  view now: cursor returns token
  mutable found: token =
    token_here(now,
    kind: token_kind.file_end,
@@ -1187,8 +1195,9 @@ function end_token
 end function
 
 function token_here
-  takes now: cursor, kind: token_kind,
-  last: u64 returns token
+  takes view now: cursor,
+  view kind: token_kind, view last: u64
+  returns token
  mutable found: token =
    plain_token(kind, first: now.place,
    last);
@@ -1198,8 +1207,8 @@ function token_here
 end function
 
 function put_token
-  takes inout tokens: slice of token,
-  inout now: cursor, found: token
+  takes edit tokens: slice of token,
+  edit now: cursor, view found: token
  set tokens at now.tokens to
    found otherwise
   return;
@@ -1208,9 +1217,9 @@ function put_token
 end function
 
 function keep_comment
-  takes text: slice of u8,
-  inout now: cursor,
-  inout comments: slice of comment
+  takes view text: slice of u8,
+  edit now: cursor,
+  edit comments: slice of comment
  let last: u64 =
    printable_run(text,
    place: add(now.place, 2));
@@ -1232,15 +1241,15 @@ end function
 // The token at the cursor, kept: good,
 // or the code of what is wrong.
 function next_token
-  takes text: slice of u8,
-  inout now: cursor,
-  inout tokens: slice of token,
-  inout points: slice of u32,
-  inout work: slice of u32
+  takes view text: slice of u8,
+  edit now: cursor,
+  edit tokens: slice of token,
+  edit points: slice of u32,
+  edit work: slice of u32
   returns literal
  let found: token =
    token_at_place(text, now,
-   inout points, inout work);
+   edit points, edit work);
  if equal(found.last, missing) then
   let letter: u8 =
     byte_at(text, place: now.place);
@@ -1264,7 +1273,7 @@ function next_token
  mutable kept: token = found;
  set kept.line to now.line;
  set kept.column to now.column;
- put_token(inout tokens, inout now,
+ put_token(edit tokens, edit now,
    found: kept);
  set now.column to add(now.column,
    subtract(found.last, found.first));
@@ -1277,9 +1286,10 @@ end function
 // The token that begins at the cursor,
 // or one ending at missing.
 function token_at_place
-  takes text: slice of u8, now: cursor,
-  inout points: slice of u32,
-  inout work: slice of u32 returns token
+  takes view text: slice of u8,
+  view now: cursor,
+  edit points: slice of u32,
+  edit work: slice of u32 returns token
  let place: u64 = now.place;
  let floating: u64 =
    float_at(text, place);
@@ -1307,8 +1317,8 @@ function token_at_place
  let letter: u8 = byte_at(text, place);
  if equal(letter, '"') then
   let last: u64 =
-    string_at(text, place, inout points,
-    inout work);
+    string_at(text, place, edit points,
+    edit work);
   return plain_token(
     kind: token_kind.text, first: place,
     last);

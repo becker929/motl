@@ -14,19 +14,19 @@ choice note
 end choice
 
 function send_all
-  takes inout notes: queue of note,
-  count: u64
+  takes edit notes: queue of note,
+  view count: u64
  mutable pitch: u64 = 1;
  while less_or_equal(pitch, count) do
   let one: note = make note.play(pitch);
-  queue_send(inout messages: notes,
+  queue_send(edit messages: notes,
     message: one) otherwise
    continue;
   end otherwise
   set pitch to add(pitch, 1);
  end while
  while true do
-  queue_send(inout messages: notes,
+  queue_send(edit messages: notes,
     message: note.done) otherwise
    continue;
   end otherwise
@@ -36,7 +36,7 @@ end function
 
 // The pitch a note plays, or none when
 // it says done.
-function pitch_of takes next: note
+function pitch_of takes view next: note
   returns optional u64
  match next
   when note.play as sound then
@@ -47,13 +47,13 @@ function pitch_of takes next: note
 end function
 
 function take_all
-  takes inout notes: queue of note,
-  inout total: u64, inout good: bool
+  takes edit notes: queue of note,
+  edit total: u64, edit good: bool
  mutable last: u64 = 0;
  while true do
   let next: note =
     queue_receive(
-    inout messages: notes) otherwise
+    edit messages: notes) otherwise
    continue;
   end otherwise
   let key: u64 =
@@ -79,9 +79,9 @@ function main
  mutable total: u64 = 0;
  mutable good: bool = true;
  together
-  send_all(inout notes, count: 1_000);
-  take_all(inout notes, inout total,
-    inout good);
+  send_all(edit notes, count: 1_000);
+  take_all(edit notes, edit total,
+    edit good);
  end together
  print_u64(value: total);
  print(text: " ");
@@ -90,7 +90,7 @@ function main
  // the message that said done was the
  // last
  let rest: optional note =
-   queue_receive(inout messages: notes);
+   queue_receive(edit messages: notes);
  print_bool(
    value: is_some(value: rest));
  print(text: "\n");

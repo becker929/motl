@@ -1,8 +1,0 @@
-// expect: error not_a_place 7:20
-function bump takes inout count: i64
- set count to add(count, 1);
-end function
-
-function main
- bump(inout count: 5);
-end function

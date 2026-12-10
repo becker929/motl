@@ -110,7 +110,7 @@ pub fn is_builtin(name: &str) -> bool {
 
 pub fn builtin(name: &str) -> Option<Builtin> {
     use Group::*;
-    use Mode::Let;
+    use Mode::View;
     use SharedResult::*;
     let shared = |group, arity, result| Some(Builtin::Shared(Shared { group, arity, result }));
     let fixed = |params: Vec<(Mode, Type)>, result: Type, fails: Option<usize>| {
@@ -138,8 +138,8 @@ pub fn builtin(name: &str) -> Option<Builtin> {
         "equal" | "not_equal" => shared(Equatable, 2, Bool),
         "less" | "less_or_equal" | "greater" | "greater_or_equal" => shared(Num, 2, Bool),
         "expect_equal" => shared(IntOrBool, 2, Void),
-        "and" | "or" => fixed(vec![(Let, Type::Bool), (Let, Type::Bool)], Type::Bool, None),
-        "not" => fixed(vec![(Let, Type::Bool)], Type::Bool, None),
+        "and" | "or" => fixed(vec![(View, Type::Bool), (View, Type::Bool)], Type::Bool, None),
+        "not" => fixed(vec![(View, Type::Bool)], Type::Bool, None),
         "print" => Some(Builtin::Special(Special::Print)),
         "length" => Some(Builtin::Special(Special::Len)),
         "fill" => Some(Builtin::Special(Special::Fill)),

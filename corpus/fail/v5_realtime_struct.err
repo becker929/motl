@@ -1,2 +1,2 @@
 error: syntax_error at 3:10: Expected `function` after `realtime`, found `struct`.
-  help: `realtime` marks a function that may run on an audio thread: `realtime function next_sample takes phase: f64 returns f64`. Only a function can be real-time.
+  help: `realtime` marks a function that may run on an audio thread: `realtime function next_sample takes view phase: f64 returns f64`. Only a function can be real-time.

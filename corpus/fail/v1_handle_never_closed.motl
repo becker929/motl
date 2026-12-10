@@ -11,8 +11,8 @@ function main
  mutable buffer: array 4 of u8 =
    fill(value: 0);
  let got: u64 =
-   file_read(inout handle: document,
-   inout buffer: buffer from 0 until 4) otherwise
+   file_read(edit handle: document,
+   edit buffer: buffer from 0 until 4) otherwise
   exit(code: 1);
  end otherwise
  print_u64(value: got);

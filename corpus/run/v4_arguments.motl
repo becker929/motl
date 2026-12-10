@@ -2,7 +2,8 @@
 // arguments: in.wav -14 longer_than_eight
 // argument_count and argument_copy
 // (SPEC.md section 9.5).
-function show takes code: argument_error
+function show
+  takes view code: argument_error
  match code
   when argument_error.missing then
    print(text: "missing\n");
@@ -21,7 +22,7 @@ function main
  for index in 0 until last do
   let size: u64 =
     argument_copy(index,
-    inout buffer) otherwise
+    edit buffer) otherwise
    show(code: failure);
    continue;
   end otherwise

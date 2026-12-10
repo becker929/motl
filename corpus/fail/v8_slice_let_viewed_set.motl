@@ -1,5 +1,5 @@
 // expect: error not_assignable 9:6
-// What a named slice views can't change
+// What a named slice reads can't change
 // while the slice is visible.
 function main
  mutable samples: array 8 of f32 =

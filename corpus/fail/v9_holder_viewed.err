@@ -1,0 +1,2 @@
+error: not_assignable at 18:6: `text` can't change while `now`, made on line 15 with `text` passed into it by `view`, is visible.
+  help: `text` was passed into `now` by `view`, and a struct can never outlive what was passed into it by `view` or `edit`. Change `text` after the block that holds `now` ends. Or pass it into an `edit` field.

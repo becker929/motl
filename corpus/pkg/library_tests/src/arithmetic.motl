@@ -1,9 +1,9 @@
-public function square takes amount: i64
-  returns i64
+public function square
+  takes view amount: i64 returns i64
  return multiply(amount, amount);
 end function
 
-function cube takes amount: i64
+function cube takes view amount: i64
   returns i64
  let squared: i64 = square(amount);
  return multiply(amount, squared);

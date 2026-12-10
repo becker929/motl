@@ -4,7 +4,7 @@
 // byte, whatever order the disk keeps
 // (SPEC.md section 9.2).
 function create_file
-  takes path: slice of u8
+  takes view path: slice of u8
  mutable handle: file =
    file_create(path) otherwise
   return;
@@ -14,7 +14,8 @@ function create_file
  end otherwise
 end function
 
-function show takes problem: file_error
+function show
+  takes view problem: file_error
  match problem
   when file_error.not_found then
    print(text: "not found\n");
@@ -39,7 +40,7 @@ end function
 
 // Each name on a line of its own.
 function print_names
-  takes list: slice of u8
+  takes view list: slice of u8
  mutable start: u64 = 0;
  let count: u64 = length(values: list);
  for index in 0 until count do
@@ -53,11 +54,11 @@ function print_names
 end function
 
 function show_list
-  takes path: slice of u8,
-  inout buffer: slice of u8
+  takes view path: slice of u8,
+  edit buffer: slice of u8
  let count: u64 =
    folder_list(path,
-   inout buffer) otherwise
+   edit buffer) otherwise
   show(problem: failure);
   return;
  end otherwise
@@ -75,15 +76,15 @@ function main
  create_file(path: "a b");
  mutable buffer: array 64 of u8 =
    fill(value: 7);
- show_list(path: ".", inout buffer);
+ show_list(path: ".", edit buffer);
  mutable small: array 4 of u8 =
    fill(value: 7);
  show_list(path: ".",
-   inout buffer: small);
+   edit buffer: small);
  print_u64(value: small at 0);
  print(text: "\n");
  show_list(path: "missing",
-   inout buffer);
- show_list(path: "a.txt", inout buffer);
- show_list(path: "", inout buffer);
+   edit buffer);
+ show_list(path: "a.txt", edit buffer);
+ show_list(path: "", edit buffer);
 end function

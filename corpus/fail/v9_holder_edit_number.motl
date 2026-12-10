@@ -1,0 +1,8 @@
+// expect: error mode_mismatch 4:2
+// Only a slice field is edit.
+struct record
+ edit next: u64
+end struct
+
+function main
+end function

@@ -164,15 +164,15 @@ pub struct Place<'p> {
 }
 
 /// An argument evaluated but not yet given to the callee. Most arguments
-/// are values at once; a slice and an `inout` place are read when the
+/// are values at once; a slice and an `edit` place are read when the
 /// call starts, after every argument is evaluated, as C reads them
 /// through pointers.
 pub enum Pending<'p> {
     Value(Value),
     /// A `let` slice: elements `lo` up to `hi` of the place.
     View(Place<'p>, usize, usize),
-    /// An `inout` argument; for a slice parameter, the range.
-    Inout(Place<'p>, Option<(usize, usize)>),
+    /// An `edit` argument; for a slice parameter, the range.
+    Edit(Place<'p>, Option<(usize, usize)>),
     Sink(Place<'p>),
 }
 
@@ -183,7 +183,7 @@ pub enum Shape {
     Slice(usize, usize),
 }
 
-/// An `inout` place lent to a call, to be given back when it returns.
+/// An `edit` place lent to a call, to be given back when it returns.
 pub struct Lent<'p> {
     pub place: Place<'p>,
     pub shape: Option<Shape>,
@@ -546,14 +546,14 @@ impl<'p> Machine<'p> {
         self.turn(f, name, Value::Struct(id, data), &arm.block)
     }
 
-    /// Whether `init` makes a view (SPEC.md section 5.4).
+    /// Whether `init` makes a struct that holds a slice (SPEC.md section 5.4).
     fn is_view(&self, init: &Expr) -> bool {
         matches!(init.kind, ExprKind::Struct { .. })
-            && matches!(self.p.annot.ty.get(init.id), Some(Type::Struct(id)) if self.p.structs.get(*id).is_some_and(|s| s.view))
+            && matches!(self.p.annot.ty.get(init.id), Some(Type::Struct(id)) if self.p.structs.get(*id).is_some_and(|s| s.holder))
     }
 
-    /// Makes a view: each `inout` field takes its place's elements, as
-    /// an `inout` argument does, until the view's block ends.
+    /// Makes a struct that holds a slice: each `edit` field takes its place's elements, as
+    /// an `edit` argument does, until the view's block ends.
     #[allow(clippy::type_complexity)]
     fn view(&mut self, f: &mut Frame<'p>, init: &'p Expr) -> Eval<(Value, Vec<(usize, Place<'p>, Shape)>)> {
         let ExprKind::Struct { fields, modes, .. } = &init.kind else { return Err(bug(init.pos)) };
@@ -565,7 +565,7 @@ impl<'p> Machine<'p> {
             let k = names.iter().position(|(n, _)| n == name).ok_or_else(|| bug(value.pos))?;
             let slice = matches!(names.get(k).map(|n| &n.1), Some(Type::Slice(_)));
             let path = if let (ExprKind::Path(path), true) = (&value.kind, slice) { Some(path) } else { None };
-            let v = match (path, *mode == Mode::Inout) {
+            let v = match (path, *mode == Mode::Edit) {
                 (Some(path), true) => {
                     let (place, lo, hi) = self.slice_or_whole(f, path, value.pos)?;
                     let (view, shape) = into_view(self.take(f, &place, value.pos)?, lo, hi).ok_or_else(|| bug(value.pos))?;
@@ -941,24 +941,24 @@ impl<'p> Machine<'p> {
             };
             let next = match (mode, path) {
                 (Mode::Sink, Some(path)) => Pending::Sink(self.place(f, path, path.parts.len())?),
-                (Mode::Inout, Some(path)) if slice => {
+                (Mode::Edit, Some(path)) if slice => {
                     let (place, lo, hi) = self.slice_or_whole(f, path, e.pos)?;
-                    Pending::Inout(place, Some((lo, hi)))
+                    Pending::Edit(place, Some((lo, hi)))
                 }
-                (Mode::Inout, Some(path)) => Pending::Inout(self.place(f, path, path.parts.len())?, None),
-                (Mode::Let, Some(path)) if slice => {
+                (Mode::Edit, Some(path)) => Pending::Edit(self.place(f, path, path.parts.len())?, None),
+                (Mode::View, Some(path)) if slice => {
                     let (place, lo, hi) = self.slice_or_whole(f, path, e.pos)?;
                     Pending::View(place, lo, hi)
                 }
-                (Mode::Let, _) if slice => {
+                (Mode::View, _) if slice => {
                     // An array made by the expression, passed whole.
                     let v = self.expr(f, e)?;
                     let len = v.elems().ok_or_else(|| bug(e.pos))?.len();
                     Pending::Value(v.view(0, len).ok_or_else(|| bug(e.pos))?)
                 }
-                (Mode::Let, _) => Pending::Value(self.expr(f, e)?),
-                // `inout` and `sink` take places only.
-                (Mode::Inout | Mode::Sink, None) => return Err(bug(e.pos)),
+                (Mode::View, _) => Pending::Value(self.expr(f, e)?),
+                // `edit` and `sink` take places only.
+                (Mode::Edit | Mode::Sink, None) => return Err(bug(e.pos)),
             };
             out.push(next);
         }
@@ -977,7 +977,7 @@ impl<'p> Machine<'p> {
     }
 
     /// Gives the arguments to the callee: reads the slices and takes the
-    /// `inout` and `sink` places. The caller can't see them during the call,
+    /// `edit` and `sink` places. The caller can't see them during the call,
     /// so taking them is the same as C's pointers.
     #[allow(clippy::type_complexity)]
     pub fn bind(
@@ -998,11 +998,11 @@ impl<'p> Machine<'p> {
                     values.push(self.get(f, &place, pos)?.view(lo, hi).ok_or_else(|| bug(pos))?);
                     lent.push(None);
                 }
-                Pending::Inout(place, None) => {
+                Pending::Edit(place, None) => {
                     values.push(self.take(f, &place, pos)?);
                     lent.push(Some(Lent { place, shape: None }));
                 }
-                Pending::Inout(place, Some((lo, hi))) => {
+                Pending::Edit(place, Some((lo, hi))) => {
                     let (view, shape) = into_view(self.take(f, &place, pos)?, lo, hi).ok_or_else(|| bug(pos))?;
                     values.push(view);
                     lent.push(Some(Lent { place, shape: Some(shape) }));
@@ -1016,7 +1016,7 @@ impl<'p> Machine<'p> {
         Ok((values, lent))
     }
 
-    /// Puts each `inout` argument back where it came from.
+    /// Puts each `edit` argument back where it came from.
     pub fn give_back(&mut self, f: &mut Frame<'p>, values: Vec<Value>, lent: Vec<Option<Lent<'p>>>, pos: Pos) -> Eval<()> {
         for (v, lent) in values.into_iter().zip(lent) {
             let Some(Lent { place, shape }) = lent else { continue };

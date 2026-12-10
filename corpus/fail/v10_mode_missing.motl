@@ -1,0 +1,13 @@
+// expect: error mode_missing 5:26
+// Every parameter in a header says its
+// mode.
+function area
+  takes view width: i64, height: i64
+  returns i64
+ return multiply(width, height);
+end function
+
+function main
+ print_i64(value: area(width: 3,
+   height: 4));
+end function

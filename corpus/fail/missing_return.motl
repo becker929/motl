@@ -1,5 +1,5 @@
 // expect: error missing_return 8
-function pick takes flag: bool
+function pick takes view flag: bool
   returns i64
  if flag then
   return 1;

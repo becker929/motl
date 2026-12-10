@@ -1,5 +1,5 @@
 // expect: error shadowing 3
-function show takes count: i64
+function show takes view count: i64
  let count: i64 = 2;
  print_i64(value: count);
 end function

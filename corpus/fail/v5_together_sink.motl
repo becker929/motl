@@ -1,10 +1,10 @@
 // expect: error exclusive_access 31:13
 // Several calls may take a queue
-// `inout`, but not one that releases
+// `edit`, but not one that releases
 // it.
 function send_one
-  takes inout notes: queue of u8
- queue_send(inout messages: notes,
+  takes edit notes: queue of u8
+ queue_send(edit messages: notes,
    message: 1) otherwise
   return;
  end otherwise
@@ -26,8 +26,8 @@ function main
   exit(code: 1);
  end otherwise
  together
-  send_one(inout notes);
-  send_one(inout notes: other);
+  send_one(edit notes);
+  send_one(edit notes: other);
   close_all(sink notes);
  end together
  queue_release(sink messages: other);

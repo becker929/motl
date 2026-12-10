@@ -16,14 +16,14 @@ end struct
 // Prints the tree of text. waiting is
 // room for one entry a node.
 public function show_tree
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  tree: slice of nodes.node,
-  inout stack: slice of waiting
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view tree: slice of nodes.node,
+  edit stack: slice of waiting
  let whole: nodes.node =
    nodes.node_at(tree, place: 0);
  mutable count: u64 = 0;
- push(inout stack, inout count,
+ push(edit stack, edit count,
    place: whole.first, depth: 0);
  while greater(count, 0) do
   set count to subtract(count, 1);
@@ -36,10 +36,10 @@ public function show_tree
     place: next.place);
   show_node(text, tokens, shown,
     depth: next.depth);
-  push(inout stack, inout count,
+  push(edit stack, edit count,
     place: shown.next,
     depth: next.depth);
-  push(inout stack, inout count,
+  push(edit stack, edit count,
     place: shown.first,
     depth: add(next.depth, 1));
  end while
@@ -48,9 +48,10 @@ end function
 // Puts place on the stack, unless it is
 // no node.
 function push
-  takes inout stack: slice of waiting,
-  inout count: u64,
-  place: nodes.node_id, depth: u64
+  takes edit stack: slice of waiting,
+  edit count: u64,
+  view place: nodes.node_id,
+  view depth: u64
  if equal(place, nodes.no_node) then
   return;
  end if
@@ -63,9 +64,10 @@ end function
 
 // One node's line.
 function show_node
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  shown: nodes.node, depth: u64
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view shown: nodes.node,
+  view depth: u64
  for index in 0 until depth do
   _ = index;
   print(text: " ");
@@ -78,9 +80,9 @@ end function
 // spaces: each kind of node, and how
 // it is shown.
 function show_line
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  shown: nodes.node
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view shown: nodes.node
  let start: nodes.token_id =
    shown.start;
  let name: nodes.token_id = shown.name;
@@ -201,8 +203,8 @@ end function
 // The token at place: a file_end past
 // the end.
 function token_of
-  takes tokens: slice of lexer.token,
-  place: nodes.token_id
+  takes view tokens: slice of lexer.token,
+  view place: nodes.token_id
   returns lexer.token
  let found: lexer.token =
    tokens at place otherwise
@@ -215,8 +217,8 @@ end function
 
 // ` LINE:COLUMN` of the token at place.
 function show_at
-  takes tokens: slice of lexer.token,
-  place: nodes.token_id
+  takes view tokens: slice of lexer.token,
+  view place: nodes.token_id
  let found: lexer.token =
    token_of(tokens, place);
  print(text: " ");
@@ -227,9 +229,9 @@ end function
 
 // ` TEXT` of the token at place.
 function show_text
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  place: nodes.token_id
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view place: nodes.token_id
  let found: lexer.token =
    token_of(tokens, place);
  print(text: " ");
@@ -240,9 +242,9 @@ end function
 // ` LINE:COLUMN NAME` of the token at
 // place.
 function show_name
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  place: nodes.token_id
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view place: nodes.token_id
  show_at(tokens, place);
  show_text(text, tokens, place);
 end function
@@ -250,9 +252,9 @@ end function
 // Whether the token at place is the
 // keyword word.
 function is_word
-  takes tokens: slice of lexer.token,
-  place: nodes.token_id,
-  word: lexer.keyword returns bool
+  takes view tokens: slice of lexer.token,
+  view place: nodes.token_id,
+  view word: lexer.keyword returns bool
  let found: lexer.token =
    token_of(tokens, place);
  let keyword: bool =
@@ -265,22 +267,22 @@ end function
 // ` public` when the item starts with
 // it.
 function show_public
-  takes tokens: slice of lexer.token,
-  shown: nodes.node
+  takes view tokens: slice of lexer.token,
+  view shown: nodes.node
  if is_word(tokens, place: shown.start,
    word: lexer.keyword.public_word) then
   print(text: " public");
  end if
 end function
 
-// ` inout` or ` sink` when the token at
+// ` edit` or ` sink` when the token at
 // place is one.
 function show_mode
-  takes tokens: slice of lexer.token,
-  place: nodes.token_id
+  takes view tokens: slice of lexer.token,
+  view place: nodes.token_id
  if is_word(tokens, place,
-   word: lexer.keyword.inout_word) then
-  print(text: " inout");
+   word: lexer.keyword.edit_word) then
+  print(text: " edit");
  end if
  if is_word(tokens, place,
    word: lexer.keyword.sink_word) then
@@ -291,9 +293,9 @@ end function
 // `use L:C a.b`: the names, with their
 // dots.
 function show_use
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  shown: nodes.node
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view shown: nodes.node
  print(text: "use");
  show_at(tokens, place: shown.start);
  print(text: " ");
@@ -309,9 +311,9 @@ end function
 // `function L:C NAME`, and whether it
 // is public and realtime.
 function show_function
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  shown: nodes.node
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view shown: nodes.node
  print(text: "function");
  show_name(text, tokens,
    place: shown.name);
@@ -327,9 +329,9 @@ end function
 // `name L:C NAME`, or `name L:C
 // MODULE.NAME L:C`.
 function show_named
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  shown: nodes.node
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view shown: nodes.node
  print(text: "name");
  show_name(text, tokens,
    place: shown.start);
@@ -348,8 +350,8 @@ end function
 // `otherwise L:C`, and where it names
 // `failure` if it does.
 function show_handler
-  takes tokens: slice of lexer.token,
-  shown: nodes.node
+  takes view tokens: slice of lexer.token,
+  view shown: nodes.node
  print(text: "otherwise");
  show_at(tokens, place: shown.start);
  if equal(shown.name,
@@ -363,8 +365,8 @@ end function
 // An integer's value: a character's is
 // its byte.
 function value_of
-  takes text: slice of u8,
-  found: lexer.token returns u64
+  takes view text: slice of u8,
+  view found: lexer.token returns u64
  if equal(found.kind,
    lexer.token_kind.character) then
   return lexer.character_value(text,
@@ -377,9 +379,9 @@ end function
 // `path L:C ROOT`. The `failure` of
 // `otherwise fail;` is at its `fail`.
 function show_path
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  shown: nodes.node
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view shown: nodes.node
  print(text: "path");
  show_at(tokens, place: shown.start);
  if is_word(tokens, place: shown.start,
@@ -394,8 +396,8 @@ end function
 // `call L:C OPEN CLOSE`, and where its
 // `make` is if it has one.
 function show_call
-  takes tokens: slice of lexer.token,
-  shown: nodes.node
+  takes view tokens: slice of lexer.token,
+  view shown: nodes.node
  print(text: "call");
  show_at(tokens, place: shown.start);
  show_at(tokens, place: shown.name);
@@ -412,9 +414,9 @@ end function
 // `argument L:C`, its mode and its
 // label if it has them.
 function show_argument
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  shown: nodes.node
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view shown: nodes.node
  print(text: "argument");
  show_at(tokens, place: shown.start);
  show_mode(tokens, place: shown.start);
@@ -429,9 +431,9 @@ end function
 
 // The word of the token at place.
 function show_word
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  place: nodes.token_id
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view place: nodes.token_id
  let found: lexer.token =
    token_of(tokens, place);
  print_bytes(
@@ -441,9 +443,9 @@ end function
 // `parameter L:C NAME`, and its mode
 // if it has one.
 function show_parameter
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  shown: nodes.node
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view shown: nodes.node
  print(text: "parameter");
  show_name(text, tokens,
    place: shown.name);
@@ -455,9 +457,9 @@ end function
 // then `L:C NAME`, and whether it is
 // public.
 function show_declared
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  shown: nodes.node
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view shown: nodes.node
  show_word(text, tokens,
    place: wrap_subtract(shown.name, 1));
  show_name(text, tokens,
@@ -468,9 +470,9 @@ end function
 // `number L:C NAME L:C BASE`, and
 // whether it is public.
 function show_number
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  shown: nodes.node
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view shown: nodes.node
  print(text: "number");
  show_name(text, tokens,
    place: shown.name);
@@ -481,9 +483,9 @@ end function
 
 // `array L:C SIZE`, or `-` for no size.
 function show_array
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  shown: nodes.node
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view shown: nodes.node
  print(text: "array");
  show_at(tokens, place: shown.start);
  if equal(shown.name,
@@ -497,9 +499,9 @@ end function
 
 // `integer L:C VALUE`.
 function show_integer
-  takes text: slice of u8,
-  tokens: slice of lexer.token,
-  shown: nodes.node
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view shown: nodes.node
  let found: lexer.token =
    token_of(tokens, place: shown.start);
  print(text: "integer");

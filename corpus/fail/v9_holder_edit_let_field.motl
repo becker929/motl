@@ -1,0 +1,20 @@
+// expect: error not_assignable 16:23
+// A field without edit is never passed
+// edit.
+struct record
+ text: slice of u8
+ edit counts: slice of u64
+ next: u64
+end struct
+
+function clear
+  takes edit text: slice of u8
+ _ = text;
+end function
+
+function show takes edit now: record
+ clear(edit text: now.text);
+end function
+
+function main
+end function

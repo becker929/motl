@@ -31,7 +31,7 @@ constant frames: u64 = 64;
 // Sample `index` of block `block`:
 // never 0, so silence would show.
 realtime function tone
-  takes block: u64, index: u64
+  takes view block: u64, view index: u64
   returns f32
  let start: u64 = multiply(block, 64);
  let place: u64 = add(start, index);
@@ -42,8 +42,8 @@ end function
 
 // Fills `samples` with block `block`.
 realtime function fill_block
-  takes inout samples: slice of f32,
-  block: u64
+  takes edit samples: slice of f32,
+  view block: u64
  let count: u64 =
    length(values: samples);
  for index in 0 until count do
@@ -53,12 +53,12 @@ realtime function fill_block
 end function
 
 realtime function play
-  takes inout device: audio,
-  inout samples: slice of f32
+  takes edit device: audio,
+  edit samples: slice of f32
   fails audio_error
  for block in 0 until blocks do
-  fill_block(inout samples, block);
-  audio_write(inout device,
+  fill_block(edit samples, block);
+  audio_write(edit device,
     samples) otherwise fail;
  end for
 end function
@@ -66,8 +66,8 @@ end function
 // The little-endian u32 at `position`,
 // or 0 past the end.
 function word_at
-  takes bytes: slice of u8,
-  position: u64 returns u32
+  takes view bytes: slice of u8,
+  view position: u64 returns u32
  mutable word: u32 = 0;
  mutable place: u64 = add(position, 4);
  while greater(place, position) do
@@ -86,8 +86,8 @@ end function
 // Sample `index` of the f32 samples in
 // `bytes`: 0.0 past the end.
 function sample_at
-  takes bytes: slice of u8, index: u64
-  returns f32
+  takes view bytes: slice of u8,
+  view index: u64 returns f32
  let position: u64 = multiply(index, 4);
  let raw: u32 =
    word_at(bytes, position);
@@ -97,8 +97,8 @@ end function
 // Whether `bytes` holds block `block`,
 // the next block in order.
 function is_next
-  takes bytes: slice of u8, block: u64
-  returns bool
+  takes view bytes: slice of u8,
+  view block: u64 returns bool
  if not(less(block, blocks)) then
   return false;
  end if
@@ -115,7 +115,8 @@ end function
 
 // Whether `bytes` holds only silence.
 function is_silent
-  takes bytes: slice of u8 returns bool
+  takes view bytes: slice of u8
+  returns bool
  for index in 0 until frames do
   let got: f32 =
     sample_at(bytes, index);
@@ -129,15 +130,15 @@ end function
 // Reads until `buffer` is full or the
 // file ends; how many bytes came.
 function read_full
-  takes inout handle: file,
-  inout buffer: slice of u8 returns u64
+  takes edit handle: file,
+  edit buffer: slice of u8 returns u64
   fails file_error
  let size: u64 = length(values: buffer);
  mutable count: u64 = 0;
  while less(count, size) do
   let got: u64 =
-    file_read(inout handle,
-    inout buffer: buffer from count until size) otherwise fail;
+    file_read(edit handle,
+    edit buffer: buffer from count until size) otherwise fail;
   if equal(got, 0) then
    break;
   end if
@@ -158,8 +159,8 @@ function main
    fill(value: 0.0);
  let start: u64 =
    clock_monotonic_nanoseconds();
- play(inout device,
-   inout samples) otherwise
+ play(edit device,
+   edit samples) otherwise
   print(text: "write failed\n");
   exit(code: 1);
  end otherwise
@@ -167,7 +168,7 @@ function main
    clock_monotonic_nanoseconds();
  let time: u64 = subtract(later, start);
  let late: u64 =
-   audio_late_blocks(inout device);
+   audio_late_blocks(edit device);
  audio_close(sink device) otherwise
   print(text: "close failed\n");
   exit(code: 1);
@@ -192,8 +193,8 @@ function main
  mutable block: array 256 of u8 =
    fill(value: 0);
  let got: u64 =
-   read_full(inout handle,
-   inout buffer: header) otherwise
+   read_full(edit handle,
+   edit buffer: header) otherwise
   exit(code: 1);
  end otherwise
  // the data's size, after `data`
@@ -207,8 +208,8 @@ function main
  mutable good: bool = equal(got, 44);
  while true do
   let count: u64 =
-    read_full(inout handle,
-    inout buffer: block) otherwise
+    read_full(edit handle,
+    edit buffer: block) otherwise
    exit(code: 1);
   end otherwise
   if equal(count, 0) then

@@ -1,2 +1,2 @@
-error: syntax_error at 4:34: `inout` goes before the label, not after it.
-  help: Write `inout values: value`. The mode comes first, as in a parameter: `inout values: buffer`.
+error: syntax_error at 4:34: `edit` goes before the label, not after it.
+  help: Write `edit values: value`. The mode comes first, as in a parameter: `edit values: buffer`.

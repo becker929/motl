@@ -35,7 +35,7 @@ constant block_samples: u64 = 32;
 // Sample `index` of block `block`:
 // never 0, so silence would show.
 function tone
-  takes block: u64, index: u64
+  takes view block: u64, view index: u64
   returns f32
  let start: u64 =
    multiply(block, block_samples);
@@ -47,8 +47,8 @@ end function
 
 // Fills `samples` with block `block`.
 function fill_block
-  takes inout samples: slice of f32,
-  block: u64
+  takes edit samples: slice of f32,
+  view block: u64
  let count: u64 =
    length(values: samples);
  for index in 0 until count do
@@ -60,8 +60,8 @@ end function
 // The little-endian u32 at `position`,
 // or 0 past the end.
 function word_at
-  takes bytes: slice of u8,
-  position: u64 returns u32
+  takes view bytes: slice of u8,
+  view position: u64 returns u32
  mutable word: u32 = 0;
  mutable place: u64 = add(position, 4);
  while greater(place, position) do
@@ -80,8 +80,8 @@ end function
 // Whether `bytes` holds block `block`
 // where the file puts it.
 function holds_block
-  takes bytes: slice of u8, block: u64
-  returns bool
+  takes view bytes: slice of u8,
+  view block: u64 returns bool
  let start: u64 =
    multiply(block, block_samples);
  for index in 0 until block_samples do
@@ -103,8 +103,9 @@ end function
 // channels; true if that fails with
 // `expected`.
 function check_record
-  takes channels: u32,
-  expected: audio_error returns bool
+  takes view channels: u32,
+  view expected: audio_error
+  returns bool
  mutable device: audio =
    audio_record(path, rate: 8_000,
    channels, frames: 16,
@@ -120,9 +121,10 @@ end function
 // Writes `samples`; true if that fails
 // with `bad_block`.
 function check_block
-  takes inout device: audio,
-  samples: slice of f32 returns bool
- audio_write(inout device,
+  takes edit device: audio,
+  view samples: slice of f32
+  returns bool
+ audio_write(edit device,
    samples) otherwise
   return equal(failure,
     audio_error.bad_block);
@@ -147,8 +149,8 @@ function main
  mutable samples: array 32 of f32 =
    fill(value: 0.0);
  for block in 0 until blocks do
-  fill_block(inout samples, block);
-  audio_write(inout device,
+  fill_block(edit samples, block);
+  audio_write(edit device,
     samples) otherwise
    print(text: "write failed\n");
    exit(code: 1);
@@ -158,14 +160,14 @@ function main
  // 31 samples is not one, and is not
  // written
  let bad: bool =
-   check_block(inout device,
+   check_block(edit device,
    samples: samples from 0 until 31);
  print_bool(value: bad);
  print(text: "\n");
  // an unpaced recording never waits, so
  // no block is late
  let late: u64 =
-   audio_late_blocks(inout device);
+   audio_late_blocks(edit device);
  print_u64(value: late);
  print(text: "\n");
  audio_close(sink device) otherwise
@@ -184,7 +186,7 @@ function main
   exit(code: 1);
  end otherwise
  let size: u64 =
-   file_size(inout handle) otherwise
+   file_size(edit handle) otherwise
   exit(code: 1);
  end otherwise
  print_u64(value: size);
@@ -194,8 +196,8 @@ function main
  mutable count: u64 = 0;
  while less(count, 512) do
   let got: u64 =
-    file_read(inout handle,
-    inout buffer: bytes from count until 512) otherwise
+    file_read(edit handle,
+    edit buffer: bytes from count until 512) otherwise
    exit(code: 1);
   end otherwise
   if equal(got, 0) then

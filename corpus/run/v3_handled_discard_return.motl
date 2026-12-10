@@ -5,7 +5,7 @@ choice check_error
  negative
 end choice
 
-function check takes value: i64
+function check takes view value: i64
   returns i64 fails check_error
  if less(value, 0) then
   fail check_error.negative;
@@ -13,14 +13,14 @@ function check takes value: i64
  return value;
 end function
 
-function double takes amount: i64
+function double takes view amount: i64
   returns i64 fails check_error
  let value: i64 = multiply(amount, 2);
  return check(value) otherwise fail;
 end function
 
 function first
-  takes values: slice of i64
+  takes view values: slice of i64
   returns optional i64
  let head: i64 = values at 0 otherwise
   return none;
@@ -29,13 +29,14 @@ function first
 end function
 
 function first_or_zero
-  takes values: slice of i64 returns i64
+  takes view values: slice of i64
+  returns i64
  return first(values) otherwise
   return 0;
  end otherwise
 end function
 
-function show takes value: i64
+function show takes view value: i64
  _ = check(value) otherwise
   print_bool(
     value: equal(failure,

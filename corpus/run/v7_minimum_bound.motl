@@ -4,7 +4,8 @@
 // a guard it proves an index below
 // either (SPEC.md section 7.3).
 function show
-  takes values: slice of u64, count: u64
+  takes view values: slice of u64,
+  view count: u64
  let size: u64 = length(values);
  for index in 0 until minimum(count,
    size) do
@@ -14,8 +15,9 @@ function show
 end function
 
 function nested
-  takes values: slice of u64,
-  count: u64, other: array 4 of u64
+  takes view values: slice of u64,
+  view count: u64,
+  view other: array 4 of u64
  let size: u64 = length(values);
  // a minimum of a minimum, and a
  // literal no larger than the array
@@ -29,8 +31,8 @@ function nested
 end function
 
 function show_one
-  takes values: slice of u64,
-  count: u64, index: u64
+  takes view values: slice of u64,
+  view count: u64, view index: u64
  let size: u64 = length(values);
  if not(
    less(index,

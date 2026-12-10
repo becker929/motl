@@ -4,14 +4,14 @@
 // each checks its own limit. The
 // limits are 6 and 3, so the call of
 // second at depth 4 traps.
-function first takes level: u64
+function first takes view level: u64
   recurses 6
  print_u64(value: level);
  print(text: " first\n");
  second(level: add(level, 1));
 end function
 
-function second takes level: u64
+function second takes view level: u64
   recurses 3
  print_u64(value: level);
  print(text: " second\n");

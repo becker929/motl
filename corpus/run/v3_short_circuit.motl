@@ -2,7 +2,7 @@
 // `and` and `or` run their second
 // argument only when it decides the
 // result.
-function loud takes answer: bool
+function loud takes view answer: bool
   returns bool
  print(text: "!");
  return answer;

@@ -11,7 +11,7 @@ struct shape
 end struct
 
 function length_squared
-  takes place: point returns i64
+  takes view place: point returns i64
  let east: i64 = place.east;
  let north: i64 = place.north;
  let wide: i64 = multiply(east, east);

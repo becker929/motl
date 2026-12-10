@@ -3,8 +3,8 @@
 // nothing about another slice (SPEC.md
 // section 7.3).
 function copy_values
-  takes inout target: slice of u64,
-  source: slice of u64
+  takes edit target: slice of u64,
+  view source: slice of u64
  let count: u64 =
    length(values: target);
  for index in 0 until count do
@@ -18,7 +18,7 @@ function main
    fill(value: 0);
  let other: array 2 of u64 =
    fill(value: 1);
- copy_values(inout target: numbers,
+ copy_values(edit target: numbers,
    source: other);
  print_u64(value: numbers at 0);
 end function

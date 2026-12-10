@@ -5,8 +5,8 @@ struct point
 end struct
 
 function multiply_point
-  takes origin: point, factor: i64
-  returns point
+  takes view origin: point,
+  view factor: i64 returns point
  mutable numbers: array 2 of i64 =
    array(origin.east, origin.north);
  for index in 0 until length(

@@ -14,7 +14,7 @@ struct step
 end struct
 
 function number_all
-  takes inout values: slice of f32
+  takes edit values: slice of f32
  for index in 0 until length(values) do
   let value: f32 = convert index to f32;
   set values at index to value;
@@ -22,7 +22,8 @@ function number_all
 end function
 
 function total
-  takes values: slice of f32 returns f64
+  takes view values: slice of f32
+  returns f64
  mutable sum: f64 = 0.0;
  for value in values do
   let wide: f64 = convert value to f64;
@@ -32,9 +33,9 @@ function total
 end function
 
 function take_extra
-  takes inout memory: region returns u64
+  takes edit memory: region returns u64
  mutable extra: slice of u64 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: 3) otherwise
   return 0;
  end otherwise
@@ -47,7 +48,8 @@ function take_extra
  return sum;
 end function
 
-function show_step takes current: step
+function show_step
+  takes view current: step
  print_u64(value: current.beat);
  print(text: " ");
  match current.sound
@@ -62,7 +64,8 @@ function show_step takes current: step
  print(text: "\n");
 end function
 
-function show takes code: memory_error
+function show
+  takes view code: memory_error
  match code
   when memory_error.no_room then
    print(
@@ -79,7 +82,7 @@ function main
   return;
  end otherwise
  mutable samples: slice of f32 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: 8) otherwise
   print(text: "no room\n");
   region_release(sink memory);
@@ -88,7 +91,7 @@ function main
  let zero: f64 = total(values: samples);
  print_f64(value: zero);
  print(text: "\n");
- number_all(inout values: samples);
+ number_all(edit values: samples);
  let sum: f64 = total(values: samples);
  print_f64(value: sum);
  print(text: " ");
@@ -102,7 +105,7 @@ function main
  print_u64(value: size);
  print(text: "\n");
  mutable steps: slice of step =
-   region_take(inout memory,
+   region_take(edit memory,
    count: 2) otherwise
   print(text: "no room\n");
   region_release(sink memory);
@@ -122,11 +125,11 @@ function main
   show_step(current);
  end for
  let extra: u64 =
-   take_extra(inout memory);
+   take_extra(edit memory);
  print_u64(value: extra);
  print(text: "\n");
  mutable values: slice of f64 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: 1_000_000) otherwise
   show(code: failure);
   region_release(sink memory);

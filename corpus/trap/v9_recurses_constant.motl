@@ -6,14 +6,15 @@
 // (SPEC.md section 8.8).
 constant count_depth: u64 = 10;
 
-function count_odd takes count: u64
+function count_odd takes view count: u64
   recurses count_depth
  print_u64(value: count);
  print(text: "\n");
  count_even(count: add(count, 1));
 end function
 
-function count_even takes count: u64
+function count_even
+  takes view count: u64
   recurses count_depth
  print_u64(value: count);
  print(text: "\n");

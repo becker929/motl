@@ -1,0 +1,11 @@
+// expect: error syntax_error 5:14
+// edit is a keyword, so it names
+// nothing.
+function bump
+  takes view edit: u64 returns u64
+ return add(edit, 1);
+end function
+
+function main
+ print_u64(value: bump(edit: 1));
+end function

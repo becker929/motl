@@ -8,7 +8,7 @@ function main
   return;
  end otherwise
  if equal(
-   audio_late_blocks(inout device),
+   audio_late_blocks(edit device),
    0) then
   print(text: "on time\n");
  end if

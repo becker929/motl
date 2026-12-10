@@ -2,8 +2,8 @@
 // An index is proven in range, or it
 // has a handler.
 function pick
-  takes values: slice of i64, place: u64
-  returns i64
+  takes view values: slice of i64,
+  view place: u64 returns i64
  if less(place, length(values)) then
   return values at place;
  end if
@@ -13,8 +13,8 @@ function pick
 end function
 
 function write_at
-  takes inout values: slice of i64,
-  place: u64
+  takes edit values: slice of i64,
+  view place: u64
  set values at place to 9 otherwise
   print(text: " missed");
   return;
@@ -47,7 +47,7 @@ function main
    and(less(place, count),
    equal(values at place, 0));
  print_bool(value: zero);
- write_at(inout values, place);
+ write_at(edit values, place);
  let found: i64 =
    values at place otherwise
   print(text: " none");

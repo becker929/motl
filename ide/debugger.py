@@ -69,7 +69,7 @@ class Session:
                 'motl': bool(path and path.endswith('.motl') and c_fn[:2] in ('m_', 't_'))}
 
     def value(self, v, depth):
-        # An inout parameter is a pointer in C; show what it points at, as MotL does.
+        # An edit parameter is a pointer in C; show what it points at, as MotL does.
         if v.GetType().IsPointerType() and depth == 0:
             name = v.GetName()
             v = v.Dereference()

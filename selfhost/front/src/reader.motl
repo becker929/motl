@@ -27,8 +27,9 @@ public choice parse_error
  stopped
 end choice
 
-// Where the parser is: a view of the
-// file's text, its tokens and the tree
+// Where the parser is: a struct that
+// holds the file's text, its tokens and
+// the tree
 // (SPEC.md section 5.4). next is the
 // next token and count how many there
 // are.
@@ -42,8 +43,8 @@ end choice
 // many nodes the tree holds.
 public struct reader
  text: slice of u8
- inout tokens: slice of lexer.token
- inout tree: slice of nodes.node
+ edit tokens: slice of lexer.token
+ edit tree: slice of nodes.node
  next: nodes.token_id
  count: nodes.token_id
  level: u64
@@ -66,8 +67,8 @@ end struct
 // The token at place, or the last one
 // past the end.
 public function token_at
-  takes now: reader,
-  place: nodes.token_id
+  takes view now: reader,
+  view place: nodes.token_id
   returns lexer.token
  let last: nodes.token_id =
    subtract(now.count, 1);
@@ -83,22 +84,24 @@ public function token_at
 end function
 
 // The next token.
-public function peek takes now: reader
+public function peek
+  takes view now: reader
   returns lexer.token
  return token_at(now, place: now.next);
 end function
 
 // The token after the next one.
 public function peek_after
-  takes now: reader returns lexer.token
+  takes view now: reader
+  returns lexer.token
  return token_at(now,
    place: add(now.next, 1));
 end function
 
 // Whether found is the keyword word.
 public function is_word
-  takes found: lexer.token,
-  word: lexer.keyword returns bool
+  takes view found: lexer.token,
+  view word: lexer.keyword returns bool
  let keyword: bool =
    equal(found.kind,
    lexer.token_kind.keyword);
@@ -108,8 +111,8 @@ end function
 
 // Whether found is the mark sign.
 public function is_sign
-  takes found: lexer.token,
-  sign: lexer.mark returns bool
+  takes view found: lexer.token,
+  view sign: lexer.mark returns bool
  let mark: bool =
    equal(found.kind,
    lexer.token_kind.mark);
@@ -118,7 +121,8 @@ public function is_sign
 end function
 
 public function is_name
-  takes found: lexer.token returns bool
+  takes view found: lexer.token
+  returns bool
  return equal(found.kind,
    lexer.token_kind.name);
 end function
@@ -126,8 +130,8 @@ end function
 // Whether the next token is the
 // keyword word.
 public function next_is
-  takes now: reader, word: lexer.keyword
-  returns bool
+  takes view now: reader,
+  view word: lexer.keyword returns bool
  let found: lexer.token = peek(now);
  return is_word(found, word);
 end function
@@ -135,22 +139,22 @@ end function
 // Whether the next token is the mark
 // sign.
 public function next_is_sign
-  takes now: reader, sign: lexer.mark
-  returns bool
+  takes view now: reader,
+  view sign: lexer.mark returns bool
  let found: lexer.token = peek(now);
  return is_sign(found, sign);
 end function
 
 // Whether the next token is a name.
 public function next_is_name
-  takes now: reader returns bool
+  takes view now: reader returns bool
  let found: lexer.token = peek(now);
  return is_name(found);
 end function
 
 // Goes past the next token.
 public function advance
-  takes inout now: reader
+  takes edit now: reader
  if less(add(now.next, 1),
    now.count) then
   set now.next to add(now.next, 1);
@@ -160,10 +164,10 @@ end function
 // Goes past the next token: where it
 // was.
 public function take
-  takes inout now: reader
+  takes edit now: reader
   returns nodes.token_id
  let taken: nodes.token_id = now.next;
- advance(inout now);
+ advance(edit now);
  return taken;
 end function
 
@@ -173,9 +177,10 @@ end function
 // values the message names are already
 // in now.problem.
 public function refuse_at
-  takes inout now: reader,
-  found: nodes.token_id,
-  key: slice of u8 returns parse_error
+  takes edit now: reader,
+  view found: nodes.token_id,
+  view key: slice of u8
+  returns parse_error
  let token: lexer.token =
    token_at(now, place: found);
  if equal(token.kind,
@@ -194,67 +199,70 @@ end function
 // Stops with the lexing problem, at the
 // broken token that stands for it.
 public function refuse_lexing
-  takes inout now: reader
+  takes edit now: reader
   returns parse_error
- return refuse(inout now,
+ return refuse(edit now,
    key: "internal_error");
 end function
 
 // Stops at the next token with the
 // problem key.
 public function refuse
-  takes inout now: reader,
-  key: slice of u8 returns parse_error
- return refuse_at(inout now,
+  takes edit now: reader,
+  view key: slice of u8
+  returns parse_error
+ return refuse_at(edit now,
    found: now.next, key);
 end function
 
 // Takes the keyword word, or refuses
 // with key.
 public function expect_word
-  takes inout now: reader,
-  word: lexer.keyword, key: slice of u8
+  takes edit now: reader,
+  view word: lexer.keyword,
+  view key: slice of u8
   returns nodes.token_id
   fails parse_error
  if not(next_is(now, word)) then
-  fail refuse(inout now, key);
+  fail refuse(edit now, key);
  end if
- return take(inout now);
+ return take(edit now);
 end function
 
 // Takes the mark sign, or refuses with
 // key.
 public function expect_sign
-  takes inout now: reader,
-  sign: lexer.mark, key: slice of u8
+  takes edit now: reader,
+  view sign: lexer.mark,
+  view key: slice of u8
   returns nodes.token_id
   fails parse_error
  if not(next_is_sign(now, sign)) then
-  fail refuse(inout now, key);
+  fail refuse(edit now, key);
  end if
- return take(inout now);
+ return take(edit now);
 end function
 
 // Takes a name, or refuses with key.
 public function expect_name
-  takes inout now: reader,
-  key: slice of u8
+  takes edit now: reader,
+  view key: slice of u8
   returns nodes.token_id
   fails parse_error
  if not(next_is_name(now)) then
-  fail refuse(inout now, key);
+  fail refuse(edit now, key);
  end if
- return take(inout now);
+ return take(edit now);
 end function
 
 // One level deeper, for the statement,
 // value or type at the next token.
 public function enter
-  takes inout now: reader
+  takes edit now: reader
   fails parse_error
  if greater_or_equal(now.level,
    most_level) then
-  fail refuse(inout now,
+  fail refuse(edit now,
     key: "nesting_too_deep");
  end if
  set now.level to add(now.level, 1);
@@ -262,7 +270,7 @@ end function
 
 // One level back.
 public function leave
-  takes inout now: reader
+  takes edit now: reader
  set now.level to
    subtract(now.level, 1);
 end function
@@ -271,12 +279,12 @@ end function
 // stored form, depth blocks in. Only a
 // lexing error here is reported.
 public function starter
-  takes inout now: reader, depth: u64
-  fails parse_error
+  takes edit now: reader,
+  view depth: u64 fails parse_error
  mutable found: lexer.token = peek(now);
  if equal(found.kind,
    lexer.token_kind.broken) then
-  fail refuse_lexing(inout now);
+  fail refuse_lexing(edit now);
  end if
  if equal(now.last_line, now.next) then
   return;
@@ -294,24 +302,24 @@ end function
 // A new node of kind that starts at
 // the next token.
 public function begin
-  takes inout now: reader,
-  kind: nodes.node_kind
+  takes edit now: reader,
+  view kind: nodes.node_kind
   returns nodes.node_id
- return begin_at(inout now, kind,
+ return begin_at(edit now, kind,
    start: now.next);
 end function
 
 // A new node of kind that starts at the
 // token start.
 public function begin_at
-  takes inout now: reader,
-  kind: nodes.node_kind,
-  start: nodes.token_id
+  takes edit now: reader,
+  view kind: nodes.node_kind,
+  view start: nodes.token_id
   returns nodes.node_id
  let place: nodes.node_id = now.nodes;
  let fresh: nodes.node =
    nodes.empty_node(kind, start);
- nodes.put_node(inout tree: now.tree,
+ nodes.put_node(edit tree: now.tree,
    place, changed: fresh);
  set now.nodes to add(now.nodes, 1);
  return place;
@@ -319,35 +327,35 @@ end function
 
 // Sets the name of the node at place.
 public function name_node
-  takes inout now: reader,
-  place: nodes.node_id,
-  name: nodes.token_id
+  takes edit now: reader,
+  view place: nodes.node_id,
+  view name: nodes.token_id
  mutable named: nodes.node =
    nodes.node_at(tree: now.tree, place);
  set named.name to name;
- nodes.put_node(inout tree: now.tree,
+ nodes.put_node(edit tree: now.tree,
    place, changed: named);
 end function
 
 // Sets the closing token of the node at
 // place.
 public function close_node
-  takes inout now: reader,
-  place: nodes.node_id,
-  close: nodes.token_id
+  takes edit now: reader,
+  view place: nodes.node_id,
+  view close: nodes.token_id
  mutable closed: nodes.node =
    nodes.node_at(tree: now.tree, place);
  set closed.close to close;
- nodes.put_node(inout tree: now.tree,
+ nodes.put_node(edit tree: now.tree,
    place, changed: closed);
 end function
 
 // Whether the token at place is written
 // as one of the words of list.
 public function spelled
-  takes now: reader,
-  place: nodes.token_id,
-  list: slice of u8 returns bool
+  takes view now: reader,
+  view place: nodes.token_id,
+  view list: slice of u8 returns bool
  let found: lexer.token =
    token_at(now, place);
  let index: u64 =
@@ -360,9 +368,9 @@ end function
 // Adds child to parent's children, in
 // the tree.
 public function attach
-  takes inout now: reader,
-  parent: nodes.node_id,
-  child: nodes.node_id
- nodes.attach(inout tree: now.tree,
+  takes edit now: reader,
+  view parent: nodes.node_id,
+  view child: nodes.node_id
+ nodes.attach(edit tree: now.tree,
    parent, child);
 end function

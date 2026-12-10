@@ -7,7 +7,7 @@ choice problem
  bad
 end choice
 
-function value_of takes amount: u64
+function value_of takes view amount: u64
   returns u64 fails format_error
  if equal(amount, 0) then
   fail format_error.no_room;

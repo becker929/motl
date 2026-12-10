@@ -9,7 +9,7 @@ choice sound
  rest
 end choice
 
-function describe takes hit: sound
+function describe takes view hit: sound
  match hit
   when sound.kick as drum then
    print(text: "kick ");
@@ -23,7 +23,7 @@ function describe takes hit: sound
 end function
 
 // An else that ends: the match ends.
-function has_pitch takes hit: sound
+function has_pitch takes view hit: sound
   returns bool
  match hit
   when sound.kick then

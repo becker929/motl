@@ -1,2 +1,2 @@
 error: wrong_arity at 18:2: `connection_close` takes 2 arguments, but this call gives 1 argument.
-  help: It is written `connection_close takes sink peer: connection, linger_milliseconds: u32 fails net_error`.
+  help: It is written `connection_close takes sink peer: connection, view linger_milliseconds: u32 fails net_error`.

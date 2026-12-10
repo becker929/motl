@@ -1,0 +1,2 @@
+error: slice_position at 13:11: `record` holds a slice, so it can only be the type of a parameter, a `let` or a `mutable`.
+  help: A struct can never outlive what was passed into it by `view` or `edit`. Pass it to a function, or keep the values in a struct without slices.

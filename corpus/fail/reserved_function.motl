@@ -1,7 +1,7 @@
 // expect: error reserved_name 2
 function add
-  takes first: i64, second: i64
-  returns i64
+  takes view first: i64,
+  view second: i64 returns i64
  return subtract(first, negate(second));
 end function
 

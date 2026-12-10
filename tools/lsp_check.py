@@ -171,12 +171,12 @@ def main():
         check(server.diagnostics(doc) == [], 'no error: no diagnostic')
         hovers = [
             (at(doc, text, 'value', 1), 'mutable value: u64'),
-            (at(doc, text, 'text', 0), 'text: slice of u8'),
-            (at(doc, text, 'parse_digits(text)'), 'parse_digits takes text: slice of u8 returns u64 fails parse_error'),
+            (at(doc, text, 'text', 0), 'view text: slice of u8'),
+            (at(doc, text, 'parse_digits(text)'), 'parse_digits takes view text: slice of u8 returns u64 fails parse_error'),
             (at(doc, text, 'less('), 'letter < 48'),
             (at(doc, text, 'add('), 'base + digit'),
             (at(doc, text, 'failure'), 'failure: parse_error'),
-            (at(doc, text, 'print_u64'), 'print_u64 takes value: u64'),
+            (at(doc, text, 'print_u64'), 'print_u64 takes view value: u64'),
         ]
         for params, want in hovers:
             got = server.request('textDocument/hover', params).get('result') or {}
@@ -185,7 +185,7 @@ def main():
         definitions = [
             (at(doc, text, 'letter', 1), position(text, 'letter')),
             (at(doc, text, 'parse_error.bad_digit', 0, len('parse_error.')), position(text, 'bad_digit')),
-            (at(doc, text, 'show(text: good'), position(text, 'show takes')),
+            (at(doc, text, 'show(text: good'), position(text, 'show\n')),
             (at(doc, text, 'good from'), position(text, 'good: array')),
         ]
         for params, want in definitions:

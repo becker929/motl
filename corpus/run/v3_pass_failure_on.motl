@@ -7,16 +7,16 @@ choice parse_error
 end choice
 
 function first_byte
-  takes bytes: slice of u8 returns u8
-  fails parse_error
+  takes view bytes: slice of u8
+  returns u8 fails parse_error
  return bytes at 0 otherwise
   fail parse_error.empty;
  end otherwise
 end function
 
 function second_byte
-  takes bytes: slice of u8 returns u8
-  fails parse_error
+  takes view bytes: slice of u8
+  returns u8 fails parse_error
  let first: u8 =
    first_byte(bytes) otherwise fail;
  return first;

@@ -371,7 +371,7 @@ six: the number 6
 size: how many bytes something takes
 sizes: more than one size
 sleep: pause the program for a time
-slice: a view of part of an array
+slice: part of an array, reached in place without a copy
 slot: a place in an array that holds one value
 small: little in size or value
 smallest: least in size or value

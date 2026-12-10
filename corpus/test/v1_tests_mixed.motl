@@ -1,5 +1,5 @@
 // expect: test 1
-function add_one takes amount: i64
+function add_one takes view amount: i64
   returns i64
  return add(amount, 1);
 end function

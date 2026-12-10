@@ -1,7 +1,7 @@
 // expect: exit 0
 // print_f64 and print_f32 write the
 // fewest digits that read back.
-function show takes value: f64
+function show takes view value: f64
  print_f64(value);
  print(text: "\n");
 end function

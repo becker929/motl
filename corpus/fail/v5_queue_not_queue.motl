@@ -1,9 +1,9 @@
-// expect: error type_mismatch 6:29
+// expect: error type_mismatch 6:28
 // queue_send's first argument must be a
 // queue.
 function main
  mutable count: u64 = 0;
- queue_send(inout messages: count,
+ queue_send(edit messages: count,
    message: 1) otherwise
   return;
  end otherwise

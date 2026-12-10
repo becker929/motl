@@ -21,24 +21,24 @@ constant type_depth: u64 = 201;
 // call this at most 201 times, one
 // inside another: the last is refused.
 public function read_type
-  takes inout now: reader.reader
+  takes edit now: reader.reader
   returns nodes.node_id
   fails reader.parse_error
   recurses type_depth
- reader.enter(inout now) otherwise fail;
+ reader.enter(edit now) otherwise fail;
  let outer: nodes.node_id =
-   type_head(inout now) otherwise fail;
+   type_head(edit now) otherwise fail;
  let read: nodes.node =
    nodes.node_at(tree: now.tree,
    place: outer);
  if not_equal(read.kind,
    nodes.node_kind.named_type) then
   let inner: nodes.node_id =
-    read_type(inout now) otherwise fail;
-  reader.attach(inout now,
-    parent: outer, child: inner);
+    read_type(edit now) otherwise fail;
+  reader.attach(edit now, parent: outer,
+    child: inner);
  end if
- reader.leave(inout now);
+ reader.leave(edit now);
  return outer;
 end function
 
@@ -46,75 +46,76 @@ end function
 // which ends it, or the words before
 // the type inside it.
 function type_head
-  takes inout now: reader.reader
+  takes edit now: reader.reader
   returns nodes.node_id
   fails reader.parse_error
  let found: lexer.token =
    reader.peek(now);
  if reader.is_name(found) then
   return named_type(
-    inout now) otherwise fail;
+    edit now) otherwise fail;
  end if
  if reader.is_word(found,
    word: lexer.keyword.array_word) then
   return array_head(
-    inout now) otherwise fail;
+    edit now) otherwise fail;
  end if
  if reader.is_word(found,
    word: lexer.keyword.optional_word)
    then
   let maybe: nodes.node_id =
-    reader.begin(inout now,
+    reader.begin(edit now,
     kind: nodes.node_kind.optional_type);
-  reader.advance(inout now);
+  reader.advance(edit now);
   return maybe;
  end if
  return of_head(
-   inout now) otherwise fail;
+   edit now) otherwise fail;
 end function
 
 // `slice of`, `queue of` or
 // `table of`.
 function of_head
-  takes inout now: reader.reader
+  takes edit now: reader.reader
   returns nodes.node_id
   fails reader.parse_error
  let found: lexer.token =
    reader.peek(now);
  if reader.is_word(found,
    word: lexer.keyword.slice_word) then
-  return word_then_of(inout now,
+  return word_then_of(edit now,
     kind: nodes.node_kind.slice_type,
     key: "syntax.slice_of") otherwise fail;
  end if
  if reader.is_word(found,
    word: lexer.keyword.queue_word) then
-  return word_then_of(inout now,
+  return word_then_of(edit now,
     kind: nodes.node_kind.queue_type,
     key: "syntax.queue_of") otherwise fail;
  end if
  if reader.is_word(found,
    word: lexer.keyword.table_word) then
-  return word_then_of(inout now,
+  return word_then_of(edit now,
     kind: nodes.node_kind.table_type,
     key: "syntax.table_of") otherwise fail;
  end if
- fail reader.refuse(inout now,
+ fail reader.refuse(edit now,
    key: "syntax.type");
 end function
 
 // A word, then `of`, or key: a node of
 // kind.
 function word_then_of
-  takes inout now: reader.reader,
-  kind: nodes.node_kind,
-  key: slice of u8 returns nodes.node_id
+  takes edit now: reader.reader,
+  view kind: nodes.node_kind,
+  view key: slice of u8
+  returns nodes.node_id
   fails reader.parse_error
  let head: nodes.node_id =
-   reader.begin(inout now, kind);
- reader.advance(inout now);
+   reader.begin(edit now, kind);
+ reader.advance(edit now);
  _ =
-   reader.expect_word(inout now,
+   reader.expect_word(edit now,
    word: lexer.keyword.of_word,
    key) otherwise fail;
  return head;
@@ -122,35 +123,35 @@ end function
 
 // `array N of` or `array of`.
 function array_head
-  takes inout now: reader.reader
+  takes edit now: reader.reader
   returns nodes.node_id
   fails reader.parse_error
  let sized: nodes.node_id =
-   reader.begin(inout now,
+   reader.begin(edit now,
    kind: nodes.node_kind.array_type);
- reader.advance(inout now);
+ reader.advance(edit now);
  if reader.next_is(now,
    word: lexer.keyword.of_word) then
-  reader.advance(inout now);
+  reader.advance(edit now);
   return sized;
  end if
  let size: lexer.token =
    reader.peek(now);
  if not_equal(size.kind,
    lexer.token_kind.integer) then
-  fail reader.refuse(inout now,
+  fail reader.refuse(edit now,
     key: "syntax.array_size");
  end if
  if size.overflow then
-  fail reader.refuse(inout now,
+  fail reader.refuse(edit now,
     key: "literal_overflow");
  end if
  let size_token: nodes.token_id =
-   reader.take(inout now);
- reader.name_node(inout now,
+   reader.take(edit now);
+ reader.name_node(edit now,
    place: sized, name: size_token);
  _ =
-   reader.expect_word(inout now,
+   reader.expect_word(edit now,
    word: lexer.keyword.of_word,
    key: "syntax.array_of") otherwise fail;
  return sized;
@@ -159,23 +160,23 @@ end function
 // IDENT [ "." IDENT ]: a type's name,
 // and its module's if it has one.
 function named_type
-  takes inout now: reader.reader
+  takes edit now: reader.reader
   returns nodes.node_id
   fails reader.parse_error
  let named: nodes.node_id =
-   reader.begin(inout now,
+   reader.begin(edit now,
    kind: nodes.node_kind.named_type);
- reader.advance(inout now);
+ reader.advance(edit now);
  if not(
    reader.next_is_sign(now,
    sign: lexer.mark.dot)) then
   return named;
  end if
- reader.advance(inout now);
+ reader.advance(edit now);
  let inner: nodes.token_id =
-   reader.expect_name(inout now,
+   reader.expect_name(edit now,
    key: "syntax.type_after_dot") otherwise fail;
- reader.name_node(inout now,
+ reader.name_node(edit now,
    place: named, name: inner);
  return named;
 end function

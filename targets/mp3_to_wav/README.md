@@ -22,4 +22,4 @@ ffmpeg -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=2" -f lavfi -i
 
 ## The MotL part
 
-This one tests the stack bound and the strict numeric rules under load: big arrays live in a decoder state struct passed `inout`, bits come out with `shift_right` and `bit_and` on unsigned types, and every float-to-int step is an explicit `truncate`. Raise `stack_budget` in `motl.toml` if the driver says so, and note how far you had to raise it.
+This one tests the stack bound and the strict numeric rules under load: big arrays live in a decoder state struct passed `edit`, bits come out with `shift_right` and `bit_and` on unsigned types, and every float-to-int step is an explicit `truncate`. Raise `stack_budget` in `motl.toml` if the driver says so, and note how far you had to raise it.

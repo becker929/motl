@@ -8,7 +8,8 @@
 // system refused, or the region would
 // hold more than 1 TiB in all.
 function total
-  takes values: slice of u64 returns u64
+  takes view values: slice of u64
+  returns u64
  mutable sum: u64 = 0;
  for value in values do
   set sum to add(sum, value);
@@ -17,7 +18,8 @@ function total
 end function
 
 function bytes_total
-  takes bytes: slice of u8 returns u64
+  takes view bytes: slice of u8
+  returns u64
  mutable sum: u64 = 0;
  for byte in bytes do
   let wide: u64 = convert byte to u64;
@@ -28,8 +30,8 @@ end function
 
 // Each value is its place plus `base`.
 function amount
-  takes inout values: slice of u64,
-  base: u64
+  takes edit values: slice of u64,
+  view base: u64
  let count: u64 = length(values);
  for index in 0 until count do
   let value: u64 = add(index, base);
@@ -38,7 +40,7 @@ function amount
 end function
 
 function report
-  takes problem: memory_error
+  takes view problem: memory_error
  match problem
   when memory_error.no_room then
    print(text: "no room past 1 TiB\n");
@@ -55,27 +57,27 @@ function main
  end otherwise
  // 48 of the first block's 64 bytes
  mutable first: slice of u64 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: 6) otherwise
   print(text: "no room\n");
   region_release(sink memory);
   return;
  end otherwise
- amount(inout values: first, base: 0);
+ amount(edit values: first, base: 0);
  // 32 bytes don't fit in the 16 left: a
  // second block of 64
  mutable second: slice of u64 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: 4) otherwise
   print(text: "no room\n");
   region_release(sink memory);
   return;
  end otherwise
- amount(inout values: second, base: 10);
+ amount(edit values: second, base: 10);
  // 1000 bytes: a block of 1000, so 1128
  // in all
  mutable bytes: slice of u8 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: 1_000) otherwise
   print(text: "no room\n");
   region_release(sink memory);
@@ -98,7 +100,7 @@ function main
  // one byte past 1 TiB in all:
  // 1_099_511_627_776 - 1128 + 1
  mutable huge: slice of u8 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: 1_099_511_626_649) otherwise
   report(problem: failure);
   let again: u64 = total(values: first);

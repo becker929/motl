@@ -160,7 +160,7 @@ fn print(m: &mut Machine<'_>, bytes: &[u8]) -> Eval<()> {
     }
 }
 
-/// `swap_elements(inout values, first, second)`: both indexes are checked
+/// `swap_elements(edit values, first, second)`: both indexes are checked
 /// before anything moves.
 fn swap<'p>(m: &mut Machine<'p>, f: &mut Frame<'p>, args: &'p [Arg], pos: Pos) -> Eval<()> {
     let [values, first, second] = args else { return Err(bug(pos)) };
@@ -191,7 +191,7 @@ fn swap<'p>(m: &mut Machine<'p>, f: &mut Frame<'p>, args: &'p [Arg], pos: Pos) -
 /// The most bytes a region may have (SPEC.md section 9.6): 1 TiB.
 const MOST_REGION_BYTES: u64 = 1 << 40;
 
-/// `region_take(inout memory, count: n)` for the `slice of T` its
+/// `region_take(edit memory, count: n)` for the `slice of T` its
 /// `mutable` declares: `n` elements of T, every one zero. The region is
 /// charged as the runtime charges it, `n` times T's size in C from the next
 /// multiple of 16 bytes of its newest block, or from the start of a new
@@ -490,7 +490,7 @@ fn outside(m: &Machine<'_>, name: &str) -> Eval<()> {
 }
 
 /// A runtime function with plain parameters, on its arguments' values.
-/// `inout` arguments are changed in place and given back by the caller.
+/// `edit` arguments are changed in place and given back by the caller.
 fn runtime(m: &mut Machine<'_>, name: &str, values: &mut [Value], pos: Pos, module: usize) -> Eval<Result<Value, Value>> {
     let ok = |v: Value| Ok(Ok(v));
     // A runtime function's error is a variant of a choice with no data.

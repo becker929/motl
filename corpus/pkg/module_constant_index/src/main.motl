@@ -1,6 +1,7 @@
 use sizes;
 
-function pick takes values: slice of u64
+function pick
+  takes view values: slice of u64
   returns u64
  let count: u64 = length(values);
  if not(less(sizes.place, count)) then

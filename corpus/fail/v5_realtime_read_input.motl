@@ -5,10 +5,10 @@
 // what comes through a queue (SPEC.md
 // section 8.6).
 realtime function read_line
-  takes inout buffer: slice of u8
+  takes edit buffer: slice of u8
   returns u64
  let count: u64 =
-   read_standard_input(inout buffer,
+   read_standard_input(edit buffer,
    timeout_milliseconds: 0) otherwise
   return 0;
  end otherwise

@@ -1,7 +1,7 @@
 // expect: error not_assignable 5:6
 function copy_first
-  takes inout values: slice of u8,
-  other: slice of u8
+  takes edit values: slice of u8,
+  view other: slice of u8
  set values to other;
 end function
 
@@ -10,7 +10,7 @@ function main
    fill(value: 1);
  let second: array 4 of u8 =
    fill(value: 2);
- copy_first(inout values: first,
+ copy_first(edit values: first,
    other: second);
  print_u64(value: first at 0);
 end function

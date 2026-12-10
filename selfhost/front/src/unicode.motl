@@ -22,7 +22,7 @@ constant syllable_count: u32 = 11_172;
 
 // The canonical combining class of
 // point.
-function class_of takes point: u32
+function class_of takes view point: u32
   returns u8
  let index: u64 =
    find_point(
@@ -38,8 +38,8 @@ end function
 // The index of wanted in values,
 // sorted, or their length.
 function find_point
-  takes values: slice of u32,
-  wanted: u32 returns u64
+  takes view values: slice of u32,
+  view wanted: u32 returns u64
  mutable low: u64 = 0;
  mutable high: u64 = length(values);
  while less(low, high) do
@@ -63,8 +63,8 @@ function find_point
  return length(values);
 end function
 
-function is_syllable takes point: u32
-  returns bool
+function is_syllable
+  takes view point: u32 returns bool
  let last: u32 =
    add(syllable_base, syllable_count);
  return and(
@@ -80,8 +80,8 @@ struct written
 end struct
 
 function put
-  takes inout work: slice of u32,
-  inout done: written, point: u32
+  takes edit work: slice of u32,
+  edit done: written, view point: u32
  set work at done.count to
    point otherwise
   set done.good to false;
@@ -93,8 +93,8 @@ end function
 // Writes point's full canonical
 // decomposition.
 function decompose
-  takes inout work: slice of u32,
-  inout done: written, point: u32
+  takes edit work: slice of u32,
+  edit done: written, view point: u32
  if is_syllable(point) then
   let offset: u32 =
     subtract(point, syllable_base);
@@ -103,18 +103,18 @@ function decompose
     trailing_count);
   let leading: u32 =
     divide_truncate(offset, pairs);
-  put(inout work, inout done,
+  put(edit work, edit done,
     point: add(leading_base, leading));
   let vowel: u32 =
     divide_truncate(
     remainder(offset, pairs),
     trailing_count);
-  put(inout work, inout done,
+  put(edit work, edit done,
     point: add(vowel_base, vowel));
   let trailing: u32 =
     remainder(offset, trailing_count);
   if not_equal(trailing, 0) then
-   put(inout work, inout done,
+   put(edit work, edit done,
      point: add(trailing_base,
      trailing));
   end if
@@ -131,26 +131,25 @@ function decompose
   let next: u32 = stack at top otherwise
    return;
   end otherwise
-  push_parts(inout work, inout done,
-    inout stack, inout top,
-    point: next);
+  push_parts(edit work, edit done,
+    edit stack, edit top, point: next);
  end while
 end function
 
 // Puts point's parts on the stack, or
 // writes it if it has none.
 function push_parts
-  takes inout work: slice of u32,
-  inout done: written,
-  inout stack: array 32 of u32,
-  inout top: u64, point: u32
+  takes edit work: slice of u32,
+  edit done: written,
+  edit stack: array 32 of u32,
+  edit top: u64, view point: u32
  let index: u64 =
    find_point(
    values: tables.canonical_points,
    wanted: point);
  let first: u32 =
    tables.canonical_firsts at index otherwise
-  put(inout work, inout done, point);
+  put(edit work, edit done, point);
   return;
  end otherwise
  let second: u32 =
@@ -172,16 +171,16 @@ end function
 // Sorts each run of nonzero classes by
 // class, keeping order in a class.
 function reorder
-  takes inout work: slice of u32,
-  count: u64
+  takes edit work: slice of u32,
+  view count: u64
  for index in 1 until count do
-  sink_back(inout work, index);
+  sink_back(edit work, index);
  end for
 end function
 
 function sink_back
-  takes inout work: slice of u32,
-  index: u64
+  takes edit work: slice of u32,
+  view index: u64
  mutable here: u64 = index;
  while greater(here, 0) do
   let point: u32 =
@@ -201,7 +200,7 @@ function sink_back
   if or(equal(class, 0), ordered) then
    return;
   end if
-  swap_elements(inout values: work,
+  swap_elements(edit values: work,
     first: here,
     second: subtract(here, 1));
   set here to subtract(here, 1);
@@ -210,8 +209,8 @@ end function
 
 // The composite of first and second, or 0.
 function compose_pair
-  takes first: u32, second: u32
-  returns u32
+  takes view first: u32,
+  view second: u32 returns u32
  let leading_last: u32 =
    add(leading_base, leading_count);
  let vowel_last: u32 =
@@ -258,8 +257,8 @@ function compose_pair
 end function
 
 function composite
-  takes first: u32, second: u32
-  returns u32
+  takes view first: u32,
+  view second: u32 returns u32
  let index: u64 =
    find_point(
    values: tables.composed_firsts,
@@ -283,8 +282,9 @@ function composite
 end function
 
 function composite_from
-  takes first: u32, second: u32,
-  start: u64 returns u32
+  takes view first: u32,
+  view second: u32, view start: u64
+  returns u32
  for index in start until length(
    values: tables.composed_firsts) do
   let one: u32 =
@@ -312,8 +312,8 @@ end struct
 // Composes work from 0 until count in
 // place; the new count.
 function compose
-  takes inout work: slice of u32,
-  count: u64 returns u64
+  takes edit work: slice of u32,
+  view count: u64 returns u64
  mutable now: composing =
    make composing(count: 0,
    starter: no_place,
@@ -323,7 +323,7 @@ function compose
     work at index otherwise
    return now.count;
   end otherwise
-  compose_one(inout work, inout now,
+  compose_one(edit work, edit now,
     point);
  end for
  return now.count;
@@ -333,8 +333,8 @@ public constant no_place: u64 =
   18_446_744_073_709_551_615;
 
 function compose_one
-  takes inout work: slice of u32,
-  inout now: composing, point: u32
+  takes edit work: slice of u32,
+  edit now: composing, view point: u32
  let class: u64 =
    convert class_of(point) to u64;
  let any_class: bool =
@@ -348,7 +348,7 @@ function compose_one
  let started: bool =
    not_equal(now.starter, no_place);
  if and(started, not(blocked)) then
-  if joins(inout work, now, point) then
+  if joins(edit work, now, point) then
    return;
   end if
  end if
@@ -368,8 +368,8 @@ end function
 // Joins point to the starter, if they
 // compose: whether they did.
 function joins
-  takes inout work: slice of u32,
-  now: composing, point: u32
+  takes edit work: slice of u32,
+  view now: composing, view point: u32
   returns bool
  let start: u32 =
    work at now.starter otherwise
@@ -391,12 +391,12 @@ end function
 // Whether points from 0 until count are
 // in NFC.
 public function is_normal
-  takes inout points: slice of u32,
-  count: u64, inout work: slice of u32
-  returns bool
+  takes edit points: slice of u32,
+  view count: u64,
+  edit work: slice of u32 returns bool
  let changed: u64 =
-   first_change(inout points, count,
-   inout work);
+   first_change(edit points, count,
+   edit work);
  return equal(changed, no_place);
 end function
 
@@ -404,9 +404,9 @@ end function
 // differ from their NFC form, or
 // no_place if they don't.
 public function first_change
-  takes inout points: slice of u32,
-  count: u64, inout work: slice of u32
-  returns u64
+  takes edit points: slice of u32,
+  view count: u64,
+  edit work: slice of u32 returns u64
  mutable high: bool = false;
  for index in 0 until minimum(count,
    length(values: points)) do
@@ -422,12 +422,12 @@ public function first_change
    make written(count: 0, good: true);
  for index in 0 until minimum(count,
    length(values: points)) do
-  decompose(inout work, inout done,
+  decompose(edit work, edit done,
     point: points at index);
  end for
- reorder(inout work, count: done.count);
+ reorder(edit work, count: done.count);
  let composed: u64 =
-   compose(inout work,
+   compose(edit work,
    count: done.count);
  return first_other(points, count, work,
    composed);
@@ -436,9 +436,10 @@ end function
 // Where points and work first differ,
 // or no_place if they are the same.
 function first_other
-  takes points: slice of u32,
-  count: u64, work: slice of u32,
-  composed: u64 returns u64
+  takes view points: slice of u32,
+  view count: u64,
+  view work: slice of u32,
+  view composed: u64 returns u64
  let shorter: u64 =
    minimum(count, composed);
  for index in 0 until minimum(shorter,
@@ -461,6 +462,6 @@ end function
 // The combining class of point: 0 for
 // most.
 public function combining_class
-  takes point: u32 returns u8
+  takes view point: u32 returns u8
  return class_of(point);
 end function

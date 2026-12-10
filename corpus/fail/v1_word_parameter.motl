@@ -1,5 +1,5 @@
-// expect: error unknown_word 2:21
-function show takes qq: i64
+// expect: error unknown_word 2:26
+function show takes view qq: i64
  print_i64(value: qq);
 end function
 

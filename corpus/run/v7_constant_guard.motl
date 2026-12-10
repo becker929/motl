@@ -13,7 +13,8 @@ end struct
 constant ends: span =
   make span(first: 1, last: 6);
 
-function pick takes values: slice of u64
+function pick
+  takes view values: slice of u64
   returns u64
  let count: u64 = length(values);
  if not(less(place, count)) then
@@ -23,7 +24,8 @@ function pick takes values: slice of u64
 end function
 
 function pair_sum
-  takes values: slice of u64 returns u64
+  takes view values: slice of u64
+  returns u64
  let count: u64 = length(values);
  if not(less(ends.first, count)) then
   return 0;

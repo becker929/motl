@@ -2,7 +2,8 @@
 constant path: array 11 of u8 =
   bytes_of(text: "missing.txt");
 
-function show takes problem: file_error
+function show
+  takes view problem: file_error
  match problem
   when file_error.not_found then
    print(text: "not found\n");

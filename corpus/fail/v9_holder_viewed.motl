@@ -1,0 +1,20 @@
+// expect: error not_assignable 18:6
+// What was passed in by view is fixed
+// while the struct is visible.
+struct record
+ text: slice of u8
+ edit counts: slice of u64
+ next: u64
+end struct
+
+function main
+ mutable text: array 2 of u8 =
+   fill(value: 0);
+ mutable counts: array 2 of u64 =
+   fill(value: 0);
+ let now: record =
+   make record(text, edit counts,
+   next: 0);
+ set text at 0 to 1;
+ print_u64(value: now.next);
+end function

@@ -1,4 +1,4 @@
-// expect: error exclusive_access 18:11
+// expect: error exclusive_access 19:11
 // The whole variable is no copied part:
 // only a field or element is.
 struct counter
@@ -7,14 +7,15 @@ struct counter
 end struct
 
 function step_from
-  takes inout place: u64, whole: counter
+  takes edit place: u64,
+  view whole: counter
  set place to whole.last;
 end function
 
 function main
  mutable now: counter =
    make counter(next: 1, last: 0);
- step_from(inout place: now.next,
+ step_from(edit place: now.next,
    whole: now);
  print_u64(value: now.next);
 end function

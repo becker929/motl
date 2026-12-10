@@ -3,8 +3,8 @@
 // which is a bound of `values` proves
 // nothing (SPEC.md section 7.3).
 function show
-  takes values: slice of u64,
-  count: u64, limit: u64
+  takes view values: slice of u64,
+  view count: u64, view limit: u64
  for index in 0 until minimum(count,
    limit) do
   // neither `count` nor `limit` is the

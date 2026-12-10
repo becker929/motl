@@ -14,7 +14,7 @@ function write_notes returns bool
   return false;
  end otherwise
  let wrote: u64 =
-   file_write(inout handle,
+   file_write(edit handle,
    bytes: text) otherwise
   file_close(sink handle) otherwise
    return false;
@@ -38,8 +38,8 @@ function read_notes returns bool
  mutable data: array 64 of u8 =
    fill(value: 0);
  let got: u64 =
-   file_read(inout handle,
-   inout buffer: data) otherwise
+   file_read(edit handle,
+   edit buffer: data) otherwise
   file_close(sink handle) otherwise
    return false;
   end otherwise

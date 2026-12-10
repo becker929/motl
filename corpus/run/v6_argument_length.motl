@@ -4,7 +4,7 @@
 // length first, so a program can take
 // just that much memory for it (SPEC.md
 // section 9.5).
-function show takes index: u64
+function show takes view index: u64
  let size: u64 =
    argument_length(index) otherwise
   let missing: bool =
@@ -21,14 +21,14 @@ function show takes index: u64
   return;
  end otherwise
  mutable text: slice of u8 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: size) otherwise
   region_release(sink memory);
   return;
  end otherwise
  let copied: u64 =
    argument_copy(index,
-   inout buffer: text) otherwise
+   edit buffer: text) otherwise
   region_release(sink memory);
   return;
  end otherwise

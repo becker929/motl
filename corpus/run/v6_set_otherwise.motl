@@ -10,7 +10,7 @@ choice problem
  worse
 end choice
 
-function value_of takes amount: u64
+function value_of takes view amount: u64
   returns u64 fails problem
  if equal(amount, 0) then
   fail problem.bad;
@@ -21,7 +21,7 @@ function value_of takes amount: u64
  return amount;
 end function
 
-function find takes amount: u64
+function find takes view amount: u64
   returns optional u64
  if less(amount, 5) then
   return some add(amount, 10);
@@ -30,8 +30,9 @@ function find takes amount: u64
 end function
 
 function sum
-  takes first: u64, second: u64
-  returns u64 fails problem
+  takes view first: u64,
+  view second: u64 returns u64
+  fails problem
  mutable total: u64 = 0;
  set total to value_of(
    amount: first) otherwise fail;
@@ -42,7 +43,7 @@ function sum
  return add(total, second_value);
 end function
 
-function show takes code: problem
+function show takes view code: problem
  match code
   when problem.bad then
    print(text: "bad ");
@@ -68,7 +69,8 @@ function fill_values
  print(text: "\n");
 end function
 
-function show_found takes amount: u64
+function show_found
+  takes view amount: u64
  mutable found: u64 = 0;
  set found to find(amount) otherwise
   print(text: "none\n");
@@ -79,7 +81,8 @@ function show_found takes amount: u64
 end function
 
 function pick
-  takes values: slice of u64, place: u64
+  takes view values: slice of u64,
+  view place: u64
  mutable picked: u64 = 1;
  set picked to values at place otherwise
   print(text: "past the end\n");
@@ -90,8 +93,8 @@ function pick
 end function
 
 function write_at
-  takes inout values: slice of u64,
-  place: u64
+  takes edit values: slice of u64,
+  view place: u64
  set values at place to 5 otherwise
   print(text: "no such place\n");
   return;
@@ -112,8 +115,8 @@ function main
    array(20, 30);
  pick(values, place: 1);
  pick(values, place: 2);
- write_at(inout values, place: 0);
- write_at(inout values, place: 3);
+ write_at(edit values, place: 0);
+ write_at(edit values, place: 3);
  print_u64(value: values at 0);
  print(text: "\n");
  _ = sum(first: 3, second: 0) otherwise

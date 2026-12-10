@@ -1,0 +1,14 @@
+// expect: error not_a_place 13:19
+// A string's bytes are read-only, so it
+// can't be an edit argument.
+function clear
+  takes edit text: slice of u8
+ for index in 0 until length(
+   values: text) do
+  set text at index to 0;
+ end for
+end function
+
+function main
+ clear(edit text: "abc");
+end function

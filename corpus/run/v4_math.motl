@@ -1,7 +1,7 @@
 // expect: exit 0
 // The math operations (SPEC.md section
 // 6), printed with print_f64.
-function show takes value: f64
+function show takes view value: f64
  print_f64(value);
  print(text: "\n");
 end function

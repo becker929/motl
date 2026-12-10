@@ -5,7 +5,7 @@ choice color
  blue
 end choice
 
-function show takes shade: color
+function show takes view shade: color
  match shade
   when color.red, color.green then
    print(text: "rg");

@@ -1,0 +1,8 @@
+// expect: error not_a_place 7:19
+function bump takes edit count: i64
+ set count to add(count, 1);
+end function
+
+function main
+ bump(edit count: 5);
+end function

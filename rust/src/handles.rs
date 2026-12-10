@@ -66,7 +66,7 @@ impl Walk<'_> {
         state.iter_mut().rev().find(|h| h.name == name)
     }
 
-    /// Visits an expression's arguments: `sink` consumes, `inout` uses.
+    /// Visits an expression's arguments: `sink` consumes, `edit` uses.
     fn expr(&self, e: &Expr, state: &mut State) -> Result<()> {
         match &e.kind {
             ExprKind::Call { callee, args, .. } if callee.parts.is_empty() && matches!(callee.root.as_str(), "and" | "or") => {
@@ -92,7 +92,7 @@ impl Walk<'_> {
             ExprKind::Call { callee, args, .. } => {
                 self.path(callee, state)?;
                 for a in args {
-                    if let (Mode::Sink | Mode::Inout, ExprKind::Path(p)) = (a.mode, &a.expr.kind) {
+                    if let (Mode::Sink | Mode::Edit, ExprKind::Path(p)) = (a.mode, &a.expr.kind) {
                         if p.parts.is_empty() && self.handles.contains_key(&p.root) {
                             if let Some(handle) = Self::find(state, &p.root) {
                                 if let Some(at) = handle.consumed {
@@ -388,7 +388,7 @@ pub fn walk(fx: &Fx, body: &Block) -> Result<()> {
         };
         let owned = match local.kind {
             LocalKind::Var | LocalKind::Param(Mode::Sink) => true,
-            LocalKind::Param(Mode::Inout) => false,
+            LocalKind::Param(Mode::Edit) => false,
             LocalKind::Param(_) | LocalKind::Let | LocalKind::For | LocalKind::Binding | LocalKind::Arm => continue,
         };
         handles.insert(local.name.clone(), (owned, kind));

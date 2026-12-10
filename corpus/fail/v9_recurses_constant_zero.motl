@@ -2,7 +2,7 @@
 // A limit of 0 lets no call run.
 constant most: u8 = 0;
 
-function forever takes amount: u64
+function forever takes view amount: u64
   recurses most
  forever(amount);
 end function

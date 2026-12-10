@@ -1,2 +1,0 @@
-error: not_assignable at 10:10: `text` is a slice field of `record`, so it can't be set to another slice.
-  help: Make a new `record` in a block of its own. Or, for an `inout` field, set its elements: `set now.text at index to value;`.

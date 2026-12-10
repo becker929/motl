@@ -1,5 +1,5 @@
-// expect: error reserved_name 2:21
-function show takes print: i64
+// expect: error reserved_name 2:26
+function show takes view print: i64
  print_i64(value: print);
 end function
 
