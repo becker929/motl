@@ -1,0 +1,563 @@
+// errors: the first error, as motlc
+// reports it (rust/src/error.rs):
+// `error: CODE at LINE:COLUMN: MESSAGE`
+// and ` help: HELP`, with the file
+// first in a package. The message and
+// help come from MESSAGES.md, each
+// `${NAME}` in them filled from the
+// values given with the error.
+//
+// Errors found in one statement are
+// kept until it ends: the first by
+// place, then by rank, is the one
+// reported (SPEC.md section 11.1).
+use front.lexer;
+use front.nodes;
+use front.words;
+use program;
+use texts;
+
+// Starts the values of the next error.
+public function clear
+  takes edit check: program.checker
+ set check.value_size to 0;
+end function
+
+// Adds one byte to the values.
+public function put_byte
+  takes edit check: program.checker,
+  view letter: u8
+ set check.values at check.value_size to
+   letter otherwise
+  return;
+ end otherwise
+ set check.value_size to
+   add(check.value_size, 1);
+end function
+
+// Adds bytes to the values.
+public function put_bytes
+  takes edit check: program.checker,
+  view bytes: slice of u8
+ for letter in bytes do
+  put_byte(edit check, letter);
+ end for
+end function
+
+// Starts a value: its name and a space.
+public function begin_value
+  takes edit check: program.checker,
+  view name: slice of u8
+ put_bytes(edit check, bytes: name);
+ put_byte(edit check, letter: ' ');
+end function
+
+// Ends a value.
+public function end_value
+  takes edit check: program.checker
+ put_byte(edit check, letter: '\n');
+end function
+
+// Adds a value written as text.
+public function put_value
+  takes edit check: program.checker,
+  view name: slice of u8,
+  view value: slice of u8
+ begin_value(edit check, name);
+ put_bytes(edit check, bytes: value);
+ end_value(edit check);
+end function
+
+// Adds the bytes of run to the values.
+public function put_run_bytes
+  takes edit check: program.checker,
+  view run: program.range
+ for place in run.first until run.last
+   do
+  let letter: u8 =
+    check.text at place otherwise
+   return;
+  end otherwise
+  put_byte(edit check, letter);
+ end for
+end function
+
+// Adds a value: the text at run.
+public function put_run
+  takes edit check: program.checker,
+  view name: slice of u8,
+  view run: program.range
+ begin_value(edit check, name);
+ put_run_bytes(edit check, run);
+ end_value(edit check);
+end function
+
+// Adds a value: the text of token
+// place of the module being checked.
+public function put_token
+  takes edit check: program.checker,
+  view name: slice of u8,
+  view place: nodes.token_id
+ let whole: u64 =
+   program.whole_token(check, place);
+ let run: program.range =
+   program.bytes_at(check,
+   place: whole);
+ put_run(edit check, name, run);
+end function
+
+// Adds the digits of value to the
+// values.
+public function put_digits
+  takes edit check: program.checker,
+  view value: u64
+ mutable digits: array 20 of u8 =
+   fill(value: 0);
+ mutable count: u64 = 0;
+ mutable left: u64 = value;
+ while true do
+  let digit: u64 = remainder(left, 10);
+  let letter: u8 =
+    truncate add(digit, 48) to u8;
+  set digits at count to
+    letter otherwise
+   return;
+  end otherwise
+  set count to add(count, 1);
+  set left to divide_truncate(left, 10);
+  if equal(left, 0) then
+   break;
+  end if
+ end while
+ while greater(count, 0) do
+  set count to subtract(count, 1);
+  let letter: u8 =
+    digits at count otherwise
+   return;
+  end otherwise
+  put_byte(edit check, letter);
+ end while
+end function
+
+// Adds a value: a number.
+public function put_number
+  takes edit check: program.checker,
+  view name: slice of u8,
+  view value: u64
+ begin_value(edit check, name);
+ put_digits(edit check, value);
+ end_value(edit check);
+end function
+
+// The place of key in texts.keys.
+function key_index
+  takes view key: slice of u8
+  returns u64
+ return words.find_word(
+   list: texts.keys, text: key,
+   first: 0, last: length(values: key));
+end function
+
+// The rank of the code that key number
+// index has: its place among
+// texts.ranks, or one past them.
+function rank_of takes view index: u64
+  returns u64
+ let first: u64 =
+   words.word_start(list: texts.keys,
+   place: index);
+ let last: u64 = code_end(first);
+ let rank: u64 =
+   words.find_word(list: texts.ranks,
+   text: texts.keys, first, last);
+ if equal(rank, words.missing) then
+  return 1_000;
+ end if
+ return rank;
+end function
+
+// Where the code of the key that starts
+// at first in texts.keys ends: at a
+// `.` or a space.
+function code_end takes view first: u64
+  returns u64
+ mutable last: u64 = first;
+ while less(last,
+   length(values: texts.keys)) do
+  let letter: u8 =
+    texts.keys at last otherwise
+   return last;
+  end otherwise
+  if or(equal(letter, ' '),
+    equal(letter, '.')) then
+   return last;
+  end if
+  set last to add(last, 1);
+ end while
+ return last;
+end function
+
+// Whether an error of rank at line and
+// column comes before the first one
+// found.
+function is_before
+  takes view first: program.error,
+  view line: u64, view column: u64,
+  view rank: u64 returns bool
+ if equal(first.key,
+   program.none_here) then
+  return true;
+ end if
+ if not_equal(line, first.line) then
+  return less(line, first.line);
+ end if
+ if not_equal(column, first.column) then
+  return less(column, first.column);
+ end if
+ return less(rank, first.rank);
+end function
+
+// Reports the error key at token place
+// of the module being checked, with
+// the values given, if it comes first.
+public function report
+  takes edit check: program.checker,
+  view key: slice of u8,
+  view place: nodes.token_id
+ let found: lexer.token =
+   program.token_of(check, place);
+ report_at(edit check, key,
+   line: found.line,
+   column: found.column);
+end function
+
+// Reports the error key at line and
+// column, if it comes first.
+public function report_at
+  takes edit check: program.checker,
+  view key: slice of u8, view line: u64,
+  view column: u64
+ let index: u64 = key_index(key);
+ let rank: u64 = rank_of(index);
+ if not(
+   is_before(first: check.problem, line,
+   column, rank)) then
+  return;
+ end if
+ set check.problem to make program.error(
+   key: index, rank, line, column);
+ write_error(edit check);
+end function
+
+// Stops if this statement found an
+// error.
+public function flush
+  takes edit check: program.checker
+  fails program.name_error
+ if not_equal(check.problem.key,
+   program.none_here) then
+  fail program.name_error.stopped;
+ end if
+end function
+
+// Reports the error key at token place
+// and stops.
+public function stop_at
+  takes edit check: program.checker,
+  view key: slice of u8,
+  view place: nodes.token_id
+  fails program.name_error
+ report(edit check, key, place);
+ flush(edit check) otherwise fail;
+end function
+
+// Prints the error found, if any.
+public function print_found
+  takes view check: program.checker
+ print_error(
+   text: check.out from 0 until check.out_size);
+end function
+
+// Adds one byte to the error's lines.
+function put_letter
+  takes edit check: program.checker,
+  view letter: u8
+ set check.out at check.out_size to
+   letter otherwise
+  return;
+ end otherwise
+ set check.out_size to
+   add(check.out_size, 1);
+end function
+
+// Adds bytes to the error's lines.
+function put_out
+  takes edit check: program.checker,
+  view bytes: slice of u8
+ for letter in bytes do
+  put_letter(edit check, letter);
+ end for
+end function
+
+// Adds the digits of value to the
+// error's lines.
+function put_out_number
+  takes edit check: program.checker,
+  view value: u64
+ let size_before: u64 =
+   check.value_size;
+ put_digits(edit check, value);
+ for place in size_before until check.value_size
+   do
+  let letter: u8 =
+    check.values at place otherwise
+   return;
+  end otherwise
+  put_letter(edit check, letter);
+ end for
+ set check.value_size to size_before;
+end function
+
+// Writes the first error's two lines,
+// from its key and the values given.
+function write_error
+  takes edit check: program.checker
+ set check.out_size to 0;
+ let key: u64 = check.problem.key;
+ let first: u64 =
+   words.word_start(list: texts.keys,
+   place: key);
+ let last: u64 = code_end(first);
+ put_out(edit check, bytes: "error: ");
+ put_out(edit check,
+   bytes: texts.keys from first until last);
+ put_out(edit check, bytes: " at ");
+ put_file(edit check);
+ put_out_number(edit check,
+   value: check.problem.line);
+ put_out(edit check, bytes: ":");
+ put_out_number(edit check,
+   value: check.problem.column);
+ put_out(edit check, bytes: ": ");
+ let message: u64 = multiply(key, 2);
+ put_text(edit check, place: message);
+ put_out(edit check,
+   bytes: "\n  help: ");
+ put_text(edit check,
+   place: add(message, 1));
+ put_out(edit check, bytes: "\n");
+end function
+
+// Adds the file of the module being
+// checked and a `:`, in a package.
+function put_file
+  takes edit check: program.checker
+ let here: program.module =
+   program.current(check);
+ if equal(here.file.first,
+   here.file.last) then
+  return;
+ end if
+ for place in here.file.first until here.file.last
+   do
+  let letter: u8 =
+    check.paths at place otherwise
+   return;
+  end otherwise
+  put_letter(edit check, letter);
+ end for
+ put_letter(edit check, letter: ':');
+end function
+
+// Adds text number place of
+// texts.texts, filled.
+function put_text
+  takes edit check: program.checker,
+  view place: u64
+ let first: u32 =
+   texts.starts at place otherwise
+  return;
+ end otherwise
+ let last: u32 =
+   texts.starts at add(place,
+   1) otherwise
+  return;
+ end otherwise
+ mutable here: u64 =
+   convert first to u64;
+ let after: u64 = convert last to u64;
+ while less(here, after) do
+  let opens: bool =
+    starts_name(place: here, after);
+  if opens then
+   let close: u64 =
+     name_end(place: here, after);
+   put_named(edit check,
+     name: add(here, 2), close);
+   set here to add(close, 1);
+  else
+   put_text_letter(edit check,
+     place: here);
+   set here to add(here, 1);
+  end if
+ end while
+end function
+
+// Adds the letter of texts.texts at
+// place.
+function put_text_letter
+  takes edit check: program.checker,
+  view place: u64
+ let letter: u8 =
+   texts.texts at place otherwise
+  return;
+ end otherwise
+ put_letter(edit check, letter);
+end function
+
+// Whether `${` starts at place in
+// texts.texts, before after.
+function starts_name
+  takes view place: u64, view after: u64
+  returns bool
+ let next: u64 = add(place, 1);
+ if not(less(next, after)) then
+  return false;
+ end if
+ let first: u8 =
+   texts.texts at place otherwise
+  return false;
+ end otherwise
+ let second: u8 =
+   texts.texts at add(place,
+   1) otherwise
+  return false;
+ end otherwise
+ return and(equal(first, '$'),
+   equal(second, '{'));
+end function
+
+// Where the `}` of the name that starts
+// at place is.
+function name_end
+  takes view place: u64, view after: u64
+  returns u64
+ mutable here: u64 = place;
+ while less(here, after) do
+  let letter: u8 =
+    texts.texts at here otherwise
+   return after;
+  end otherwise
+  if equal(letter, '}') then
+   return here;
+  end if
+  set here to add(here, 1);
+ end while
+ return after;
+end function
+
+// Adds the value named by texts.texts
+// from name until close.
+function put_named
+  takes edit check: program.checker,
+  view name: u64, view close: u64
+ mutable line: u64 = 0;
+ while less(line, check.value_size) do
+  let ends: u64 =
+    line_end(check, start: line);
+  let space: u64 =
+    space_after(check, start: line,
+    ends);
+  if names_match(check, line, space,
+    name, close) then
+   put_value_run(edit check,
+     first: add(space, 1), last: ends);
+   return;
+  end if
+  set line to add(ends, 1);
+ end while
+end function
+
+// Where the line of the values that
+// begins at start ends.
+function line_end
+  takes view check: program.checker,
+  view start: u64 returns u64
+ mutable here: u64 = start;
+ while less(here, check.value_size) do
+  let letter: u8 =
+    check.values at here otherwise
+   return here;
+  end otherwise
+  if equal(letter, '\n') then
+   return here;
+  end if
+  set here to add(here, 1);
+ end while
+ return here;
+end function
+
+// Where the first space after start
+// is, before ends.
+function space_after
+  takes view check: program.checker,
+  view start: u64, view ends: u64
+  returns u64
+ mutable here: u64 = start;
+ while less(here, ends) do
+  let letter: u8 =
+    check.values at here otherwise
+   return here;
+  end otherwise
+  if equal(letter, ' ') then
+   return here;
+  end if
+  set here to add(here, 1);
+ end while
+ return ends;
+end function
+
+// Whether the values from line until
+// space are texts.texts from name
+// until close.
+function names_match
+  takes view check: program.checker,
+  view line: u64, view space: u64,
+  view name: u64, view close: u64
+  returns bool
+ let size: u64 = subtract(space, line);
+ if not_equal(size,
+   subtract(close, name)) then
+  return false;
+ end if
+ for index in 0 until size do
+  let one: u8 =
+    check.values at add(line,
+    index) otherwise
+   return false;
+  end otherwise
+  let other: u8 =
+    texts.texts at add(name,
+    index) otherwise
+   return false;
+  end otherwise
+  if not_equal(one, other) then
+   return false;
+  end if
+ end for
+ return true;
+end function
+
+// Adds the values from first until last
+// to the error's lines.
+function put_value_run
+  takes edit check: program.checker,
+  view first: u64, view last: u64
+ for place in first until last do
+  let letter: u8 =
+    check.values at place otherwise
+   return;
+  end otherwise
+  put_letter(edit check, letter);
+ end for
+end function

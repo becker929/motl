@@ -1,0 +1,426 @@
+// spelling: whether each name is made
+// of words (SPEC.md section 7.5). A
+// name splits at each `_` into parts,
+// and each part is a number, a word of
+// a lexicon its package uses, or a
+// word of its package's glossary. A
+// word with `s` after it is a word too.
+// Every name token of a module is
+// spelled once, before the checks, so
+// they never look a word up again.
+use front.lexer;
+use front.nodes;
+use front.words;
+use errors;
+use lexicon;
+use program;
+
+// What the lexicons and glossaries
+// hold: each word's lexicon, and for
+// each glossary word, a bit for each
+// package that defines it.
+public function fill_words
+  takes edit entries: table of u8
+  fails program.name_error
+ mutable start: u64 = 0;
+ mutable index: u64 = 0;
+ let size: u64 =
+   length(values: lexicon.words);
+ while less(start, size) do
+  let after: u64 =
+    words.word_end(list: lexicon.words,
+    start);
+  let owner: u8 =
+    lexicon.lexicon_of at index otherwise
+   fail program.name_error.stopped;
+  end otherwise
+  table_put(edit entries,
+    key: lexicon.words from start until after,
+    value: owner) otherwise
+   fail program.name_error.stopped;
+  end otherwise
+  set index to add(index, 1);
+  set start to add(after, 1);
+ end while
+end function
+
+// Spells every name token of module
+// place.
+public function spell_module
+  takes edit check: program.checker,
+  edit entries: table of u8,
+  edit glossary: table of u64,
+  view place: u64
+ let owner: program.module =
+   program.module_at(check, place);
+ let next: program.module =
+   program.module_at(check,
+   place: add(place, 1));
+ mutable last: u64 =
+   length(values: check.tokens);
+ if less(add(place, 1),
+   check.module_count) then
+  set last to next.tokens;
+ end if
+ for token in owner.tokens until last do
+  let found: lexer.token =
+    program.token_at(check,
+    place: token);
+  if equal(found.kind,
+    lexer.token_kind.name) then
+   spell_token(edit check, edit entries,
+     edit glossary, token,
+     package: owner.package);
+  end if
+ end for
+end function
+
+// Spells the name at token place of the
+// whole program, in package.
+function spell_token
+  takes edit check: program.checker,
+  edit entries: table of u8,
+  edit glossary: table of u64,
+  view token: u64, view package: u64
+ let run: program.range =
+   program.bytes_at(check,
+   place: token);
+ let spelled: program.spelling =
+   spell(check, edit entries,
+   edit glossary, run, package);
+ set check.spelled at token to
+   spelled otherwise
+  return;
+ end otherwise
+end function
+
+// The spelling of the name at run, in
+// package.
+function spell
+  takes view check: program.checker,
+  edit entries: table of u8,
+  edit glossary: table of u64,
+  view run: program.range,
+  view package: u64
+  returns program.spelling
+ mutable start: u64 = run.first;
+ while less(start, run.last) do
+  let after: u64 =
+    part_end(check, start,
+    last: run.last);
+  let part: program.range =
+    make program.range(first: start,
+    last: after);
+  if not(
+    is_word(check, edit entries,
+    edit glossary, part, package)) then
+   return wrong_part(check,
+     edit entries, part);
+  end if
+  set start to add(after, 1);
+ end while
+ return make program.spelling(
+   wording: program.wording.good,
+   part: run, lexicon: 0);
+end function
+
+// Where the part that starts at start
+// ends: at a `_` or at last.
+function part_end
+  takes view check: program.checker,
+  view start: u64, view last: u64
+  returns u64
+ mutable here: u64 = start;
+ while less(here, last) do
+  let letter: u8 =
+    check.text at here otherwise
+   return last;
+  end otherwise
+  if equal(letter, '_') then
+   return here;
+  end if
+  set here to add(here, 1);
+ end while
+ return last;
+end function
+
+// Whether part is a number, a word, or
+// a word with `s` after it.
+function is_word
+  takes view check: program.checker,
+  edit entries: table of u8,
+  edit glossary: table of u64,
+  view part: program.range,
+  view package: u64 returns bool
+ if all_digits(check, part) then
+  return true;
+ end if
+ if known(check, edit entries,
+   edit glossary, part, package) then
+  return true;
+ end if
+ let stem: program.range =
+   stem_of(part);
+ if equal(stem.last, part.last) then
+  return false;
+ end if
+ if not(is_plural(check, part)) then
+  return false;
+ end if
+ return known(check, edit entries,
+   edit glossary, part: stem, package);
+end function
+
+// part without its last letter, if it
+// keeps two or more; else part.
+function stem_of
+  takes view part: program.range
+  returns program.range
+ let size: u64 =
+   subtract(part.last, part.first);
+ if less(size, 3) then
+  return part;
+ end if
+ return make program.range(
+   first: part.first,
+   last: subtract(part.last, 1));
+end function
+
+// Whether part ends with `s`.
+function is_plural
+  takes view check: program.checker,
+  view part: program.range returns bool
+ let letter: u8 =
+   check.text at subtract(part.last,
+   1) otherwise
+  return false;
+ end otherwise
+ return equal(letter, 's');
+end function
+
+// Whether part is one or more digits.
+function all_digits
+  takes view check: program.checker,
+  view part: program.range returns bool
+ if equal(part.first, part.last) then
+  return false;
+ end if
+ for place in part.first until part.last
+   do
+  let letter: u8 =
+    check.text at place otherwise
+   return false;
+  end otherwise
+  if not(lexer.is_digit(letter)) then
+   return false;
+  end if
+ end for
+ return true;
+end function
+
+// Whether part is a word package may
+// use: in core, in a lexicon it uses,
+// or in its glossary. A single file
+// uses every lexicon.
+function known
+  takes view check: program.checker,
+  edit entries: table of u8,
+  edit glossary: table of u64,
+  view part: program.range,
+  view package: u64 returns bool
+ if in_glossary(check, edit glossary,
+   part, package) then
+  return true;
+ end if
+ let found: u8 =
+   table_find(edit entries,
+   key: check.text from part.first until part.last) otherwise
+  return false;
+ end otherwise
+ if or(equal(found, 0),
+   check.single) then
+  return true;
+ end if
+ let used: program.package =
+   check.packages at package otherwise
+  return false;
+ end otherwise
+ let place: u64 = convert found to u64;
+ let allowed: bool =
+   used.lexicons at place otherwise
+  return false;
+ end otherwise
+ return allowed;
+end function
+
+// Whether part is a word of package's
+// glossary.
+function in_glossary
+  takes view check: program.checker,
+  edit glossary: table of u64,
+  view part: program.range,
+  view package: u64 returns bool
+ let packages: u64 =
+   table_find(edit entries: glossary,
+   key: check.text from part.first until part.last) otherwise
+  return false;
+ end otherwise
+ let bit: u64 = shift_left(1, package);
+ return not_equal(
+   bit_and(packages, bit), 0);
+end function
+
+// What is wrong with part, which isn't
+// a word: it is in a lexicon the
+// package doesn't use, it is one
+// letter repeated, or it is unknown.
+function wrong_part
+  takes view check: program.checker,
+  edit entries: table of u8,
+  view part: program.range
+  returns program.spelling
+ let whole: u8 =
+   table_find(edit entries,
+   key: check.text from part.first until part.last) otherwise
+  let stem: program.range =
+    stem_of(part);
+  let plural: bool =
+    is_plural(check, part);
+  if or(equal(stem.last, part.last),
+    not(plural)) then
+   return not_in_lexicon(check, part);
+  end if
+  let stem_index: u8 =
+    table_find(edit entries,
+    key: check.text from stem.first until stem.last) otherwise
+   return not_in_lexicon(check, part);
+  end otherwise
+  return make program.spelling(
+    wording: program.wording.in_lexicon,
+    part,
+    lexicon: convert stem_index to u64);
+ end otherwise
+ return make program.spelling(
+   wording: program.wording.in_lexicon,
+   part, lexicon: convert whole to u64);
+end function
+
+// The spelling of a part in no lexicon:
+// one letter repeated, or unknown.
+function not_in_lexicon
+  takes view check: program.checker,
+  view part: program.range
+  returns program.spelling
+ mutable wording: program.wording =
+   program.wording.unknown;
+ if repeated(check, part) then
+  set wording to
+    program.wording.repeated;
+ end if
+ return make program.spelling(wording,
+   part, lexicon: 0);
+end function
+
+// Whether part is one lowercase letter
+// written two or more times.
+function repeated
+  takes view check: program.checker,
+  view part: program.range returns bool
+ if less(
+   subtract(part.last, part.first),
+   2) then
+  return false;
+ end if
+ let first: u8 =
+   check.text at part.first otherwise
+  return false;
+ end otherwise
+ if not(
+   lexer.is_lower(letter: first)) then
+  return false;
+ end if
+ for place in part.first until part.last
+   do
+  let letter: u8 =
+    check.text at place otherwise
+   return false;
+  end otherwise
+  if not_equal(letter, first) then
+   return false;
+  end if
+ end for
+ return true;
+end function
+
+// Reports unknown_word at token place
+// of the module being checked, if the
+// name there isn't made of words.
+public function report_words
+  takes edit check: program.checker,
+  view place: nodes.token_id
+ let whole: u64 =
+   program.whole_token(check, place);
+ let spelled: program.spelling =
+   check.spelled at whole otherwise
+  return;
+ end otherwise
+ match spelled.wording
+  when program.wording.good then
+   return;
+  when program.wording.in_lexicon then
+   errors.clear(edit check);
+   errors.put_run(edit check,
+     name: "word", run: spelled.part);
+   put_lexicon(edit check,
+     index: spelled.lexicon);
+   errors.report(edit check,
+     key: "unknown_word.lexicon",
+     place);
+  when program.wording.repeated then
+   errors.clear(edit check);
+   errors.put_run(edit check,
+     name: "word", run: spelled.part);
+   errors.report(edit check,
+     key: "unknown_word.repeated",
+     place);
+  when program.wording.unknown then
+   report_unknown(edit check, spelled,
+     place);
+ end match
+end function
+
+// unknown_word for a part in no
+// lexicon.
+function report_unknown
+  takes edit check: program.checker,
+  view spelled: program.spelling,
+  view place: nodes.token_id
+ errors.clear(edit check);
+ errors.put_run(edit check,
+   name: "word", run: spelled.part);
+ if check.single then
+  errors.report(edit check,
+    key: "unknown_word.file", place);
+  return;
+ end if
+ errors.report(edit check,
+   key: "unknown_word.package", place);
+end function
+
+// Adds the value lexicon: the name of
+// lexicon number index.
+function put_lexicon
+  takes edit check: program.checker,
+  view index: u64
+ let first: u64 =
+   words.word_start(
+   list: lexicon.lexicon_names,
+   place: index);
+ let last: u64 =
+   words.word_end(
+   list: lexicon.lexicon_names,
+   start: first);
+ errors.put_value(edit check,
+   name: "lexicon",
+   value: lexicon.lexicon_names from first until last);
+end function

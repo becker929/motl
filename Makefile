@@ -1,7 +1,7 @@
 # MotL: the Rust compiler, one corpus, the runtime, the IDE.
 # C and OCaml were frozen at v0.2 and live in git history (ROADMAP.md, phase 2).
 
-.PHONY: all rust rust-target rust-check check check-steps selfhost-fmt selfhost-front test-long test-long-steps test fuzz-rust fuzz-interp kernel threads threads-tsan audio audio-device play stop lexicon wasm check-wasm profile-test
+.PHONY: all rust rust-target rust-check check check-steps selfhost-fmt selfhost-front selfhost-names test-long test-long-steps test fuzz-rust fuzz-interp kernel threads threads-tsan audio audio-device play stop lexicon wasm check-wasm profile-test
 
 all: rust
 
@@ -71,6 +71,13 @@ selfhost-fmt: rust
 # 199 to 2,000 levels deep. About 10 s with its build, so not in check-steps.
 selfhost-front: rust
 	python3 -I tools/selfhost_front.py
+
+# The name checks written in MotL (selfhost/names), through motlnames
+# (selfhost/namer), against the hidden `motlc names --declarations`: steps
+# 3 to 5 of every file and of copies made to break a declared name. About
+# 10 s with its build, so not in check-steps.
+selfhost-names: rust
+	python3 -I tools/selfhost_names.py
 
 # The long tier: the unit tests marked #[ignore] and 20,000 more fuzz cases.
 test-long-steps: all

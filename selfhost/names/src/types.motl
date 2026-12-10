@@ -1,0 +1,371 @@
+// types: the names in a type. A named
+// type is a built-in one, or a struct,
+// a choice or a number type of the
+// module, or of a module it uses. A
+// name that is none of them is an
+// error, with the closest name in reach
+// as help, if one is close.
+use front.nodes;
+use front.words;
+use closest;
+use errors;
+use items;
+use language;
+use program;
+
+// What a type turned out to be, as far
+// as names need to know.
+public choice found_type
+ unknown
+ maybe
+ known
+end choice
+
+// The names other languages give their
+// types (MESSAGES.md, unknown_type).
+constant foreign_names: array of u8 =
+  bytes_of(
+  text: "int long short char byte float double string str usize isize size_t uint int64 uint64 boolean");
+
+// Resolves the type at node of the
+// module being checked. Errors wait
+// for errors.flush.
+public function resolve
+  takes edit check: program.checker,
+  view node: nodes.node_id
+  returns found_type recurses type_depth
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ if equal(found.kind,
+   nodes.node_kind.named_type) then
+  return named(edit check, found);
+ end if
+ let inner: found_type =
+   resolve(edit check,
+   node: found.last);
+ if equal(inner,
+   found_type.unknown) then
+  return found_type.unknown;
+ end if
+ if not_equal(found.kind,
+   nodes.node_kind.optional_type) then
+  return found_type.known;
+ end if
+ if equal(inner, found_type.maybe) then
+  nested_optional(edit check,
+    inner: found.last);
+  return found_type.unknown;
+ end if
+ return found_type.maybe;
+end function
+
+// How deep a type's nodes go: as deep
+// as the parser lets them.
+public constant type_depth: u64 = 256;
+
+// unknown_type for optional optional:
+// the inner type is shown.
+function nested_optional
+  takes edit check: program.checker,
+  view inner: nodes.node_id
+ let found: nodes.node =
+   program.node_of(check, place: inner);
+ errors.clear(edit check);
+ errors.begin_value(edit check,
+   name: "type");
+ errors.put_bytes(edit check,
+   bytes: "`");
+ show(edit check, node: inner);
+ errors.put_bytes(edit check,
+   bytes: "`");
+ errors.end_value(edit check);
+ errors.report(edit check,
+   key: "unknown_type.nested_optional",
+   place: found.start);
+end function
+
+// Adds the type at node to the values,
+// as errors show it.
+function show
+  takes edit check: program.checker,
+  view node: nodes.node_id
+  recurses type_depth
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ match found.kind
+  when nodes.node_kind.named_type then
+   show_name(edit check, found);
+   return;
+  when nodes.node_kind.optional_type
+    then
+   errors.put_bytes(edit check,
+     bytes: "optional ");
+  when nodes.node_kind.slice_type then
+   errors.put_bytes(edit check,
+     bytes: "slice of ");
+  when nodes.node_kind.queue_type then
+   errors.put_bytes(edit check,
+     bytes: "queue of ");
+  when nodes.node_kind.table_type then
+   errors.put_bytes(edit check,
+     bytes: "table of ");
+  else
+   show_array(edit check, found);
+ end match
+ show(edit check, node: found.last);
+end function
+
+// `array N of `, its size without `_`.
+function show_array
+  takes edit check: program.checker,
+  view found: nodes.node
+ errors.put_bytes(edit check,
+   bytes: "array ");
+ let whole: u64 =
+   program.whole_token(check,
+   place: found.name);
+ let run: program.range =
+   program.bytes_at(check,
+   place: whole);
+ for place in run.first until run.last
+   do
+  let letter: u8 =
+    check.text at place otherwise
+   return;
+  end otherwise
+  if not_equal(letter, '_') then
+   errors.put_byte(edit check, letter);
+  end if
+ end for
+ errors.put_bytes(edit check,
+   bytes: " of ");
+end function
+
+// A named type, as written, with its
+// module's name if it has one.
+function show_name
+  takes edit check: program.checker,
+  view found: nodes.node
+ let start: u64 =
+   program.whole_token(check,
+   place: found.start);
+ let run: program.range =
+   program.bytes_at(check,
+   place: start);
+ errors.put_run_bytes(edit check, run);
+ if equal(found.name,
+   nodes.no_token) then
+  return;
+ end if
+ let name: u64 =
+   program.whole_token(check,
+   place: found.name);
+ let after: program.range =
+   program.bytes_at(check, place: name);
+ errors.put_bytes(edit check,
+   bytes: ".");
+ errors.put_run_bytes(edit check,
+   run: after);
+end function
+
+// A named type: built-in, or a type of
+// the module. A name with a module's
+// name before it, in a single file,
+// names a module there isn't.
+function named
+  takes edit check: program.checker,
+  view found: nodes.node
+  returns found_type
+ if not_equal(found.name,
+   nodes.no_token) then
+  no_module(edit check, found);
+  return found_type.unknown;
+ end if
+ let whole: u64 =
+   program.whole_token(check,
+   place: found.start);
+ let run: program.range =
+   program.bytes_at(check,
+   place: whole);
+ if built_in(check, run) then
+  return found_type.known;
+ end if
+ let item: u64 =
+   type_item(check, name: whole);
+ if equal(item, program.none_here) then
+  unknown_type(edit check, found, run);
+  return found_type.unknown;
+ end if
+ return found_type.known;
+end function
+
+// Whether the name at run is a built-in
+// type: `str` is reserved, but no type.
+function built_in
+  takes view check: program.checker,
+  view run: program.range returns bool
+ if program.text_is(check, run,
+   word: "str") then
+  return false;
+ end if
+ return items.listed(check, run,
+   list: language.type_names);
+end function
+
+// The struct, choice or number type of
+// the module named like token name, or
+// none_here.
+public function type_item
+  takes view check: program.checker,
+  view name: u64 returns u64
+ let own: program.range =
+   program.own_items(check);
+ for place in own.first until own.last
+   do
+  let item: program.item =
+    program.item_at(check, place);
+  let whole: u64 =
+    program.whole_token(check,
+    place: item.name);
+  if and(is_type(item),
+    program.same_name(check, one: name,
+    other: whole)) then
+   return place;
+  end if
+ end for
+ return program.none_here;
+end function
+
+// Whether item is a struct, a choice or
+// a number type.
+function is_type
+  takes view item: program.item
+  returns bool
+ let kind: nodes.node_kind = item.kind;
+ let struct_type: bool =
+   equal(kind,
+   nodes.node_kind.struct_item);
+ let choice_type: bool =
+   equal(kind,
+   nodes.node_kind.choice_item);
+ let number_type: bool =
+   equal(kind,
+   nodes.node_kind.number_item);
+ return or(struct_type,
+   or(choice_type, number_type));
+end function
+
+// unknown_module: a single file uses no
+// module.
+function no_module
+  takes edit check: program.checker,
+  view found: nodes.node
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "module", place: found.start);
+ errors.put_value(edit check,
+   name: "modules", value: "");
+ errors.report(edit check,
+   key: "unknown_module",
+   place: found.start);
+end function
+
+// unknown_type for the name at run: a
+// foreign type's name, or the closest
+// type's name in reach, if any.
+function unknown_type
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view run: program.range
+ errors.clear(edit check);
+ errors.put_run(edit check,
+   name: "name", run);
+ if items.listed(check, run,
+   list: foreign_names) then
+  errors.report(edit check,
+    key: "unknown_type.foreign",
+    place: found.start);
+  return;
+ end if
+ let best: closest.closest =
+   closest_type(edit check, run);
+ if not(best.found) then
+  errors.report(edit check,
+    key: "unknown_type",
+    place: found.start);
+  return;
+ end if
+ closest.put_best(edit check, name: "s",
+   best);
+ errors.report(edit check,
+   key: "unknown_type.suggest",
+   place: found.start);
+end function
+
+// The closest type name to the name at
+// run: the built-in types but `str`,
+// and the module's.
+function closest_type
+  takes edit check: program.checker,
+  view run: program.range
+  returns closest.closest
+ mutable best: closest.closest =
+   closest.nothing_close();
+ let size: u64 =
+   length(values: language.type_names);
+ mutable start: u64 = 0;
+ while less(start, size) do
+  let after: u64 =
+    words.word_end(
+    list: language.type_names, start);
+  let other: closest.candidate =
+    make closest.candidate(
+    source: closest.source.type_names,
+    first: start, last: after);
+  if not(is_string(start, after)) then
+   closest.consider(edit check,
+     edit best, run, other);
+  end if
+  set start to add(after, 1);
+ end while
+ consider_items(edit check, edit best,
+   run);
+ return best;
+end function
+
+// Whether type_names from start until
+// after is `str`.
+function is_string
+  takes view start: u64, view after: u64
+  returns bool
+ return words.same_bytes(
+   list: language.type_names, start,
+   after, text: "str", first: 0,
+   last: 3);
+end function
+
+// Weighs the module's types as
+// candidates for the name at run.
+function consider_items
+  takes edit check: program.checker,
+  edit best: closest.closest,
+  view run: program.range
+ let own: program.range =
+   program.own_items(check);
+ for place in own.first until own.last
+   do
+  let item: program.item =
+    program.item_at(check, place);
+  if is_type(item) then
+   let whole: u64 =
+     program.whole_token(check,
+     place: item.name);
+   let name: program.range =
+     program.bytes_at(check,
+     place: whole);
+   closest.consider(edit check,
+     edit best, run,
+     other: closest.in_text(run: name));
+  end if
+ end for
+end function

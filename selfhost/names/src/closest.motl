@@ -1,0 +1,227 @@
+// closest: the help "Did you mean ...?"
+// names the candidate closest to a
+// wrong name, as rust/src/check.rs
+// does: at most two edits away, never
+// the name itself, the fewest edits
+// first, then byte order.
+use errors;
+use language;
+use program;
+
+// Where a candidate's bytes are: in the
+// program's text, or in the list of
+// built-in type names.
+public choice source
+ text
+ type_names
+end choice
+
+// A candidate: its bytes, in source.
+public struct candidate
+ source: source
+ first: u64
+ last: u64
+end struct
+
+// The best candidate so far, if any.
+public struct closest
+ found: bool
+ edits: u64
+ best: candidate
+end struct
+
+// No candidate yet.
+public function nothing_close
+  returns closest
+ return make closest(found: false,
+   edits: 0,
+   best: make candidate(
+   source: source.text, first: 0,
+   last: 0));
+end function
+
+// The candidate in the program's text
+// at run.
+public function in_text
+  takes view run: program.range
+  returns candidate
+ return make candidate(
+   source: source.text,
+   first: run.first, last: run.last);
+end function
+
+// Byte place of the candidate's source.
+function letter
+  takes view check: program.checker,
+  view owner: candidate, view place: u64
+  returns u8
+ if equal(owner.source,
+   source.text) then
+  let found: u8 =
+    check.text at place otherwise
+   return 0;
+  end otherwise
+  return found;
+ end if
+ let listed: u8 =
+   language.type_names at place otherwise
+  return 0;
+ end otherwise
+ return listed;
+end function
+
+// Weighs other against the best so far,
+// for the name at run.
+public function consider
+  takes edit check: program.checker,
+  edit best: closest,
+  view run: program.range,
+  view other: candidate
+ let name: candidate = in_text(run);
+ let edits: u64 =
+   distance(edit check, one: name,
+   other);
+ if or(equal(edits, 0),
+   greater(edits, 2)) then
+  return;
+ end if
+ if best.found then
+  if greater(edits, best.edits) then
+   return;
+  end if
+  let same: bool =
+    equal(edits, best.edits);
+  let earlier: bool =
+    before(check, one: other,
+    other: best.best);
+  if and(same, not(earlier)) then
+   return;
+  end if
+ end if
+ set best to make closest(found: true,
+   edits, best: other);
+end function
+
+// Whether one's bytes come before
+// other's.
+function before
+  takes view check: program.checker,
+  view one: candidate,
+  view other: candidate returns bool
+ let left: u64 =
+   subtract(one.last, one.first);
+ let right: u64 =
+   subtract(other.last, other.first);
+ for index in 0 until minimum(left,
+   right) do
+  let letter_one: u8 =
+    letter(check, owner: one,
+    place: add(one.first, index));
+  let letter_other: u8 =
+    letter(check, owner: other,
+    place: add(other.first, index));
+  if not_equal(letter_one,
+    letter_other) then
+   return less(letter_one,
+     letter_other);
+  end if
+ end for
+ return less(left, right);
+end function
+
+// The fewest edits that make one into
+// other: Levenshtein's distance, a row
+// at a time in check.distances.
+function distance
+  takes edit check: program.checker,
+  view one: candidate,
+  view other: candidate returns u64
+ let wide: u64 =
+   subtract(other.last, other.first);
+ for place in 0 until add(wide, 1) do
+  set check.distances at place to
+    place otherwise
+   return 3;
+  end otherwise
+ end for
+ for row in one.first until one.last do
+  let letter_one: u8 =
+    letter(check, owner: one,
+    place: row);
+  next_row(edit check, other,
+    letter_one,
+    row: subtract(row, one.first));
+ end for
+ let last: u64 =
+   check.distances at wide otherwise
+  return 3;
+ end otherwise
+ return last;
+end function
+
+// Turns the row for the letters of one
+// before letter_one into the row
+// through
+// letter_one, the row'th letter.
+function next_row
+  takes edit check: program.checker,
+  view other: candidate,
+  view letter_one: u8, view row: u64
+ let first: u64 =
+   check.distances at 0 otherwise
+  return;
+ end otherwise
+ mutable diagonal: u64 = first;
+ mutable left: u64 = add(row, 1);
+ set check.distances at 0 to
+   left otherwise
+  return;
+ end otherwise
+ for index in 0 until subtract(
+   other.last, other.first) do
+  let letter_other: u8 =
+    letter(check, owner: other,
+    place: add(other.first, index));
+  let above: u64 =
+    check.distances at add(index,
+    1) otherwise
+   return;
+  end otherwise
+  mutable letter_cost: u64 = 1;
+  if equal(letter_one,
+    letter_other) then
+   set letter_cost to 0;
+  end if
+  let remove_cost: u64 = add(above, 1);
+  let add_cost: u64 = add(left, 1);
+  let change_cost: u64 =
+    add(diagonal, letter_cost);
+  let cell: u64 =
+    minimum(remove_cost,
+    minimum(add_cost, change_cost));
+  set check.distances at add(index,
+    1) to cell otherwise
+   return;
+  end otherwise
+  set diagonal to above;
+  set left to cell;
+ end for
+end function
+
+// Adds the value name: the best
+// candidate's bytes.
+public function put_best
+  takes edit check: program.checker,
+  view name: slice of u8,
+  view best: closest
+ errors.begin_value(edit check, name);
+ let found: candidate = best.best;
+ for place in found.first until found.last
+   do
+  let byte: u8 =
+    letter(check, owner: found, place);
+  errors.put_byte(edit check,
+    letter: byte);
+ end for
+ errors.end_value(edit check);
+end function

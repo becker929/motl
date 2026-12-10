@@ -1,0 +1,359 @@
+// items: steps 3 and 4 of SPEC.md
+// section 11.1. A module's `use` lines
+// come first, then its items: each
+// item's name must not be reserved,
+// must be made of words, and must be
+// its own in the module. Two tests
+// can't share a description.
+use front.lexer;
+use front.nodes;
+use front.words;
+use errors;
+use language;
+use program;
+use spelling;
+
+// Lists the items of the module being
+// checked, in source order.
+public function list_items
+  takes edit check: program.checker
+ let here: program.module =
+   program.current(check);
+ let root: nodes.node =
+   program.node_in(check, owner: here,
+   place: 0);
+ mutable child: nodes.node_id =
+   root.first;
+ while not_equal(child,
+   nodes.no_node) do
+  let found: nodes.node =
+    program.node_of(check,
+    place: child);
+  if not_equal(found.kind,
+    nodes.node_kind.use_line) then
+   add_item(edit check, node: child,
+     found);
+  end if
+  set child to found.next;
+ end while
+end function
+
+// Adds the item found at node.
+function add_item
+  takes edit check: program.checker,
+  view node: nodes.node_id,
+  view found: nodes.node
+ let first: lexer.token =
+   program.token_of(check,
+   place: found.start);
+ let visible: bool =
+   equal(first.word,
+   lexer.keyword.public_word);
+ let entry: program.item =
+   make program.item(
+   module: check.module, node,
+   kind: found.kind, name: found.name,
+   visible);
+ set check.items at check.item_count to
+   entry otherwise
+  return;
+ end otherwise
+ set check.item_count to
+   add(check.item_count, 1);
+end function
+
+// Step 3 for a single file: it has no
+// other module to use.
+public function check_uses
+  takes edit check: program.checker
+  fails program.name_error
+ let here: program.module =
+   program.current(check);
+ let root: nodes.node =
+   program.node_in(check, owner: here,
+   place: 0);
+ let first: nodes.node =
+   program.node_of(check,
+   place: root.first);
+ if not_equal(first.kind,
+   nodes.node_kind.use_line) then
+  return;
+ end if
+ errors.clear(edit check);
+ errors.stop_at(edit check,
+   key: "unknown_module.single_file",
+   place: first.start) otherwise fail;
+end function
+
+// Step 4: the names of the items of the
+// module being checked, then its
+// tests' descriptions.
+public function check_items
+  takes edit check: program.checker
+  fails program.name_error
+ let own: program.range =
+   program.own_items(check);
+ for place in own.first until own.last
+   do
+  let found: program.item =
+    program.item_at(check, place);
+  if not_equal(found.kind,
+    nodes.node_kind.test_item) then
+   check_item(edit check, found,
+     place) otherwise fail;
+  end if
+ end for
+ for place in own.first until own.last
+   do
+  check_test(edit check,
+    place) otherwise fail;
+ end for
+end function
+
+// One item's name: not reserved, made
+// of words, and not an earlier item's.
+function check_item
+  takes edit check: program.checker,
+  view found: program.item,
+  view place: u64
+  fails program.name_error
+ check_reserved(edit check,
+   found) otherwise fail;
+ spelling.report_words(edit check,
+   place: found.name);
+ errors.flush(
+   edit check) otherwise fail;
+ let first: u64 =
+   earlier_item(check, place);
+ if equal(first, program.none_here) then
+  return;
+ end if
+ let before: program.item =
+   program.item_at(check, place: first);
+ report_duplicate(edit check, found,
+   before);
+ errors.flush(
+   edit check) otherwise fail;
+end function
+
+// The first item before place with the
+// same name, or none_here.
+function earlier_item
+  takes view check: program.checker,
+  view place: u64 returns u64
+ let own: program.range =
+   program.own_items(check);
+ let found: program.item =
+   program.item_at(check, place);
+ let name: u64 =
+   program.whole_token(check,
+   place: found.name);
+ for other in own.first until place do
+  let before: program.item =
+    program.item_at(check,
+    place: other);
+  let named: u64 =
+    program.whole_token(check,
+    place: before.name);
+  let is_test: bool =
+    equal(before.kind,
+    nodes.node_kind.test_item);
+  if and(not(is_test),
+    program.same_name(check, one: name,
+    other: named)) then
+   return other;
+  end if
+ end for
+ return program.none_here;
+end function
+
+// duplicate_function, or duplicate_name
+// with the earlier item's kind.
+function report_duplicate
+  takes edit check: program.checker,
+  view found: program.item,
+  view before: program.item
+ let first: lexer.token =
+   program.token_of(check,
+   place: before.name);
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "name", place: found.name);
+ errors.put_number(edit check,
+   name: "line", value: first.line);
+ let both: bool =
+   and(is_function(item: found),
+   is_function(item: before));
+ if both then
+  errors.report(edit check,
+    key: "duplicate_function",
+    place: found.name);
+  return;
+ end if
+ put_kind(edit check,
+   kind: before.kind);
+ errors.report(edit check,
+   key: "duplicate_name",
+   place: found.name);
+end function
+
+function is_function
+  takes view item: program.item
+  returns bool
+ return equal(item.kind,
+   nodes.node_kind.function_item);
+end function
+
+// Adds the value kind: how an error
+// names an item's kind.
+function put_kind
+  takes edit check: program.checker,
+  view kind: nodes.node_kind
+ match kind
+  when nodes.node_kind.function_item
+    then
+   errors.put_value(edit check,
+     name: "kind", value: "function");
+  when nodes.node_kind.struct_item then
+   errors.put_value(edit check,
+     name: "kind", value: "struct");
+  when nodes.node_kind.choice_item then
+   errors.put_value(edit check,
+     name: "kind", value: "choice");
+  when nodes.node_kind.constant_item
+    then
+   errors.put_value(edit check,
+     name: "kind", value: "constant");
+  else
+   errors.put_value(edit check,
+     name: "kind",
+     value: "number type");
+ end match
+end function
+
+// reserved_name, if the item's name is
+// a type name, a reserved word or a
+// built-in's name.
+function check_reserved
+  takes edit check: program.checker,
+  view found: program.item
+  fails program.name_error
+ let whole: u64 =
+   program.whole_token(check,
+   place: found.name);
+ let run: program.range =
+   program.bytes_at(check,
+   place: whole);
+ if listed(check, run,
+   list: language.type_names) then
+  stop_reserved(edit check, found, run,
+    key: "reserved_name.type") otherwise fail;
+ end if
+ if listed(check, run,
+   list: language.future_names) then
+  stop_reserved(edit check, found, run,
+    key: "reserved_name.future") otherwise fail;
+ end if
+ if listed(check, run,
+   list: language.built_in_names) then
+  stop_reserved(edit check, found, run,
+    key: "reserved_name.builtin") otherwise fail;
+ end if
+end function
+
+// Whether the name at run is a word of
+// list.
+public function listed
+  takes view check: program.checker,
+  view run: program.range,
+  view list: slice of u8 returns bool
+ let index: u64 =
+   words.find_word(list,
+   text: check.text, first: run.first,
+   last: run.last);
+ return not_equal(index, words.missing);
+end function
+
+// Reports reserved_name with key, and
+// stops.
+function stop_reserved
+  takes edit check: program.checker,
+  view found: program.item,
+  view run: program.range,
+  view key: slice of u8
+  fails program.name_error
+ errors.clear(edit check);
+ errors.put_run(edit check,
+   name: "name", run);
+ put_kind(edit check, kind: found.kind);
+ errors.stop_at(edit check, key,
+   place: found.name) otherwise fail;
+end function
+
+// duplicate_test, if an earlier test of
+// the module has the description of
+// item place's, when it is a test.
+function check_test
+  takes edit check: program.checker,
+  view place: u64
+  fails program.name_error
+ let found: program.item =
+   program.item_at(check, place);
+ if not_equal(found.kind,
+   nodes.node_kind.test_item) then
+  return;
+ end if
+ let own: program.range =
+   program.own_items(check);
+ let name: u64 =
+   program.whole_token(check,
+   place: found.name);
+ for other in own.first until place do
+  let before: program.item =
+    program.item_at(check,
+    place: other);
+  let named: u64 =
+    program.whole_token(check,
+    place: before.name);
+  let is_test: bool =
+    equal(before.kind,
+    nodes.node_kind.test_item);
+  if and(is_test,
+    program.same_name(check, one: name,
+    other: named)) then
+   report_test(edit check, found,
+     before);
+   errors.flush(
+     edit check) otherwise fail;
+  end if
+ end for
+end function
+
+// duplicate_test: the description, as
+// written between its quotes.
+function report_test
+  takes edit check: program.checker,
+  view found: program.item,
+  view before: program.item
+ let first: lexer.token =
+   program.token_of(check,
+   place: before.name);
+ let whole: u64 =
+   program.whole_token(check,
+   place: found.name);
+ let run: program.range =
+   program.bytes_at(check,
+   place: whole);
+ let inside: program.range =
+   make program.range(
+   first: add(run.first, 1),
+   last: subtract(run.last, 1));
+ errors.clear(edit check);
+ errors.put_run(edit check,
+   name: "desc", run: inside);
+ errors.put_number(edit check,
+   name: "line", value: first.line);
+ errors.report(edit check,
+   key: "duplicate_test",
+   place: found.name);
+end function

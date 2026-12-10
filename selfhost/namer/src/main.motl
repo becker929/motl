@@ -1,0 +1,336 @@
+// motlnames: checks the names of a
+// file or a package, with the name
+// checks written in MotL, and prints
+// what each name means, as the hidden
+// `motlc names INPUT` does. The first
+// name error is printed instead, as
+// motlc reports it. A file that
+// doesn't lex or parse gets its first
+// error, as motltree prints it.
+use front.checks;
+use front.lexer;
+use front.nodes;
+use front.parser;
+use front.problem;
+use front.reader;
+use front.report;
+use names.errors;
+use names.listing;
+use names.program;
+use names.steps;
+
+// A region's first block: more blocks
+// come as it is taken from.
+constant region_start: u64 = 4_194_304;
+
+// Room for an error's two lines and
+// the values they name.
+constant message_room: u64 = 65_536;
+
+function main
+ if not_equal(argument_count(), 1) then
+  print_error(
+    text: "usage: motlnames FILE\n");
+  exit(code: 2);
+ end if
+ let size: u64 =
+   argument_length(index: 0) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable memory: region =
+   region_create(
+   bytes: region_start) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable path: slice of u8 =
+   region_take(edit memory,
+   count: size) otherwise
+  exit(code: 2);
+ end otherwise
+ _ =
+   argument_copy(index: 0,
+   edit buffer: path) otherwise
+  exit(code: 2);
+ end otherwise
+ let status: u64 =
+   read_file(edit memory, path);
+ region_release(sink memory);
+ exit(code: convert status to i64);
+end function
+
+// Reads the file at path and checks
+// its names: the exit status.
+function read_file
+  takes edit memory: region,
+  view path: slice of u8 returns u64
+ mutable handle: file =
+   file_open_read(path) otherwise
+  return cannot_read(path);
+ end otherwise
+ let size: u64 =
+   file_size(edit handle) otherwise
+  close_file(sink handle);
+  return cannot_read(path);
+ end otherwise
+ mutable bytes: slice of u8 =
+   region_take(edit memory,
+   count: size) otherwise
+  exit(code: 2);
+ end otherwise
+ let done: u64 =
+   read_all(edit handle, edit bytes);
+ close_file(sink handle);
+ if equal(done, lexer.missing) then
+  return cannot_read(path);
+ end if
+ return parse_file(edit memory,
+   text: bytes from 0 until done);
+end function
+
+// Fills bytes from the file: how many
+// it read, or missing if it can't.
+function read_all
+  takes edit handle: file,
+  edit bytes: slice of u8 returns u64
+ mutable done: u64 = 0;
+ let size: u64 = length(values: bytes);
+ while less(done, size) do
+  let count: u64 =
+    file_read(edit handle,
+    edit buffer: bytes from done until size) otherwise
+   return lexer.missing;
+  end otherwise
+  if equal(count, 0) then
+   return done;
+  end if
+  set done to add(done, count);
+ end while
+ return done;
+end function
+
+function close_file
+  takes sink handle: file
+ file_close(sink handle) otherwise
+  return;
+ end otherwise
+end function
+
+// The error for a file that can't be
+// read: exit status 2.
+function cannot_read
+  takes view path: slice of u8
+  returns u64
+ print_error(
+   text: "motlnames: cannot read ");
+ print_error(text: path);
+ print_error(text: "\n");
+ return 2;
+end function
+
+// Checks, lexes and parses text, then
+// checks its names: the exit status.
+function parse_file
+  takes edit memory: region,
+  view text: slice of u8 returns u64
+ let size: u64 = length(values: text);
+ let work_size: u64 = multiply(size, 4);
+ let comment_room: u64 =
+   divide_truncate(size, 2);
+ mutable points: slice of u32 =
+   region_take(edit memory,
+   count: add(size, 2)) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable work: slice of u32 =
+   region_take(edit memory,
+   count: add(work_size, 16)) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable out: slice of u8 =
+   region_take(edit memory,
+   count: add(size,
+   message_room)) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable tokens: slice of lexer.token =
+   region_take(edit memory,
+   count: add(size, 2)) otherwise
+  exit(code: 2);
+ end otherwise
+ let checked: problem.problem =
+   checks.file_problem(text,
+   edit points, edit work);
+ if not_equal(checked.key,
+   problem.no_key) then
+  report.print_problem(text, tokens,
+    found: checked, edit out);
+  return 1;
+ end if
+ mutable comments: slice of lexer.comment =
+   region_take(edit memory,
+   count: add(comment_room,
+   2)) otherwise
+  exit(code: 2);
+ end otherwise
+ let lexed: lexer.lexed =
+   lexer.lex(text, edit tokens,
+   edit comments, edit points,
+   edit work);
+ let count: u64 = lexed.tokens;
+ mutable tree: slice of nodes.node =
+   region_take(edit memory,
+   count: nodes.tree_size(
+   count)) otherwise
+  exit(code: 2);
+ end otherwise
+ let stopped: problem.problem =
+   parser.lexing_problem(text, tokens,
+   count, edit points, edit work);
+ let parsed: reader.outcome =
+   parser.parse(text, edit tokens,
+   edit tree, count, stopped);
+ if parsed.failed then
+  report.print_problem(text, tokens,
+    found: parsed.problem, edit out);
+  return 1;
+ end if
+ return check_file(edit memory, text,
+   tokens: tokens from 0 until count,
+   tree, edit out);
+end function
+
+// Checks the names of one file, the
+// module main: the exit status.
+function check_file
+  takes edit memory: region,
+  view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view tree: slice of nodes.node,
+  edit out: slice of u8 returns u64
+ let count: u64 =
+   length(values: tokens);
+ let whole: program.range =
+   make program.range(first: 0,
+   last: length(values: text));
+ let path: program.range =
+   make program.range(first: 0,
+   last: 4);
+ let empty: program.range =
+   make program.range(first: 0,
+   last: 0);
+ let modules: array 1 of program.module =
+   fill(
+   value: make program.module(path,
+   file: empty, text: whole, tokens: 0,
+   nodes: 0, package: 0));
+ let all_lexicons: array 8 of bool =
+   fill(value: true);
+ let packages: array 1 of program.package =
+   fill(
+   value: make program.package(
+   lexicons: all_lexicons,
+   first: true));
+ let read: program.loaded =
+   make program.loaded(text, tokens,
+   tree, paths: "main", packages,
+   modules, module_count: 1,
+   single: true);
+ return check_modules(edit memory, read,
+   room: count, edit out);
+end function
+
+// Checks the names of the modules
+// given: the exit status. room is how
+// many tokens there are in all.
+function check_modules
+  takes edit memory: region,
+  view read: program.loaded,
+  view room: u64, edit out: slice of u8
+  returns u64
+ mutable items: slice of program.item =
+   region_take(edit memory,
+   count: room) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable spelled: slice of program.spelling =
+   region_take(edit memory,
+   count: room) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable values: slice of u8 =
+   region_take(edit memory,
+   count: message_room) otherwise
+  exit(code: 2);
+ end otherwise
+ let letters: u64 =
+   length(values: read.text);
+ mutable distances: slice of u64 =
+   region_take(edit memory,
+   count: add(letters, 2)) otherwise
+  exit(code: 2);
+ end otherwise
+ return start_checks(read, edit out,
+   edit items, edit spelled,
+   edit values, edit distances);
+end function
+
+// The checker, holding the room taken
+// from the region: a struct may hold
+// it only as a parameter, so it is
+// made here. Then the checks: the exit
+// status.
+function start_checks
+  takes view read: program.loaded,
+  edit out: slice of u8,
+  edit items: slice of program.item,
+  edit spelled: slice of program.spelling,
+  edit values: slice of u8,
+  edit distances: slice of u64
+  returns u64
+ mutable check: program.checker =
+   make program.checker(text: read.text,
+   tokens: read.tokens, tree: read.tree,
+   paths: read.paths,
+   packages: read.packages,
+   modules: read.modules,
+   module_count: read.module_count,
+   single: read.single, edit items,
+   item_count: 0, edit spelled,
+   edit values, value_size: 0, edit out,
+   out_size: 0, edit distances,
+   module: 0,
+   problem: make program.error(
+   key: program.none_here, rank: 0,
+   line: 0, column: 0));
+ return run_checks(edit check);
+end function
+
+// Checks the names, then prints the
+// table or the first error: the exit
+// status.
+function run_checks
+  takes edit check: program.checker
+  returns u64
+ mutable entries: table of u8 =
+   table_create(
+   capacity: 8_192) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable glossary: table of u64 =
+   table_create(
+   capacity: 1_024) otherwise
+  table_release(sink entries);
+  exit(code: 2);
+ end otherwise
+ let clean: bool =
+   steps.check_names(edit check,
+   edit entries, edit glossary);
+ table_release(sink entries);
+ table_release(sink entries: glossary);
+ if not(clean) then
+  errors.print_found(check);
+  return 1;
+ end if
+ listing.print_table(edit check);
+ return 0;
+end function

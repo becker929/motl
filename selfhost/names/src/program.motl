@@ -1,0 +1,389 @@
+// program: what the name checks read
+// and what they learn, in one place.
+// Every file's bytes, tokens and tree
+// are each in one list for the whole
+// program: a module says where its own
+// begin. The checks keep what they
+// find beside them: the items, each
+// name's words, the first error.
+use front.lexer;
+use front.nodes;
+
+// Nothing: past every list.
+public constant none_here: u64 =
+  18_446_744_073_709_551_615;
+
+// Why the checks stopped: an error was
+// found, and the checker holds it.
+public choice name_error
+ stopped
+end choice
+
+// Some entries of a list: from first
+// until last.
+public struct range
+ first: u64
+ last: u64
+end struct
+
+// A module: its path (`main`, or
+// `front.lexer`) and the file errors
+// name (empty for a single file), in
+// paths; its file's bytes in text; its
+// first token and node; its package.
+public struct module
+ path: range
+ file: range
+ text: range
+ tokens: u64
+ nodes: u64
+ package: u64
+end struct
+
+// A package: the lexicons it uses
+// besides core, a flag each, and
+// whether it is the first package.
+public struct package
+ lexicons: array 8 of bool
+ first: bool
+end struct
+
+// An item of a module: what kind of
+// node it is, where, and its name.
+public struct item
+ module: u64
+ node: nodes.node_id
+ kind: nodes.node_kind
+ name: nodes.token_id
+ visible: bool
+end struct
+
+// What is wrong with a name's words, if
+// anything: the first part that isn't
+// a word, and the lexicon it is in.
+public choice wording
+ good
+ in_lexicon
+ repeated
+ unknown
+end choice
+
+// A name's words: what is wrong, the
+// part (in text) and its lexicon.
+public struct spelling
+ wording: wording
+ part: range
+ lexicon: u64
+end struct
+
+// The first error found so far in a
+// statement: its key in texts.keys and
+// rank, and where it is. key is
+// none_here when there is none.
+public struct error
+ key: u64
+ rank: u64
+ line: u64
+ column: u64
+end struct
+
+// What was read: every file's bytes,
+// tokens and nodes, the module paths
+// and file names, the packages and the
+// modules, and whether it is one file,
+// not a package.
+public struct loaded
+ text: slice of u8
+ tokens: slice of lexer.token
+ tree: slice of nodes.node
+ paths: slice of u8
+ packages: slice of package
+ modules: slice of module
+ module_count: u64
+ single: bool
+end struct
+
+// The checker: the program it reads,
+// and what it learns.
+// - text, tokens and tree: every file's
+//   bytes, tokens and nodes.
+// - paths: module paths and file names.
+// - packages and modules; single: one
+//   file, not a package.
+// - items: every module's items.
+// - spelled: for each name token, its
+//   words.
+// - values: the values of the next
+//   error's message, a line each; out:
+//   the first error's two lines.
+// - distances: room to compare names.
+// - module: the module being checked;
+//   problem: the first error found.
+public struct checker
+ text: slice of u8
+ tokens: slice of lexer.token
+ tree: slice of nodes.node
+ paths: slice of u8
+ packages: slice of package
+ modules: slice of module
+ module_count: u64
+ single: bool
+ edit items: slice of item
+ item_count: u64
+ edit spelled: slice of spelling
+ edit values: slice of u8
+ value_size: u64
+ edit out: slice of u8
+ out_size: u64
+ edit distances: slice of u64
+ module: u64
+ problem: error
+end struct
+
+// The module being checked.
+public function current
+  takes view check: checker
+  returns module
+ return module_at(check,
+   place: check.module);
+end function
+
+// Module place, or the first one past
+// the end.
+public function module_at
+  takes view check: checker,
+  view place: u64 returns module
+ let found: module =
+   check.modules at place otherwise
+  let empty: range =
+    make range(first: 0, last: 0);
+  return make module(path: empty,
+    file: empty, text: empty, tokens: 0,
+    nodes: 0, package: 0);
+ end otherwise
+ return found;
+end function
+
+// Where token place of the module being
+// checked is in the whole program.
+public function whole_token
+  takes view check: checker,
+  view place: nodes.token_id returns u64
+ let here: module = current(check);
+ let offset: u64 = convert place to u64;
+ return add(here.tokens, offset);
+end function
+
+// Token place of the module being
+// checked: a file end past the end.
+public function token_of
+  takes view check: checker,
+  view place: nodes.token_id
+  returns lexer.token
+ let whole: u64 =
+   whole_token(check, place);
+ return token_at(check, place: whole);
+end function
+
+// Token place of the whole program.
+public function token_at
+  takes view check: checker,
+  view place: u64 returns lexer.token
+ let found: lexer.token =
+   check.tokens at place otherwise
+  return lexer.plain_token(
+    kind: lexer.token_kind.file_end,
+    first: 0, last: 0);
+ end otherwise
+ return found;
+end function
+
+// Node place of the module being
+// checked.
+public function node_of
+  takes view check: checker,
+  view place: nodes.node_id
+  returns nodes.node
+ let here: module = current(check);
+ return node_in(check, owner: here,
+   place);
+end function
+
+// Node place of module.
+public function node_in
+  takes view check: checker,
+  view owner: module,
+  view place: nodes.node_id
+  returns nodes.node
+ let offset: u64 = convert place to u64;
+ let whole: u64 =
+   add(owner.nodes, offset);
+ let found: nodes.node =
+   check.tree at whole otherwise
+  return nodes.empty_node(
+    kind: nodes.node_kind.file,
+    start: nodes.no_token);
+ end otherwise
+ return found;
+end function
+
+// Where the bytes of token place of
+// the whole program are in text.
+public function bytes_at
+  takes view check: checker,
+  view place: u64 returns range
+ let found: lexer.token =
+   token_at(check, place);
+ let index: u64 =
+   module_of(check, token: place);
+ let owner: module =
+   module_at(check, place: index);
+ let first: u64 =
+   add(owner.text.first, found.first);
+ let last: u64 =
+   add(owner.text.first, found.last);
+ return make range(first, last);
+end function
+
+// The module token place of the whole
+// program is in.
+public function module_of
+  takes view check: checker,
+  view token: u64 returns u64
+ mutable place: u64 =
+   check.module_count;
+ while greater(place, 0) do
+  set place to subtract(place, 1);
+  let here: module =
+    module_at(check, place);
+  if greater_or_equal(token,
+    here.tokens) then
+   return place;
+  end if
+ end while
+ return 0;
+end function
+
+// Whether two runs of text are the
+// same bytes.
+public function same_text
+  takes view check: checker,
+  view one: range, view other: range
+  returns bool
+ let size: u64 =
+   subtract(one.last, one.first);
+ if not_equal(size,
+   subtract(other.last,
+   other.first)) then
+  return false;
+ end if
+ for index in 0 until size do
+  let left: u8 =
+    check.text at add(one.first,
+    index) otherwise
+   return false;
+  end otherwise
+  let right: u8 =
+    check.text at add(other.first,
+    index) otherwise
+   return false;
+  end otherwise
+  if not_equal(left, right) then
+   return false;
+  end if
+ end for
+ return true;
+end function
+
+// Whether tokens one and other of the
+// whole program are written the same.
+public function same_name
+  takes view check: checker,
+  view one: u64, view other: u64
+  returns bool
+ let left: range =
+   bytes_at(check, place: one);
+ let right: range =
+   bytes_at(check, place: other);
+ return same_text(check, one: left,
+   other: right);
+end function
+
+// Whether a run of text is word.
+public function text_is
+  takes view check: checker,
+  view run: range,
+  view word: slice of u8 returns bool
+ let size: u64 = length(values: word);
+ if not_equal(size,
+   subtract(run.last, run.first)) then
+  return false;
+ end if
+ for index in 0 until size do
+  let left: u8 =
+    check.text at add(run.first,
+    index) otherwise
+   return false;
+  end otherwise
+  if not_equal(left, word at index) then
+   return false;
+  end if
+ end for
+ return true;
+end function
+
+// Whether token place of the whole
+// program is written as word.
+public function name_is
+  takes view check: checker,
+  view place: u64,
+  view word: slice of u8 returns bool
+ let run: range =
+   bytes_at(check, place);
+ return text_is(check, run, word);
+end function
+
+// The items of the module being
+// checked: they are listed a module at
+// a time, so they are side by side.
+public function own_items
+  takes view check: checker
+  returns range
+ mutable first: u64 = 0;
+ while less(first, check.item_count) do
+  let found: item =
+    item_at(check, place: first);
+  if equal(found.module,
+    check.module) then
+   break;
+  end if
+  set first to add(first, 1);
+ end while
+ mutable last: u64 = first;
+ while less(last, check.item_count) do
+  let found: item =
+    item_at(check, place: last);
+  if not_equal(found.module,
+    check.module) then
+   break;
+  end if
+  set last to add(last, 1);
+ end while
+ return make range(first, last);
+end function
+
+// The item at place, or the first one
+// past the end.
+public function item_at
+  takes view check: checker,
+  view place: u64 returns item
+ let found: item =
+   check.items at place otherwise
+  return make item(module: 0,
+    node: nodes.no_node,
+    kind: nodes.node_kind.file,
+    name: nodes.no_token,
+    visible: false);
+ end otherwise
+ return found;
+end function

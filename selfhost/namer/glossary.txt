@@ -1,0 +1,11 @@
+checked: tested
+clean: with no error
+comment: text after // that the compiler skips
+glossary: a package's own words, in glossary.txt
+lexed: split into tokens
+lexicon: a list of words names may use
+motlnames: the name checker, written in MotL
+parsed: read by the parser
+spelled: written as these letters
+stopped: ended by a problem
+work: space to do a computation in
