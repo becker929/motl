@@ -1,0 +1,250 @@
+// checks: the four checks of a file's
+// bytes before it is lexed (SPEC.md
+// section 2), as rust/src/source.rs
+// makes them: it is UTF-8, in NFC, ends
+// with a newline and has no space at
+// the end of a line.
+use lexer;
+use lexing;
+use problem;
+use unicode;
+
+// The first check the file text fails,
+// or a problem with no key. points and
+// work are room to check its NFC.
+public function file_problem
+  takes text: slice of u8,
+  inout points: slice of u32,
+  inout work: slice of u32
+  returns problem.problem
+ if not(is_utf8(bytes: text)) then
+  return problem.problem_at(
+    key: "not_utf8", line: 1,
+    column: 1);
+ end if
+ let count: u64 =
+   decode(text, inout points);
+ let changed: u64 =
+   unicode.first_change(inout points,
+   count, inout work);
+ if not_equal(changed,
+   unicode.no_place) then
+  return problem.problem_at(
+    key: "not_nfc", line: 1, column: 1);
+ end if
+ return space_problem(text);
+end function
+
+// The whitespace checks: a newline at
+// the end, and no space before one.
+function space_problem
+  takes text: slice of u8
+  returns problem.problem
+ let size: u64 = length(values: text);
+ mutable none_found: problem.problem =
+   problem.problem_at(
+   key: "internal_error", line: 1,
+   column: 1);
+ set none_found.key to problem.no_key;
+ if equal(size, 0) then
+  return none_found;
+ end if
+ let last: u8 =
+   lexer.byte_at(text,
+   place: subtract(size, 1));
+ if not_equal(last, 10) then
+  return problem_here(text,
+    key: "bad_whitespace.final_newline",
+    place: last_start(text));
+ end if
+ for place in 1 until size do
+  let before: u8 =
+    lexer.byte_at(text,
+    place: subtract(place, 1));
+  let space: bool = equal(before, ' ');
+  if and(space,
+    equal(text at place, 10)) then
+   return problem_here(text,
+     key: "bad_whitespace.trailing_space",
+     place: subtract(place, 1));
+  end if
+ end for
+ return none_found;
+end function
+
+// Where the last character of text
+// starts.
+function last_start
+  takes text: slice of u8 returns u64
+ mutable place: u64 =
+   subtract(length(values: text), 1);
+ while greater(place, 0) do
+  let letter: u8 =
+    lexer.byte_at(text, place);
+  if not(is_follower(letter)) then
+   return place;
+  end if
+  set place to subtract(place, 1);
+ end while
+ return place;
+end function
+
+// Whether letter is a UTF-8 byte after
+// the first of a character.
+function is_follower takes letter: u8
+  returns bool
+ return and(
+   greater_or_equal(letter, 128),
+   less(letter, 192));
+end function
+
+// The problem key at the character that
+// starts at place: its line, and its
+// column in characters.
+function problem_here
+  takes text: slice of u8,
+  key: slice of u8, place: u64
+  returns problem.problem
+ mutable line: u64 = 1;
+ mutable column: u64 = 1;
+ for index in 0 until place do
+  let letter: u8 =
+    lexer.byte_at(text, place: index);
+  if equal(letter, 10) then
+   set line to add(line, 1);
+   set column to 1;
+  else_if not(is_follower(letter)) then
+   set column to add(column, 1);
+  end if
+ end for
+ return problem.problem_at(key, line,
+   column);
+end function
+
+// The characters of text, UTF-8, in
+// points: how many.
+function decode
+  takes text: slice of u8,
+  inout points: slice of u32 returns u64
+ mutable count: u64 = 0;
+ for place in 0 until length(
+   values: text) do
+  let letter: u8 = text at place;
+  if is_follower(letter) then
+   continue;
+  end if
+  set points at count to lexing.point_at(
+    text, place) otherwise
+   return count;
+  end otherwise
+  set count to add(count, 1);
+ end for
+ return count;
+end function
+
+// Whether bytes are UTF-8, as Rust's
+// str::from_utf8 reads it.
+public function is_utf8
+  takes bytes: slice of u8 returns bool
+ mutable place: u64 = 0;
+ while less(place,
+   length(values: bytes)) do
+  let size: u64 =
+    sequence_size(bytes, place);
+  if equal(size, 0) then
+   return false;
+  end if
+  set place to add(place, size);
+ end while
+ return true;
+end function
+
+// How long the UTF-8 sequence at place
+// is, or 0 if it is bad.
+function sequence_size
+  takes bytes: slice of u8, place: u64
+  returns u64
+ let first: u8 =
+   lexer.byte_at(text: bytes, place);
+ let second: u8 =
+   lexer.byte_at(text: bytes,
+   place: add(place, 1));
+ if less(first, 128) then
+  return 1;
+ end if
+ if and(greater_or_equal(first, 194),
+   less_or_equal(first, 223)) then
+  return checked(bytes, place, size: 2,
+    low: 128, high: 191, second);
+ end if
+ if and(greater_or_equal(first, 224),
+   less_or_equal(first, 239)) then
+  return checked(bytes, place, size: 3,
+    low: low_of(first),
+    high: high_of(first), second);
+ end if
+ if and(greater_or_equal(first, 240),
+   less_or_equal(first, 244)) then
+  return checked(bytes, place, size: 4,
+    low: low_of(first),
+    high: high_of(first), second);
+ end if
+ return 0;
+end function
+
+// The least second byte after first: no
+// overlong forms.
+function low_of takes first: u8
+  returns u8
+ if or(equal(first, 224),
+   equal(first, 240)) then
+  if equal(first, 224) then
+   return 160;
+  end if
+  return 144;
+ end if
+ return 128;
+end function
+
+// The greatest second byte after first:
+// no surrogates, nothing past U+10FFFF.
+function high_of takes first: u8
+  returns u8
+ if equal(first, 237) then
+  return 159;
+ end if
+ if equal(first, 244) then
+  return 143;
+ end if
+ return 191;
+end function
+
+// size, if the second byte is from low
+// to high and the rest are continuation
+// bytes; else 0.
+function checked
+  takes bytes: slice of u8, place: u64,
+  size: u64, low: u8, high: u8,
+  second: u8 returns u64
+ let size_left: u64 =
+   subtract(length(values: bytes),
+   place);
+ if greater(size, size_left) then
+  return 0;
+ end if
+ if or(less(second, low),
+   greater(second, high)) then
+  return 0;
+ end if
+ for index in add(place, 2) until add(
+   place, size) do
+  let letter: u8 =
+    lexer.byte_at(text: bytes,
+    place: index);
+  if or(less(letter, 128),
+    greater(letter, 191)) then
+   return 0;
+  end if
+ end for
+ return size;
+end function

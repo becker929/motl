@@ -7,6 +7,7 @@
 //!   motlc run [--test] INPUT.motl|PACKAGE_DIR [ARGS...]   (the interpreter)
 //!   motlc fmt ...   (the stored form; `motlc fmt` alone says how)
 //!   motlc lsp       (the language server, on standard input and output)
+//!   motlc tree INPUT.motl   (the syntax tree; not in the usage line: rust/README.md)
 
 #![forbid(unsafe_code)]
 
@@ -79,6 +80,11 @@ fn main() -> ExitCode {
             return ExitCode::from(motlc::lsp());
         }
     }
+    if let [first, input] = args.as_slice() {
+        if first == "tree" {
+            return tree(input.clone());
+        }
+    }
     std::panic::set_hook(Box::new(|info| {
         let place = info.location().map_or_else(|| "an unknown place".to_string(), |l| format!("{}:{}", l.file(), l.line()));
         if let Ok(mut slot) = PANIC_AT.lock() {
@@ -135,6 +141,23 @@ fn main() -> ExitCode {
             }
         },
         Err(failure) => report(failure),
+    }
+}
+
+/// `motlc tree INPUT`: the tree on standard output, or the error on
+/// standard error.
+fn tree(input: String) -> ExitCode {
+    let Ok(bytes) = std::fs::read(&input) else {
+        eprintln!("motlc: cannot read {input}");
+        return ExitCode::from(2);
+    };
+    match motlc::on_big_stack(move || motlc::tree(&bytes)) {
+        Some(Ok(text)) => {
+            print!("{text}");
+            ExitCode::SUCCESS
+        }
+        Some(Err(e)) => report(Failure::Error(e)),
+        None => report(Failure::Error(panicked())),
     }
 }
 

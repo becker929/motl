@@ -1,0 +1,248 @@
+advance: go on to the next token
+alone: with nothing else
+an: one
+any: at least one
+arm: one `when` of a match
+around: what surrounds something
+ascii: the 7-bit character set
+asked: what the command line asks for
+attach: add a node as the last child of another
+bare: with nothing around it
+begin: start a node at a token
+begins: starts
+begun: already started
+between: in the middle of two
+binary: in base 2
+blocked: kept from being something by what follows
+bound: the last value a loop may reach
+brace: the character { or }
+branch: one part of an if: its value and block
+break: the keyword break
+built: made by the language itself, not by a program
+bullet: a mark that starts a list item
+by: through, using
+call: a use of a function
+callee: the function a call names
+candidate: one that might be chosen
+canonical: the one standard form
+case: whether a letter is uppercase or lowercase
+change: a place where text differs from its stored form
+changed: made different
+char: a one-byte character literal
+checked: tested
+classes: groups a character belongs to
+closing: the one that ends something
+collapse: make runs of one character into one
+colon: the character :
+combining: joining the character before it
+comma: the character ,
+comment: text after // that the compiler skips
+compose: join characters into one
+composed: joined into one character
+composing: joining characters
+composite: a character made of parts
+context: what surrounds a value: plain, after return, after fail or after a mode
+continue: the keyword continue
+control: an ASCII control character
+conversion: a change of a value to another type
+counted: with its count
+cursor: where reading has got to
+dash: the character -
+dashes: two - characters
+declaration: a statement that names a new variable
+declared: named by let or mutable
+decode: turn UTF-8 bytes into code points
+decompose: split a character into its parts
+deep: many levels in
+depth: how many blocks in a line is
+discard: throw away
+doing: what a frame is doing
+dollar: the character $
+doubled: written twice in a row
+drop: leave a token out of the stored form
+dropped: left out of the stored form
+each: every one, one at a time
+earlier: before this one
+earliest: the first of all
+element: one value of an array
+else: the keyword else
+ended: has come to its end
+ending: the token that ends a block
+enter: go one level deeper
+escape: a backslash and what follows it in a string
+explain: tell the reason
+fail: give up with an error
+failed: has given up with an error
+failing: giving up with an error
+fault: what went wrong, as an error code
+field: one named part of a struct
+fields: the named parts of a struct
+final: last
+finish: end, complete
+fixed: put right
+floating: with a decimal point
+follower: a byte that continues a UTF-8 sequence
+follows: comes next
+for: the keyword for
+foreign: from another language
+form: a shape or layout
+four: the number 4
+fraction: the digits after a decimal point
+fresh: new, not used before
+gap: the spaces between two tokens
+gather: collect
+given: passed in by the caller
+go: carry out
+goes: carries on
+group: digits that go together between underscores
+grouped: put in groups
+handled: dealt with
+handler: the `otherwise` block that handles a failure
+head: the first part of a rule, before what it holds
+help: the line of an error that says how to fix it
+hex: base 16
+identifier: a name in a program
+if: the keyword if
+illegal: not allowed
+indent: spaces at the start of a line
+indexed: read with `at`
+inout: the keyword inout
+internal: inside this program
+joined: put together
+joins: puts together
+keep: hold on to for later
+keyword: a word the language keeps for itself
+labeled: with a label before it
+language: what MotL itself names: its built-ins and operations
+lead: the spaces before a line
+leading: first, at the start
+leave: go back out one level of nesting
+leaving: a statement that leaves its block: return, fail, break or continue
+let: the keyword let
+lex: split a file into tokens
+lexed: split into tokens
+lexer: the part that splits a file into tokens
+lexing: splitting into tokens
+listed: what kind of list is being read: parameters, fields or variants
+literal: a value written out in the source
+long: of more than one letter
+look: examine
+make: build a struct or choice value
+mark: a punctuation token: ( ) , : ; . = _
+marked: with a mark on it
+mask: bits kept by an and
+matches: is the same as
+mode: how an argument is passed: inout or sink
+moded: with inout or sink before it
+motlfmt: MotL's formatter, written in MotL
+moved: put somewhere else
+moves: how a value is passed: inout, sink or plain
+named: having a name
+naming: a problem that names a key and a code point
+nesting: blocks or values inside one another
+new: not seen before
+nfc: Unicode normalization form C, the composed form
+nibble: four bits, one hex digit
+normal: in the standard form NFC
+octal: in base 8
+old: from an older version of the language
+on: further, continuing
+only: no more than
+opened: started by an opening word
+opener: the token that opened what is being read
+opening: the word that starts a block, and how it may end
+operation: one of the built-in functions that compute
+operations: the built-in functions that compute
+options: the flags given on the command line
+ordered: in order
+otherwise: the keyword otherwise
+overflow: a value too big for its type
+overflows: is too big for its type
+own: a comment on a line of its own
+owner: the node a child belongs to
+parameter: a value a function takes
+parameters: the names a function takes
+paren: a parenthesis
+parsed: read by the parser
+passed: handed on unchanged, as `fail failure;` does
+passes: hands on unchanged
+peek: look at the next token without taking it
+piece: a token on a printed line
+plain: with nothing added
+prefix: what comes first, before the rest
+prefixed: with a prefix before it
+printable: shown as a visible ASCII character
+printed: written to the output
+printer: the part that prints the stored form
+printing: writing to the output
+put: write one thing to the output
+quote: a quotation mark
+quoted: between quotes
+radix: the base a number is written in
+reader: the parser's place in the tokens and what it has seen
+reading: taking in a file or tokens
+refuse: stop parsing with a problem
+reorder: put in another order
+return: the keyword return
+returned: after the word return
+saved: kept for later
+scan: a look along a line
+seen: counted so far
+semicolon: the character ;
+sequence: the bytes of one character
+setting: a `set` statement
+shorten: make shorter
+shortened: made shorter
+shorter: with fewer bytes
+shown: printed
+sink: pass ownership of a value
+sized: with its size written
+skip: go past
+sliced: read with `from` and `until`
+spelled: written as these letters
+split: divided into parts
+started: has begun
+starter: a token that begins a line of the stored form
+state: where a process has got to
+statement: one step of a function's body
+stop: end a run
+stopped: ended by a problem
+stops: ends what came before
+stored: as the stored form keeps it
+strict: taking more as wrong
+string: text between double quotes
+stripped: without its leading zeros and underscores
+struct: a type made of named fields
+summary: the last line of a check
+surrogate: a code point from U+D800 to U+DFFF, which UTF-8 cannot hold
+switch: the mark that turns a token into another kind
+syllable: a Hangul block of two or three letters
+syntax: the rules of how a program is written
+taken: read and passed by
+template: a message text with ${name} holes in it
+ten: the number 10
+tight: with no space
+trail: the comments at the end of a line
+trailing: last, at the end
+trimmed: without its trailing underscores
+trouble: what went wrong
+truncating: cutting off the extra
+truth: a true or false value
+typed: with its type written after a colon
+underscore: the character _
+unicode: the standard that numbers every character
+unmark: take a mark off
+unstart: take the mark that starts a line off a token
+until: the keyword until
+used: taken already
+utf8: the UTF-8 encoding
+variant: one of a choice's options
+vowel: the middle letter of a Hangul syllable
+waiting: a node still to be printed, and its depth
+while: the keyword while
+whitespace: spaces, tabs and newlines
+why: the reason
+work: space to do a computation in
+wrapped: broken across rows
+written: put down in order
+wrong: the problem a step found

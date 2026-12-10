@@ -3,10 +3,11 @@
 
     python3 -I tools/selfhost_fmt.py            # build it, compare, report
     python3 -I tools/selfhost_fmt.py --seed N   # other mutated inputs
-    python3 -I tools/selfhost_fmt.py --tables   # print selfhost/fmt/src/tables.motl
+    python3 -I tools/selfhost_fmt.py --tables   # print selfhost/front/src/tables.motl
 
 It builds motlfmt and runs both formatters on every program under corpus/
-and targets/ and on motlfmt's own source, and on mutated copies of each
+and targets/ and on the source of motlfmt and of the front end it uses
+(selfhost/front), and on mutated copies of each
 corpus program: whitespace and indentation scrambled, two lines joined, a
 token deleted, chosen by a fixed seed. Each input is compared in print
 mode (`motlfmt FILE` and `motlc fmt --print FILE`) and in check mode
@@ -37,6 +38,7 @@ import motlkit  # noqa: E402
 ROOT = motlkit.ROOT
 MOTLC = os.path.join(ROOT, 'rust', 'target', 'release', 'motlc')
 PACKAGE = os.path.join(ROOT, 'selfhost', 'fmt')
+FRONT = os.path.join(ROOT, 'selfhost', 'front')
 SEED = 6
 
 # The codes the lexer and the parser report (motlfmt --why knows these).
@@ -49,7 +51,7 @@ TOKEN = re.compile(r'''//[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|[A-Za-z0
 
 
 def tables():
-    """selfhost/fmt/src/tables.motl: the NFC data of unicode/, sorted."""
+    """selfhost/front/src/tables.motl: the NFC data of unicode/, sorted."""
     def rows(name):
         with open(os.path.join(ROOT, 'unicode', name), encoding='utf-8') as f:
             return [line.strip() for line in f if line.strip()]
@@ -99,8 +101,9 @@ def programs():
     for top in ('corpus', 'targets'):
         for d, _, names in sorted(os.walk(os.path.join(ROOT, top))):
             found += [os.path.join(d, n) for n in sorted(names) if n.endswith('.motl')]
-    source = os.path.join(PACKAGE, 'src')
-    found += [os.path.join(source, n) for n in sorted(os.listdir(source)) if n.endswith('.motl')]
+    for package in (PACKAGE, FRONT):
+        source = os.path.join(package, 'src')
+        found += [os.path.join(source, n) for n in sorted(os.listdir(source)) if n.endswith('.motl')]
     return found
 
 
@@ -213,7 +216,7 @@ def main(argv):
     seed = int(argv[argv.index('--seed') + 1]) if '--seed' in argv else SEED
     motlfmt = build()
     files = programs()
-    corpus = [f for f in files if not f.startswith(PACKAGE)]
+    corpus = [f for f in files if not f.startswith((PACKAGE, FRONT))]
     scratch = tempfile.mkdtemp(prefix='selfhost-fmt-')
     made = []
     for index, path in enumerate(corpus):

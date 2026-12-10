@@ -1,117 +1,10 @@
 // source: what motlc fmt checks of a
 // file's bytes before it parses them:
-// that they are UTF-8, whether
-// formatting is off, and the test
-// header an error's place is moved
-// with.
-use lexer;
-
-// Whether bytes are UTF-8, as Rust's
-// str::from_utf8 reads it.
-public function is_utf8
-  takes bytes: slice of u8 returns bool
- mutable place: u64 = 0;
- while less(place,
-   length(values: bytes)) do
-  let size: u64 =
-    sequence_size(bytes, place);
-  if equal(size, 0) then
-   return false;
-  end if
-  set place to add(place, size);
- end while
- return true;
-end function
-
-// How long the UTF-8 sequence at place
-// is, or 0 if it is bad.
-function sequence_size
-  takes bytes: slice of u8, place: u64
-  returns u64
- let first: u8 =
-   lexer.byte_at(text: bytes, place);
- let second: u8 =
-   lexer.byte_at(text: bytes,
-   place: add(place, 1));
- if less(first, 128) then
-  return 1;
- end if
- if and(greater_or_equal(first, 194),
-   less_or_equal(first, 223)) then
-  return checked(bytes, place, size: 2,
-    low: 128, high: 191, second);
- end if
- if and(greater_or_equal(first, 224),
-   less_or_equal(first, 239)) then
-  return checked(bytes, place, size: 3,
-    low: low_of(first),
-    high: high_of(first), second);
- end if
- if and(greater_or_equal(first, 240),
-   less_or_equal(first, 244)) then
-  return checked(bytes, place, size: 4,
-    low: low_of(first),
-    high: high_of(first), second);
- end if
- return 0;
-end function
-
-// The least second byte after first: no
-// overlong forms.
-function low_of takes first: u8
-  returns u8
- if or(equal(first, 224),
-   equal(first, 240)) then
-  if equal(first, 224) then
-   return 160;
-  end if
-  return 144;
- end if
- return 128;
-end function
-
-// The greatest second byte after first:
-// no surrogates, nothing past U+10FFFF.
-function high_of takes first: u8
-  returns u8
- if equal(first, 237) then
-  return 159;
- end if
- if equal(first, 244) then
-  return 143;
- end if
- return 191;
-end function
-
-// size, if the second byte is from low
-// to high and the rest are continuation
-// bytes; else 0.
-function checked
-  takes bytes: slice of u8, place: u64,
-  size: u64, low: u8, high: u8,
-  second: u8 returns u64
- let size_left: u64 =
-   subtract(length(values: bytes),
-   place);
- if greater(size, size_left) then
-  return 0;
- end if
- if or(less(second, low),
-   greater(second, high)) then
-  return 0;
- end if
- for index in add(place, 2) until add(
-   place, size) do
-  let letter: u8 =
-    lexer.byte_at(text: bytes,
-    place: index);
-  if or(less(letter, 128),
-    greater(letter, 191)) then
-   return 0;
-  end if
- end for
- return size;
-end function
+// whether formatting is off, and the
+// test header an error's place is
+// moved with.
+use front.lexer;
+use front.words;
 
 constant format_off: array of u8 =
   bytes_of(text: "\n// format: off\n");
@@ -311,7 +204,7 @@ public function is_fixed
   return false;
  end if
  let index: u64 =
-   lexer.find_word(list: fixed_codes,
+   words.find_word(list: fixed_codes,
    text, first: found.first,
    last: found.last);
  return not_equal(index, lexer.missing);

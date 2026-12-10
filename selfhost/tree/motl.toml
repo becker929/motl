@@ -1,0 +1,5 @@
+name = "motltree"
+kind = "program"
+stack_budget = 16777216
+lexicons = ["graph", "math", "parse"]
+uses = ["../front"]

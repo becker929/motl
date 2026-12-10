@@ -1,0 +1,923 @@
+// values: the parser's rules for
+// values,
+// places and calls (grammar.ebnf,
+// `expr` to `arg`), as
+// rust/src/parser.rs reads them.
+//
+// Each value is one level deeper than
+// what holds it. One level takes at
+// most six calls of these rules, one
+// inside another: a value, what is in
+// it, its keyword, `make`, the call
+// and an argument. So 200 levels take
+// at most 1,201 calls, the last of
+// them refused.
+use language;
+use lexer;
+use problem;
+use reader;
+use nodes;
+use types;
+use words;
+
+// What holds a value, for the error
+// when
+// there is none.
+public choice context
+ plain
+ returned
+ failed
+ after_mode with keyword: nodes.token_id
+end choice
+
+// A value, one level deeper than what
+// holds it.
+public function read_value
+  takes text: slice of u8,
+  inout tokens: slice of lexer.token,
+  inout tree: slice of nodes.node,
+  inout now: reader.reader,
+  around: context returns nodes.node_id
+  fails reader.parse_error
+  recurses 1_201
+ reader.enter(tokens,
+   inout now) otherwise fail;
+ let value: nodes.node_id =
+   value_inside(text, inout tokens,
+   inout tree, inout now,
+   around) otherwise fail;
+ reader.leave(inout now);
+ return value;
+end function
+
+// value = INT | CHAR | FLOAT | STRING
+//   | "true" | "false" | "none"
+//   | "failure" | "some" expr
+//   | "make" IDENT { "." IDENT } args
+//   | ( "convert" | "truncate"
+//   | "bitcast" ) expr "to" type
+//   | "array" "(" expr { "," expr } ")"
+// or a name and what follows it.
+function value_inside
+  takes text: slice of u8,
+  inout tokens: slice of lexer.token,
+  inout tree: slice of nodes.node,
+  inout now: reader.reader,
+  around: context returns nodes.node_id
+  fails reader.parse_error
+  recurses 1_201
+ let found: lexer.token =
+   reader.peek(tokens, now);
+ if found.overflow then
+  fail reader.refuse(tokens, inout now,
+    key: "literal_overflow");
+ end if
+ match found.kind
+  when lexer.token_kind.integer then
+   return literal(inout tree, inout now,
+     kind: nodes.node_kind.integer);
+  when lexer.token_kind.character then
+   return literal(inout tree, inout now,
+     kind: nodes.node_kind.integer);
+  when lexer.token_kind.float then
+   return literal(inout tree, inout now,
+     kind: nodes.node_kind.float);
+  when lexer.token_kind.text then
+   return literal(inout tree, inout now,
+     kind: nodes.node_kind.string);
+  when lexer.token_kind.name then
+   return name_value(text, inout tokens,
+     inout tree,
+     inout now) otherwise fail;
+  when lexer.token_kind.keyword then
+   return keyword_value(text,
+     inout tokens, inout tree,
+     inout now, around) otherwise fail;
+  when lexer.token_kind.mark,
+    lexer.token_kind.file_end,
+    lexer.token_kind.broken then
+   fail no_value(tokens, inout now,
+     around);
+ end match
+end function
+
+// A literal: one token.
+function literal
+  takes inout tree: slice of nodes.node,
+  inout now: reader.reader,
+  kind: nodes.node_kind
+  returns nodes.node_id
+ let value: nodes.node_id =
+   reader.begin(inout tree, inout now,
+   kind);
+ reader.advance(inout now);
+ return value;
+end function
+
+// No value where one must be: the error
+// says what holds it.
+function no_value
+  takes tokens: slice of lexer.token,
+  inout now: reader.reader,
+  around: context
+  returns reader.parse_error
+ let paren: bool =
+   reader.next_is_sign(tokens, now,
+   sign: lexer.mark.open);
+ match around
+  when context.after_mode as mode then
+   set now.problem.keyword to
+     mode.keyword;
+   return reader.refuse(tokens,
+     inout now,
+     key: "syntax.mode_value");
+  when context.plain then
+   return refuse_value(tokens,
+     inout now, paren,
+     key: "syntax.value");
+  when context.returned then
+   return refuse_value(tokens,
+     inout now, paren,
+     key: "syntax.return");
+  when context.failed then
+   return refuse_value(tokens,
+     inout now, paren,
+     key: "syntax.fail");
+ end match
+end function
+
+// Refuses with key, or with
+// syntax.value_paren at a `(`.
+function refuse_value
+  takes tokens: slice of lexer.token,
+  inout now: reader.reader, paren: bool,
+  key: slice of u8
+  returns reader.parse_error
+ if paren then
+  return reader.refuse(tokens,
+    inout now,
+    key: "syntax.value_paren");
+ end if
+ return reader.refuse(tokens, inout now,
+   key);
+end function
+
+// A value that begins with a keyword.
+function keyword_value
+  takes text: slice of u8,
+  inout tokens: slice of lexer.token,
+  inout tree: slice of nodes.node,
+  inout now: reader.reader,
+  around: context returns nodes.node_id
+  fails reader.parse_error
+  recurses 1_201
+ let found: lexer.token =
+   reader.peek(tokens, now);
+ let word: lexer.keyword = found.word;
+ if is_truth(word) then
+  return literal(inout tree, inout now,
+    kind: nodes.node_kind.truth);
+ end if
+ if equal(word,
+   lexer.keyword.none_word) then
+  return literal(inout tree, inout now,
+    kind: nodes.node_kind.nothing);
+ end if
+ if equal(word,
+   lexer.keyword.failure_word) then
+  return failure_value(tokens,
+    inout tree,
+    inout now) otherwise fail;
+ end if
+ if equal(word,
+   lexer.keyword.make_word) then
+  return make_value(text, inout tokens,
+    inout tree,
+    inout now) otherwise fail;
+ end if
+ if equal(word,
+   lexer.keyword.some_word) then
+  return some_value(text, inout tokens,
+    inout tree,
+    inout now) otherwise fail;
+ end if
+ if is_conversion(word) then
+  return conversion(text, inout tokens,
+    inout tree,
+    inout now) otherwise fail;
+ end if
+ if equal(word,
+   lexer.keyword.array_word) then
+  return array_value(text, inout tokens,
+    inout tree,
+    inout now) otherwise fail;
+ end if
+ fail no_value(tokens, inout now,
+   around);
+end function
+
+function is_truth
+  takes word: lexer.keyword returns bool
+ return or(
+   equal(word, lexer.keyword.true_word),
+   equal(word,
+   lexer.keyword.false_word));
+end function
+
+function is_conversion
+  takes word: lexer.keyword returns bool
+ let truncating: bool =
+   equal(word,
+   lexer.keyword.truncate_word);
+ let bits: bool =
+   equal(word,
+   lexer.keyword.bitcast_word);
+ return or(
+   equal(word,
+   lexer.keyword.convert_word),
+   or(truncating, bits));
+end function
+
+// `failure`, only inside a handler. The
+// first one there is where the handler
+// names it.
+function failure_value
+  takes tokens: slice of lexer.token,
+  inout tree: slice of nodes.node,
+  inout now: reader.reader
+  returns nodes.node_id
+  fails reader.parse_error
+ if equal(now.handlers, 0) then
+  fail reader.refuse(tokens, inout now,
+    key: "syntax.failure_outside");
+ end if
+ if equal(now.used, nodes.no_token) then
+  set now.used to now.next;
+ end if
+ return literal(inout tree, inout now,
+   kind: nodes.node_kind.path);
+end function
+
+// "make" IDENT { "." IDENT } args
+function make_value
+  takes text: slice of u8,
+  inout tokens: slice of lexer.token,
+  inout tree: slice of nodes.node,
+  inout now: reader.reader
+  returns nodes.node_id
+  fails reader.parse_error
+  recurses 1_201
+ reader.advance(inout now);
+ let start: nodes.token_id = now.next;
+ if not(
+   reader.next_is_name(tokens,
+   now)) then
+  fail reader.refuse(tokens, inout now,
+    key: "syntax.make_name");
+ end if
+ let callee: nodes.node_id =
+   read_path(text, inout tokens,
+   inout tree, inout now,
+   names_only: true) otherwise fail;
+ if not(
+   reader.next_is_sign(tokens, now,
+   sign: lexer.mark.open)) then
+  set now.problem.name to make problem.span(
+    first: start, last: now.next);
+  fail reader.refuse(tokens, inout now,
+    key: "syntax.make_paren");
+ end if
+ return call_rest(text, inout tokens,
+   inout tree, inout now,
+   callee) otherwise fail;
+end function
+
+// "some" expr
+function some_value
+  takes text: slice of u8,
+  inout tokens: slice of lexer.token,
+  inout tree: slice of nodes.node,
+  inout now: reader.reader
+  returns nodes.node_id
+  fails reader.parse_error
+  recurses 1_201
+ let value: nodes.node_id =
+   literal(inout tree, inout now,
+   kind: nodes.node_kind.some_value);
+ let inner: nodes.node_id =
+   read_value(text, inout tokens,
+   inout tree, inout now,
+   around: context.plain) otherwise fail;
+ nodes.attach(inout tree, parent: value,
+   child: inner);
+ return value;
+end function
+
+// ( "convert" | "truncate" | "bitcast"
+// )
+// expr "to" type
+function conversion
+  takes text: slice of u8,
+  inout tokens: slice of lexer.token,
+  inout tree: slice of nodes.node,
+  inout now: reader.reader
+  returns nodes.node_id
+  fails reader.parse_error
+  recurses 1_201
+ let word: nodes.token_id = now.next;
+ let value: nodes.node_id =
+   literal(inout tree, inout now,
+   kind: nodes.node_kind.conversion);
+ let inner: nodes.node_id =
+   read_value(text, inout tokens,
+   inout tree, inout now,
+   around: context.plain) otherwise fail;
+ set now.problem.keyword to word;
+ _ =
+   reader.expect_word(tokens, inout now,
+   word: lexer.keyword.to_word,
+   key: "syntax.convert_to") otherwise fail;
+ let target: nodes.node_id =
+   types.read_type(tokens, inout tree,
+   inout now) otherwise fail;
+ nodes.attach(inout tree, parent: value,
+   child: inner);
+ nodes.attach(inout tree, parent: value,
+   child: target);
+ return value;
+end function
+
+// "array" "(" expr { "," expr } ")"
+function array_value
+  takes text: slice of u8,
+  inout tokens: slice of lexer.token,
+  inout tree: slice of nodes.node,
+  inout now: reader.reader
+  returns nodes.node_id
+  fails reader.parse_error
+  recurses 1_201
+ let value: nodes.node_id =
+   literal(inout tree, inout now,
+   kind: nodes.node_kind.array_value);
+ _ =
+   reader.expect_sign(tokens, inout now,
+   sign: lexer.mark.open,
+   key: "syntax.array_paren") otherwise fail;
+ while true do
+  let element: nodes.node_id =
+    read_value(text, inout tokens,
+    inout tree, inout now,
+    around: context.plain) otherwise fail;
+  nodes.attach(inout tree,
+    parent: value, child: element);
+  let found: lexer.token =
+    reader.peek(tokens, now);
+  if reader.is_sign(found,
+    sign: lexer.mark.close) then
+   reader.advance(inout now);
+   return value;
+  end if
+  if not(
+    reader.is_sign(found,
+    sign: lexer.mark.comma)) then
+   fail reader.refuse(tokens, inout now,
+     key: "syntax.array_after");
+  end if
+  reader.advance(inout now);
+ end while
+ return value;
+end function
+
+// IDENT { "." IDENT } ( args
+//   | place_rest ): a call when the
+// path is only names and `(` follows.
+function name_value
+  takes text: slice of u8,
+  inout tokens: slice of lexer.token,
+  inout tree: slice of nodes.node,
+  inout now: reader.reader
+  returns nodes.node_id
+  fails reader.parse_error
+  recurses 1_201
+ let path: nodes.node_id =
+   read_path(text, inout tokens,
+   inout tree, inout now,
+   names_only: false) otherwise fail;
+ let opens: bool =
+   reader.next_is_sign(tokens, now,
+   sign: lexer.mark.open);
+ if and(opens,
+   only_names(tree, path)) then
+  return call_rest(text, inout tokens,
+    inout tree, inout now,
+    callee: path) otherwise fail;
+ end if
+ return path;
+end function
+
+// Whether a path has no index or
+// slice.
+function only_names
+  takes tree: slice of nodes.node,
+  path: nodes.node_id returns bool
+ let whole: nodes.node =
+   nodes.node_at(tree, place: path);
+ mutable part: nodes.node_id =
+   whole.first;
+ while not_equal(part, nodes.no_node) do
+  let one: nodes.node =
+    nodes.node_at(tree, place: part);
+  if not_equal(one.kind,
+    nodes.node_kind.field_part) then
+   return false;
+  end if
+  set part to one.next;
+ end while
+ return true;
+end function
+
+// place = IDENT { "." IDENT }
+//   place_rest
+// place_rest = { "at" index }
+//   [ "from" expr "until" expr ]
+// With names_only, only the names.
+public function read_path
+  takes text: slice of u8,
+  inout tokens: slice of lexer.token,
+  inout tree: slice of nodes.node,
+  inout now: reader.reader,
+  names_only: bool returns nodes.node_id
+  fails reader.parse_error
+  recurses 1_201
+ let path: nodes.node_id =
+   reader.begin(inout tree, inout now,
+   kind: nodes.node_kind.path);
+ _ =
+   reader.expect_name(tokens, inout now,
+   key: "syntax.value") otherwise fail;
+ while true do
+  let more: nodes.node_id =
+    path_part(text, inout tokens,
+    inout tree, inout now,
+    names_only) otherwise fail;
+  if equal(more, nodes.no_node) then
+   break;
+  end if
+  nodes.attach(inout tree, parent: path,
+    child: more);
+ end while
+ let sliced: bool =
+   reader.next_is(tokens, now,
+   word: lexer.keyword.from_word);
+ if and(sliced, not(names_only)) then
+  let bounds: nodes.node_id =
+    slice_part(text, inout tokens,
+    inout tree,
+    inout now) otherwise fail;
+  nodes.attach(inout tree, parent: path,
+    child: bounds);
+ end if
+ return path;
+end function
+
+// A `.` and a name, or `at` and an
+// index; no node if neither follows.
+function path_part
+  takes text: slice of u8,
+  inout tokens: slice of lexer.token,
+  inout tree: slice of nodes.node,
+  inout now: reader.reader,
+  names_only: bool returns nodes.node_id
+  fails reader.parse_error
+  recurses 1_201
+ if reader.next_is_sign(tokens, now,
+   sign: lexer.mark.dot) then
+  reader.advance(inout now);
+  let part: nodes.node_id =
+    reader.begin(inout tree, inout now,
+    kind: nodes.node_kind.field_part);
+  _ =
+    reader.expect_name(tokens,
+    inout now,
+    key: "syntax.after_dot") otherwise fail;
+  return part;
+ end if
+ let indexed: bool =
+   reader.next_is(tokens, now,
+   word: lexer.keyword.at_word);
+ if or(not(indexed), names_only) then
+  return nodes.no_node;
+ end if
+ let part: nodes.node_id =
+   literal(inout tree, inout now,
+   kind: nodes.node_kind.index_part);
+ let index: nodes.node_id =
+   read_index(text, inout tokens,
+   inout tree,
+   inout now) otherwise fail;
+ nodes.attach(inout tree, parent: part,
+   child: index);
+ return part;
+end function
+
+// "from" expr "until" expr
+function slice_part
+  takes text: slice of u8,
+  inout tokens: slice of lexer.token,
+  inout tree: slice of nodes.node,
+  inout now: reader.reader
+  returns nodes.node_id
+  fails reader.parse_error
+  recurses 1_201
+ let part: nodes.node_id =
+   literal(inout tree, inout now,
+   kind: nodes.node_kind.slice_part);
+ let low: nodes.node_id =
+   read_value(text, inout tokens,
+   inout tree, inout now,
+   around: context.plain) otherwise fail;
+ if not(
+   reader.next_is(tokens, now,
+   word: lexer.keyword.until_word)) then
+  fail reader.refuse(tokens, inout now,
+    key: "syntax.slice_to");
+ end if
+ let bound: nodes.token_id =
+   reader.take(inout now);
+ reader.close_node(inout tree,
+   place: part, close: bound);
+ let high: nodes.node_id =
+   read_value(text, inout tokens,
+   inout tree, inout now,
+   around: context.plain) otherwise fail;
+ nodes.attach(inout tree, parent: part,
+   child: low);
+ nodes.attach(inout tree, parent: part,
+   child: high);
+ return part;
+end function
+
+// index = INT | IDENT { "." IDENT }
+//   [ args ]: a value, even when it is
+// a name, one level deeper.
+function read_index
+  takes text: slice of u8,
+  inout tokens: slice of lexer.token,
+  inout tree: slice of nodes.node,
+  inout now: reader.reader
+  returns nodes.node_id
+  fails reader.parse_error
+  recurses 1_201
+ reader.enter(tokens,
+   inout now) otherwise fail;
+ let index: nodes.node_id =
+   index_inside(text, inout tokens,
+   inout tree,
+   inout now) otherwise fail;
+ reader.leave(inout now);
+ return index;
+end function
+
+// What an index is: a number, or a name
+// and perhaps a call.
+function index_inside
+  takes text: slice of u8,
+  inout tokens: slice of lexer.token,
+  inout tree: slice of nodes.node,
+  inout now: reader.reader
+  returns nodes.node_id
+  fails reader.parse_error
+  recurses 1_201
+ let found: lexer.token =
+   reader.peek(tokens, now);
+ if equal(found.kind,
+   lexer.token_kind.integer) then
+  return value_inside(text,
+    inout tokens, inout tree, inout now,
+    around: context.plain) otherwise fail;
+ end if
+ if not(reader.is_name(found)) then
+  fail reader.refuse(tokens, inout now,
+    key: "syntax.index");
+ end if
+ let path: nodes.node_id =
+   read_path(text, inout tokens,
+   inout tree, inout now,
+   names_only: true) otherwise fail;
+ if not(
+   reader.next_is_sign(tokens, now,
+   sign: lexer.mark.open)) then
+  return path;
+ end if
+ return call_rest(text, inout tokens,
+   inout tree, inout now,
+   callee: path) otherwise fail;
+end function
+
+// args = "(" [ arg { "," arg } ] ")",
+// after the callee's path: a call.
+public function call_rest
+  takes text: slice of u8,
+  inout tokens: slice of lexer.token,
+  inout tree: slice of nodes.node,
+  inout now: reader.reader,
+  callee: nodes.node_id
+  returns nodes.node_id
+  fails reader.parse_error
+  recurses 1_201
+ let named: nodes.node =
+   nodes.node_at(tree, place: callee);
+ let call: nodes.node_id =
+   reader.begin_at(inout tree,
+   inout now,
+   kind: nodes.node_kind.call,
+   start: named.start);
+ let open: nodes.token_id =
+   reader.take(inout now);
+ reader.name_node(inout tree,
+   place: call, name: open);
+ nodes.attach(inout tree, parent: call,
+   child: callee);
+ if reader.next_is_sign(tokens, now,
+   sign: lexer.mark.close) then
+  close_call(inout tree, inout now,
+    call);
+  return call;
+ end if
+ while true do
+  let argument: nodes.node_id =
+    read_argument(text, inout tokens,
+    inout tree, inout now,
+    call) otherwise fail;
+  nodes.attach(inout tree, parent: call,
+    child: argument);
+  let found: lexer.token =
+    reader.peek(tokens, now);
+  if reader.is_sign(found,
+    sign: lexer.mark.close) then
+   close_call(inout tree, inout now,
+     call);
+   return call;
+  end if
+  if not(
+    reader.is_sign(found,
+    sign: lexer.mark.comma)) then
+   name_callee(tree, inout now, call);
+   fail reader.refuse(tokens, inout now,
+     key: "syntax.call_after");
+  end if
+  reader.advance(inout now);
+ end while
+ return call;
+end function
+
+// Takes a call's `)`.
+function close_call
+  takes inout tree: slice of nodes.node,
+  inout now: reader.reader,
+  call: nodes.node_id
+ let close: nodes.token_id =
+   reader.take(inout now);
+ reader.close_node(inout tree,
+   place: call, close);
+end function
+
+// The message names the callee: its
+// path, up to the call's `(`.
+public function name_callee
+  takes tree: slice of nodes.node,
+  inout now: reader.reader,
+  call: nodes.node_id
+ let called: nodes.node =
+   nodes.node_at(tree, place: call);
+ set now.problem.name to make problem.span(
+   first: called.start,
+   last: called.name);
+end function
+
+// arg = [ mode ] IDENT ( ":" expr
+//   | name_tail ) | value
+// A label the stored form leaves out is
+// marked dropped.
+function read_argument
+  takes text: slice of u8,
+  inout tokens: slice of lexer.token,
+  inout tree: slice of nodes.node,
+  inout now: reader.reader,
+  call: nodes.node_id
+  returns nodes.node_id
+  fails reader.parse_error
+  recurses 1_201
+ let mode: nodes.token_id =
+   mode_of(tokens, inout now);
+ let moded: bool =
+   not_equal(mode, nodes.no_token);
+ let label: nodes.token_id =
+   label_of(tokens, inout tree,
+   inout now, call,
+   moded) otherwise fail;
+ mutable start: nodes.token_id =
+   now.next;
+ mutable around: context =
+   context.plain;
+ if moded then
+  set start to mode;
+  set around to make context.after_mode(
+    keyword: mode);
+ end if
+ let argument: nodes.node_id =
+   reader.begin_at(inout tree,
+   inout now,
+   kind: nodes.node_kind.argument,
+   start);
+ reader.name_node(inout tree,
+   place: argument, name: label);
+ let value: nodes.node_id =
+   read_value(text, inout tokens,
+   inout tree, inout now,
+   around) otherwise fail;
+ nodes.attach(inout tree,
+   parent: argument, child: value);
+ drop_label(text, inout tokens, tree,
+   now, call, argument);
+ return argument;
+end function
+
+// `inout` or `sink`, taken, or no
+// token.
+function mode_of
+  takes tokens: slice of lexer.token,
+  inout now: reader.reader
+  returns nodes.token_id
+ let found: lexer.token =
+   reader.peek(tokens, now);
+ let changes: bool =
+   reader.is_word(found,
+   word: lexer.keyword.inout_word);
+ let moves: bool =
+   reader.is_word(found,
+   word: lexer.keyword.sink_word);
+ if or(changes, moves) then
+  return reader.take(inout now);
+ end if
+ return nodes.no_token;
+end function
+
+// A label and its `:`, taken, or no
+// token when there is none.
+function label_of
+  takes tokens: slice of lexer.token,
+  inout tree: slice of nodes.node,
+  inout now: reader.reader,
+  call: nodes.node_id, moded: bool
+  returns nodes.token_id
+  fails reader.parse_error
+ let found: lexer.token =
+   reader.peek(tokens, now);
+ let after: lexer.token =
+   reader.peek_after(tokens, now);
+ let labeled: bool =
+   and(reader.is_name(found),
+   reader.is_sign(found: after,
+   sign: lexer.mark.colon));
+ if not(labeled) then
+  if or(moded, starts_value(found)) then
+   return nodes.no_token;
+  end if
+  name_callee(tree, inout now, call);
+  fail reader.refuse(tokens, inout now,
+    key: "syntax.argument");
+ end if
+ let label: nodes.token_id =
+   reader.take(inout now);
+ reader.advance(inout now);
+ let next: lexer.token =
+   reader.peek(tokens, now);
+ let changes: bool =
+   reader.is_word(found: next,
+   word: lexer.keyword.inout_word);
+ let moves: bool =
+   reader.is_word(found: next,
+   word: lexer.keyword.sink_word);
+ if or(changes, moves) then
+  set now.problem.keyword to now.next;
+  set now.problem.label to label;
+  fail reader.refuse(tokens, inout now,
+    key: "syntax.mode_after_label");
+ end if
+ return label;
+end function
+
+// Whether found can start an argument
+// with no label.
+function starts_value
+  takes found: lexer.token returns bool
+ match found.kind
+  when lexer.token_kind.name,
+    lexer.token_kind.integer,
+    lexer.token_kind.float,
+    lexer.token_kind.text,
+    lexer.token_kind.character then
+   return true;
+  when lexer.token_kind.keyword then
+   return lexer.word_in(
+     word: found.word,
+     list: value_words);
+  when lexer.token_kind.mark,
+    lexer.token_kind.file_end,
+    lexer.token_kind.broken then
+   return false;
+ end match
+end function
+
+constant value_words: array of u8 =
+  bytes_of(
+  text: "true false none some convert truncate bitcast array failure make");
+
+// Marks a label dropped, with its `:`,
+// when the stored form leaves it out
+// (SPEC.md section 8.1): the value is
+// a name the same as the label, or the
+// callee is an operation.
+function drop_label
+  takes text: slice of u8,
+  inout tokens: slice of lexer.token,
+  tree: slice of nodes.node,
+  now: reader.reader,
+  call: nodes.node_id,
+  argument: nodes.node_id
+ let given: nodes.node =
+   nodes.node_at(tree, place: argument);
+ if equal(given.name,
+   nodes.no_token) then
+  return;
+ end if
+ let called: nodes.node =
+   nodes.node_at(tree, place: call);
+ let callee: nodes.node =
+   nodes.node_at(tree,
+   place: called.first);
+ let value: nodes.node =
+   nodes.node_at(tree,
+   place: given.last);
+ let alone: bool =
+   equal(callee.first, nodes.no_node);
+ let operation: bool =
+   and(alone,
+   reader.spelled(text, tokens, now,
+   place: callee.start,
+   list: language.operation_names));
+ if or(operation,
+   same_name(text, tokens, now, value,
+   label: given.name)) then
+  drop(inout tokens, now,
+    place: given.name);
+  drop(inout tokens, now,
+    place: add(given.name, 1));
+ end if
+end function
+
+// Whether value is a path of one name,
+// written as the label is.
+function same_name
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  now: reader.reader, value: nodes.node,
+  label: nodes.token_id returns bool
+ let bare: bool =
+   and(
+   equal(value.kind,
+   nodes.node_kind.path),
+   equal(value.first, nodes.no_node));
+ if not(bare) then
+  return false;
+ end if
+ let root: lexer.token =
+   reader.token_at(tokens, now,
+   place: value.start);
+ let written: lexer.token =
+   reader.token_at(tokens, now,
+   place: label);
+ if not(
+   reader.is_name(found: root)) then
+  return false;
+ end if
+ return words.same_bytes(list: text,
+   start: root.first, after: root.last,
+   text, first: written.first,
+   last: written.last);
+end function
+
+// Marks the token at place left out of
+// the stored form.
+function drop
+  takes inout tokens: slice of lexer.token,
+  now: reader.reader,
+  place: nodes.token_id
+ mutable found: lexer.token =
+   reader.token_at(tokens, now, place);
+ set found.dropped to true;
+ set tokens at place to found otherwise
+  return;
+ end otherwise
+end function

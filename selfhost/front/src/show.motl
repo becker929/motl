@@ -1,0 +1,522 @@
+// show: prints a syntax tree as
+// `motlc tree FILE` does
+// (rust/src/tree.rs): one node a line,
+// its kind, its position and what it
+// names, its children one space further
+// in.
+use lexer;
+use nodes;
+
+// A node still to print, and how deep.
+public struct waiting
+ place: nodes.node_id
+ depth: u64
+end struct
+
+// Prints the tree of text. waiting is
+// room for one entry a node.
+public function show_tree
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  tree: slice of nodes.node,
+  inout stack: slice of waiting
+ let whole: nodes.node =
+   nodes.node_at(tree, place: 0);
+ mutable count: u64 = 0;
+ push(inout stack, inout count,
+   place: whole.first, depth: 0);
+ while greater(count, 0) do
+  set count to subtract(count, 1);
+  let next: waiting =
+    stack at count otherwise
+   return;
+  end otherwise
+  let shown: nodes.node =
+    nodes.node_at(tree,
+    place: next.place);
+  show_node(text, tokens, shown,
+    depth: next.depth);
+  push(inout stack, inout count,
+    place: shown.next,
+    depth: next.depth);
+  push(inout stack, inout count,
+    place: shown.first,
+    depth: add(next.depth, 1));
+ end while
+end function
+
+// Puts place on the stack, unless it is
+// no node.
+function push
+  takes inout stack: slice of waiting,
+  inout count: u64,
+  place: nodes.node_id, depth: u64
+ if equal(place, nodes.no_node) then
+  return;
+ end if
+ set stack at count to
+   make waiting(place, depth) otherwise
+  return;
+ end otherwise
+ set count to add(count, 1);
+end function
+
+// One node's line.
+function show_node
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  shown: nodes.node, depth: u64
+ for index in 0 until depth do
+  _ = index;
+  print(text: " ");
+ end for
+ show_line(text, tokens, shown);
+ print(text: "\n");
+end function
+
+// What a node's line says after the
+// spaces: each kind of node, and how
+// it is shown.
+function show_line
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  shown: nodes.node
+ let start: nodes.token_id =
+   shown.start;
+ let name: nodes.token_id = shown.name;
+ match shown.kind
+  when nodes.node_kind.file then
+   return;
+  when nodes.node_kind.use_line then
+   show_use(text, tokens, shown);
+  when nodes.node_kind.function_item
+    then
+   show_function(text, tokens, shown);
+  when nodes.node_kind.parameter then
+   show_parameter(text, tokens, shown);
+  when nodes.node_kind.result_type then
+   print(text: "returns");
+  when nodes.node_kind.error_type then
+   print(text: "fails");
+  when nodes.node_kind.depth_limit then
+   print(text: "recurses");
+   show_name(text, tokens,
+     place: start);
+  when nodes.node_kind.struct_item,
+    nodes.node_kind.choice_item,
+    nodes.node_kind.constant_item then
+   show_declared(text, tokens, shown);
+  when nodes.node_kind.variant then
+   print(text: "variant");
+   show_name(text, tokens, place: name);
+  when nodes.node_kind.field then
+   print(text: "field");
+   show_name(text, tokens, place: name);
+  when nodes.node_kind.number_item then
+   show_number(text, tokens, shown);
+  when nodes.node_kind.test_item then
+   print(text: "test");
+   show_at(tokens, place: name);
+  when nodes.node_kind.array_type then
+   show_array(text, tokens, shown);
+  when nodes.node_kind.slice_type,
+    nodes.node_kind.optional_type,
+    nodes.node_kind.queue_type,
+    nodes.node_kind.table_type,
+    nodes.node_kind.setting,
+    nodes.node_kind.while_loop,
+    nodes.node_kind.return_statement,
+    nodes.node_kind.fail_statement,
+    nodes.node_kind.break_statement,
+    nodes.node_kind.continue_statement,
+    nodes.node_kind.together_block,
+    nodes.node_kind.else_arm,
+    nodes.node_kind.truth,
+    nodes.node_kind.nothing,
+    nodes.node_kind.some_value,
+    nodes.node_kind.conversion,
+    nodes.node_kind.array_value then
+   show_word(text, tokens,
+     place: start);
+   show_at(tokens, place: start);
+  when nodes.node_kind.named_type then
+   show_named(text, tokens, shown);
+  when nodes.node_kind.block then
+   print(text: "block");
+   show_at(tokens, place: start);
+   show_at(tokens, place: shown.close);
+  when nodes.node_kind.handler then
+   show_handler(tokens, shown);
+  when nodes.node_kind.declaration then
+   show_word(text, tokens,
+     place: start);
+   show_at(tokens, place: start);
+   show_text(text, tokens, place: name);
+  when nodes.node_kind.discard then
+   print(text: "discard");
+   show_at(tokens, place: start);
+  when nodes.node_kind.call_statement
+    then
+   print(text: "call");
+   show_at(tokens, place: start);
+  when nodes.node_kind.if_statement then
+   print(text: "if");
+   show_at(tokens, place: start);
+  when nodes.node_kind.else_part then
+   print(text: "else");
+  when nodes.node_kind.for_loop then
+   print(text: "for");
+   show_at(tokens, place: start);
+   show_text(text, tokens, place: name);
+  when nodes.node_kind.for_until then
+   print(text: "until");
+  when nodes.node_kind.match_statement
+    then
+   print(text: "match");
+   show_at(tokens, place: start);
+   show_at(tokens, place: shown.close);
+  when nodes.node_kind.arm then
+   print(text: "when");
+  when nodes.node_kind.arm_name then
+   print(text: "as");
+   show_name(text, tokens,
+     place: start);
+  when nodes.node_kind.integer then
+   show_integer(text, tokens, shown);
+  when nodes.node_kind.float then
+   print(text: "float");
+   show_name(text, tokens,
+     place: start);
+  when nodes.node_kind.string then
+   print(text: "string");
+   show_at(tokens, place: start);
+  when nodes.node_kind.path then
+   show_path(text, tokens, shown);
+  when nodes.node_kind.field_part then
+   print(text: "field");
+   show_name(text, tokens,
+     place: start);
+  when nodes.node_kind.index_part then
+   print(text: "index");
+   show_at(tokens, place: start);
+  when nodes.node_kind.slice_part then
+   print(text: "slice");
+   show_at(tokens, place: start);
+   show_at(tokens, place: shown.close);
+  when nodes.node_kind.call then
+   show_call(tokens, shown);
+  when nodes.node_kind.argument then
+   show_argument(text, tokens, shown);
+ end match
+end function
+
+// The token at place: a file_end past
+// the end.
+function token_of
+  takes tokens: slice of lexer.token,
+  place: nodes.token_id
+  returns lexer.token
+ let found: lexer.token =
+   tokens at place otherwise
+  return lexer.plain_token(
+    kind: lexer.token_kind.file_end,
+    first: 0, last: 0);
+ end otherwise
+ return found;
+end function
+
+// ` LINE:COLUMN` of the token at place.
+function show_at
+  takes tokens: slice of lexer.token,
+  place: nodes.token_id
+ let found: lexer.token =
+   token_of(tokens, place);
+ print(text: " ");
+ print_u64(value: found.line);
+ print(text: ":");
+ print_u64(value: found.column);
+end function
+
+// ` TEXT` of the token at place.
+function show_text
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  place: nodes.token_id
+ let found: lexer.token =
+   token_of(tokens, place);
+ print(text: " ");
+ print_bytes(
+   bytes: text from found.first until found.last);
+end function
+
+// ` LINE:COLUMN NAME` of the token at
+// place.
+function show_name
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  place: nodes.token_id
+ show_at(tokens, place);
+ show_text(text, tokens, place);
+end function
+
+// Whether the token at place is the
+// keyword word.
+function is_word
+  takes tokens: slice of lexer.token,
+  place: nodes.token_id,
+  word: lexer.keyword returns bool
+ let found: lexer.token =
+   token_of(tokens, place);
+ let keyword: bool =
+   equal(found.kind,
+   lexer.token_kind.keyword);
+ return and(keyword,
+   equal(found.word, word));
+end function
+
+// ` public` when the item starts with
+// it.
+function show_public
+  takes tokens: slice of lexer.token,
+  shown: nodes.node
+ if is_word(tokens, place: shown.start,
+   word: lexer.keyword.public_word) then
+  print(text: " public");
+ end if
+end function
+
+// ` inout` or ` sink` when the token at
+// place is one.
+function show_mode
+  takes tokens: slice of lexer.token,
+  place: nodes.token_id
+ if is_word(tokens, place,
+   word: lexer.keyword.inout_word) then
+  print(text: " inout");
+ end if
+ if is_word(tokens, place,
+   word: lexer.keyword.sink_word) then
+  print(text: " sink");
+ end if
+end function
+
+// `use L:C a.b`: the names, with their
+// dots.
+function show_use
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  shown: nodes.node
+ print(text: "use");
+ show_at(tokens, place: shown.start);
+ print(text: " ");
+ for place in shown.start until add(
+   shown.close, 1) do
+  let found: lexer.token =
+    token_of(tokens, place);
+  print_bytes(
+    bytes: text from found.first until found.last);
+ end for
+end function
+
+// `function L:C NAME`, and whether it
+// is public and realtime.
+function show_function
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  shown: nodes.node
+ print(text: "function");
+ show_name(text, tokens,
+   place: shown.name);
+ show_public(tokens, shown);
+ if is_word(tokens,
+   place: wrap_subtract(shown.name, 2),
+   word: lexer.keyword.realtime_word)
+   then
+  print(text: " realtime");
+ end if
+end function
+
+// `name L:C NAME`, or `name L:C
+// MODULE.NAME L:C`.
+function show_named
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  shown: nodes.node
+ print(text: "name");
+ show_name(text, tokens,
+   place: shown.start);
+ if equal(shown.name,
+   nodes.no_token) then
+  return;
+ end if
+ let inner: lexer.token =
+   token_of(tokens, place: shown.name);
+ print(text: ".");
+ print_bytes(
+   bytes: text from inner.first until inner.last);
+ show_at(tokens, place: shown.name);
+end function
+
+// `otherwise L:C`, and where it names
+// `failure` if it does.
+function show_handler
+  takes tokens: slice of lexer.token,
+  shown: nodes.node
+ print(text: "otherwise");
+ show_at(tokens, place: shown.start);
+ if equal(shown.name,
+   nodes.no_token) then
+  return;
+ end if
+ print(text: " failure");
+ show_at(tokens, place: shown.name);
+end function
+
+// An integer's value: a character's is
+// its byte.
+function value_of
+  takes text: slice of u8,
+  found: lexer.token returns u64
+ if equal(found.kind,
+   lexer.token_kind.character) then
+  return lexer.character_value(text,
+    found);
+ end if
+ return lexer.integer_value(text,
+   found);
+end function
+
+// `path L:C ROOT`. The `failure` of
+// `otherwise fail;` is at its `fail`.
+function show_path
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  shown: nodes.node
+ print(text: "path");
+ show_at(tokens, place: shown.start);
+ if is_word(tokens, place: shown.start,
+   word: lexer.keyword.fail_word) then
+  print(text: " failure");
+  return;
+ end if
+ show_text(text, tokens,
+   place: shown.start);
+end function
+
+// `call L:C OPEN CLOSE`, and where its
+// `make` is if it has one.
+function show_call
+  takes tokens: slice of lexer.token,
+  shown: nodes.node
+ print(text: "call");
+ show_at(tokens, place: shown.start);
+ show_at(tokens, place: shown.name);
+ show_at(tokens, place: shown.close);
+ let before: nodes.token_id =
+   wrap_subtract(shown.start, 1);
+ if is_word(tokens, place: before,
+   word: lexer.keyword.make_word) then
+  print(text: " make");
+  show_at(tokens, place: before);
+ end if
+end function
+
+// `argument L:C`, its mode and its
+// label if it has them.
+function show_argument
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  shown: nodes.node
+ print(text: "argument");
+ show_at(tokens, place: shown.start);
+ show_mode(tokens, place: shown.start);
+ if equal(shown.name,
+   nodes.no_token) then
+  return;
+ end if
+ show_text(text, tokens,
+   place: shown.name);
+ show_at(tokens, place: shown.name);
+end function
+
+// The word of the token at place.
+function show_word
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  place: nodes.token_id
+ let found: lexer.token =
+   token_of(tokens, place);
+ print_bytes(
+   bytes: text from found.first until found.last);
+end function
+
+// `parameter L:C NAME`, and its mode
+// if it has one.
+function show_parameter
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  shown: nodes.node
+ print(text: "parameter");
+ show_name(text, tokens,
+   place: shown.name);
+ show_mode(tokens,
+   place: wrap_subtract(shown.name, 1));
+end function
+
+// `struct`, `choice` or `constant`,
+// then `L:C NAME`, and whether it is
+// public.
+function show_declared
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  shown: nodes.node
+ show_word(text, tokens,
+   place: wrap_subtract(shown.name, 1));
+ show_name(text, tokens,
+   place: shown.name);
+ show_public(tokens, shown);
+end function
+
+// `number L:C NAME L:C BASE`, and
+// whether it is public.
+function show_number
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  shown: nodes.node
+ print(text: "number");
+ show_name(text, tokens,
+   place: shown.name);
+ show_name(text, tokens,
+   place: shown.close);
+ show_public(tokens, shown);
+end function
+
+// `array L:C SIZE`, or `-` for no size.
+function show_array
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  shown: nodes.node
+ print(text: "array");
+ show_at(tokens, place: shown.start);
+ if equal(shown.name,
+   nodes.no_token) then
+  print(text: " -");
+  return;
+ end if
+ show_text(text, tokens,
+   place: shown.name);
+end function
+
+// `integer L:C VALUE`.
+function show_integer
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  shown: nodes.node
+ let found: lexer.token =
+   token_of(tokens, place: shown.start);
+ print(text: "integer");
+ show_at(tokens, place: shown.start);
+ print(text: " ");
+ print_u64(
+   value: value_of(text, found));
+end function

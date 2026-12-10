@@ -1,0 +1,8 @@
+checked: tested
+comments: text after // that the compiler skips
+four: the number 4
+lexed: split into tokens
+motltree: the tree printer, written in MotL
+parsed: read by the parser
+stopped: ended by a problem
+work: space to do a computation in

@@ -5,6 +5,7 @@
 // ASCII, and every position before the
 // first error is too.
 use unicode;
+use words;
 
 // What a token is.
 public choice token_kind
@@ -204,7 +205,7 @@ end function
 
 // A digit of radix 16, 8 or 2
 // (lowercase), or 10.
-function is_radix_digit
+public function is_radix_digit
   takes letter: u8, radix: u64
   returns bool
  if equal(radix, 16) then
@@ -468,6 +469,58 @@ function overflows
  return false;
 end function
 
+// The value of an integer token that
+// doesn't overflow.
+public function integer_value
+  takes text: slice of u8, found: token
+  returns u64
+ let second: u8 =
+   byte_at(text,
+   place: add(found.first, 1));
+ mutable run: integer =
+   make integer(first: found.first,
+   last: found.last, radix: 10);
+ if equal(second, 'x') then
+  set run.radix to 16;
+ else_if equal(second, 'o') then
+  set run.radix to 8;
+ else_if equal(second, 'b') then
+  set run.radix to 2;
+ end if
+ if not_equal(run.radix, 10) then
+  set run.first to add(found.first, 2);
+ end if
+ mutable value: u64 = 0;
+ for place in run.first until run.last
+   do
+  let letter: u8 = byte_at(text, place);
+  if not_equal(letter, '_') then
+   let digit: u64 = digit_value(letter);
+   set value to add(
+     multiply(value, run.radix), digit);
+  end if
+ end for
+ return value;
+end function
+
+// The value of a character token.
+public function character_value
+  takes text: slice of u8, found: token
+  returns u64
+ let place: u64 = found.first;
+ let first: u8 =
+   byte_at(text, place: add(place, 1));
+ let second: u8 =
+   byte_at(text, place: add(place, 2));
+ if not_equal(first, 92) then
+  return convert first to u64;
+ end if
+ let one: escape =
+   character_escape(text, place,
+   second);
+ return convert one.point to u64;
+end function
+
 // The value of a digit, 0 to 9 or a to
 // f.
 function digit_value takes letter: u8
@@ -522,30 +575,6 @@ function name_at
  return last;
 end function
 
-// The index of the word text from first
-// until last in list, a list of words
-// with one space between them, or
-// missing.
-public function find_word
-  takes list: slice of u8,
-  text: slice of u8, first: u64,
-  last: u64 returns u64
- mutable index: u64 = 0;
- mutable start: u64 = 0;
- while less(start,
-   length(values: list)) do
-  let after: u64 =
-    word_end(list, start);
-  if same_bytes(list, start, after,
-    text, first, last) then
-   return index;
-  end if
-  set index to add(index, 1);
-  set start to add(after, 1);
- end while
- return missing;
-end function
-
 // Whether word is one of the keywords
 // in list.
 public function word_in
@@ -556,57 +585,16 @@ public function word_in
  for count in 0 until index do
   _ = count;
   set start to add(
-    word_end(list: keywords, start), 1);
+    words.word_end(list: keywords,
+    start), 1);
  end for
  let after: u64 =
-   word_end(list: keywords, start);
+   words.word_end(list: keywords,
+   start);
  let place: u64 =
-   find_word(list, text: keywords,
+   words.find_word(list, text: keywords,
    first: start, last: after);
  return not_equal(place, missing);
-end function
-
-// Where the word of list at start ends:
-// at a space or list's end.
-public function word_end
-  takes list: slice of u8, start: u64
-  returns u64
- mutable after: u64 = start;
- while less(after,
-   length(values: list)) do
-  if equal(
-    byte_at(text: list, place: after),
-    ' ') then
-   return after;
-  end if
-  set after to add(after, 1);
- end while
- return after;
-end function
-
-// Whether list from start until after
-// is text from first until last.
-function same_bytes
-  takes list: slice of u8, start: u64,
-  after: u64, text: slice of u8,
-  first: u64, last: u64 returns bool
- if not_equal(subtract(after, start),
-   subtract(last, first)) then
-  return false;
- end if
- for index in 0 until subtract(after,
-   start) do
-  let one: u8 =
-    byte_at(text: list,
-    place: add(start, index));
-  let other: u8 =
-    byte_at(text,
-    place: add(first, index));
-  if not_equal(one, other) then
-   return false;
-  end if
- end for
- return true;
 end function
 
 // A token's kind and keyword for an
@@ -618,7 +606,7 @@ function word_token
    plain_token(kind: token_kind.name,
    first, last);
  let index: u64 =
-   find_word(list: keywords, text,
+   words.find_word(list: keywords, text,
    first, last);
  if not_equal(index, missing) then
   set found.kind to token_kind.keyword;

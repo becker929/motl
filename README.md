@@ -93,7 +93,7 @@ python3 -I targets/check.py http_server workspace/http_server   # check a target
 | `corpus/` | programs that must run, trap, fail with a named error, or pass and fail tests, plus packages (see `corpus/README.md`) |
 | `tools/` | the driver (`motl.py`) and its profiler (`profiler.py`), the emitted-C checker (`check_c.py`), the corpus runner, the snapshot tool, the grammar checker, the reading-aloud test, and the check of the WebAssembly build (`wasm_check.js`) |
 | `ide/` | the IDE: `server.py`, the lldb helper `debugger.py`, and the page. It shows MotL at the indent and width you pick, names each mark's job on hover and draws each level of indentation as a rail. It checks and formats code in the browser, running the compiler built for WebAssembly on `wasi.js` and `motlc.js` |
-| `selfhost/` | MotL written in MotL: `fmt/` is `motlfmt`, the formatter |
+| `selfhost/` | MotL written in MotL: `front/` is the lexer and parser, `fmt/` is `motlfmt`, the formatter, and `tree/` prints the syntax tree |
 | `targets/` | the target programs (the five of v0.1, then the audio ones): briefs, fixtures, Python references and a checker, no solutions |
 | `bench/` | speed baselines: `render.c` and `effects.c`, two targets written by hand in C, and `run.py`, which times a MotL solution against one |
 | `docs/` | notes, such as `compcert.md`, which records that CompCert 3.18 compiles MotL's C on this Mac |
@@ -114,7 +114,7 @@ To add a word to MotL, add a line to the right file in `lexicon/` (keep it sorte
 
 ## Self-hosting
 
-The first part of MotL written in MotL is its formatter. `selfhost/fmt` is `motlfmt`, a package of about 6,500 lines in the stored form (plus the NFC tables) that lexes, parses and prints the stored form as `motlc fmt` does: `motlfmt FILE...` prints it, `motlfmt --check FILE...` checks it, and `motlfmt --why FILE...` prints the first lexing or parsing error. It was written before MotL had recursion, so its parser keeps its own stack of frames. `make selfhost-fmt` (`tools/selfhost_fmt.py`) builds it and compares it with `motlc fmt` on every program, on its own source, and on mutated copies of the corpus, byte for byte. It differs in one way: MotL has no standard error, so what motlc prints there, motlfmt prints on standard output.
+The first parts of MotL written in MotL are its front end and its formatter. `selfhost/front` is a library package: the lexer, a recursive-descent parser with one function a grammar rule, the file checks, and the error report, which prints a lexing or parsing error as `motlc` does, message, position and help. `selfhost/fmt` is `motlfmt`, a program that uses it and prints the stored form as `motlc fmt` does: `motlfmt FILE...` prints it, `motlfmt --check FILE...` checks it, and `motlfmt --why FILE...` prints the first lexing or parsing error. `selfhost/tree` is `motltree`, which prints front's syntax tree as the hidden `motlc tree` does (rust/README.md). `make selfhost-fmt` (`tools/selfhost_fmt.py`) and `make selfhost-front` (`tools/selfhost_front.py`) build them and compare them with `motlc` on every program, on their own source, and on mutated copies of the corpus, byte for byte. motlfmt differs in one way: what motlc prints on standard error for `--why`, motlfmt prints on standard output.
 
 ## Known gaps
 
