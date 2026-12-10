@@ -1575,7 +1575,7 @@ H: `sink` hands the handle over, so the name can't be used afterwards.
 [exclusive_access]
 # ${root} is the shared root variable.
 M: `${root}` is passed twice in this call, and one of them can change it.
-H: While a call may change a variable, nothing else in the call may see it. To swap two elements, use `swap_elements(inout ${root}, index, place)`.
+H: While a call may change a variable, nothing else in the call may see it. A field or element passed without a mode is copied first, so it may go along: `step(inout ${root}, place: ${root}.next)`. To swap two elements, use `swap_elements(inout ${root}, index, place)`.
 
 [exclusive_access.together]
 # A root passed to two calls of one together block, inout or sink in at least one, and not a queue passed inout to both (SPEC.md section 8.7). At the later argument.

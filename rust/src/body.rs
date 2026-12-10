@@ -1501,6 +1501,13 @@ impl<'a> Fx<'a> {
         parts.join(", ")
     }
 
+    /// Whether `t` is a struct that holds a slice (SPEC.md section 7.3).
+    /// No struct holds one before v0.9's views.
+    fn holds_slice(&self, t: &Type) -> bool {
+        let _ = t;
+        false
+    }
+
     /// Whether `t` is a choice some variant of which carries data.
     fn has_data(&self, t: &Type) -> bool {
         match t {
@@ -1987,13 +1994,26 @@ impl<'a> Fx<'a> {
         }
     }
 
+    /// A `let` argument that is a field or element of a variable, not a
+    /// slice: it is copied before the call starts, so it takes no part in
+    /// exclusive access (SPEC.md section 7.2).
+    fn copied_part(&self, arg: &Arg) -> bool {
+        let ExprKind::Path(p) = &arg.expr.kind else { return false };
+        let parts = !p.parts.is_empty() && p.parts.iter().all(|part| !matches!(part, PathPart::Slice { .. }));
+        let view = self.an.ty.get(arg.expr.id).is_none_or(|t| matches!(t, Type::Slice(_)) || self.holds_slice(t));
+        arg.mode == Mode::Let && parts && !view
+    }
+
     fn exclusive(&mut self, args: &[Arg]) {
         let roots: Vec<(&Arg, Option<String>)> = args.iter().map(|a| (a, self.arg_root(a))).collect();
         let mut clashes = Vec::new();
         for (j, (arg_j, root_j)) in roots.iter().enumerate().skip(1) {
             let Some(rj) = root_j else { continue };
             let clash = roots.iter().take(j).any(|(arg_i, root_i)| {
-                root_i.as_ref() == Some(rj) && (arg_i.mode != Mode::Let || arg_j.mode != Mode::Let)
+                root_i.as_ref() == Some(rj)
+                    && (arg_i.mode != Mode::Let || arg_j.mode != Mode::Let)
+                    && !self.copied_part(arg_i)
+                    && !self.copied_part(arg_j)
             });
             if clash {
                 clashes.push((rj.clone(), arg_j.pos));
@@ -2873,7 +2893,7 @@ impl<'a> Fx<'a> {
         self.flush()?;
         let top = Ex { top: true, ..Ex::default() };
         // (root, mode, whether it is a queue) of every earlier call's arguments
-        let mut earlier: Vec<(String, Mode, bool)> = Vec::new();
+        let mut earlier: Vec<(String, Mode, bool, bool)> = Vec::new();
         for s in &calls.statements {
             // the parser makes every statement of the block a call
             let StatementKind::Call { call, .. } = &s.kind else {
@@ -2903,15 +2923,18 @@ impl<'a> Fx<'a> {
             for arg in args {
                 let Some(root) = self.arg_root(arg) else { continue };
                 let queue = self.visible(&root).and_then(|i| self.locals.get(i)).is_some_and(|l| matches!(l.ty, Type::Queue(_)));
-                let clash = earlier.iter().any(|(r, mode, q)| {
+                // a field copied before the threads start is no one's
+                let copied = self.copied_part(arg);
+                let clash = earlier.iter().any(|(r, mode, q, c)| {
                     *r == root
                         && (*mode != Mode::Let || arg.mode != Mode::Let)
                         && !(*q && queue && *mode == Mode::Inout && arg.mode == Mode::Inout)
+                        && !(*c || copied)
                 });
                 if clash {
                     self.report("exclusive_access.together", arg.pos, &[("root", &root)]);
                 }
-                mine.push((root, arg.mode, queue));
+                mine.push((root, arg.mode, queue, copied));
             }
             earlier.extend(mine);
             self.flush()?;

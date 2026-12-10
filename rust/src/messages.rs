@@ -1618,7 +1618,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "exclusive_access",
         message: r#"`${root}` is passed twice in this call, and one of them can change it."#,
-        help: r#"While a call may change a variable, nothing else in the call may see it. To swap two elements, use `swap_elements(inout ${root}, index, place)`."#,
+        help: r#"While a call may change a variable, nothing else in the call may see it. A field or element passed without a mode is copied first, so it may go along: `step(inout ${root}, place: ${root}.next)`. To swap two elements, use `swap_elements(inout ${root}, index, place)`."#,
         names: false,
     },
     Template {
