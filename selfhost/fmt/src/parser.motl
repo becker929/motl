@@ -12,7 +12,7 @@
 // which begin a line and how deep,
 // which begin an item, and which labels
 // the stored form leaves out.
-use lexer;
+use front.lexer;
 
 // The deepest level a statement, value
 // or type may have.

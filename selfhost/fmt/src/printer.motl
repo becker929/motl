@@ -4,7 +4,7 @@
 // space a block, lines no wider than 40
 // where they can break, comments where
 // they were.
-use lexer;
+use front.lexer;
 
 // How wide the stored form's lines are.
 public constant stored_width: u64 = 40;

@@ -14,7 +14,7 @@
 // `-` reads standard input. A file
 // that doesn't parse is named on
 // standard error, as motlc names it.
-use lexer;
+use front.lexer;
 use parser;
 use printer;
 use source;

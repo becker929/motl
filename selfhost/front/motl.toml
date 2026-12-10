@@ -1,0 +1,4 @@
+name = "front"
+kind = "library"
+stack_budget = 262144
+lexicons = ["math", "parse"]
