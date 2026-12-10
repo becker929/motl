@@ -21,10 +21,11 @@ be compared there: such inputs are counted, not compared.
 The inputs are every file under corpus/, targets/ and selfhost/ (a module
 of a package is checked as a single file, so its `use` lines are errors),
 the mutated copies tools/selfhost_fmt.py makes of each corpus program,
-and copies of each made to break a declared name: an item named with a
-reserved name or a word that isn't one, two items or fields or variants
-or tests given one name, a field's type misspelled or foreign, an
-optional of an optional, and a `use` line.
+and copies of each made to break a name: an item named with a reserved
+name or a word that isn't one, two items or fields or variants or tests
+given one name, a field's type misspelled or foreign, an optional of an
+optional, a `use` line; in a body, a local misspelled, declared twice,
+never read, never set or no longer declared, and a field or variant misspelled.
 """
 import concurrent.futures
 import os
@@ -254,7 +255,45 @@ def name_mutants(path, index, seed, out):
         keep('test_twin', put(tests[-1], 1, tests[0].group(1)))
     if rng.random() < 0.2:
         keep('use', 'use tools.parts;\n' + text)
+    body_mutants(text, rng, keep)
     return made
+
+
+LET = re.compile(r'^( +)(?:let|mutable) ([a-z][a-z0-9_]*): .*;\n', re.M)
+FIELD_USE = re.compile(r'(?<=[a-z0-9_])\.([a-z][a-z0-9_]*)')
+
+
+def body_mutants(text, rng, keep):
+    """Copies with a name in a function's body broken: a local
+    misspelled, declared twice, never read or never declared, a field or
+    a variant misspelled."""
+    lets = list(LET.finditer(text))
+    if lets:
+        m = rng.choice(lets)
+        name = m.group(2)
+        later = [u for u in re.finditer(r'(?<![.\w])%s(?![\w:])' % name, text[m.end():])]
+        if later:
+            u = rng.choice(later)
+            at = m.end() + u.start()
+            typo = name[:-1] if rng.random() < 0.5 else name.rsplit('_', 1)[0] + ('_count' if '_' in name else 's')
+            keep('local_typo', text[:at] + typo + text[at + len(name):])
+        m = rng.choice(lets)
+        keep('local_twin', text[:m.end()] + m.group(0) + text[m.end():])
+        m = rng.choice(lets)
+        keep('local_gone', text[:m.start()] + text[m.end():])
+        fixed = [m for m in lets if m.group(0).lstrip().startswith('let ')]
+        if fixed:
+            m = rng.choice(fixed)
+            at = m.start() + len(m.group(1))
+            keep('never_set', text[:at] + 'mutable' + text[at + 3:])
+    main = re.search(r'^function main\n', text, re.M)
+    if main:
+        keep('unread', text[:main.end()] + ' let extra_count: u64 = 1;\n' + text[main.end():])
+    uses = [u for u in FIELD_USE.finditer(text)
+            if not text[text.rfind('\n', 0, u.start()) + 1:].startswith(('use ', '//'))]
+    if uses:
+        u = rng.choice(uses)
+        keep('field_typo', text[:u.end()] + 's' + text[u.end():])
 
 
 def run(args):
