@@ -68,6 +68,16 @@ Built in the v0.9 branch (9 Dec), with SPEC rules and corpus tests. A struct tha
 | A region's slice in one | `slice_position.region_holder` | Track the struct in the handle walk, as named slices are | Open |
 | An `edit` field from a part | An `edit` field lends its whole root, `edit grid.row` included | Lend only the part, as `exclusive_access` would allow | Open |
 
+### Stage 2 friction
+
+Stage 2 began the name checks in MotL (`selfhost/names`, 9 Dec): steps 3 to 5 of SPEC.md section 11.1, for a single file. These walls are open.
+
+| Friction | Today | Proposed | Status |
+| --- | --- | --- | --- |
+| Region memory in a struct | `make program.checker(edit items, ...)` with `items` from `region_take` is `slice_position`: the checker is made in `start_checks`, a function that takes the six slices as parameters only to pass them on | The row "A region's slice in one" above, met again: a struct made in the function that took the slice, `make program.checker(edit items)` right after the take | Open |
+| A function that names a string | No function returns `slice of u8`, so "the word for this item's kind" is a `match` at each place that prints it: `put_kind` adds it to an error's values, `print_kind` prints it | A function may return a string literal, or a slice of a constant: `returns slice of u8` when every `return` is one | Open |
+| A slice of a field beside `edit` | `put_bytes(edit check, bytes: check.text from first until last)` is `exclusive_access`, so text is copied a byte at a time through `put_byte` | A slice of a holder's `view` field may go beside `edit` of the holder: the call can't change what the field views | Open |
+
 ## v0.7: phase 6, retiring Live
 
 **Taken 9 Dec 2026.** Anthony asked Claude to go on through the plan on its own defaults (ROADMAP.md). Every v0.7 row below is Claude's default. Phase 6 asks for one zpkt track made end to end without Live. A survey of zpkt (9 Dec) ranked what its seven steps still need from Live: audio clips (step I, collage, and step III, arrange), insert effects with groups, buses and sidechain (steps IV and V), warping, a chain on the main (step VI), real instruments, each pad's own processing, more automation targets, larger limits, and resampling.
