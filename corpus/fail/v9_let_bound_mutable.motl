@@ -1,0 +1,23 @@
+// expect: error unproven_index 13:31
+// A `mutable` is no bound: it may
+// change
+// before the loop ends.
+function total
+  takes numbers: slice of u64
+  returns u64
+ mutable size: u64 =
+   length(values: numbers);
+ set size to add(size, 1);
+ mutable sum: u64 = 0;
+ for place in 0 until size do
+  set sum to add(sum, numbers at place);
+ end for
+ return sum;
+end function
+
+function main
+ let values: array 2 of u64 =
+   array(1, 2);
+ print_u64(
+   value: total(numbers: values));
+end function

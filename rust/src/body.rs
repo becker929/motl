@@ -123,9 +123,9 @@ pub struct Fx<'a> {
     loops: usize,
     /// What makes an index proven here (SPEC.md section 7.3), innermost last.
     proofs: Vec<Proof>,
-    /// The `let` locals whose value is `length(values: V)`, by index: what
-    /// `length_of` gives for that call, which the local stands for.
-    lengths: HashMap<usize, (String, Option<u64>)>,
+    /// The `let` locals whose value is a bound (SPEC.md section 7.3), by
+    /// index: what that value proves, for an index named "".
+    bounds: HashMap<usize, Vec<Proof>>,
     /// Each `let` that names a slice, and the local its value views: that
     /// local can't change while the slice is visible (SPEC.md section 7.3).
     views: Vec<(usize, usize)>,
@@ -411,7 +411,7 @@ impl<'a> Fx<'a> {
             taking: false,
             loops: 0,
             proofs: Vec::new(),
-            lengths: HashMap::new(),
+            bounds: HashMap::new(),
             views: Vec::new(),
             held: HashMap::new(),
             index_handled: false,
@@ -1166,46 +1166,35 @@ impl<'a> Fx<'a> {
         }
     }
 
-    /// The proofs that `index` is less than `bound`: one if `bound` is
-    /// `length(values: V)` for a path V, a `let` copy of one, or an integer
-    /// literal; and for `minimum(A, B)`, those of `A` and of `B`, since the
-    /// minimum is at most each (SPEC.md section 7.3).
+    /// The proofs that `index` is less than `bound` (SPEC.md section 7.3):
+    /// one if `bound` is `length(values: V)` for a path V or an integer
+    /// literal; for `minimum(A, B)`, those of `A` and of `B`, since the
+    /// minimum is at most each; and for the name of a `let` whose value is
+    /// a bound, what that value proves, since neither changes.
     fn bound(&self, index: &str, bound: &Expr) -> Vec<Proof> {
         if let ExprKind::Call { callee, args, .. } = &bound.kind {
             if callee.root == "minimum" && callee.parts.is_empty() && self.visible("minimum").is_none() {
                 return args.iter().filter(|a| a.mode == Mode::Let).flat_map(|a| self.bound(index, &a.expr)).collect();
             }
         }
+        if let ExprKind::Path(p) = &bound.kind {
+            if p.parts.is_empty() {
+                if let Some(held) = self.visible(&p.root).and_then(|i| self.bounds.get(&i)) {
+                    return held.iter().map(|b| Proof { index: index.to_string(), ..b.clone() }).collect();
+                }
+            }
+        }
         self.one_bound(index, bound).into_iter().collect()
     }
 
     /// The proof that `index` is less than `bound`, if `bound` is
-    /// `length(values: V)` for a path V, a `let` copy of one, or an integer
-    /// literal.
+    /// `length(values: V)` for a path V, or an integer literal.
     fn one_bound(&self, index: &str, bound: &Expr) -> Option<Proof> {
         let index = index.to_string();
         if let ExprKind::Int(n) = &bound.kind {
             return Some(Proof { index, values: None, upto: Some(*n) });
         }
-        // the name of a `let` copy of `length(values: V)`
-        let copy = match &bound.kind {
-            ExprKind::Path(p) if p.parts.is_empty() => self.visible(&p.root).and_then(|i| self.lengths.get(&i)).cloned(),
-            ExprKind::Path(_)
-            | ExprKind::Int(_)
-            | ExprKind::Float
-            | ExprKind::Str(_)
-            | ExprKind::Bool(_)
-            | ExprKind::None
-            | ExprKind::Some(_)
-            | ExprKind::Convert { .. }
-            | ExprKind::Array(_)
-            | ExprKind::Call { .. }
-            | ExprKind::Struct { .. } => None,
-        };
-        let (values, upto) = match copy {
-            Some(length) => length,
-            None => self.length_of(bound)?,
-        };
+        let (values, upto) = self.length_of(bound)?;
         Some(Proof { index, values: Some(values), upto })
     }
 
@@ -2620,12 +2609,13 @@ impl<'a> Fx<'a> {
                 self.declaring = None;
                 self.taking = false;
                 let kind = if *mutable { LocalKind::Var } else { LocalKind::Let };
-                // `let count: u64 = length(values: V);` stands for the call
-                // in index proofs: neither can change (SPEC.md section 7.3).
-                let length = if *mutable || otherwise.is_some() || t != U64 { None } else { self.length_of(init) };
+                // `let count: u64 = length(values: V);`, or any bound, stands
+                // for its value in index proofs: neither can change (SPEC.md
+                // section 7.3).
+                let held = if *mutable || otherwise.is_some() || t != U64 { Vec::new() } else { self.bound("", init) };
                 let local = self.add_local(name, *name_pos, kind, t, ty.text.clone());
-                if let Some(length) = length {
-                    self.lengths.insert(local, length);
+                if !held.is_empty() {
+                    self.bounds.insert(local, held);
                 }
                 if viewing {
                     if let Some(root) = view_root(init).and_then(|r| self.visible(r)) {

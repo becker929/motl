@@ -1,0 +1,23 @@
+// expect: error unproven_index 12:31
+// A maximum is no bound: it may be past
+// the end.
+function total
+  takes numbers: slice of u64,
+  count: u64 returns u64
+ let size: u64 =
+   maximum(count,
+   length(values: numbers));
+ mutable sum: u64 = 0;
+ for place in 0 until size do
+  set sum to add(sum, numbers at place);
+ end for
+ return sum;
+end function
+
+function main
+ let values: array 2 of u64 =
+   array(1, 2);
+ print_u64(
+   value: total(numbers: values,
+   count: 1));
+end function
