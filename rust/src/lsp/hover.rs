@@ -31,7 +31,8 @@ pub fn text(p: &Program, m: usize, hit: &Hit<'_>) -> Option<String> {
             let id = p.struct_of.get(&(*im, *i)).copied();
             let ty = id.and_then(|id| p.structs.get(id)).and_then(|info| info.fields.get(*k)).map(|f| f.1.clone());
             let shown = shown(p, m, ty.as_ref(), &te.text);
-            Some(format!("{}\nField of `{}`.", code(&format!("{name}: {shown}")), qualified(p, m, *im, &s.name)))
+            let mode = if s.inout.get(*k).is_some_and(Option::is_some) { "inout " } else { "" };
+            Some(format!("{}\nField of `{}`.", code(&format!("{mode}{name}: {shown}")), qualified(p, m, *im, &s.name)))
         }
         Thing::Variant(im, i, k) => {
             let Some(Item::Enum(e)) = item(p, *im, *i) else { return None };
@@ -143,7 +144,8 @@ fn item_text(p: &Program, m: usize, im: usize, i: usize) -> Option<String> {
             let mut lines = vec![format!("{}struct {}", public(s.public), s.name)];
             for (k, (name, _, te)) in s.fields.iter().enumerate() {
                 let ty = id.and_then(|id| p.structs.get(id)).and_then(|info| info.fields.get(k)).map(|f| f.1.clone());
-                lines.push(format!(" {name}: {}", shown(p, im, ty.as_ref(), &te.text)));
+                let mode = if s.inout.get(k).is_some_and(Option::is_some) { "inout " } else { "" };
+                lines.push(format!(" {mode}{name}: {}", shown(p, im, ty.as_ref(), &te.text)));
             }
             lines.push("end struct".to_string());
             Some(format!("{}\nStruct{in_module}.", code(&lines.join("\n"))))
