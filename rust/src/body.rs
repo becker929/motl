@@ -139,6 +139,11 @@ fn whole_array(e: &Expr) -> bool {
     matches!(&e.kind, ExprKind::Path(p) if !matches!(p.parts.last(), Some(PathPart::Slice { .. })))
 }
 
+/// `slice of u8`, where a string stands for its bytes (SPEC.md section 6).
+fn is_byte_slice(t: &Type) -> bool {
+    matches!(t, Type::Slice(inner) if **inner == Type::Int(IntK::U8))
+}
+
 /// Whether `t` is an array of the element type of the slice type `to`.
 fn array_of(t: &Type, to: &Type) -> bool {
     matches!((t, to), (Type::Array(_, a), Type::Slice(b)) if a == b)
@@ -662,6 +667,9 @@ impl<'a> Fx<'a> {
             ExprKind::Int(_) if e.text.starts_with('\'') => Type::Int(IntK::U8),
             ExprKind::Int(v) => self.int_lit(i128::from(*v), e, expected),
             ExprKind::Float => self.float_lit(&e.text, e, expected),
+            // A string stands for its bytes where a `slice of u8` is
+            // expected (SPEC.md section 6).
+            ExprKind::Str(_) if expected.is_some_and(is_byte_slice) => Type::Slice(Rc::new(Type::Int(IntK::U8))),
             ExprKind::Str(_) => {
                 self.report("type_mismatch.string", e.pos, &[]);
                 Type::Unknown
@@ -762,6 +770,9 @@ impl<'a> Fx<'a> {
     /// A value where `declared` is the declared type, with widening.
     fn value(&mut self, e: &Expr, declared: &Type, want: Want, ex: Ex) -> Type {
         if let ExprKind::Str(_) = e.kind {
+            if is_byte_slice(declared) {
+                return self.expr(e, Some(declared), ex);
+            }
             if let Want::Arg { callee, index, text, .. } = want {
                 let expected = if declared.unknown() { format!("`{text}`") } else { self.show(declared) };
                 let i = index.to_string();

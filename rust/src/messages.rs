@@ -1246,7 +1246,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "type_mismatch.string_argument",
         message: r#"Argument ${i} of `${name}` must be ${expected}, but this is a string."#,
-        help: r#"Only `print` takes a string. To pass text as bytes, make a constant: `constant word: array 5 of u8 = bytes_of(text: "hello");`."#,
+        help: r#"A string stands for bytes only where a `slice of u8` is expected: `print_bytes(bytes: "hi")`. For an array of bytes, use `bytes_of(text: "hello")`."#,
         names: false,
     },
     Template {
@@ -1335,7 +1335,7 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "type_mismatch.string",
-        message: r#"A string can only be the argument of `print` or `bytes_of`."#,
+        message: r#"A string can only be bytes where a `slice of u8` is expected, or the argument of `print` or `bytes_of`."#,
         help: r#"Text as data is bytes: `let word: array 5 of u8 = bytes_of(text: "hello");`."#,
         names: false,
     },

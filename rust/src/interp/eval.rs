@@ -14,7 +14,7 @@ use super::builtin;
 use super::layout::Layouts;
 use super::ops::{self, Fault};
 use super::system::{Input, Output};
-use super::value::Value;
+use super::value::{byte_array, Value};
 use crate::ast::*;
 use crate::check::{CallTarget, ElseKind, FuncInfo, PathRoot, Program};
 use crate::error::{At, CompileError, Pos};
@@ -736,8 +736,12 @@ impl<'p> Machine<'p> {
                     Some(ordinal) => Ok(Value::Choice(ordinal, Some(Rc::new(values)))),
                 }
             }
-            // A string is only ever the argument of `print` or `bytes_of`.
-            ExprKind::Str(_) => Err(bug(e.pos)),
+            // A string where a `slice of u8` is expected: its bytes
+            // (SPEC.md section 6). `print` and `bytes_of` read it themselves.
+            ExprKind::Str(text) => {
+                let bytes = byte_array(text.as_bytes());
+                bytes.view(0, text.len()).ok_or_else(|| bug(e.pos))
+            }
         }
     }
 

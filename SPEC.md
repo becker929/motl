@@ -420,7 +420,7 @@ In the table, `int` is any integer type, `sint` any signed integer type, `uint` 
 - Otherwise: an optional `-`, the first digit, then `.` and the other digits if there are any, `e`, and the exponent with `-` if it is negative: `1e21`, `1.5e-7`, `-2.5e300`.
 
 
-A string literal is legal only as the argument of `print` or `bytes_of`. Anywhere else: `type_mismatch` at the string, with the string's own message (`type_mismatch.string`) rather than the place's, as in `match "one"`.
+A string literal is the argument of `print` or `bytes_of`, or stands for its UTF-8 bytes where a `slice of u8` is expected. That is an argument to a `slice of u8` parameter that isn't `inout`: `print_bytes(bytes: "hi\n")`, `file_open_read(path: "notes.txt")`, or a function of the program's own. The bytes are a read-only slice, so a string given to an `inout` parameter is `not_a_place`. `""` is a slice of length 0. As an argument anywhere else: `type_mismatch` at the string (`type_mismatch.string_argument`). Anywhere else at all: `type_mismatch` at the string, with the string's own message (`type_mismatch.string`) rather than the place's, as in `match "one"`. A string is never an array: `bytes_of` makes one.
 
 `fill(value: ...)`: the value takes the element type of the expected array, so `mutable buffer: array 512 of u8 = fill(value: 0);` and `mutable grid: array 8 of array 8 of bool = fill(value: fill(value: false));` work.
 
@@ -629,7 +629,7 @@ The runtime is the program's whole view of the OS. Each function below is a buil
 
 `read_standard_input` writes the bytes it reads at the start of `buffer`, and leaves the rest of it as it was. With nothing to read in time, it fails with `timed_out` and reads nothing. A line typed at a terminal arrives whole, newline included; from a pipe, the bytes come as they were written, so a line may arrive in pieces. It doesn't flush the print buffer.
 
-`print_error` is for messages about the run, apart from its output: a compiler prints C on standard output and its errors here. Like `print`, it adds no newline, and it traps `io` if it can't write. It isn't buffered: standard output is flushed first, then `text` is written whole, so the two keep their order on a terminal.
+`print_error` is for messages about the run, apart from its output: a compiler prints C on standard output and its errors here. A string literal stands for its bytes (section 6), so `print_error(text: "no file\n")` and `print_error(text: path)` both work. Like `print`, it adds no newline, and it traps `io` if it can't write. It isn't buffered: standard output is flushed first, then `text` is written whole, so the two keep their order on a terminal.
 
 ### 9.2 Files
 
@@ -1006,6 +1006,7 @@ The driver emits the C every time and runs clang only when the build would chang
   | `sleep_milliseconds` | `sleep_ms` |
 - Inside function bodies, **every line of C** is preceded by its own `#line LINE "PATH"` directive naming the MotL line it comes from: the line of the statement's first token, and for the C lines that evaluate a loop's condition or range, the line of `while` or `for`. (A `#line N` numbers the line after it N, the next N+1, and so on, so one directive per statement would drift.) This is how a debugger stops on MotL lines. `PATH` is the input path as given (single file) or the package directory as given joined with the file's path under it.
 - `print("…")` passes a C string literal and its length: `motl_print("…", N)`. Bytes outside printable ASCII, `"`, `\` and `?` are written as octal escapes `\NNN` (three digits), never `\value`. Non-ASCII code points become their UTF-8 bytes. The same goes for `bytes_of` and for test descriptions.
+- A string literal that stands for bytes (section 6) becomes a pointer temporary, `const uint8_t *t_0tN = motl_text("…");`, written as for `print`, and its length, `UINT64_C(N)`. `motl_text` gives back the literal's own storage as bytes, so nothing is copied. A C string literal lives as long as the program, so the slice never outlives it. The literal is a call's argument, which the emitted-C checker already allows (section 15.2).
 - A `while` condition is evaluated again before every iteration: `while (1) { /* condition */ if (!t_N) break; /* body */ }`.
 - The C must compile without warnings in every case. How to avoid them is up to the compiler.
 - A program defines `int main(int argc, char **argv)` that calls `motl_start()`, then `motl_arguments(argc, argv)`, then `m_main()`, then returns `motl_finish()`.

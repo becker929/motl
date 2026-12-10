@@ -1258,9 +1258,9 @@ M: Argument 1 of `print` must be a string, but this is ${actual}.
 H: `print` prints text. For a signed number use `print_i64(value: ...)`, for an unsigned one `print_u64(value: ...)`, for a bool `print_bool(value: ...)` and for bytes `print_bytes(bytes: ...)`.
 
 [type_mismatch.string_argument]
-# A string passed to any function other than print and bytes_of.
+# A string passed to a parameter that isn't print's, bytes_of's, or a slice of u8.
 M: Argument ${i} of `${name}` must be ${expected}, but this is a string.
-H: Only `print` takes a string. To pass text as bytes, make a constant: `constant word: array 5 of u8 = bytes_of(text: "hello");`.
+H: A string stands for bytes only where a `slice of u8` is expected: `print_bytes(bytes: "hi")`. For an array of bytes, use `bytes_of(text: "hello")`.
 
 [type_mismatch.operands]
 # The arguments of a built-in operation must share a type, and argument ${i} differs from argument 1 (SPEC.md section 6).
@@ -1332,7 +1332,7 @@ H: It is written ${signature}.
 
 [type_mismatch.string]
 # A string anywhere other than an argument.
-M: A string can only be the argument of `print` or `bytes_of`.
+M: A string can only be bytes where a `slice of u8` is expected, or the argument of `print` or `bytes_of`.
 H: Text as data is bytes: `let word: array 5 of u8 = bytes_of(text: "hello");`.
 
 [type_mismatch.condition]

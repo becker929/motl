@@ -1,0 +1,11 @@
+// expect: error type_mismatch 10:16
+// A string stands for bytes: a slice of
+// u8, never a slice of u16.
+function total
+  takes values: slice of u16
+ _ = values;
+end function
+
+function main
+ total(values: "abc");
+end function

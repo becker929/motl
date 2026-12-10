@@ -1,0 +1,112 @@
+// expect: exit 0
+// A string stands for its UTF-8 bytes
+// where a slice of u8 is expected
+// (SPEC.md section 6): a parameter of
+// the program's own, print_bytes, a
+// path, or copy_bytes's source.
+function count_spaces
+  takes text: slice of u8 returns u64
+ mutable spaces: u64 = 0;
+ for byte in text do
+  if equal(byte, ' ') then
+   set spaces to add(spaces, 1);
+  end if
+ end for
+ return spaces;
+end function
+
+function same
+  takes first: slice of u8,
+  second: slice of u8 returns bool
+ let count: u64 = length(values: first);
+ let other: u64 =
+   length(values: second);
+ if not_equal(count, other) then
+  return false;
+ end if
+ for index in 0 until count do
+  let byte: u8 =
+    second at index otherwise
+   return false;
+  end otherwise
+  if not_equal(first at index,
+    byte) then
+   return false;
+  end if
+ end for
+ return true;
+end function
+
+function copy_line
+ mutable line: array 16 of u8 =
+   fill(value: 0);
+ let copied: u64 =
+   copy_bytes(inout destination: line,
+   position: 0,
+   source: "caf\u{e9}\n") otherwise
+  return;
+ end otherwise
+ print_bytes(
+   bytes: line from 0 until copied);
+end function
+
+function write_notes
+ mutable handle: file =
+   file_create(
+   path: "notes.txt") otherwise
+  return;
+ end otherwise
+ _ =
+   file_write(inout handle,
+   bytes: "written\n") otherwise
+  file_close(sink handle) otherwise
+   return;
+  end otherwise
+  return;
+ end otherwise
+ file_close(sink handle) otherwise
+  return;
+ end otherwise
+end function
+
+function read_notes
+ mutable handle: file =
+   file_open_read(
+   path: "notes.txt") otherwise
+  return;
+ end otherwise
+ mutable read: array 16 of u8 =
+   fill(value: 0);
+ let got: u64 =
+   file_read(inout handle,
+   inout buffer: read) otherwise
+  file_close(sink handle) otherwise
+   return;
+  end otherwise
+  return;
+ end otherwise
+ print_bytes(
+   bytes: read from 0 until got);
+ file_close(sink handle) otherwise
+  return;
+ end otherwise
+end function
+
+function main
+ print_bytes(bytes: "plain\n");
+ print_bytes(bytes: "");
+ let spaces: u64 =
+   count_spaces(text: "one two three");
+ print_u64(value: spaces);
+ print_bytes(bytes: "\n");
+ let match_one: bool =
+   same(first: "abc", second: "abc");
+ let match_two: bool =
+   same(first: "abc", second: "abd");
+ print_bool(value: match_one);
+ print_bool(value: match_two);
+ print_bytes(bytes: "\n");
+ copy_line();
+ write_notes();
+ read_notes();
+end function

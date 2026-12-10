@@ -700,6 +700,11 @@ impl<'a> Em<'a> {
 
     /// The pointer and length of a slice argument.
     fn slice_parts(&mut self, e: &Expr) -> (String, String) {
+        // A string's own bytes (SPEC.md section 14.2).
+        if let ExprKind::Str(text) = &e.kind {
+            let ptr = self.temp("const uint8_t *", &format!("motl_text({})", c_string(text)));
+            return (ptr, format!("UINT64_C({})", text.len()));
+        }
         if let ExprKind::Path(path) = &e.kind {
             if let Some(PathPart::Slice { lo, hi, .. }) = path.parts.last() {
                 let (base, t) = self.place(path, path.parts.len().saturating_sub(1));

@@ -143,6 +143,11 @@ void motl_print_error(const uint8_t *bytes, uint64_t len) {
     if (!ok) trap_named("io");
 }
 
+const uint8_t *motl_text(const char *text) {
+    /* uint8_t and char have the same representation. */
+    return (const uint8_t *)text;
+}
+
 /* Decimal digits of mag, most significant first, into digits[]; returns the count. */
 static size_t u64_digits(uint64_t mag, char digits[20]) {
     char rev[20];
