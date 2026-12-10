@@ -1,0 +1,2 @@
+error: type_mismatch at 9:17: Argument 2 of `add` is `edge_id`, but argument 1 is `node_id`.
+  help: Both sides of an operation must have the same type. Convert one with `convert value to node_id`.

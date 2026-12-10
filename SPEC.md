@@ -140,7 +140,7 @@ These match `ident` but are keyword tokens, not identifiers:
 function takes returns fails let mutable set to if then else else_if while do for in until
 match when as end break continue return fail otherwise failure true false none some public use
 struct choice with constant inout sink test make convert truncate bitcast array slice optional
-of at from realtime together queue recurses
+of at from realtime together queue recurses number is
 ```
 
 ### Integer literals
@@ -154,7 +154,7 @@ EBNF. `{ value }` is zero or more, `[ value ]` is optional. Quoted strings are t
 ```
 file          = { use_decl } { item } ;
 use_decl      = "use" IDENT { "." IDENT } ";" ;
-item          = [ "public" ] ( function | struct_decl | choice_decl | constant_decl ) | test_decl ;
+item          = [ "public" ] ( function | struct_decl | choice_decl | number_decl | constant_decl ) | test_decl ;
 function      = [ "realtime" ] "function" IDENT [ "takes" param { "," param } ] [ "returns" type ] [ "fails" type ]
                 [ "recurses" INT ] { statement } "end" "function" ;
 param         = [ mode ] IDENT ":" type ;
@@ -163,6 +163,7 @@ struct_decl   = "struct" IDENT field { field } "end" "struct" ;
 field         = IDENT ":" type ;
 choice_decl   = "choice" IDENT variant { variant } "end" "choice" ;
 variant       = IDENT [ "with" field { "," field } ] ;
+number_decl   = "number" IDENT "is" IDENT ;
 constant_decl = "constant" IDENT ":" type "=" expr ";" ;
 test_decl     = "test" STRING { statement } "end" "test" ;
 
@@ -275,6 +276,7 @@ The first statement, value or type deeper than level 200 is `nesting_too_deep`, 
 | `optional T` | an optional: `some value` or `none` | compiler's choice |
 | a struct name | a struct value | compiler's choice |
 | a choice name | one of the choice's variants | compiler's choice |
+| a number type's name | a value of its base integer type, as a type of its own (section 5.3) | its base's C type |
 | `file` `file_table` `listener` `connection` `region` | move-only handles (section 7) | `motl_file` and so on |
 | `queue of T` | a move-only handle to a queue of messages of type T (section 9.7) | `motl_queue` |
 | `audio` | a move-only handle to an audio device (section 9.8) | `motl_audio` |
@@ -288,7 +290,7 @@ Every type except the handles is a **value type**: assigning or passing it copie
 - A slice type is legal only as the type of a parameter, of a `let` (section 7.3), or of a `mutable` whose value is `region_take(...)` (section 9.6). Anywhere else: `slice_position` at the `slice`.
 - A handle type is legal only as the type of a parameter, a function result, or a `mutable`. Inside an array, struct field, optional, queue or constant, or as a `let`: `handle_in_value` at the type's name. A handle parameter must be `inout` or `sink`: otherwise `mode_mismatch` at the parameter's name.
 - A struct may not contain itself, directly or through other structs, arrays, optionals or the data of a choice's variants: `recursive_type` at the type of the field that leads into the cycle, in the struct or variant declared first (in module order and source order) among those in the cycle; if it has several such fields, the first.
-- A type name is a built-in type, a struct or choice declared in this module, or `module.name` for a `public` struct or choice of a used module. Otherwise `unknown_type`.
+- A type name is a built-in type, a struct, choice or number type declared in this module, or `module.name` for a `public` one of a used module. Otherwise `unknown_type`.
 - A function result type may be any type except a slice. `fails E` names a choice type E, the error type.
 
 **Choices with data.** A variant may carry data: after its name, `with` and its fields, each `name: type`, separated by `,`:
@@ -327,6 +329,8 @@ Explicit conversions are written `convert value to TYPE`, `truncate value to TYP
 | choice → integer | exact, from the variant's ordinal (0, 1, 2…); a choice with no data only | not allowed | not allowed |
 | integer → choice | the variant with that ordinal; traps `conversion` if there is none; a choice with no data only | not allowed | not allowed |
 
+A number type (section 5.3) converts as its base does: it counts as an integer type in every row of the table, on either side. So `convert id to u32` is exact for a `node_id` whose base is `u32`, and `bitcast` goes between a number type and any integer or number type of its width.
+
 Any other pair, including converting a type to itself, is `bad_conversion` at the keyword.
 
 ### 5.2 Literal types
@@ -338,6 +342,31 @@ An integer literal has no type of its own. It takes the type **expected** where 
 - A float literal is rounded to the nearest value of its type. If that is infinite: `literal_range`. The compilers write float literals into the C as their source text with a suffix (`f` for `f32`), so the C compiler does the rounding.
 
 `none`, `fill(...)` and array literals also take their type from the expected type. A parameter's declared type is an expected type, so `file_open_read(path: array(255))` is a `type_mismatch`; so is an operation's argument (section 6). With no expected type at all: `no_type_context` at `none`, `fill` or `array`. With an expected type of the wrong kind (`none` where no optional is expected, `fill` or `array(1, 2)` where no array is expected): `type_mismatch` at it, saying what was expected.
+
+### 5.3 Number types
+
+A number type is an integer type of its own. It is declared as an item: `number node_id is u32`. Its values are those of its **base**, here `u32`, but it mixes with nothing: not its base, not another integer type, not another number type. So a node's number can't be added to a count by mistake, or passed where an edge's number is expected.
+
+```motl
+number node_id is u32
+
+function next_node
+  takes current: node_id
+  returns node_id
+ return add(current, 1);
+end function
+```
+
+- The base is an integer type, `i8` to `u64`. Anything else: `number_base` at it.
+- `public number` makes it visible from other modules as `module.name`, as for a struct.
+- Nothing widens to a number type, and a number type widens to nothing (section 5.1). Giving a `u32` where a `node_id` is declared, or the reverse, is `type_mismatch`.
+- An integer literal takes a number type like any integer type, and must fit its base: `let first: node_id = 0;`.
+- Every operation that takes the base takes the number type, with every argument of that number type (section 6): `add(current, 1)` is a `node_id`, and `less(current, last)` compares two. `expect_equal` takes two of them too.
+- `convert`, `truncate` and `bitcast` go between a number type and the integer types, or another number type, by the integer rules (section 5.1).
+- A number type whose base is unsigned indexes an array or slice, as its base does (section 7.3): `nodes at current`.
+- A `for` range may count in a number type: `for current in first until last do`, both bounds of that type. A `match` takes one as it takes an integer.
+- Printing goes through a conversion: `print_u64(value: convert current to u64)`.
+- In C, a number type is its base type, and its values are its base's values.
 
 ## 6. Operations
 
@@ -466,7 +495,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 - **Naming a slice.** A `let` may name a slice: `let window: slice of f32 = samples from 2 until 6;`. Its value is what a `slice of T` parameter that isn't `inout` takes: `place from lo until hi`, a slice variable by name, a whole array of `T`, or for `slice of u8` a string (section 6). Anything else is `type_mismatch`, as for an argument. The name is a slice like a parameter: index it, loop over it, take its `length`, slice it again, and pass it on to a parameter that isn't `inout`. It is a `let`, so its elements can't be set through it (`not_assignable`), and it can't be passed `inout` (`not_a_place`).
 - **What a named slice views can't change while it is visible.** The root of its value, the first name of `place`, is fixed from the `let` to the end of the `let`'s block: setting any part of the root, or passing it `inout`, is `not_assignable` at the root's name (`not_assignable.viewed`). So the slice always holds what it held when it was named, whether the program reads the array through it or by its own name. A string or a constant never changes, and a slice of a slice is fixed through the first: the root of `window from 0 until 2` is `window`, and `samples` stays fixed while `window` is visible. To change the array, end the block first, or move the work with the slice into a function.
 - A slice named from a slice that a region gave (section 9.6) belongs to that region too: once the region is released, using it is `handle_used_after_close.slice`.
-- Indexing: `values at index` on an array or slice, where `index` is `u64` (narrower unsigned types widen; a signed index is `type_mismatch`). Indexing anything else: `not_indexable` at the `at`.
+- Indexing: `values at index` on an array or slice, where `index` is `u64` (narrower unsigned types widen, and so does a number type whose base is unsigned, section 5.3; a signed index is `type_mismatch`). Indexing anything else: `not_indexable` at the `at`.
 - **An index is proven or handled.** `values at index` is *proven* in range when one of these holds, where `values` is compared as written up to its `at`:
   1. `index` is an integer literal and `values` is an array longer than it.
   2. `index` is the variable of a `for index in lo until hi do` that holds the indexing, and `hi` is a **bound** of `values`:
@@ -858,7 +887,7 @@ The compiler stops at the first error, in this order:
 2. Each file, in module order (section 12.2): file checks, then lexing, then parsing. Within a file, the first error is the one with the smallest position.
 3. `use` declarations, for each module in module order, in source order: `unknown_module`, `duplicate_use`, `reserved_name`. Then `module_cycle`.
 4. Item names, for each module in module order, in source order: `reserved_name`, then `unknown_word`, then `duplicate_function` / `duplicate_name`; then `duplicate_test` for tests, across the package in check order.
-5. Struct and choice declarations, each module in order, in source order: each field or variant in order, with `unknown_word` and then `duplicate_field` or `duplicate_variant` (`reserved_name` does not apply), then field types (`unknown_type`, `not_public`, `slice_position`, `handle_in_value`, `bad_array_size`). Then `recursive_type`.
+5. Struct, choice and number declarations, each module in order, in source order: for a number type, its base (`number_base`); for a struct or choice, each field or variant in order, with `unknown_word` and then `duplicate_field` or `duplicate_variant` (`reserved_name` does not apply), then field types (`unknown_type`, `not_public`, `slice_position`, `handle_in_value`, `bad_array_size`). Then `recursive_type`.
 6. Constants, each module in order, in source order: the type (as in step 5), then the value (`not_constant`, then the value's type rules).
 7. Each function and test, in module order, in source order:
     1. Its signature, left to right: each parameter's name (`reserved_name`, `unknown_word`, `shadowing`), mode and type (`unknown_type`, `not_public`, `bad_array_size`, `handle_in_value`, `mode_mismatch`), then the result type, then the `fails` type (must be a choice: `type_mismatch` at it), then `recurses`: `not_realtime.recurses` at the keyword, then `bad_depth` at its number.
@@ -882,7 +911,7 @@ The compiler stops at the first error, in this order:
 | lexing | `bad_whitespace` `illegal_character` `ascii_operator` `bad_number` `bad_identifier` `bad_string` `bad_char` |
 | parsing | `syntax_error` `literal_overflow` `nesting_too_deep` |
 | modules | `unknown_module` `duplicate_use` `module_cycle` `unused_use` `not_public` |
-| declarations | `reserved_name` `duplicate_function` `duplicate_name` `duplicate_test` `duplicate_field` `duplicate_variant` `recursive_type` `not_constant` `bad_array_size` `slice_position` `handle_in_value` |
+| declarations | `reserved_name` `duplicate_function` `duplicate_name` `duplicate_test` `duplicate_field` `duplicate_variant` `recursive_type` `not_constant` `bad_array_size` `slice_position` `handle_in_value` `number_base` |
 | names | `unknown_word` `unknown_type` `unknown_name` `unknown_field` `unknown_variant` `shadowing` `unused_variable` `var_never_assigned` `not_assignable` |
 | values | `wrong_arity` `wrong_label` `type_mismatch` `void_value` `unused_result` `literal_range` `no_type_context` `array_length` `missing_field` `field_order` `bad_conversion` `not_callable` `not_indexable` `unproven_index` `variant_data` |
 | modes | `mode_mismatch` `not_a_place` `exclusive_access` `not_realtime` `together_call` |

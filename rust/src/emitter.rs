@@ -66,7 +66,7 @@ fn type_key(t: &Type) -> Option<(u8, Type)> {
         Type::Slice(e) => Some((2, (**e).clone())),
         Type::Struct(_) => Some((3, t.clone())),
         Type::Enum(_) => Some((5, t.clone())),
-        Type::Int(_)
+        Type::Int(_) | Type::Number(..)
         | Type::F32
         | Type::F64
         | Type::Bool
@@ -176,7 +176,8 @@ impl<'a> Em<'a> {
     }
 
     fn ty_of(&self, e: &Expr) -> Type {
-        self.p.annot.ty.get(e.id).cloned().unwrap_or(Type::Unknown)
+        // a number type is its base in C (SPEC.md section 5.3)
+        self.p.annot.ty.get(e.id).map_or(Type::Unknown, Type::plain)
     }
 
     fn line(&mut self, text: &str) {
@@ -238,7 +239,7 @@ impl<'a> Em<'a> {
                 let p = self.p;
                 self.entry(&p.enums, *e).map_or_else(Vec::new, |info| info.data.iter().flatten().map(|&id| Type::Struct(id)).collect())
             }
-            Type::Int(_)
+            Type::Int(_) | Type::Number(..)
             | Type::F32
             | Type::F64
             | Type::Bool
@@ -314,7 +315,7 @@ impl<'a> Em<'a> {
                     name
                 }
             }
-            Type::Int(_)
+            Type::Int(_) | Type::Number(..)
             | Type::F32
             | Type::F64
             | Type::Bool
@@ -334,7 +335,7 @@ impl<'a> Em<'a> {
     /// The C name of a type whose definition, if it needs one, exists.
     fn name_of(&mut self, t: &Type) -> String {
         match t {
-            Type::Int(k) => k.c_name().to_string(),
+            Type::Int(k) | Type::Number(_, k) => k.c_name().to_string(),
             Type::F32 => "float".to_string(),
             Type::F64 => "double".to_string(),
             Type::Bool => "bool".to_string(),
@@ -379,7 +380,7 @@ impl<'a> Em<'a> {
     fn zero(&self, t: &Type) -> &'static str {
         match t {
             Type::Enum(e) if self.p.enums.get(*e).is_some_and(crate::check::EnumInfo::has_data) => "{0}",
-            Type::Int(_) | Type::Enum(_) => "0",
+            Type::Int(_) | Type::Number(..) | Type::Enum(_) => "0",
             Type::F32 | Type::F64 => "0.0",
             Type::Bool => "false",
             Type::Array(..)
@@ -420,7 +421,7 @@ impl<'a> Em<'a> {
             | ExprKind::Struct { .. } => e.text.clone(),
         };
         match t {
-            Type::Int(k) => {
+            Type::Int(k) | Type::Number(_, k) => {
                 let v = crate::body::int_literal_value(e).unwrap_or(0);
                 int_c(v, *k)
             }
@@ -534,7 +535,13 @@ impl<'a> Em<'a> {
     }
 
     fn convert(&mut self, kind: Conversion, from: &Type, to: &Type, v: &str) -> String {
+        // a number type converts as its base (SPEC.md section 5.3): to or
+        // from its base, it is a copy
+        let (from, to) = (&from.plain(), &to.plain());
         let cto = self.cty(to);
+        if from == to {
+            return self.temp(&cto, v);
+        }
         match (from, to) {
             (Type::Enum(_), Type::Int(IntK::U32)) => self.temp(&cto, v),
             (Type::Enum(_), _) => self.temp(&cto, &format!("motl_as_u32_{}({v})", to.suffix())),
@@ -636,7 +643,7 @@ impl<'a> Em<'a> {
                             let p = self.p;
                             self.entry(&p.structs, *id).and_then(|s| s.fields.iter().find(|f| &f.0 == name)).map(|f| f.1.clone())
                         }
-                        Type::Int(_)
+                        Type::Int(_) | Type::Number(..)
                         | Type::F32
                         | Type::F64
                         | Type::Bool
@@ -678,7 +685,7 @@ impl<'a> Em<'a> {
         match t {
             Type::Array(n, e) => (format!("UINT64_C({n})"), (**e).clone(), "e"),
             Type::Slice(e) => (format!("{text}.n"), (**e).clone(), "p"),
-            Type::Int(_)
+            Type::Int(_) | Type::Number(..)
             | Type::F32
             | Type::F64
             | Type::Bool
@@ -723,7 +730,7 @@ impl<'a> Em<'a> {
         let v = self.expr(e);
         match self.ty_of(e) {
             Type::Array(n, _) => (format!("{v}.e"), format!("UINT64_C({n})")),
-            Type::Int(_)
+            Type::Int(_) | Type::Number(..)
             | Type::F32
             | Type::F64
             | Type::Bool
@@ -951,8 +958,8 @@ impl<'a> Em<'a> {
                 let vals = self.arg_values(args);
                 let suffix = match operand {
                     Type::Bool => "bool",
-                    Type::Int(k) if k.signed() => "i64",
-                    Type::Int(_)
+                    Type::Int(k) | Type::Number(_, k) if k.signed() => "i64",
+                    Type::Int(_) | Type::Number(..)
                     | Type::F32
                     | Type::F64
                     | Type::Array(..)
@@ -1039,7 +1046,7 @@ impl<'a> Em<'a> {
                         self.line(&format!("(void){v};"));
                         (format!("UINT64_C({n})"), None)
                     }
-                    Type::Int(_)
+                    Type::Int(_) | Type::Number(..)
                     | Type::F32
                     | Type::F64
                     | Type::Bool
@@ -1373,7 +1380,7 @@ impl<'a> Em<'a> {
     fn statement_inner(&mut self, s: &Statement) {
         match &s.kind {
             StatementKind::Declare { name, init, otherwise, mutable, .. } => {
-                let t = self.an().decl.get(s.id).cloned().unwrap_or(Type::Unknown);
+                let t = self.an().decl.get(s.id).map(Type::plain).unwrap_or(Type::Unknown);
                 if let (false, Some(e)) = (*mutable, t.slice_elem().cloned()) {
                     // a named slice (SPEC.md section 7.3): read-only, made
                     // as an argument is
@@ -1431,7 +1438,7 @@ impl<'a> Em<'a> {
             StatementKind::For { name, lo, hi: None, body, .. } => {
                 // `for value in values do`: the values are read through a
                 // pointer, so the loop sees changes made to them.
-                let t = self.an().decl.get(s.id).cloned().unwrap_or(Type::Unknown);
+                let t = self.an().decl.get(s.id).map(Type::plain).unwrap_or(Type::Unknown);
                 let c = self.cty(&t);
                 let (ptr, n) = self.slice_parts(lo);
                 let base = self.temp(&format!("const {c} *"), &ptr);
@@ -1449,7 +1456,7 @@ impl<'a> Em<'a> {
                 self.line("}");
             }
             StatementKind::For { name, lo, hi: Some(hi), body, .. } => {
-                let t = self.an().decl.get(s.id).cloned().unwrap_or(Type::Int(IntK::I64));
+                let t = self.an().decl.get(s.id).map(Type::plain).unwrap_or(Type::Int(IntK::I64));
                 let c = self.cty(&t);
                 let lo_v = self.expr(lo);
                 let lo_v = self.snapshot(lo_v, lo, contains_call(hi));
@@ -1607,7 +1614,7 @@ impl<'a> Em<'a> {
             let mut cond: Option<String> = None;
             for value in &arm.values {
                 let lit = match vt {
-                    Type::Int(kk) => int_c(crate::body::int_literal_value(value).unwrap_or(0), *kk),
+                    Type::Int(kk) | Type::Number(_, kk) => int_c(crate::body::int_literal_value(value).unwrap_or(0), *kk),
                     Type::F32
                     | Type::F64
                     | Type::Bool
@@ -2025,7 +2032,7 @@ fn reachable(p: &Program, roots: &[(usize, usize)]) -> Result<Vec<bool>> {
         let body = match p.module(m)?.ast.items.at(item)? {
             Item::Function(f) => &f.body,
             Item::Test(t) => &t.body,
-            Item::Struct(_) | Item::Enum(_) | Item::Const(_) => continue,
+            Item::Struct(_) | Item::Enum(_) | Item::Const(_) | Item::Number(_) => continue,
         };
         let mut callees = Vec::new();
         calls_in_block(p, body, &mut callees);
@@ -2087,7 +2094,7 @@ pub fn emit(p: &Program, testing: bool, stack_budget: u64) -> Result<String> {
                 let info = p.funcs.at(*f)?;
                 vec![(info.module, info.item)]
             }
-            Some(ItemRef::Struct(_) | ItemRef::Enum(_) | ItemRef::Const(_)) | None => Vec::new(),
+            Some(ItemRef::Struct(_) | ItemRef::Enum(_) | ItemRef::Const(_) | ItemRef::Number(_)) | None => Vec::new(),
         }
     };
     let live = reachable(p, &roots)?;

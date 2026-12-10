@@ -1,0 +1,103 @@
+// expect: exit 0
+// Number types: integer types of their
+// own, which mix with nothing.
+number node_id is u32
+
+number edge_id is u16
+
+number offset is i64
+
+struct edge
+ from_node: node_id
+ to_node: node_id
+end struct
+
+constant root: node_id = 0;
+
+function next_node
+  takes current: node_id returns node_id
+ return add(current, 1);
+end function
+
+// Counts the edges that leave a node.
+function count_from
+  takes edges: slice of edge,
+  start: node_id returns u64
+ mutable count: u64 = 0;
+ for place in 0 until length(
+   values: edges) do
+  let here: edge = edges at place;
+  if equal(here.from_node, start) then
+   set count to add(count, 1);
+  end if
+ end for
+ return count;
+end function
+
+function main
+ let second: node_id =
+   next_node(current: root);
+ let third: node_id =
+   next_node(current: second);
+ let edges: array 3 of edge =
+   array(
+   make edge(from_node: root,
+   to_node: second),
+   make edge(from_node: root,
+   to_node: third),
+   make edge(from_node: second,
+   to_node: third));
+ print_u64(
+   value: count_from(edges,
+   start: root));
+ print(text: "\n");
+ // a number type with an unsigned base
+ // indexes an array
+ let sizes: array 3 of u64 =
+   array(10, 20, 30);
+ let size: u64 =
+   sizes at second otherwise
+  return;
+ end otherwise
+ print_u64(value: size);
+ print(text: "\n");
+ for current in root until third do
+  let value: u64 =
+    convert current to u64;
+  print_u64(value);
+  print(text: " ");
+ end for
+ print(text: "\n");
+ let path: edge_id = 7;
+ let widened: u64 = convert path to u64;
+ print_u64(value: widened);
+ print(text: "\n");
+ let back: offset = negate(3);
+ let double: offset = multiply(back, 2);
+ print_i64(
+   value: convert double to i64);
+ print(text: "\n");
+ let same: bool = less(root, third);
+ print_bool(value: same);
+ print(text: "\n");
+ let low: u32 = 5;
+ let start: node_id =
+   convert low to node_id;
+ let cut: edge_id =
+   truncate start to edge_id;
+ print_u64(value: convert cut to u64);
+ print(text: "\n");
+ match start
+  when 5 then
+   print(text: "five\n");
+  else
+   print(text: "other\n");
+ end match
+end function
+
+test "numbers compare as their base"
+ let first: node_id = 3;
+ expect_equal(
+   got: next_node(current: first),
+   expected: 4);
+end test

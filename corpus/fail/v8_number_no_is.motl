@@ -1,0 +1,6 @@
+// expect: error syntax_error 3:16
+// `is` names the base.
+number node_id u32
+
+function main
+end function

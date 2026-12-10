@@ -1,0 +1,4 @@
+name = "number_type_not_public"
+kind = "program"
+stack_budget = 262144
+lexicons = ["graph"]

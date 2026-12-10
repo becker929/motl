@@ -1,0 +1,7 @@
+use graph;
+
+function main
+ let root: graph.node_id = 0;
+ _ = root;
+ _ = graph.first();
+end function

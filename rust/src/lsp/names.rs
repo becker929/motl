@@ -143,7 +143,7 @@ fn const_type(p: &Program, m: usize, i: usize) -> Option<Type> {
     let from_table = p.const_of.get(&(m, i)).and_then(|&c| p.consts.get(c)).and_then(|c| known(c.ty.clone()));
     from_table.or_else(|| match item(p, m, i)? {
         Item::Const(c) => known(p.quiet_type(&c.ty, m, TypePlace::Value)),
-        Item::Function(_) | Item::Struct(_) | Item::Enum(_) | Item::Test(_) => None,
+        Item::Function(_) | Item::Struct(_) | Item::Enum(_) | Item::Number(_) | Item::Test(_) => None,
     })
 }
 
@@ -226,6 +226,7 @@ impl<'a> Finder<'a> {
                 self.ty(&c.ty);
                 self.expr(&c.value);
             }
+            Item::Number(_) => {}
             Item::Test(t) => {
                 self.function = "this test".to_string();
                 self.scopes = vec![Vec::new()];
@@ -441,7 +442,7 @@ impl<'a> Finder<'a> {
                                 Some(Item::Function(f)) => {
                                     f.params.iter().position(|q| q.name == arg.label).map(|k| Thing::Param(*fm, *fi, k))
                                 }
-                                Some(Item::Struct(_) | Item::Enum(_) | Item::Const(_) | Item::Test(_)) | None => None,
+                                Some(Item::Struct(_) | Item::Enum(_) | Item::Const(_) | Item::Number(_) | Item::Test(_)) | None => None,
                             },
                             Some(Thing::Builtin(name)) => Some(Thing::Builtin(name.clone())),
                             Some(_) | None => None,
@@ -603,7 +604,7 @@ impl<'a> Finder<'a> {
                 }
                 (None, at.saturating_add(1))
             }
-            Some(Item::Function(_) | Item::Struct(_) | Item::Test(_)) | None => (None, path.parts.len()),
+            Some(Item::Function(_) | Item::Struct(_) | Item::Number(_) | Item::Test(_)) | None => (None, path.parts.len()),
         }
     }
 }
@@ -616,19 +617,19 @@ pub fn declaration(p: &Program, m: usize, thing: &Thing) -> Option<(usize, Pos, 
         Thing::Item(im, i) => item(p, *im, *i)?.name().map(|(name, pos)| (*im, pos, name.len())),
         Thing::Field(im, i, k) => match item(p, *im, *i)? {
             Item::Struct(s) => s.fields.get(*k).map(|f| (*im, f.1, f.0.len())),
-            Item::Function(_) | Item::Enum(_) | Item::Const(_) | Item::Test(_) => None,
+            Item::Function(_) | Item::Enum(_) | Item::Const(_) | Item::Number(_) | Item::Test(_) => None,
         },
         Thing::Variant(im, i, k) => match item(p, *im, *i)? {
             Item::Enum(e) => e.variants.get(*k).map(|v| (*im, v.pos, v.name.len())),
-            Item::Function(_) | Item::Struct(_) | Item::Const(_) | Item::Test(_) => None,
+            Item::Function(_) | Item::Struct(_) | Item::Const(_) | Item::Number(_) | Item::Test(_) => None,
         },
         Thing::VariantField(im, i, k, f) => match item(p, *im, *i)? {
             Item::Enum(e) => e.variants.get(*k)?.fields.get(*f).map(|x| (*im, x.1, x.0.len())),
-            Item::Function(_) | Item::Struct(_) | Item::Const(_) | Item::Test(_) => None,
+            Item::Function(_) | Item::Struct(_) | Item::Const(_) | Item::Number(_) | Item::Test(_) => None,
         },
         Thing::Param(im, i, k) => match item(p, *im, *i)? {
             Item::Function(f) => f.params.get(*k).map(|q| (*im, q.pos, q.name.len())),
-            Item::Struct(_) | Item::Enum(_) | Item::Const(_) | Item::Test(_) => None,
+            Item::Struct(_) | Item::Enum(_) | Item::Const(_) | Item::Number(_) | Item::Test(_) => None,
         },
         Thing::Local(local) => {
             let len = if local.kind == LocalKind::Binding { "otherwise".len() } else { local.name.len() };

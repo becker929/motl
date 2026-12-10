@@ -1,0 +1,2 @@
+error: type_mismatch at 7:23: `node_id` is expected here, but this is `u32`.
+  help: A number type mixes with nothing, not even its base. Write `convert value to node_id`.

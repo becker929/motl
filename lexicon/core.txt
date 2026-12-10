@@ -180,6 +180,7 @@ i16: the 16-bit signed integer type
 i32: the 32-bit signed integer type
 i64: the 64-bit signed integer type
 i8: the 8-bit signed integer type
+id: a number that names one thing
 in: inside or within
 index: the position of an element in an array, counted from 0
 inner: the one inside another

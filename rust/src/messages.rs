@@ -441,7 +441,7 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "syntax.pub_item",
-        message: r#"Expected `function`, `realtime`, `struct`, `choice` or `constant` after `public`, found ${found}."#,
+        message: r#"Expected `function`, `realtime`, `struct`, `choice`, `number` or `constant` after `public`, found ${found}."#,
         help: r#"`public` makes a declaration visible to other modules: `public function parse takes text: slice of u8`."#,
         names: false,
     },
@@ -588,6 +588,24 @@ pub const TEMPLATES: &[Template] = &[
         message: r#"Expected a name after `constant`, found ${found}."#,
         help: r#"Write `constant limit: u32 = 100;`."#,
         names: true,
+    },
+    Template {
+        key: "syntax.number_name",
+        message: r#"Expected a type name after `number`, found ${found}."#,
+        help: r#"A number type names its base integer type: `number node_id is u32`."#,
+        names: true,
+    },
+    Template {
+        key: "syntax.number_is",
+        message: r#"Expected `is` after `number ${name}`, found ${found}."#,
+        help: r#"A number type names its base integer type: `number ${name} is u32`."#,
+        names: false,
+    },
+    Template {
+        key: "syntax.number_base",
+        message: r#"Expected an integer type after `number ${name} is`, found ${found}."#,
+        help: r#"The base is one of `i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32` and `u64`: `number ${name} is u32`."#,
+        names: false,
     },
     Template {
         key: "syntax.const_colon",
@@ -1304,6 +1322,12 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "type_mismatch.number",
+        message: r#"${expected} is expected here, but this is ${actual}."#,
+        help: r#"A number type mixes with nothing, not even its base. Write `convert value to ${expected_bare}`."#,
+        names: false,
+    },
+    Template {
         key: "type_mismatch.fail_outside",
         message: r#"`${fn}` has no error type, so it can't `fail`."#,
         help: r#"Declare what it fails with: `function ${fn} ... fails parse_error`, after its parameters and result."#,
@@ -1631,6 +1655,12 @@ pub const TEMPLATES: &[Template] = &[
         key: "handle_in_value",
         message: r#"${type} is a handle, so it can't be stored here."#,
         help: r#"A handle lives in one `mutable` and is closed exactly once, so it can't be copied into other values. Declare it `mutable ${example}: ${type_bare} = ...`."#,
+        names: false,
+    },
+    Template {
+        key: "number_base",
+        message: r#"The base of `${name}` must be an integer type, but `${base}` isn't one."#,
+        help: r#"A number type is an integer type of its own: `number ${name} is u32`. Its base is one of `i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32` and `u64`."#,
         names: false,
     },
     Template {

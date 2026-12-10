@@ -65,7 +65,7 @@ fn parts(p: &Program, t: &Type, pos: Pos) -> Eval<Vec<Type>> {
         Type::Array(_, e) | Type::Optional(e) => vec![(**e).clone()],
         Type::Struct(id) => p.structs.at(*id)?.fields.iter().map(|(_, ft)| ft.clone()).collect(),
         Type::Enum(id) => p.enums.at(*id)?.data.iter().flatten().map(|&sid| Type::Struct(sid)).collect(),
-        Type::Int(_) | Type::F32 | Type::F64 | Type::Bool | Type::Slice(_) | Type::Handle(_) | Type::Queue(_) => Vec::new(),
+        Type::Int(_) | Type::Number(..) | Type::F32 | Type::F64 | Type::Bool | Type::Slice(_) | Type::Handle(_) | Type::Queue(_) => Vec::new(),
         Type::Void | Type::Str | Type::IntLit | Type::FloatLit | Type::NoneLit | Type::FillLit | Type::Unknown => {
             return Err(bug(pos))
         }
@@ -79,7 +79,7 @@ fn zero_parts(p: &Program, t: &Type, pos: Pos) -> Eval<Vec<Type>> {
     match t {
         Type::Optional(_) => Ok(Vec::new()),
         Type::Enum(id) => Ok(p.enums.at(*id)?.data.first().copied().flatten().map(Type::Struct).into_iter().collect()),
-        Type::Int(_)
+        Type::Int(_) | Type::Number(..)
         | Type::F32
         | Type::F64
         | Type::Bool
@@ -130,7 +130,7 @@ impl Layouts {
     fn combine(&self, p: &Program, t: &Type, parts: &[Layout], pos: Pos) -> Eval<Option<Layout>> {
         let first = parts.first().copied();
         Ok(match t {
-            Type::Int(k) => Some(scalar(u64::from(k.bits() / 8))),
+            Type::Int(k) | Type::Number(_, k) => Some(scalar(u64::from(k.bits() / 8))),
             Type::F32 => Some(scalar(4)),
             Type::F64 => Some(scalar(8)),
             Type::Bool => Some(scalar(1)),
@@ -201,7 +201,7 @@ impl Layouts {
                 zeros.push(self.zeros.get(part).cloned().ok_or_else(|| bug(pos))?);
             }
             let zero = match &t {
-                Type::Int(_) => Value::Int(0),
+                Type::Int(_) | Type::Number(..) => Value::Int(0),
                 Type::F32 => Value::F32(0.0),
                 Type::F64 => Value::F64(0.0),
                 Type::Bool => Value::Bool(false),

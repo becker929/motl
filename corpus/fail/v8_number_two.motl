@@ -1,0 +1,10 @@
+// expect: error type_mismatch 9:17
+// Two number types never mix.
+number node_id is u32
+number edge_id is u32
+
+function main
+ let start: node_id = 1;
+ let path: edge_id = 2;
+ _ = add(start, path);
+end function

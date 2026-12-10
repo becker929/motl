@@ -1,0 +1,2 @@
+error: number_base at 3:21: The base of `amount_id` must be an integer type, but `f64` isn't one.
+  help: A number type is an integer type of its own: `number amount_id is u32`. Its base is one of `i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32` and `u64`.

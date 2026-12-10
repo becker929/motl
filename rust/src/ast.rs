@@ -78,6 +78,8 @@ pub enum Item {
     Struct(StructDecl),
     Enum(EnumDecl),
     Const(ConstDecl),
+    /// `number NAME is BASE` (SPEC.md section 5.3).
+    Number(NumberDecl),
     Test(TestDecl),
 }
 
@@ -89,6 +91,7 @@ impl Item {
             Item::Struct(s) => Some((&s.name, s.name_pos)),
             Item::Enum(e) => Some((&e.name, e.name_pos)),
             Item::Const(c) => Some((&c.name, c.name_pos)),
+            Item::Number(n) => Some((&n.name, n.name_pos)),
             Item::Test(_) => None,
         }
     }
@@ -98,6 +101,7 @@ impl Item {
             Item::Struct(_) => "struct",
             Item::Enum(_) => "choice",
             Item::Const(_) => "constant",
+            Item::Number(_) => "number type",
             Item::Test(_) => "test",
         }
     }
@@ -177,6 +181,15 @@ pub struct ConstDecl {
     pub name_pos: Pos,
     pub ty: TypeExpr,
     pub value: Expr,
+}
+
+pub struct NumberDecl {
+    pub public: bool,
+    pub name: String,
+    pub name_pos: Pos,
+    /// The base type's name as written, and where it is.
+    pub base: String,
+    pub base_pos: Pos,
 }
 
 pub struct TestDecl {

@@ -499,7 +499,7 @@ H: Code goes inside functions, and every program starts in `main`. Write `functi
 
 [syntax.pub_item]
 # After public.
-M: Expected `function`, `realtime`, `struct`, `choice` or `constant` after `public`, found ${found}.
+M: Expected `function`, `realtime`, `struct`, `choice`, `number` or `constant` after `public`, found ${found}.
 H: `public` makes a declaration visible to other modules: `public function parse takes text: slice of u8`.
 
 [syntax.use_name] (name)
@@ -631,6 +631,20 @@ H: A variant's data is fields, each with its type: `${name} with pitch: f64, dec
 M: Expected a name after `constant`, found ${found}.
 H: Write `constant limit: u32 = 100;`.
 
+[syntax.number_name] (name)
+M: Expected a type name after `number`, found ${found}.
+H: A number type names its base integer type: `number node_id is u32`.
+
+[syntax.number_is]
+# After number ${name}.
+M: Expected `is` after `number ${name}`, found ${found}.
+H: A number type names its base integer type: `number ${name} is u32`.
+
+[syntax.number_base]
+# After number ${name} is.
+M: Expected an integer type after `number ${name} is`, found ${found}.
+H: The base is one of `i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32` and `u64`: `number ${name} is u32`.
+
 [syntax.const_colon]
 # After constant ${name}.
 M: Expected `:` and a type after `constant ${name}`, found ${found}.
@@ -671,7 +685,7 @@ M: Found `function` inside the `${word}` that starts on line ${line}.
 H: Functions can't be nested. Close the block with `end ${word}` first.
 
 [syntax.block_item]
-# A statement or end was expected, and ${found} is one of struct choice use public test realtime.
+# A statement or end was expected, and ${found} is one of struct choice number use public test realtime.
 M: Found ${found} inside the `${word}` that starts on line ${line}.
 H: Declarations like this go at the top level of the file, outside every function.
 
@@ -702,7 +716,7 @@ M: MotL has no `${name}`.
 H: Use `let` for a value that never changes: `let limit: i64 = 10;`.
 
 [syntax.foreign_type]
-# A statement starts with the identifier ${name}, the next token is none of (, =, . and at, and ${name} is one of: int long short float double string char auto mut integer number boolean.
+# A statement starts with the identifier ${name}, the next token is none of (, =, . and at, and ${name} is one of: int long short float double string char auto mut integer boolean.
 M: In MotL the type comes after the name, not before it.
 H: Write `let count: i64 = 0;`. Use `mutable` instead of `let` if it will change.
 
@@ -1307,6 +1321,11 @@ H: `equal` and `not_equal` compare numbers, bools and choices with no data. Comp
 M: ${expected} is expected here, but this is ${actual}.
 H: MotL only converts by itself when nothing can be lost, like `u8` to `u32`. Here write `convert value to ${expected_bare}`, which traps if the value doesn't fit, or `truncate value to ${expected_bare}`.
 
+[type_mismatch.number]
+# An integer value where a different integer type is expected, and one of them is a number type (SPEC.md section 5.3). Used in place of type_mismatch.widening. ${expected} and ${actual} as there.
+M: ${expected} is expected here, but this is ${actual}.
+H: A number type mixes with nothing, not even its base. Write `convert value to ${expected_bare}`.
+
 [type_mismatch.fail_outside]
 # fail in a function without fails.
 M: `${fn}` has no error type, so it can't `fail`.
@@ -1588,6 +1607,11 @@ H: Leave the length out only when the value is `array(...)` or `bytes_of(text: "
 # A handle type inside an array, struct, optional or constant, or as a let.
 M: ${type} is a handle, so it can't be stored here.
 H: A handle lives in one `mutable` and is closed exactly once, so it can't be copied into other values. Declare it `mutable ${example}: ${type_bare} = ...`.
+
+[number_base]
+# number ${name} is ${base}, and ${base} is a type name that isn't an integer type. At ${base}.
+M: The base of `${name}` must be an integer type, but `${base}` isn't one.
+H: A number type is an integer type of its own: `number ${name} is u32`. Its base is one of `i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32` and `u64`.
 
 [recursive_type]
 M: `${struct}` contains itself, through the field `${field}`.

@@ -9,7 +9,7 @@ use std::iter::once;
 use crate::ast::*;
 use crate::builtins::{is_builtin, is_future_word};
 use crate::error::{At, CompileError, Lookup, Pos, Result};
-use crate::types::{builtin_type, Type, BUILTIN_ENUMS, BUILTIN_STRUCTS, BUILTIN_TYPE_NAMES};
+use crate::types::{builtin_type, IntK, Type, BUILTIN_ENUMS, BUILTIN_STRUCTS, BUILTIN_TYPE_NAMES};
 
 pub struct ModInfo {
     /// The module path: `main`, `net.http`.
@@ -34,6 +34,15 @@ pub enum ItemRef {
     Struct(usize),
     Enum(usize),
     Const(usize),
+    Number(usize),
+}
+
+/// A number type (SPEC.md section 5.3).
+pub struct NumberInfo {
+    pub module: usize,
+    pub name: String,
+    pub public: bool,
+    pub base: IntK,
 }
 
 pub struct StructInfo {
@@ -215,6 +224,7 @@ pub struct Program {
     pub modules: Vec<ModInfo>,
     pub structs: Vec<StructInfo>,
     pub enums: Vec<EnumInfo>,
+    pub numbers: Vec<NumberInfo>,
     pub funcs: Vec<FuncInfo>,
     pub consts: Vec<ConstInfo>,
     pub tests: Vec<TestInfo>,
@@ -359,6 +369,10 @@ impl Program {
                 Some(EnumInfo { module: Some(owner), name, .. }) => self.qualify(*owner, name, m),
                 None => "unknown".to_string(),
             },
+            Type::Number(id, _) => match self.numbers.get(*id) {
+                Some(n) => self.qualify(n.module, &n.name, m),
+                None => "unknown".to_string(),
+            },
             Type::Handle(h) => h.name().to_string(),
             Type::Queue(e) => format!("queue of {}", self.show_bare(e, m)),
             Type::Void => "void".to_string(),
@@ -384,6 +398,7 @@ impl Program {
             | Type::Optional(_)
             | Type::Struct(_)
             | Type::Enum(_)
+            | Type::Number(..)
             | Type::Handle(_)
             | Type::Queue(_)
             | Type::Void
@@ -538,11 +553,12 @@ impl Program {
         match module.items.get(name) {
             Some(ItemRef::Struct(id)) => return Type::Struct(*id),
             Some(ItemRef::Enum(id)) => return Type::Enum(*id),
+            Some(ItemRef::Number(id)) => return self.number_type(*id),
             Some(ItemRef::Func(_) | ItemRef::Const(_)) | None => {}
         }
         let mut candidates: Vec<&str> = BUILTIN_TYPE_NAMES.iter().copied().filter(|n| *n != "str").collect();
         for (n, item) in &module.items {
-            if matches!(item, ItemRef::Struct(_) | ItemRef::Enum(_)) {
+            if matches!(item, ItemRef::Struct(_) | ItemRef::Enum(_) | ItemRef::Number(_)) {
                 candidates.push(n);
             }
         }
@@ -577,6 +593,7 @@ impl Program {
         let (t, public) = match self.modules.get(target).and_then(|md| md.items.get(name)) {
             Some(ItemRef::Struct(id)) => (Type::Struct(*id), public(self.structs.get(*id).map(|s| s.public), errs)),
             Some(ItemRef::Enum(id)) => (Type::Enum(*id), public(self.enums.get(*id).map(|e| e.public), errs)),
+            Some(ItemRef::Number(id)) => (self.number_type(*id), public(self.numbers.get(*id).map(|n| n.public), errs)),
             Some(ItemRef::Func(_) | ItemRef::Const(_)) | None => {
                 errs.push(CompileError::new("unknown_type", pos, &[("name", &format!("{use_name}.{name}"))]));
                 return Type::Unknown;
@@ -587,6 +604,11 @@ impl Program {
             return Type::Unknown;
         }
         t
+    }
+
+    /// Number type `id` (SPEC.md section 5.3).
+    pub fn number_type(&self, id: usize) -> Type {
+        self.numbers.get(id).map_or(Type::Unknown, |n| Type::Number(id, n.base))
     }
 
     /// Resolves a type without reporting anything (for signatures used
@@ -636,6 +658,7 @@ pub fn check_keeping(modules: Vec<ModInfo>, single_file: bool, program: bool, te
                 data: vec![None; variants.len()],
             })
             .collect(),
+        numbers: Vec::new(),
         funcs: Vec::new(),
         consts: Vec::new(),
         tests: Vec::new(),
@@ -737,7 +760,7 @@ fn checks(p: &mut Program, program: bool, testing: bool) -> Result<()> {
                     node_func.push(None);
                     node_name.push((m, String::new()));
                 }
-                Item::Struct(_) | Item::Enum(_) | Item::Const(_) => continue,
+                Item::Struct(_) | Item::Enum(_) | Item::Const(_) | Item::Number(_) => continue,
             }
             node += 1;
             units.push((m, i));
@@ -769,7 +792,7 @@ fn checks(p: &mut Program, program: bool, testing: bool) -> Result<()> {
     let main_module = p.modules.iter().position(|md| md.path == "main");
     let main_fn = main_module.and_then(|m| p.modules.get(m)).and_then(|md| match md.items.get("main") {
         Some(ItemRef::Func(f)) => Some(*f),
-        Some(ItemRef::Struct(_) | ItemRef::Enum(_) | ItemRef::Const(_)) | None => None,
+        Some(ItemRef::Struct(_) | ItemRef::Enum(_) | ItemRef::Const(_) | ItemRef::Number(_)) | None => None,
     });
     match main_fn {
         None if program && !testing => {
@@ -1038,6 +1061,7 @@ fn item_names(p: &mut Program, m: usize) -> Result<()> {
             Item::Struct(_) => ItemRef::Struct(usize::MAX),
             Item::Enum(_) => ItemRef::Enum(usize::MAX),
             Item::Const(_) => ItemRef::Const(usize::MAX),
+            Item::Number(_) => ItemRef::Number(usize::MAX),
             Item::Test(_) => continue,
         };
         items.insert(name.to_string(), r);
@@ -1080,6 +1104,12 @@ fn item_names(p: &mut Program, m: usize) -> Result<()> {
             Item::Const(c) => {
                 items.insert(c.name.clone(), ItemRef::Const(p.consts.len()));
                 p.consts.push(ConstInfo { module: m, item: 0, name: c.name.clone(), public: c.public, ty: Type::Unknown });
+            }
+            Item::Number(n) => {
+                items.insert(n.name.clone(), ItemRef::Number(p.numbers.len()));
+                // a base that isn't an integer type is reported in step 5
+                let base = builtin_type(&n.base).and_then(|t| t.int()).unwrap_or(IntK::U64);
+                p.numbers.push(NumberInfo { module: m, name: n.name.clone(), public: n.public, base });
             }
             Item::Test(_) => {}
         }
@@ -1157,6 +1187,11 @@ fn declarations(p: &mut Program, m: usize) -> Result<()> {
                     p.structs.at_mut(id)?.fields = fields;
                 }
             }
+            Item::Number(n) => {
+                if !matches!(builtin_type(&n.base), Some(Type::Int(_))) {
+                    return err("number_base", n.base_pos, &[("name", &n.name), ("base", &n.base)]);
+                }
+            }
             Item::Function(_) | Item::Const(_) | Item::Test(_) => {}
         }
     }
@@ -1171,6 +1206,7 @@ fn contained_structs(enums: &[EnumInfo], t: &Type, out: &mut Vec<usize>) {
         // a choice holds its variants' data
         Type::Enum(id) => out.extend(enums.get(*id).into_iter().flat_map(|info| info.data.iter().flatten())),
         Type::Int(_)
+        | Type::Number(..)
         | Type::F32
         | Type::F64
         | Type::Bool
@@ -1221,7 +1257,9 @@ fn recursive_types(p: &Program) -> Result<()> {
         let declared = match (p.module(module)?.ast.items.at(s.item)?, s.variant) {
             (Item::Struct(decl), None) => &decl.fields,
             (Item::Enum(decl), Some(k)) => &decl.variants.at(k)?.fields,
-            (Item::Struct(_) | Item::Enum(_) | Item::Function(_) | Item::Const(_) | Item::Test(_), _) => continue,
+            (Item::Struct(_) | Item::Enum(_) | Item::Function(_) | Item::Const(_) | Item::Number(_) | Item::Test(_), _) => {
+                continue
+            }
         };
         for ((fname, _), (_, _, te)) in s.fields.iter().zip(declared) {
             let mut inner = Vec::new();

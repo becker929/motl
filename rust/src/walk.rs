@@ -56,6 +56,8 @@ macro_rules! walker {
                     expr(v, &$($m)? c.value);
                 }
                 Item::Test(t) => block(v, &$($m)? t.body),
+                // its base is a built-in type's name
+                Item::Number(_) => {}
                 Item::Enum(e) => {
                     for variant in &$($m)? e.variants {
                         for field in &$($m)? variant.fields {

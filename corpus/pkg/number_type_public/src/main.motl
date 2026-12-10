@@ -1,0 +1,11 @@
+use graph;
+
+function main
+ let root: graph.node_id = 0;
+ let child: graph.node_id =
+   graph.first_child(parent: root);
+ let below: graph.node_id =
+   graph.first_child(parent: child);
+ print_u64(value: convert below to u64);
+ print(text: "\n");
+end function

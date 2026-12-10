@@ -255,6 +255,7 @@ pub const WORDS: &[(&str, usize)] = &[
     ("i32", 0),
     ("i64", 0),
     ("i8", 0),
+    ("id", 0),
     ("in", 0),
     ("index", 0),
     ("infix", 5),

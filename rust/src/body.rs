@@ -247,7 +247,7 @@ fn count(k: usize) -> String {
 
 fn range_text(t: &Type) -> String {
     match t {
-        Type::Int(k) => format!("{} to {}", k.min_value(), k.max_value()),
+        Type::Int(k) | Type::Number(_, k) => format!("{} to {}", k.min_value(), k.max_value()),
         Type::F32 => "finite values up to about 3.4e38".to_string(),
         Type::F64
         | Type::Bool
@@ -608,14 +608,17 @@ impl<'a> Fx<'a> {
             ItemRef::Struct(s) => p.structs.get(s).is_some_and(|i| i.public),
             ItemRef::Enum(e) => p.enums.get(e).is_some_and(|i| i.public),
             ItemRef::Const(c) => p.consts.get(c).is_some_and(|i| i.public),
+            ItemRef::Number(n) => p.numbers.get(n).is_some_and(|i| i.public),
         }
     }
 
     // ----- literals -----
 
     fn int_lit(&mut self, value: i128, e: &Expr, expected: Option<&Type>) -> Type {
-        let k = match expected {
-            Some(Type::Int(k)) => *k,
+        // a number type takes a literal as its base does (SPEC.md section 5.3)
+        let (k, t) = match expected {
+            Some(Type::Int(k)) => (*k, Type::Int(*k)),
+            Some(t @ Type::Number(_, k)) => (*k, t.clone()),
             Some(t @ (Type::F32 | Type::F64)) => {
                 let shown = self.show(t);
                 let bare = self.bare(t);
@@ -633,9 +636,8 @@ impl<'a> Fx<'a> {
             }
             Some(Type::Unknown) => return Type::Unknown,
             Some(_) => return Type::IntLit,
-            None => IntK::I64,
+            None => (IntK::I64, Type::Int(IntK::I64)),
         };
-        let t = Type::Int(k);
         if value < k.min_value() || value > k.max_value() {
             let shown = self.show(&t);
             let range = range_text(&t);
@@ -648,7 +650,7 @@ impl<'a> Fx<'a> {
         let digits = &digits.replace('_', "");
         let t = match expected {
             Some(t @ (Type::F32 | Type::F64)) => t.clone(),
-            Some(t @ Type::Int(_)) => {
+            Some(t @ (Type::Int(_) | Type::Number(..))) => {
                 let shown = self.show(t);
                 let bare = self.bare(t);
                 self.report(
@@ -664,7 +666,7 @@ impl<'a> Fx<'a> {
         };
         let infinite = match t {
             Type::F32 => digits.parse::<f32>().map_or(true, f32::is_infinite),
-            Type::Int(_)
+            Type::Int(_) | Type::Number(..)
             | Type::F64
             | Type::Bool
             | Type::Array(..)
@@ -740,7 +742,7 @@ impl<'a> Fx<'a> {
                             ]);
                             Type::Unknown
                         }
-                        t @ (Type::Int(_)
+                        t @ (Type::Int(_) | Type::Number(..)
                         | Type::F32
                         | Type::F64
                         | Type::Bool
@@ -834,6 +836,10 @@ impl<'a> Fx<'a> {
         let a = self.show(actual);
         let d = self.show(declared);
         let db = self.bare(declared);
+        if actual.is_int() && declared.is_int() && (actual.is_number_type() || declared.is_number_type()) {
+            let (a, d) = (&a, &d);
+            return self.report("type_mismatch.number", pos, &[("expected", d), ("actual", a), ("expected_bare", &db)]);
+        }
         if (actual.is_num() && declared.is_num()) || matches!(want, Want::Other) {
             return self.report(
                 "type_mismatch.widening",
@@ -922,7 +928,7 @@ impl<'a> Fx<'a> {
                         }
                     }
                     Type::Unknown => Type::Unknown,
-                    other @ (Type::Int(_)
+                    other @ (Type::Int(_) | Type::Number(..)
                     | Type::F32
                     | Type::F64
                     | Type::Bool
@@ -984,7 +990,7 @@ impl<'a> Fx<'a> {
                     match &t {
                         Type::Array(_, e) | Type::Slice(e) => (**e).clone(),
                         Type::Unknown => Type::Unknown,
-                        other @ (Type::Int(_)
+                        other @ (Type::Int(_) | Type::Number(..)
                         | Type::F32
                         | Type::F64
                         | Type::Bool
@@ -1016,7 +1022,7 @@ impl<'a> Fx<'a> {
                         _ if misplaced => Type::Unknown,
                         Type::Array(_, e) | Type::Slice(e) => Type::Slice(e.clone()),
                         Type::Unknown => Type::Unknown,
-                        other @ (Type::Int(_)
+                        other @ (Type::Int(_) | Type::Number(..)
                         | Type::F32
                         | Type::F64
                         | Type::Bool
@@ -1262,7 +1268,7 @@ impl<'a> Fx<'a> {
                     self.report("unknown_name.function_as_value", *item_pos, &[("name", item)]);
                     return None;
                 }
-                ItemRef::Struct(_) => {
+                ItemRef::Struct(_) | ItemRef::Number(_) => {
                     self.report("unknown_name.value", *item_pos, &[("name", item)]);
                     return None;
                 }
@@ -1321,7 +1327,9 @@ impl<'a> Fx<'a> {
                 let item = self.entry(&p.consts, c, pos).map(|info| info.item);
                 let text = match item.and_then(|item| module.ast.items.get(item)) {
                     Some(Item::Const(cd)) => cd.ty.text.clone(),
-                    Some(Item::Function(_) | Item::Struct(_) | Item::Enum(_) | Item::Test(_)) | None => String::new(),
+                    Some(Item::Function(_) | Item::Struct(_) | Item::Enum(_) | Item::Number(_) | Item::Test(_)) | None => {
+                        String::new()
+                    }
                 };
                 self.report("not_assignable.constant", pos, &[("name", name), ("t", &text)]);
             } else if self.is_function(name) {
@@ -1452,7 +1460,7 @@ impl<'a> Fx<'a> {
                 }
                 match self.module_item(&name.root, target, item, *pos)? {
                     ItemRef::Enum(e) => Some((e, 1)),
-                    ItemRef::Struct(_) | ItemRef::Func(_) | ItemRef::Const(_) => None,
+                    ItemRef::Struct(_) | ItemRef::Func(_) | ItemRef::Const(_) | ItemRef::Number(_) => None,
                 }
             }
             _ => None,
@@ -1498,7 +1506,7 @@ impl<'a> Fx<'a> {
     fn has_data(&self, t: &Type) -> bool {
         match t {
             Type::Enum(e) => self.p.enums.get(*e).is_some_and(crate::check::EnumInfo::has_data),
-            Type::Int(_)
+            Type::Int(_) | Type::Number(..)
             | Type::F32
             | Type::F64
             | Type::Bool
@@ -1556,7 +1564,7 @@ impl<'a> Fx<'a> {
                 let text = format!("{}.{}", name.root, item);
                 return match self.module_item(&name.root, target, item, *pos)? {
                     ItemRef::Struct(id) => Some(id),
-                    ItemRef::Enum(_) => {
+                    ItemRef::Enum(_) | ItemRef::Number(_) => {
                         self.report("unknown_type.not_struct", name.root_pos, &[("name", &text)]);
                         None
                     }
@@ -1694,7 +1702,7 @@ impl<'a> Fx<'a> {
                     self.fixed_args(name_text, callee.root_pos, &params, args, &sig, &[], &labels);
                     let memory_error = builtin_type("memory_error").and_then(|t| match t {
                         Type::Enum(e) => Some(e),
-                        Type::Int(_)
+                        Type::Int(_) | Type::Number(..)
                         | Type::F32
                         | Type::F64
                         | Type::Bool
@@ -2927,7 +2935,7 @@ impl<'a> Fx<'a> {
     fn match_statement(&mut self, value: &Expr, arms: &[Arm], else_arm: &Option<(Pos, Block)>, close: Pos) -> Result<bool> {
         let top = Ex { top: true, ..Ex::default() };
         let t = self.expr(value, None, top);
-        let ok = matches!(t, Type::Int(_) | Type::Enum(_));
+        let ok = matches!(t, Type::Int(_) | Type::Number(..) | Type::Enum(_));
         if !ok && !t.unknown() {
             let a = self.show(&t);
             self.report("type_mismatch.match_value", value.pos, &[("actual", &a)]);
@@ -2997,8 +3005,8 @@ impl<'a> Fx<'a> {
                     return err("missing_arm", close, &[("enum", &shown), ("variant", missing)]);
                 }
             }
-            Type::Int(_) if else_arm.is_none() => return err("match_else.missing", close, &[]),
-            Type::Int(_)
+            Type::Int(_) | Type::Number(..) if else_arm.is_none() => return err("match_else.missing", close, &[]),
+            Type::Int(_) | Type::Number(..)
             | Type::F32
             | Type::F64
             | Type::Bool
@@ -3024,7 +3032,7 @@ impl<'a> Fx<'a> {
     fn arm_value(&mut self, v: &Expr, t: &Type) -> Option<String> {
         let expected = self.show(t);
         match t {
-            Type::Int(_) => {
+            Type::Int(_) | Type::Number(..) => {
                 if let Some(value) = int_literal_value(v) {
                     let got = self.expr(v, Some(t), Ex::default());
                     return if got.unknown() { None } else { Some(value.to_string()) };
@@ -3116,7 +3124,7 @@ impl<'a> Fx<'a> {
             match t {
                 Type::Enum(e) => self.fails = Some(e),
                 Type::Unknown => {}
-                other @ (Type::Int(_)
+                other @ (Type::Int(_) | Type::Number(..)
                 | Type::F32
                 | Type::F64
                 | Type::Bool
@@ -3354,7 +3362,7 @@ fn check_function_in(p: &Program, an: &mut Annot, m: usize, item: usize, calls: 
             fx.is_test = true;
             (&[], &t.body)
         }
-        Item::Struct(_) | Item::Enum(_) | Item::Const(_) => return Ok(()),
+        Item::Struct(_) | Item::Enum(_) | Item::Const(_) | Item::Number(_) => return Ok(()),
     };
     fx.declared = collect_declared(params, body);
     let ends = fx.statements(body)?;

@@ -1,0 +1,2 @@
+error: syntax_error at 3:16: Expected `is` after `number node_id`, found `u32`.
+  help: A number type names its base integer type: `number node_id is u32`.

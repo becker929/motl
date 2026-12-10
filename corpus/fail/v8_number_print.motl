@@ -1,0 +1,8 @@
+// expect: error type_mismatch 7:19
+// Printing goes through a conversion.
+number node_id is u32
+
+function main
+ let first: node_id = 1;
+ print_u64(value: first);
+end function

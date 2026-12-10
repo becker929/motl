@@ -94,7 +94,7 @@ constant old_words: array of u8 =
 
 constant foreign_words: array of u8 =
   bytes_of(
-  text: "final static val int long short float double string char auto mut integer number boolean");
+  text: "final static val int long short float double string char auto mut integer boolean");
 
 // The token at index, or the last one
 // past the end.
@@ -1230,7 +1230,8 @@ function use_line
 end function
 
 // item = [`public`] a function, struct,
-// choice or constant, or a test.
+// choice, number type or constant, or a
+// test.
 function item
   takes text: slice of u8,
   inout tokens: slice of lexer.token,
@@ -1286,15 +1287,20 @@ function is_declaration
    lexer.keyword.struct_word),
    equal(word,
    lexer.keyword.choice_word));
- return or(or(function_found, types),
+ let named: bool =
+   or(
    equal(word,
-   lexer.keyword.constant_word));
+   lexer.keyword.constant_word),
+   equal(word,
+   lexer.keyword.number_word));
+ return or(function_found,
+   or(types, named));
 end function
 
 // What may follow `public`, or begin an
 // item: a function, a realtime
-// function, a struct, a choice or a
-// constant.
+// function, a struct, a choice, a
+// number type or a constant.
 function public_item
   takes text: slice of u8,
   inout tokens: slice of lexer.token,
@@ -1328,9 +1334,24 @@ function public_item
    then
   constant_item(text, inout tokens,
     inout frames, inout now);
+ else_if is_word(tokens, now,
+   word: lexer.keyword.number_word) then
+  number_item(tokens, inout now);
  else
   fail_here(tokens, inout now);
  end if
+end function
+
+// number_decl = `number` name `is`
+// name.
+function number_item
+  takes tokens: slice of lexer.token,
+  inout now: state
+ advance(inout now);
+ expect_name(tokens, inout now);
+ expect_word(tokens, inout now,
+   word: lexer.keyword.is_word);
+ expect_name(tokens, inout now);
 end function
 
 // A function's header; its body is a

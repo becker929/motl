@@ -262,7 +262,8 @@ impl<'p> Machine<'p> {
         match self.p.annot.ty.get(e.id) {
             Some(Type::IntLit) => Ok(Type::Int(IntK::I64)),
             Some(Type::FloatLit) => Ok(Type::F64),
-            Some(t) => Ok(t.clone()),
+            // a number type runs as its base (SPEC.md section 5.3)
+            Some(t) => Ok(t.plain()),
             None => Err(bug(e.pos)),
         }
     }
@@ -298,7 +299,7 @@ impl<'p> Machine<'p> {
         let module = p.module(info.module)?;
         match module.ast.items.at(info.item)? {
             Item::Function(func) => Ok((info, func)),
-            Item::Struct(_) | Item::Enum(_) | Item::Const(_) | Item::Test(_) => Err(bug(Pos::START)),
+            Item::Struct(_) | Item::Enum(_) | Item::Const(_) | Item::Number(_) | Item::Test(_) => Err(bug(Pos::START)),
         }
     }
 

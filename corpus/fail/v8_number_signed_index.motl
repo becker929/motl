@@ -1,0 +1,9 @@
+// expect: error type_mismatch 8:15
+// A signed base does not index.
+number offset is i64
+
+function main
+ let names: array 2 of u8 = array(1, 2);
+ let place: offset = 1;
+ _ = names at place;
+end function
