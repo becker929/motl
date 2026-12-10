@@ -643,10 +643,19 @@ The runtime is the program's whole view of the OS. Each function below is a buil
 | `file_size` | `takes inout handle: file returns u64 fails file_error` — the file's size in bytes at the time of the call |
 | `file_close` | `takes sink handle: file fails file_error` |
 | `file_remove` | `takes path: slice of u8 fails file_error` — removes the file at `path`, by the rules below |
+| `folder_list` | `takes path: slice of u8, inout buffer: slice of u8 returns u64 fails file_error` — writes the names in the folder `path` to the start of `buffer`, sorted, each followed by a zero byte; returns the count of bytes written |
 
 Paths are relative to the current directory or absolute. A path that is empty, longer than 1023 bytes, or contains a zero byte fails with `bad_path`.
 
 `file_remove(path)` removes the directory entry `path`, so the name is gone. It removes a file, or a symbolic link itself, never what the link points to. A directory fails with `is_directory`, and nothing is removed. A name that isn't there fails with `not_found`, and a name below something that isn't a directory with `not_directory`. A file that is open stays readable and writable through its handle until it is closed: the program that made a file can remove it when a later step fails, before or after closing it.
+
+`folder_list(path, inout buffer)` lists a folder, so a program can find its files without a shell, as a compiler finds a package's modules. What it gives never depends on the disk's own order:
+
+- `path` follows the path rules above. A name that isn't there fails with `not_found`, and one that isn't a folder with `not_directory`. A link to a folder lists the folder.
+- Every entry but `.` and `..` is listed: files, folders, links and anything else, by name only.
+- The names are sorted by their bytes, as `memcmp` orders them: a name that is the start of another comes first. So `B` comes before `a`, and `a` before `a.txt`.
+- Each name is followed by a zero byte, which no name can hold. The count is every name's bytes plus one each, so an empty folder gives 0.
+- When the names don't fit in `buffer`, it fails with `no_room`, and `buffer` stays as it was. A larger buffer from a region (section 9.6) can try again.
 
 **File tables.** A `file_table` is one handle that holds several open files, so a program can keep as many open as it needs, such as a mix and each of its stems, written a block at a time. It is made with a capacity, opens each file into the next numbered place, from 0, and reads or writes a file by its place's number. Giving it up with `sink` closes every file it holds. `file_table` is a handle (section 7): made once, closed once, never copied. The files in it are not handles of their own.
 
@@ -698,7 +707,7 @@ The variants, in ordinal order, and the errno values each maps from. Any other e
 | Choice | Variants |
 |---|---|
 | `io_error` | `broken_pipe` (EPIPE), `no_space` (ENOSPC, EDQUOT), `io` (EIO), `unexpected` |
-| `file_error` | `not_found` (ENOENT), `permission_denied` (EACCES, EPERM), `already_exists` (EEXIST), `is_directory` (EISDIR), `not_directory` (ENOTDIR), `no_space` (ENOSPC, EDQUOT), `too_many_open` (EMFILE, ENFILE, and a full file table), `bad_path` (ENAMETOOLONG, and the checks above), `is_link` (`file_open_under` only), `not_regular` (`file_open_under` only), `io` (EIO), `unexpected` |
+| `file_error` | `not_found` (ENOENT), `permission_denied` (EACCES, EPERM), `already_exists` (EEXIST), `is_directory` (EISDIR), `not_directory` (ENOTDIR), `no_space` (ENOSPC, EDQUOT), `too_many_open` (EMFILE, ENFILE, and a full file table), `bad_path` (ENAMETOOLONG, and the checks above), `is_link` (`file_open_under` only), `not_regular` (`file_open_under` only), `no_room` (`folder_list` only), `io` (EIO), `unexpected` |
 | `net_error` | `address_in_use` (EADDRINUSE), `address_unavailable` (EADDRNOTAVAIL), `permission_denied` (EACCES, EPERM), `connection_reset` (ECONNRESET, EPIPE, ECONNABORTED), `timed_out` (a timeout, ETIMEDOUT, EAGAIN, EWOULDBLOCK), `too_many_open` (EMFILE, ENFILE), `unexpected` |
 | `format_error` | `no_room` |
 | `argument_error` | `missing`, `no_room` |
@@ -1078,7 +1087,7 @@ A line's share is where `-O2` put the machine code, not what the line costs. A c
 - **Words.** The design doc asks for a language without ambiguous words. Section 7.5 carries that to names: every declared name is made of words from a lexicon, each with one meaning. That is the rule. The norm, which the rule can't check, is that a name says what it is: MotL's keywords and built-ins are whole words for that reason. Only spelling is checked, against one definition per word; the compiler can't check that a program uses a word in its defined sense.
 - **The stack budget** is declared in `motl.toml`, the package's source of truth, rather than in a `.motl` file.
 - **v0.2 and v0.3 syntax.** Every mark has one job (section 3), and everything else is a word: blocks close with `end` and the word they close, arrays are `array 4 of u8` and `array(1, 2)`, indexing is `values at index`, slices are `buffer from 0 until count`, struct values are `make point(...)`, errors are handled with `otherwise`, assignment is `set`, optionals are `optional T` and `some value`, conversions are `convert value to T`, and every argument of a function is labeled, unless it is a variable named like its parameter. Whitespace means nothing to the compilers. A program's files hold the one stored form that the formatter prints, and an editor may show it at any indent and width (section 4.1). A reader can say every program aloud in one way (`tools/read_aloud.py`).
-- **Kernel contracts.** `connection_close` takes a linger time and never resets; `connection_abort` resets on purpose; `file_open_under` and `file_size` are added, with two `file_error` variants (`is_link`, `not_regular`), `file_remove`, which never removes a directory or follows a link, and the `file_table`, whose close closes every file it holds. Each runtime function promises an effect on the world, not a system call: a plain `close` on a socket with unread input, or `open` through a link or on a case-insensitive volume, does something the call doesn't say. `runtime/test/test_kernel.c` checks each promise against the real OS (`make kernel`).
+- **Kernel contracts.** `connection_close` takes a linger time and never resets; `connection_abort` resets on purpose; `file_open_under` and `file_size` are added, with two `file_error` variants (`is_link`, `not_regular`), `file_remove`, which never removes a directory or follows a link, the `file_table`, whose close closes every file it holds, and `folder_list`, whose order is the names' bytes, never the disk's. Each runtime function promises an effect on the world, not a system call: a plain `close` on a socket with unread input, or `open` through a link or on a case-insensitive volume, does something the call doesn't say. `runtime/test/test_kernel.c` checks each promise against the real OS (`make kernel`).
 
 ## 17. Style
 

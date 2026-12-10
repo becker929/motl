@@ -93,8 +93,9 @@ pub const FILE_TOO_MANY_OPEN: u32 = 6;
 const FILE_BAD_PATH: u32 = 7;
 const FILE_IS_LINK: u32 = 8;
 const FILE_NOT_REGULAR: u32 = 9;
-const FILE_IO: u32 = 10;
-const FILE_UNEXPECTED: u32 = 11;
+const FILE_NO_ROOM: u32 = 10;
+const FILE_IO: u32 = 11;
+const FILE_UNEXPECTED: u32 = 12;
 
 const NET_ADDRESS_IN_USE: u32 = 0;
 const NET_ADDRESS_UNAVAILABLE: u32 = 1;
@@ -494,6 +495,29 @@ pub fn file_remove(path: &[u8]) -> Result<(), u32> {
             file_error(&e)
         }
     })
+}
+
+/// `folder_list` (SPEC.md section 9.2): every name in the folder but `.`
+/// and `..`, sorted by bytes, each followed by a zero byte. `no_room` when
+/// they take more than `room` bytes.
+pub fn folder_list(path: &[u8], room: usize) -> Result<Vec<u8>, u32> {
+    let mut names = Vec::new();
+    for entry in std::fs::read_dir(path_of(path)?).map_err(|e| file_error(&e))? {
+        let entry = entry.map_err(|e| file_error(&e))?;
+        names.push(entry.file_name().as_bytes().to_vec());
+    }
+    // Byte order: the start of a name comes before the name.
+    names.sort();
+    let total: usize = names.iter().map(|n| n.len().saturating_add(1)).fold(0, usize::saturating_add);
+    if total > room {
+        return Err(FILE_NO_ROOM);
+    }
+    let mut out = Vec::with_capacity(total);
+    for name in names {
+        out.extend_from_slice(&name);
+        out.push(0);
+    }
+    Ok(out)
 }
 
 /// `file_open_under`'s rules for `path` (SPEC.md section 9.2): names

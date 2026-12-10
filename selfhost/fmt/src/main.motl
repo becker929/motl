@@ -333,6 +333,7 @@ function no_directory
     file_error.bad_path,
     file_error.is_link,
     file_error.not_regular,
+    file_error.no_room,
     file_error.io,
     file_error.unexpected then
    return;

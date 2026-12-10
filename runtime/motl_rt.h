@@ -148,8 +148,9 @@ typedef struct { motl_queue_state *state; } motl_queue;
 #define MOTL_FILE_BAD_PATH 7
 #define MOTL_FILE_IS_LINK 8
 #define MOTL_FILE_NOT_REGULAR 9
-#define MOTL_FILE_IO 10
-#define MOTL_FILE_UNEXPECTED 11
+#define MOTL_FILE_NO_ROOM 10
+#define MOTL_FILE_IO 11
+#define MOTL_FILE_UNEXPECTED 12
 /* net_error ordinals */
 #define MOTL_NET_ADDRESS_IN_USE 0
 #define MOTL_NET_ADDRESS_UNAVAILABLE 1
@@ -240,6 +241,11 @@ uint32_t motl_file_close(motl_file handle);
 /* SPEC.md section 9.2: removes the entry path, a file or a symbolic link
  * itself. A directory fails with is_directory and is left as it was. */
 uint32_t motl_file_remove(const uint8_t *path, uint64_t path_len);
+
+/* SPEC.md section 9.2: the names in the folder path, but . and .., sorted
+ * by their bytes, each followed by a zero byte, at the start of buf. A
+ * list that doesn't fit is no_room, and buf is left as it was. */
+uint32_t motl_folder_list(const uint8_t *path, uint64_t path_len, uint8_t *buf, uint64_t len, uint64_t *count);
 
 /* File tables (SPEC.md section 9.2). capacity is from 1 to 65536
  * (otherwise memory_error no_room). create_file and open_read open a file

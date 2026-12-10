@@ -1,0 +1,89 @@
+// expect: exit 0
+// folder_list gives a folder's names in
+// byte order, each followed by a zero
+// byte, whatever order the disk keeps
+// (SPEC.md section 9.2).
+function create_file
+  takes path: slice of u8
+ mutable handle: file =
+   file_create(path) otherwise
+  return;
+ end otherwise
+ file_close(sink handle) otherwise
+  return;
+ end otherwise
+end function
+
+function show takes problem: file_error
+ match problem
+  when file_error.not_found then
+   print(text: "not found\n");
+  when file_error.not_directory then
+   print(text: "not a folder\n");
+  when file_error.bad_path then
+   print(text: "bad path\n");
+  when file_error.no_room then
+   print(text: "no room\n");
+  when file_error.permission_denied,
+    file_error.already_exists,
+    file_error.is_directory,
+    file_error.no_space,
+    file_error.too_many_open,
+    file_error.is_link,
+    file_error.not_regular,
+    file_error.io,
+    file_error.unexpected then
+   print(text: "other\n");
+ end match
+end function
+
+// Each name on a line of its own.
+function print_names
+  takes list: slice of u8
+ mutable start: u64 = 0;
+ let count: u64 = length(values: list);
+ for index in 0 until count do
+  if equal(list at index, 0) then
+   print_bytes(
+     bytes: list from start until index);
+   print(text: "\n");
+   set start to add(index, 1);
+  end if
+ end for
+end function
+
+function show_list
+  takes path: slice of u8,
+  inout buffer: slice of u8
+ let count: u64 =
+   folder_list(path,
+   inout buffer) otherwise
+  show(problem: failure);
+  return;
+ end otherwise
+ print_u64(value: count);
+ print(text: " bytes\n");
+ print_names(
+   list: buffer from 0 until count);
+end function
+
+function main
+ create_file(path: "b.txt");
+ create_file(path: "a.txt");
+ create_file(path: "a");
+ create_file(path: "B");
+ create_file(path: "a b");
+ mutable buffer: array 64 of u8 =
+   fill(value: 7);
+ show_list(path: ".", inout buffer);
+ mutable small: array 4 of u8 =
+   fill(value: 7);
+ show_list(path: ".",
+   inout buffer: small);
+ print_u64(value: small at 0);
+ print(text: "\n");
+ show_list(path: "missing",
+   inout buffer);
+ show_list(path: "a.txt", inout buffer);
+ show_list(path: "", inout buffer);
+end function
