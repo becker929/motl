@@ -364,9 +364,9 @@ impl<'p> Machine<'p> {
         // A view's block ends: what it holds lent goes back.
         while f.loans.last().is_some_and(|loan| loan.0 >= mark) {
             let Some((view, k, place, shape)) = f.loans.pop() else { break };
-            let held = f.locals.get_mut(view).map(|l| mem::replace(&mut l.1, Value::Void));
-            let Some(Value::Struct(_, mut fields)) = held else { return Err(bug(b.close)) };
-            let slot = Rc::make_mut(&mut fields).get_mut(k).ok_or_else(|| bug(b.close))?;
+            let held = f.locals.get_mut(view).map(|l| &mut l.1);
+            let Some(Value::Struct(_, fields)) = held else { return Err(bug(b.close)) };
+            let slot = Rc::make_mut(fields).get_mut(k).ok_or_else(|| bug(b.close))?;
             let back = from_view(mem::replace(slot, Value::Void), shape).ok_or_else(|| bug(b.close))?;
             *place_mut(self.p, f, &place, b.close)? = back;
         }
