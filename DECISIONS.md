@@ -9,14 +9,14 @@ Each row names a choice, the options, and what was decided. Status moves from Op
 | Decision | Options | Decided | Status |
 | --- | --- | --- | --- |
 | Recursion | Steps kept by hand (today); `recursive` and `at most N deep`; `recursive N function`; `maximum_recursion_depth N`; `depth N`; a limit in `motl.toml`; no limit | A header clause, `recurses 200`, beside `takes`, `returns` and `fails`. Deeper is a trap. Every function in a cycle of calls says it | Leaning |
-| Text | Quoted strings only in `print` and `bytes_of` (today); quoted strings as bytes anywhere; a `text` type | Quoted strings as bytes | Decided |
+| Text | Quoted strings only in `print` and `bytes_of` (today); quoted strings as bytes anywhere; a `text` type | Quoted strings as bytes | Built (part 1): as a `slice of u8` argument or `let` |
 | Lookup tables | Written in MotL per value type; a built-in table in a region | The built-in table; a missing key must be handled | Decided |
 | Tree numbers | Plain `u64` (today); number types of their own | `number node_id is u32`, which mixes with nothing | Decided |
 | Packages that use packages | None (today); folders on this disk; versions and downloads | Folders only | Decided |
-| Standard error | None (today); `print_error` | `print_error` | Decided |
-| Listing a folder | None (today); `folder_list`, sorted | `folder_list`, sorted | Decided |
-| Naming a slice | Not in a `let` (today); allowed | Allowed | Decided |
-| A safety check in a `let` | Inside the `if` only (today); a `let` proves it while nothing changes | Allowed | Decided |
+| Standard error | None (today); `print_error` | `print_error` | Built (part 1) |
+| Listing a folder | None (today); `folder_list`, sorted | `folder_list`, sorted | Built (part 1): names in byte order, each ended by a zero byte |
+| Naming a slice | Not in a `let` (today); allowed | Allowed | Built (part 1): what it views is fixed while it is visible |
+| A safety check in a `let` | Inside the `if` only (today); a `let` proves it while nothing changes | Allowed | Built (part 1) |
 | Leaving out a label | Same name only (today); more | Keep today's rule | Decided |
 | Slices inside structs | No (today); yes, with lifetime rules | Later | Decided |
 

@@ -12,10 +12,8 @@ token deleted, chosen by a fixed seed. Each input is compared in print
 mode (`motlfmt FILE` and `motlc fmt --print FILE`) and in check mode
 (`--check`): the same output and the same exit status.
 
-MotL has no standard error, so what motlc prints there (a file that does
-not parse, in print mode) motlfmt prints on standard output: in print
-mode the check is that motlfmt's standard output is motlc's standard
-output and then its standard error.
+In print mode a file that does not parse is named on standard error, by
+both: standard output and standard error are each compared.
 
 `motlfmt --why` prints a file's first lexing or parsing error. Each input
 that passes the file checks of SPEC.md section 2 is compiled with motlc as
@@ -151,7 +149,7 @@ def compare(motlfmt, path):
     wrong = []
     out, err, status = run([motlfmt, path])
     want_out, want_err, want_status = run([MOTLC, 'fmt', '--print', path])
-    if (out, err, status) != (want_out + want_err, b'', want_status):
+    if (out, err, status) != (want_out, want_err, want_status):
         wrong.append(('print', path))
     out, err, status = run([motlfmt, '--check', path])
     if (out, err, status) != run([MOTLC, 'fmt', '--check', path]):
