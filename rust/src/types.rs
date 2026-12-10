@@ -137,6 +137,8 @@ pub enum Type {
     /// `queue of T`, a handle that carries messages of type T between
     /// threads (SPEC.md section 9.7).
     Queue(Rc<Type>),
+    /// `table of T` (SPEC.md section 9.10)
+    Table(Rc<Type>),
     Void,
     /// A string literal.
     Str,
@@ -170,6 +172,7 @@ impl Type {
             Type::Slice(e) => Type::Slice(Rc::new(e.plain())),
             Type::Optional(e) => Type::Optional(Rc::new(e.plain())),
             Type::Queue(e) => Type::Queue(Rc::new(e.plain())),
+            Type::Table(e) => Type::Table(Rc::new(e.plain())),
             other @ (Type::Int(_)
             | Type::F32
             | Type::F64
@@ -193,7 +196,7 @@ impl Type {
         self.is_int() || self.is_float()
     }
     pub fn is_handle(&self) -> bool {
-        matches!(self, Type::Handle(_) | Type::Queue(_))
+        matches!(self, Type::Handle(_) | Type::Queue(_) | Type::Table(_))
     }
     pub fn int(&self) -> Option<IntK> {
         match self {
@@ -208,6 +211,7 @@ impl Type {
             | Type::Enum(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -232,6 +236,7 @@ impl Type {
             | Type::Enum(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -256,6 +261,7 @@ impl Type {
             | Type::Enum(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -292,6 +298,7 @@ impl Type {
             | Type::Enum(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -316,6 +323,7 @@ impl Type {
             | Type::Enum(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit

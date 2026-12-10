@@ -1,0 +1,8 @@
+// expect: error syntax_error 3:45
+// A table type says `of` before its value type.
+function count_all takes inout names: table u8 returns u64
+ return 0;
+end function
+
+function main
+end function

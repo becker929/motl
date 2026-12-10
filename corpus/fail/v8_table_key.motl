@@ -1,0 +1,15 @@
+// expect: error type_mismatch 9:32
+// A key is a run of bytes, not a
+// number.
+function main
+ mutable entries: table of u32 =
+   table_create(capacity: 4) otherwise
+  return;
+ end otherwise
+ table_put(inout entries, key: 7,
+   value: 1) otherwise
+  table_release(sink entries);
+  return;
+ end otherwise
+ table_release(sink entries);
+end function

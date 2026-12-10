@@ -311,9 +311,9 @@ function name_in
 end function
 
 // A type: a flat run of `array N of`,
-// `slice of`, `optional` and `queue
-// of`, then a name. Each part is one
-// level deeper.
+// `slice of`, `optional`, `queue of`
+// and `table of`, then a name. Each
+// part is one level deeper.
 function type_of
   takes tokens: slice of lexer.token,
   inout now: state
@@ -338,11 +338,15 @@ function type_part
   array_size(tokens, inout now);
   return false;
  end if
- if or(
+ let handle: bool =
+   or(
    is_word(tokens, now,
-   word: lexer.keyword.slice_word),
+   word: lexer.keyword.queue_word),
    is_word(tokens, now,
-   word: lexer.keyword.queue_word)) then
+   word: lexer.keyword.table_word));
+ if or(handle,
+   is_word(tokens, now,
+   word: lexer.keyword.slice_word)) then
   advance(inout now);
   expect_word(tokens, inout now,
     word: lexer.keyword.of_word);

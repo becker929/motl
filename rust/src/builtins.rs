@@ -87,6 +87,12 @@ pub enum Special {
     QueueSend,
     QueueReceive,
     QueueRelease,
+    /// The table built-ins (SPEC.md section 9.10): their value type comes
+    /// from the table's type.
+    TableCreate,
+    TablePut,
+    TableFind,
+    TableRelease,
 }
 
 pub enum Builtin {
@@ -145,6 +151,10 @@ pub fn builtin(name: &str) -> Option<Builtin> {
         "queue_send" => Some(Builtin::Special(Special::QueueSend)),
         "queue_receive" => Some(Builtin::Special(Special::QueueReceive)),
         "queue_release" => Some(Builtin::Special(Special::QueueRelease)),
+        "table_create" => Some(Builtin::Special(Special::TableCreate)),
+        "table_put" => Some(Builtin::Special(Special::TablePut)),
+        "table_find" => Some(Builtin::Special(Special::TableFind)),
+        "table_release" => Some(Builtin::Special(Special::TableRelease)),
         _ => crate::builtins_data::fixed(name).map(Builtin::Fixed),
     }
 }
@@ -208,8 +218,8 @@ pub fn labels(name: &str) -> Vec<String> {
 /// The number of parameters of a special built-in.
 pub fn special_arity(s: Special) -> usize {
     match s {
-        Special::SwapElems => 3,
-        Special::RegionTake | Special::QueueSend => 2,
+        Special::SwapElems | Special::TablePut => 3,
+        Special::RegionTake | Special::QueueSend | Special::TableFind => 2,
         Special::Print
         | Special::Len
         | Special::Fill
@@ -217,7 +227,9 @@ pub fn special_arity(s: Special) -> usize {
         | Special::IsSome
         | Special::QueueCreate
         | Special::QueueReceive
-        | Special::QueueRelease => 1,
+        | Special::QueueRelease
+        | Special::TableCreate
+        | Special::TableRelease => 1,
     }
 }
 

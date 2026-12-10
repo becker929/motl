@@ -74,7 +74,8 @@ macro_rules! walker {
                 TypeExprKind::Array { elem, .. }
                 | TypeExprKind::Slice(elem)
                 | TypeExprKind::Optional(elem)
-                | TypeExprKind::Queue(elem) => ty(v, elem),
+                | TypeExprKind::Queue(elem)
+                | TypeExprKind::Table(elem) => ty(v, elem),
                 TypeExprKind::Named { .. } => {}
             }
         }

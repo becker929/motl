@@ -558,7 +558,7 @@ H: Each parameter has a type: `${name}: i64` or `${name}: bool`.
 [syntax.type]
 # Where a type was expected (when no entry below applies).
 M: Expected a type, found ${found}.
-H: Types are names like `i64`, `u8`, `f64` and `bool`, arrays like `array 16 of u8`, slices like `slice of u8` (parameters only), optionals like `optional i64`, and queues like `queue of u64`.
+H: Types are names like `i64`, `u8`, `f64` and `bool`, arrays like `array 16 of u8`, slices like `slice of u8` (parameters only), optionals like `optional i64`, queues like `queue of u64`, and tables like `table of u32`.
 
 [syntax.array_size]
 # After array in a type: an integer was expected.
@@ -579,6 +579,11 @@ H: A slice type names its element type: `slice of u8`.
 # After queue in a type.
 M: Expected `of` after `queue`, found ${found}.
 H: A queue type names the type of its messages: `queue of u64`.
+
+[syntax.table_of]
+# After table in a type.
+M: Expected `of` after `table`, found ${found}.
+H: A table type names the type of its values, which are found by byte keys: `table of u32`.
 
 [syntax.type_after_dot] (name)
 # After module. in a type.
@@ -1438,6 +1443,11 @@ H: Give it a declared type, like `let empty: optional i64 = none;` or `mutable b
 M: The type of the messages `queue_create` makes room for isn't known here.
 H: Hold the queue in a `mutable` declared with its type, like `mutable notes: queue of u64 = queue_create(capacity: 64) otherwise ... end otherwise`, or return it from a function whose result is a queue.
 
+[no_type_context.table]
+# table_create where no table type is expected (SPEC.md section 9.10). At table_create.
+M: The type of the values `table_create` makes room for isn't known here.
+H: Hold the table in a `mutable` declared with its type, like `mutable names: table of u32 = table_create(capacity: 64) otherwise ... end otherwise`, or return it from a function whose result is a table.
+
 [array_length]
 M: This array has ${n} elements, but ${type} needs ${m}.
 H: Give exactly ${m} values, or use `fill(value: ...)` to repeat one.
@@ -1705,7 +1715,7 @@ M: `${name}` is opened outside this loop, and closed inside it.
 H: The loop could run again and use it after it's closed. Close it after the loop, or open it inside.
 ```
 
-`${close}` is `` `file_close(sink handle: ${name}) otherwise ...` `` for a `file`, `` `file_table_close(sink table: ${name}) otherwise ...` `` for a `file_table`, `` `connection_close(sink peer: ${name}, linger_milliseconds: 1000) ...` `` for a `connection`, `` `listener_close(sink server: ${name}) ...` `` for a `listener`, `` `region_release(sink memory: ${name});` `` for a `region`, `` `queue_release(sink messages: ${name});` `` for a `queue of T`, `` `audio_close(sink device: ${name}) otherwise ...` `` for an `audio`, and `` `midi_close(sink input: ${name});` `` for a `midi`. The label is left out when `${name}` is the parameter's name.
+`${close}` is `` `file_close(sink handle: ${name}) otherwise ...` `` for a `file`, `` `file_table_close(sink files: ${name}) otherwise ...` `` for a `file_table`, `` `connection_close(sink peer: ${name}, linger_milliseconds: 1000) ...` `` for a `connection`, `` `listener_close(sink server: ${name}) ...` `` for a `listener`, `` `region_release(sink memory: ${name});` `` for a `region`, `` `queue_release(sink messages: ${name});` `` for a `queue of T`, `` `table_release(sink entries: ${name});` `` for a `table of T`, `` `audio_close(sink device: ${name}) otherwise ...` `` for an `audio`, and `` `midi_close(sink input: ${name});` `` for a `midi`. The label is left out when `${name}` is the parameter's name.
 
 ### Modules
 

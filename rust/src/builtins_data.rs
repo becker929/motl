@@ -161,6 +161,10 @@ pub const BUILTIN_NAMES: &[&str] = &[
     "midi_open",
     "midi_receive",
     "midi_close",
+    "table_create",
+    "table_put",
+    "table_find",
+    "table_release",
 ];
 
 /// The built-ins a realtime function may call (SPEC.md section 8.6).
@@ -268,11 +272,11 @@ pub const SIGNATURES: &[(&str, &str)] = &[
     ("file_remove", "file_remove takes path: slice of u8 fails file_error"),
     ("folder_list", "folder_list takes path: slice of u8, inout buffer: slice of u8 returns u64 fails file_error"),
     ("file_table_create", "file_table_create takes capacity: u64 returns file_table fails memory_error"),
-    ("file_table_create_file", "file_table_create_file takes inout table: file_table, path: slice of u8 returns u64 fails file_error"),
-    ("file_table_open_read", "file_table_open_read takes inout table: file_table, path: slice of u8 returns u64 fails file_error"),
-    ("file_table_write", "file_table_write takes inout table: file_table, place: u64, bytes: slice of u8 returns u64 fails file_error"),
-    ("file_table_read", "file_table_read takes inout table: file_table, place: u64, inout buffer: slice of u8 returns u64 fails file_error"),
-    ("file_table_close", "file_table_close takes sink table: file_table fails file_error"),
+    ("file_table_create_file", "file_table_create_file takes inout files: file_table, path: slice of u8 returns u64 fails file_error"),
+    ("file_table_open_read", "file_table_open_read takes inout files: file_table, path: slice of u8 returns u64 fails file_error"),
+    ("file_table_write", "file_table_write takes inout files: file_table, place: u64, bytes: slice of u8 returns u64 fails file_error"),
+    ("file_table_read", "file_table_read takes inout files: file_table, place: u64, inout buffer: slice of u8 returns u64 fails file_error"),
+    ("file_table_close", "file_table_close takes sink files: file_table fails file_error"),
     ("tcp_listen", "tcp_listen takes address: array 4 of u8, port: u16, backlog: u32 returns listener fails net_error"),
     ("tcp_accept", "tcp_accept takes inout server: listener returns connection fails net_error"),
     ("connection_read", "connection_read takes inout peer: connection, inout buffer: slice of u8, timeout_milliseconds: u32 returns u64 fails net_error"),
@@ -301,6 +305,10 @@ pub const SIGNATURES: &[(&str, &str)] = &[
     ("midi_open", "midi_open takes name: slice of u8 returns midi fails midi_error"),
     ("midi_receive", "midi_receive takes inout input: midi returns optional midi_message"),
     ("midi_close", "midi_close takes sink input: midi"),
+    ("table_create", "table_create takes capacity: u64 returns table of T fails memory_error"),
+    ("table_put", "table_put takes inout entries: table of T, key: slice of u8, value: T fails memory_error"),
+    ("table_find", "table_find takes inout entries: table of T, key: slice of u8 returns optional T"),
+    ("table_release", "table_release takes sink entries: table of T"),
 ];
 
 /// The labels of a built-in's arguments: its parameters' names.
@@ -334,11 +342,11 @@ pub const LABELS: &[(&str, &[&str])] = &[
     ("file_remove", &["path"]),
     ("folder_list", &["path", "buffer"]),
     ("file_table_create", &["capacity"]),
-    ("file_table_create_file", &["table", "path"]),
-    ("file_table_open_read", &["table", "path"]),
-    ("file_table_write", &["table", "place", "bytes"]),
-    ("file_table_read", &["table", "place", "buffer"]),
-    ("file_table_close", &["table"]),
+    ("file_table_create_file", &["files", "path"]),
+    ("file_table_open_read", &["files", "path"]),
+    ("file_table_write", &["files", "place", "bytes"]),
+    ("file_table_read", &["files", "place", "buffer"]),
+    ("file_table_close", &["files"]),
     ("tcp_listen", &["address", "port", "backlog"]),
     ("tcp_accept", &["server"]),
     ("connection_read", &["peer", "buffer", "timeout_milliseconds"]),
@@ -367,6 +375,10 @@ pub const LABELS: &[(&str, &[&str])] = &[
     ("midi_open", &["name"]),
     ("midi_receive", &["input"]),
     ("midi_close", &["input"]),
+    ("table_create", &["capacity"]),
+    ("table_put", &["entries", "key", "value"]),
+    ("table_find", &["entries", "key"]),
+    ("table_release", &["entries"]),
 ];
 
 /// The C names that differ from the built-in's name (SPEC.md section 14.2).

@@ -4,16 +4,16 @@ constant path: array of u8 =
   bytes_of(text: "a.txt");
 
 function main
- mutable table: file_table =
+ mutable files: file_table =
    file_table_create(
    capacity: 2) otherwise
   return;
  end otherwise
  let place: u64 =
-   file_table_create_file(inout table,
+   file_table_create_file(inout files,
    path);
  print_u64(value: place);
- file_table_close(sink table) otherwise
+ file_table_close(sink files) otherwise
   return;
  end otherwise
 end function

@@ -79,6 +79,14 @@ pub enum Resource {
     Conn(TcpStream),
     Region(Region),
     Queue(Queue),
+    Table(Table),
+}
+
+/// A table (SPEC.md section 9.10): each key's value, and how many keys it
+/// may hold. Nothing lists the keys, so their order never shows.
+pub struct Table {
+    pub capacity: u64,
+    pub values: std::collections::HashMap<Vec<u8>, Value>,
 }
 
 /// A file table (SPEC.md section 9.2): the files it holds, in place order,

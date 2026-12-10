@@ -1,0 +1,10 @@
+// expect: error handle_in_value 6:11
+// A table is a handle: it can't be a
+// field (SPEC.md section 5).
+struct names
+ count: u64
+ entries: table of u32
+end struct
+
+function main
+end function

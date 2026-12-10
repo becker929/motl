@@ -241,7 +241,8 @@ impl<'a> Finder<'a> {
             TypeExprKind::Array { elem, .. }
             | TypeExprKind::Slice(elem)
             | TypeExprKind::Optional(elem)
-            | TypeExprKind::Queue(elem) => self.ty(elem),
+            | TypeExprKind::Queue(elem)
+            | TypeExprKind::Table(elem) => self.ty(elem),
             TypeExprKind::Named { module: Some((use_name, use_pos)), name, name_pos } => {
                 if let Some(target) = use_target(self.p, self.m, use_name) {
                     self.found(*use_pos, use_name.len(), Thing::Module(target), None);

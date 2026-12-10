@@ -1,0 +1,14 @@
+// expect: error handle_not_closed 11:3
+// A table is a handle: it must be
+// released on every path.
+function main
+ mutable entries: table of u32 =
+   table_create(capacity: 4) otherwise
+  return;
+ end otherwise
+ table_put(inout entries, key: "a",
+   value: 1) otherwise
+  return;
+ end otherwise
+ table_release(sink entries);
+end function

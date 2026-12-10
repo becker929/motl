@@ -1,0 +1,9 @@
+// expect: error no_type_context 6:6
+// table_create takes its value type
+// from the table type expected; `_ =`
+// expects none.
+function main
+ _ = table_create(capacity: 4) otherwise
+  return;
+ end otherwise
+end function

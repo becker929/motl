@@ -72,6 +72,7 @@ fn type_key(t: &Type) -> Option<(u8, Type)> {
         | Type::Bool
         | Type::Handle(_)
         | Type::Queue(_)
+        | Type::Table(_)
         | Type::Void
         | Type::Str
         | Type::IntLit
@@ -245,6 +246,7 @@ impl<'a> Em<'a> {
             | Type::Bool
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -321,6 +323,7 @@ impl<'a> Em<'a> {
             | Type::Bool
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -347,6 +350,7 @@ impl<'a> Em<'a> {
                 h.c_name().to_string()
             }
             Type::Queue(_) => "motl_queue".to_string(),
+            Type::Table(_) => "motl_table".to_string(),
             Type::Array(..) | Type::Optional(_) | Type::Slice(_) | Type::Struct(_) | Type::Enum(_) => {
                 match type_key(t).and_then(|key| self.type_names.get(&key)) {
                     Some(name) => name.clone(),
@@ -389,6 +393,7 @@ impl<'a> Em<'a> {
             | Type::Struct(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -435,6 +440,7 @@ impl<'a> Em<'a> {
             | Type::Enum(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -653,6 +659,7 @@ impl<'a> Em<'a> {
                         | Type::Enum(_)
                         | Type::Handle(_)
                         | Type::Queue(_)
+                        | Type::Table(_)
                         | Type::Void
                         | Type::Str
                         | Type::IntLit
@@ -694,6 +701,7 @@ impl<'a> Em<'a> {
             | Type::Enum(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -740,6 +748,7 @@ impl<'a> Em<'a> {
             | Type::Enum(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -969,6 +978,7 @@ impl<'a> Em<'a> {
                     | Type::Enum(_)
                     | Type::Handle(_)
                     | Type::Queue(_)
+                    | Type::Table(_)
                     | Type::Void
                     | Type::Str
                     | Type::IntLit
@@ -1056,6 +1066,7 @@ impl<'a> Em<'a> {
                     | Type::Enum(_)
                     | Type::Handle(_)
                     | Type::Queue(_)
+                    | Type::Table(_)
                     | Type::Void
                     | Type::Str
                     | Type::IntLit
@@ -1092,6 +1103,16 @@ impl<'a> Em<'a> {
                 none
             }
             "midi_receive" => self.midi_receive(args, t),
+            "table_create" => self.table_create(args, t),
+            "table_put" => self.table_put(args),
+            "table_find" => self.table_find(args, t),
+            "table_release" => {
+                if let Some(entries) = self.first(args) {
+                    let v = self.expr(entries);
+                    self.line(&format!("motl_table_release({v});"));
+                }
+                none
+            }
             _ => self.runtime_call(name, args, t),
         }
     }
@@ -1216,6 +1237,58 @@ impl<'a> Em<'a> {
         let co = self.cty(t);
         let out = self.temp(&co, "{0}");
         let got = self.temp("bool", &format!("motl_queue_receive({queue}, &{out}.value)"));
+        self.line(&format!("{out}.has = {got};"));
+        (out, None)
+    }
+
+    /// `table_create(capacity: n)` for a `table of T`: the runtime gets the
+    /// value size as `sizeof(T)` (SPEC.md section 9.10).
+    fn table_create(&mut self, args: &[Arg], t: &Type) -> (String, Option<String>) {
+        let (Some(capacity), Type::Table(value)) = (args.first(), t) else {
+            self.bug();
+            return (String::new(), None);
+        };
+        let capacity = self.expr(&capacity.expr);
+        let capacity = self.temp("uint64_t", &capacity);
+        let cv = self.cty(value);
+        let out = self.temp("motl_table", "{0}");
+        let code = self.temp("uint32_t", &format!("motl_table_create({capacity}, sizeof({cv}), &{out})"));
+        (out, Some(code))
+    }
+
+    /// `table_put(inout entries, key: bytes, value: v)`: the runtime copies
+    /// the value from memory, so it is held in a temporary of the table's
+    /// value type first, which also widens it.
+    fn table_put(&mut self, args: &[Arg]) -> (String, Option<String>) {
+        let (Some(entries), Some(key), Some(value)) = (args.first(), args.get(1), args.get(2)) else {
+            self.bug();
+            return (String::new(), None);
+        };
+        let Type::Table(vt) = self.ty_of(&entries.expr) else {
+            self.bug();
+            return (String::new(), None);
+        };
+        let table = format!("&{}", self.expr(&entries.expr));
+        let (ptr, n) = self.slice_parts(&key.expr);
+        let v = self.expr(&value.expr);
+        let cv = self.cty(&vt);
+        let held = self.temp(&cv, &v);
+        let code = self.temp("uint32_t", &format!("motl_table_put({table}, {ptr}, {n}, &{held})"));
+        (String::new(), Some(code))
+    }
+
+    /// `table_find(inout entries, key: bytes)`: an optional whose value the
+    /// runtime writes, and whose `has` says if it did.
+    fn table_find(&mut self, args: &[Arg], t: &Type) -> (String, Option<String>) {
+        let (Some(entries), Some(key)) = (args.first(), args.get(1)) else {
+            self.bug();
+            return (String::new(), None);
+        };
+        let table = format!("&{}", self.expr(&entries.expr));
+        let (ptr, n) = self.slice_parts(&key.expr);
+        let co = self.cty(t);
+        let out = self.temp(&co, "{0}");
+        let got = self.temp("bool", &format!("motl_table_find({table}, {ptr}, {n}, &{out}.value)"));
         self.line(&format!("{out}.has = {got};"));
         (out, None)
     }
@@ -1625,6 +1698,7 @@ impl<'a> Em<'a> {
                     | Type::Enum(_)
                     | Type::Handle(_)
                     | Type::Queue(_)
+                    | Type::Table(_)
                     | Type::Void
                     | Type::Str
                     | Type::IntLit

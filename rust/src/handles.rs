@@ -41,10 +41,11 @@ fn close_text(name: &str, kind: &str) -> String {
     match kind {
         // the label is left out when the handle is named like the parameter (SPEC.md section 8.1)
         "file" => format!("`file_close({}) otherwise ...`", close_arg("handle", name)),
-        "file_table" => format!("`file_table_close({}) otherwise ...`", close_arg("table", name)),
+        "file_table" => format!("`file_table_close({}) otherwise ...`", close_arg("files", name)),
         "connection" => format!("`connection_close({}, linger_milliseconds: 1000) ...`", close_arg("peer", name)),
         "region" => format!("`region_release({});`", close_arg("memory", name)),
         "queue" => format!("`queue_release({});`", close_arg("messages", name)),
+        "table" => format!("`table_release({});`", close_arg("entries", name)),
         "audio" => format!("`audio_close({}) otherwise ...`", close_arg("device", name)),
         "midi" => format!("`midi_close({});`", close_arg("input", name)),
         _ => format!("`listener_close({}) ...`", close_arg("server", name)),
@@ -380,6 +381,8 @@ pub fn walk(fx: &Fx, body: &Block) -> Result<()> {
             h.name()
         } else if let Type::Queue(_) = &local.ty {
             "queue"
+        } else if let Type::Table(_) = &local.ty {
+            "table"
         } else {
             continue;
         };

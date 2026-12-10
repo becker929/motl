@@ -1,0 +1,14 @@
+// expect: error type_mismatch 9:27
+// table_put's first argument must be a
+// table, not a queue.
+function main
+ mutable notes: queue of u8 =
+   queue_create(capacity: 4) otherwise
+  return;
+ end otherwise
+ table_put(inout entries: notes,
+   key: "a", value: 1) otherwise
+  return;
+ end otherwise
+ queue_release(sink messages: notes);
+end function

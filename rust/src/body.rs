@@ -258,6 +258,7 @@ fn range_text(t: &Type) -> String {
         | Type::Enum(_)
         | Type::Handle(_)
         | Type::Queue(_)
+        | Type::Table(_)
         | Type::Void
         | Type::Str
         | Type::IntLit
@@ -678,6 +679,7 @@ impl<'a> Fx<'a> {
             | Type::Enum(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -736,7 +738,7 @@ impl<'a> Fx<'a> {
                     let t = self.expr(inner, None, nested);
                     match t {
                         Type::Unknown => Type::Unknown,
-                        Type::Optional(_) | Type::Slice(_) | Type::Void | Type::Str | Type::Handle(_) | Type::Queue(_) => {
+                        Type::Optional(_) | Type::Slice(_) | Type::Void | Type::Str | Type::Handle(_) | Type::Queue(_) | Type::Table(_) => {
                             let shown = self.show(&t);
                             self.report("type_mismatch.argument", inner.pos, &[
                                 ("i", "1"), ("name", "some"), ("expected", "a value"), ("actual", &shown),
@@ -940,6 +942,7 @@ impl<'a> Fx<'a> {
                     | Type::Enum(_)
                     | Type::Handle(_)
                     | Type::Queue(_)
+                    | Type::Table(_)
                     | Type::Void
                     | Type::Str
                     | Type::IntLit
@@ -1001,6 +1004,7 @@ impl<'a> Fx<'a> {
                         | Type::Enum(_)
                         | Type::Handle(_)
                         | Type::Queue(_)
+                        | Type::Table(_)
                         | Type::Void
                         | Type::Str
                         | Type::IntLit
@@ -1033,6 +1037,7 @@ impl<'a> Fx<'a> {
                         | Type::Enum(_)
                         | Type::Handle(_)
                         | Type::Queue(_)
+                        | Type::Table(_)
                         | Type::Void
                         | Type::Str
                         | Type::IntLit
@@ -1518,6 +1523,7 @@ impl<'a> Fx<'a> {
             | Type::Struct(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -1714,6 +1720,7 @@ impl<'a> Fx<'a> {
                         | Type::Struct(_)
                         | Type::Handle(_)
                         | Type::Queue(_)
+                        | Type::Table(_)
                         | Type::Void
                         | Type::Str
                         | Type::IntLit
@@ -1733,7 +1740,14 @@ impl<'a> Fx<'a> {
                     (result, memory_error)
                 }
                 Some(Builtin::Special(
-                    s @ (Special::QueueCreate | Special::QueueSend | Special::QueueReceive | Special::QueueRelease),
+                    s @ (Special::QueueCreate
+                    | Special::QueueSend
+                    | Special::QueueReceive
+                    | Special::QueueRelease
+                    | Special::TableCreate
+                    | Special::TablePut
+                    | Special::TableFind
+                    | Special::TableRelease),
                 )) => self.queue_call(callee, s, args, expected),
                 Some(Builtin::Special(s)) => (self.special(e, &callee.root, s, args, expected), None),
             },
@@ -1885,21 +1899,25 @@ impl<'a> Fx<'a> {
         self.exclusive(args);
     }
 
-    /// The queue built-ins (SPEC.md section 9.7): their result and error
-    /// choice. `queue of T` takes T from the queue the call is given, or for
-    /// `queue_create`, from the queue type expected.
+    /// The queue built-ins (SPEC.md section 9.7) and the table built-ins
+    /// (section 9.10): their result and error choice. `queue of T` and
+    /// `table of T` take T from the handle the call is given, or for
+    /// `queue_create` and `table_create`, from the type expected.
     fn queue_call(&mut self, callee: &Path, s: Special, args: &[Arg], expected: Option<&Type>) -> (Type, Option<usize>) {
         let name = callee.text.as_str();
         let sig = signature(&callee.root);
         let labels = crate::builtins::labels(&callee.root);
         let error_choice = |choice: &str| if let Some(Type::Enum(e)) = builtin_type(choice) { Some(e) } else { None };
-        if s == Special::QueueCreate {
+        let table = matches!(s, Special::TableCreate | Special::TablePut | Special::TableFind | Special::TableRelease);
+        let fits = |t: &Type| if table { matches!(t, Type::Table(_)) } else { matches!(t, Type::Queue(_)) };
+        if matches!(s, Special::QueueCreate | Special::TableCreate) {
             self.fixed_args(name, callee.root_pos, &[(Mode::Let, U64)], args, &sig, &[], &labels);
             let result = match expected {
-                Some(t @ Type::Queue(_)) => t.clone(),
+                Some(t) if fits(t) => t.clone(),
                 Some(Type::Unknown) => Type::Unknown,
                 _ => {
-                    self.report("no_type_context.queue", callee.root_pos, &[]);
+                    let code = if table { "no_type_context.table" } else { "no_type_context.queue" };
+                    self.report(code, callee.root_pos, &[]);
                     Type::Unknown
                 }
             };
@@ -1912,36 +1930,43 @@ impl<'a> Fx<'a> {
                 .visible(&p.root)
                 .and_then(|i| self.locals.get(i))
                 .map(|l| l.ty.clone())
-                .filter(|t| matches!(t, Type::Queue(_)))
+                .filter(|t| fits(t))
                 .unwrap_or(Type::Unknown),
             _ => Type::Unknown,
         };
-        let message = if let Type::Queue(t) = &queue { (**t).clone() } else { Type::Unknown };
-        let mode = if s == Special::QueueRelease { Mode::Sink } else { Mode::Inout };
+        let message = if let Type::Queue(t) | Type::Table(t) = &queue { (**t).clone() } else { Type::Unknown };
+        let mode = if matches!(s, Special::QueueRelease | Special::TableRelease) { Mode::Sink } else { Mode::Inout };
         let mut params = vec![(mode, queue.clone())];
-        if s == Special::QueueSend {
+        if matches!(s, Special::TablePut | Special::TableFind) {
+            params.push((Mode::Let, Type::Slice(Rc::new(Type::Int(IntK::U8)))));
+        }
+        if matches!(s, Special::QueueSend | Special::TablePut) {
             params.push((Mode::Let, message.clone()));
         }
         self.fixed_args(name, callee.root_pos, &params, args, &sig, &[], &labels);
         if queue.unknown() && args.len() == params.len() {
             if let Some(first) = args.first() {
                 let t = self.an.ty.get(first.expr.id).cloned().unwrap_or(Type::Unknown);
-                if !t.unknown() && !matches!(t, Type::Queue(_)) {
+                if !t.unknown() && !fits(&t) {
                     let actual = self.show(&t);
+                    let expected = if table { "a table" } else { "a queue" };
                     self.report(
                         "type_mismatch.argument",
                         first.expr.pos,
-                        &[("i", "1"), ("name", name), ("expected", "a queue"), ("actual", &actual), ("signature", &sig)],
+                        &[("i", "1"), ("name", name), ("expected", expected), ("actual", &actual), ("signature", &sig)],
                     );
                 }
             }
         }
         match s {
             Special::QueueSend => (Type::Void, error_choice("queue_error")),
-            Special::QueueReceive if message.unknown() => (Type::Unknown, None),
-            Special::QueueReceive => (Type::Optional(Rc::new(message)), None),
+            Special::TablePut => (Type::Void, error_choice("memory_error")),
+            Special::QueueReceive | Special::TableFind if message.unknown() => (Type::Unknown, None),
+            Special::QueueReceive | Special::TableFind => (Type::Optional(Rc::new(message)), None),
             Special::QueueRelease
             | Special::QueueCreate
+            | Special::TableRelease
+            | Special::TableCreate
             | Special::Print
             | Special::Len
             | Special::Fill
@@ -2245,7 +2270,11 @@ impl<'a> Fx<'a> {
                 | Special::QueueCreate
                 | Special::QueueSend
                 | Special::QueueReceive
-                | Special::QueueRelease => Type::Unknown,
+                | Special::QueueRelease
+                | Special::TableCreate
+                | Special::TablePut
+                | Special::TableFind
+                | Special::TableRelease => Type::Unknown,
             };
         }
         self.check_labels(args, &crate::builtins::labels(name), &sig, name);
@@ -2277,7 +2306,11 @@ impl<'a> Fx<'a> {
                         | Special::QueueCreate
                         | Special::QueueSend
                         | Special::QueueReceive
-                        | Special::QueueRelease => Type::Unknown,
+                        | Special::QueueRelease
+                | Special::TableCreate
+                | Special::TablePut
+                | Special::TableFind
+                | Special::TableRelease => Type::Unknown,
                     };
                 }
             }
@@ -2298,7 +2331,11 @@ impl<'a> Fx<'a> {
             | Special::QueueCreate
             | Special::QueueSend
             | Special::QueueReceive
-            | Special::QueueRelease => {
+            | Special::QueueRelease
+            | Special::TableCreate
+            | Special::TablePut
+            | Special::TableFind
+            | Special::TableRelease => {
                 self.bug(pos);
                 Type::Unknown
             }
@@ -3018,6 +3055,7 @@ impl<'a> Fx<'a> {
             | Type::Struct(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -3085,6 +3123,7 @@ impl<'a> Fx<'a> {
             | Type::Struct(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -3136,6 +3175,7 @@ impl<'a> Fx<'a> {
                 | Type::Struct(_)
                 | Type::Handle(_)
                 | Type::Queue(_)
+                | Type::Table(_)
                 | Type::Void
                 | Type::Str
                 | Type::IntLit
@@ -3324,6 +3364,7 @@ fn constants_in(p: &mut Program, an: &mut Annot, m: usize) -> Result<Vec<(usize,
                 | TypeExprKind::Slice(_)
                 | TypeExprKind::Optional(_)
                 | TypeExprKind::Queue(_)
+                | TypeExprKind::Table(_)
                 | TypeExprKind::Named { .. } => fx.type_of(&c.ty, TypePlace::Value, &c.name),
             };
             fx.flush()?;

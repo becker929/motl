@@ -65,7 +65,7 @@ fn parts(p: &Program, t: &Type, pos: Pos) -> Eval<Vec<Type>> {
         Type::Array(_, e) | Type::Optional(e) => vec![(**e).clone()],
         Type::Struct(id) => p.structs.at(*id)?.fields.iter().map(|(_, ft)| ft.clone()).collect(),
         Type::Enum(id) => p.enums.at(*id)?.data.iter().flatten().map(|&sid| Type::Struct(sid)).collect(),
-        Type::Int(_) | Type::Number(..) | Type::F32 | Type::F64 | Type::Bool | Type::Slice(_) | Type::Handle(_) | Type::Queue(_) => Vec::new(),
+        Type::Int(_) | Type::Number(..) | Type::F32 | Type::F64 | Type::Bool | Type::Slice(_) | Type::Handle(_) | Type::Queue(_) | Type::Table(_) => Vec::new(),
         Type::Void | Type::Str | Type::IntLit | Type::FloatLit | Type::NoneLit | Type::FillLit | Type::Unknown => {
             return Err(bug(pos))
         }
@@ -88,6 +88,7 @@ fn zero_parts(p: &Program, t: &Type, pos: Pos) -> Eval<Vec<Type>> {
         | Type::Struct(_)
         | Type::Handle(_)
         | Type::Queue(_)
+        | Type::Table(_)
         | Type::Void
         | Type::Str
         | Type::IntLit
@@ -143,7 +144,7 @@ impl Layouts {
             Type::Handle(HandleK::Region) => Some(Layout { size: 40, align: 8, weight: 1 }),
             // `struct { motl_queue_state *state; }`, and the same for an
             // audio device and MIDI input
-            Type::Queue(_) | Type::Handle(HandleK::Audio | HandleK::Midi) => Some(scalar(8)),
+            Type::Queue(_) | Type::Table(_) | Type::Handle(HandleK::Audio | HandleK::Midi) => Some(scalar(8)),
             // `struct { T e[N]; }`
             Type::Array(n, _) => {
                 let e = first.ok_or_else(|| bug(pos))?;
@@ -222,6 +223,7 @@ impl Layouts {
                 Type::Slice(_)
                 | Type::Handle(_)
                 | Type::Queue(_)
+                | Type::Table(_)
                 | Type::Void
                 | Type::Str
                 | Type::IntLit

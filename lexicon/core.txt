@@ -109,6 +109,7 @@ elements: the values in an array
 empty: holding nothing
 end: the position just past the last item
 ends: finishes at
+entries: the items in a list or table
 entry: one item in a list or table
 equal: the same in value
 error: a value that says what went wrong
@@ -314,6 +315,7 @@ problem: something that went wrong
 process: work through, step by step
 public: visible to other modules
 purple: the colour purple
+put: to give a place a value
 queue: a store where the first item added is the first taken out
 rate: how many samples are taken each second
 raw: not yet processed

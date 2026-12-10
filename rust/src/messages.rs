@@ -502,7 +502,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.type",
         message: r#"Expected a type, found ${found}."#,
-        help: r#"Types are names like `i64`, `u8`, `f64` and `bool`, arrays like `array 16 of u8`, slices like `slice of u8` (parameters only), optionals like `optional i64`, and queues like `queue of u64`."#,
+        help: r#"Types are names like `i64`, `u8`, `f64` and `bool`, arrays like `array 16 of u8`, slices like `slice of u8` (parameters only), optionals like `optional i64`, queues like `queue of u64`, and tables like `table of u32`."#,
         names: false,
     },
     Template {
@@ -527,6 +527,12 @@ pub const TEMPLATES: &[Template] = &[
         key: "syntax.queue_of",
         message: r#"Expected `of` after `queue`, found ${found}."#,
         help: r#"A queue type names the type of its messages: `queue of u64`."#,
+        names: false,
+    },
+    Template {
+        key: "syntax.table_of",
+        message: r#"Expected `of` after `table`, found ${found}."#,
+        help: r#"A table type names the type of its values, which are found by byte keys: `table of u32`."#,
         names: false,
     },
     Template {
@@ -1463,6 +1469,12 @@ pub const TEMPLATES: &[Template] = &[
         key: "no_type_context.queue",
         message: r#"The type of the messages `queue_create` makes room for isn't known here."#,
         help: r#"Hold the queue in a `mutable` declared with its type, like `mutable notes: queue of u64 = queue_create(capacity: 64) otherwise ... end otherwise`, or return it from a function whose result is a queue."#,
+        names: false,
+    },
+    Template {
+        key: "no_type_context.table",
+        message: r#"The type of the values `table_create` makes room for isn't known here."#,
+        help: r#"Hold the table in a `mutable` declared with its type, like `mutable names: table of u32 = table_create(capacity: 64) otherwise ... end otherwise`, or return it from a function whose result is a table."#,
         names: false,
     },
     Template {

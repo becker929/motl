@@ -384,6 +384,7 @@ impl Program {
             },
             Type::Handle(h) => h.name().to_string(),
             Type::Queue(e) => format!("queue of {}", self.show_bare(e, m)),
+            Type::Table(e) => format!("table of {}", self.show_bare(e, m)),
             Type::Void => "void".to_string(),
             Type::Str => "a string".to_string(),
             Type::IntLit => "a whole number".to_string(),
@@ -410,6 +411,7 @@ impl Program {
             | Type::Number(..)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::NoneLit
             | Type::Unknown => format!("`{}`", self.show_bare(t, m)),
@@ -522,18 +524,23 @@ impl Program {
                 }
                 Type::Optional(std::rc::Rc::new(e))
             }
-            TypeExprKind::Queue(inner) => {
+            TypeExprKind::Queue(inner) | TypeExprKind::Table(inner) => {
                 // a handle, held where any handle may be (SPEC.md section 5)
                 let ok = top && matches!(place, TypePlace::Param | TypePlace::Result | TypePlace::Var | TypePlace::Convert);
                 let e = self.resolve(inner, m, place, false, owner, errs);
                 if e.unknown() {
                     return Type::Unknown;
                 }
-                let t = Type::Queue(std::rc::Rc::new(e));
+                let table = matches!(te.kind, TypeExprKind::Table(_));
+                let t = if table { Type::Table(std::rc::Rc::new(e)) } else { Type::Queue(std::rc::Rc::new(e)) };
                 if !ok {
                     let bare = self.show_bare(&t, m);
                     let shown = format!("`{bare}`");
-                    let example = if owner.is_empty() { "messages" } else { owner };
+                    let example = match (owner.is_empty(), table) {
+                        (false, _) => owner,
+                        (true, true) => "entries",
+                        (true, false) => "messages",
+                    };
                     errs.push(CompileError::new(
                         "handle_in_value",
                         te.pos,
@@ -1254,6 +1261,7 @@ fn contained_structs(enums: &[EnumInfo], t: &Type, out: &mut Vec<usize>) {
         | Type::Slice(_)
         | Type::Handle(_)
         | Type::Queue(_)
+        | Type::Table(_)
         | Type::Void
         | Type::Str
         | Type::IntLit

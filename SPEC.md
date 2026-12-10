@@ -1,8 +1,8 @@
 # MotL v0.8
 
-This is the language the compiler implements: MotL v0.8, as far as it is built. It is MotL v0.1 as described in the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB). v0.2 changed the syntax so every mark has one job and everything else is a word; v0.3 settled the decisions in DECISIONS.md (section 4); v0.4 adds what offline audio needs. It adds math operations, float printing, program arguments, choices with data and regions. v0.5 adds what real-time audio needs: real-time functions (section 8.6), threads (section 8.7), queues (section 9.7), standard input (section 9.1), the audio device (section 9.8) and MIDI input (section 9.9). v0.6 adds what the engine's friction log asked for: handlers on `set` (section 8.3), more index proofs (section 7.3), `file_remove` (section 9.2) and `argument_length` (section 9.5). v0.7 adds what the song's friction log asked for: file tables (section 9.2), regions that grow (section 9.6), guards that prove constants and `minimum` as a loop bound (section 7.3), and `u64` loops over literals (section 5.2). v0.8 begins epoch 2, the compiler in MotL. Its part 1 adds what a compiler written in MotL needs first: a string stands for its bytes where a `slice of u8` is expected (section 6), `print_error` (section 9.1), `folder_list` (section 9.2), a `let` that names a slice, and a condition kept in a `let` that proves an index (section 7.3). Where this file and the compilers disagree, this file wins. Where this file is unclear, fix this file first, then the compilers.
+This is the language the compiler implements: MotL v0.8, as far as it is built. It is MotL v0.1 as described in the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB). v0.2 changed the syntax so every mark has one job and everything else is a word; v0.3 settled the decisions in DECISIONS.md (section 4); v0.4 adds what offline audio needs. It adds math operations, float printing, program arguments, choices with data and regions. v0.5 adds what real-time audio needs: real-time functions (section 8.6), threads (section 8.7), queues (section 9.7), standard input (section 9.1), the audio device (section 9.8) and MIDI input (section 9.9). v0.6 adds what the engine's friction log asked for: handlers on `set` (section 8.3), more index proofs (section 7.3), `file_remove` (section 9.2) and `argument_length` (section 9.5). v0.7 adds what the song's friction log asked for: file tables (section 9.2), regions that grow (section 9.6), guards that prove constants and `minimum` as a loop bound (section 7.3), and `u64` loops over literals (section 5.2). v0.8 begins epoch 2, the compiler in MotL. Its part 1 adds what a compiler written in MotL needs first: a string stands for its bytes where a `slice of u8` is expected (section 6), `print_error` (section 9.1), `folder_list` (section 9.2), a `let` that names a slice, and a condition kept in a `let` that proves an index (section 7.3). Its part 2 adds number types (section 5.3), recursion with a stated depth (section 8.8), lookup tables (section 9.10) and packages that use packages (section 12.4). Where this file and the compilers disagree, this file wins. Where this file is unclear, fix this file first, then the compilers.
 
-v0.8 has integer and float types, booleans, fixed arrays, slices (as parameters and `let`s), structs, closed choices (whose variants may carry data), optionals, error unions, functions with parameter modes, move-only handles, threads that share only queues, modules and packages, tests, and a small runtime for standard input and output, files, sockets, memory, queues, time, program arguments, the audio device and MIDI. Anything not described here is absent.
+v0.8 has integer and float types, booleans, fixed arrays, slices (as parameters and `let`s), structs, closed choices (whose variants may carry data), optionals, number types, error unions, functions with parameter modes and bounded recursion, move-only handles, threads that share only queues, modules and packages, tests, and a small runtime for standard input and output, files, sockets, memory, queues, lookup tables, time, program arguments, the audio device and MIDI. Anything not described here is absent.
 
 Section 16 lists where this file narrows the design doc, and why.
 
@@ -140,7 +140,7 @@ These match `ident` but are keyword tokens, not identifiers:
 function takes returns fails let mutable set to if then else else_if while do for in until
 match when as end break continue return fail otherwise failure true false none some public use
 struct choice with constant inout sink test make convert truncate bitcast array slice optional
-of at from realtime together queue recurses number is
+of at from realtime together queue recurses number is table
 ```
 
 ### Integer literals
@@ -167,7 +167,7 @@ number_decl   = "number" IDENT "is" IDENT ;
 constant_decl = "constant" IDENT ":" type "=" expr ";" ;
 test_decl     = "test" STRING { statement } "end" "test" ;
 
-type          = "array" [ INT ] "of" type | "slice" "of" type | "optional" type | "queue" "of" type
+type          = "array" [ INT ] "of" type | "slice" "of" type | "optional" type | "queue" "of" type | "table" "of" type
               | IDENT [ "." IDENT ] ;
 
 statement     = fail_stmt | fail_free ;
@@ -279,6 +279,7 @@ The first statement, value or type deeper than level 200 is `nesting_too_deep`, 
 | a number type's name | a value of its base integer type, as a type of its own (section 5.3) | its base's C type |
 | `file` `file_table` `listener` `connection` `region` | move-only handles (section 7) | `motl_file` and so on |
 | `queue of T` | a move-only handle to a queue of messages of type T (section 9.7) | `motl_queue` |
+| `table of T` | a move-only handle to a lookup table from byte keys to values of type T (section 9.10) | `motl_table` |
 | `audio` | a move-only handle to an audio device (section 9.8) | `motl_audio` |
 | `midi` | a move-only handle to MIDI input (section 9.9) | `motl_midi` |
 | `midi_message` | a built-in struct: `status: u8`, `first: u8`, `second: u8` (section 9.9) | `motl_midi_message` |
@@ -286,9 +287,9 @@ The first statement, value or type deeper than level 200 is `nesting_too_deep`, 
 Every type except the handles is a **value type**: assigning or passing it copies it, and no two variables ever share storage. `midi_message` is a struct like one a program declares, except that the language declares it: its fields are read and set as any struct's (section 8.1), and `make midi_message(status: 144, first: 60, second: 100)` builds one (section 8.2).
 
 - `N` in `array N of T` is an `INT` from 1 to 4294967295. Otherwise `bad_array_size` at the `INT`.
-- `T` in `array N of T`, `slice of T` and `queue of T` is any value type except a slice. `T` in `optional T` is any value type except a slice or an optional. A slice there is `slice_position`; an optional there is `unknown_type` at `T` (`optional optional i64` is at the second `optional`).
+- `T` in `array N of T`, `slice of T`, `queue of T` and `table of T` is any value type except a slice. `T` in `optional T` is any value type except a slice or an optional. A slice there is `slice_position`; an optional there is `unknown_type` at `T` (`optional optional i64` is at the second `optional`).
 - A slice type is legal only as the type of a parameter, of a `let` (section 7.3), or of a `mutable` whose value is `region_take(...)` (section 9.6). Anywhere else: `slice_position` at the `slice`.
-- A handle type is legal only as the type of a parameter, a function result, or a `mutable`. Inside an array, struct field, optional, queue or constant, or as a `let`: `handle_in_value` at the type's name. A handle parameter must be `inout` or `sink`: otherwise `mode_mismatch` at the parameter's name.
+- A handle type is legal only as the type of a parameter, a function result, or a `mutable`. Inside an array, struct field, optional, queue, table or constant, or as a `let`: `handle_in_value` at the type's name. A handle parameter must be `inout` or `sink`: otherwise `mode_mismatch` at the parameter's name.
 - A struct may not contain itself, directly or through other structs, arrays, optionals or the data of a choice's variants: `recursive_type` at the type of the field that leads into the cycle, in the struct or variant declared first (in module order and source order) among those in the cycle; if it has several such fields, the first.
 - A type name is a built-in type, a struct, choice or number type declared in this module, or `module.name` for a `public` one of a used module. Otherwise `unknown_type`.
 - A function result type may be any type except a slice. `fails E` names a choice type E, the error type.
@@ -515,7 +516,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 
 ### 7.4 Handles
 
-`file`, `file_table`, `listener`, `connection`, `region`, `queue of T`, `audio` and `midi` are move-only handles to OS resources: a file table is several open files (section 9.2), a region is memory (section 9.6), a queue carries messages between threads (section 9.7), `audio` is an audio device (section 9.8) and `midi` is MIDI input (section 9.9). They come only from runtime functions, or from user functions that return one.
+`file`, `file_table`, `listener`, `connection`, `region`, `queue of T`, `table of T`, `audio` and `midi` are move-only handles to OS resources: a file table is several open files (section 9.2), a region is memory (section 9.6), a queue carries messages between threads (section 9.7), a table finds values by key (section 9.10), `audio` is an audio device (section 9.8) and `midi` is MIDI input (section 9.9). They come only from runtime functions, or from user functions that return one.
 
 - A handle is held only in a `mutable` declared with an initializer that is a call returning a handle (with its handler). Any other source, including another variable: `handle_copy` at the initializer. Assigning to a handle variable: `handle_copy` at the `to` of the `set`.
 - A handle is used only as an `inout` argument, a `sink` argument, or as `return name;` in a function whose result is that handle type. Any other use (`_ = document;`, `let duplicate: file = document;`, passing it without a mode): `handle_copy` at the name.
@@ -717,11 +718,11 @@ Paths are relative to the current directory or absolute. A path that is empty, l
 | Function | Signature |
 |---|---|
 | `file_table_create` | `takes capacity: u64 returns file_table fails memory_error` — a table with room for `capacity` open files, holding none |
-| `file_table_create_file` | `takes inout table: file_table, path: slice of u8 returns u64 fails file_error` — creates a file as `file_create` does and holds it in the next place; returns the place |
-| `file_table_open_read` | `takes inout table: file_table, path: slice of u8 returns u64 fails file_error` — opens a file as `file_open_read` does and holds it in the next place; returns the place |
-| `file_table_write` | `takes inout table: file_table, place: u64, bytes: slice of u8 returns u64 fails file_error` — writes to the file in `place`, as `file_write` does |
-| `file_table_read` | `takes inout table: file_table, place: u64, inout buffer: slice of u8 returns u64 fails file_error` — reads from the file in `place`, as `file_read` does |
-| `file_table_close` | `takes sink table: file_table fails file_error` — closes every file the table holds, then the table |
+| `file_table_create_file` | `takes inout files: file_table, path: slice of u8 returns u64 fails file_error` — creates a file as `file_create` does and holds it in the next place; returns the place |
+| `file_table_open_read` | `takes inout files: file_table, path: slice of u8 returns u64 fails file_error` — opens a file as `file_open_read` does and holds it in the next place; returns the place |
+| `file_table_write` | `takes inout files: file_table, place: u64, bytes: slice of u8 returns u64 fails file_error` — writes to the file in `place`, as `file_write` does |
+| `file_table_read` | `takes inout files: file_table, place: u64, inout buffer: slice of u8 returns u64 fails file_error` — reads from the file in `place`, as `file_read` does |
+| `file_table_close` | `takes sink files: file_table fails file_error` — closes every file the table holds, then the table |
 
 - `capacity` is from 1 to 65536; otherwise `file_table_create` fails with `no_room`. It fails with `no_memory` if the system won't give the table's memory.
 - The places are numbered from 0, in the order the files were opened: the first file opened is in place 0, the next in place 1. A file that fails to open takes no place. When the table already holds `capacity` files, opening another fails with `too_many_open`, and nothing is opened or created.
@@ -861,6 +862,23 @@ An **audio device** plays blocks of samples as a program writes them, at the dev
 - Messages from one source arrive in the order they were sent. Up to 1024 wait to be received; more are dropped.
 - `name` is 1 to 255 bytes of UTF-8; otherwise `bad_name`. When MIDI won't start: `unavailable`.
 - `midi_receive` is real-time (section 8.6).
+
+### 9.10 Lookup tables
+
+A **table** finds a value by its key, a run of bytes, such as a name. It holds at most a fixed number of keys, each with one value of type T. `table of T` is a handle (section 7): made once, released once, never copied. Its keys are copies, so a key's bytes may change or go after it is put.
+
+| Function | Signature |
+|---|---|
+| `table_create` | `takes capacity: u64 returns table of T fails memory_error` — room for `capacity` keys, from 1 to 16777216; otherwise it fails with `no_room` |
+| `table_put` | `takes inout entries: table of T, key: slice of u8, value: T fails memory_error` — gives `key` the value `value`, in place of any value it had; fails with `no_room` when `key` is new and the table holds `capacity` keys |
+| `table_find` | `takes inout entries: table of T, key: slice of u8 returns optional T` — the value of `key`, or `none` when the table doesn't hold it |
+| `table_release` | `takes sink entries: table of T` — gives the table's memory back |
+
+`T` in `table_create` comes from the table type expected where the call is, as for `queue_create` (section 9.7): with none, `no_type_context` at `table_create` (`no_type_context.table`). In `table_put`, `value` is expected as `T`; in `table_find` the result is `optional T`. A missing key is `none`, so nothing is guessed: the program says what a missing key means.
+
+Two keys are the same when they have the same bytes. A table has no order: nothing in MotL lists its keys, so a program's output never depends on where a key is kept. `table_put` with a new key takes memory, so it fails with `no_memory` if the system won't give it, and the table is as it was. No table function is real-time (section 8.6). Like every handle but a queue, a table is never shared between threads (section 8.7).
+
+The runtime keeps a power of two of slots, the smallest that is at least twice `capacity`, each with the key's hash and length and room for the value. It finds a key by its FNV-1a hash, trying the next slot until it finds the key or an empty slot. If the slots would take more than 2^40 bytes (1 TiB), `table_create` fails with `no_memory`.
 
 ## 10. Programs
 
@@ -1100,7 +1118,7 @@ The driver emits the C every time and runs clang only when the build would chang
 `runtime/motl_rt.h` is the complete interface, with `runtime/motl_audio.h` for sections 9.8 and 9.9. Their comments are part of this spec. In short:
 
 - Each fallible runtime function returns `uint32_t`: 0 for success, or the error variant's ordinal plus 1. Results come back through a final pointer parameter.
-- Handles are the structs `motl_file`, `motl_file_table`, `motl_listener`, `motl_conn`, `motl_region`, `motl_queue`, `motl_audio` and `motl_midi`. The built-in struct `midi_message` is `motl_midi_message`, from `motl_audio.h`.
+- Handles are the structs `motl_file`, `motl_file_table`, `motl_listener`, `motl_conn`, `motl_region`, `motl_queue`, `motl_table`, `motl_audio` and `motl_midi`. The built-in struct `midi_message` is `motl_midi_message`, from `motl_audio.h`.
 - `together` passes the runtime an array of tasks, each a function of the emitted file and a pointer to its arguments, and the runtime runs each on its own thread (`motl_together`).
 - Slices passed to the runtime are a pointer and a length.
 

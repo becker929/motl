@@ -16,7 +16,7 @@ number_decl   = "number" IDENT "is" IDENT ;
 constant_decl = "constant" IDENT ":" type "=" expr ";" ;
 test_decl     = "test" STRING { statement } "end" "test" ;
 
-type          = "array" [ INT ] "of" type | "slice" "of" type | "optional" type | "queue" "of" type
+type          = "array" [ INT ] "of" type | "slice" "of" type | "optional" type | "queue" "of" type | "table" "of" type
               | IDENT [ "." IDENT ] ;
 
 statement     = fail_stmt | fail_free ;
