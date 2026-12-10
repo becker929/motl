@@ -14,6 +14,7 @@ python3 -I tools/rust_target.py --report  # what is in rust/target
 rust/target/release/motlc lsp   # the language server, for an editor (below)
 make wasm                       # build/motlc.wasm: checks and formatting, for a browser (below)
 make check-wasm                 # it against the native compiler, under node
+rust/target/release/motlc tree FILE   # the syntax tree, for the parser in MotL (below)
 ```
 
 `rust-toolchain.toml`, at the top of the repo, pins the toolchain. rustup installs Rust 1.97.0 with clippy and rustfmt on first use. Without rustup, use Rust 1.97 or newer.
@@ -27,6 +28,7 @@ make check-wasm                 # it against the native compiler, under node
 | `src/bin/motlc_fuzz.rs` | The fuzzer |
 | `src/bin/motlc_wasm.rs` | Checks and the stored form, on standard input and output: the WebAssembly build |
 | `src/source.rs` `lexer.rs` `parser.rs` `ast.rs` | File checks, tokens, the syntax tree, whose nodes are numbered |
+| `src/tree.rs` | The syntax tree as text, for `motlc tree` |
 | `src/walk.rs` | One walk over the tree, for passes that only need to see every node |
 | `src/package.rs` `words.rs` | `motl.toml`, `glossary.txt`, modules, names made of words |
 | `src/check.rs` `body.rs` `handles.rs` | Program checks, function bodies, the handle walk. Facts about nodes go in `check::Annot`, by node number |
@@ -88,6 +90,12 @@ exports.activate = () => {
 };
 exports.deactivate = () => client && client.stop();
 ```
+
+## The tree printout
+
+`motlc tree FILE` is hidden: the usage line leaves it out, since it is for one test. It reads a file as `motlc` does, through the lexer and the parser only, and prints the syntax tree, one node a line. Each line is indented one space a level and names the node, then where it starts (`LINE:COLUMN`), then what it holds: a name, a mode, a number, or where a block or call closes. A file with an error prints the first lexing or parsing error as `motlc` would, with status 1.
+
+`selfhost/front` is the lexer and parser written in MotL, and `selfhost/tree` prints its tree the same way. `make selfhost-front` (`tools/selfhost_front.py`) compares the two on every program, on mutated copies of the corpus, and on programs nested 199 to 2,000 levels deep: standard output, standard error and status, byte for byte. So the printout says what the parser read, not how `ast.rs` holds it: a change to either parser shows up as a difference, and a change to the printout needs one to `selfhost/front/src/show.motl` too.
 
 ## Never panic
 

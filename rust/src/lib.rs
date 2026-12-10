@@ -33,6 +33,7 @@ mod nfc_data;
 mod package;
 mod parser;
 mod source;
+mod tree;
 mod types;
 mod walk;
 mod words;
@@ -124,6 +125,15 @@ pub fn run_package(dir: &str, testing: bool, options: RunOptions) -> Result<Outc
 /// and its exit status.
 pub fn fmt(args: &[String]) -> (String, String, u8) {
     format::run(args)
+}
+
+/// `motlc tree FILE`: the syntax tree of one file, one node a line
+/// (`tree.rs`), or its first file, lexing or parsing error.
+pub fn tree(bytes: &[u8]) -> Result<String, CompileError> {
+    let source = source::load(bytes)?;
+    let (tokens, lex_error) = lexer::lex(&source);
+    let module = parser::parse(tokens, &source.chars, lex_error, ast::Ids::default())?;
+    Ok(tree::print(&module))
 }
 
 /// Checks a `motl.toml` file's text and nothing else, for the fuzzer.
