@@ -434,7 +434,7 @@ function format_bytes
  let stopped: problem.problem =
    parser.lexing_problem(text, tokens,
    count, inout points, inout work);
- let parsed: reader.reader =
+ let parsed: reader.outcome =
    parser.parse(text, inout tokens,
    inout tree, count, stopped);
  if options.why then
@@ -479,7 +479,7 @@ end function
 // LINE:COLUMN`.
 function explain
   takes path: slice of u8,
-  parsed: reader.reader
+  parsed: reader.outcome
  print_bytes(bytes: path);
  if not(parsed.failed) then
   print(text: ": parses\n");

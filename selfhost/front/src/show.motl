@@ -121,26 +121,6 @@ function show_line
    show_at(tokens, place: name);
   when nodes.node_kind.array_type then
    show_array(text, tokens, shown);
-  when nodes.node_kind.slice_type,
-    nodes.node_kind.optional_type,
-    nodes.node_kind.queue_type,
-    nodes.node_kind.table_type,
-    nodes.node_kind.setting,
-    nodes.node_kind.while_loop,
-    nodes.node_kind.return_statement,
-    nodes.node_kind.fail_statement,
-    nodes.node_kind.break_statement,
-    nodes.node_kind.continue_statement,
-    nodes.node_kind.together_block,
-    nodes.node_kind.else_arm,
-    nodes.node_kind.truth,
-    nodes.node_kind.nothing,
-    nodes.node_kind.some_value,
-    nodes.node_kind.conversion,
-    nodes.node_kind.array_value then
-   show_word(text, tokens,
-     place: start);
-   show_at(tokens, place: start);
   when nodes.node_kind.named_type then
    show_named(text, tokens, shown);
   when nodes.node_kind.block then
@@ -209,6 +189,12 @@ function show_line
    show_call(tokens, shown);
   when nodes.node_kind.argument then
    show_argument(text, tokens, shown);
+  else
+   // a keyword: `slice`, `while`,
+   // `return`, `some` and the rest
+   show_word(text, tokens,
+     place: start);
+   show_at(tokens, place: start);
  end match
 end function
 
