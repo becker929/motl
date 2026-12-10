@@ -1,0 +1,136 @@
+// expect: exit 0
+// A table finds a value by its key, a
+// run of bytes (SPEC.md section 9.10).
+// A new key takes a place, a known key
+// gets a new value, and a missing key
+// is `none`.
+struct point
+ east: i64
+ north: i64
+end struct
+
+// A function may make a table and
+// return it.
+function open_points
+  returns table of point
+ return table_create(
+   capacity: 2) otherwise
+  print(text: "no table\n");
+  exit(code: 1);
+ end otherwise
+end function
+
+// Prints the value of `key`, or
+// "missing".
+function show
+  takes inout entries: table of u32,
+  key: slice of u8
+ let value: u32 =
+   table_find(inout entries,
+   key) otherwise
+  print(text: "missing\n");
+  return;
+ end otherwise
+ print_u64(value);
+ print(text: "\n");
+end function
+
+// Prints whether the key went in.
+function put
+  takes inout entries: table of u32,
+  key: slice of u8, value: u32
+ table_put(inout entries, key,
+   value) otherwise
+  print_bool(value: false);
+  print(text: "\n");
+  return;
+ end otherwise
+ print_bool(value: true);
+ print(text: "\n");
+end function
+
+// Prints whether a table of this
+// capacity can be made.
+function check_room takes capacity: u64
+ mutable tiny: table of u8 =
+   table_create(capacity) otherwise
+  if equal(failure,
+    memory_error.no_memory) then
+   exit(code: 1);
+  end if
+  print_bool(value: false);
+  return;
+ end otherwise
+ table_release(sink entries: tiny);
+ print_bool(value: true);
+end function
+
+function main
+ mutable entries: table of u32 =
+   table_create(capacity: 3) otherwise
+  exit(code: 1);
+ end otherwise
+ put(inout entries, key: "main",
+   value: 1);
+ put(inout entries, key: "parse",
+   value: 2);
+ put(inout entries, key: "", value: 3);
+ // full: a new key has no place
+ put(inout entries, key: "print",
+   value: 4);
+ // a known key takes its new value
+ put(inout entries, key: "main",
+   value: 5);
+ show(inout entries, key: "main");
+ show(inout entries, key: "parse");
+ show(inout entries, key: "");
+ show(inout entries, key: "print");
+ show(inout entries, key: "mai");
+ // the key is copied when it is put
+ mutable word: array 3 of u8 =
+   bytes_of(text: "abc");
+ table_release(sink entries);
+ mutable letters: table of u32 =
+   table_create(capacity: 1) otherwise
+  exit(code: 1);
+ end otherwise
+ table_put(inout entries: letters,
+   key: word from 0 until 3,
+   value: 7) otherwise
+  exit(code: 1);
+ end otherwise
+ set word at 0 to 120;
+ show(inout entries: letters,
+   key: "abc");
+ show(inout entries: letters,
+   key: word from 0 until 3);
+ table_release(sink entries: letters);
+ // structs are copied whole
+ mutable points: table of point =
+   open_points();
+ let north: i64 = negate(4);
+ let start: point =
+   make point(east: 3, north);
+ table_put(inout entries: points,
+   key: "start", value: start) otherwise
+  exit(code: 1);
+ end otherwise
+ let back: point =
+   table_find(inout entries: points,
+   key: "start") otherwise
+  exit(code: 1);
+ end otherwise
+ print_i64(value: back.east);
+ print(text: " ");
+ print_i64(value: back.north);
+ print(text: "\n");
+ table_release(sink entries: points);
+ // the capacity must be from 1 to
+ // 16777216
+ check_room(capacity: 0);
+ print(text: " ");
+ check_room(capacity: 16_777_217);
+ print(text: " ");
+ check_room(capacity: 1);
+ print(text: "\n");
+end function

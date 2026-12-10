@@ -79,6 +79,14 @@ pub enum Resource {
     Conn(TcpStream),
     Region(Region),
     Queue(Queue),
+    Table(Table),
+}
+
+/// A table (SPEC.md section 9.10): each key's value, and how many keys it
+/// may hold. Nothing lists the keys, so their order never shows.
+pub struct Table {
+    pub capacity: u64,
+    pub values: std::collections::HashMap<Vec<u8>, Value>,
 }
 
 /// A file table (SPEC.md section 9.2): the files it holds, in place order,
@@ -112,11 +120,15 @@ pub struct Region {
 pub struct Frame<'p> {
     pub module: usize,
     locals: Vec<(&'p str, Value)>,
+    /// The cycle of calls the function is in, and the call's depth in it
+    /// (SPEC.md section 8.8); 0 outside every cycle.
+    cycle: Option<usize>,
+    depth: u32,
 }
 
 impl<'p> Frame<'p> {
     pub fn new(module: usize) -> Frame<'p> {
-        Frame { module, locals: Vec::new() }
+        Frame { module, locals: Vec::new(), cycle: None, depth: 0 }
     }
 
     fn find(&self, name: &str) -> Option<usize> {
@@ -258,7 +270,8 @@ impl<'p> Machine<'p> {
         match self.p.annot.ty.get(e.id) {
             Some(Type::IntLit) => Ok(Type::Int(IntK::I64)),
             Some(Type::FloatLit) => Ok(Type::F64),
-            Some(t) => Ok(t.clone()),
+            // a number type runs as its base (SPEC.md section 5.3)
+            Some(t) => Ok(t.plain()),
             None => Err(bug(e.pos)),
         }
     }
@@ -294,7 +307,7 @@ impl<'p> Machine<'p> {
         let module = p.module(info.module)?;
         match module.ast.items.at(info.item)? {
             Item::Function(func) => Ok((info, func)),
-            Item::Struct(_) | Item::Enum(_) | Item::Const(_) | Item::Test(_) => Err(bug(Pos::START)),
+            Item::Struct(_) | Item::Enum(_) | Item::Const(_) | Item::Number(_) | Item::Test(_) => Err(bug(Pos::START)),
         }
     }
 
@@ -809,8 +822,8 @@ impl<'p> Machine<'p> {
 
     fn user_call(&mut self, f: &mut Frame<'p>, id: usize, args: &'p [Arg], pos: Pos) -> Eval<Result<Value, Value>> {
         self.tick()?;
-        // MotL has no recursion, so only a very long chain of functions,
-        // each calling the next, gets here.
+        // Recursion is at most 10000 deep (SPEC.md section 8.8), so only a
+        // very long chain of calls gets here.
         if self.base.abs_diff(stack_here()) > MOST_STACK {
             return Err(Stop::Unsupported(format!(
                 "the call at {} is nested deeper than the interpreter's stack allows",
@@ -822,6 +835,16 @@ impl<'p> Machine<'p> {
         let pending = self.pending(f, args, &params)?;
         let (values, lent) = self.bind(f, pending, pos)?;
         let mut callee = Frame::new(info.module);
+        // A call in a cycle is one deeper than its caller in the same
+        // cycle, and 1 from anywhere else (SPEC.md section 8.8).
+        if let (Some(cycle), Some(limit)) = (info.cycle, info.recurses) {
+            let caller = if f.cycle == Some(cycle) { f.depth } else { 0 };
+            if caller >= limit {
+                return Err(trap("depth"));
+            }
+            callee.cycle = Some(cycle);
+            callee.depth = caller + 1;
+        }
         for ((_, name, _), v) in info.params.iter().zip(values) {
             callee.locals.push((name, v));
         }

@@ -94,7 +94,7 @@ constant old_words: array of u8 =
 
 constant foreign_words: array of u8 =
   bytes_of(
-  text: "final static val int long short float double string char auto mut integer number boolean");
+  text: "final static val int long short float double string char auto mut integer boolean");
 
 // The token at index, or the last one
 // past the end.
@@ -311,9 +311,9 @@ function name_in
 end function
 
 // A type: a flat run of `array N of`,
-// `slice of`, `optional` and `queue
-// of`, then a name. Each part is one
-// level deeper.
+// `slice of`, `optional`, `queue of`
+// and `table of`, then a name. Each
+// part is one level deeper.
 function type_of
   takes tokens: slice of lexer.token,
   inout now: state
@@ -338,11 +338,15 @@ function type_part
   array_size(tokens, inout now);
   return false;
  end if
- if or(
+ let handle: bool =
+   or(
    is_word(tokens, now,
-   word: lexer.keyword.slice_word),
+   word: lexer.keyword.queue_word),
    is_word(tokens, now,
-   word: lexer.keyword.queue_word)) then
+   word: lexer.keyword.table_word));
+ if or(handle,
+   is_word(tokens, now,
+   word: lexer.keyword.slice_word)) then
   advance(inout now);
   expect_word(tokens, inout now,
     word: lexer.keyword.of_word);
@@ -1230,7 +1234,8 @@ function use_line
 end function
 
 // item = [`public`] a function, struct,
-// choice or constant, or a test.
+// choice, number type or constant, or a
+// test.
 function item
   takes text: slice of u8,
   inout tokens: slice of lexer.token,
@@ -1286,15 +1291,20 @@ function is_declaration
    lexer.keyword.struct_word),
    equal(word,
    lexer.keyword.choice_word));
- return or(or(function_found, types),
+ let named: bool =
+   or(
    equal(word,
-   lexer.keyword.constant_word));
+   lexer.keyword.constant_word),
+   equal(word,
+   lexer.keyword.number_word));
+ return or(function_found,
+   or(types, named));
 end function
 
 // What may follow `public`, or begin an
 // item: a function, a realtime
-// function, a struct, a choice or a
-// constant.
+// function, a struct, a choice, a
+// number type or a constant.
 function public_item
   takes text: slice of u8,
   inout tokens: slice of lexer.token,
@@ -1328,9 +1338,24 @@ function public_item
    then
   constant_item(text, inout tokens,
     inout frames, inout now);
+ else_if is_word(tokens, now,
+   word: lexer.keyword.number_word) then
+  number_item(tokens, inout now);
  else
   fail_here(tokens, inout now);
  end if
+end function
+
+// number_decl = `number` name `is`
+// name.
+function number_item
+  takes tokens: slice of lexer.token,
+  inout now: state
+ advance(inout now);
+ expect_name(tokens, inout now);
+ expect_word(tokens, inout now,
+   word: lexer.keyword.is_word);
+ expect_name(tokens, inout now);
 end function
 
 // A function's header; its body is a
@@ -1362,8 +1387,33 @@ function function_item
   advance(inout now);
   type_of(tokens, inout now);
  end if
+ if is_word(tokens, now,
+   word: lexer.keyword.recurses_word)
+   then
+  advance(inout now);
+  depth_limit(tokens, inout now);
+ end if
  open_block(inout frames, inout now,
    step: doing.function_body, depth: 0);
+end function
+
+// After `recurses`: a number.
+function depth_limit
+  takes tokens: slice of lexer.token,
+  inout now: state
+ let limit: lexer.token =
+   peek(tokens, now);
+ if not_equal(limit.kind,
+   lexer.token_kind.integer) then
+  fail_here(tokens, inout now);
+  return;
+ end if
+ if limit.overflow then
+  fail_at(inout now, found: limit,
+    code: lexer.fault.literal_overflow);
+  return;
+ end if
+ advance(inout now);
 end function
 
 // param = [mode] name `:` type,

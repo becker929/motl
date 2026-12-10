@@ -63,15 +63,25 @@ function walk(dir, keep, out) {
 }
 
 // A package's files as the IDE sends them: motl.toml, glossary.txt and
-// every .motl file under src, by path in the package.
-function packageFiles(dir) {
-  const files = {};
+// every .motl file under src, by path in the package, then the files of
+// the packages it uses, and of those they use, by path from it:
+// '../front/src/parser.motl' (SPEC.md section 12.4).
+function packageFiles(dir, from = dir, files = {}, seen = new Set([path.resolve(dir)])) {
+  const rel = (f) => path.relative(from, f).split(path.sep).join('/');
   for (const name of ['motl.toml', 'glossary.txt']) {
-    if (fs.existsSync(path.join(dir, name))) files[name] = fs.readFileSync(path.join(dir, name));
+    if (fs.existsSync(path.join(dir, name))) files[rel(path.join(dir, name))] = fs.readFileSync(path.join(dir, name));
   }
   const src = path.join(dir, 'src');
   if (fs.existsSync(src) && fs.statSync(src).isDirectory()) {
-    for (const f of walk(src, (n) => n.endsWith('.motl'), [])) files[path.relative(dir, f).split(path.sep).join('/')] = fs.readFileSync(f);
+    for (const f of walk(src, (n) => n.endsWith('.motl'), [])) files[rel(f)] = fs.readFileSync(f);
+  }
+  const toml = files[rel(path.join(dir, 'motl.toml'))];
+  const m = toml && /^uses = \[(.*)\]$/m.exec(toml.toString('utf8'));
+  for (const entry of m ? m[1].split(', ') : []) {
+    const used = path.resolve(dir, entry.replace(/^"|"$/g, ''));
+    if (seen.has(used) || !fs.existsSync(path.join(used, 'motl.toml'))) continue;
+    seen.add(used);
+    packageFiles(used, from, files, seen);
   }
   return files;
 }

@@ -23,6 +23,7 @@
 #define MOTL_TRAP_SHIFT_RANGE 4
 #define MOTL_TRAP_CONVERSION 5
 #define MOTL_TRAP_IO 6
+#define MOTL_TRAP_DEPTH 7
 
 __attribute__((noreturn)) void motl_trap(int kind);
 /* For a switch default that the compiler knows can't be reached. Writes
@@ -107,6 +108,15 @@ static inline uint64_t motl_check_slice(uint64_t lo, uint64_t hi, uint64_t len) 
     return lo;
 }
 
+/* Recursion (SPEC.md section 8.8). A function that says `recurses limit`
+ * calls this first with its caller's depth in its cycle, 0 from outside
+ * it. It traps "depth" unless depth < limit, and gives the call's own
+ * depth, depth + 1, which it passes to the calls it makes in its cycle.
+ * It never gives 0, but it isn't inline, so clang can't tell: the emitted
+ * C returns when it is 0, and clang never finds a function whose every
+ * path calls itself (-Winfinite-recursion). */
+uint32_t motl_depth_enter(uint32_t depth, uint32_t limit);
+
 /* Handles. Move-only in MotL; plain structs here. */
 typedef struct { int32_t fd; } motl_file;
 /* A file table (SPEC.md section 9.2): up to capacity open files, held in
@@ -127,6 +137,10 @@ typedef struct { uint8_t *block; uint64_t size; uint64_t used; uint64_t first; u
  * to the handle sees the same queue. */
 typedef struct motl_queue_state motl_queue_state;
 typedef struct { motl_queue_state *state; } motl_queue;
+/* A table (SPEC.md section 9.10): values found by byte keys. The state
+ * lives on the heap. */
+typedef struct motl_table_state motl_table_state;
+typedef struct { motl_table_state *state; } motl_table;
 
 /* Every fallible function returns 0 on success, or the error variant's
  * ordinal plus 1 (SPEC.md section 9.4). Results come back through the last
@@ -207,6 +221,19 @@ uint32_t motl_queue_create(uint64_t capacity, uint64_t size, motl_queue *out);
 uint32_t motl_queue_send(motl_queue *messages, const void *message);
 bool motl_queue_receive(motl_queue *messages, void *out);
 void motl_queue_release(motl_queue messages);
+
+/* Tables (SPEC.md section 9.10): open addressing by the keys' FNV-1a hash,
+ * with a power of two of slots, at least twice capacity. capacity is from 1
+ * to 16777216 (otherwise no_room); size is the value's size in bytes, which
+ * the emitted C passes as sizeof(T). motl_table_put copies the key and the
+ * value in; it fails with no_room when the key is new and the table holds
+ * capacity keys, or with no_memory when the key's copy can't be had, and
+ * then the table is as it was. motl_table_find copies the key's value to
+ * *out and returns true, or returns false and writes nothing. */
+uint32_t motl_table_create(uint64_t capacity, uint64_t size, motl_table *out);
+uint32_t motl_table_put(motl_table *entries, const uint8_t *key, uint64_t len, const void *value);
+bool motl_table_find(motl_table *entries, const uint8_t *key, uint64_t len, void *out);
+void motl_table_release(motl_table entries);
 
 /* together (SPEC.md section 8.7): a task is a function of the emitted file
  * and a pointer to its arguments. motl_together runs each of the count tasks

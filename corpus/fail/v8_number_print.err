@@ -1,0 +1,2 @@
+error: type_mismatch at 7:19: `u64` is expected here, but this is `node_id`.
+  help: A number type mixes with nothing, not even its base. Write `convert value to u64`.

@@ -1,0 +1,15 @@
+// expect: error type_mismatch 10:11
+// table_put's value must have the
+// table's value type.
+function main
+ mutable entries: table of u8 =
+   table_create(capacity: 4) otherwise
+  return;
+ end otherwise
+ table_put(inout entries, key: "a",
+   value: true) otherwise
+  table_release(sink entries);
+  return;
+ end otherwise
+ table_release(sink entries);
+end function

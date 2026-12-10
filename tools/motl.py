@@ -139,11 +139,65 @@ def call_graph(src):
     return graph
 
 
+def cycles_of(graph):
+    """The cycles of a call graph: lists of functions that reach each
+    other, and functions that call themselves. Tarjan's algorithm, on a
+    stack of its own."""
+    index, low, on_stack, stack, found = {}, {}, set(), [], []
+    for start in graph:
+        if start in index:
+            continue
+        work = [(start, iter(sorted(graph.get(start, ()))))]
+        index[start] = low[start] = len(index)
+        stack.append(start)
+        on_stack.add(start)
+        while work:
+            fn, callees = work[-1]
+            callee = next(callees, None)
+            if callee is not None:
+                if callee not in graph:
+                    continue
+                if callee not in index:
+                    index[callee] = low[callee] = len(index)
+                    stack.append(callee)
+                    on_stack.add(callee)
+                    work.append((callee, iter(sorted(graph.get(callee, ())))))
+                elif callee in on_stack:
+                    low[fn] = min(low[fn], index[callee])
+                continue
+            work.pop()
+            if work:
+                low[work[-1][0]] = min(low[work[-1][0]], low[fn])
+            if low[fn] == index[fn]:
+                members = []
+                while True:
+                    w = stack.pop()
+                    on_stack.discard(w)
+                    members.append(w)
+                    if w == fn:
+                        break
+                if len(members) > 1 or fn in graph.get(fn, ()):
+                    found.append(sorted(members))
+    return found
+
+
+def depth_limits(src):
+    """{function: N} for each function of the emitted C whose body calls
+    motl_depth_enter(t_0depth, UINT32_C(N)) (SPEC.md section 8.8)."""
+    limits = {}
+    for m in re.finditer(r'^static [^\n]*?\b([A-Za-z_][A-Za-z0-9_]*)\([^\n]*\) \{\n(.*?)^\}$', src, re.M | re.S):
+        n = re.search(r'motl_depth_enter\(t_0depth, UINT32_C\(([0-9]+)\)\)', m.group(2))
+        if n:
+            limits[m.group(1)] = int(n.group(1))
+    return limits
+
+
 def stack_bound(c_path, su_path, rt_su, budget, roots, audio_su=None):
-    """Returns None if within budget, else (need, path, dynamic_fn). With
-    audio_su, motl_audio.c is linked too, and counts as the runtime does.
-    Two static functions of one name in different files count as one, with
-    the calls of both and the larger frame."""
+    """Returns None if within budget, else (need, path, dynamic_fn,
+    cycle_fn). With audio_su, motl_audio.c is linked too, and counts as the
+    runtime does. Two static functions of one name in different files count
+    as one, with the calls of both and the larger frame. A cycle of calls
+    counts as one step (SPEC.md section 15.1)."""
     names = RUNTIME_SOURCES + (AUDIO_SOURCES if audio_su else ())
     graph = {}
     for src in [c_path] + [os.path.join(motlkit.RUNTIME, n) for n in names]:
@@ -156,33 +210,49 @@ def stack_bound(c_path, su_path, rt_su, budget, roots, audio_su=None):
             frames[fn] = (max(size, old[0]), dynamic or old[1])
     for fn, (_, dynamic) in frames.items():
         if dynamic:
-            return 0, [fn], fn
+            return 0, [fn], fn, None
+    limits = depth_limits(open(c_path, encoding='utf-8').read())
+    cycle_of = {}
+    for members in cycles_of(graph):
+        for fn in members:
+            if fn not in limits:
+                return 0, [fn], None, fn
+            cycle_of[fn] = members
     best = {}
 
-    def worst(fn, seen):
+    def worst(fn):
         if fn in best:
             return best[fn]
-        if fn in seen:  # the runtime has no recursion and MotL forbids it; be safe
-            return 0, [fn]
-        seen = seen | {fn}
-        own = frames.get(fn, (0, False))[0]
+        members = cycle_of.get(fn, [fn])
+        if fn in cycle_of:
+            # a chain of at most `depth` calls in the cycle, each frame at
+            # most the largest, then the deepest path out of it
+            depth = max(limits[m] for m in members)
+            own = depth * max(frames.get(m, (0, False))[0] for m in members)
+            step = ['%s ×%d' % (' ↔ '.join(members), depth)]
+        else:
+            own = frames.get(fn, (0, False))[0]
+            step = [fn]
         deepest, path = 0, []
-        for callee in graph.get(fn, ()):
-            if callee in graph or callee in frames:
-                need, sub = worst(callee, seen)
+        for m in members:
+            for callee in sorted(graph.get(m, ())):
+                if callee in members or not (callee in graph or callee in frames):
+                    continue
+                need, sub = worst(callee)
                 if need > deepest:
                     deepest, path = need, sub
-        best[fn] = (own + deepest, [fn] + path)
+        for m in members:
+            best[m] = (own + deepest, step + path)
         return best[fn]
 
     need, path = 0, []
     for root in roots:
-        n, p = worst(root, set())
+        n, p = worst(root)
         if n > need:
             need, path = n, p
     need += RESERVE
     if need > budget:
-        return need, path, None
+        return need, path, None, None
     return None
 
 
@@ -301,9 +371,11 @@ def build(target, compiler=motlkit.DEFAULT, mode='build', debug=False, exe=None,
     budget = read_budget(target) if is_pkg else SINGLE_FILE_BUDGET
     over = stack_bound(c_path, obj[:-2] + '.su', rt_su, budget, ['main'] + task_roots(c_path), audio_su)
     if over:
-        need, path, dynamic = over
+        need, path, dynamic, cycle = over
         if dynamic:
             result['error'] = messages.error('stack_budget.dynamic', 'stack_budget', exe, fn=dynamic)
+        elif cycle:
+            result['error'] = messages.error('stack_budget.cycle', 'stack_budget', exe, fn=cycle)
         else:
             shown = ' → '.join('`%s`' % f for f in path)
             result['error'] = messages.error('stack_budget', 'stack_budget', exe, need=need, budget=budget, path=shown)

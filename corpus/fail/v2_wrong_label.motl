@@ -1,4 +1,4 @@
 // expect: error wrong_label 3:12
 function main
- print_i64(number: 1);
+ print_i64(amount: 1);
 end function

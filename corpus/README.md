@@ -12,6 +12,8 @@ Programs every compiler must handle identically. `make test` runs them all again
 
 A package is built with `motlc test` when `expect` says `test`, and with `motlc build` otherwise.
 
+A package may use others (SPEC.md section 12.4). `uses_front` uses `front_library`, which uses `back_library`; each of these is in the corpus in its own right. A package used only to make an error, like a broken one or one of a cycle, sits in a `parts/` folder inside the package that uses it, so the corpus doesn't run it alone.
+
 A single file's second line may be `// arguments: A B ...`: the program then runs with those arguments, split at spaces.
 
 A single file `NAME.motl` with a `NAME.in` beside it gets that file's bytes as its standard input, through a pipe that is closed after them. Any other program's standard input is empty.

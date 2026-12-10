@@ -499,7 +499,7 @@ H: Code goes inside functions, and every program starts in `main`. Write `functi
 
 [syntax.pub_item]
 # After public.
-M: Expected `function`, `realtime`, `struct`, `choice` or `constant` after `public`, found ${found}.
+M: Expected `function`, `realtime`, `struct`, `choice`, `number` or `constant` after `public`, found ${found}.
 H: `public` makes a declaration visible to other modules: `public function parse takes text: slice of u8`.
 
 [syntax.use_name] (name)
@@ -520,6 +520,11 @@ H: A `use` names one module and ends with `;`: `use net.http;`.
 # After function.
 M: Expected a function name after `function`, found ${found}.
 H: Function names are lowercase words like `greet` or `add_total`.
+
+[syntax.recurses_depth]
+# After recurses in a function's header: an integer was expected.
+M: Expected a number after `recurses`, found ${found}.
+H: `recurses` says how many calls deep the function may go: `recurses 200`.
 
 [syntax.fn_paren]
 # After function ${name}, ${found} is (.
@@ -553,7 +558,7 @@ H: Each parameter has a type: `${name}: i64` or `${name}: bool`.
 [syntax.type]
 # Where a type was expected (when no entry below applies).
 M: Expected a type, found ${found}.
-H: Types are names like `i64`, `u8`, `f64` and `bool`, arrays like `array 16 of u8`, slices like `slice of u8` (parameters only), optionals like `optional i64`, and queues like `queue of u64`.
+H: Types are names like `i64`, `u8`, `f64` and `bool`, arrays like `array 16 of u8`, slices like `slice of u8` (parameters only), optionals like `optional i64`, queues like `queue of u64`, and tables like `table of u32`.
 
 [syntax.array_size]
 # After array in a type: an integer was expected.
@@ -574,6 +579,11 @@ H: A slice type names its element type: `slice of u8`.
 # After queue in a type.
 M: Expected `of` after `queue`, found ${found}.
 H: A queue type names the type of its messages: `queue of u64`.
+
+[syntax.table_of]
+# After table in a type.
+M: Expected `of` after `table`, found ${found}.
+H: A table type names the type of its values, which are found by byte keys: `table of u32`.
 
 [syntax.type_after_dot] (name)
 # After module. in a type.
@@ -626,6 +636,20 @@ H: A variant's data is fields, each with its type: `${name} with pitch: f64, dec
 M: Expected a name after `constant`, found ${found}.
 H: Write `constant limit: u32 = 100;`.
 
+[syntax.number_name] (name)
+M: Expected a type name after `number`, found ${found}.
+H: A number type names its base integer type: `number node_id is u32`.
+
+[syntax.number_is]
+# After number ${name}.
+M: Expected `is` after `number ${name}`, found ${found}.
+H: A number type names its base integer type: `number ${name} is u32`.
+
+[syntax.number_base]
+# After number ${name} is.
+M: Expected an integer type after `number ${name} is`, found ${found}.
+H: The base is one of `i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32` and `u64`: `number ${name} is u32`.
+
 [syntax.const_colon]
 # After constant ${name}.
 M: Expected `:` and a type after `constant ${name}`, found ${found}.
@@ -666,7 +690,7 @@ M: Found `function` inside the `${word}` that starts on line ${line}.
 H: Functions can't be nested. Close the block with `end ${word}` first.
 
 [syntax.block_item]
-# A statement or end was expected, and ${found} is one of struct choice use public test realtime.
+# A statement or end was expected, and ${found} is one of struct choice number use public test realtime.
 M: Found ${found} inside the `${word}` that starts on line ${line}.
 H: Declarations like this go at the top level of the file, outside every function.
 
@@ -697,7 +721,7 @@ M: MotL has no `${name}`.
 H: Use `let` for a value that never changes: `let limit: i64 = 10;`.
 
 [syntax.foreign_type]
-# A statement starts with the identifier ${name}, the next token is none of (, =, . and at, and ${name} is one of: int long short float double string char auto mut integer number boolean.
+# A statement starts with the identifier ${name}, the next token is none of (, =, . and at, and ${name} is one of: int long short float double string char auto mut integer boolean.
 M: In MotL the type comes after the name, not before it.
 H: Write `let count: i64 = 0;`. Use `mutable` instead of `let` if it will change.
 
@@ -1302,6 +1326,11 @@ H: `equal` and `not_equal` compare numbers, bools and choices with no data. Comp
 M: ${expected} is expected here, but this is ${actual}.
 H: MotL only converts by itself when nothing can be lost, like `u8` to `u32`. Here write `convert value to ${expected_bare}`, which traps if the value doesn't fit, or `truncate value to ${expected_bare}`.
 
+[type_mismatch.number]
+# An integer value where a different integer type is expected, and one of them is a number type (SPEC.md section 5.3). Used in place of type_mismatch.widening. ${expected} and ${actual} as there.
+M: ${expected} is expected here, but this is ${actual}.
+H: A number type mixes with nothing, not even its base. Write `convert value to ${expected_bare}`.
+
 [type_mismatch.fail_outside]
 # fail in a function without fails.
 M: `${fn}` has no error type, so it can't `fail`.
@@ -1413,6 +1442,11 @@ H: Give it a declared type, like `let empty: optional i64 = none;` or `mutable b
 # queue_create where no queue type is expected (SPEC.md section 9.7). At queue_create.
 M: The type of the messages `queue_create` makes room for isn't known here.
 H: Hold the queue in a `mutable` declared with its type, like `mutable notes: queue of u64 = queue_create(capacity: 64) otherwise ... end otherwise`, or return it from a function whose result is a queue.
+
+[no_type_context.table]
+# table_create where no table type is expected (SPEC.md section 9.10). At table_create.
+M: The type of the values `table_create` makes room for isn't known here.
+H: Hold the table in a `mutable` declared with its type, like `mutable names: table of u32 = table_create(capacity: 64) otherwise ... end otherwise`, or return it from a function whose result is a table.
 
 [array_length]
 M: This array has ${n} elements, but ${type} needs ${m}.
@@ -1584,6 +1618,11 @@ H: Leave the length out only when the value is `array(...)` or `bytes_of(text: "
 M: ${type} is a handle, so it can't be stored here.
 H: A handle lives in one `mutable` and is closed exactly once, so it can't be copied into other values. Declare it `mutable ${example}: ${type_bare} = ...`.
 
+[number_base]
+# number ${name} is ${base}, and ${base} is a type name that isn't an integer type. At ${base}.
+M: The base of `${name}` must be an integer type, but `${base}` isn't one.
+H: A number type is an integer type of its own: `number ${name} is u32`. Its base is one of `i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32` and `u64`.
+
 [recursive_type]
 M: `${struct}` contains itself, through the field `${field}`.
 H: A value can't contain itself, or it would be infinitely big. Store an index into an array instead.
@@ -1676,7 +1715,7 @@ M: `${name}` is opened outside this loop, and closed inside it.
 H: The loop could run again and use it after it's closed. Close it after the loop, or open it inside.
 ```
 
-`${close}` is `` `file_close(sink handle: ${name}) otherwise ...` `` for a `file`, `` `file_table_close(sink table: ${name}) otherwise ...` `` for a `file_table`, `` `connection_close(sink peer: ${name}, linger_milliseconds: 1000) ...` `` for a `connection`, `` `listener_close(sink server: ${name}) ...` `` for a `listener`, `` `region_release(sink memory: ${name});` `` for a `region`, `` `queue_release(sink messages: ${name});` `` for a `queue of T`, `` `audio_close(sink device: ${name}) otherwise ...` `` for an `audio`, and `` `midi_close(sink input: ${name});` `` for a `midi`. The label is left out when `${name}` is the parameter's name.
+`${close}` is `` `file_close(sink handle: ${name}) otherwise ...` `` for a `file`, `` `file_table_close(sink files: ${name}) otherwise ...` `` for a `file_table`, `` `connection_close(sink peer: ${name}, linger_milliseconds: 1000) ...` `` for a `connection`, `` `listener_close(sink server: ${name}) ...` `` for a `listener`, `` `region_release(sink memory: ${name});` `` for a `region`, `` `queue_release(sink messages: ${name});` `` for a `queue of T`, `` `table_release(sink entries: ${name});` `` for a `table of T`, `` `audio_close(sink device: ${name}) otherwise ...` `` for an `audio`, and `` `midi_close(sink input: ${name});` `` for a `midi`. The label is left out when `${name}` is the parameter's name.
 
 ### Modules
 
@@ -1731,12 +1770,12 @@ H: Each line is `key = value`, with one space on each side of `=`.
 
 [bad_config.unknown_key]
 M: `${key}` is not a setting.
-H: The settings are `name`, `kind`, `stack_budget` and `lexicons`, in that order.
+H: The settings are `name`, `kind`, `stack_budget`, `lexicons` and, for a package that uses others, `uses`, in that order.
 
 [bad_config.order]
 # A known key in the wrong place; ${expected_key} is the key that belongs here.
 M: Expected `${expected_key}` here, found `${key}`.
-H: The settings are `name`, `kind`, `stack_budget` and `lexicons`, in that order, each once.
+H: The settings are `name`, `kind`, `stack_budget`, `lexicons` and, for a package that uses others, `uses`, in that order, each once.
 
 [bad_config.missing_key]
 # At the end of the file (its end position), ${expected_key} is missing.
@@ -1778,6 +1817,41 @@ H: Each line is `word: what it means`. A word is a lowercase letter followed by 
 # ${word} is defined on an earlier line, ${line}.
 M: `${word}` is already defined on line ${line}.
 H: Put every meaning of a word on adjacent lines, under its first.
+
+[bad_config.uses]
+# The uses value doesn't have the shape of SPEC.md section 12.1.
+M: `uses` must be a list of folders in quotes.
+H: Name each package's folder from this one, like `uses = ["../front"]`. Each part of the path is a name or `..`, separated by `/`.
+
+[bad_config.uses_twice]
+# ${folder} is listed twice in uses.
+M: `${folder}` is listed twice.
+H: List each package once.
+
+[bad_config.uses_missing]
+# The folder ${folder}, named in uses, has no motl.toml. At its entry.
+M: `${folder}` is not a package.
+H: A package is a folder with a `motl.toml` and a `src` folder. Check the path: it starts from this package's folder.
+
+[bad_config.uses_program]
+# The package ${name}, named in uses, is a program. At its entry.
+M: `${name}` is a program, so no package can use it.
+H: A package may use only libraries. Move the code to share into a library, and use it from both.
+
+[bad_config.uses_cycle]
+# Using the package at this entry, ${name}, leads back to a package already being loaded.
+M: Using `${name}` leads back to a package that uses it.
+H: Packages may not use each other in a cycle. Move what both need into a third package that both use.
+
+[bad_config.uses_same_name]
+# Two different folders hold packages named ${name}; this entry reaches the second. ${folder} is the first's folder.
+M: Another package named `${name}` is already used, from `${folder}`.
+H: Package names must differ, since a used package's modules are named after it. Rename one of them in its `motl.toml`.
+
+[bad_config.uses_module]
+# A module ${module} of the first package starts with the name of the used package ${name}. At the entry that uses ${name}, or that leads to it.
+M: The module `${module}` starts with `${name}`, the name of a package this one uses.
+H: A used package's modules are named after it, like `${name}.parser`. Rename the folder or file of this package's module.
 
 [bad_config.library_build]
 M: This package is a library, so it can't be built into a program.
@@ -1890,14 +1964,29 @@ M: `${name}` isn't declared `realtime`, so a realtime function can't call it.
 H: If it does only what a realtime function may, declare it `realtime function ${name}`. Then the compiler checks its body too.
 
 [recursion.self]
-# A function calling itself.
-M: `${fn}` calls itself.
-H: MotL has no recursion, so every program's stack use is known. Use a loop instead.
+# A function calling itself, when it doesn't say recurses (SPEC.md section 8.8).
+M: `${fn}` calls itself, but doesn't say how deep it may go.
+H: Add `recurses` and a limit to its header, after `takes`, `returns` and `fails`: `recurses 200`. A call deeper than the limit stops the program, so its stack use is still known.
 
 [recursion.cycle]
-# ${fn} contains the reported call; ${callee} is the function it calls.
-M: `${fn}` calls `${callee}`, which leads back to `${fn}`.
-H: MotL has no recursion, so every program's stack use is known. Use a loop instead.
+# ${fn} contains the reported call and doesn't say recurses; ${callee} is the function it calls.
+M: `${fn}` calls `${callee}`, which leads back to `${fn}`, but `${fn}` doesn't say how deep it may go.
+H: Every function in a cycle of calls says `recurses` and a limit in its header: `recurses 200`. A call deeper than the limit stops the program, so its stack use is still known.
+
+[recursion.unneeded]
+# At recurses, in a function that is in no cycle of calls. ${text} is the number after it.
+M: `${fn}` says `recurses ${text}`, but it never leads back to itself.
+H: Delete `recurses ${text}`. Only a function that calls itself, directly or through others, says it.
+
+[bad_depth]
+# The INT after recurses is 0 or more than 10000. ${text} is its text. At the INT.
+M: `recurses ${text}` is out of range.
+H: A function recurses from 1 to 10000 levels deep. Say how deep its input can go, like `recurses 200`.
+
+[not_realtime.recurses]
+# recurses in the header of a realtime function. At recurses.
+M: A realtime function can't recurse.
+H: Real-time code takes a fixed time for each block, and a trap on the audio thread stops the sound. Write the walk with a loop and a stack of your own, or do it outside the realtime function.
 ```
 
 ## 8. Driver errors
@@ -1914,6 +2003,11 @@ H: This is a compiler bug, not a mistake in your program. Report it with the pro
 # ${need} is the largest total; ${budget} the budget; ${path} the call path, function names in backticks joined by ` → `.
 M: The deepest call path needs ${need} bytes of stack, over the budget of ${budget}: ${path}.
 H: Raise `stack_budget` in `motl.toml`, or make the big local arrays on that path smaller.
+
+[stack_budget.cycle]
+# A cycle in the emitted C's call graph with a function that has no motl_depth_enter. ${fn} is that function.
+M: `${fn}` is in a cycle of calls with no depth limit.
+H: This is a compiler bug: every function in a cycle says `recurses`, and its C checks the depth. Report it.
 
 [stack_budget.dynamic]
 M: `${fn}` has a stack frame whose size isn't fixed.

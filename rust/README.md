@@ -101,9 +101,9 @@ Some lookups can't fail in a correct compiler. A failure there is a compiler bug
 - Arithmetic that overflows stops release builds as well (`overflow-checks`). Wrong numbers in the C are worse than an error.
 - The interpreter follows the same rules. A broken assumption there is a bug in the interpreter, reported as `internal_error` with exit status 1.
 
-Two things bound the stack. The parser stops at 200 levels of nesting (`nesting_too_deep`, SPEC.md section 4.3). So every later pass recurses at most that deep. Each compilation also runs on a 64 MiB thread, far more than 200 levels need. Deep recursion the limit doesn't bound is written as a loop. That covers struct definitions in the C, and the module, type and call graphs.
+Two things bound the stack. The parser stops at 200 levels of nesting (`nesting_too_deep`, SPEC.md section 4.3). So every later pass recurses at most that deep. Each compilation also runs on a 256 MiB thread, far more than 200 levels need. Deep recursion the limit doesn't bound is written as a loop. That covers struct definitions in the C, and the module, type and call graphs.
 
-The interpreter runs on the same thread. MotL has no recursion, so a program's calls nest at most as deep as its call graph. A chain of thousands of functions, each calling the next, could still fill the stack. So each call checks how much stack is used. Past half of it, the run stops with exit status 2 and says where. That is about 7,600 simple calls deep.
+The interpreter runs on the same thread. A program's recursion goes at most 10,000 calls deep (`recurses`, SPEC.md section 8.8), and the interpreter traps `depth` where the C does. A very long chain of calls could still fill the stack. So each call checks how much stack is used. Past half of it, the run stops with exit status 2 and says where. That is about 30,000 simple calls deep.
 
 ## Exhaustive matches
 

@@ -75,6 +75,10 @@ public choice keyword
  realtime_word
  together_word
  queue_word
+ recurses_word
+ number_word
+ is_word
+ table_word
 end choice
 
 public choice mark
@@ -146,7 +150,7 @@ public constant missing: u64 =
 
 constant keywords: array of u8 =
   bytes_of(
-  text: "function takes returns fails let mutable set to if then else while do for in match when end break continue return fail true false none some public use struct choice constant inout sink test convert truncate bitcast array slice optional of at from until otherwise failure else_if make as with realtime together queue");
+  text: "function takes returns fails let mutable set to if then else while do for in match when end break continue return fail true false none some public use struct choice constant inout sink test convert truncate bitcast array slice optional of at from until otherwise failure else_if make as with realtime together queue recurses number is table");
 
 // The byte at place, or 0 past the end.
 public function byte_at
@@ -353,7 +357,7 @@ end function
 
 // Where an integer's digits are, and in
 // what radix.
-struct number
+struct integer
  first: u64
  last: u64
  radix: u64
@@ -363,9 +367,9 @@ end struct
 // place, or one ending at missing.
 function prefixed
   takes text: slice of u8, place: u64,
-  prefix: u8, radix: u64 returns number
- let none_found: number =
-   make number(first: 0, last: missing,
+  prefix: u8, radix: u64 returns integer
+ let none_found: integer =
+   make integer(first: 0, last: missing,
    radix);
  if not_equal(byte_at(text, place),
    '0') then
@@ -384,7 +388,7 @@ function prefixed
  let last: u64 =
    digits(text, place: start, radix,
    group);
- return make number(first: start, last,
+ return make integer(first: start, last,
    radix);
 end function
 
@@ -410,10 +414,10 @@ end function
 // integer, or one ending at missing.
 function integer_at
   takes text: slice of u8, place: u64
-  returns number
- mutable found: array 4 of number =
+  returns integer
+ mutable found: array 4 of integer =
    fill(
-   value: make number(first: 0,
+   value: make integer(first: 0,
    last: missing, radix: 10));
  set found at 0 to prefixed(text, place,
    prefix: 'x', radix: 16);
@@ -422,7 +426,7 @@ function integer_at
  set found at 2 to prefixed(text, place,
    prefix: 'b', radix: 2);
  let plain: u64 = decimal(text, place);
- set found at 3 to make number(
+ set found at 3 to make integer(
    first: place, last: plain,
    radix: 10);
  for candidate in found do
@@ -434,14 +438,14 @@ function integer_at
    return candidate;
   end if
  end for
- return make number(first: 0,
+ return make integer(first: 0,
    last: missing, radix: 10);
 end function
 
 // Whether the digits overflow a u64.
 function overflows
-  takes text: slice of u8, found: number
-  returns bool
+  takes text: slice of u8,
+  found: integer returns bool
  mutable value: u64 = 0;
  for place in found.first until found.last
    do
@@ -1296,7 +1300,7 @@ function token_at_place
     kind: token_kind.float,
     first: place, last: floating);
  end if
- let whole: number =
+ let whole: integer =
    integer_at(text, place);
  if not_equal(whole.last, missing) then
   mutable found: token =

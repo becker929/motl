@@ -1,9 +1,9 @@
 // expect: exit 0
-function factorial takes number: i64
+function factorial takes amount: i64
   returns i64
  mutable total: i64 = 1;
  mutable factor: i64 = 2;
- while less_or_equal(factor, number) do
+ while less_or_equal(factor, amount) do
   set total to multiply(total, factor);
   set factor to add(factor, 1);
  end while
@@ -11,7 +11,7 @@ function factorial takes number: i64
 end function
 
 function main
- let value: i64 = factorial(number: 20);
+ let value: i64 = factorial(amount: 20);
  print_i64(value);
  print(text: "\n");
 end function

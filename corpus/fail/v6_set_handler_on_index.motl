@@ -4,12 +4,12 @@
 // index's, so a failing call in the
 // value is unhandled (SPEC.md section
 // 8.3).
-function value_of takes number: u64
+function value_of takes amount: u64
   returns u64 fails format_error
- if equal(number, 0) then
+ if equal(amount, 0) then
   fail format_error.no_room;
  end if
- return number;
+ return amount;
 end function
 
 function run takes place: u64
@@ -17,7 +17,7 @@ function run takes place: u64
  mutable totals: array 4 of u64 =
    fill(value: 0);
  set totals at place to
-   value_of(number: 3) otherwise
+   value_of(amount: 3) otherwise
   return 0;
  end otherwise
  return totals at 0;

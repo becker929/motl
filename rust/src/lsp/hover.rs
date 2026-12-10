@@ -160,6 +160,10 @@ fn item_text(p: &Program, m: usize, im: usize, i: usize) -> Option<String> {
             let value = c.value.text.split_whitespace().collect::<Vec<_>>().join(" ");
             Some(format!("{}\nConstant{in_module}.", code(&format!("{}constant {}: {ty} = {value}", public(c.public), c.name))))
         }
+        Item::Number(n) => {
+            let line = format!("{}number {} is {}", public(n.public), n.name, n.base);
+            Some(format!("{}\nNumber type{in_module}: an integer type of its own.", code(&line)))
+        }
         Item::Test(_) => None,
     }
 }
@@ -185,16 +189,19 @@ fn written_signature(f: &Function) -> String {
     if let Some(t) = &f.fails {
         s.push_str(&format!(" fails {}", squash(&t.text)));
     }
+    if let Some(r) = &f.recurses {
+        s.push_str(&format!(" recurses {}", r.text));
+    }
     s
 }
 
 fn builtin_type_text(name: &str) -> Option<String> {
     let what = match builtin_type(name)? {
-        Type::Int(k) => format!("Built-in integer type: {} to {}.", k.min_value(), k.max_value()),
+        Type::Int(k) | Type::Number(_, k) => format!("Built-in integer type: {} to {}.", k.min_value(), k.max_value()),
         Type::F32 => "Built-in float type: IEEE 754 binary32.".to_string(),
         Type::F64 => "Built-in float type: IEEE 754 binary64.".to_string(),
         Type::Bool => "Built-in type: `true` or `false`.".to_string(),
-        Type::Handle(_) | Type::Queue(_) => "Built-in handle type: moved, never copied, and closed exactly once.".to_string(),
+        Type::Handle(_) | Type::Queue(_) | Type::Table(_) => "Built-in handle type: moved, never copied, and closed exactly once.".to_string(),
         Type::Enum(e) => {
             let variants = BUILTIN_ENUMS.get(e).map(|(_, v)| v.join(", ")).unwrap_or_default();
             format!("Built-in error choice: {variants}.")

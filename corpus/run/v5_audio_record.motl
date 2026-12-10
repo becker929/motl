@@ -40,8 +40,8 @@ function tone
  let start: u64 =
    multiply(block, block_samples);
  let place: u64 = add(start, index);
- let number: u64 = add(place, 1);
- let value: f32 = convert number to f32;
+ let amount: u64 = add(place, 1);
+ let value: f32 = convert amount to f32;
  return divide(value, 1_024.0);
 end function
 

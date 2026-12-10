@@ -1,0 +1,10 @@
+// expect: trap overflow
+// A number type traps where its base
+// would.
+number level is u8
+
+function main
+ let top: level = 255;
+ let over: level = add(top, 1);
+ print_u64(value: convert over to u64);
+end function

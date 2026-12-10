@@ -1,6 +1,6 @@
 // expect: exit 0
-function kind takes number: u8
- match number
+function kind takes amount: u8
+ match amount
   when 0 then
    print(text: "zero");
   when 1, 2, 3 then
@@ -10,8 +10,8 @@ function kind takes number: u8
  end match
 end function
 
-function sign takes number: i32
- match number
+function sign takes amount: i32
+ match amount
   when negate(1) then
    print(text: "minus one");
   else
@@ -20,12 +20,12 @@ function sign takes number: i32
 end function
 
 function main
- kind(number: 0);
+ kind(amount: 0);
  print(text: " ");
- kind(number: 2);
+ kind(amount: 2);
  print(text: " ");
- kind(number: 200);
+ kind(amount: 200);
  print(text: " ");
- sign(number: negate(1));
+ sign(amount: negate(1));
  print(text: "\n");
 end function

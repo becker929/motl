@@ -1,0 +1,5 @@
+name = "uses_front"
+kind = "program"
+stack_budget = 262144
+lexicons = ["parse"]
+uses = ["../front_library"]

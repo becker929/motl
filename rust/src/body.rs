@@ -13,6 +13,9 @@ use crate::types::{builtin_type, HandleK, IntK, Type};
 
 const U64: Type = Type::Int(IntK::U64);
 
+/// The largest limit `recurses` may give (SPEC.md section 8.8).
+pub const MOST_DEPTH: u64 = 10_000;
+
 /// An expected type for a place that takes no number: a literal there stays
 /// "a whole number" or "a float" (MESSAGES.md section 3).
 const NOT_A_NUMBER: Option<&Type> = Some(&Type::Void);
@@ -244,7 +247,7 @@ fn count(k: usize) -> String {
 
 fn range_text(t: &Type) -> String {
     match t {
-        Type::Int(k) => format!("{} to {}", k.min_value(), k.max_value()),
+        Type::Int(k) | Type::Number(_, k) => format!("{} to {}", k.min_value(), k.max_value()),
         Type::F32 => "finite values up to about 3.4e38".to_string(),
         Type::F64
         | Type::Bool
@@ -255,6 +258,7 @@ fn range_text(t: &Type) -> String {
         | Type::Enum(_)
         | Type::Handle(_)
         | Type::Queue(_)
+        | Type::Table(_)
         | Type::Void
         | Type::Str
         | Type::IntLit
@@ -380,6 +384,8 @@ pub fn int_literal_value(e: &Expr) -> Option<i128> {
 impl<'a> Fx<'a> {
     fn new(p: &'a Program, an: &'a mut Annot, m: usize) -> Result<Self> {
         let module = p.module(m)?;
+        // names are made of the words of the module's own package
+        crate::words::select(module.package);
         let mut item_names = HashMap::new();
         for item in &module.ast.items {
             if let Some((name, pos)) = item.name() {
@@ -605,14 +611,17 @@ impl<'a> Fx<'a> {
             ItemRef::Struct(s) => p.structs.get(s).is_some_and(|i| i.public),
             ItemRef::Enum(e) => p.enums.get(e).is_some_and(|i| i.public),
             ItemRef::Const(c) => p.consts.get(c).is_some_and(|i| i.public),
+            ItemRef::Number(n) => p.numbers.get(n).is_some_and(|i| i.public),
         }
     }
 
     // ----- literals -----
 
     fn int_lit(&mut self, value: i128, e: &Expr, expected: Option<&Type>) -> Type {
-        let k = match expected {
-            Some(Type::Int(k)) => *k,
+        // a number type takes a literal as its base does (SPEC.md section 5.3)
+        let (k, t) = match expected {
+            Some(Type::Int(k)) => (*k, Type::Int(*k)),
+            Some(t @ Type::Number(_, k)) => (*k, t.clone()),
             Some(t @ (Type::F32 | Type::F64)) => {
                 let shown = self.show(t);
                 let bare = self.bare(t);
@@ -630,9 +639,8 @@ impl<'a> Fx<'a> {
             }
             Some(Type::Unknown) => return Type::Unknown,
             Some(_) => return Type::IntLit,
-            None => IntK::I64,
+            None => (IntK::I64, Type::Int(IntK::I64)),
         };
-        let t = Type::Int(k);
         if value < k.min_value() || value > k.max_value() {
             let shown = self.show(&t);
             let range = range_text(&t);
@@ -645,7 +653,7 @@ impl<'a> Fx<'a> {
         let digits = &digits.replace('_', "");
         let t = match expected {
             Some(t @ (Type::F32 | Type::F64)) => t.clone(),
-            Some(t @ Type::Int(_)) => {
+            Some(t @ (Type::Int(_) | Type::Number(..))) => {
                 let shown = self.show(t);
                 let bare = self.bare(t);
                 self.report(
@@ -661,7 +669,7 @@ impl<'a> Fx<'a> {
         };
         let infinite = match t {
             Type::F32 => digits.parse::<f32>().map_or(true, f32::is_infinite),
-            Type::Int(_)
+            Type::Int(_) | Type::Number(..)
             | Type::F64
             | Type::Bool
             | Type::Array(..)
@@ -671,6 +679,7 @@ impl<'a> Fx<'a> {
             | Type::Enum(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -729,7 +738,7 @@ impl<'a> Fx<'a> {
                     let t = self.expr(inner, None, nested);
                     match t {
                         Type::Unknown => Type::Unknown,
-                        Type::Optional(_) | Type::Slice(_) | Type::Void | Type::Str | Type::Handle(_) | Type::Queue(_) => {
+                        Type::Optional(_) | Type::Slice(_) | Type::Void | Type::Str | Type::Handle(_) | Type::Queue(_) | Type::Table(_) => {
                             let shown = self.show(&t);
                             self.report("type_mismatch.argument", inner.pos, &[
                                 ("i", "1"), ("name", "some"), ("expected", "a value"), ("actual", &shown),
@@ -737,7 +746,7 @@ impl<'a> Fx<'a> {
                             ]);
                             Type::Unknown
                         }
-                        t @ (Type::Int(_)
+                        t @ (Type::Int(_) | Type::Number(..)
                         | Type::F32
                         | Type::F64
                         | Type::Bool
@@ -831,6 +840,10 @@ impl<'a> Fx<'a> {
         let a = self.show(actual);
         let d = self.show(declared);
         let db = self.bare(declared);
+        if actual.is_int() && declared.is_int() && (actual.is_number_type() || declared.is_number_type()) {
+            let (a, d) = (&a, &d);
+            return self.report("type_mismatch.number", pos, &[("expected", d), ("actual", a), ("expected_bare", &db)]);
+        }
         if (actual.is_num() && declared.is_num()) || matches!(want, Want::Other) {
             return self.report(
                 "type_mismatch.widening",
@@ -919,7 +932,7 @@ impl<'a> Fx<'a> {
                         }
                     }
                     Type::Unknown => Type::Unknown,
-                    other @ (Type::Int(_)
+                    other @ (Type::Int(_) | Type::Number(..)
                     | Type::F32
                     | Type::F64
                     | Type::Bool
@@ -929,6 +942,7 @@ impl<'a> Fx<'a> {
                     | Type::Enum(_)
                     | Type::Handle(_)
                     | Type::Queue(_)
+                    | Type::Table(_)
                     | Type::Void
                     | Type::Str
                     | Type::IntLit
@@ -981,7 +995,7 @@ impl<'a> Fx<'a> {
                     match &t {
                         Type::Array(_, e) | Type::Slice(e) => (**e).clone(),
                         Type::Unknown => Type::Unknown,
-                        other @ (Type::Int(_)
+                        other @ (Type::Int(_) | Type::Number(..)
                         | Type::F32
                         | Type::F64
                         | Type::Bool
@@ -990,6 +1004,7 @@ impl<'a> Fx<'a> {
                         | Type::Enum(_)
                         | Type::Handle(_)
                         | Type::Queue(_)
+                        | Type::Table(_)
                         | Type::Void
                         | Type::Str
                         | Type::IntLit
@@ -1013,7 +1028,7 @@ impl<'a> Fx<'a> {
                         _ if misplaced => Type::Unknown,
                         Type::Array(_, e) | Type::Slice(e) => Type::Slice(e.clone()),
                         Type::Unknown => Type::Unknown,
-                        other @ (Type::Int(_)
+                        other @ (Type::Int(_) | Type::Number(..)
                         | Type::F32
                         | Type::F64
                         | Type::Bool
@@ -1022,6 +1037,7 @@ impl<'a> Fx<'a> {
                         | Type::Enum(_)
                         | Type::Handle(_)
                         | Type::Queue(_)
+                        | Type::Table(_)
                         | Type::Void
                         | Type::Str
                         | Type::IntLit
@@ -1259,7 +1275,7 @@ impl<'a> Fx<'a> {
                     self.report("unknown_name.function_as_value", *item_pos, &[("name", item)]);
                     return None;
                 }
-                ItemRef::Struct(_) => {
+                ItemRef::Struct(_) | ItemRef::Number(_) => {
                     self.report("unknown_name.value", *item_pos, &[("name", item)]);
                     return None;
                 }
@@ -1318,7 +1334,9 @@ impl<'a> Fx<'a> {
                 let item = self.entry(&p.consts, c, pos).map(|info| info.item);
                 let text = match item.and_then(|item| module.ast.items.get(item)) {
                     Some(Item::Const(cd)) => cd.ty.text.clone(),
-                    Some(Item::Function(_) | Item::Struct(_) | Item::Enum(_) | Item::Test(_)) | None => String::new(),
+                    Some(Item::Function(_) | Item::Struct(_) | Item::Enum(_) | Item::Number(_) | Item::Test(_)) | None => {
+                        String::new()
+                    }
                 };
                 self.report("not_assignable.constant", pos, &[("name", name), ("t", &text)]);
             } else if self.is_function(name) {
@@ -1449,7 +1467,7 @@ impl<'a> Fx<'a> {
                 }
                 match self.module_item(&name.root, target, item, *pos)? {
                     ItemRef::Enum(e) => Some((e, 1)),
-                    ItemRef::Struct(_) | ItemRef::Func(_) | ItemRef::Const(_) => None,
+                    ItemRef::Struct(_) | ItemRef::Func(_) | ItemRef::Const(_) | ItemRef::Number(_) => None,
                 }
             }
             _ => None,
@@ -1495,7 +1513,7 @@ impl<'a> Fx<'a> {
     fn has_data(&self, t: &Type) -> bool {
         match t {
             Type::Enum(e) => self.p.enums.get(*e).is_some_and(crate::check::EnumInfo::has_data),
-            Type::Int(_)
+            Type::Int(_) | Type::Number(..)
             | Type::F32
             | Type::F64
             | Type::Bool
@@ -1505,6 +1523,7 @@ impl<'a> Fx<'a> {
             | Type::Struct(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -1553,7 +1572,7 @@ impl<'a> Fx<'a> {
                 let text = format!("{}.{}", name.root, item);
                 return match self.module_item(&name.root, target, item, *pos)? {
                     ItemRef::Struct(id) => Some(id),
-                    ItemRef::Enum(_) => {
+                    ItemRef::Enum(_) | ItemRef::Number(_) => {
                         self.report("unknown_type.not_struct", name.root_pos, &[("name", &text)]);
                         None
                     }
@@ -1691,7 +1710,7 @@ impl<'a> Fx<'a> {
                     self.fixed_args(name_text, callee.root_pos, &params, args, &sig, &[], &labels);
                     let memory_error = builtin_type("memory_error").and_then(|t| match t {
                         Type::Enum(e) => Some(e),
-                        Type::Int(_)
+                        Type::Int(_) | Type::Number(..)
                         | Type::F32
                         | Type::F64
                         | Type::Bool
@@ -1701,6 +1720,7 @@ impl<'a> Fx<'a> {
                         | Type::Struct(_)
                         | Type::Handle(_)
                         | Type::Queue(_)
+                        | Type::Table(_)
                         | Type::Void
                         | Type::Str
                         | Type::IntLit
@@ -1720,7 +1740,14 @@ impl<'a> Fx<'a> {
                     (result, memory_error)
                 }
                 Some(Builtin::Special(
-                    s @ (Special::QueueCreate | Special::QueueSend | Special::QueueReceive | Special::QueueRelease),
+                    s @ (Special::QueueCreate
+                    | Special::QueueSend
+                    | Special::QueueReceive
+                    | Special::QueueRelease
+                    | Special::TableCreate
+                    | Special::TablePut
+                    | Special::TableFind
+                    | Special::TableRelease),
                 )) => self.queue_call(callee, s, args, expected),
                 Some(Builtin::Special(s)) => (self.special(e, &callee.root, s, args, expected), None),
             },
@@ -1872,21 +1899,25 @@ impl<'a> Fx<'a> {
         self.exclusive(args);
     }
 
-    /// The queue built-ins (SPEC.md section 9.7): their result and error
-    /// choice. `queue of T` takes T from the queue the call is given, or for
-    /// `queue_create`, from the queue type expected.
+    /// The queue built-ins (SPEC.md section 9.7) and the table built-ins
+    /// (section 9.10): their result and error choice. `queue of T` and
+    /// `table of T` take T from the handle the call is given, or for
+    /// `queue_create` and `table_create`, from the type expected.
     fn queue_call(&mut self, callee: &Path, s: Special, args: &[Arg], expected: Option<&Type>) -> (Type, Option<usize>) {
         let name = callee.text.as_str();
         let sig = signature(&callee.root);
         let labels = crate::builtins::labels(&callee.root);
         let error_choice = |choice: &str| if let Some(Type::Enum(e)) = builtin_type(choice) { Some(e) } else { None };
-        if s == Special::QueueCreate {
+        let table = matches!(s, Special::TableCreate | Special::TablePut | Special::TableFind | Special::TableRelease);
+        let fits = |t: &Type| if table { matches!(t, Type::Table(_)) } else { matches!(t, Type::Queue(_)) };
+        if matches!(s, Special::QueueCreate | Special::TableCreate) {
             self.fixed_args(name, callee.root_pos, &[(Mode::Let, U64)], args, &sig, &[], &labels);
             let result = match expected {
-                Some(t @ Type::Queue(_)) => t.clone(),
+                Some(t) if fits(t) => t.clone(),
                 Some(Type::Unknown) => Type::Unknown,
                 _ => {
-                    self.report("no_type_context.queue", callee.root_pos, &[]);
+                    let code = if table { "no_type_context.table" } else { "no_type_context.queue" };
+                    self.report(code, callee.root_pos, &[]);
                     Type::Unknown
                 }
             };
@@ -1899,36 +1930,43 @@ impl<'a> Fx<'a> {
                 .visible(&p.root)
                 .and_then(|i| self.locals.get(i))
                 .map(|l| l.ty.clone())
-                .filter(|t| matches!(t, Type::Queue(_)))
+                .filter(|t| fits(t))
                 .unwrap_or(Type::Unknown),
             _ => Type::Unknown,
         };
-        let message = if let Type::Queue(t) = &queue { (**t).clone() } else { Type::Unknown };
-        let mode = if s == Special::QueueRelease { Mode::Sink } else { Mode::Inout };
+        let message = if let Type::Queue(t) | Type::Table(t) = &queue { (**t).clone() } else { Type::Unknown };
+        let mode = if matches!(s, Special::QueueRelease | Special::TableRelease) { Mode::Sink } else { Mode::Inout };
         let mut params = vec![(mode, queue.clone())];
-        if s == Special::QueueSend {
+        if matches!(s, Special::TablePut | Special::TableFind) {
+            params.push((Mode::Let, Type::Slice(Rc::new(Type::Int(IntK::U8)))));
+        }
+        if matches!(s, Special::QueueSend | Special::TablePut) {
             params.push((Mode::Let, message.clone()));
         }
         self.fixed_args(name, callee.root_pos, &params, args, &sig, &[], &labels);
         if queue.unknown() && args.len() == params.len() {
             if let Some(first) = args.first() {
                 let t = self.an.ty.get(first.expr.id).cloned().unwrap_or(Type::Unknown);
-                if !t.unknown() && !matches!(t, Type::Queue(_)) {
+                if !t.unknown() && !fits(&t) {
                     let actual = self.show(&t);
+                    let expected = if table { "a table" } else { "a queue" };
                     self.report(
                         "type_mismatch.argument",
                         first.expr.pos,
-                        &[("i", "1"), ("name", name), ("expected", "a queue"), ("actual", &actual), ("signature", &sig)],
+                        &[("i", "1"), ("name", name), ("expected", expected), ("actual", &actual), ("signature", &sig)],
                     );
                 }
             }
         }
         match s {
             Special::QueueSend => (Type::Void, error_choice("queue_error")),
-            Special::QueueReceive if message.unknown() => (Type::Unknown, None),
-            Special::QueueReceive => (Type::Optional(Rc::new(message)), None),
+            Special::TablePut => (Type::Void, error_choice("memory_error")),
+            Special::QueueReceive | Special::TableFind if message.unknown() => (Type::Unknown, None),
+            Special::QueueReceive | Special::TableFind => (Type::Optional(Rc::new(message)), None),
             Special::QueueRelease
             | Special::QueueCreate
+            | Special::TableRelease
+            | Special::TableCreate
             | Special::Print
             | Special::Len
             | Special::Fill
@@ -2232,7 +2270,11 @@ impl<'a> Fx<'a> {
                 | Special::QueueCreate
                 | Special::QueueSend
                 | Special::QueueReceive
-                | Special::QueueRelease => Type::Unknown,
+                | Special::QueueRelease
+                | Special::TableCreate
+                | Special::TablePut
+                | Special::TableFind
+                | Special::TableRelease => Type::Unknown,
             };
         }
         self.check_labels(args, &crate::builtins::labels(name), &sig, name);
@@ -2264,7 +2306,11 @@ impl<'a> Fx<'a> {
                         | Special::QueueCreate
                         | Special::QueueSend
                         | Special::QueueReceive
-                        | Special::QueueRelease => Type::Unknown,
+                        | Special::QueueRelease
+                | Special::TableCreate
+                | Special::TablePut
+                | Special::TableFind
+                | Special::TableRelease => Type::Unknown,
                     };
                 }
             }
@@ -2285,7 +2331,11 @@ impl<'a> Fx<'a> {
             | Special::QueueCreate
             | Special::QueueSend
             | Special::QueueReceive
-            | Special::QueueRelease => {
+            | Special::QueueRelease
+            | Special::TableCreate
+            | Special::TablePut
+            | Special::TableFind
+            | Special::TableRelease => {
                 self.bug(pos);
                 Type::Unknown
             }
@@ -2924,7 +2974,7 @@ impl<'a> Fx<'a> {
     fn match_statement(&mut self, value: &Expr, arms: &[Arm], else_arm: &Option<(Pos, Block)>, close: Pos) -> Result<bool> {
         let top = Ex { top: true, ..Ex::default() };
         let t = self.expr(value, None, top);
-        let ok = matches!(t, Type::Int(_) | Type::Enum(_));
+        let ok = matches!(t, Type::Int(_) | Type::Number(..) | Type::Enum(_));
         if !ok && !t.unknown() {
             let a = self.show(&t);
             self.report("type_mismatch.match_value", value.pos, &[("actual", &a)]);
@@ -2994,8 +3044,8 @@ impl<'a> Fx<'a> {
                     return err("missing_arm", close, &[("enum", &shown), ("variant", missing)]);
                 }
             }
-            Type::Int(_) if else_arm.is_none() => return err("match_else.missing", close, &[]),
-            Type::Int(_)
+            Type::Int(_) | Type::Number(..) if else_arm.is_none() => return err("match_else.missing", close, &[]),
+            Type::Int(_) | Type::Number(..)
             | Type::F32
             | Type::F64
             | Type::Bool
@@ -3005,6 +3055,7 @@ impl<'a> Fx<'a> {
             | Type::Struct(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -3021,7 +3072,7 @@ impl<'a> Fx<'a> {
     fn arm_value(&mut self, v: &Expr, t: &Type) -> Option<String> {
         let expected = self.show(t);
         match t {
-            Type::Int(_) => {
+            Type::Int(_) | Type::Number(..) => {
                 if let Some(value) = int_literal_value(v) {
                     let got = self.expr(v, Some(t), Ex::default());
                     return if got.unknown() { None } else { Some(value.to_string()) };
@@ -3072,6 +3123,7 @@ impl<'a> Fx<'a> {
             | Type::Struct(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -3113,7 +3165,7 @@ impl<'a> Fx<'a> {
             match t {
                 Type::Enum(e) => self.fails = Some(e),
                 Type::Unknown => {}
-                other @ (Type::Int(_)
+                other @ (Type::Int(_) | Type::Number(..)
                 | Type::F32
                 | Type::F64
                 | Type::Bool
@@ -3123,6 +3175,7 @@ impl<'a> Fx<'a> {
                 | Type::Struct(_)
                 | Type::Handle(_)
                 | Type::Queue(_)
+                | Type::Table(_)
                 | Type::Void
                 | Type::Str
                 | Type::IntLit
@@ -3133,6 +3186,15 @@ impl<'a> Fx<'a> {
                     self.report("type_mismatch.fails_type", te.pos, &[("type", &shown)]);
                     self.flush()?;
                 }
+            }
+        }
+        // `recurses N` (SPEC.md section 8.8)
+        if let Some(r) = &f.recurses {
+            if f.realtime {
+                return err("not_realtime.recurses", r.pos, &[]);
+            }
+            if !(1..=MOST_DEPTH).contains(&r.value) {
+                return err("bad_depth", r.value_pos, &[("text", &r.text)]);
             }
         }
         Ok(())
@@ -3302,6 +3364,7 @@ fn constants_in(p: &mut Program, an: &mut Annot, m: usize) -> Result<Vec<(usize,
                 | TypeExprKind::Slice(_)
                 | TypeExprKind::Optional(_)
                 | TypeExprKind::Queue(_)
+                | TypeExprKind::Table(_)
                 | TypeExprKind::Named { .. } => fx.type_of(&c.ty, TypePlace::Value, &c.name),
             };
             fx.flush()?;
@@ -3342,7 +3405,7 @@ fn check_function_in(p: &Program, an: &mut Annot, m: usize, item: usize, calls: 
             fx.is_test = true;
             (&[], &t.body)
         }
-        Item::Struct(_) | Item::Enum(_) | Item::Const(_) => return Ok(()),
+        Item::Struct(_) | Item::Enum(_) | Item::Const(_) | Item::Number(_) => return Ok(()),
     };
     fx.declared = collect_declared(params, body);
     let ends = fx.statements(body)?;

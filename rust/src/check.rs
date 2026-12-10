@@ -9,7 +9,7 @@ use std::iter::once;
 use crate::ast::*;
 use crate::builtins::{is_builtin, is_future_word};
 use crate::error::{At, CompileError, Lookup, Pos, Result};
-use crate::types::{builtin_type, Type, BUILTIN_ENUMS, BUILTIN_STRUCTS, BUILTIN_TYPE_NAMES};
+use crate::types::{builtin_type, IntK, Type, BUILTIN_ENUMS, BUILTIN_STRUCTS, BUILTIN_TYPE_NAMES};
 
 pub struct ModInfo {
     /// The module path: `main`, `net.http`.
@@ -26,6 +26,15 @@ pub struct ModInfo {
     pub items: HashMap<String, ItemRef>,
     /// `m_` or `m_net__http__`.
     pub c_prefix: String,
+    /// The package it is in (SPEC.md section 12.4): 0 for the first
+    /// package, whose tests run.
+    pub package: usize,
+    /// For a used package's module, its package's name and a `.`, which
+    /// its own `use`s start from; empty in the first package.
+    pub prefix: String,
+    /// The names of the packages its package uses, whose modules it may
+    /// `use` by their full paths.
+    pub used_packages: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,6 +43,15 @@ pub enum ItemRef {
     Struct(usize),
     Enum(usize),
     Const(usize),
+    Number(usize),
+}
+
+/// A number type (SPEC.md section 5.3).
+pub struct NumberInfo {
+    pub module: usize,
+    pub name: String,
+    pub public: bool,
+    pub base: IntK,
 }
 
 pub struct StructInfo {
@@ -83,6 +101,11 @@ pub struct FuncInfo {
     pub fails_text: String,
     pub result: Type,
     pub fails: Option<usize>,
+    /// The limit of `recurses N` (SPEC.md section 8.8), once checked.
+    pub recurses: Option<u32>,
+    /// The cycle of calls the function is in, by number, once step 10
+    /// has found it: functions in one cycle share it.
+    pub cycle: Option<usize>,
 }
 
 pub struct ConstInfo {
@@ -210,6 +233,7 @@ pub struct Program {
     pub modules: Vec<ModInfo>,
     pub structs: Vec<StructInfo>,
     pub enums: Vec<EnumInfo>,
+    pub numbers: Vec<NumberInfo>,
     pub funcs: Vec<FuncInfo>,
     pub consts: Vec<ConstInfo>,
     pub tests: Vec<TestInfo>,
@@ -354,8 +378,13 @@ impl Program {
                 Some(EnumInfo { module: Some(owner), name, .. }) => self.qualify(*owner, name, m),
                 None => "unknown".to_string(),
             },
+            Type::Number(id, _) => match self.numbers.get(*id) {
+                Some(n) => self.qualify(n.module, &n.name, m),
+                None => "unknown".to_string(),
+            },
             Type::Handle(h) => h.name().to_string(),
             Type::Queue(e) => format!("queue of {}", self.show_bare(e, m)),
+            Type::Table(e) => format!("table of {}", self.show_bare(e, m)),
             Type::Void => "void".to_string(),
             Type::Str => "a string".to_string(),
             Type::IntLit => "a whole number".to_string(),
@@ -379,8 +408,10 @@ impl Program {
             | Type::Optional(_)
             | Type::Struct(_)
             | Type::Enum(_)
+            | Type::Number(..)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::NoneLit
             | Type::Unknown => format!("`{}`", self.show_bare(t, m)),
@@ -430,11 +461,24 @@ impl Program {
     }
 
     /// The `${modules}` sentence of `unknown_module`.
-    pub fn modules_sentence(&self) -> String {
+    /// The modules module `m` may use, as it names them (SPEC.md section
+    /// 12.4), in a sentence.
+    pub fn modules_sentence(&self, m: usize) -> String {
         if self.single_file {
             return String::new();
         }
-        let paths: Vec<String> = self.modules.iter().map(|m| m.path.clone()).collect();
+        let Some(from) = self.modules.get(m) else { return String::new() };
+        let paths: Vec<String> = self
+            .modules
+            .iter()
+            .filter_map(|md| {
+                if md.package == from.package {
+                    return Some(md.path.strip_prefix(from.prefix.as_str()).unwrap_or(&md.path).to_string());
+                }
+                let name = md.prefix.strip_suffix('.')?;
+                from.used_packages.iter().any(|u| u == name).then(|| md.path.clone())
+            })
+            .collect();
         format!("The modules are {}.", list_and(&paths))
     }
 
@@ -480,18 +524,23 @@ impl Program {
                 }
                 Type::Optional(std::rc::Rc::new(e))
             }
-            TypeExprKind::Queue(inner) => {
+            TypeExprKind::Queue(inner) | TypeExprKind::Table(inner) => {
                 // a handle, held where any handle may be (SPEC.md section 5)
                 let ok = top && matches!(place, TypePlace::Param | TypePlace::Result | TypePlace::Var | TypePlace::Convert);
                 let e = self.resolve(inner, m, place, false, owner, errs);
                 if e.unknown() {
                     return Type::Unknown;
                 }
-                let t = Type::Queue(std::rc::Rc::new(e));
+                let table = matches!(te.kind, TypeExprKind::Table(_));
+                let t = if table { Type::Table(std::rc::Rc::new(e)) } else { Type::Queue(std::rc::Rc::new(e)) };
                 if !ok {
                     let bare = self.show_bare(&t, m);
                     let shown = format!("`{bare}`");
-                    let example = if owner.is_empty() { "messages" } else { owner };
+                    let example = match (owner.is_empty(), table) {
+                        (false, _) => owner,
+                        (true, true) => "entries",
+                        (true, false) => "messages",
+                    };
                     errs.push(CompileError::new(
                         "handle_in_value",
                         te.pos,
@@ -533,11 +582,12 @@ impl Program {
         match module.items.get(name) {
             Some(ItemRef::Struct(id)) => return Type::Struct(*id),
             Some(ItemRef::Enum(id)) => return Type::Enum(*id),
+            Some(ItemRef::Number(id)) => return self.number_type(*id),
             Some(ItemRef::Func(_) | ItemRef::Const(_)) | None => {}
         }
         let mut candidates: Vec<&str> = BUILTIN_TYPE_NAMES.iter().copied().filter(|n| *n != "str").collect();
         for (n, item) in &module.items {
-            if matches!(item, ItemRef::Struct(_) | ItemRef::Enum(_)) {
+            if matches!(item, ItemRef::Struct(_) | ItemRef::Enum(_) | ItemRef::Number(_)) {
                 candidates.push(n);
             }
         }
@@ -559,7 +609,7 @@ impl Program {
 
     fn qualified_type(&self, use_name: &str, use_pos: Pos, name: &str, pos: Pos, m: usize, errs: &mut Errors) -> Type {
         let Some(&target) = self.modules.get(m).and_then(|md| md.use_names.get(use_name)) else {
-            let modules = self.modules_sentence();
+            let modules = self.modules_sentence(m);
             errs.push(CompileError::new("unknown_module", use_pos, &[("module", use_name), ("modules", &modules)]));
             return Type::Unknown;
         };
@@ -572,6 +622,7 @@ impl Program {
         let (t, public) = match self.modules.get(target).and_then(|md| md.items.get(name)) {
             Some(ItemRef::Struct(id)) => (Type::Struct(*id), public(self.structs.get(*id).map(|s| s.public), errs)),
             Some(ItemRef::Enum(id)) => (Type::Enum(*id), public(self.enums.get(*id).map(|e| e.public), errs)),
+            Some(ItemRef::Number(id)) => (self.number_type(*id), public(self.numbers.get(*id).map(|n| n.public), errs)),
             Some(ItemRef::Func(_) | ItemRef::Const(_)) | None => {
                 errs.push(CompileError::new("unknown_type", pos, &[("name", &format!("{use_name}.{name}"))]));
                 return Type::Unknown;
@@ -582,6 +633,11 @@ impl Program {
             return Type::Unknown;
         }
         t
+    }
+
+    /// Number type `id` (SPEC.md section 5.3).
+    pub fn number_type(&self, id: usize) -> Type {
+        self.numbers.get(id).map_or(Type::Unknown, |n| Type::Number(id, n.base))
     }
 
     /// Resolves a type without reporting anything (for signatures used
@@ -631,6 +687,7 @@ pub fn check_keeping(modules: Vec<ModInfo>, single_file: bool, program: bool, te
                 data: vec![None; variants.len()],
             })
             .collect(),
+        numbers: Vec::new(),
         funcs: Vec::new(),
         consts: Vec::new(),
         tests: Vec::new(),
@@ -697,7 +754,7 @@ fn checks(p: &mut Program, program: bool, testing: bool) -> Result<()> {
                 let texts = f.params.iter().map(|q| q.ty.text.clone()).collect();
                 let result_text = f.result.as_ref().map_or(String::new(), |t| t.text.clone());
                 let fails_text = f.fails.as_ref().map_or(String::new(), |t| t.text.clone());
-                let info = FuncInfo { module: m, item: i, name: f.name.clone(), public: f.public, realtime: f.realtime, params, texts, result_text, fails_text, result, fails };
+                let info = FuncInfo { module: m, item: i, name: f.name.clone(), public: f.public, realtime: f.realtime, params, texts, result_text, fails_text, result, fails, recurses: None, cycle: None };
                 p.func_of.insert((m, i), p.funcs.len());
                 p.funcs.push(info);
             }
@@ -715,20 +772,27 @@ fn checks(p: &mut Program, program: bool, testing: bool) -> Result<()> {
     let mut mentioned: Vec<HashSet<String>> = vec![HashSet::new(); p.modules.len()];
     let mut node = 0;
     let mut node_name: Vec<(usize, String)> = Vec::new();
+    let mut node_func: Vec<Option<usize>> = Vec::new();
     let mut func_node: HashMap<usize, usize> = HashMap::new();
     let mut units: Vec<(usize, usize)> = Vec::new();
     for (m, module) in p.modules.iter().enumerate() {
         for (i, item) in module.ast.items.iter().enumerate() {
             match item {
                 Item::Function(_) => {
-                    func_node.insert(*p.func_of.lookup(&(m, i))?, node);
+                    let f = *p.func_of.lookup(&(m, i))?;
+                    func_node.insert(f, node);
+                    node_func.push(Some(f));
                     node_name.push((m, item.name().map_or(String::new(), |n| n.0.to_string())));
                 }
                 Item::Test(_) => {
-                    p.tests.push(TestInfo { module: m, item: i });
+                    // only the first package's tests run (SPEC.md section 12.4)
+                    if module.package == 0 {
+                        p.tests.push(TestInfo { module: m, item: i });
+                    }
+                    node_func.push(None);
                     node_name.push((m, String::new()));
                 }
-                Item::Struct(_) | Item::Enum(_) | Item::Const(_) => continue,
+                Item::Struct(_) | Item::Enum(_) | Item::Const(_) | Item::Number(_) => continue,
             }
             node += 1;
             units.push((m, i));
@@ -760,7 +824,7 @@ fn checks(p: &mut Program, program: bool, testing: bool) -> Result<()> {
     let main_module = p.modules.iter().position(|md| md.path == "main");
     let main_fn = main_module.and_then(|m| p.modules.get(m)).and_then(|md| match md.items.get("main") {
         Some(ItemRef::Func(f)) => Some(*f),
-        Some(ItemRef::Struct(_) | ItemRef::Enum(_) | ItemRef::Const(_)) | None => None,
+        Some(ItemRef::Struct(_) | ItemRef::Enum(_) | ItemRef::Const(_) | ItemRef::Number(_)) | None => None,
     });
     match main_fn {
         None if program && !testing => {
@@ -793,8 +857,24 @@ fn checks(p: &mut Program, program: bool, testing: bool) -> Result<()> {
         }
     }
 
-    // Step 10: recursion.
-    if let Some((from, to, pos)) = find_recursion(node, &calls) {
+    // Step 10: recursion (SPEC.md section 8.8).
+    let cycles = cycles_of(node, &calls);
+    let header = |p: &Program, n: usize| -> Result<Option<(usize, u64, String, Pos)>> {
+        let Some(f) = *node_func.at(n)? else { return Ok(None) };
+        let info = p.funcs.at(f)?;
+        let Item::Function(decl) = p.module(info.module)?.ast.items.at(info.item)? else {
+            return Err(CompileError::bug(Pos::START));
+        };
+        Ok(decl.recurses.as_ref().map(|r| (f, r.value, r.text.clone(), r.pos)))
+    };
+    let mut unbounded = None;
+    for &(from, to, pos) in &calls {
+        if cycles.at(from)?.is_some() && cycles.at(from)? == cycles.at(to)? && header(p, from)?.is_none() {
+            unbounded = Some((from, to, pos));
+            break;
+        }
+    }
+    if let Some((from, to, pos)) = unbounded {
         let (m, caller) = node_name.at(from)?;
         let caller_shown = if caller.is_empty() { "this test".to_string() } else { caller.clone() };
         let in_test: &[(&str, &str)] = if caller.is_empty() { &[("in_test", "1")] } else { &[] };
@@ -810,7 +890,101 @@ fn checks(p: &mut Program, program: bool, testing: bool) -> Result<()> {
         };
         return Err(p.error_in(*m, e));
     }
+    for n in 0..node {
+        let Some((f, value, text, pos)) = header(p, n)? else { continue };
+        let Some(cycle) = *cycles.at(n)? else {
+            let (m, name) = node_name.at(n)?;
+            let e = CompileError::new("recursion.unneeded", pos, &[("fn", name), ("text", &text)]);
+            return Err(p.error_in(*m, e));
+        };
+        let info = p.funcs.at_mut(f)?;
+        info.recurses = u32::try_from(value).ok();
+        info.cycle = Some(cycle);
+    }
     Ok(())
+}
+
+/// For each node, the cycle of calls it is in, by number: nodes that
+/// reach each other share one, and a node that calls itself has one of
+/// its own. `None` for a node in no cycle. Tarjan's algorithm, kept on a
+/// stack of its own rather than the compiler's.
+fn cycles_of(count: usize, calls: &[(usize, usize, Pos)]) -> Vec<Option<usize>> {
+    let mut edges = vec![Vec::new(); count];
+    let mut looped = vec![false; count];
+    for &(from, to, _) in calls {
+        if let Some(out) = edges.get_mut(from) {
+            out.push(to);
+        }
+        if from == to {
+            if let Some(l) = looped.get_mut(from) {
+                *l = true;
+            }
+        }
+    }
+    let mut index = vec![usize::MAX; count];
+    let mut low = vec![0usize; count];
+    let mut on_stack = vec![false; count];
+    let mut stack: Vec<usize> = Vec::new();
+    let mut found: Vec<Option<usize>> = vec![None; count];
+    let mut next_index = 0;
+    let mut next_cycle = 0;
+    for start in 0..count {
+        if index.get(start) != Some(&usize::MAX) {
+            continue;
+        }
+        // (node, how many of its edges are done)
+        let mut work: Vec<(usize, usize)> = vec![(start, 0)];
+        while let Some(&mut (v, ref mut done)) = work.last_mut() {
+            if *done == 0 && index.get(v) == Some(&usize::MAX) {
+                if let (Some(i), Some(l), Some(o)) = (index.get_mut(v), low.get_mut(v), on_stack.get_mut(v)) {
+                    (*i, *l, *o) = (next_index, next_index, true);
+                }
+                next_index += 1;
+                stack.push(v);
+            }
+            let out = edges.get(v).map_or(&[] as &[usize], Vec::as_slice);
+            if let Some(&w) = out.get(*done) {
+                *done += 1;
+                if index.get(w) == Some(&usize::MAX) {
+                    work.push((w, 0));
+                } else if on_stack.get(w) == Some(&true) {
+                    let wi = index.get(w).copied().unwrap_or(0);
+                    if let Some(l) = low.get_mut(v) {
+                        *l = (*l).min(wi);
+                    }
+                }
+                continue;
+            }
+            work.pop();
+            let lv = low.get(v).copied().unwrap_or(0);
+            if let Some(&(parent, _)) = work.last() {
+                if let Some(l) = low.get_mut(parent) {
+                    *l = (*l).min(lv);
+                }
+            }
+            if Some(&lv) == index.get(v) {
+                let mut members = Vec::new();
+                while let Some(w) = stack.pop() {
+                    if let Some(o) = on_stack.get_mut(w) {
+                        *o = false;
+                    }
+                    members.push(w);
+                    if w == v {
+                        break;
+                    }
+                }
+                if members.len() > 1 || looped.get(v) == Some(&true) {
+                    for w in members {
+                        if let Some(c) = found.get_mut(w) {
+                            *c = Some(next_cycle);
+                        }
+                    }
+                    next_cycle += 1;
+                }
+            }
+        }
+    }
+    found
 }
 
 fn check_uses(p: &mut Program, m: usize) -> Result<()> {
@@ -827,11 +1001,24 @@ fn check_uses(p: &mut Program, m: usize) -> Result<()> {
         if p.single_file {
             return err("unknown_module.single_file", first_pos, &[]);
         }
-        if path == own_path {
+        // a module of its own package, by its path there, or of a package
+        // its package uses, by its full path (SPEC.md section 12.4)
+        let (package, prefix, used) = {
+            let md = p.module(m)?;
+            (md.package, md.prefix.clone(), md.used_packages.clone())
+        };
+        let own = format!("{prefix}{path}");
+        if own == own_path {
             return err("unknown_module.self", first_pos, &[]);
         }
-        let Some(target) = p.modules.iter().position(|md| md.path == path) else {
-            let modules = p.modules_sentence();
+        let first_part = path.split('.').next().unwrap_or("");
+        let used_prefix = format!("{first_part}.");
+        let target = p.modules.iter().position(|md| md.package == package && md.path == own).or_else(|| {
+            let visible = used.iter().any(|u| u == first_part);
+            p.modules.iter().position(|md| visible && md.prefix == used_prefix && md.path == path)
+        });
+        let Some(target) = target else {
+            let modules = p.modules_sentence(m);
             return err("unknown_module", first_pos, &[("module", &path), ("modules", &modules)]);
         };
         if let Some(first) = seen.get(&name) {
@@ -892,6 +1079,8 @@ fn module_cycle(p: &Program) -> Option<(usize, CompileError)> {
 }
 
 fn item_names(p: &mut Program, m: usize) -> Result<()> {
+    // names are made of the words of the module's own package
+    crate::words::select(p.module(m)?.package);
     let mut names: HashMap<String, (&'static str, Pos)> = HashMap::new();
     for u in &p.module(m)?.ast.uses {
         names.entry(u.name().to_string()).or_insert(("module name", u.pos()));
@@ -919,6 +1108,7 @@ fn item_names(p: &mut Program, m: usize) -> Result<()> {
             Item::Struct(_) => ItemRef::Struct(usize::MAX),
             Item::Enum(_) => ItemRef::Enum(usize::MAX),
             Item::Const(_) => ItemRef::Const(usize::MAX),
+            Item::Number(_) => ItemRef::Number(usize::MAX),
             Item::Test(_) => continue,
         };
         items.insert(name.to_string(), r);
@@ -962,6 +1152,12 @@ fn item_names(p: &mut Program, m: usize) -> Result<()> {
                 items.insert(c.name.clone(), ItemRef::Const(p.consts.len()));
                 p.consts.push(ConstInfo { module: m, item: 0, name: c.name.clone(), public: c.public, ty: Type::Unknown });
             }
+            Item::Number(n) => {
+                items.insert(n.name.clone(), ItemRef::Number(p.numbers.len()));
+                // a base that isn't an integer type is reported in step 5
+                let base = builtin_type(&n.base).and_then(|t| t.int()).unwrap_or(IntK::U64);
+                p.numbers.push(NumberInfo { module: m, name: n.name.clone(), public: n.public, base });
+            }
             Item::Test(_) => {}
         }
     }
@@ -983,6 +1179,7 @@ fn count_fns(module: &Module) -> usize {
 }
 
 fn declarations(p: &mut Program, m: usize) -> Result<()> {
+    crate::words::select(p.module(m)?.package);
     for (i, item) in p.modules.at(m)?.ast.items.iter().enumerate() {
         match item {
             Item::Struct(s) => {
@@ -1038,6 +1235,11 @@ fn declarations(p: &mut Program, m: usize) -> Result<()> {
                     p.structs.at_mut(id)?.fields = fields;
                 }
             }
+            Item::Number(n) => {
+                if !matches!(builtin_type(&n.base), Some(Type::Int(_))) {
+                    return err("number_base", n.base_pos, &[("name", &n.name), ("base", &n.base)]);
+                }
+            }
             Item::Function(_) | Item::Const(_) | Item::Test(_) => {}
         }
     }
@@ -1052,12 +1254,14 @@ fn contained_structs(enums: &[EnumInfo], t: &Type, out: &mut Vec<usize>) {
         // a choice holds its variants' data
         Type::Enum(id) => out.extend(enums.get(*id).into_iter().flat_map(|info| info.data.iter().flatten())),
         Type::Int(_)
+        | Type::Number(..)
         | Type::F32
         | Type::F64
         | Type::Bool
         | Type::Slice(_)
         | Type::Handle(_)
         | Type::Queue(_)
+        | Type::Table(_)
         | Type::Void
         | Type::Str
         | Type::IntLit
@@ -1102,7 +1306,9 @@ fn recursive_types(p: &Program) -> Result<()> {
         let declared = match (p.module(module)?.ast.items.at(s.item)?, s.variant) {
             (Item::Struct(decl), None) => &decl.fields,
             (Item::Enum(decl), Some(k)) => &decl.variants.at(k)?.fields,
-            (Item::Struct(_) | Item::Enum(_) | Item::Function(_) | Item::Const(_) | Item::Test(_), _) => continue,
+            (Item::Struct(_) | Item::Enum(_) | Item::Function(_) | Item::Const(_) | Item::Number(_) | Item::Test(_), _) => {
+                continue
+            }
         };
         for ((fname, _), (_, _, te)) in s.fields.iter().zip(declared) {
             let mut inner = Vec::new();
@@ -1115,17 +1321,6 @@ fn recursive_types(p: &Program) -> Result<()> {
         }
     }
     Ok(())
-}
-
-/// The first call in check order that is part of a cycle, if any.
-fn find_recursion(count: usize, calls: &[(usize, usize, Pos)]) -> Option<(usize, usize, Pos)> {
-    let mut edges = vec![Vec::new(); count];
-    for &(from, to, _) in calls {
-        if let Some(out) = edges.get_mut(from) {
-            out.push(to);
-        }
-    }
-    calls.iter().find(|&&(from, to, _)| reaches(&edges, to, from)).copied()
 }
 
 /// Every name a module's code starts a path or a type with: the use names
@@ -1280,10 +1475,20 @@ mod tests {
         assert!(!reaches(&edges, 2, 0));
         assert!(reaches(&edges, 3, 3));
         assert!(!reaches(&edges, 9, 0), "an unknown start reaches nothing");
-        let calls = [(0, 1, Pos::START), (1, 0, Pos { line: 2, col: 1 }), (2, 2, Pos { line: 3, col: 1 })];
-        assert_eq!(find_recursion(3, &calls).map(|c| c.0), Some(0));
-        assert_eq!(find_recursion(3, &calls[2..]).map(|c| c.0), Some(2));
-        assert_eq!(find_recursion(3, &[(0, 1, Pos::START)]), None);
+    }
+
+    #[test]
+    fn cycles_are_the_nodes_that_reach_each_other() {
+        let at = |line| Pos { line, col: 1 };
+        let calls = [(0, 1, at(1)), (1, 0, at(2)), (2, 2, at(3)), (3, 0, at(4)), (1, 4, at(5)), (4, 5, at(6)), (5, 4, at(7))];
+        let found = cycles_of(6, &calls);
+        assert_eq!(found[0], found[1]);
+        assert!(found[0].is_some() && found[2].is_some() && found[4].is_some());
+        assert_ne!(found[0], found[2]);
+        assert_ne!(found[0], found[4]);
+        assert_eq!(found[4], found[5]);
+        assert_eq!(found[3], None, "3 calls into a cycle but is in none");
+        assert_eq!(cycles_of(2, &[(0, 1, at(1))]), vec![None, None]);
     }
 
     #[test]

@@ -6,15 +6,15 @@ constant path: array of u8 =
   bytes_of(text: "one.txt");
 
 function main
- mutable table: file_table =
+ mutable files: file_table =
    file_table_create(
    capacity: 4) otherwise
   return;
  end otherwise
  let place: u64 =
-   file_table_create_file(inout table,
+   file_table_create_file(inout files,
    path) otherwise
-  file_table_close(sink table) otherwise
+  file_table_close(sink files) otherwise
    return;
   end otherwise
   return;
@@ -23,15 +23,15 @@ function main
  print(text: "\n");
  let next: u64 = add(place, 1);
  _ =
-   file_table_write(inout table,
+   file_table_write(inout files,
    place: next, bytes: path) otherwise
   print(text: "not written\n");
-  file_table_close(sink table) otherwise
+  file_table_close(sink files) otherwise
    return;
   end otherwise
   return;
  end otherwise
- file_table_close(sink table) otherwise
+ file_table_close(sink files) otherwise
   return;
  end otherwise
 end function

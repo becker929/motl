@@ -1,0 +1,2 @@
+error: not_realtime at 4:15: A realtime function can't recurse.
+  help: Real-time code takes a fixed time for each block, and a trap on the audio thread stops the sound. Write the walk with a loop and a stack of your own, or do it outside the realtime function.

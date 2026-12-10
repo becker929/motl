@@ -1,2 +1,2 @@
 error: syntax_error at 3:16: Expected a type, found `5`.
-  help: Types are names like `i64`, `u8`, `f64` and `bool`, arrays like `array 16 of u8`, slices like `slice of u8` (parameters only), optionals like `optional i64`, and queues like `queue of u64`.
+  help: Types are names like `i64`, `u8`, `f64` and `bool`, arrays like `array 16 of u8`, slices like `slice of u8` (parameters only), optionals like `optional i64`, queues like `queue of u64`, and tables like `table of u32`.

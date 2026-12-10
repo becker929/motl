@@ -130,10 +130,15 @@ pub enum Type {
     Struct(usize),
     /// An enum, by its index in the program's enum table.
     Enum(usize),
+    /// A number type (SPEC.md section 5.3), by its index in the program's
+    /// number table, with its base.
+    Number(usize, IntK),
     Handle(HandleK),
     /// `queue of T`, a handle that carries messages of type T between
     /// threads (SPEC.md section 9.7).
     Queue(Rc<Type>),
+    /// `table of T` (SPEC.md section 9.10)
+    Table(Rc<Type>),
     Void,
     /// A string literal.
     Str,
@@ -151,8 +156,38 @@ pub enum Type {
 }
 
 impl Type {
+    /// An integer type, or a number type (SPEC.md section 5.3).
     pub fn is_int(&self) -> bool {
-        matches!(self, Type::Int(_))
+        matches!(self, Type::Int(_) | Type::Number(..))
+    }
+    pub fn is_number_type(&self) -> bool {
+        matches!(self, Type::Number(..))
+    }
+    /// The type a number type stands for in C and at run time: its base.
+    /// Every other type is itself, with number types inside it replaced.
+    pub fn plain(&self) -> Type {
+        match self {
+            Type::Number(_, k) => Type::Int(*k),
+            Type::Array(n, e) => Type::Array(*n, Rc::new(e.plain())),
+            Type::Slice(e) => Type::Slice(Rc::new(e.plain())),
+            Type::Optional(e) => Type::Optional(Rc::new(e.plain())),
+            Type::Queue(e) => Type::Queue(Rc::new(e.plain())),
+            Type::Table(e) => Type::Table(Rc::new(e.plain())),
+            other @ (Type::Int(_)
+            | Type::F32
+            | Type::F64
+            | Type::Bool
+            | Type::Struct(_)
+            | Type::Enum(_)
+            | Type::Handle(_)
+            | Type::Void
+            | Type::Str
+            | Type::IntLit
+            | Type::FloatLit
+            | Type::NoneLit
+            | Type::FillLit
+            | Type::Unknown) => other.clone(),
+        }
     }
     pub fn is_float(&self) -> bool {
         matches!(self, Type::F32 | Type::F64)
@@ -161,11 +196,11 @@ impl Type {
         self.is_int() || self.is_float()
     }
     pub fn is_handle(&self) -> bool {
-        matches!(self, Type::Handle(_) | Type::Queue(_))
+        matches!(self, Type::Handle(_) | Type::Queue(_) | Type::Table(_))
     }
     pub fn int(&self) -> Option<IntK> {
         match self {
-            Type::Int(k) => Some(*k),
+            Type::Int(k) | Type::Number(_, k) => Some(*k),
             Type::F32
             | Type::F64
             | Type::Bool
@@ -176,6 +211,7 @@ impl Type {
             | Type::Enum(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -191,7 +227,7 @@ impl Type {
     pub fn array_elem(&self) -> Option<&Type> {
         match self {
             Type::Array(_, e) | Type::Slice(e) => Some(e),
-            Type::Int(_)
+            Type::Int(_) | Type::Number(..)
             | Type::F32
             | Type::F64
             | Type::Bool
@@ -200,6 +236,7 @@ impl Type {
             | Type::Enum(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -214,7 +251,7 @@ impl Type {
     pub fn slice_elem(&self) -> Option<&Type> {
         match self {
             Type::Slice(e) => Some(e),
-            Type::Int(_)
+            Type::Int(_) | Type::Number(..)
             | Type::F32
             | Type::F64
             | Type::Bool
@@ -224,6 +261,7 @@ impl Type {
             | Type::Enum(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -249,7 +287,7 @@ impl Type {
     /// The width in bits of a number type.
     pub fn bits(&self) -> Option<u32> {
         match self {
-            Type::Int(k) => Some(k.bits()),
+            Type::Int(k) | Type::Number(_, k) => Some(k.bits()),
             Type::F32 => Some(32),
             Type::F64 => Some(64),
             Type::Bool
@@ -260,6 +298,7 @@ impl Type {
             | Type::Enum(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -273,7 +312,7 @@ impl Type {
     /// The suffix the runtime uses for this number type: `i64`, `f32`.
     pub fn suffix(&self) -> &'static str {
         match self {
-            Type::Int(k) => k.name(),
+            Type::Int(k) | Type::Number(_, k) => k.name(),
             Type::F32 => "f32",
             Type::F64 => "f64",
             Type::Bool
@@ -284,6 +323,7 @@ impl Type {
             | Type::Enum(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit

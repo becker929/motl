@@ -248,6 +248,7 @@ impl Parser<'_> {
                 TokenKind::Keyword("struct") => Ok(Item::Struct(self.struct_decl(true)?)),
                 TokenKind::Keyword("choice") => Ok(Item::Enum(self.enum_decl(true)?)),
                 TokenKind::Keyword("constant") => Ok(Item::Const(self.const_decl(true)?)),
+                TokenKind::Keyword("number") => Ok(Item::Number(self.number_decl(true)?)),
                 TokenKind::Int(_)
                 | TokenKind::Float
                 | TokenKind::Str(_)
@@ -280,6 +281,10 @@ impl Parser<'_> {
             TokenKind::Keyword("constant") => {
                 self.starter(0)?;
                 Ok(Item::Const(self.const_decl(false)?))
+            }
+            TokenKind::Keyword("number") => {
+                self.starter(0)?;
+                Ok(Item::Number(self.number_decl(false)?))
             }
             TokenKind::Keyword("test") => {
                 self.starter(0)?;
@@ -362,10 +367,25 @@ impl Parser<'_> {
         } else {
             None
         };
+        let recurses = if self.is_kw("recurses") { Some(self.recurses()?) } else { None };
         let open = self.peek().pos;
         let mut body = self.body(1, "function", line, &[], open)?;
         body.close = self.end(0, "function", line)?;
-        Ok(Function { public, realtime, name, name_pos, params, result, fails, body })
+        Ok(Function { public, realtime, name, name_pos, params, result, fails, recurses, body })
+    }
+
+    /// `recurses INT`, at `recurses` (SPEC.md section 8.8).
+    fn recurses(&mut self) -> Result<Recurses> {
+        let pos = self.advance()?.pos;
+        let token = self.peek().clone();
+        let TokenKind::Int(value) = token.kind else {
+            return self.error("syntax.recurses_depth", &[]);
+        };
+        let Some(value) = value else {
+            return Err(CompileError::new("literal_overflow", token.pos, &[("text", &token.text)]));
+        };
+        self.advance()?;
+        Ok(Recurses { pos, value, text: token.text, value_pos: token.pos })
     }
 
     fn struct_decl(&mut self, public: bool) -> Result<StructDecl> {
@@ -435,6 +455,15 @@ impl Parser<'_> {
         Ok(ConstDecl { public, name, name_pos, ty, value })
     }
 
+    /// `number NAME is BASE` (SPEC.md section 5.3), at `number`.
+    fn number_decl(&mut self, public: bool) -> Result<NumberDecl> {
+        self.advance()?;
+        let (name, name_pos) = self.expect_ident("syntax.number_name", &[])?;
+        self.expect_kw("is", "syntax.number_is", &[("name", &name)])?;
+        let (base, base_pos) = self.expect_ident("syntax.number_base", &[("name", &name)])?;
+        Ok(NumberDecl { public, name, name_pos, base, base_pos })
+    }
+
     fn test_decl(&mut self) -> Result<TestDecl> {
         let line = self.advance()?.pos.line;
         let TokenKind::Str(desc) = self.peek().kind.clone() else {
@@ -454,7 +483,7 @@ impl Parser<'_> {
         t
     }
 
-    /// type = "array" [ INT ] "of" type | "slice" "of" type | "optional" type | "queue" "of" type | IDENT [ "." IDENT ]
+    /// type = "array" [ INT ] "of" type | "slice" "of" type | "optional" type | "queue" "of" type | "table" "of" type | IDENT [ "." IDENT ]
     fn type_inner(&mut self) -> Result<TypeExpr> {
         let first = self.peek().start;
         let pos = self.peek().pos;
@@ -490,6 +519,10 @@ impl Parser<'_> {
             self.advance()?;
             self.expect_kw("of", "syntax.queue_of", &[])?;
             TypeExprKind::Queue(Box::new(self.type_expr()?))
+        } else if self.is_kw("table") {
+            self.advance()?;
+            self.expect_kw("of", "syntax.table_of", &[])?;
+            TypeExprKind::Table(Box::new(self.type_expr()?))
         } else if let TokenKind::Ident(name) = self.peek().kind.clone() {
             let name_pos = self.advance()?.pos;
             if self.is_punct(Punct::Dot) {
@@ -518,7 +551,7 @@ impl Parser<'_> {
                 TokenKind::Keyword(k) if stops.contains(&k) => break,
                 TokenKind::Eof => return self.error("syntax.block_eof", v),
                 TokenKind::Keyword("function") => return self.error("syntax.block_fn", v),
-                TokenKind::Keyword("struct" | "choice" | "use" | "public" | "test" | "realtime") => {
+                TokenKind::Keyword("struct" | "choice" | "number" | "use" | "public" | "test" | "realtime") => {
                     return self.error("syntax.block_item", v)
                 }
                 TokenKind::Int(_)
@@ -754,7 +787,7 @@ impl Parser<'_> {
             match name.as_str() {
                 "final" | "static" | "val" => return self.error("syntax.foreign_const", n),
                 "int" | "long" | "short" | "float" | "double" | "string" | "char" | "auto" | "mut" | "integer"
-                | "number" | "boolean" => return self.error("syntax.foreign_type", n),
+                | "boolean" => return self.error("syntax.foreign_type", n),
                 _ => {}
             }
             if is_builtin(&name) {

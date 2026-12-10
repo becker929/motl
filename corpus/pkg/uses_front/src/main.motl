@@ -1,0 +1,19 @@
+// Uses a module of another package by
+// its full name. Its own module
+// `tokens` is not the used package's.
+use front_library.parser;
+use tokens;
+
+function main
+ let found: u64 =
+   parser.token_count(text: "abc");
+ print_u64(value: found);
+ print(text: "\n");
+ tokens.show();
+end function
+
+test "a test of the first package"
+ expect_equal(
+   got: parser.token_count(text: ""),
+   expected: 0);
+end test

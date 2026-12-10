@@ -1,0 +1,2 @@
+error: no_type_context at 6:6: The type of the values `table_create` makes room for isn't known here.
+  help: Hold the table in a `mutable` declared with its type, like `mutable names: table of u32 = table_create(capacity: 64) otherwise ... end otherwise`, or return it from a function whose result is a table.

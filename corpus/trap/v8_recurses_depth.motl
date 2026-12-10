@@ -1,0 +1,13 @@
+// expect: trap depth
+// A call deep_step than recurses says
+// traps before its statements run.
+function deep_step takes level: u64
+  recurses 5
+ print_u64(value: level);
+ print(text: "\n");
+ deep_step(level: add(level, 1));
+end function
+
+function main
+ deep_step(level: 1);
+end function

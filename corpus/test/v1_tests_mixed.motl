@@ -1,17 +1,17 @@
 // expect: test 1
-function add_one takes number: i64
+function add_one takes amount: i64
   returns i64
- return add(number, 1);
+ return add(amount, 1);
 end function
 
 test "first"
  print(text: "output from first\n");
- let got: i64 = add_one(number: 1);
+ let got: i64 = add_one(amount: 1);
  expect_equal(got, expected: 2);
 end test
 
 test "second"
- let got: i64 = add_one(number: 2);
+ let got: i64 = add_one(amount: 2);
  expect_equal(got, expected: 4);
 end test
 

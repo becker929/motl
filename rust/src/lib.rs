@@ -42,8 +42,11 @@ pub use error::{CompileError, Pos};
 pub use interp::{Ending, Options as RunOptions, Outcome};
 
 /// The stack the compiler runs on. The deepest program the parser accepts
-/// needs a small fraction of it, even in a debug build.
-pub const STACK_BYTES: usize = 64 << 20;
+/// needs a small fraction of it, even in a debug build. The interpreter
+/// runs on it too, and a recursion may go 10000 calls deep (SPEC.md
+/// section 8.8), each call a few frames of the interpreter's own. The
+/// system gives a thread's stack pages only as they are used.
+pub const STACK_BYTES: usize = 256 << 20;
 
 /// Checks one file, the module `main` (SPEC.md section 1). `line_path`
 /// is the path `#line` directives name. `testing` checks it for `motlc
@@ -90,8 +93,10 @@ pub fn check_text(bytes: &[u8], testing: bool) -> Result<(), CompileError> {
 
 /// Checks a package held in memory as `compile_package` does, and writes
 /// no C. `files` are its `motl.toml`, its `glossary.txt` if it has one, and
-/// its modules under `src/`, each by its path in the package. Nothing is
-/// read from disk.
+/// its modules under `src/`, each by its path in the package, and the
+/// files of the packages it uses, by their paths from it:
+/// `../front/src/parser.motl` (SPEC.md section 12.4). Nothing is read from
+/// disk.
 pub fn check_package_files(files: Vec<(String, Vec<u8>)>, testing: bool) -> Result<(), CompileError> {
     words::reset();
     let files: package::Overlay = files.into_iter().map(|(path, bytes)| (std::path::PathBuf::from(path), bytes)).collect();

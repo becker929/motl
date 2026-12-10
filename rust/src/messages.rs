@@ -441,7 +441,7 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "syntax.pub_item",
-        message: r#"Expected `function`, `realtime`, `struct`, `choice` or `constant` after `public`, found ${found}."#,
+        message: r#"Expected `function`, `realtime`, `struct`, `choice`, `number` or `constant` after `public`, found ${found}."#,
         help: r#"`public` makes a declaration visible to other modules: `public function parse takes text: slice of u8`."#,
         names: false,
     },
@@ -462,6 +462,12 @@ pub const TEMPLATES: &[Template] = &[
         message: r#"Expected a function name after `function`, found ${found}."#,
         help: r#"Function names are lowercase words like `greet` or `add_total`."#,
         names: true,
+    },
+    Template {
+        key: "syntax.recurses_depth",
+        message: r#"Expected a number after `recurses`, found ${found}."#,
+        help: r#"`recurses` says how many calls deep the function may go: `recurses 200`."#,
+        names: false,
     },
     Template {
         key: "syntax.fn_paren",
@@ -496,7 +502,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "syntax.type",
         message: r#"Expected a type, found ${found}."#,
-        help: r#"Types are names like `i64`, `u8`, `f64` and `bool`, arrays like `array 16 of u8`, slices like `slice of u8` (parameters only), optionals like `optional i64`, and queues like `queue of u64`."#,
+        help: r#"Types are names like `i64`, `u8`, `f64` and `bool`, arrays like `array 16 of u8`, slices like `slice of u8` (parameters only), optionals like `optional i64`, queues like `queue of u64`, and tables like `table of u32`."#,
         names: false,
     },
     Template {
@@ -521,6 +527,12 @@ pub const TEMPLATES: &[Template] = &[
         key: "syntax.queue_of",
         message: r#"Expected `of` after `queue`, found ${found}."#,
         help: r#"A queue type names the type of its messages: `queue of u64`."#,
+        names: false,
+    },
+    Template {
+        key: "syntax.table_of",
+        message: r#"Expected `of` after `table`, found ${found}."#,
+        help: r#"A table type names the type of its values, which are found by byte keys: `table of u32`."#,
         names: false,
     },
     Template {
@@ -582,6 +594,24 @@ pub const TEMPLATES: &[Template] = &[
         message: r#"Expected a name after `constant`, found ${found}."#,
         help: r#"Write `constant limit: u32 = 100;`."#,
         names: true,
+    },
+    Template {
+        key: "syntax.number_name",
+        message: r#"Expected a type name after `number`, found ${found}."#,
+        help: r#"A number type names its base integer type: `number node_id is u32`."#,
+        names: true,
+    },
+    Template {
+        key: "syntax.number_is",
+        message: r#"Expected `is` after `number ${name}`, found ${found}."#,
+        help: r#"A number type names its base integer type: `number ${name} is u32`."#,
+        names: false,
+    },
+    Template {
+        key: "syntax.number_base",
+        message: r#"Expected an integer type after `number ${name} is`, found ${found}."#,
+        help: r#"The base is one of `i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32` and `u64`: `number ${name} is u32`."#,
+        names: false,
     },
     Template {
         key: "syntax.const_colon",
@@ -1298,6 +1328,12 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "type_mismatch.number",
+        message: r#"${expected} is expected here, but this is ${actual}."#,
+        help: r#"A number type mixes with nothing, not even its base. Write `convert value to ${expected_bare}`."#,
+        names: false,
+    },
+    Template {
         key: "type_mismatch.fail_outside",
         message: r#"`${fn}` has no error type, so it can't `fail`."#,
         help: r#"Declare what it fails with: `function ${fn} ... fails parse_error`, after its parameters and result."#,
@@ -1433,6 +1469,12 @@ pub const TEMPLATES: &[Template] = &[
         key: "no_type_context.queue",
         message: r#"The type of the messages `queue_create` makes room for isn't known here."#,
         help: r#"Hold the queue in a `mutable` declared with its type, like `mutable notes: queue of u64 = queue_create(capacity: 64) otherwise ... end otherwise`, or return it from a function whose result is a queue."#,
+        names: false,
+    },
+    Template {
+        key: "no_type_context.table",
+        message: r#"The type of the values `table_create` makes room for isn't known here."#,
+        help: r#"Hold the table in a `mutable` declared with its type, like `mutable names: table of u32 = table_create(capacity: 64) otherwise ... end otherwise`, or return it from a function whose result is a table."#,
         names: false,
     },
     Template {
@@ -1628,6 +1670,12 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "number_base",
+        message: r#"The base of `${name}` must be an integer type, but `${base}` isn't one."#,
+        help: r#"A number type is an integer type of its own: `number ${name} is u32`. Its base is one of `i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32` and `u64`."#,
+        names: false,
+    },
+    Template {
         key: "recursive_type",
         message: r#"`${struct}` contains itself, through the field `${field}`."#,
         help: r#"A value can't contain itself, or it would be infinitely big. Store an index into an array instead."#,
@@ -1792,13 +1840,13 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "bad_config.unknown_key",
         message: r#"`${key}` is not a setting."#,
-        help: r#"The settings are `name`, `kind`, `stack_budget` and `lexicons`, in that order."#,
+        help: r#"The settings are `name`, `kind`, `stack_budget`, `lexicons` and, for a package that uses others, `uses`, in that order."#,
         names: false,
     },
     Template {
         key: "bad_config.order",
         message: r#"Expected `${expected_key}` here, found `${key}`."#,
-        help: r#"The settings are `name`, `kind`, `stack_budget` and `lexicons`, in that order, each once."#,
+        help: r#"The settings are `name`, `kind`, `stack_budget`, `lexicons` and, for a package that uses others, `uses`, in that order, each once."#,
         names: false,
     },
     Template {
@@ -1853,6 +1901,48 @@ pub const TEMPLATES: &[Template] = &[
         key: "bad_config.glossary_duplicate",
         message: r#"`${word}` is already defined on line ${line}."#,
         help: r#"Put every meaning of a word on adjacent lines, under its first."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.uses",
+        message: r#"`uses` must be a list of folders in quotes."#,
+        help: r#"Name each package's folder from this one, like `uses = ["../front"]`. Each part of the path is a name or `..`, separated by `/`."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.uses_twice",
+        message: r#"`${folder}` is listed twice."#,
+        help: r#"List each package once."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.uses_missing",
+        message: r#"`${folder}` is not a package."#,
+        help: r#"A package is a folder with a `motl.toml` and a `src` folder. Check the path: it starts from this package's folder."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.uses_program",
+        message: r#"`${name}` is a program, so no package can use it."#,
+        help: r#"A package may use only libraries. Move the code to share into a library, and use it from both."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.uses_cycle",
+        message: r#"Using `${name}` leads back to a package that uses it."#,
+        help: r#"Packages may not use each other in a cycle. Move what both need into a third package that both use."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.uses_same_name",
+        message: r#"Another package named `${name}` is already used, from `${folder}`."#,
+        help: r#"Package names must differ, since a used package's modules are named after it. Rename one of them in its `motl.toml`."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.uses_module",
+        message: r#"The module `${module}` starts with `${name}`, the name of a package this one uses."#,
+        help: r#"A used package's modules are named after it, like `${name}.parser`. Rename the folder or file of this package's module."#,
         names: false,
     },
     Template {
@@ -1995,14 +2085,32 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "recursion.self",
-        message: r#"`${fn}` calls itself."#,
-        help: r#"MotL has no recursion, so every program's stack use is known. Use a loop instead."#,
+        message: r#"`${fn}` calls itself, but doesn't say how deep it may go."#,
+        help: r#"Add `recurses` and a limit to its header, after `takes`, `returns` and `fails`: `recurses 200`. A call deeper than the limit stops the program, so its stack use is still known."#,
         names: false,
     },
     Template {
         key: "recursion.cycle",
-        message: r#"`${fn}` calls `${callee}`, which leads back to `${fn}`."#,
-        help: r#"MotL has no recursion, so every program's stack use is known. Use a loop instead."#,
+        message: r#"`${fn}` calls `${callee}`, which leads back to `${fn}`, but `${fn}` doesn't say how deep it may go."#,
+        help: r#"Every function in a cycle of calls says `recurses` and a limit in its header: `recurses 200`. A call deeper than the limit stops the program, so its stack use is still known."#,
+        names: false,
+    },
+    Template {
+        key: "recursion.unneeded",
+        message: r#"`${fn}` says `recurses ${text}`, but it never leads back to itself."#,
+        help: r#"Delete `recurses ${text}`. Only a function that calls itself, directly or through others, says it."#,
+        names: false,
+    },
+    Template {
+        key: "bad_depth",
+        message: r#"`recurses ${text}` is out of range."#,
+        help: r#"A function recurses from 1 to 10000 levels deep. Say how deep its input can go, like `recurses 200`."#,
+        names: false,
+    },
+    Template {
+        key: "not_realtime.recurses",
+        message: r#"A realtime function can't recurse."#,
+        help: r#"Real-time code takes a fixed time for each block, and a trap on the audio thread stops the sound. Write the walk with a loop and a stack of your own, or do it outside the realtime function."#,
         names: false,
     },
     Template {
@@ -2015,6 +2123,12 @@ pub const TEMPLATES: &[Template] = &[
         key: "stack_budget",
         message: r#"The deepest call path needs ${need} bytes of stack, over the budget of ${budget}: ${path}."#,
         help: r#"Raise `stack_budget` in `motl.toml`, or make the big local arrays on that path smaller."#,
+        names: false,
+    },
+    Template {
+        key: "stack_budget.cycle",
+        message: r#"`${fn}` is in a cycle of calls with no depth limit."#,
+        help: r#"This is a compiler bug: every function in a cycle says `recurses`, and its C checks the depth. Report it."#,
         names: false,
     },
     Template {

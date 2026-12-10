@@ -1,0 +1,5 @@
+name = "uses_broken"
+kind = "program"
+stack_budget = 262144
+lexicons = []
+uses = ["parts/broken_library"]

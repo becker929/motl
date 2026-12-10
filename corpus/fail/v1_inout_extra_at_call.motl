@@ -4,7 +4,7 @@ function show takes value: i64
 end function
 
 function main
- mutable number: i64 = 0;
- show(inout value: number);
- set number to 1;
+ mutable amount: i64 = 0;
+ show(inout value: amount);
+ set amount to 1;
 end function

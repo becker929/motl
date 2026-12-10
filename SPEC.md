@@ -1,8 +1,8 @@
 # MotL v0.8
 
-This is the language the compiler implements: MotL v0.8, as far as it is built. It is MotL v0.1 as described in the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB). v0.2 changed the syntax so every mark has one job and everything else is a word; v0.3 settled the decisions in DECISIONS.md (section 4); v0.4 adds what offline audio needs. It adds math operations, float printing, program arguments, choices with data and regions. v0.5 adds what real-time audio needs: real-time functions (section 8.6), threads (section 8.7), queues (section 9.7), standard input (section 9.1), the audio device (section 9.8) and MIDI input (section 9.9). v0.6 adds what the engine's friction log asked for: handlers on `set` (section 8.3), more index proofs (section 7.3), `file_remove` (section 9.2) and `argument_length` (section 9.5). v0.7 adds what the song's friction log asked for: file tables (section 9.2), regions that grow (section 9.6), guards that prove constants and `minimum` as a loop bound (section 7.3), and `u64` loops over literals (section 5.2). v0.8 begins epoch 2, the compiler in MotL. Its part 1 adds what a compiler written in MotL needs first: a string stands for its bytes where a `slice of u8` is expected (section 6), `print_error` (section 9.1), `folder_list` (section 9.2), a `let` that names a slice, and a condition kept in a `let` that proves an index (section 7.3). Where this file and the compilers disagree, this file wins. Where this file is unclear, fix this file first, then the compilers.
+This is the language the compiler implements: MotL v0.8, as far as it is built. It is MotL v0.1 as described in the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB). v0.2 changed the syntax so every mark has one job and everything else is a word; v0.3 settled the decisions in DECISIONS.md (section 4); v0.4 adds what offline audio needs. It adds math operations, float printing, program arguments, choices with data and regions. v0.5 adds what real-time audio needs: real-time functions (section 8.6), threads (section 8.7), queues (section 9.7), standard input (section 9.1), the audio device (section 9.8) and MIDI input (section 9.9). v0.6 adds what the engine's friction log asked for: handlers on `set` (section 8.3), more index proofs (section 7.3), `file_remove` (section 9.2) and `argument_length` (section 9.5). v0.7 adds what the song's friction log asked for: file tables (section 9.2), regions that grow (section 9.6), guards that prove constants and `minimum` as a loop bound (section 7.3), and `u64` loops over literals (section 5.2). v0.8 begins epoch 2, the compiler in MotL. Its part 1 adds what a compiler written in MotL needs first: a string stands for its bytes where a `slice of u8` is expected (section 6), `print_error` (section 9.1), `folder_list` (section 9.2), a `let` that names a slice, and a condition kept in a `let` that proves an index (section 7.3). Its part 2 adds number types (section 5.3), recursion with a stated depth (section 8.8), lookup tables (section 9.10) and packages that use packages (section 12.4). Where this file and the compilers disagree, this file wins. Where this file is unclear, fix this file first, then the compilers.
 
-v0.8 has integer and float types, booleans, fixed arrays, slices (as parameters and `let`s), structs, closed choices (whose variants may carry data), optionals, error unions, functions with parameter modes, move-only handles, threads that share only queues, modules and packages, tests, and a small runtime for standard input and output, files, sockets, memory, queues, time, program arguments, the audio device and MIDI. Anything not described here is absent.
+v0.8 has integer and float types, booleans, fixed arrays, slices (as parameters and `let`s), structs, closed choices (whose variants may carry data), optionals, number types, error unions, functions with parameter modes and bounded recursion, move-only handles, threads that share only queues, modules and packages, tests, and a small runtime for standard input and output, files, sockets, memory, queues, lookup tables, time, program arguments, the audio device and MIDI. Anything not described here is absent.
 
 Section 16 lists where this file narrows the design doc, and why.
 
@@ -140,7 +140,7 @@ These match `ident` but are keyword tokens, not identifiers:
 function takes returns fails let mutable set to if then else else_if while do for in until
 match when as end break continue return fail otherwise failure true false none some public use
 struct choice with constant inout sink test make convert truncate bitcast array slice optional
-of at from realtime together queue
+of at from realtime together queue recurses number is table
 ```
 
 ### Integer literals
@@ -154,19 +154,20 @@ EBNF. `{ value }` is zero or more, `[ value ]` is optional. Quoted strings are t
 ```
 file          = { use_decl } { item } ;
 use_decl      = "use" IDENT { "." IDENT } ";" ;
-item          = [ "public" ] ( function | struct_decl | choice_decl | constant_decl ) | test_decl ;
+item          = [ "public" ] ( function | struct_decl | choice_decl | number_decl | constant_decl ) | test_decl ;
 function      = [ "realtime" ] "function" IDENT [ "takes" param { "," param } ] [ "returns" type ] [ "fails" type ]
-                { statement } "end" "function" ;
+                [ "recurses" INT ] { statement } "end" "function" ;
 param         = [ mode ] IDENT ":" type ;
 mode          = "inout" | "sink" ;
 struct_decl   = "struct" IDENT field { field } "end" "struct" ;
 field         = IDENT ":" type ;
 choice_decl   = "choice" IDENT variant { variant } "end" "choice" ;
 variant       = IDENT [ "with" field { "," field } ] ;
+number_decl   = "number" IDENT "is" IDENT ;
 constant_decl = "constant" IDENT ":" type "=" expr ";" ;
 test_decl     = "test" STRING { statement } "end" "test" ;
 
-type          = "array" [ INT ] "of" type | "slice" "of" type | "optional" type | "queue" "of" type
+type          = "array" [ INT ] "of" type | "slice" "of" type | "optional" type | "queue" "of" type | "table" "of" type
               | IDENT [ "." IDENT ] ;
 
 statement     = fail_stmt | fail_free ;
@@ -228,7 +229,7 @@ A program still has one stored form: the text `motlc fmt` prints from its syntax
 
 - one space of indentation for each block: a function's or test's statements, a struct's fields and a choice's variants are one space in; the statements inside an `if`, `else`, `while`, `for` or `otherwise` are one space deeper than the statement that holds them; in a `match`, each `when` and the `else` are one space deeper than the `match`, and their statements one more;
 - one statement, field, variant, `when`, `else`, `else_if` or `end` per line; `otherwise fail;` stays on its statement's line, and a handler that only does `fail failure;` is stored that way;
-- lines up to 40 characters wide, so a file reads on a phone as it is stored. A longer line is wrapped: its next rows are two spaces deeper than it. A row may end after `(`, `,`, `=` or a `set`'s `to`, or before `then`, `do`, `else`, `returns`, `fails` or `takes`; a function's header breaks before `takes`, `returns` and `fails` first. A line with no break that fits stays wider. A comment too wide is broken between words, and a comment at the end of a line that would make it too wide goes above the line. `motlc fmt --fill` fills each paragraph of comments again;
+- lines up to 40 characters wide, so a file reads on a phone as it is stored. A longer line is wrapped: its next rows are two spaces deeper than it. A row may end after `(`, `,`, `=` or a `set`'s `to`, or before `then`, `do`, `else`, `returns`, `fails`, `recurses` or `takes`; a function's header breaks before `takes`, `returns`, `fails` and `recurses` first. A line with no break that fits stays wider. A comment too wide is broken between words, and a comment at the end of a line that would make it too wide goes above the line. `motlc fmt --fill` fills each paragraph of comments again;
 - spacing within a line as section 4.2 writes it: no space before `, ; : ) .` (but one between an integer and a `.`, as in `points at 0 .place`, since `0.place` would read as a number), none after `( .`, none between a name or `array` and its `(`, and one space between other tokens;
 - one blank line between items and after the `use` lines, comments where they were, and no labels that section 8.1 leaves out.
 
@@ -275,8 +276,10 @@ The first statement, value or type deeper than level 200 is `nesting_too_deep`, 
 | `optional T` | an optional: `some value` or `none` | compiler's choice |
 | a struct name | a struct value | compiler's choice |
 | a choice name | one of the choice's variants | compiler's choice |
+| a number type's name | a value of its base integer type, as a type of its own (section 5.3) | its base's C type |
 | `file` `file_table` `listener` `connection` `region` | move-only handles (section 7) | `motl_file` and so on |
 | `queue of T` | a move-only handle to a queue of messages of type T (section 9.7) | `motl_queue` |
+| `table of T` | a move-only handle to a lookup table from byte keys to values of type T (section 9.10) | `motl_table` |
 | `audio` | a move-only handle to an audio device (section 9.8) | `motl_audio` |
 | `midi` | a move-only handle to MIDI input (section 9.9) | `motl_midi` |
 | `midi_message` | a built-in struct: `status: u8`, `first: u8`, `second: u8` (section 9.9) | `motl_midi_message` |
@@ -284,11 +287,11 @@ The first statement, value or type deeper than level 200 is `nesting_too_deep`, 
 Every type except the handles is a **value type**: assigning or passing it copies it, and no two variables ever share storage. `midi_message` is a struct like one a program declares, except that the language declares it: its fields are read and set as any struct's (section 8.1), and `make midi_message(status: 144, first: 60, second: 100)` builds one (section 8.2).
 
 - `N` in `array N of T` is an `INT` from 1 to 4294967295. Otherwise `bad_array_size` at the `INT`.
-- `T` in `array N of T`, `slice of T` and `queue of T` is any value type except a slice. `T` in `optional T` is any value type except a slice or an optional. A slice there is `slice_position`; an optional there is `unknown_type` at `T` (`optional optional i64` is at the second `optional`).
+- `T` in `array N of T`, `slice of T`, `queue of T` and `table of T` is any value type except a slice. `T` in `optional T` is any value type except a slice or an optional. A slice there is `slice_position`; an optional there is `unknown_type` at `T` (`optional optional i64` is at the second `optional`).
 - A slice type is legal only as the type of a parameter, of a `let` (section 7.3), or of a `mutable` whose value is `region_take(...)` (section 9.6). Anywhere else: `slice_position` at the `slice`.
-- A handle type is legal only as the type of a parameter, a function result, or a `mutable`. Inside an array, struct field, optional, queue or constant, or as a `let`: `handle_in_value` at the type's name. A handle parameter must be `inout` or `sink`: otherwise `mode_mismatch` at the parameter's name.
+- A handle type is legal only as the type of a parameter, a function result, or a `mutable`. Inside an array, struct field, optional, queue, table or constant, or as a `let`: `handle_in_value` at the type's name. A handle parameter must be `inout` or `sink`: otherwise `mode_mismatch` at the parameter's name.
 - A struct may not contain itself, directly or through other structs, arrays, optionals or the data of a choice's variants: `recursive_type` at the type of the field that leads into the cycle, in the struct or variant declared first (in module order and source order) among those in the cycle; if it has several such fields, the first.
-- A type name is a built-in type, a struct or choice declared in this module, or `module.name` for a `public` struct or choice of a used module. Otherwise `unknown_type`.
+- A type name is a built-in type, a struct, choice or number type declared in this module, or `module.name` for a `public` one of a used module. Otherwise `unknown_type`.
 - A function result type may be any type except a slice. `fails E` names a choice type E, the error type.
 
 **Choices with data.** A variant may carry data: after its name, `with` and its fields, each `name: type`, separated by `,`:
@@ -327,6 +330,8 @@ Explicit conversions are written `convert value to TYPE`, `truncate value to TYP
 | choice → integer | exact, from the variant's ordinal (0, 1, 2…); a choice with no data only | not allowed | not allowed |
 | integer → choice | the variant with that ordinal; traps `conversion` if there is none; a choice with no data only | not allowed | not allowed |
 
+A number type (section 5.3) converts as its base does: it counts as an integer type in every row of the table, on either side. So `convert id to u32` is exact for a `node_id` whose base is `u32`, and `bitcast` goes between a number type and any integer or number type of its width.
+
 Any other pair, including converting a type to itself, is `bad_conversion` at the keyword.
 
 ### 5.2 Literal types
@@ -338,6 +343,30 @@ An integer literal has no type of its own. It takes the type **expected** where 
 - A float literal is rounded to the nearest value of its type. If that is infinite: `literal_range`. The compilers write float literals into the C as their source text with a suffix (`f` for `f32`), so the C compiler does the rounding.
 
 `none`, `fill(...)` and array literals also take their type from the expected type. A parameter's declared type is an expected type, so `file_open_read(path: array(255))` is a `type_mismatch`; so is an operation's argument (section 6). With no expected type at all: `no_type_context` at `none`, `fill` or `array`. With an expected type of the wrong kind (`none` where no optional is expected, `fill` or `array(1, 2)` where no array is expected): `type_mismatch` at it, saying what was expected.
+
+### 5.3 Number types
+
+A number type is an integer type of its own. It is declared as an item: `number node_id is u32`. Its values are those of its **base**, here `u32`, but it mixes with nothing: not its base, not another integer type, not another number type. So a node's number can't be added to a count by mistake, or passed where an edge's number is expected.
+
+```motl
+number node_id is u32
+
+function next_node
+  takes current: node_id returns node_id
+ return add(current, 1);
+end function
+```
+
+- The base is an integer type, `i8` to `u64`. Anything else: `number_base` at it.
+- `public number` makes it visible from other modules as `module.name`, as for a struct.
+- Nothing widens to a number type, and a number type widens to nothing (section 5.1). Giving a `u32` where a `node_id` is declared, or the reverse, is `type_mismatch`.
+- An integer literal takes a number type like any integer type, and must fit its base: `let first: node_id = 0;`.
+- Every operation that takes the base takes the number type, with every argument of that number type (section 6): `add(current, 1)` is a `node_id`, and `less(current, last)` compares two. `expect_equal` takes two of them too.
+- `convert`, `truncate` and `bitcast` go between a number type and the integer types, or another number type, by the integer rules (section 5.1).
+- A number type whose base is unsigned indexes an array or slice, as its base does (section 7.3): `nodes at current`.
+- A `for` range may count in a number type: `for current in first until last do`, both bounds of that type. A `match` takes one as it takes an integer.
+- Printing goes through a conversion: `print_u64(value: convert current to u64)`.
+- In C, a number type is its base type, and its values are its base's values.
 
 ## 6. Operations
 
@@ -466,7 +495,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 - **Naming a slice.** A `let` may name a slice: `let window: slice of f32 = samples from 2 until 6;`. Its value is what a `slice of T` parameter that isn't `inout` takes: `place from lo until hi`, a slice variable by name, a whole array of `T`, or for `slice of u8` a string (section 6). Anything else is `type_mismatch`, as for an argument. The name is a slice like a parameter: index it, loop over it, take its `length`, slice it again, and pass it on to a parameter that isn't `inout`. It is a `let`, so its elements can't be set through it (`not_assignable`), and it can't be passed `inout` (`not_a_place`).
 - **What a named slice views can't change while it is visible.** The root of its value, the first name of `place`, is fixed from the `let` to the end of the `let`'s block: setting any part of the root, or passing it `inout`, is `not_assignable` at the root's name (`not_assignable.viewed`). So the slice always holds what it held when it was named, whether the program reads the array through it or by its own name. A string or a constant never changes, and a slice of a slice is fixed through the first: the root of `window from 0 until 2` is `window`, and `samples` stays fixed while `window` is visible. To change the array, end the block first, or move the work with the slice into a function.
 - A slice named from a slice that a region gave (section 9.6) belongs to that region too: once the region is released, using it is `handle_used_after_close.slice`.
-- Indexing: `values at index` on an array or slice, where `index` is `u64` (narrower unsigned types widen; a signed index is `type_mismatch`). Indexing anything else: `not_indexable` at the `at`.
+- Indexing: `values at index` on an array or slice, where `index` is `u64` (narrower unsigned types widen, and so does a number type whose base is unsigned, section 5.3; a signed index is `type_mismatch`). Indexing anything else: `not_indexable` at the `at`.
 - **An index is proven or handled.** `values at index` is *proven* in range when one of these holds, where `values` is compared as written up to its `at`:
   1. `index` is an integer literal and `values` is an array longer than it.
   2. `index` is the variable of a `for index in lo until hi do` that holds the indexing, and `hi` is a **bound** of `values`:
@@ -486,7 +515,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 
 ### 7.4 Handles
 
-`file`, `file_table`, `listener`, `connection`, `region`, `queue of T`, `audio` and `midi` are move-only handles to OS resources: a file table is several open files (section 9.2), a region is memory (section 9.6), a queue carries messages between threads (section 9.7), `audio` is an audio device (section 9.8) and `midi` is MIDI input (section 9.9). They come only from runtime functions, or from user functions that return one.
+`file`, `file_table`, `listener`, `connection`, `region`, `queue of T`, `table of T`, `audio` and `midi` are move-only handles to OS resources: a file table is several open files (section 9.2), a region is memory (section 9.6), a queue carries messages between threads (section 9.7), a table finds values by key (section 9.10), `audio` is an audio device (section 9.8) and `midi` is MIDI input (section 9.9). They come only from runtime functions, or from user functions that return one.
 
 - A handle is held only in a `mutable` declared with an initializer that is a call returning a handle (with its handler). Any other source, including another variable: `handle_copy` at the initializer. Assigning to a handle variable: `handle_copy` at the `to` of the `set`.
 - A handle is used only as an `inout` argument, a `sink` argument, or as `return name;` in a function whose result is that handle type. Any other use (`_ = document;`, `let duplicate: file = document;`, passing it without a mode): `handle_copy` at the name.
@@ -597,7 +626,7 @@ A constant's type may leave out an array's length, `array of T`, when the value 
 - a built-in of section 6, except the ones that print or exit: `print`, `print_i64`, `print_u64`, `print_bool`, `print_f32`, `print_f64`, `print_bytes` and `exit`;
 - one of the **real-time runtime functions**: `clock_monotonic_nanoseconds`, `format_u64`, `queue_send`, `queue_receive`, `audio_write`, `audio_late_blocks` and `midi_receive`.
 
-Any other call in its body: `not_realtime` at the call's name. A `together` block in its body (section 8.7): `not_realtime` at `together` (`not_realtime.together`). A real-time function may loop, fail, handle failures and trap like any function; it only can't take memory, open or close anything, print, read input, sleep or exit. `audio_write` waits while the device has no room (section 9.8). That wait is for the device's clock, which is how an audio thread keeps time, so it is the one wait a real-time function may make. Anything may call a real-time function. `public` goes before `realtime`: `public realtime function`.
+Any other call in its body: `not_realtime` at the call's name. A real-time function never recurses (section 8.8). A `together` block in its body (section 8.7): `not_realtime` at `together` (`not_realtime.together`). A real-time function may loop, fail, handle failures and trap like any function; it only can't take memory, open or close anything, print, read input, sleep or exit. `audio_write` waits while the device has no room (section 9.8). That wait is for the device's clock, which is how an audio thread keeps time, so it is the one wait a real-time function may make. Anything may call a real-time function. `public` goes before `realtime`: `public realtime function`.
 
 ### 8.7 Threads
 
@@ -619,6 +648,25 @@ end together
 - Text printed by different threads goes to stdout in an order that isn't specified, but each `print` call's text stays whole.
 - A trap on any thread ends the whole program as section 10 says. `exit` on any thread ends it too. If the system can't start a thread, the program traps with `thread`.
 - Each thread's stack is checked against the same budget as `main` (section 15.1).
+
+### 8.8 Recursion
+
+A function may call itself, directly or through other functions, only if its header says how deep it may go: `recurses` and a number, after `takes`, `returns` and `fails`.
+
+```motl
+function walk
+  takes nodes: slice of node, place: u64
+  returns u64 recurses 200
+```
+
+- A **cycle** is a set of functions that each can reach all the others through calls, and a function that calls itself is a cycle on its own. A call from F to G is part of a cycle when G can reach F.
+- Every function in a cycle says `recurses`. A call that is part of a cycle, made by a function that doesn't: `recursion` (section 10).
+- A function that says `recurses` but is in no cycle: `recursion` at `recurses` (`recursion.unneeded`). The clause says something true, or it isn't there.
+- The number is an `INT` from 1 to 10000. Otherwise `bad_depth` at it.
+- A `realtime` function may not say `recurses` (`not_realtime.recurses` at `recurses`). Real-time code has a fixed cost per block, and a trap on the audio thread stops the sound.
+- **Depth.** Each call of a function in a cycle runs at a depth. A call from outside the cycle, or from a test or `together`, is at depth 1. A call from a function of the cycle to a function of the same cycle is one deeper than the caller. A call deeper than the callee's number traps with `depth`, before any of its statements run. So `recurses 200` lets 200 calls of the cycle be active at once, one inside another, and the 201st traps.
+- Depth is counted per cycle, not per function: in a cycle of `read_value` and `read_list`, each call of either one is one level. When the functions of a cycle say different numbers, each call is checked against its own callee's.
+- The stack stays measured: a cycle takes at most its largest number times its largest frame (section 15.1).
 
 ## 9. Runtime functions
 
@@ -667,11 +715,11 @@ Paths are relative to the current directory or absolute. A path that is empty, l
 | Function | Signature |
 |---|---|
 | `file_table_create` | `takes capacity: u64 returns file_table fails memory_error` — a table with room for `capacity` open files, holding none |
-| `file_table_create_file` | `takes inout table: file_table, path: slice of u8 returns u64 fails file_error` — creates a file as `file_create` does and holds it in the next place; returns the place |
-| `file_table_open_read` | `takes inout table: file_table, path: slice of u8 returns u64 fails file_error` — opens a file as `file_open_read` does and holds it in the next place; returns the place |
-| `file_table_write` | `takes inout table: file_table, place: u64, bytes: slice of u8 returns u64 fails file_error` — writes to the file in `place`, as `file_write` does |
-| `file_table_read` | `takes inout table: file_table, place: u64, inout buffer: slice of u8 returns u64 fails file_error` — reads from the file in `place`, as `file_read` does |
-| `file_table_close` | `takes sink table: file_table fails file_error` — closes every file the table holds, then the table |
+| `file_table_create_file` | `takes inout files: file_table, path: slice of u8 returns u64 fails file_error` — creates a file as `file_create` does and holds it in the next place; returns the place |
+| `file_table_open_read` | `takes inout files: file_table, path: slice of u8 returns u64 fails file_error` — opens a file as `file_open_read` does and holds it in the next place; returns the place |
+| `file_table_write` | `takes inout files: file_table, place: u64, bytes: slice of u8 returns u64 fails file_error` — writes to the file in `place`, as `file_write` does |
+| `file_table_read` | `takes inout files: file_table, place: u64, inout buffer: slice of u8 returns u64 fails file_error` — reads from the file in `place`, as `file_read` does |
+| `file_table_close` | `takes sink files: file_table fails file_error` — closes every file the table holds, then the table |
 
 - `capacity` is from 1 to 65536; otherwise `file_table_create` fails with `no_room`. It fails with `no_memory` if the system won't give the table's memory.
 - The places are numbered from 0, in the order the files were opened: the first file opened is in place 0, the next in place 1. A file that fails to open takes no place. When the table already holds `capacity` files, opening another fails with `too_many_open`, and nothing is opened or created.
@@ -812,12 +860,29 @@ An **audio device** plays blocks of samples as a program writes them, at the dev
 - `name` is 1 to 255 bytes of UTF-8; otherwise `bad_name`. When MIDI won't start: `unavailable`.
 - `midi_receive` is real-time (section 8.6).
 
+### 9.10 Lookup tables
+
+A **table** finds a value by its key, a run of bytes, such as a name. It holds at most a fixed number of keys, each with one value of type T. `table of T` is a handle (section 7): made once, released once, never copied. Its keys are copies, so a key's bytes may change or go after it is put.
+
+| Function | Signature |
+|---|---|
+| `table_create` | `takes capacity: u64 returns table of T fails memory_error` — room for `capacity` keys, from 1 to 16777216; otherwise it fails with `no_room` |
+| `table_put` | `takes inout entries: table of T, key: slice of u8, value: T fails memory_error` — gives `key` the value `value`, in place of any value it had; fails with `no_room` when `key` is new and the table holds `capacity` keys |
+| `table_find` | `takes inout entries: table of T, key: slice of u8 returns optional T` — the value of `key`, or `none` when the table doesn't hold it |
+| `table_release` | `takes sink entries: table of T` — gives the table's memory back |
+
+`T` in `table_create` comes from the table type expected where the call is, as for `queue_create` (section 9.7): with none, `no_type_context` at `table_create` (`no_type_context.table`). In `table_put`, `value` is expected as `T`; in `table_find` the result is `optional T`. A missing key is `none`, so nothing is guessed: the program says what a missing key means.
+
+Two keys are the same when they have the same bytes. A table has no order: nothing in MotL lists its keys, so a program's output never depends on where a key is kept. `table_put` with a new key takes memory, so it fails with `no_memory` if the system won't give it, and the table is as it was. No table function is real-time (section 8.6). Like every handle but a queue, a table is never shared between threads (section 8.7).
+
+The runtime keeps a power of two of slots, the smallest that is at least twice `capacity`, each with the key's hash and length and room for the value. It finds a key by its FNV-1a hash, trying the next slot until it finds the key or an empty slot. If the slots would take more than 2^40 bytes (1 TiB), `table_create` fails with `no_memory`.
+
 ## 10. Programs
 
 - A program (a single file, or a package of kind `program`) must have a function `main` in its module `main`, with no parameters, no result type and no `fails`. None: `missing_main` at the end position of the main module's file (or `motl.toml:1:1` if the package has no `src/main.motl`). One with parameters, a result or `fails`: `bad_main` at its name. For `motlc test`, a missing `main` is not an error, but a `main` that exists must still be valid (`bad_main`). A library doesn't need `main`; if its module `main` has a function named `main`, the same rules apply to it.
-- The call graph (user functions and tests) must have no cycles, including a function calling itself. A call from F to G is part of a cycle if G can reach F through calls. Otherwise `recursion` at the name, in the call, of the first call in check order that is part of a cycle.
+- A function may be part of a cycle of calls only if it says `recurses` (section 8.8). The first call in check order that is part of a cycle and is made by a function that doesn't say `recurses`: `recursion` at the name, in the call. Then the first function in check order that says `recurses` and is in no cycle: `recursion` at `recurses` (`recursion.unneeded`).
 - Output to stdout is buffered by the runtime and flushed at program end, at `exit`, before `write_standard_output` and `print_error`, and at a trap.
-- A trap flushes stdout, writes `trap: KIND\n` to stderr, and exits with status 101. `KIND` is `overflow`, `divide_by_zero`, `exit_range`, `bounds`, `shift_range`, `conversion`, `io` or `thread` (section 8.7). For `expect` and `expect_equal` the line has a location and, for `expect_equal`, the values:
+- A trap flushes stdout, writes `trap: KIND\n` to stderr, and exits with status 101. `KIND` is `overflow`, `divide_by_zero`, `exit_range`, `bounds`, `shift_range`, `conversion`, `io`, `thread` (section 8.7) or `depth` (section 8.8). For `expect` and `expect_equal` the line has a location and, for `expect_equal`, the values:
 
 ```
 trap: expect at 12:2
@@ -833,14 +898,14 @@ trap: expect_equal at src/parse.motl:12:2: got 4, expected 5
 
 The compiler stops at the first error, in this order:
 
-1. Package: `motl.toml` (section 12.1), then `glossary.txt` (section 12.3), then the package name's words (`unknown_word`), then module names in module order (section 12.2), each with `bad_module_name` and then `unknown_word`.
+1. Package: `motl.toml` (section 12.1), then `glossary.txt` (section 12.3), then the package name's words (`unknown_word`), then module names in module order (section 12.2), each with `bad_module_name` and then `unknown_word`. Then each entry of `uses` in order (section 12.4): a cycle, then the folder, then the used package's own step 1, depth first, then its kind and its name; last, the first package's module names against the used packages' names.
 2. Each file, in module order (section 12.2): file checks, then lexing, then parsing. Within a file, the first error is the one with the smallest position.
 3. `use` declarations, for each module in module order, in source order: `unknown_module`, `duplicate_use`, `reserved_name`. Then `module_cycle`.
 4. Item names, for each module in module order, in source order: `reserved_name`, then `unknown_word`, then `duplicate_function` / `duplicate_name`; then `duplicate_test` for tests, across the package in check order.
-5. Struct and choice declarations, each module in order, in source order: each field or variant in order, with `unknown_word` and then `duplicate_field` or `duplicate_variant` (`reserved_name` does not apply), then field types (`unknown_type`, `not_public`, `slice_position`, `handle_in_value`, `bad_array_size`). Then `recursive_type`.
+5. Struct, choice and number declarations, each module in order, in source order: for a number type, its base (`number_base`); for a struct or choice, each field or variant in order, with `unknown_word` and then `duplicate_field` or `duplicate_variant` (`reserved_name` does not apply), then field types (`unknown_type`, `not_public`, `slice_position`, `handle_in_value`, `bad_array_size`). Then `recursive_type`.
 6. Constants, each module in order, in source order: the type (as in step 5), then the value (`not_constant`, then the value's type rules).
 7. Each function and test, in module order, in source order:
-    1. Its signature, left to right: each parameter's name (`reserved_name`, `unknown_word`, `shadowing`), mode and type (`unknown_type`, `not_public`, `bad_array_size`, `handle_in_value`, `mode_mismatch`), then the result type, then the `fails` type (must be a choice: `type_mismatch` at it).
+    1. Its signature, left to right: each parameter's name (`reserved_name`, `unknown_word`, `shadowing`), mode and type (`unknown_type`, `not_public`, `bad_array_size`, `handle_in_value`, `mode_mismatch`), then the result type, then the `fails` type (must be a choice: `type_mismatch` at it), then `recurses`: `not_realtime.recurses` at the keyword, then `bad_depth` at its number.
     2. Its body, one statement at a time in source order. For `if`, `while`, `for` and `match`, the statement is the keyword and its header (condition, range, value); the statements inside its blocks, and its arms, are checked afterwards in order. For `together`, the statement is the keyword, where `not_realtime` is checked; then each call is a statement of its own, in order, and `exclusive_access.together` belongs to the later call. For a statement with a handler, the statement is everything before the handler's statements, including `otherwise`; the block's statements are checked afterwards, then `else_not_ending`. **Of all the errors in one statement, report the one at the smallest position.** When several share a position, report the first in this list: `unreachable_code`, `break_outside`, `unknown_name`, `unknown_module`, `not_public`, `unknown_field`, `unknown_variant`, `reserved_name`, `unknown_word`, `shadowing`, `unknown_type`, `bad_array_size`, `slice_position`, `handle_in_value`, `together_call`, `wrong_arity`, `wrong_label`, `not_callable`, `not_realtime`, `not_indexable`, `unproven_index`, `mode_mismatch`, `not_a_place`, `not_assignable`, `exclusive_access`, `handle_copy`, `unhandled_error`, `bad_else`, `void_value`, `unused_result`, `no_type_context`, `variant_data`, `array_length`, `missing_field`, `duplicate_field`, `field_order`, `bad_conversion`, `literal_range`, `type_mismatch`.
     3. `match` arm rules (`duplicate_arm`, `arm_binding`, `missing_arm`, `match_else`) are checked with the arms, after the arm's values and before its block.
     4. The handle walk (section 11.3).
@@ -861,14 +926,14 @@ The compiler stops at the first error, in this order:
 | lexing | `bad_whitespace` `illegal_character` `ascii_operator` `bad_number` `bad_identifier` `bad_string` `bad_char` |
 | parsing | `syntax_error` `literal_overflow` `nesting_too_deep` |
 | modules | `unknown_module` `duplicate_use` `module_cycle` `unused_use` `not_public` |
-| declarations | `reserved_name` `duplicate_function` `duplicate_name` `duplicate_test` `duplicate_field` `duplicate_variant` `recursive_type` `not_constant` `bad_array_size` `slice_position` `handle_in_value` |
+| declarations | `reserved_name` `duplicate_function` `duplicate_name` `duplicate_test` `duplicate_field` `duplicate_variant` `recursive_type` `not_constant` `bad_array_size` `slice_position` `handle_in_value` `number_base` |
 | names | `unknown_word` `unknown_type` `unknown_name` `unknown_field` `unknown_variant` `shadowing` `unused_variable` `var_never_assigned` `not_assignable` |
 | values | `wrong_arity` `wrong_label` `type_mismatch` `void_value` `unused_result` `literal_range` `no_type_context` `array_length` `missing_field` `field_order` `bad_conversion` `not_callable` `not_indexable` `unproven_index` `variant_data` |
 | modes | `mode_mismatch` `not_a_place` `exclusive_access` `not_realtime` `together_call` |
 | errors | `unhandled_error` `bad_else` `else_not_ending` |
 | handles | `handle_copy` `handle_used_after_close` `handle_not_closed` `handle_maybe_closed` `handle_closed_in_loop` |
 | flow | `unreachable_code` `missing_return` `break_outside` `missing_arm` `duplicate_arm` `match_else` `arm_binding` |
-| program | `missing_main` `bad_main` `recursion` |
+| program | `missing_main` `bad_main` `recursion` `bad_depth` |
 | compiler | `internal_error`: a bug in the compiler, never in the program (MESSAGES.md section 9) |
 
 ### 11.3 The handle walk
@@ -890,7 +955,7 @@ For each function and test, walk the body in source order, keeping a state (live
 
 ### 12.1 motl.toml
 
-A package is a directory with a `motl.toml` file and a `src` directory. `motl.toml` has exactly these lines, in this order, each `key = value` with one space on each side of `=`, followed by `\n`. Blank lines and lines starting with `#` may appear anywhere.
+A package is a directory with a `motl.toml` file and a `src` directory. `motl.toml` has exactly these lines, in this order, each `key = value` with one space on each side of `=`, followed by `\n`. The last, `uses`, may be left out. Blank lines and lines starting with `#` may appear anywhere.
 
 ```
 name = "http_server"
@@ -903,6 +968,8 @@ lexicons = ["net"]
 - `kind`: `"program"` (has `main`) or `"library"` (no `main`; can be tested, not built).
 - `stack_budget`: the stack the program may use, in bytes, an integer from 4096 to 67108864 (section 15).
 - `lexicons`: the lexicons the package uses besides `core` (section 7.5), as `[]` or a list of names in quotes, separated by `, `: `["net"]`, `["audio", "time"]`. Each name is a lowercase letter followed by lowercase letters and digits. A value of any other shape: `bad_config` at the value. Then, left to right, a name that isn't a lexicon file other than `core`, or a name listed twice: `bad_config` at that name's opening quote.
+
+- `uses`: the packages this one uses (section 12.4), as `[]` or a list of folders in quotes, separated by `, `: `["../front"]`. Each is a path relative to this package's folder, made of names that match the `ident` pattern, separated by `/`, each but the last possibly `..`. Left out, it is `[]`. A value of any other shape: `bad_config` at the value. A folder listed twice: `bad_config` at the second's opening quote.
 
 Anything else (a missing, repeated or extra key, a bad value, a missing file) is `bad_config` at the position of the problem in `motl.toml` (1:1 if the file is missing or empty). `motlc build` on a library is `bad_config` at the `kind` value.
 
@@ -928,6 +995,21 @@ A package may have a file `glossary.txt` next to `motl.toml`. It defines the pac
 - A word with several meanings has one entry for each, on adjacent lines. A word defined again on a later, non-adjacent line: `bad_config` at that entry's first character.
 
 No `glossary.txt` means no words of the package's own.
+
+### 12.4 Packages that use packages
+
+A package may use other packages, each a folder on this disk, named in its `uses` (section 12.1). There are no versions and no downloads: a package is the files in its folder.
+
+- A used package must be a `library`: otherwise `bad_config` at its entry in `uses`. So must every package it uses, and so on. Its `motl.toml` and `glossary.txt` are checked as its own (sections 12.1 and 12.3), and an error in them is reported at the file's path from the first package: `../front/motl.toml:2:8`.
+- A folder that is not a package (no `motl.toml`): `bad_config` at its entry.
+- Packages that use each other in a cycle: `bad_config` at the entry, in the first package to reach it, that closes the cycle.
+- Two different folders, used anywhere, whose packages have the same name: `bad_config` at the entry that reaches the second. The same folder reached twice is one package.
+- **Module paths.** A used package's modules are named after it: the module `parser` of the package `front` is `front.parser` to everything outside `front`. The first package's own modules keep their names. A module of the first package whose first part is the name of a used package, directly or not: `bad_config` at that package's entry. So `use front.parser;` names one module, wherever it is written.
+- **Which modules a module may use.** Its own package's modules, by their names in that package, and the modules of the packages its package lists in `uses`, by their full names. Not those of a package used only by a used package. Inside `front`, `use parser;` is `front.parser`.
+- **Words.** Each package's names are checked against its own `lexicons` and `glossary.txt` (section 7.5). A used package's errors in its source files are reported at paths from the first package: `../front/src/parser.motl:12:5`.
+- **Tests.** `motlc test` runs the first package's tests only. A used package's tests are checked, and run when that package is tested itself.
+- The check order (section 11.1) treats every module of every package as one list, in module order: the byte order of the full module paths.
+- In C, a used package's module `front.parser` has the prefix `m_front__parser__` (section 14.2).
 
 ## 13. Tests
 
@@ -1021,6 +1103,7 @@ The driver emits the C every time and runs clang only when the build would chang
 - Inside function bodies, **every line of C** is preceded by its own `#line LINE "PATH"` directive naming the MotL line it comes from: the line of the statement's first token, and for the C lines that evaluate a loop's condition or range, the line of `while` or `for`. (A `#line N` numbers the line after it N, the next N+1, and so on, so one directive per statement would drift.) This is how a debugger stops on MotL lines. `PATH` is the input path as given (single file) or the package directory as given joined with the file's path under it.
 - `print("…")` passes a C string literal and its length: `motl_print("…", N)`. Bytes outside printable ASCII, `"`, `\` and `?` are written as octal escapes `\NNN` (three digits), never `\value`. Non-ASCII code points become their UTF-8 bytes. The same goes for `bytes_of` and for test descriptions.
 - A string literal that stands for bytes (section 6) becomes a pointer temporary, `const uint8_t *t_0tN = motl_text("…");`, written as for `print`, and its length, `UINT64_C(N)`. `motl_text` gives back the literal's own storage as bytes, so nothing is copied. A C string literal lives as long as the program, so the slice never outlives it. The literal is a call's argument, which the emitted-C checker already allows (section 15.2).
+- A function that says `recurses` (section 8.8) takes one more parameter, after its own and before the pointers a result or a failure comes back through: `uint32_t t_0depth`, the depth of its caller in its cycle, or 0 from outside the cycle. Its body starts with `uint32_t t_0deep = motl_depth_enter(t_0depth, UINT32_C(N));`, where N is its number: the runtime traps `depth` unless `t_0depth` is less than N, and gives `t_0depth` plus 1. Then `if (t_0deep == 0) {`, a return of a zero value, and `}`. That return never runs, since the runtime never gives 0, but clang can't tell, so it never warns that every path calls the function again (`-Winfinite-recursion`). A call to a function of the same cycle passes `t_0deep`; any other call to it passes `UINT32_C(0)`.
 - A `while` condition is evaluated again before every iteration: `while (1) { /* condition */ if (!t_N) break; /* body */ }`.
 - The C must compile without warnings in every case. How to avoid them is up to the compiler.
 - A program defines `int main(int argc, char **argv)` that calls `motl_start()`, then `motl_arguments(argc, argv)`, then `m_main()`, then returns `motl_finish()`.
@@ -1032,7 +1115,7 @@ The driver emits the C every time and runs clang only when the build would chang
 `runtime/motl_rt.h` is the complete interface, with `runtime/motl_audio.h` for sections 9.8 and 9.9. Their comments are part of this spec. In short:
 
 - Each fallible runtime function returns `uint32_t`: 0 for success, or the error variant's ordinal plus 1. Results come back through a final pointer parameter.
-- Handles are the structs `motl_file`, `motl_file_table`, `motl_listener`, `motl_conn`, `motl_region`, `motl_queue`, `motl_audio` and `motl_midi`. The built-in struct `midi_message` is `motl_midi_message`, from `motl_audio.h`.
+- Handles are the structs `motl_file`, `motl_file_table`, `motl_listener`, `motl_conn`, `motl_region`, `motl_queue`, `motl_table`, `motl_audio` and `motl_midi`. The built-in struct `midi_message` is `motl_midi_message`, from `motl_audio.h`.
 - `together` passes the runtime an array of tasks, each a function of the emitted file and a pointer to its arguments, and the runtime runs each on its own thread (`motl_together`).
 - Slices passed to the runtime are a pointer and a length.
 
@@ -1056,7 +1139,9 @@ It runs the compiler, then the emitted-C checker, then clang with the flags of s
 
 ### 15.1 Stack bound
 
-Clang writes each function's frame size to a `.su` file. The driver takes the call graph from the emitted C (calls between `m_` and `t_` functions, and calls into the runtime), adds each frame along every path from `main` (or from each test), adds the runtime's own worst case for each runtime function called (measured the same way from `motl_rt.c`, and from `motl_audio.c` when it is linked) plus a fixed reserve of 16384 bytes for the C library, and fails with `stack_budget` if the largest total exceeds the budget. A frame clang reports as dynamic fails the build too. A single file's budget is 1048576 bytes. Each call in a `together` block runs on its own thread, so it is a root of its own: the driver checks the path from it (through the emitted task function that calls it) against the same budget, and the path from `main` does not go into it. The runtime gives each such thread a stack of at least the budget plus the reserve. It may be a little more: the system rounds it up to whole pages.
+Clang writes each function's frame size to a `.su` file. The driver takes the call graph from the emitted C (calls between `m_` and `t_` functions, and calls into the runtime), adds each frame along every path from `main` (or from each test), adds the runtime's own worst case for each runtime function called (measured the same way from `motl_rt.c`, and from `motl_audio.c` when it is linked) plus a fixed reserve of 16384 bytes for the C library, and fails with `stack_budget` if the largest total exceeds the budget. A frame clang reports as dynamic fails the build too. A single file's budget is 1048576 bytes.
+
+A cycle of calls (section 8.8) counts as one step of the path. Its functions are those that reach each other in the call graph of the emitted C. Each holds the call `motl_depth_enter(t_0depth, UINT32_C(N))`, and the cycle's depth is the largest of their N. The step adds that depth times the largest frame among them, then the deepest path out of the cycle from any of them. That is sound: a chain of calls in the cycle never holds more frames than its depth, and each is at most the largest. A cycle in which a function has no `motl_depth_enter` fails the build with `stack_budget.cycle`: the compiler emitted a recursion it didn't bound. Each call in a `together` block runs on its own thread, so it is a root of its own: the driver checks the path from it (through the emitted task function that calls it) against the same budget, and the path from `main` does not go into it. The runtime gives each such thread a stack of at least the budget plus the reserve. It may be a little more: the system rounds it up to whole pages.
 
 ### 15.2 Emitted-C checker
 

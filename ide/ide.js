@@ -561,6 +561,53 @@
     return out;
   }
 
+  // A path with each `name/..` taken out: 'a/../b' is 'b', '../x' stays.
+  function tidyPath(path) {
+    const out = [];
+    for (const part of path.split('/')) {
+      if (part === '' || part === '.') continue;
+      if (part === '..' && out.length && out[out.length - 1] !== '..') out.pop();
+      else out.push(part);
+    }
+    return out.join('/');
+  }
+
+  // The tree node of the folder root:dir, or null.
+  function folderAt(root, dir) {
+    let node = null;
+    let nodes = state.trees[root];
+    for (const part of dir.split('/')) {
+      node = (nodes || []).find((x) => x.dir && x.name === part) || null;
+      if (!node) return null;
+      nodes = node.children;
+    }
+    return node;
+  }
+
+  // Adds the files of the packages a package uses (SPEC.md section 12.4),
+  // and of those they use, by their paths from the first package:
+  // '../front/src/parser.motl'. `dir` is the package's folder in the tree,
+  // `from` its path from the first package.
+  async function addUsed(root, dir, from, files, seen) {
+    const toml = files[from ? from + '/motl.toml' : 'motl.toml'] || '';
+    const m = /^uses = \[(.*)\]$/m.exec(toml);
+    if (!m) return;
+    for (const entry of m[1].split(', ')) {
+      const folder = entry.replace(/^"|"$/g, '');
+      const full = tidyPath(dir + '/' + folder);
+      if (!folder || seen.has(full)) continue;
+      seen.add(full);
+      const node = folderAt(root, full);
+      if (!node) continue;
+      const rel = tidyPath((from ? from + '/' : '') + folder);
+      await Promise.all(packagePaths(node).map(async (p) => {
+        const got = await textFor(root, full + '/' + p);
+        if (got) files[rel + '/' + p] = got.text;
+      }));
+      await addUsed(root, full, rel, files, seen);
+    }
+  }
+
   // What a check reads for root:path: an open tab's text, tidied as saving
   // would, or the saved file's; {text, view} or null.
   async function textFor(root, path) {
@@ -593,6 +640,7 @@
       const got = await textFor(t.root, full);
       if (got) { files[p] = got.text; views[p] = got.view; }
     }));
+    if (inPackage) await addUsed(t.root, pkg.dir, '', files, new Set([pkg.dir]));
     // A library has no main, and can't be built: check it as its tests are.
     const test = !!inPackage && /^kind = "library"$/m.test(files['motl.toml'] || '');
     const started = performance.now();

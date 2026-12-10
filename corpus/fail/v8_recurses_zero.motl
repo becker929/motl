@@ -1,0 +1,11 @@
+// expect: error bad_depth 5:12
+// recurses takes a limit from 1 to
+// 10000.
+function forever takes amount: u64
+  recurses 0
+ forever(amount);
+end function
+
+function main
+ forever(amount: 1);
+end function

@@ -1,0 +1,3 @@
+public function show
+ print(text: "own tokens\n");
+end function

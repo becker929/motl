@@ -164,20 +164,20 @@ function piece_size
  if not(is_number(found)) then
   return plain;
  end if
- let number: digits =
+ let amount: digits =
    digits_of(text, first: found.first,
    last: found.last);
  let groups: u64 =
    divide_truncate(
-   subtract(number.count, 1),
-   number.group);
+   subtract(amount.count, 1),
+   amount.group);
  let prefix: u64 =
-   subtract(number.start, found.first);
+   subtract(amount.start, found.first);
  let whole: u64 =
-   add(add(prefix, number.count),
+   add(add(prefix, amount.count),
    groups);
  return add(whole,
-   fraction_size(text, number,
+   fraction_size(text, amount,
    last: found.last));
 end function
 
@@ -185,9 +185,9 @@ end function
 // no `_`.
 function fraction_size
   takes text: slice of u8,
-  number: digits, last: u64 returns u64
+  amount: digits, last: u64 returns u64
  mutable size: u64 = 0;
- for place in number.point until last do
+ for place in amount.point until last do
   if not_equal(
     lexer.byte_at(text, place),
     '_') then
@@ -209,13 +209,13 @@ function put_piece
     bytes: text from found.first until found.last);
   return;
  end if
- let number: digits =
+ let amount: digits =
    digits_of(text, first: found.first,
    last: found.last);
  put_bytes(inout out, inout done,
-   bytes: text from found.first until number.start);
- mutable left: u64 = number.count;
- for place in number.start until number.point
+   bytes: text from found.first until amount.start);
+ mutable left: u64 = amount.count;
+ for place in amount.start until amount.point
    do
   let letter: u8 =
     lexer.byte_at(text, place);
@@ -223,9 +223,9 @@ function put_piece
    continue;
   end if
   let grouped: bool =
-    equal(remainder(left, number.group),
+    equal(remainder(left, amount.group),
     0);
-  if and(not_equal(left, number.count),
+  if and(not_equal(left, amount.count),
     grouped) then
    put(inout out, inout done,
      letter: '_');
@@ -234,16 +234,16 @@ function put_piece
   set left to subtract(left, 1);
  end for
  put_fraction(text, inout out,
-   inout done, number,
+   inout done, amount,
    last: found.last);
 end function
 
 function put_fraction
   takes text: slice of u8,
   inout out: slice of u8,
-  inout done: printed, number: digits,
+  inout done: printed, amount: digits,
   last: u64
- for place in number.point until last do
+ for place in amount.point until last do
   let letter: u8 =
     lexer.byte_at(text, place);
   if not_equal(letter, '_') then
@@ -280,13 +280,13 @@ function gap
  // `0 .place` keeps its space:
  // `0.place`
  // would read as a number
- let number: bool =
+ let amount: bool =
    equal(one.kind,
    lexer.token_kind.integer);
  let dot: bool =
    is_sign(found: other,
    sign: lexer.mark.dot);
- if and(number, dot) then
+ if and(amount, dot) then
   return 1;
  end if
  let closing: bool =
@@ -405,8 +405,8 @@ end struct
 // wider than the stored width where it
 // can. A row may end after `(`, `,`,
 // `=` or a `set`'s `to`, or before
-// then, do, else, returns, fails or
-// takes (format.rs, wrap).
+// then, do, else, returns, fails,
+// recurses or takes (format.rs, wrap).
 public function wrap
   takes text: slice of u8,
   tokens: slice of lexer.token,
@@ -574,12 +574,16 @@ function breaks_after
    sign: lexer.mark.equals));
 end function
 
+// A row may also break before the
+// header words, below.
 constant before_words: array of u8 =
-  bytes_of(
-  text: "then do else returns fails takes");
+  bytes_of(text: "then do else");
 
 function breaks_before
   takes found: lexer.token returns bool
+ if starts_header(found) then
+  return true;
+ end if
  if not_equal(found.kind,
    lexer.token_kind.keyword) then
   return false;
@@ -589,7 +593,8 @@ function breaks_before
 end function
 
 constant header_words: array of u8 =
-  bytes_of(text: "returns fails takes");
+  bytes_of(
+  text: "returns fails recurses takes");
 
 function starts_header
   takes found: lexer.token returns bool

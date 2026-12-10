@@ -1,0 +1,5 @@
+name = "cycle_two"
+kind = "library"
+stack_budget = 262144
+lexicons = []
+uses = ["../cycle_one"]

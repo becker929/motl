@@ -1,0 +1,2 @@
+error: literal_range at 6:19: `256` doesn't fit in `level`.
+  help: `level` holds 0 to 255.

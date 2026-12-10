@@ -1,0 +1,2 @@
+error: bad_depth at 5:12: `recurses 10_001` is out of range.
+  help: A function recurses from 1 to 10000 levels deep. Say how deep its input can go, like `recurses 200`.

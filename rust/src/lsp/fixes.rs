@@ -435,11 +435,11 @@ mod tests {
 
     #[test]
     fn finds_the_template_and_its_values() {
-        let e = error(&main_with(" print_i64(number: 1);\n")).unwrap();
+        let e = error(&main_with(" print_i64(amount: 1);\n")).unwrap();
         let (key, vars) = situation(&e).unwrap();
         assert_eq!(key, "wrong_label");
         assert!(vars.contains(&("expected".to_string(), "value".to_string())), "{vars:?}");
-        assert!(vars.contains(&("label".to_string(), "number".to_string())), "{vars:?}");
+        assert!(vars.contains(&("label".to_string(), "amount".to_string())), "{vars:?}");
         let mut v = Vec::new();
         assert!(matches("a ${x} b ${y}", "a 1 b 2 3", &mut v));
         assert_eq!(v, vec![("x".to_string(), "1".to_string()), ("y".to_string(), "2 3".to_string())]);
@@ -510,8 +510,8 @@ mod tests {
 
     #[test]
     fn fixes_labels() {
-        let text = main_with(" print_i64(number: 1);\n");
-        check(&text, "wrong_label", &text.replace("number:", "value:"));
+        let text = main_with(" print_i64(amount: 1);\n");
+        check(&text, "wrong_label", &text.replace("amount:", "value:"));
         let text = main_with(" let total: i64 = 1;\n print_i64(add(total, 1));\n");
         check(&text, "wrong_label", &text.replace("print_i64(add", "print_i64(value: add"));
         let text = main_with(" let total: i64 = add(left: 1, right: 2);\n print_i64(value: total);\n");

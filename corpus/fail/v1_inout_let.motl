@@ -4,6 +4,6 @@ function bump takes inout count: i64
 end function
 
 function main
- let number: i64 = 0;
- bump(inout count: number);
+ let amount: i64 = 0;
+ bump(inout count: amount);
 end function

@@ -13,9 +13,9 @@ function check takes value: i64
  return value;
 end function
 
-function double takes number: i64
+function double takes amount: i64
   returns i64 fails check_error
- let value: i64 = multiply(number, 2);
+ let value: i64 = multiply(amount, 2);
  return check(value) otherwise fail;
 end function
 
@@ -50,7 +50,7 @@ function main
  show(value: negate(1));
  show(value: 1);
  let result: i64 =
-   double(number: 4) otherwise
+   double(amount: 4) otherwise
   return;
  end otherwise
  print_i64(value: result);

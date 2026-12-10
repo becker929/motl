@@ -2,6 +2,6 @@ use arithmetic;
 
 test "uses arithmetic"
  expect_equal(
-   got: arithmetic.square(number: 3),
+   got: arithmetic.square(amount: 3),
    expected: 9);
 end test

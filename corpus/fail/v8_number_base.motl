@@ -1,0 +1,6 @@
+// expect: error number_base 3:21
+// The base must be an integer type.
+number amount_id is f64
+
+function main
+end function

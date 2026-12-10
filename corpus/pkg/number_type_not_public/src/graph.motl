@@ -1,0 +1,6 @@
+// A number type that isn't public.
+number node_id is u32
+
+public function first returns u32
+ return 0;
+end function

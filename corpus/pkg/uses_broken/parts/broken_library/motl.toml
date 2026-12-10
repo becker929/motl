@@ -1,0 +1,4 @@
+name = "broken_library"
+kind = "library"
+stack_budget = 262144
+lexicons = []

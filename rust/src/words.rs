@@ -6,15 +6,36 @@ use std::collections::HashSet;
 use crate::error::{CompileError, Pos};
 use crate::lexicon_data::{NAMES, WORDS};
 
-struct State {
-    single_file: bool,
+/// One package's words: the lexicons it lists and its glossary.
+#[derive(Clone)]
+struct Words {
     used: Vec<bool>,
     glossary: HashSet<String>,
 }
 
+impl Words {
+    fn new() -> Self {
+        Words { used: vec![false; NAMES.len()], glossary: HashSet::new() }
+    }
+}
+
+struct State {
+    single_file: bool,
+    /// Each package's words, the first package first (SPEC.md section
+    /// 12.4), and the package whose names are checked now.
+    packages: Vec<Words>,
+    current: usize,
+}
+
 impl State {
     fn new() -> Self {
-        State { single_file: false, used: vec![false; NAMES.len()], glossary: HashSet::new() }
+        State { single_file: false, packages: vec![Words::new()], current: 0 }
+    }
+    fn words(&self) -> Option<&Words> {
+        self.packages.get(self.current)
+    }
+    fn words_mut(&mut self) -> Option<&mut Words> {
+        self.packages.get_mut(self.current)
     }
 }
 
@@ -37,9 +58,26 @@ pub fn lexicon_index(name: &str) -> Option<usize> {
     NAMES.iter().position(|n| *n == name).filter(|&i| i > 0)
 }
 
+/// Starts the words of another package, used by the first (SPEC.md
+/// section 12.4): the lexicons and glossary words added from now on are
+/// its own, and so are the names checked. Returns its number.
+pub fn begin_package() -> usize {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.packages.push(Words::new());
+        s.current = s.packages.len() - 1;
+        s.current
+    })
+}
+
+/// Checks names against the words of package `index` from now on.
+pub fn select(index: usize) {
+    STATE.with(|s| s.borrow_mut().current = index);
+}
+
 pub fn use_lexicon(index: usize) {
     STATE.with(|s| {
-        if let Some(used) = s.borrow_mut().used.get_mut(index) {
+        if let Some(used) = s.borrow_mut().words_mut().and_then(|w| w.used.get_mut(index)) {
             *used = true;
         }
     });
@@ -47,7 +85,9 @@ pub fn use_lexicon(index: usize) {
 
 pub fn add_glossary_word(word: &str) {
     STATE.with(|s| {
-        s.borrow_mut().glossary.insert(word.to_string());
+        if let Some(w) = s.borrow_mut().words_mut() {
+            w.glossary.insert(word.to_string());
+        }
     });
 }
 
@@ -68,10 +108,12 @@ fn one_letter_repeated(part: &str) -> bool {
 pub fn check(name: &str, pos: Pos) -> Option<CompileError> {
     STATE.with(|s| {
         let s = s.borrow();
+        let empty = Words::new();
+        let own = s.words().unwrap_or(&empty);
         let word = |part: &str| {
-            let glossary = !s.single_file && s.glossary.contains(part);
+            let glossary = !s.single_file && own.glossary.contains(part);
             match lexicon_of(part) {
-                Some(l) => l == 0 || s.single_file || s.used.get(l).copied().unwrap_or(false) || glossary,
+                Some(l) => l == 0 || s.single_file || own.used.get(l).copied().unwrap_or(false) || glossary,
                 None => glossary,
             }
         };

@@ -1,0 +1,5 @@
+name = "uses_deep_module"
+kind = "program"
+stack_budget = 262144
+lexicons = ["parse"]
+uses = ["../front_library"]

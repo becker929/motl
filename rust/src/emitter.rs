@@ -66,12 +66,13 @@ fn type_key(t: &Type) -> Option<(u8, Type)> {
         Type::Slice(e) => Some((2, (**e).clone())),
         Type::Struct(_) => Some((3, t.clone())),
         Type::Enum(_) => Some((5, t.clone())),
-        Type::Int(_)
+        Type::Int(_) | Type::Number(..)
         | Type::F32
         | Type::F64
         | Type::Bool
         | Type::Handle(_)
         | Type::Queue(_)
+        | Type::Table(_)
         | Type::Void
         | Type::Str
         | Type::IntLit
@@ -124,6 +125,9 @@ struct Em<'a> {
     /// The C uses a type or function of the audio device or MIDI (SPEC.md
     /// sections 9.8 and 9.9), so it includes `motl_audio.h` (section 14.1).
     audio: bool,
+    /// The cycle of calls the current function is in (SPEC.md section
+    /// 8.8): a call to a function of the same cycle passes its depth on.
+    cycle: Option<usize>,
 }
 
 /// The bytes the stack bound keeps for the C library (SPEC.md section 15.1).
@@ -173,7 +177,8 @@ impl<'a> Em<'a> {
     }
 
     fn ty_of(&self, e: &Expr) -> Type {
-        self.p.annot.ty.get(e.id).cloned().unwrap_or(Type::Unknown)
+        // a number type is its base in C (SPEC.md section 5.3)
+        self.p.annot.ty.get(e.id).map_or(Type::Unknown, Type::plain)
     }
 
     fn line(&mut self, text: &str) {
@@ -235,12 +240,13 @@ impl<'a> Em<'a> {
                 let p = self.p;
                 self.entry(&p.enums, *e).map_or_else(Vec::new, |info| info.data.iter().flatten().map(|&id| Type::Struct(id)).collect())
             }
-            Type::Int(_)
+            Type::Int(_) | Type::Number(..)
             | Type::F32
             | Type::F64
             | Type::Bool
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -311,12 +317,13 @@ impl<'a> Em<'a> {
                     name
                 }
             }
-            Type::Int(_)
+            Type::Int(_) | Type::Number(..)
             | Type::F32
             | Type::F64
             | Type::Bool
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -331,7 +338,7 @@ impl<'a> Em<'a> {
     /// The C name of a type whose definition, if it needs one, exists.
     fn name_of(&mut self, t: &Type) -> String {
         match t {
-            Type::Int(k) => k.c_name().to_string(),
+            Type::Int(k) | Type::Number(_, k) => k.c_name().to_string(),
             Type::F32 => "float".to_string(),
             Type::F64 => "double".to_string(),
             Type::Bool => "bool".to_string(),
@@ -343,6 +350,7 @@ impl<'a> Em<'a> {
                 h.c_name().to_string()
             }
             Type::Queue(_) => "motl_queue".to_string(),
+            Type::Table(_) => "motl_table".to_string(),
             Type::Array(..) | Type::Optional(_) | Type::Slice(_) | Type::Struct(_) | Type::Enum(_) => {
                 match type_key(t).and_then(|key| self.type_names.get(&key)) {
                     Some(name) => name.clone(),
@@ -376,7 +384,7 @@ impl<'a> Em<'a> {
     fn zero(&self, t: &Type) -> &'static str {
         match t {
             Type::Enum(e) if self.p.enums.get(*e).is_some_and(crate::check::EnumInfo::has_data) => "{0}",
-            Type::Int(_) | Type::Enum(_) => "0",
+            Type::Int(_) | Type::Number(..) | Type::Enum(_) => "0",
             Type::F32 | Type::F64 => "0.0",
             Type::Bool => "false",
             Type::Array(..)
@@ -385,6 +393,7 @@ impl<'a> Em<'a> {
             | Type::Struct(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -417,7 +426,7 @@ impl<'a> Em<'a> {
             | ExprKind::Struct { .. } => e.text.clone(),
         };
         match t {
-            Type::Int(k) => {
+            Type::Int(k) | Type::Number(_, k) => {
                 let v = crate::body::int_literal_value(e).unwrap_or(0);
                 int_c(v, *k)
             }
@@ -431,6 +440,7 @@ impl<'a> Em<'a> {
             | Type::Enum(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -531,7 +541,13 @@ impl<'a> Em<'a> {
     }
 
     fn convert(&mut self, kind: Conversion, from: &Type, to: &Type, v: &str) -> String {
+        // a number type converts as its base (SPEC.md section 5.3): to or
+        // from its base, it is a copy
+        let (from, to) = (&from.plain(), &to.plain());
         let cto = self.cty(to);
+        if from == to {
+            return self.temp(&cto, v);
+        }
         match (from, to) {
             (Type::Enum(_), Type::Int(IntK::U32)) => self.temp(&cto, v),
             (Type::Enum(_), _) => self.temp(&cto, &format!("motl_as_u32_{}({v})", to.suffix())),
@@ -633,7 +649,7 @@ impl<'a> Em<'a> {
                             let p = self.p;
                             self.entry(&p.structs, *id).and_then(|s| s.fields.iter().find(|f| &f.0 == name)).map(|f| f.1.clone())
                         }
-                        Type::Int(_)
+                        Type::Int(_) | Type::Number(..)
                         | Type::F32
                         | Type::F64
                         | Type::Bool
@@ -643,6 +659,7 @@ impl<'a> Em<'a> {
                         | Type::Enum(_)
                         | Type::Handle(_)
                         | Type::Queue(_)
+                        | Type::Table(_)
                         | Type::Void
                         | Type::Str
                         | Type::IntLit
@@ -675,7 +692,7 @@ impl<'a> Em<'a> {
         match t {
             Type::Array(n, e) => (format!("UINT64_C({n})"), (**e).clone(), "e"),
             Type::Slice(e) => (format!("{text}.n"), (**e).clone(), "p"),
-            Type::Int(_)
+            Type::Int(_) | Type::Number(..)
             | Type::F32
             | Type::F64
             | Type::Bool
@@ -684,6 +701,7 @@ impl<'a> Em<'a> {
             | Type::Enum(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -720,7 +738,7 @@ impl<'a> Em<'a> {
         let v = self.expr(e);
         match self.ty_of(e) {
             Type::Array(n, _) => (format!("{v}.e"), format!("UINT64_C({n})")),
-            Type::Int(_)
+            Type::Int(_) | Type::Number(..)
             | Type::F32
             | Type::F64
             | Type::Bool
@@ -730,6 +748,7 @@ impl<'a> Em<'a> {
             | Type::Enum(_)
             | Type::Handle(_)
             | Type::Queue(_)
+            | Type::Table(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -807,6 +826,10 @@ impl<'a> Em<'a> {
         for (k, (arg, (mode, _, pty))) in args.iter().zip(&info.params).enumerate() {
             let later = args.iter().skip(k + 1).any(|a| contains_call(&a.expr));
             cargs.push(self.arg(arg, *mode, pty, later));
+        }
+        // the depth of the call in its cycle (SPEC.md section 14.2)
+        if info.cycle.is_some() {
+            cargs.push(if info.cycle == self.cycle { "t_0deep".to_string() } else { "UINT32_C(0)".to_string() });
         }
         self.finish_call(&name, cargs, &info.result, info.fails)
     }
@@ -944,8 +967,8 @@ impl<'a> Em<'a> {
                 let vals = self.arg_values(args);
                 let suffix = match operand {
                     Type::Bool => "bool",
-                    Type::Int(k) if k.signed() => "i64",
-                    Type::Int(_)
+                    Type::Int(k) | Type::Number(_, k) if k.signed() => "i64",
+                    Type::Int(_) | Type::Number(..)
                     | Type::F32
                     | Type::F64
                     | Type::Array(..)
@@ -955,6 +978,7 @@ impl<'a> Em<'a> {
                     | Type::Enum(_)
                     | Type::Handle(_)
                     | Type::Queue(_)
+                    | Type::Table(_)
                     | Type::Void
                     | Type::Str
                     | Type::IntLit
@@ -1032,7 +1056,7 @@ impl<'a> Em<'a> {
                         self.line(&format!("(void){v};"));
                         (format!("UINT64_C({n})"), None)
                     }
-                    Type::Int(_)
+                    Type::Int(_) | Type::Number(..)
                     | Type::F32
                     | Type::F64
                     | Type::Bool
@@ -1042,6 +1066,7 @@ impl<'a> Em<'a> {
                     | Type::Enum(_)
                     | Type::Handle(_)
                     | Type::Queue(_)
+                    | Type::Table(_)
                     | Type::Void
                     | Type::Str
                     | Type::IntLit
@@ -1078,6 +1103,16 @@ impl<'a> Em<'a> {
                 none
             }
             "midi_receive" => self.midi_receive(args, t),
+            "table_create" => self.table_create(args, t),
+            "table_put" => self.table_put(args),
+            "table_find" => self.table_find(args, t),
+            "table_release" => {
+                if let Some(entries) = self.first(args) {
+                    let v = self.expr(entries);
+                    self.line(&format!("motl_table_release({v});"));
+                }
+                none
+            }
             _ => self.runtime_call(name, args, t),
         }
     }
@@ -1202,6 +1237,58 @@ impl<'a> Em<'a> {
         let co = self.cty(t);
         let out = self.temp(&co, "{0}");
         let got = self.temp("bool", &format!("motl_queue_receive({queue}, &{out}.value)"));
+        self.line(&format!("{out}.has = {got};"));
+        (out, None)
+    }
+
+    /// `table_create(capacity: n)` for a `table of T`: the runtime gets the
+    /// value size as `sizeof(T)` (SPEC.md section 9.10).
+    fn table_create(&mut self, args: &[Arg], t: &Type) -> (String, Option<String>) {
+        let (Some(capacity), Type::Table(value)) = (args.first(), t) else {
+            self.bug();
+            return (String::new(), None);
+        };
+        let capacity = self.expr(&capacity.expr);
+        let capacity = self.temp("uint64_t", &capacity);
+        let cv = self.cty(value);
+        let out = self.temp("motl_table", "{0}");
+        let code = self.temp("uint32_t", &format!("motl_table_create({capacity}, sizeof({cv}), &{out})"));
+        (out, Some(code))
+    }
+
+    /// `table_put(inout entries, key: bytes, value: v)`: the runtime copies
+    /// the value from memory, so it is held in a temporary of the table's
+    /// value type first, which also widens it.
+    fn table_put(&mut self, args: &[Arg]) -> (String, Option<String>) {
+        let (Some(entries), Some(key), Some(value)) = (args.first(), args.get(1), args.get(2)) else {
+            self.bug();
+            return (String::new(), None);
+        };
+        let Type::Table(vt) = self.ty_of(&entries.expr) else {
+            self.bug();
+            return (String::new(), None);
+        };
+        let table = format!("&{}", self.expr(&entries.expr));
+        let (ptr, n) = self.slice_parts(&key.expr);
+        let v = self.expr(&value.expr);
+        let cv = self.cty(&vt);
+        let held = self.temp(&cv, &v);
+        let code = self.temp("uint32_t", &format!("motl_table_put({table}, {ptr}, {n}, &{held})"));
+        (String::new(), Some(code))
+    }
+
+    /// `table_find(inout entries, key: bytes)`: an optional whose value the
+    /// runtime writes, and whose `has` says if it did.
+    fn table_find(&mut self, args: &[Arg], t: &Type) -> (String, Option<String>) {
+        let (Some(entries), Some(key)) = (args.first(), args.get(1)) else {
+            self.bug();
+            return (String::new(), None);
+        };
+        let table = format!("&{}", self.expr(&entries.expr));
+        let (ptr, n) = self.slice_parts(&key.expr);
+        let co = self.cty(t);
+        let out = self.temp(&co, "{0}");
+        let got = self.temp("bool", &format!("motl_table_find({table}, {ptr}, {n}, &{out}.value)"));
         self.line(&format!("{out}.has = {got};"));
         (out, None)
     }
@@ -1366,7 +1453,7 @@ impl<'a> Em<'a> {
     fn statement_inner(&mut self, s: &Statement) {
         match &s.kind {
             StatementKind::Declare { name, init, otherwise, mutable, .. } => {
-                let t = self.an().decl.get(s.id).cloned().unwrap_or(Type::Unknown);
+                let t = self.an().decl.get(s.id).map(Type::plain).unwrap_or(Type::Unknown);
                 if let (false, Some(e)) = (*mutable, t.slice_elem().cloned()) {
                     // a named slice (SPEC.md section 7.3): read-only, made
                     // as an argument is
@@ -1424,7 +1511,7 @@ impl<'a> Em<'a> {
             StatementKind::For { name, lo, hi: None, body, .. } => {
                 // `for value in values do`: the values are read through a
                 // pointer, so the loop sees changes made to them.
-                let t = self.an().decl.get(s.id).cloned().unwrap_or(Type::Unknown);
+                let t = self.an().decl.get(s.id).map(Type::plain).unwrap_or(Type::Unknown);
                 let c = self.cty(&t);
                 let (ptr, n) = self.slice_parts(lo);
                 let base = self.temp(&format!("const {c} *"), &ptr);
@@ -1442,7 +1529,7 @@ impl<'a> Em<'a> {
                 self.line("}");
             }
             StatementKind::For { name, lo, hi: Some(hi), body, .. } => {
-                let t = self.an().decl.get(s.id).cloned().unwrap_or(Type::Int(IntK::I64));
+                let t = self.an().decl.get(s.id).map(Type::plain).unwrap_or(Type::Int(IntK::I64));
                 let c = self.cty(&t);
                 let lo_v = self.expr(lo);
                 let lo_v = self.snapshot(lo_v, lo, contains_call(hi));
@@ -1552,7 +1639,10 @@ impl<'a> Em<'a> {
             let held = self.temp(&job, &format!("{{ {} }}", values.join(", ")));
             let prefix = self.entry(&p.modules, info.module).map_or("", |md| md.c_prefix.as_str());
             let callee = format!("{prefix}{}", info.name);
-            let cargs: Vec<String> = info.params.iter().map(|(_, name, _)| format!("t_0job->v_{name}")).collect();
+            let mut cargs: Vec<String> = info.params.iter().map(|(_, name, _)| format!("t_0job->v_{name}")).collect();
+            if info.cycle.is_some() {
+                cargs.push("UINT32_C(0)".to_string());
+            }
             self.task(n, &job, &format!("{callee}({});", cargs.join(", ")));
             entries.push(format!("{{ t_0task{n}, &{held} }}"));
         }
@@ -1597,7 +1687,7 @@ impl<'a> Em<'a> {
             let mut cond: Option<String> = None;
             for value in &arm.values {
                 let lit = match vt {
-                    Type::Int(kk) => int_c(crate::body::int_literal_value(value).unwrap_or(0), *kk),
+                    Type::Int(kk) | Type::Number(_, kk) => int_c(crate::body::int_literal_value(value).unwrap_or(0), *kk),
                     Type::F32
                     | Type::F64
                     | Type::Bool
@@ -1608,6 +1698,7 @@ impl<'a> Em<'a> {
                     | Type::Enum(_)
                     | Type::Handle(_)
                     | Type::Queue(_)
+                    | Type::Table(_)
                     | Type::Void
                     | Type::Str
                     | Type::IntLit
@@ -1743,6 +1834,9 @@ impl<'a> Em<'a> {
             let sep = if c.ends_with('*') { "" } else { " " };
             params.push(format!("{c}{sep}v_{name}"));
         }
+        if info.cycle.is_some() {
+            params.push("uint32_t t_0depth".to_string());
+        }
         if fails && info.result != Type::Void {
             let c = self.cty(&info.result);
             params.push(format!("{c} *t_0out"));
@@ -1790,6 +1884,29 @@ impl<'a> Em<'a> {
             self.line("(void)t_0fail;");
             self.indent -= 1;
         }
+        self.cycle = info.cycle;
+        if let (Some(_), Some(limit)) = (info.cycle, info.recurses) {
+            // The runtime traps rather than give 0. Clang can't see that, so
+            // it never finds that every path calls the function again.
+            self.indent += 1;
+            self.line(&format!("uint32_t t_0deep = motl_depth_enter(t_0depth, UINT32_C({limit}));"));
+            self.line("if (t_0deep == 0) {");
+            self.indent += 1;
+            if self.fails {
+                self.line("return 0;");
+            } else if self.result == Type::Void {
+                self.line("return;");
+            } else {
+                let result = self.result.clone();
+                let c = self.cty(&result);
+                let zero = self.zero(&result);
+                self.line(&format!("{c} t_0none = {zero};"));
+                self.line("return t_0none;");
+            }
+            self.indent -= 1;
+            self.line("}");
+            self.indent -= 1;
+        }
         self.body(&func.body);
         self.out.push_str("}\n");
     }
@@ -1825,6 +1942,7 @@ impl<'a> Em<'a> {
         self.fails = false;
         self.fail_data = false;
         self.result = Type::Void;
+        self.cycle = None;
         let _ = write!(self.out, "\nstatic void t_{index}(void) {{\n");
         self.line = t.body.open.line;
         self.body(&t.body);
@@ -1988,7 +2106,7 @@ fn reachable(p: &Program, roots: &[(usize, usize)]) -> Result<Vec<bool>> {
         let body = match p.module(m)?.ast.items.at(item)? {
             Item::Function(f) => &f.body,
             Item::Test(t) => &t.body,
-            Item::Struct(_) | Item::Enum(_) | Item::Const(_) => continue,
+            Item::Struct(_) | Item::Enum(_) | Item::Const(_) | Item::Number(_) => continue,
         };
         let mut callees = Vec::new();
         calls_in_block(p, body, &mut callees);
@@ -2039,6 +2157,7 @@ pub fn emit(p: &Program, testing: bool, stack_budget: u64) -> Result<String> {
         task_out: String::new(),
         stack: stack_budget.saturating_add(STACK_RESERVE),
         audio: false,
+        cycle: None,
     };
     let roots: Vec<(usize, usize)> = if testing {
         p.tests.iter().map(|t| (t.module, t.item)).collect()
@@ -2049,7 +2168,7 @@ pub fn emit(p: &Program, testing: bool, stack_budget: u64) -> Result<String> {
                 let info = p.funcs.at(*f)?;
                 vec![(info.module, info.item)]
             }
-            Some(ItemRef::Struct(_) | ItemRef::Enum(_) | ItemRef::Const(_)) | None => Vec::new(),
+            Some(ItemRef::Struct(_) | ItemRef::Enum(_) | ItemRef::Const(_) | ItemRef::Number(_)) | None => Vec::new(),
         }
     };
     let live = reachable(p, &roots)?;
@@ -2195,6 +2314,7 @@ mod tests {
             task_out: String::new(),
             stack: 1_048_576 + STACK_RESERVE,
             audio: false,
+            cycle: None,
         }
     }
 

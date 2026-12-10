@@ -1,0 +1,17 @@
+// expect: error not_realtime 9:4
+// No table function is real-time: a
+// new key takes memory (SPEC.md section
+// 9.10).
+realtime function level_of
+  takes inout entries: table of f32
+  returns f32
+ let level: f32 =
+   table_find(inout entries,
+   key: "level") otherwise
+  return 0.0;
+ end otherwise
+ return level;
+end function
+
+function main
+end function

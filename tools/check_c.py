@@ -18,7 +18,7 @@ import messages  # noqa: E402
 INT_TYPES = {'int8_t', 'int16_t', 'int32_t', 'int64_t', 'uint8_t', 'uint16_t', 'uint32_t', 'uint64_t'}
 BASE_TYPES = INT_TYPES | {'void', 'bool', 'float', 'double'}
 # The runtime's types: motl_rt.h's, then motl_audio.h's (SPEC.md section 14.3).
-RUNTIME_TYPES = {'motl_file', 'motl_file_table', 'motl_listener', 'motl_conn', 'motl_region', 'motl_queue', 'motl_task',
+RUNTIME_TYPES = {'motl_file', 'motl_file_table', 'motl_listener', 'motl_conn', 'motl_region', 'motl_queue', 'motl_table', 'motl_task',
                  'motl_audio', 'motl_midi', 'motl_midi_message'}
 # The headers emitted C may include (SPEC.md section 15.2).
 INCLUDES = ('#include "motl_rt.h"', '#include "motl_audio.h"')
@@ -52,7 +52,7 @@ TOKEN = re.compile(r'''
 
 # The runtime functions that take an element's size, and which argument it
 # is, counting from 0 (SPEC.md sections 9.6, 9.7 and 15.2).
-SIZE_ARGUMENT = {'motl_region_take': 2, 'motl_queue_create': 1}
+SIZE_ARGUMENT = {'motl_region_take': 2, 'motl_queue_create': 1, 'motl_table_create': 1}
 
 
 def element_size(toks, i):

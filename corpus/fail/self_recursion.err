@@ -1,2 +1,2 @@
-error: recursion at 4:9: `forever` calls itself.
-  help: MotL has no recursion, so every program's stack use is known. Use a loop instead.
+error: recursion at 4:9: `forever` calls itself, but doesn't say how deep it may go.
+  help: Add `recurses` and a limit to its header, after `takes`, `returns` and `fails`: `recurses 200`. A call deeper than the limit stops the program, so its stack use is still known.

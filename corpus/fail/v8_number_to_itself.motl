@@ -1,0 +1,8 @@
+// expect: error bad_conversion 7:6
+// No conversion to the same type.
+number node_id is u32
+
+function main
+ let first: node_id = 1;
+ _ = convert first to node_id;
+end function

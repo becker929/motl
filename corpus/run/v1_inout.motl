@@ -16,10 +16,10 @@ function zero_first
 end function
 
 function main
- mutable number: i64 = 0;
- bump(inout count: number);
- bump(inout count: number);
- print_i64(value: number);
+ mutable amount: i64 = 0;
+ bump(inout count: amount);
+ bump(inout count: amount);
+ print_i64(value: amount);
  print(text: " ");
  mutable stats: counter =
    make counter(hits: 0, misses: 10);

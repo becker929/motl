@@ -1,0 +1,5 @@
+name = "uses_cycle"
+kind = "program"
+stack_budget = 262144
+lexicons = []
+uses = ["parts/cycle_one"]

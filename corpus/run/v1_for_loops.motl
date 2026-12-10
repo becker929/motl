@@ -21,8 +21,8 @@ function main
  end for
  print(text: " ");
  let low: u8 = 250;
- for number in low until 255 do
-  print_u64(value: number);
+ for amount in low until 255 do
+  print_u64(value: amount);
   print(text: ",");
  end for
  print(text: "\n");

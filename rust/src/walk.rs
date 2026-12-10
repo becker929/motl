@@ -56,6 +56,8 @@ macro_rules! walker {
                     expr(v, &$($m)? c.value);
                 }
                 Item::Test(t) => block(v, &$($m)? t.body),
+                // its base is a built-in type's name
+                Item::Number(_) => {}
                 Item::Enum(e) => {
                     for variant in &$($m)? e.variants {
                         for field in &$($m)? variant.fields {
@@ -72,7 +74,8 @@ macro_rules! walker {
                 TypeExprKind::Array { elem, .. }
                 | TypeExprKind::Slice(elem)
                 | TypeExprKind::Optional(elem)
-                | TypeExprKind::Queue(elem) => ty(v, elem),
+                | TypeExprKind::Queue(elem)
+                | TypeExprKind::Table(elem) => ty(v, elem),
                 TypeExprKind::Named { .. } => {}
             }
         }

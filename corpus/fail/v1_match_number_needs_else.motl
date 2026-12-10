@@ -1,11 +1,11 @@
 // expect: error match_else 6:2
-function show takes number: u8
- match number
+function show takes amount: u8
+ match amount
   when 1 then
    print(text: "one");
  end match
 end function
 
 function main
- show(number: 1);
+ show(amount: 1);
 end function

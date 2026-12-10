@@ -1,14 +1,14 @@
 // expect: exit 0
 function below
-  takes number: i64, limit: i64
+  takes amount: i64, limit: i64
   returns bool
  print(text: "?");
- return less(number, limit);
+ return less(amount, limit);
 end function
 
 function main
  mutable index: i64 = 0;
- while below(number: index, limit: 3) do
+ while below(amount: index, limit: 3) do
   set index to add(index, 1);
  end while
  print_i64(value: index);

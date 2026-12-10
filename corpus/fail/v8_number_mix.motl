@@ -1,0 +1,9 @@
+// expect: error type_mismatch 7:23
+// A number type is not its base.
+number node_id is u32
+
+function main
+ let low: u32 = 5;
+ let first: node_id = low;
+ _ = first;
+end function

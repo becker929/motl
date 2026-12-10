@@ -95,9 +95,14 @@ static void flush_out(void) {
 }
 
 void motl_trap(int kind) {
-    static const char *const names[] = {"overflow", "divide_by_zero", "exit_range", "bounds", "shift_range", "conversion", "io"};
-    if (kind < 0 || kind > MOTL_TRAP_IO) trap_named("internal");
+    static const char *const names[] = {"overflow", "divide_by_zero", "exit_range", "bounds", "shift_range", "conversion", "io", "depth"};
+    if (kind < 0 || kind > MOTL_TRAP_DEPTH) trap_named("internal");
     trap_named(names[kind]);
+}
+
+uint32_t motl_depth_enter(uint32_t depth, uint32_t limit) {
+    if (depth >= limit) motl_trap(MOTL_TRAP_DEPTH);
+    return depth + 1;
 }
 
 void motl_trap_internal(void) {
@@ -396,6 +401,115 @@ void motl_region_release(motl_region memory) {
         free(block);
         block = before;
     }
+}
+
+/* tables */
+
+/* Each slot is `stride` bytes: the key's hash, its length, a pointer to its
+ * copy (NULL while the slot is empty), then the value's bytes. */
+struct motl_table_state {
+    uint64_t mask;
+    uint64_t capacity;
+    uint64_t count;
+    uint64_t size;
+    uint64_t stride;
+    uint8_t *slots;
+};
+
+typedef struct { uint64_t hash; uint64_t len; uint8_t *key; } table_slot;
+
+#define MOTL_TABLE_MOST 16777216u
+
+static uint64_t table_hash(const uint8_t *key, uint64_t len) {
+    uint64_t hash = 14695981039346656037u, i;
+    for (i = 0; i < len; i++) hash = (hash ^ key[i]) * 1099511628211u;
+    return hash;
+}
+
+static uint8_t *table_at(motl_table_state *t, uint64_t i) {
+    return t->slots + (i & t->mask) * t->stride;
+}
+
+/* The slot holding key, or the empty slot where it would go. There is
+ * always an empty slot, since count <= capacity < slots. */
+static uint8_t *table_slot_of(motl_table_state *t, const uint8_t *key, uint64_t len, uint64_t hash) {
+    uint64_t i = hash;
+    for (;;) {
+        uint8_t *at = table_at(t, i);
+        table_slot s;
+        memcpy(&s, at, sizeof s);
+        if (s.key == NULL) return at;
+        if (s.hash == hash && s.len == len && (len == 0 || memcmp(s.key, key, (size_t)len) == 0)) return at;
+        i = i + 1;
+    }
+}
+
+uint32_t motl_table_create(uint64_t capacity, uint64_t size, motl_table *out) {
+    motl_table_state *t;
+    uint64_t slots = 1, stride;
+    if (capacity < 1 || capacity > MOTL_TABLE_MOST) return MOTL_MEMORY_NO_ROOM + 1;
+    while (slots < capacity * 2) slots = slots * 2;
+    /* more than 1 TiB is never given, as for a region (SPEC.md section 9.6) */
+    if (size > ((uint64_t)1 << 40)) return MOTL_MEMORY_NO_MEMORY + 1;
+    stride = sizeof(table_slot) + (size + 7) / 8 * 8;
+    if (stride > ((uint64_t)1 << 40) / slots || slots * stride > (uint64_t)SIZE_MAX) return MOTL_MEMORY_NO_MEMORY + 1;
+    t = calloc(1, sizeof *t);
+    if (t == NULL) return MOTL_MEMORY_NO_MEMORY + 1;
+    t->slots = calloc((size_t)slots, (size_t)stride);
+    if (t->slots == NULL) {
+        free(t);
+        return MOTL_MEMORY_NO_MEMORY + 1;
+    }
+    t->mask = slots - 1;
+    t->capacity = capacity;
+    t->size = size;
+    t->stride = stride;
+    out->state = t;
+    return 0;
+}
+
+uint32_t motl_table_put(motl_table *entries, const uint8_t *key, uint64_t len, const void *value) {
+    motl_table_state *t = entries->state;
+    uint64_t hash = table_hash(key, len);
+    uint8_t *at = table_slot_of(t, key, len, hash);
+    table_slot s;
+    memcpy(&s, at, sizeof s);
+    if (s.key == NULL) {
+        if (t->count >= t->capacity) return MOTL_MEMORY_NO_ROOM + 1;
+        if (len > (uint64_t)SIZE_MAX - 1) return MOTL_MEMORY_NO_MEMORY + 1;
+        /* one byte more, so an empty key still has a copy that isn't NULL */
+        s.key = malloc((size_t)len + 1);
+        if (s.key == NULL) return MOTL_MEMORY_NO_MEMORY + 1;
+        if (len > 0) memcpy(s.key, key, (size_t)len);
+        s.hash = hash;
+        s.len = len;
+        memcpy(at, &s, sizeof s);
+        t->count = t->count + 1;
+    }
+    if (t->size > 0) memcpy(at + sizeof s, value, (size_t)t->size);
+    return 0;
+}
+
+bool motl_table_find(motl_table *entries, const uint8_t *key, uint64_t len, void *out) {
+    motl_table_state *t = entries->state;
+    uint8_t *at = table_slot_of(t, key, len, table_hash(key, len));
+    table_slot s;
+    memcpy(&s, at, sizeof s);
+    if (s.key == NULL) return false;
+    if (t->size > 0) memcpy(out, at + sizeof s, (size_t)t->size);
+    return true;
+}
+
+void motl_table_release(motl_table entries) {
+    motl_table_state *t = entries.state;
+    uint64_t i;
+    for (i = 0; i <= t->mask; i++) {
+        table_slot s;
+        memcpy(&s, table_at(t, i), sizeof s);
+        free(s.key);
+    }
+    free(t->slots);
+    free(t);
 }
 
 /* queues */

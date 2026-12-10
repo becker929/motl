@@ -1,0 +1,8 @@
+// expect: error literal_range 6:19
+// A literal must fit the base.
+number level is u8
+
+function main
+ let top: level = 256;
+ _ = top;
+end function

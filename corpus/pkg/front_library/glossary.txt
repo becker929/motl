@@ -1,0 +1,2 @@
+# A word of this package only.
+glyph: one written character

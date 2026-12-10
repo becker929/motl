@@ -1,0 +1,11 @@
+// expect: error recursion 5:15
+// A function that says recurses must be
+// in a cycle of calls.
+function twice takes amount: u64
+  returns u64 recurses 4
+ return add(amount, amount);
+end function
+
+function main
+ print_u64(value: twice(amount: 2));
+end function

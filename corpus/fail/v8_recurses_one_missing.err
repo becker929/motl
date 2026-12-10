@@ -1,0 +1,2 @@
+error: recursion at 15:2: `pong` calls `ping`, which leads back to `pong`, but `pong` doesn't say how deep it may go.
+  help: Every function in a cycle of calls says `recurses` and a limit in its header: `recurses 200`. A call deeper than the limit stops the program, so its stack use is still known.

@@ -160,7 +160,7 @@ fn compare(name: &str, args: &[Value]) -> Op<Value> {
 /// other than `and`, `or`, `not` and `expect_equal`.
 pub fn shared(name: &str, t: &Type, args: &[Value]) -> Op<Value> {
     match t {
-        Type::Int(k) => match (name, args) {
+        Type::Int(k) | Type::Number(_, k) => match (name, args) {
             ("negate", [a]) => Ok(Value::Int(fit(*k, int(a)?.checked_neg().ok_or(OVERFLOW)?, OVERFLOW)?)),
             ("absolute", [a]) => Ok(Value::Int(fit(*k, int(a)?.checked_abs().ok_or(OVERFLOW)?, OVERFLOW)?)),
             ("bit_not", [a]) => Ok(Value::Int(wrap(*k, !int(a)?))),
@@ -179,6 +179,7 @@ pub fn shared(name: &str, t: &Type, args: &[Value]) -> Op<Value> {
         | Type::Struct(_)
         | Type::Handle(_)
         | Type::Queue(_)
+        | Type::Table(_)
         | Type::Void
         | Type::Str
         | Type::IntLit

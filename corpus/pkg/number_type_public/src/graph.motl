@@ -1,0 +1,10 @@
+// A public number type, used by name
+// from another module.
+public number node_id is u32
+
+public function first_child
+  takes parent: node_id returns node_id
+ let twice: node_id =
+   multiply(parent, 2);
+ return add(twice, 1);
+end function

@@ -1,2 +1,2 @@
-error: recursion at 10:10: `ping` calls `pong`, which leads back to `ping`.
-  help: MotL has no recursion, so every program's stack use is known. Use a loop instead.
+error: recursion at 10:10: `ping` calls `pong`, which leads back to `ping`, but `ping` doesn't say how deep it may go.
+  help: Every function in a cycle of calls says `recurses` and a limit in its header: `recurses 200`. A call deeper than the limit stops the program, so its stack use is still known.

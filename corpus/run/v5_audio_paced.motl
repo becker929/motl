@@ -35,8 +35,8 @@ realtime function tone
   returns f32
  let start: u64 = multiply(block, 64);
  let place: u64 = add(start, index);
- let number: u64 = add(place, 1);
- let value: f32 = convert number to f32;
+ let amount: u64 = add(place, 1);
+ let value: f32 = convert amount to f32;
  return divide(value, 2_048.0);
 end function
 
