@@ -442,6 +442,7 @@ impl<W: Write> Server<W> {
 
     /// The URI of a file: the open document's, or one made from its path.
     fn uri_of(&self, path: &Path) -> String {
+        let path = &tidy(path);
         self.docs.iter().find(|(_, d)| d.path.as_deref() == Some(path)).map_or_else(|| text::path_uri(path), |(u, _)| u.clone())
     }
 
@@ -477,13 +478,14 @@ impl<W: Write> Server<W> {
                     .collect();
                 crate::words::reset();
                 let located = |e: CompileError| {
-                    let path = dir.join(e.path.as_deref().unwrap_or("motl.toml"));
+                    let path = tidy(&dir.join(e.path.as_deref().unwrap_or("motl.toml")));
                     Located { uri: self.uri_of(&path), text: self.text_of(&path), error: e }
                 };
                 match crate::package::load_overlaid(&dir.to_string_lossy(), false, &overlay) {
                     Err(e) => (Some(located(e)), None),
                     Ok((cfg, modules)) => {
-                        let texts = modules.iter().map(|md| self.text_of(&dir.join(md.file.as_deref().unwrap_or_default()))).collect();
+                        let texts =
+                            modules.iter().map(|md| self.text_of(&tidy(&dir.join(md.file.as_deref().unwrap_or_default())))).collect();
                         let (program, checked) = crate::check::check_keeping(modules, false, cfg.program, false);
                         let analysis = Analysis { program, root: Some(dir.clone()), texts };
                         (checked.err().map(located), Some(analysis))
@@ -649,6 +651,23 @@ fn capabilities() -> Json {
     ]);
     let info = Json::obj(vec![("name", Json::str("motlc")), ("version", Json::str(env!("CARGO_PKG_VERSION")))]);
     Json::obj(vec![("capabilities", capabilities), ("serverInfo", info)])
+}
+
+/// `path` with each `name/..` taken out: a used package's file, named from
+/// the first package (`pkg/../front/src/parser.motl`), as the editor names
+/// it (SPEC.md section 12.4).
+fn tidy(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        let back = part == std::path::Component::ParentDir
+            && out.components().next_back().is_some_and(|c| matches!(c, std::path::Component::Normal(_)));
+        if back {
+            out.pop();
+        } else {
+            out.push(part);
+        }
+    }
+    out
 }
 
 #[cfg(test)]

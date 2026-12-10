@@ -16,12 +16,18 @@ pub struct Config {
     pub name_pos: Pos,
     /// The stack budget in bytes (SPEC.md section 15.1).
     pub stack_budget: u64,
+    /// The folders of the packages it uses (SPEC.md section 12.4), as
+    /// written, each with the position of its opening quote.
+    pub uses: Vec<(String, Pos)>,
 }
 
 /// A single file's stack budget (SPEC.md section 15.1).
 pub const SINGLE_FILE_STACK_BUDGET: u64 = 1_048_576;
 
-const KEYS: [&str; 4] = ["name", "kind", "stack_budget", "lexicons"];
+const KEYS: [&str; 5] = ["name", "kind", "stack_budget", "lexicons", "uses"];
+
+/// How many keys every `motl.toml` has: `uses` may be left out.
+const REQUIRED_KEYS: usize = 4;
 
 /// Texts that stand in for files on disk, by path: the language server's
 /// unsaved documents.
@@ -82,6 +88,7 @@ pub fn config_text(bytes: &[u8], building: bool) -> Result<Config> {
     let mut name = String::new();
     let mut name_pos = Pos::START;
     let mut stack_budget = SINGLE_FILE_STACK_BUDGET;
+    let mut uses = Vec::new();
     for (n, line) in text.split('\n').enumerate() {
         let line_no = u32::try_from(n).map_or(u32::MAX, |n| n.saturating_add(1));
         if line.is_empty() || line.starts_with('#') {
@@ -114,6 +121,7 @@ pub fn config_text(bytes: &[u8], building: bool) -> Result<Config> {
                 name_pos = Pos { line: line_no, col: value_pos.col.saturating_add(1) };
             }
             "lexicons" => lexicons(value, value_pos)?,
+            "uses" => uses = uses_list(value, value_pos)?,
             "kind" => match value {
                 "\"program\"" => program = true,
                 "\"library\"" => {
@@ -135,10 +143,57 @@ pub fn config_text(bytes: &[u8], building: bool) -> Result<Config> {
         }
         seen += 1;
     }
-    if let Some(expected_key) = KEYS.get(seen) {
+    if let Some(expected_key) = KEYS.get(seen).filter(|_| seen < REQUIRED_KEYS) {
         return Err(at(source.end_pos(), "bad_config.missing_key", &[("expected_key", expected_key)]));
     }
-    Ok(Config { program, name, name_pos, stack_budget })
+    Ok(Config { program, name, name_pos, stack_budget, uses })
+}
+
+/// The entries of a list value, `[]` or `["a", "b"]`: each entry's offset
+/// in `value` (of its opening quote, from 0) and its text, or `None` if
+/// the value doesn't have that shape. `allowed` says which bytes an entry
+/// may hold.
+fn quoted_list(value: &str, allowed: impl Fn(u8) -> bool) -> Option<Vec<(usize, &str)>> {
+    let inside = value.strip_prefix('[')?.strip_suffix(']')?;
+    let mut entries = Vec::new();
+    let mut rest = inside;
+    let mut offset = 1;
+    while !rest.is_empty() {
+        let after_quote = rest.strip_prefix('"')?;
+        let len = after_quote.bytes().take_while(|&b| allowed(b)).count();
+        let (entry, after_entry) = after_quote.split_at_checked(len)?;
+        let after_entry = after_entry.strip_prefix('"')?;
+        entries.push((offset, entry));
+        offset += len + 2;
+        if after_entry.is_empty() {
+            break;
+        }
+        rest = after_entry.strip_prefix(", ").filter(|n| !n.is_empty())?;
+        offset += 2;
+    }
+    Some(entries)
+}
+
+/// The `uses` value (SPEC.md section 12.1): `[]` or `["../front"]`.
+fn uses_list(value: &str, value_pos: Pos) -> Result<Vec<(String, Pos)>> {
+    let bad = || at(value_pos, "bad_config.uses", &[]);
+    let folder = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'.' | b'/');
+    let entries = quoted_list(value, folder).ok_or_else(bad)?;
+    let mut out: Vec<(String, Pos)> = Vec::new();
+    for (offset, entry) in entries {
+        let parts: Vec<&str> = entry.split('/').collect();
+        let names_after = parts.iter().skip_while(|p| **p == "..").all(|p| is_ident(p));
+        if entry.is_empty() || !names_after || parts.last().is_none_or(|p| *p == "..") {
+            return Err(bad());
+        }
+        let col = u32::try_from(offset).map_or(u32::MAX, |s| value_pos.col.saturating_add(s));
+        let pos = Pos { line: value_pos.line, col };
+        if out.iter().any(|(f, _)| f == entry) {
+            return Err(at(pos, "bad_config.uses_twice", &[("folder", entry)]));
+        }
+        out.push((entry.to_string(), pos));
+    }
+    Ok(out)
 }
 
 /// The column `offset` code points after the end of `text`, which starts
@@ -282,13 +337,16 @@ pub fn module(bytes: &[u8], path: String, file: Option<String>, line_path: Strin
         use_names: Default::default(),
         items: Default::default(),
         c_prefix,
+        package: 0,
+        prefix: String::new(),
+        used_packages: Vec::new(),
     })
 }
 
-/// The `.motl` files under `src/` in a package held in memory, as paths
-/// relative to `src`.
-fn listed(overlay: &Overlay) -> Vec<String> {
-    let src = Path::new("src");
+/// The `.motl` files under `src` (a package's `src/`, from the first
+/// package) in packages held in memory, as paths relative to it.
+fn listed(overlay: &Overlay, src: &str) -> Vec<String> {
+    let src = Path::new(src);
     let under = overlay.keys().filter_map(|path| path.strip_prefix(src).ok());
     under.filter_map(Path::to_str).filter(|f| f.ends_with(".motl")).map(str::to_string).collect()
 }
@@ -310,46 +368,221 @@ pub fn load_memory(files: &Overlay, building: bool) -> Result<(Config, Vec<ModIn
     load_from("", building, Files { overlay: files, memory_only: true })
 }
 
+/// A package being loaded (SPEC.md section 12.4).
+struct Pkg {
+    name: String,
+    /// The folder as the first package names it: `` for itself,
+    /// `../front` for a used one.
+    rel: String,
+    /// The folder, for telling packages apart.
+    real: PathBuf,
+    program: bool,
+    /// The packages it uses, by number.
+    uses: Vec<usize>,
+    /// Its modules: (path in the package, file under `src/`).
+    modules: Vec<(String, String)>,
+}
+
+struct Loader<'a> {
+    dir_text: &'a str,
+    source: Files<'a>,
+    building: bool,
+    packages: Vec<Pkg>,
+    /// The folders of the packages being loaded, outermost first.
+    loading: Vec<PathBuf>,
+}
+
+/// `path`, relative to the first package, with `.` and `name/..` taken
+/// out: `../front/../util` is `../util`.
+fn tidy(path: &str) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." if parts.last().is_some_and(|p| *p != "..") => {
+                parts.pop();
+            }
+            other => parts.push(other),
+        }
+    }
+    parts.join("/")
+}
+
+/// `rel/name`, or `name` when `rel` is the first package's folder.
+fn under(rel: &str, name: &str) -> String {
+    if rel.is_empty() {
+        name.to_string()
+    } else {
+        format!("{rel}/{name}")
+    }
+}
+
+impl Loader<'_> {
+    fn dir(&self, rel: &str) -> PathBuf {
+        let base = PathBuf::from(self.dir_text);
+        if rel.is_empty() {
+            base
+        } else {
+            base.join(rel)
+        }
+    }
+
+    /// The folder of the package at `rel`, for telling packages apart.
+    fn real(&self, rel: &str) -> PathBuf {
+        let dir = self.dir(rel);
+        if self.source.memory_only {
+            return PathBuf::from(tidy(&dir.to_string_lossy()));
+        }
+        std::fs::canonicalize(&dir).unwrap_or_else(|_| PathBuf::from(tidy(&dir.to_string_lossy())))
+    }
+
+    /// An error in the package at `rel`: its path from the first package.
+    fn moved(rel: &str, mut e: CompileError) -> CompileError {
+        if !rel.is_empty() {
+            e.path = e.path.map(|p| under(rel, &p));
+        }
+        e
+    }
+
+    /// Loads the package at `rel` and the packages it uses, depth first
+    /// (SPEC.md section 11.1 step 1). Returns its number.
+    fn package(&mut self, rel: &str) -> Result<usize> {
+        let dir = self.dir(rel);
+        let first = self.packages.is_empty();
+        if !first {
+            crate::words::begin_package();
+        }
+        let building = first && self.building;
+        let cfg = config(&dir, building, self.source).map_err(|e| Self::moved(rel, e))?;
+        glossary(&dir, self.source).map_err(|e| Self::moved(rel, e))?;
+        if let Some(mut e) = crate::words::check(&cfg.name, cfg.name_pos) {
+            e.path = Some("motl.toml".to_string());
+            return Err(Self::moved(rel, e));
+        }
+        let mut files = Vec::new();
+        if self.source.memory_only {
+            files = listed(self.source.overlay, &under(rel, "src"));
+        } else {
+            collect(&dir.join("src"), "", &mut files, &mut Vec::new());
+        }
+        let mut named: Vec<(String, String)> = files
+            .into_iter()
+            .map(|f| (f.strip_suffix(".motl").unwrap_or(&f).replace('/', "."), f.clone()))
+            .collect();
+        named.sort();
+        for (module, file) in &named {
+            let in_src = |mut e: CompileError| {
+                e.path = Some(under(rel, &format!("src/{file}")));
+                e
+            };
+            if let Some(part) = module.split('.').find(|p| !is_ident(p) || KEYWORDS.contains(p)) {
+                return Err(in_src(CompileError::new("bad_module_name", Pos::START, &[("part", part)])));
+            }
+            for part in module.split('.') {
+                if let Some(e) = crate::words::check(part, Pos::START) {
+                    return Err(in_src(e));
+                }
+            }
+        }
+        let index = self.packages.len();
+        let real = self.real(rel);
+        self.packages.push(Pkg { name: cfg.name.clone(), rel: rel.to_string(), real: real.clone(), program: cfg.program, uses: Vec::new(), modules: named });
+        self.loading.push(real);
+        let in_toml = |pos: Pos, key: &str, vars: &[(&str, &str)]| Self::moved(rel, at(pos, key, vars));
+        for (folder, pos) in &cfg.uses {
+            let used_rel = tidy(&under(rel, folder));
+            let used_real = self.real(&used_rel);
+            if self.loading.contains(&used_real) {
+                return Err(in_toml(*pos, "bad_config.uses_cycle", &[("name", folder)]));
+            }
+            let used = match self.packages.iter().position(|p| p.real == used_real) {
+                Some(used) => used,
+                None => {
+                    if read(&self.dir(&used_rel).join("motl.toml"), self.source).is_err() {
+                        return Err(in_toml(*pos, "bad_config.uses_missing", &[("folder", folder)]));
+                    }
+                    let used = self.package(&used_rel)?;
+                    crate::words::select(index);
+                    used
+                }
+            };
+            let Some(info) = self.packages.get(used) else { return Err(CompileError::bug(*pos)) };
+            if info.program {
+                return Err(in_toml(*pos, "bad_config.uses_program", &[("name", &info.name)]));
+            }
+            if let Some(other) = self.packages.iter().find(|p| p.name == info.name && p.real != info.real) {
+                let shown = if other.rel.is_empty() { ".".to_string() } else { other.rel.clone() };
+                return Err(in_toml(*pos, "bad_config.uses_same_name", &[("name", &info.name), ("folder", &shown)]));
+            }
+            if let Some(p) = self.packages.get_mut(index) {
+                p.uses.push(used);
+            }
+        }
+        self.loading.pop();
+        Ok(index)
+    }
+
+    /// The packages `start` uses, directly or not.
+    fn reached(&self, start: usize) -> Vec<usize> {
+        let mut found = vec![start];
+        let mut k = 0;
+        while let Some(&p) = found.get(k) {
+            for &u in self.packages.get(p).map_or(&[] as &[usize], |p| p.uses.as_slice()) {
+                if !found.contains(&u) {
+                    found.push(u);
+                }
+            }
+            k += 1;
+        }
+        found
+    }
+}
+
 fn load_from(dir_text: &str, building: bool, source: Files) -> Result<(Config, Vec<ModInfo>)> {
     let dir = PathBuf::from(dir_text);
     let cfg = config(&dir, building, source)?;
-    glossary(&dir, source)?;
-    if let Some(mut e) = crate::words::check(&cfg.name, cfg.name_pos) {
-        e.path = Some("motl.toml".to_string());
-        return Err(e);
-    }
-    let mut files = Vec::new();
-    if source.memory_only {
-        files = listed(source.overlay);
-    } else {
-        collect(&dir.join("src"), "", &mut files, &mut Vec::new());
-    }
-    let mut named: Vec<(String, String)> = files
-        .into_iter()
-        .map(|f| (f.strip_suffix(".motl").unwrap_or(&f).replace('/', "."), f.clone()))
-        .collect();
-    named.sort();
-    for (module, file) in &named {
-        if let Some(part) = module.split('.').find(|p| !is_ident(p) || KEYWORDS.contains(p)) {
-            let mut e = CompileError::new("bad_module_name", Pos::START, &[("part", part)]);
-            e.path = Some(format!("src/{file}"));
-            return Err(e);
-        }
-        for part in module.split('.') {
-            if let Some(mut e) = crate::words::check(part, Pos::START) {
-                e.path = Some(format!("src/{file}"));
-                return Err(e);
+    let mut loader = Loader { dir_text, source, building, packages: Vec::new(), loading: Vec::new() };
+    loader.package("")?;
+    crate::words::select(0);
+    // The first package's modules may not start with a used package's name.
+    let root_uses: Vec<usize> = loader.packages.first().map(|p| p.uses.clone()).unwrap_or_default();
+    for (k, &direct) in root_uses.iter().enumerate() {
+        for used in loader.reached(direct) {
+            let Some(name) = loader.packages.get(used).map(|p| p.name.clone()) else { continue };
+            let root_modules = loader.packages.first().map_or(&[] as &[(String, String)], |p| p.modules.as_slice());
+            let clash = root_modules.iter().find(|(m, _)| m.split('.').next() == Some(name.as_str()));
+            if let (Some((module, _)), Some((_, pos))) = (clash, cfg.uses.get(k)) {
+                return Err(at(*pos, "bad_config.uses_module", &[("module", module), ("name", &name)]));
             }
         }
     }
+    // Every module of every package, in module order: the byte order of
+    // the full paths (SPEC.md section 12.4).
+    let mut all: Vec<(String, usize, String)> = Vec::new();
+    for (k, p) in loader.packages.iter().enumerate() {
+        for (module, file) in &p.modules {
+            let full = if k == 0 { module.clone() } else { format!("{}.{module}", p.name) };
+            all.push((full, k, file.clone()));
+        }
+    }
+    all.sort();
     let mut modules = Vec::new();
-    for (module_path, file) in named {
-        let rel = format!("src/{file}");
+    for (module_path, k, file) in all {
+        let Some(p) = loader.packages.get(k) else { continue };
+        let rel = under(&p.rel, &format!("src/{file}"));
         let line_path = if dir_text.ends_with('/') { format!("{dir_text}{rel}") } else { format!("{dir_text}/{rel}") };
         let bytes = read(&dir.join(&rel), source).unwrap_or_default();
         let ids = modules.last().map_or_else(crate::ast::Ids::default, |m: &ModInfo| m.ast.ids);
-        modules.push(module(&bytes, module_path, Some(rel), line_path, ids)?);
+        crate::words::select(k);
+        let mut info = module(&bytes, module_path, Some(rel), line_path, ids)?;
+        info.package = k;
+        if k > 0 {
+            info.prefix = format!("{}.", p.name);
+        }
+        info.used_packages = p.uses.iter().filter_map(|&u| loader.packages.get(u)).map(|u| u.name.clone()).collect();
+        modules.push(info);
     }
+    crate::words::select(0);
     Ok((cfg, modules))
 }
 
@@ -418,6 +651,46 @@ mod tests {
         assert_eq!(error("zorp: one\nzorp: two\n"), None);
         assert_eq!(error("zorp: one\nquux: two\nzorp: three\n"), Some(("bad_config".to_string(), 3)));
         assert_eq!(error("zorp:\tone\n"), Some(("bad_whitespace".to_string(), 1)));
+    }
+
+    #[test]
+    fn a_package_in_memory_uses_another() {
+        crate::words::reset();
+        let file = |path: &str, text: &str| (PathBuf::from(path), text.as_bytes().to_vec());
+        let toml = "name = \"count\"\nkind = \"program\"\nstack_budget = 4096\nlexicons = []\nuses = [\"../front\"]\n";
+        let front = "name = \"front\"\nkind = \"library\"\nstack_budget = 4096\nlexicons = []\nuses = [\"../back\"]\n";
+        let back = "name = \"back\"\nkind = \"library\"\nstack_budget = 4096\nlexicons = []\n";
+        let files: Overlay = [
+            file("motl.toml", toml),
+            file("src/main.motl", "use front.value;\n"),
+            file("../front/motl.toml", front),
+            file("../front/src/value.motl", "use back.value;\n"),
+            file("../back/motl.toml", back),
+            file("../back/src/value.motl", ""),
+        ]
+        .into_iter()
+        .collect();
+        let (_, modules) = load_memory(&files, true).expect("loads");
+        let paths: Vec<&str> = modules.iter().map(|m| m.path.as_str()).collect();
+        assert_eq!(paths, ["back.value", "front.value", "main"]);
+        let front_value = modules.iter().find(|m| m.path == "front.value").expect("front.value");
+        assert_eq!(front_value.prefix, "front.");
+        assert_eq!(front_value.used_packages, ["back"]);
+        assert_eq!(front_value.file.as_deref(), Some("../front/src/value.motl"));
+        assert_eq!(front_value.c_prefix, "m_front__value__");
+    }
+
+    #[test]
+    fn uses_entries_are_folders() {
+        let pos = Pos { line: 5, col: 8 };
+        let ok = |v: &str| uses_list(v, pos).map(|u| u.into_iter().map(|(f, p)| (f, p.col)).collect::<Vec<_>>());
+        assert_eq!(ok("[]").ok(), Some(vec![]));
+        assert_eq!(ok("[\"../front\", \"lib/back\"]").ok(), Some(vec![("../front".to_string(), 9), ("lib/back".to_string(), 21)]));
+        assert!(ok("[\"..\"]").is_err());
+        assert!(ok("[\"../Front\"]").is_err());
+        assert!(ok("[\"front/\"]").is_err());
+        assert!(ok("[\"/abs\"]").is_err());
+        assert_eq!(ok("[\"front\", \"front\"]").err().map(|e| e.pos.col), Some(18));
     }
 
     #[test]

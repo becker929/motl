@@ -1760,12 +1760,12 @@ H: Each line is `key = value`, with one space on each side of `=`.
 
 [bad_config.unknown_key]
 M: `${key}` is not a setting.
-H: The settings are `name`, `kind`, `stack_budget` and `lexicons`, in that order.
+H: The settings are `name`, `kind`, `stack_budget`, `lexicons` and, for a package that uses others, `uses`, in that order.
 
 [bad_config.order]
 # A known key in the wrong place; ${expected_key} is the key that belongs here.
 M: Expected `${expected_key}` here, found `${key}`.
-H: The settings are `name`, `kind`, `stack_budget` and `lexicons`, in that order, each once.
+H: The settings are `name`, `kind`, `stack_budget`, `lexicons` and, for a package that uses others, `uses`, in that order, each once.
 
 [bad_config.missing_key]
 # At the end of the file (its end position), ${expected_key} is missing.
@@ -1807,6 +1807,41 @@ H: Each line is `word: what it means`. A word is a lowercase letter followed by 
 # ${word} is defined on an earlier line, ${line}.
 M: `${word}` is already defined on line ${line}.
 H: Put every meaning of a word on adjacent lines, under its first.
+
+[bad_config.uses]
+# The uses value doesn't have the shape of SPEC.md section 12.1.
+M: `uses` must be a list of folders in quotes.
+H: Name each package's folder from this one, like `uses = ["../front"]`. Each part of the path is a name or `..`, separated by `/`.
+
+[bad_config.uses_twice]
+# ${folder} is listed twice in uses.
+M: `${folder}` is listed twice.
+H: List each package once.
+
+[bad_config.uses_missing]
+# The folder ${folder}, named in uses, has no motl.toml. At its entry.
+M: `${folder}` is not a package.
+H: A package is a folder with a `motl.toml` and a `src` folder. Check the path: it starts from this package's folder.
+
+[bad_config.uses_program]
+# The package ${name}, named in uses, is a program. At its entry.
+M: `${name}` is a program, so no package can use it.
+H: A package may use only libraries. Move the code to share into a library, and use it from both.
+
+[bad_config.uses_cycle]
+# Using the package at this entry, ${name}, leads back to a package already being loaded.
+M: Using `${name}` leads back to a package that uses it.
+H: Packages may not use each other in a cycle. Move what both need into a third package that both use.
+
+[bad_config.uses_same_name]
+# Two different folders hold packages named ${name}; this entry reaches the second. ${folder} is the first's folder.
+M: Another package named `${name}` is already used, from `${folder}`.
+H: Package names must differ, since a used package's modules are named after it. Rename one of them in its `motl.toml`.
+
+[bad_config.uses_module]
+# A module ${module} of the first package starts with the name of the used package ${name}. At the entry that uses ${name}, or that leads to it.
+M: The module `${module}` starts with `${name}`, the name of a package this one uses.
+H: A used package's modules are named after it, like `${name}.parser`. Rename the folder or file of this package's module.
 
 [bad_config.library_build]
 M: This package is a library, so it can't be built into a program.

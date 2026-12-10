@@ -1,0 +1,6 @@
+// Uses a glossary word of its own
+// package.
+public function glyph_count
+  takes text: slice of u8 returns u64
+ return length(values: text);
+end function

@@ -1,0 +1,6 @@
+use back_library.count;
+
+function main
+ print_u64(
+   value: count.twice(value: 2));
+end function

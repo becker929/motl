@@ -1,0 +1,5 @@
+name = "uses_main_package"
+kind = "program"
+stack_budget = 262144
+lexicons = []
+uses = ["../hello_package"]

@@ -383,6 +383,8 @@ pub fn int_literal_value(e: &Expr) -> Option<i128> {
 impl<'a> Fx<'a> {
     fn new(p: &'a Program, an: &'a mut Annot, m: usize) -> Result<Self> {
         let module = p.module(m)?;
+        // names are made of the words of the module's own package
+        crate::words::select(module.package);
         let mut item_names = HashMap::new();
         for item in &module.ast.items {
             if let Some((name, pos)) = item.name() {

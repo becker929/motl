@@ -1,0 +1,11 @@
+// The package that `front_library`
+// uses.
+public function twice takes value: u64
+  returns u64
+ return multiply(value, 2);
+end function
+
+test "doubles"
+ expect_equal(got: twice(value: 4),
+   expected: 8);
+end test

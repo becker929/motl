@@ -883,7 +883,7 @@ trap: expect_equal at src/parse.motl:12:2: got 4, expected 5
 
 The compiler stops at the first error, in this order:
 
-1. Package: `motl.toml` (section 12.1), then `glossary.txt` (section 12.3), then the package name's words (`unknown_word`), then module names in module order (section 12.2), each with `bad_module_name` and then `unknown_word`.
+1. Package: `motl.toml` (section 12.1), then `glossary.txt` (section 12.3), then the package name's words (`unknown_word`), then module names in module order (section 12.2), each with `bad_module_name` and then `unknown_word`. Then each entry of `uses` in order (section 12.4): a cycle, then the folder, then the used package's own step 1, depth first, then its kind and its name; last, the first package's module names against the used packages' names.
 2. Each file, in module order (section 12.2): file checks, then lexing, then parsing. Within a file, the first error is the one with the smallest position.
 3. `use` declarations, for each module in module order, in source order: `unknown_module`, `duplicate_use`, `reserved_name`. Then `module_cycle`.
 4. Item names, for each module in module order, in source order: `reserved_name`, then `unknown_word`, then `duplicate_function` / `duplicate_name`; then `duplicate_test` for tests, across the package in check order.
@@ -940,7 +940,7 @@ For each function and test, walk the body in source order, keeping a state (live
 
 ### 12.1 motl.toml
 
-A package is a directory with a `motl.toml` file and a `src` directory. `motl.toml` has exactly these lines, in this order, each `key = value` with one space on each side of `=`, followed by `\n`. Blank lines and lines starting with `#` may appear anywhere.
+A package is a directory with a `motl.toml` file and a `src` directory. `motl.toml` has exactly these lines, in this order, each `key = value` with one space on each side of `=`, followed by `\n`. The last, `uses`, may be left out. Blank lines and lines starting with `#` may appear anywhere.
 
 ```
 name = "http_server"
@@ -953,6 +953,8 @@ lexicons = ["net"]
 - `kind`: `"program"` (has `main`) or `"library"` (no `main`; can be tested, not built).
 - `stack_budget`: the stack the program may use, in bytes, an integer from 4096 to 67108864 (section 15).
 - `lexicons`: the lexicons the package uses besides `core` (section 7.5), as `[]` or a list of names in quotes, separated by `, `: `["net"]`, `["audio", "time"]`. Each name is a lowercase letter followed by lowercase letters and digits. A value of any other shape: `bad_config` at the value. Then, left to right, a name that isn't a lexicon file other than `core`, or a name listed twice: `bad_config` at that name's opening quote.
+
+- `uses`: the packages this one uses (section 12.4), as `[]` or a list of folders in quotes, separated by `, `: `["../front"]`. Each is a path relative to this package's folder, made of names that match the `ident` pattern, separated by `/`, each but the last possibly `..`. Left out, it is `[]`. A value of any other shape: `bad_config` at the value. A folder listed twice: `bad_config` at the second's opening quote.
 
 Anything else (a missing, repeated or extra key, a bad value, a missing file) is `bad_config` at the position of the problem in `motl.toml` (1:1 if the file is missing or empty). `motlc build` on a library is `bad_config` at the `kind` value.
 
@@ -978,6 +980,21 @@ A package may have a file `glossary.txt` next to `motl.toml`. It defines the pac
 - A word with several meanings has one entry for each, on adjacent lines. A word defined again on a later, non-adjacent line: `bad_config` at that entry's first character.
 
 No `glossary.txt` means no words of the package's own.
+
+### 12.4 Packages that use packages
+
+A package may use other packages, each a folder on this disk, named in its `uses` (section 12.1). There are no versions and no downloads: a package is the files in its folder.
+
+- A used package must be a `library`: otherwise `bad_config` at its entry in `uses`. So must every package it uses, and so on. Its `motl.toml` and `glossary.txt` are checked as its own (sections 12.1 and 12.3), and an error in them is reported at the file's path from the first package: `../front/motl.toml:2:8`.
+- A folder that is not a package (no `motl.toml`): `bad_config` at its entry.
+- Packages that use each other in a cycle: `bad_config` at the entry, in the first package to reach it, that closes the cycle.
+- Two different folders, used anywhere, whose packages have the same name: `bad_config` at the entry that reaches the second. The same folder reached twice is one package.
+- **Module paths.** A used package's modules are named after it: the module `parser` of the package `front` is `front.parser` to everything outside `front`. The first package's own modules keep their names. A module of the first package whose first part is the name of a used package, directly or not: `bad_config` at that package's entry. So `use front.parser;` names one module, wherever it is written.
+- **Which modules a module may use.** Its own package's modules, by their names in that package, and the modules of the packages its package lists in `uses`, by their full names. Not those of a package used only by a used package. Inside `front`, `use parser;` is `front.parser`.
+- **Words.** Each package's names are checked against its own `lexicons` and `glossary.txt` (section 7.5). A used package's errors in its source files are reported at paths from the first package: `../front/src/parser.motl:12:5`.
+- **Tests.** `motlc test` runs the first package's tests only. A used package's tests are checked, and run when that package is tested itself.
+- The check order (section 11.1) treats every module of every package as one list, in module order: the byte order of the full module paths.
+- In C, a used package's module `front.parser` has the prefix `m_front__parser__` (section 14.2).
 
 ## 13. Tests
 

@@ -93,8 +93,10 @@ pub fn check_text(bytes: &[u8], testing: bool) -> Result<(), CompileError> {
 
 /// Checks a package held in memory as `compile_package` does, and writes
 /// no C. `files` are its `motl.toml`, its `glossary.txt` if it has one, and
-/// its modules under `src/`, each by its path in the package. Nothing is
-/// read from disk.
+/// its modules under `src/`, each by its path in the package, and the
+/// files of the packages it uses, by their paths from it:
+/// `../front/src/parser.motl` (SPEC.md section 12.4). Nothing is read from
+/// disk.
 pub fn check_package_files(files: Vec<(String, Vec<u8>)>, testing: bool) -> Result<(), CompileError> {
     words::reset();
     let files: package::Overlay = files.into_iter().map(|(path, bytes)| (std::path::PathBuf::from(path), bytes)).collect();

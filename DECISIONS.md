@@ -12,7 +12,7 @@ Each row names a choice, the options, and what was decided. Status moves from Op
 | Text | Quoted strings only in `print` and `bytes_of` (today); quoted strings as bytes anywhere; a `text` type | Quoted strings as bytes | Built (part 1): as a `slice of u8` argument or `let` |
 | Lookup tables | Written in MotL per value type; a built-in table in a region | The built-in table; a missing key must be handled | Decided |
 | Tree numbers | Plain `u64` (today); number types of their own | `number node_id is u32`, which mixes with nothing | Built (part 2): an item, `public` like a struct. Literals take it; every operation of its base takes it when all arguments are that type; `convert`, `truncate` and `bitcast` treat it as an integer; an unsigned base indexes. In C it is its base |
-| Packages that use packages | None (today); folders on this disk; versions and downloads | Folders only | Decided |
+| Packages that use packages | None (today); folders on this disk; versions and downloads | Folders only | Built (part 2): `uses = ["../front"]`, last in `motl.toml`. Used packages must be libraries. Their modules are named after them (`use front.parser;`), each package's names use its own lexicons and glossary, and only the first package's tests run. Cycles, a program, a missing folder, two packages of one name, and a module named like a used package are `bad_config` |
 | Standard error | None (today); `print_error` | `print_error` | Built (part 1) |
 | Listing a folder | None (today); `folder_list`, sorted | `folder_list`, sorted | Built (part 1): names in byte order, each ended by a zero byte |
 | Naming a slice | Not in a `let` (today); allowed | Allowed | Built (part 1): what it views is fixed while it is visible |

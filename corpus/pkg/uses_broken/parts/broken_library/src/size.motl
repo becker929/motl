@@ -1,0 +1,3 @@
+public function size returns u64
+ return true;
+end function

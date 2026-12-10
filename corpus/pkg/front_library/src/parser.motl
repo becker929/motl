@@ -1,0 +1,19 @@
+// A module of a used package. Its own
+// modules are named as in the package,
+// and the module of the package it uses
+// by its full name.
+use tokens;
+use back_library.count;
+
+public function token_count
+  takes text: slice of u8 returns u64
+ let found: u64 =
+   tokens.glyph_count(text);
+ return count.twice(value: found);
+end function
+
+test "counts tokens twice"
+ expect_equal(
+   got: token_count(text: "ab"),
+   expected: 4);
+end test

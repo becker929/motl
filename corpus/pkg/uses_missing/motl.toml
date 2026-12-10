@@ -1,0 +1,5 @@
+name = "uses_missing"
+kind = "program"
+stack_budget = 262144
+lexicons = []
+uses = ["../no_such_folder"]

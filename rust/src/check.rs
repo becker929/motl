@@ -26,6 +26,15 @@ pub struct ModInfo {
     pub items: HashMap<String, ItemRef>,
     /// `m_` or `m_net__http__`.
     pub c_prefix: String,
+    /// The package it is in (SPEC.md section 12.4): 0 for the first
+    /// package, whose tests run.
+    pub package: usize,
+    /// For a used package's module, its package's name and a `.`, which
+    /// its own `use`s start from; empty in the first package.
+    pub prefix: String,
+    /// The names of the packages its package uses, whose modules it may
+    /// `use` by their full paths.
+    pub used_packages: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -450,11 +459,24 @@ impl Program {
     }
 
     /// The `${modules}` sentence of `unknown_module`.
-    pub fn modules_sentence(&self) -> String {
+    /// The modules module `m` may use, as it names them (SPEC.md section
+    /// 12.4), in a sentence.
+    pub fn modules_sentence(&self, m: usize) -> String {
         if self.single_file {
             return String::new();
         }
-        let paths: Vec<String> = self.modules.iter().map(|m| m.path.clone()).collect();
+        let Some(from) = self.modules.get(m) else { return String::new() };
+        let paths: Vec<String> = self
+            .modules
+            .iter()
+            .filter_map(|md| {
+                if md.package == from.package {
+                    return Some(md.path.strip_prefix(from.prefix.as_str()).unwrap_or(&md.path).to_string());
+                }
+                let name = md.prefix.strip_suffix('.')?;
+                from.used_packages.iter().any(|u| u == name).then(|| md.path.clone())
+            })
+            .collect();
         format!("The modules are {}.", list_and(&paths))
     }
 
@@ -580,7 +602,7 @@ impl Program {
 
     fn qualified_type(&self, use_name: &str, use_pos: Pos, name: &str, pos: Pos, m: usize, errs: &mut Errors) -> Type {
         let Some(&target) = self.modules.get(m).and_then(|md| md.use_names.get(use_name)) else {
-            let modules = self.modules_sentence();
+            let modules = self.modules_sentence(m);
             errs.push(CompileError::new("unknown_module", use_pos, &[("module", use_name), ("modules", &modules)]));
             return Type::Unknown;
         };
@@ -756,7 +778,10 @@ fn checks(p: &mut Program, program: bool, testing: bool) -> Result<()> {
                     node_name.push((m, item.name().map_or(String::new(), |n| n.0.to_string())));
                 }
                 Item::Test(_) => {
-                    p.tests.push(TestInfo { module: m, item: i });
+                    // only the first package's tests run (SPEC.md section 12.4)
+                    if module.package == 0 {
+                        p.tests.push(TestInfo { module: m, item: i });
+                    }
                     node_func.push(None);
                     node_name.push((m, String::new()));
                 }
@@ -969,11 +994,24 @@ fn check_uses(p: &mut Program, m: usize) -> Result<()> {
         if p.single_file {
             return err("unknown_module.single_file", first_pos, &[]);
         }
-        if path == own_path {
+        // a module of its own package, by its path there, or of a package
+        // its package uses, by its full path (SPEC.md section 12.4)
+        let (package, prefix, used) = {
+            let md = p.module(m)?;
+            (md.package, md.prefix.clone(), md.used_packages.clone())
+        };
+        let own = format!("{prefix}{path}");
+        if own == own_path {
             return err("unknown_module.self", first_pos, &[]);
         }
-        let Some(target) = p.modules.iter().position(|md| md.path == path) else {
-            let modules = p.modules_sentence();
+        let first_part = path.split('.').next().unwrap_or("");
+        let used_prefix = format!("{first_part}.");
+        let target = p.modules.iter().position(|md| md.package == package && md.path == own).or_else(|| {
+            let visible = used.iter().any(|u| u == first_part);
+            p.modules.iter().position(|md| visible && md.prefix == used_prefix && md.path == path)
+        });
+        let Some(target) = target else {
+            let modules = p.modules_sentence(m);
             return err("unknown_module", first_pos, &[("module", &path), ("modules", &modules)]);
         };
         if let Some(first) = seen.get(&name) {
@@ -1034,6 +1072,8 @@ fn module_cycle(p: &Program) -> Option<(usize, CompileError)> {
 }
 
 fn item_names(p: &mut Program, m: usize) -> Result<()> {
+    // names are made of the words of the module's own package
+    crate::words::select(p.module(m)?.package);
     let mut names: HashMap<String, (&'static str, Pos)> = HashMap::new();
     for u in &p.module(m)?.ast.uses {
         names.entry(u.name().to_string()).or_insert(("module name", u.pos()));
@@ -1132,6 +1172,7 @@ fn count_fns(module: &Module) -> usize {
 }
 
 fn declarations(p: &mut Program, m: usize) -> Result<()> {
+    crate::words::select(p.module(m)?.package);
     for (i, item) in p.modules.at(m)?.ast.items.iter().enumerate() {
         match item {
             Item::Struct(s) => {

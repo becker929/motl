@@ -1828,13 +1828,13 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "bad_config.unknown_key",
         message: r#"`${key}` is not a setting."#,
-        help: r#"The settings are `name`, `kind`, `stack_budget` and `lexicons`, in that order."#,
+        help: r#"The settings are `name`, `kind`, `stack_budget`, `lexicons` and, for a package that uses others, `uses`, in that order."#,
         names: false,
     },
     Template {
         key: "bad_config.order",
         message: r#"Expected `${expected_key}` here, found `${key}`."#,
-        help: r#"The settings are `name`, `kind`, `stack_budget` and `lexicons`, in that order, each once."#,
+        help: r#"The settings are `name`, `kind`, `stack_budget`, `lexicons` and, for a package that uses others, `uses`, in that order, each once."#,
         names: false,
     },
     Template {
@@ -1889,6 +1889,48 @@ pub const TEMPLATES: &[Template] = &[
         key: "bad_config.glossary_duplicate",
         message: r#"`${word}` is already defined on line ${line}."#,
         help: r#"Put every meaning of a word on adjacent lines, under its first."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.uses",
+        message: r#"`uses` must be a list of folders in quotes."#,
+        help: r#"Name each package's folder from this one, like `uses = ["../front"]`. Each part of the path is a name or `..`, separated by `/`."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.uses_twice",
+        message: r#"`${folder}` is listed twice."#,
+        help: r#"List each package once."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.uses_missing",
+        message: r#"`${folder}` is not a package."#,
+        help: r#"A package is a folder with a `motl.toml` and a `src` folder. Check the path: it starts from this package's folder."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.uses_program",
+        message: r#"`${name}` is a program, so no package can use it."#,
+        help: r#"A package may use only libraries. Move the code to share into a library, and use it from both."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.uses_cycle",
+        message: r#"Using `${name}` leads back to a package that uses it."#,
+        help: r#"Packages may not use each other in a cycle. Move what both need into a third package that both use."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.uses_same_name",
+        message: r#"Another package named `${name}` is already used, from `${folder}`."#,
+        help: r#"Package names must differ, since a used package's modules are named after it. Rename one of them in its `motl.toml`."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.uses_module",
+        message: r#"The module `${module}` starts with `${name}`, the name of a package this one uses."#,
+        help: r#"A used package's modules are named after it, like `${name}.parser`. Rename the folder or file of this package's module."#,
         names: false,
     },
     Template {

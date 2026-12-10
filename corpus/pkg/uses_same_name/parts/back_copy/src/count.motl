@@ -1,0 +1,4 @@
+public function twice takes value: u64
+  returns u64
+ return add(value, value);
+end function
