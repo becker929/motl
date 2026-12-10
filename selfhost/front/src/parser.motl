@@ -473,7 +473,8 @@ function depth_limit
  reader.advance(inout now);
  let found: lexer.token =
    reader.peek(tokens, now);
- let named: bool = reader.is_name(found);
+ let named: bool =
+   reader.is_name(found);
  let digits: bool =
    equal(found.kind,
    lexer.token_kind.integer);
@@ -577,8 +578,10 @@ function typed
    inout now) otherwise fail;
 end function
 
-// struct_decl = "struct" IDENT field
-//   { field } "end" "struct"
+// struct_decl = "struct" IDENT
+//   struct_field { struct_field }
+//   "end" "struct"
+// struct_field = [ "inout" ] field
 // field = IDENT ":" type
 function struct_item
   takes inout tokens: slice of lexer.token,
@@ -602,11 +605,18 @@ function struct_item
  mutable place: listed =
    listed.first_field;
  while true do
-  if reader.next_is_name(tokens,
-    now) then
+  let marked: bool =
+    reader.next_is(tokens, now,
+    word: lexer.keyword.inout_word);
+  let named: bool =
+    reader.next_is_name(tokens, now);
+  if or(marked, named) then
    reader.starter(inout tokens,
      inout now,
      depth: 1) otherwise fail;
+  end if
+  if marked then
+   reader.advance(inout now);
   end if
   let field: nodes.node_id =
     read_field(tokens, inout tree,

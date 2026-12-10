@@ -1,0 +1,15 @@
+// expect: error slice_position 10:22
+// A view is never copied.
+struct record
+ text: slice of u8
+ inout counts: slice of u64
+ next: u64
+end struct
+
+function show takes now: record
+ let other: record = now;
+ print_u64(value: other.next);
+end function
+
+function main
+end function

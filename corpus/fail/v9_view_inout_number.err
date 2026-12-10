@@ -1,0 +1,2 @@
+error: mode_mismatch at 4:2: Only a slice field can be `inout`, and `next` is not a slice.
+  help: Remove `inout`. A field that isn't a slice changes when the struct does.

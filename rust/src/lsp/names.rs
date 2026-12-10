@@ -312,7 +312,7 @@ impl<'a> Finder<'a> {
                 self.ty(ty);
                 self.expr(init);
                 self.handler(otherwise, init);
-                let (kind, place) = if *mutable { (LocalKind::Var, TypePlace::Var) } else { (LocalKind::Let, TypePlace::Value) };
+                let (kind, place) = if *mutable { (LocalKind::Var, TypePlace::Var) } else { (LocalKind::Let, TypePlace::Let) };
                 let checked = self.p.annot.decl.get(s.id).cloned().and_then(known);
                 let local = Local {
                     name: name.clone(),

@@ -1,0 +1,8 @@
+// expect: error mode_mismatch 4:2
+// Only a slice field is inout.
+struct record
+ inout next: u64
+end struct
+
+function main
+end function

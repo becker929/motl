@@ -377,6 +377,9 @@ function declaration
    around: values.context.plain) otherwise fail;
  nodes.attach(inout tree,
    parent: statement, child: value);
+ // A conversion in the value names its
+ // own keyword.
+ set now.problem.keyword to word;
  let handler: nodes.node_id =
    declaration_end(text, inout tokens,
    inout tree, inout now, depth,

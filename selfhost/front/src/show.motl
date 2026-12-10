@@ -112,6 +112,8 @@ function show_line
   when nodes.node_kind.field then
    print(text: "field");
    show_name(text, tokens, place: name);
+   show_mode(tokens,
+     place: wrap_subtract(name, 1));
   when nodes.node_kind.number_item then
    show_number(text, tokens, shown);
   when nodes.node_kind.test_item then

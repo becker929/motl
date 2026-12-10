@@ -163,6 +163,9 @@ pub struct StructDecl {
     pub name: String,
     pub name_pos: Pos,
     pub fields: Vec<(String, Pos, TypeExpr)>,
+    /// For each field, where its `inout` is, if it has one (SPEC.md
+    /// section 5.4).
+    pub inout: Vec<Option<Pos>>,
 }
 
 pub struct EnumDecl {

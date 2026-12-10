@@ -1244,6 +1244,24 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "not_assignable.view_root",
+        message: r#"`${name}` can't change while `${view}`, a view of it made on line ${line}, is visible."#,
+        help: r#"A view's slice keeps what it held when it was made. Change `${name}` after the block that holds `${view}` ends. Or give it to an `inout` field."#,
+        names: false,
+    },
+    Template {
+        key: "not_assignable.slice_field",
+        message: r#"`${field}` is a slice field of `${struct}`, so it can't be set to another slice."#,
+        help: r#"Make a new `${struct}` in a block of its own. Or, for an `inout` field, set its elements: `set ${name}.${field} at index to value;`."#,
+        names: false,
+    },
+    Template {
+        key: "not_assignable.view_field",
+        message: r#"`${field}` is a slice field of `${struct}` without `inout`, so its elements can't change through it."#,
+        help: r#"Declare the field `inout ${field}: ...` and give it with `inout` in the `make`."#,
+        names: false,
+    },
+    Template {
         key: "not_assignable.arm_binding",
         message: r#"`${name}` is the data of the variant this `when` matched, so it can't change."#,
         help: r#"Copy the field you need into a variable first: `mutable value: f64 = ${name}.field;`."#,
@@ -1592,6 +1610,18 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "mode_mismatch.field_missing",
+        message: r#"The field `${field}` of `${struct}` is `inout`, so the `make` must say so."#,
+        help: r#"Write `inout ${field}: name`. Then the reader sees that the struct can change what `name` holds."#,
+        names: false,
+    },
+    Template {
+        key: "mode_mismatch.field_inout",
+        message: r#"Only a slice field can be `inout`, and `${field}` is not a slice."#,
+        help: r#"Remove `inout`. A field that isn't a slice changes when the struct does."#,
+        names: false,
+    },
+    Template {
         key: "mode_mismatch.sink_param",
         message: r#"Only handles can be `sink` parameters, and ${type} is not a handle."#,
         help: r#"Values are copied when passed. Use `inout` to change the caller's value."#,
@@ -1607,6 +1637,12 @@ pub const TEMPLATES: &[Template] = &[
         key: "not_a_place.inout",
         message: r#"An `inout` argument must be a variable you can change, and this is not."#,
         help: r#"Pass a `mutable`, an `inout` parameter, or part of one: `inout buffer`, `inout point.east`, `inout buffer from 0 until 16`."#,
+        names: false,
+    },
+    Template {
+        key: "not_a_place.field",
+        message: r#"An `inout` field must be given a variable you can change, and this is not."#,
+        help: r#"Give it a `mutable` array or an `inout` parameter: `inout tree: nodes`."#,
         names: false,
     },
     Template {
@@ -1628,14 +1664,26 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "exclusive_access.lent",
+        message: r#"`${name}` is lent to `${view}` on line ${line}, so it can't be named while `${view}` is visible."#,
+        help: r#"Reach it through the view, like `${view}.field`. Or name `${name}` after the block that holds `${view}` ends."#,
+        names: false,
+    },
+    Template {
+        key: "exclusive_access.view",
+        message: r#"`${root}` is given to an `inout` field here, so no other field may name it."#,
+        help: r#"An `inout` field is the only way to `${root}` while the view is visible. Read it through that field."#,
+        names: false,
+    },
+    Template {
         key: "slice_position.type",
-        message: r#"A slice type can only be the type of a parameter, a `let`, or a `mutable` that takes memory from a region."#,
+        message: r#"A slice type can only be the type of a parameter, a struct's field, a `let`, or a `mutable` that takes memory from a region."#,
         help: r#"Slices are views into arrays. Name one with `let`: `let window: slice of u8 = buffer from 0 until 4;`. Store data in an array, `array 64 of u8`, or take it from a region: `mutable samples: slice of f32 = region_take(inout memory, count: 64) otherwise ...`."#,
         names: false,
     },
     Template {
         key: "slice_position.value",
-        message: r#"A slice can only be made as an argument of a call, or as the value of a `let` declared `slice of T`."#,
+        message: r#"A slice can only be made as an argument of a call, a slice field of a `make`, or the value of a `let` declared `slice of T`."#,
         help: r#"Pass it straight to a function, `parse(text: buffer from 0 until count)`, or name it: `let text: slice of u8 = buffer from 0 until count;`. To keep the data, copy it into an array."#,
         names: false,
     },
@@ -1643,6 +1691,30 @@ pub const TEMPLATES: &[Template] = &[
         key: "slice_position.take",
         message: r#"`region_take` gives memory that only a `mutable` declared `slice of T` can hold."#,
         help: r#"Take it into a variable first: `mutable samples: slice of f32 = region_take(inout memory, count: 64) otherwise ...`. Then pass `samples`."#,
+        names: false,
+    },
+    Template {
+        key: "slice_position.view",
+        message: r#"`${type}` holds a slice, so it can only be the type of a parameter, a `let` or a `mutable`."#,
+        help: r#"A view lives no longer than what it views. Pass it to a function, or keep the values in a struct without slices."#,
+        names: false,
+    },
+    Template {
+        key: "slice_position.make",
+        message: r#"`${struct}` holds a slice, so it can only be made as the value of a `let` or `mutable`."#,
+        help: r#"Name it first: `mutable now: ${struct} = make ${struct}(...);`. Then pass `now`."#,
+        names: false,
+    },
+    Template {
+        key: "slice_position.view_copy",
+        message: r#"`${type}` holds a slice, so it can't be copied: a `let` or `mutable` of it takes a `make`."#,
+        help: r#"Pass the view itself to the function that needs it. Or make a new one from the same slices."#,
+        names: false,
+    },
+    Template {
+        key: "slice_position.region_view",
+        message: r#"A view can't hold memory taken from a region."#,
+        help: r#"Pass the region's slice to the function as a parameter instead."#,
         names: false,
     },
     Template {

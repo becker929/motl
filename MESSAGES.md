@@ -1251,6 +1251,21 @@ H: Set its elements one at a time: `set ${name} at index to value;`.
 M: `${name}` can't change while `${view}`, a slice of it named on line ${line}, is visible.
 H: A named slice keeps what it held when it was named. Change `${name}` after the block that holds `${view}` ends, or move the work with `${view}` into a function.
 
+[not_assignable.view_root]
+# A set on, or an inout argument of, ${name} while ${view}, a view with a slice of it made on line ${line}, is visible.
+M: `${name}` can't change while `${view}`, a view of it made on line ${line}, is visible.
+H: A view's slice keeps what it held when it was made. Change `${name}` after the block that holds `${view}` ends. Or give it to an `inout` field.
+
+[not_assignable.slice_field]
+# A set on a whole slice field ${field} of a view ${struct}.
+M: `${field}` is a slice field of `${struct}`, so it can't be set to another slice.
+H: Make a new `${struct}` in a block of its own. Or, for an `inout` field, set its elements: `set ${name}.${field} at index to value;`.
+
+[not_assignable.view_field]
+# A change to an element of a slice field ${field} that isn't inout.
+M: `${field}` is a slice field of `${struct}` without `inout`, so its elements can't change through it.
+H: Declare the field `inout ${field}: ...` and give it with `inout` in the `make`.
+
 [not_assignable.arm_binding]
 # A set on the name a when gives a variant's data with as.
 M: `${name}` is the data of the variant this `when` matched, so it can't change.
@@ -1554,6 +1569,16 @@ H: Write `${param_mode}` instead.
 M: A field of `${struct}` takes a value, not `${mode}`.
 H: Remove `${mode}`. A struct value copies the values it is given.
 
+[mode_mismatch.field_missing]
+# A make of a struct whose field ${field} is inout, and the value has no inout.
+M: The field `${field}` of `${struct}` is `inout`, so the `make` must say so.
+H: Write `inout ${field}: name`. Then the reader sees that the struct can change what `name` holds.
+
+[mode_mismatch.field_inout]
+# inout on a struct field whose type is not a slice.
+M: Only a slice field can be `inout`, and `${field}` is not a slice.
+H: Remove `inout`. A field that isn't a slice changes when the struct does.
+
 [mode_mismatch.sink_param]
 # A sink parameter whose type is not a handle.
 M: Only handles can be `sink` parameters, and ${type} is not a handle.
@@ -1567,6 +1592,11 @@ H: Use `inout ${name}: ${t}` to use the handle, or `sink ${name}: ${t}` to take 
 [not_a_place.inout]
 M: An `inout` argument must be a variable you can change, and this is not.
 H: Pass a `mutable`, an `inout` parameter, or part of one: `inout buffer`, `inout point.east`, `inout buffer from 0 until 16`.
+
+[not_a_place.field]
+# The value of an inout field in a make is not a variable that can change.
+M: An `inout` field must be given a variable you can change, and this is not.
+H: Give it a `mutable` array or an `inout` parameter: `inout tree: nodes`.
 
 [not_a_place.sink]
 M: A `sink` argument must be a handle variable, like `sink connection`.
@@ -1583,21 +1613,51 @@ M: `${root}` is passed to two calls in this `together` block, and one of them ca
 H: The calls run at the same time, so a variable that one of them may change can't go to another. Give each call its own variable. Threads pass values through a queue: several calls may take the same queue `inout`.
 ```
 
+[exclusive_access.lent]
+# ${name} is named while ${view}, a view it is lent to on line ${line}, is visible.
+M: `${name}` is lent to `${view}` on line ${line}, so it can't be named while `${view}` is visible.
+H: Reach it through the view, like `${view}.field`. Or name `${name}` after the block that holds `${view}` ends.
+
+[exclusive_access.view]
+# One make of a view names ${root} in an inout field and in another field.
+M: `${root}` is given to an `inout` field here, so no other field may name it.
+H: An `inout` field is the only way to `${root}` while the view is visible. Read it through that field.
+
 ### Slices, arrays and declarations
 
 ```
 [slice_position.type]
-M: A slice type can only be the type of a parameter, a `let`, or a `mutable` that takes memory from a region.
+M: A slice type can only be the type of a parameter, a struct's field, a `let`, or a `mutable` that takes memory from a region.
 H: Slices are views into arrays. Name one with `let`: `let window: slice of u8 = buffer from 0 until 4;`. Store data in an array, `array 64 of u8`, or take it from a region: `mutable samples: slice of f32 = region_take(inout memory, count: 64) otherwise ...`.
 
 [slice_position.value]
-M: A slice can only be made as an argument of a call, or as the value of a `let` declared `slice of T`.
+M: A slice can only be made as an argument of a call, a slice field of a `make`, or the value of a `let` declared `slice of T`.
 H: Pass it straight to a function, `parse(text: buffer from 0 until count)`, or name it: `let text: slice of u8 = buffer from 0 until count;`. To keep the data, copy it into an array.
 
 [slice_position.take]
 # region_take anywhere but the value of a mutable declared slice of T. The error is at region_take.
 M: `region_take` gives memory that only a `mutable` declared `slice of T` can hold.
 H: Take it into a variable first: `mutable samples: slice of f32 = region_take(inout memory, count: 64) otherwise ...`. Then pass `samples`.
+
+[slice_position.view]
+# A struct that holds a slice (a view, ${type}) used as a type anywhere but a parameter, a let or a mutable.
+M: `${type}` holds a slice, so it can only be the type of a parameter, a `let` or a `mutable`.
+H: A view lives no longer than what it views. Pass it to a function, or keep the values in a struct without slices.
+
+[slice_position.make]
+# make of a view, ${struct}, anywhere but the value of a let or mutable.
+M: `${struct}` holds a slice, so it can only be made as the value of a `let` or `mutable`.
+H: Name it first: `mutable now: ${struct} = make ${struct}(...);`. Then pass `now`.
+
+[slice_position.view_copy]
+# A let or mutable of a view type, ${type}, whose value is not a make.
+M: `${type}` holds a slice, so it can't be copied: a `let` or `mutable` of it takes a `make`.
+H: Pass the view itself to the function that needs it. Or make a new one from the same slices.
+
+[slice_position.region_view]
+# A field of a make of a view given a slice taken from a region.
+M: A view can't hold memory taken from a region.
+H: Pass the region's slice to the function as a parameter instead.
 
 [bad_array_size]
 M: An array's length must be from 1 to 4294967295, and this is `${text}`.

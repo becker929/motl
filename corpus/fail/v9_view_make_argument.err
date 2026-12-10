@@ -1,0 +1,2 @@
+error: slice_position at 18:14: `record` holds a slice, so it can only be made as the value of a `let` or `mutable`.
+  help: Name it first: `mutable now: record = make record(...);`. Then pass `now`.

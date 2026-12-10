@@ -397,22 +397,26 @@ impl Parser<'_> {
         let line = self.advance()?.pos.line;
         let (name, name_pos) = self.expect_ident("syntax.struct_name", &[])?;
         let mut fields = Vec::new();
+        let mut inout = Vec::new();
         let mut key = "syntax.field_first";
         loop {
-            if matches!(self.peek().kind, TokenKind::Ident(_)) {
+            let marked = self.is_kw("inout");
+            if marked || matches!(self.peek().kind, TokenKind::Ident(_)) {
                 self.starter(1)?;
             }
+            let mark = if marked { Some(self.advance()?.pos) } else { None };
             let (field, pos) = self.expect_ident(key, &[("name", &name)])?;
             self.expect_punct(Punct::Colon, "syntax.field_colon", &[("name", &field)])?;
             let ty = self.type_expr()?;
             fields.push((field.clone(), pos, ty));
+            inout.push(mark);
             if self.is_kw("end") {
                 break;
             }
             key = "syntax.field_next";
         }
         self.end(0, "struct", line)?;
-        Ok(StructDecl { public, name, name_pos, fields })
+        Ok(StructDecl { public, name, name_pos, fields, inout })
     }
 
     fn enum_decl(&mut self, public: bool) -> Result<EnumDecl> {

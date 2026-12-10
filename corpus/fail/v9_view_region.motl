@@ -1,0 +1,25 @@
+// expect: error slice_position 21:34
+// A view holds no region memory.
+struct record
+ text: slice of u8
+ inout counts: slice of u64
+ next: u64
+end struct
+
+function main
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  return;
+ end otherwise
+ mutable counts: slice of u64 =
+   region_take(inout memory,
+   count: 2) otherwise
+  region_release(sink memory);
+  return;
+ end otherwise
+ let now: record =
+   make record(text: "ab", inout counts,
+   next: 0);
+ print_u64(value: now.next);
+ region_release(sink memory);
+end function

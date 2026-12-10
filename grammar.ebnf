@@ -8,7 +8,8 @@ function      = [ "realtime" ] "function" IDENT [ "takes" param { "," param } ] 
                 [ "recurses" ( INT | IDENT ) ] { statement } "end" "function" ;
 param         = [ mode ] IDENT ":" type ;
 mode          = "inout" | "sink" ;
-struct_decl   = "struct" IDENT field { field } "end" "struct" ;
+struct_decl   = "struct" IDENT struct_field { struct_field } "end" "struct" ;
+struct_field  = [ "inout" ] field ;
 field         = IDENT ":" type ;
 choice_decl   = "choice" IDENT variant { variant } "end" "choice" ;
 variant       = IDENT [ "with" field { "," field } ] ;

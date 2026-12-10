@@ -159,7 +159,8 @@ function      = [ "realtime" ] "function" IDENT [ "takes" param { "," param } ] 
                 [ "recurses" ( INT | IDENT ) ] { statement } "end" "function" ;
 param         = [ mode ] IDENT ":" type ;
 mode          = "inout" | "sink" ;
-struct_decl   = "struct" IDENT field { field } "end" "struct" ;
+struct_decl   = "struct" IDENT struct_field { struct_field } "end" "struct" ;
+struct_field  = [ "inout" ] field ;
 field         = IDENT ":" type ;
 choice_decl   = "choice" IDENT variant { variant } "end" "choice" ;
 variant       = IDENT [ "with" field { "," field } ] ;
@@ -368,6 +369,30 @@ end function
 - Printing goes through a conversion: `print_u64(value: convert current to u64)`.
 - In C, a number type is its base type, and its values are its base's values.
 
+### 5.4 Views
+
+A struct may hold a slice. It is then a **view**: it views what its slices view, so it may live no longer than they do. A parser's state can be one value this way: the text, the tokens, the tree, and where it has reached.
+
+```motl
+struct reader
+ text: slice of u8
+ inout tree: slice of node
+ next: u64
+end struct
+```
+
+- A struct's field may be a slice (section 7.3). A choice's variant may hold none: `slice_position.type`.
+- A slice field marked `inout` lets its elements change through the view. `inout` on a field that isn't a slice is `mode_mismatch.field_inout`.
+- A view is the type of a parameter, a `let` or a `mutable` only. It is never a result, a field, an element, an optional, a queue's or table's value, or a constant's type: `slice_position.view` at its name.
+- A view is made only as the value of a `let` or `mutable`: `mutable now: reader = make reader(text, inout tree, next: 0);`. A `make` of it anywhere else is `slice_position.make`. A `let` or `mutable` of a view whose value isn't a `make` is `slice_position.view_copy`: a view is never copied. It is passed on to parameters, `let` or `inout`.
+- In a `make`, a slice field takes what a `let` slice parameter takes: `place from lo until hi`, a slice by name, a whole array, or a string. An `inout` field takes what an `inout` slice parameter takes, written with `inout`, and the place must be changeable (a `mutable` or an `inout` parameter). Without `inout`: `mode_mismatch.field_missing`. Not a changeable place: `not_a_place.field`. A slice from a region is given to no field: `slice_position.region_view`.
+- **A view's roots.** The root of a slice field's value is fixed while the view is visible, as for a named slice (section 7.3): `not_assignable.view_root`. The root of an `inout` field's value is **lent** to the view: from the `let` or `mutable` to the end of its block, naming the root at all is `exclusive_access.lent`. The view is then the only way to it, as an `inout` parameter is the only way to the caller's place. A lent root is given to no other field of the same `make`: `exclusive_access.view`.
+- A slice field is never set, through any view: `not_assignable.slice_field`. So `length(values: now.text)` is a bound of `now.text` (section 7.3).
+- The elements of an `inout` field change through a view held in a `mutable` or an `inout` parameter: `set now.tree at index to value;`, or `grow(inout tree: now.tree)`. A slice field without `inout` only reads: setting its elements, or passing it `inout`, is `not_assignable.view_field`. A view held in a `let`, or passed as a `let` parameter, only reads.
+- A view passed `inout` goes alone, as any `inout` argument does (section 7.2): `step(inout now, tree: now.tree)` is `exclusive_access`. A field of it that isn't a slice is copied, so `step(inout now, place: now.next)` is allowed.
+- Why this is sound: a view's roots are named before it, in its block or an outer one, so they outlive it. It is never returned, stored or copied, so it can't outlive its block. A lent root is reached only through the view; a viewed root never changes. So no slice in a view ever sees memory that changed under it, or memory that is gone.
+- In C, a view is a struct whose slice fields are the slice structs of section 14.2: a pointer and a length, with a pointer to `const` unless the field is `inout`.
+
 ## 6. Operations
 
 Every operation is a call. Arguments are evaluated left to right, every one of them, except in `and` and `or`: their second argument is evaluated only when the first doesn't decide the result (`false` for `and`, `true` for `or`). So `and(less(index, length(values)), equal(values at index, 0))` never indexes out of bounds.
@@ -488,7 +513,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 
 ### 7.3 Slices
 
-- A slice is made only as an argument or as the value of a `let` (below), written `place from lo until hi` (half-open: `lo` up to but not including `hi`), where `place` is an array (any variable, parameter or constant) or a slice parameter. Elsewhere: `slice_position` at the `from`. `lo` and `hi` are `u64` (narrower unsigned types widen). At run time `lo ≤ hi ≤ length(place)`, or the program traps `bounds`.
+- A slice is made only as an argument, as a slice field of a view (section 5.4), or as the value of a `let` (below), written `place from lo until hi` (half-open: `lo` up to but not including `hi`), where `place` is an array (any variable, parameter or constant) or a slice parameter. Elsewhere: `slice_position` at the `from`. `lo` and `hi` are `u64` (narrower unsigned types widen). At run time `lo ≤ hi ≤ length(place)`, or the program traps `bounds`.
 - A slice parameter may also be passed on whole, by name, to another slice parameter. So may an array of the slice's element type: a variable, parameter, constant, or element or field of one, written without `from`. It is a slice of the whole array: `total(values: numbers)` is `total(values: numbers from 0 until length(values: numbers))`. For `inout`, the array must be a place, as for any `inout` argument.
 - A slice argument has the type `slice of T`. Passed to a parameter that isn't a slice, it is `type_mismatch` at the argument, like any other wrong type (`print(text: buffer from 0 until 4)`: use `print_bytes`).
 - For an `inout` slice parameter, the argument is `inout place from lo until hi` and the place must be changeable (a `mutable` or an `inout` parameter). Writing `set buffer at index to value;` inside the callee changes the caller's array.

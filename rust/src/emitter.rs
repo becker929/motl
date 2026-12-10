@@ -294,7 +294,16 @@ impl<'a> Em<'a> {
                 let prefix = self.entry(&p.modules, module).map_or("", |md| md.c_prefix.as_str());
                 // a variant's data, `choice.variant`, is `choice_0variant`
                 let name = format!("struct {prefix}{}", s.name.replace('.', "_0"));
-                let fields: Vec<String> = s.fields.iter().map(|(f, ft)| format!("{} v_{f};", self.name_of(ft))).collect();
+                let mut fields = Vec::new();
+                for (k, (f, ft)) in s.fields.iter().enumerate() {
+                    // an `inout` slice field's elements change (SPEC.md section 5.4)
+                    let inout = s.inout.get(k).copied().unwrap_or(false);
+                    let c = match (ft, inout) {
+                        (Type::Slice(e), true) => self.slice_cty(e, true),
+                        (_, _) => self.name_of(ft),
+                    };
+                    fields.push(format!("{c} v_{f};"));
+                }
                 let _ = writeln!(self.types, "{name} {{ {} }};", fields.join(" "));
                 name
             }
@@ -480,7 +489,11 @@ impl<'a> Em<'a> {
             }
             ExprKind::Struct { name, fields, .. } => {
                 let exprs: Vec<&Expr> = fields.iter().map(|f| &f.2).collect();
-                let vals = self.values_ref(&exprs);
+                let view = if let Type::Struct(id) = &t { self.p.structs.get(*id).filter(|s| s.view).map(|_| *id) } else { None };
+                let vals = match view {
+                    Some(id) => self.view_values(id, &exprs),
+                    None => self.values_ref(&exprs),
+                };
                 let c = self.cty(&t);
                 let data = format!("{{ {} }}", vals.join(", "));
                 if let Type::Enum(e) = t {
@@ -503,6 +516,26 @@ impl<'a> Em<'a> {
             // digits may be grouped with `_`, which C doesn't allow
             ExprKind::Int(_) | ExprKind::Float => e.text.replace('_', ""),
         }
+    }
+
+    /// A view's fields (SPEC.md section 5.4): each slice as its C struct,
+    /// mutable for an `inout` field. A slice only reads its root, so no
+    /// later value changes it.
+    fn view_values(&mut self, id: usize, exprs: &[&Expr]) -> Vec<String> {
+        let p = self.p;
+        let Some(s) = p.structs.get(id) else { return Vec::new() };
+        let mut out = Vec::new();
+        for (k, e) in exprs.iter().enumerate() {
+            let inout = s.inout.get(k).copied().unwrap_or(false);
+            let v = if matches!(s.fields.get(k).map(|f| &f.1), Some(Type::Slice(_))) {
+                self.slice_arg(e, inout)
+            } else {
+                let v = self.expr(e);
+                self.snapshot(v, e, exprs.iter().skip(k + 1).any(|x| contains_call(x)))
+            };
+            out.push(v);
+        }
+        out
     }
 
     /// Values evaluated left to right; a plain read is copied into a

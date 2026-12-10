@@ -80,6 +80,9 @@ struct Ex {
     /// The value of a `set` whose handler is its target's index's: a
     /// failing call here is `unhandled_error.set_index`.
     set_index: bool,
+    /// The value of a `let` or `mutable`: a view may be made here
+    /// (SPEC.md section 5.4).
+    view_ok: bool,
 }
 
 /// What a value check is for, to pick the `type_mismatch` entry.
@@ -129,6 +132,9 @@ pub struct Fx<'a> {
     /// Each `let` that names a slice, and the local its value views: that
     /// local can't change while the slice is visible (SPEC.md section 7.3).
     views: Vec<(usize, usize)>,
+    /// Each view, and a local lent to it by an `inout` field: that local
+    /// can't be named while the view is visible (SPEC.md section 5.4).
+    lends: Vec<(usize, usize)>,
     /// Each `let` declared `bool` whose value says something: what it says
     /// when true, and when false (SPEC.md section 7.3).
     held: HashMap<usize, (Vec<Proof>, Vec<Proof>)>,
@@ -413,6 +419,7 @@ impl<'a> Fx<'a> {
             proofs: Vec::new(),
             bounds: HashMap::new(),
             views: Vec::new(),
+            lends: Vec::new(),
             held: HashMap::new(),
             index_handled: false,
             errs: Errors::default(),
@@ -521,6 +528,66 @@ impl<'a> Fx<'a> {
         }
     }
 
+    /// What a view's slices view (SPEC.md section 5.4): the root of an
+    /// `inout` field's value is lent to it, and the root of any other is
+    /// viewed. A lent root is named by no other field.
+    fn view_roots(&mut self, local: usize, init: &Expr) {
+        let ExprKind::Struct { fields, modes, .. } = &init.kind else { return };
+        let mut seen: Vec<(usize, bool)> = Vec::new();
+        for ((_, _, value), (mode, _)) in fields.iter().zip(modes) {
+            let Some(root) = view_root(value).and_then(|r| self.visible(r)) else { continue };
+            let slice = self.an.ty.get(value.id).is_some_and(|t| matches!(t, Type::Slice(_) | Type::Array(..)));
+            let inout = *mode == Mode::Inout;
+            if !slice && !inout {
+                continue;
+            }
+            if seen.iter().any(|&(r, lent)| r == root && (lent || inout)) {
+                let name = self.locals.get(root).map(|l| l.name.clone()).unwrap_or_default();
+                self.report("exclusive_access.view", value.pos, &[("root", &name)]);
+            }
+            seen.push((root, inout));
+            if inout {
+                self.lends.push((local, root));
+            } else {
+                self.views.push((local, root));
+            }
+        }
+    }
+
+    /// A change through `path`, whose root has type `t`: a view's slice
+    /// field is never set, and only an `inout` one's elements change
+    /// (SPEC.md section 5.4). `set` is false for an `inout` argument.
+    fn view_change(&mut self, t: &Type, path: &Path, set: bool) {
+        let Type::Struct(id) = t else { return };
+        let Some(s) = self.p.structs.get(*id).filter(|s| s.view) else { return };
+        let Some(PathPart::Field { name, pos }) = path.parts.first() else { return };
+        let Some(k) = s.fields.iter().position(|f| &f.0 == name) else { return };
+        if !matches!(s.fields.get(k).map(|f| &f.1), Some(Type::Slice(_))) {
+            return;
+        }
+        let inout = s.inout.get(k).copied().unwrap_or(false);
+        let whole = path.parts.len() == 1;
+        let key = if set && whole {
+            "not_assignable.slice_field"
+        } else if !inout {
+            "not_assignable.view_field"
+        } else {
+            return;
+        };
+        let shown = self.bare(t);
+        self.report(key, *pos, &[("field", name), ("struct", &shown), ("name", &path.root)]);
+    }
+
+    /// `exclusive_access.lent` when local `root` is named while a view
+    /// it is lent to is visible (SPEC.md section 5.4).
+    fn lent(&mut self, root: usize, pos: Pos) {
+        let in_scope = |i: usize| self.scopes.iter().any(|s| s.contains(&i));
+        let Some(&(view, _)) = self.lends.iter().find(|&&(v, r)| r == root && in_scope(v)) else { return };
+        let (Some(r), Some(v)) = (self.locals.get(root), self.locals.get(view)) else { return };
+        let (name, view_name, line) = (r.name.clone(), v.name.clone(), v.pos.line.to_string());
+        self.report("exclusive_access.lent", pos, &[("name", &name), ("view", &view_name), ("line", &line)]);
+    }
+
     /// `not_assignable.viewed` when a named slice of local `root` is
     /// visible: the local can't change then (SPEC.md section 7.3).
     fn viewed(&mut self, root: usize, pos: Pos) {
@@ -528,7 +595,8 @@ impl<'a> Fx<'a> {
         let Some(&(view, _)) = self.views.iter().find(|&&(v, r)| r == root && in_scope(v)) else { return };
         let (Some(r), Some(v)) = (self.locals.get(root), self.locals.get(view)) else { return };
         let (name, view_name, line) = (r.name.clone(), v.name.clone(), v.pos.line.to_string());
-        self.report("not_assignable.viewed", pos, &[("name", &name), ("view", &view_name), ("line", &line)]);
+        let key = if self.holds_slice(&v.ty) { "not_assignable.view_root" } else { "not_assignable.viewed" };
+        self.report(key, pos, &[("name", &name), ("view", &view_name), ("line", &line)]);
     }
 
     // ----- unknown names -----
@@ -809,7 +877,7 @@ impl<'a> Fx<'a> {
                 if !made {
                     self.report("struct_needs_make", name.root_pos, &[("name", &name.text)]);
                 }
-                self.struct_lit(name, *open, fields, *close, modes)
+                self.struct_lit(name, *open, fields, *close, modes, ex.view_ok)
             }
         }
     }
@@ -1236,6 +1304,7 @@ impl<'a> Fx<'a> {
         let name = path.root.as_str();
         let pos = path.root_pos;
         if let Some(i) = self.visible(name) {
+            self.lent(i, pos);
             let local = self.local_mut(i, pos)?;
             local.read = true;
             let t = local.ty.clone();
@@ -1339,6 +1408,7 @@ impl<'a> Fx<'a> {
             self.parts_quietly(path);
             return Type::Unknown;
         };
+        self.lent(i, pos);
         let Some(local) = self.local_mut(i, pos) else { return Type::Unknown };
         let line = local.pos.line.to_string();
         let vars: Vec<(&str, String)> = vec![("name", name.to_string()), ("t", local.ty_text.clone()), ("line", line)];
@@ -1362,6 +1432,8 @@ impl<'a> Fx<'a> {
             self.report(key, pos, &v);
         } else {
             self.viewed(i, pos);
+            let t = self.locals.get(i).map(|l| l.ty.clone()).unwrap_or(Type::Unknown);
+            self.view_change(&t, path, true);
         }
         let Some(local) = self.local_mut(i, pos) else { return Type::Unknown };
         local.changed = true;
@@ -1378,7 +1450,15 @@ impl<'a> Fx<'a> {
 
     // ----- struct literals and conversions -----
 
-    fn struct_lit(&mut self, name: &Path, open: Pos, fields: &[(String, Pos, Expr)], close: Pos, modes: &[(Mode, Pos)]) -> Type {
+    fn struct_lit(
+        &mut self,
+        name: &Path,
+        open: Pos,
+        fields: &[(String, Pos, Expr)],
+        close: Pos,
+        modes: &[(Mode, Pos)],
+        view_ok: bool,
+    ) -> Type {
         // SPEC.md section 8.2: a value with no label that isn't a variable named like its field
         for (fname, fpos, _) in fields {
             if fname.is_empty() {
@@ -1418,10 +1498,17 @@ impl<'a> Fx<'a> {
                     } else {
                         given.push((k, *fpos, fname));
                     }
-                    if *mode != Mode::Let {
+                    let inout = info.inout.get(k).copied().unwrap_or(false);
+                    if inout && *mode != Mode::Inout {
+                        self.report("mode_mismatch.field_missing", value.pos, &[("struct", &sname), ("field", fname)]);
+                    } else if !inout && *mode != Mode::Let {
                         self.report("mode_mismatch.field", *mode_pos, &[("struct", &sname), ("mode", mode.word())]);
                     }
-                    self.value(value, t, Want::Other, Ex::default());
+                    if matches!(t, Type::Slice(_)) {
+                        self.view_field(value, t, inout);
+                    } else {
+                        self.value(value, t, Want::Other, Ex::default());
+                    }
                 }
             }
         }
@@ -1432,7 +1519,50 @@ impl<'a> Fx<'a> {
         if let Some((_, (missing, _))) = decl.iter().enumerate().find(|(k, _)| !given.iter().any(|g| g.0 == *k)) {
             self.report("missing_field", close, &[("struct", &sname), ("field", missing), ("fields", &all)]);
         }
+        if info.view && !view_ok {
+            self.report("slice_position.make", name.root_pos, &[("struct", &sname)]);
+        }
         made
+    }
+
+    /// A slice field's value in a `make` (SPEC.md section 5.4). An `inout`
+    /// field's is a place that can change; a region's slice is neither.
+    fn view_field(&mut self, value: &Expr, t: &Type, inout: bool) {
+        let root = view_root(value).and_then(|r| self.visible(r));
+        let region = root.and_then(|i| self.locals.get(i)).is_some_and(|l| l.kind == LocalKind::Var && matches!(l.ty, Type::Slice(_)));
+        if region {
+            self.report("slice_position.region_view", value.pos, &[]);
+        }
+        if inout {
+            let place = root.filter(|&i| {
+                self.locals.get(i).is_some_and(|l| matches!(l.kind, LocalKind::Var | LocalKind::Param(Mode::Inout)))
+            });
+            match place {
+                None => self.report("not_a_place.field", value.pos, &[]),
+                Some(i) => {
+                    self.viewed(i, value.pos);
+                    if let ExprKind::Path(path) = &value.kind {
+                        let t = self.locals.get(i).map(|l| l.ty.clone()).unwrap_or(Type::Unknown);
+                        self.view_change(&t, path, false);
+                    }
+                }
+            }
+            if let Some(local) = place.and_then(|i| self.local_mut(i, value.pos)) {
+                local.changed = true;
+            }
+        }
+        if let ExprKind::Str(_) = value.kind {
+            if inout {
+                self.report("not_a_place.field", value.pos, &[]);
+            }
+            self.value(value, t, Want::Other, Ex::default());
+            return;
+        }
+        let got = self.expr(value, Some(t), Ex { slice_ok: true, ..Ex::default() });
+        let fits = if inout { got == *t || array_of(&got, t) } else { got.widens_to(t) || array_of(&got, t) };
+        if !fits && !got.unknown() {
+            self.mismatch(&got, t, &Want::Other, value.pos);
+        }
     }
 
     /// The choice a struct literal's name starts with, `choice.variant` or
@@ -1501,11 +1631,10 @@ impl<'a> Fx<'a> {
         parts.join(", ")
     }
 
-    /// Whether `t` is a struct that holds a slice (SPEC.md section 7.3).
-    /// No struct holds one before v0.9's views.
+    /// Whether `t` is a struct that holds a slice: a view (SPEC.md
+    /// section 5.4).
     fn holds_slice(&self, t: &Type) -> bool {
-        let _ = t;
-        false
+        matches!(t, Type::Struct(id) if self.p.structs.get(*id).is_some_and(|s| s.view))
     }
 
     /// Whether `t` is a choice some variant of which carries data.
@@ -2037,7 +2166,11 @@ impl<'a> Fx<'a> {
         });
         match place {
             None => self.report("not_a_place.inout", arg.expr.pos, &[]),
-            Some(i) => self.viewed(i, arg.expr.pos),
+            Some(i) => {
+                self.viewed(i, arg.expr.pos);
+                let t = self.locals.get(i).map(|l| l.ty.clone()).unwrap_or(Type::Unknown);
+                self.view_change(&t, path, false);
+            }
         }
         let t = self.expr(&arg.expr, Some(pty), Ex { slice_ok, handle_ok: true, ..Ex::default() });
         if let Some(local) = place.and_then(|i| self.local_mut(i, arg.expr.pos)) {
@@ -2585,7 +2718,7 @@ impl<'a> Fx<'a> {
                 } else if *mutable {
                     TypePlace::Var
                 } else {
-                    TypePlace::Value
+                    TypePlace::Let
                 };
                 let t = self.type_of(ty, place, name);
                 self.taking = taking;
@@ -2609,7 +2742,7 @@ impl<'a> Fx<'a> {
                                 self.mismatch(&got, &t, &Want::Decl(name), init.pos);
                             }
                         } else {
-                            self.value(init, &t, Want::Decl(name), Ex { slice_ok: viewing, ..top });
+                            self.value(init, &t, Want::Decl(name), Ex { slice_ok: viewing, view_ok: true, ..top });
                         }
                     }
                     Some(oc) => {
@@ -2628,6 +2761,12 @@ impl<'a> Fx<'a> {
                 }
                 self.declaring = None;
                 self.taking = false;
+                // A view is made where it is named (SPEC.md section 5.4).
+                let made = matches!(init.kind, ExprKind::Struct { .. });
+                if self.holds_slice(&t) && !made {
+                    let shown = self.bare(&t);
+                    self.report("slice_position.view_copy", init.pos, &[("type", &shown)]);
+                }
                 let kind = if *mutable { LocalKind::Var } else { LocalKind::Let };
                 // `let count: u64 = length(values: V);`, or any bound, stands
                 // for its value in index proofs: neither can change (SPEC.md
@@ -2641,6 +2780,9 @@ impl<'a> Fx<'a> {
                     if let Some(root) = view_root(init).and_then(|r| self.visible(r)) {
                         self.views.push((local, root));
                     }
+                }
+                if self.locals.get(local).is_some_and(|l| self.holds_slice(&l.ty)) {
+                    self.view_roots(local, init);
                 }
                 // `let inside: bool = less(index, count);` keeps what the
                 // condition says, for wherever `inside` is read.
