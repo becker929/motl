@@ -1,6 +1,7 @@
 # Graphs: mazes and breadth-first search.
 breadth: searching every node at one distance before the next
 cell: one square of a grid
+child: a node directly below another in a tree
 edge: a link between two nodes
 graph: nodes joined by edges
 maze: a grid of walls and open cells
@@ -8,6 +9,7 @@ parent: the node that another was first reached from
 route: the cells walked from the start to the end
 search: look through nodes for a target
 shortest: having the fewest steps
+tree: nodes where each one but the root has one node above it
 visit: reach a node during a search
 visited: reached during a search
 wall: a cell that cannot be entered

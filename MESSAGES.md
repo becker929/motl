@@ -521,6 +521,11 @@ H: A `use` names one module and ends with `;`: `use net.http;`.
 M: Expected a function name after `function`, found ${found}.
 H: Function names are lowercase words like `greet` or `add_total`.
 
+[syntax.recurses_depth]
+# After recurses in a function's header: an integer was expected.
+M: Expected a number after `recurses`, found ${found}.
+H: `recurses` says how many calls deep the function may go: `recurses 200`.
+
 [syntax.fn_paren]
 # After function ${name}, ${found} is (.
 M: MotL lists parameters after `takes`, without parentheses.
@@ -1890,14 +1895,29 @@ M: `${name}` isn't declared `realtime`, so a realtime function can't call it.
 H: If it does only what a realtime function may, declare it `realtime function ${name}`. Then the compiler checks its body too.
 
 [recursion.self]
-# A function calling itself.
-M: `${fn}` calls itself.
-H: MotL has no recursion, so every program's stack use is known. Use a loop instead.
+# A function calling itself, when it doesn't say recurses (SPEC.md section 8.8).
+M: `${fn}` calls itself, but doesn't say how deep it may go.
+H: Add `recurses` and a limit to its header, after `takes`, `returns` and `fails`: `recurses 200`. A call deeper than the limit stops the program, so its stack use is still known.
 
 [recursion.cycle]
-# ${fn} contains the reported call; ${callee} is the function it calls.
-M: `${fn}` calls `${callee}`, which leads back to `${fn}`.
-H: MotL has no recursion, so every program's stack use is known. Use a loop instead.
+# ${fn} contains the reported call and doesn't say recurses; ${callee} is the function it calls.
+M: `${fn}` calls `${callee}`, which leads back to `${fn}`, but `${fn}` doesn't say how deep it may go.
+H: Every function in a cycle of calls says `recurses` and a limit in its header: `recurses 200`. A call deeper than the limit stops the program, so its stack use is still known.
+
+[recursion.unneeded]
+# At recurses, in a function that is in no cycle of calls. ${text} is the number after it.
+M: `${fn}` says `recurses ${text}`, but it never leads back to itself.
+H: Delete `recurses ${text}`. Only a function that calls itself, directly or through others, says it.
+
+[bad_depth]
+# The INT after recurses is 0 or more than 10000. ${text} is its text. At the INT.
+M: `recurses ${text}` is out of range.
+H: A function recurses from 1 to 10000 levels deep. Say how deep its input can go, like `recurses 200`.
+
+[not_realtime.recurses]
+# recurses in the header of a realtime function. At recurses.
+M: A realtime function can't recurse.
+H: Real-time code takes a fixed time for each block, and a trap on the audio thread stops the sound. Write the walk with a loop and a stack of your own, or do it outside the realtime function.
 ```
 
 ## 8. Driver errors
@@ -1914,6 +1934,11 @@ H: This is a compiler bug, not a mistake in your program. Report it with the pro
 # ${need} is the largest total; ${budget} the budget; ${path} the call path, function names in backticks joined by ` → `.
 M: The deepest call path needs ${need} bytes of stack, over the budget of ${budget}: ${path}.
 H: Raise `stack_budget` in `motl.toml`, or make the big local arrays on that path smaller.
+
+[stack_budget.cycle]
+# A cycle in the emitted C's call graph with a function that has no motl_depth_enter. ${fn} is that function.
+M: `${fn}` is in a cycle of calls with no depth limit.
+H: This is a compiler bug: every function in a cycle says `recurses`, and its C checks the depth. Report it.
 
 [stack_budget.dynamic]
 M: `${fn}` has a stack frame whose size isn't fixed.

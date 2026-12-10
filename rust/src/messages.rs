@@ -464,6 +464,12 @@ pub const TEMPLATES: &[Template] = &[
         names: true,
     },
     Template {
+        key: "syntax.recurses_depth",
+        message: r#"Expected a number after `recurses`, found ${found}."#,
+        help: r#"`recurses` says how many calls deep the function may go: `recurses 200`."#,
+        names: false,
+    },
+    Template {
         key: "syntax.fn_paren",
         message: r#"MotL lists parameters after `takes`, without parentheses."#,
         help: r#"Write `function ${name} takes width: i64, height: i64`, or just `function ${name}` when it has none."#,
@@ -1995,14 +2001,32 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "recursion.self",
-        message: r#"`${fn}` calls itself."#,
-        help: r#"MotL has no recursion, so every program's stack use is known. Use a loop instead."#,
+        message: r#"`${fn}` calls itself, but doesn't say how deep it may go."#,
+        help: r#"Add `recurses` and a limit to its header, after `takes`, `returns` and `fails`: `recurses 200`. A call deeper than the limit stops the program, so its stack use is still known."#,
         names: false,
     },
     Template {
         key: "recursion.cycle",
-        message: r#"`${fn}` calls `${callee}`, which leads back to `${fn}`."#,
-        help: r#"MotL has no recursion, so every program's stack use is known. Use a loop instead."#,
+        message: r#"`${fn}` calls `${callee}`, which leads back to `${fn}`, but `${fn}` doesn't say how deep it may go."#,
+        help: r#"Every function in a cycle of calls says `recurses` and a limit in its header: `recurses 200`. A call deeper than the limit stops the program, so its stack use is still known."#,
+        names: false,
+    },
+    Template {
+        key: "recursion.unneeded",
+        message: r#"`${fn}` says `recurses ${text}`, but it never leads back to itself."#,
+        help: r#"Delete `recurses ${text}`. Only a function that calls itself, directly or through others, says it."#,
+        names: false,
+    },
+    Template {
+        key: "bad_depth",
+        message: r#"`recurses ${text}` is out of range."#,
+        help: r#"A function recurses from 1 to 10000 levels deep. Say how deep its input can go, like `recurses 200`."#,
+        names: false,
+    },
+    Template {
+        key: "not_realtime.recurses",
+        message: r#"A realtime function can't recurse."#,
+        help: r#"Real-time code takes a fixed time for each block, and a trap on the audio thread stops the sound. Write the walk with a loop and a stack of your own, or do it outside the realtime function."#,
         names: false,
     },
     Template {
@@ -2015,6 +2039,12 @@ pub const TEMPLATES: &[Template] = &[
         key: "stack_budget",
         message: r#"The deepest call path needs ${need} bytes of stack, over the budget of ${budget}: ${path}."#,
         help: r#"Raise `stack_budget` in `motl.toml`, or make the big local arrays on that path smaller."#,
+        names: false,
+    },
+    Template {
+        key: "stack_budget.cycle",
+        message: r#"`${fn}` is in a cycle of calls with no depth limit."#,
+        help: r#"This is a compiler bug: every function in a cycle says `recurses`, and its C checks the depth. Report it."#,
         names: false,
     },
     Template {

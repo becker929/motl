@@ -95,9 +95,14 @@ static void flush_out(void) {
 }
 
 void motl_trap(int kind) {
-    static const char *const names[] = {"overflow", "divide_by_zero", "exit_range", "bounds", "shift_range", "conversion", "io"};
-    if (kind < 0 || kind > MOTL_TRAP_IO) trap_named("internal");
+    static const char *const names[] = {"overflow", "divide_by_zero", "exit_range", "bounds", "shift_range", "conversion", "io", "depth"};
+    if (kind < 0 || kind > MOTL_TRAP_DEPTH) trap_named("internal");
     trap_named(names[kind]);
+}
+
+uint32_t motl_depth_enter(uint32_t depth, uint32_t limit) {
+    if (depth >= limit) motl_trap(MOTL_TRAP_DEPTH);
+    return depth + 1;
 }
 
 void motl_trap_internal(void) {

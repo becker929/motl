@@ -83,6 +83,11 @@ pub struct FuncInfo {
     pub fails_text: String,
     pub result: Type,
     pub fails: Option<usize>,
+    /// The limit of `recurses N` (SPEC.md section 8.8), once checked.
+    pub recurses: Option<u32>,
+    /// The cycle of calls the function is in, by number, once step 10
+    /// has found it: functions in one cycle share it.
+    pub cycle: Option<usize>,
 }
 
 pub struct ConstInfo {
@@ -697,7 +702,7 @@ fn checks(p: &mut Program, program: bool, testing: bool) -> Result<()> {
                 let texts = f.params.iter().map(|q| q.ty.text.clone()).collect();
                 let result_text = f.result.as_ref().map_or(String::new(), |t| t.text.clone());
                 let fails_text = f.fails.as_ref().map_or(String::new(), |t| t.text.clone());
-                let info = FuncInfo { module: m, item: i, name: f.name.clone(), public: f.public, realtime: f.realtime, params, texts, result_text, fails_text, result, fails };
+                let info = FuncInfo { module: m, item: i, name: f.name.clone(), public: f.public, realtime: f.realtime, params, texts, result_text, fails_text, result, fails, recurses: None, cycle: None };
                 p.func_of.insert((m, i), p.funcs.len());
                 p.funcs.push(info);
             }
@@ -715,17 +720,21 @@ fn checks(p: &mut Program, program: bool, testing: bool) -> Result<()> {
     let mut mentioned: Vec<HashSet<String>> = vec![HashSet::new(); p.modules.len()];
     let mut node = 0;
     let mut node_name: Vec<(usize, String)> = Vec::new();
+    let mut node_func: Vec<Option<usize>> = Vec::new();
     let mut func_node: HashMap<usize, usize> = HashMap::new();
     let mut units: Vec<(usize, usize)> = Vec::new();
     for (m, module) in p.modules.iter().enumerate() {
         for (i, item) in module.ast.items.iter().enumerate() {
             match item {
                 Item::Function(_) => {
-                    func_node.insert(*p.func_of.lookup(&(m, i))?, node);
+                    let f = *p.func_of.lookup(&(m, i))?;
+                    func_node.insert(f, node);
+                    node_func.push(Some(f));
                     node_name.push((m, item.name().map_or(String::new(), |n| n.0.to_string())));
                 }
                 Item::Test(_) => {
                     p.tests.push(TestInfo { module: m, item: i });
+                    node_func.push(None);
                     node_name.push((m, String::new()));
                 }
                 Item::Struct(_) | Item::Enum(_) | Item::Const(_) => continue,
@@ -793,8 +802,24 @@ fn checks(p: &mut Program, program: bool, testing: bool) -> Result<()> {
         }
     }
 
-    // Step 10: recursion.
-    if let Some((from, to, pos)) = find_recursion(node, &calls) {
+    // Step 10: recursion (SPEC.md section 8.8).
+    let cycles = cycles_of(node, &calls);
+    let header = |p: &Program, n: usize| -> Result<Option<(usize, u64, String, Pos)>> {
+        let Some(f) = *node_func.at(n)? else { return Ok(None) };
+        let info = p.funcs.at(f)?;
+        let Item::Function(decl) = p.module(info.module)?.ast.items.at(info.item)? else {
+            return Err(CompileError::bug(Pos::START));
+        };
+        Ok(decl.recurses.as_ref().map(|r| (f, r.value, r.text.clone(), r.pos)))
+    };
+    let mut unbounded = None;
+    for &(from, to, pos) in &calls {
+        if cycles.at(from)?.is_some() && cycles.at(from)? == cycles.at(to)? && header(p, from)?.is_none() {
+            unbounded = Some((from, to, pos));
+            break;
+        }
+    }
+    if let Some((from, to, pos)) = unbounded {
         let (m, caller) = node_name.at(from)?;
         let caller_shown = if caller.is_empty() { "this test".to_string() } else { caller.clone() };
         let in_test: &[(&str, &str)] = if caller.is_empty() { &[("in_test", "1")] } else { &[] };
@@ -810,7 +835,101 @@ fn checks(p: &mut Program, program: bool, testing: bool) -> Result<()> {
         };
         return Err(p.error_in(*m, e));
     }
+    for n in 0..node {
+        let Some((f, value, text, pos)) = header(p, n)? else { continue };
+        let Some(cycle) = *cycles.at(n)? else {
+            let (m, name) = node_name.at(n)?;
+            let e = CompileError::new("recursion.unneeded", pos, &[("fn", name), ("text", &text)]);
+            return Err(p.error_in(*m, e));
+        };
+        let info = p.funcs.at_mut(f)?;
+        info.recurses = u32::try_from(value).ok();
+        info.cycle = Some(cycle);
+    }
     Ok(())
+}
+
+/// For each node, the cycle of calls it is in, by number: nodes that
+/// reach each other share one, and a node that calls itself has one of
+/// its own. `None` for a node in no cycle. Tarjan's algorithm, kept on a
+/// stack of its own rather than the compiler's.
+fn cycles_of(count: usize, calls: &[(usize, usize, Pos)]) -> Vec<Option<usize>> {
+    let mut edges = vec![Vec::new(); count];
+    let mut looped = vec![false; count];
+    for &(from, to, _) in calls {
+        if let Some(out) = edges.get_mut(from) {
+            out.push(to);
+        }
+        if from == to {
+            if let Some(l) = looped.get_mut(from) {
+                *l = true;
+            }
+        }
+    }
+    let mut index = vec![usize::MAX; count];
+    let mut low = vec![0usize; count];
+    let mut on_stack = vec![false; count];
+    let mut stack: Vec<usize> = Vec::new();
+    let mut found: Vec<Option<usize>> = vec![None; count];
+    let mut next_index = 0;
+    let mut next_cycle = 0;
+    for start in 0..count {
+        if index.get(start) != Some(&usize::MAX) {
+            continue;
+        }
+        // (node, how many of its edges are done)
+        let mut work: Vec<(usize, usize)> = vec![(start, 0)];
+        while let Some(&mut (v, ref mut done)) = work.last_mut() {
+            if *done == 0 && index.get(v) == Some(&usize::MAX) {
+                if let (Some(i), Some(l), Some(o)) = (index.get_mut(v), low.get_mut(v), on_stack.get_mut(v)) {
+                    (*i, *l, *o) = (next_index, next_index, true);
+                }
+                next_index += 1;
+                stack.push(v);
+            }
+            let out = edges.get(v).map_or(&[] as &[usize], Vec::as_slice);
+            if let Some(&w) = out.get(*done) {
+                *done += 1;
+                if index.get(w) == Some(&usize::MAX) {
+                    work.push((w, 0));
+                } else if on_stack.get(w) == Some(&true) {
+                    let wi = index.get(w).copied().unwrap_or(0);
+                    if let Some(l) = low.get_mut(v) {
+                        *l = (*l).min(wi);
+                    }
+                }
+                continue;
+            }
+            work.pop();
+            let lv = low.get(v).copied().unwrap_or(0);
+            if let Some(&(parent, _)) = work.last() {
+                if let Some(l) = low.get_mut(parent) {
+                    *l = (*l).min(lv);
+                }
+            }
+            if Some(&lv) == index.get(v) {
+                let mut members = Vec::new();
+                while let Some(w) = stack.pop() {
+                    if let Some(o) = on_stack.get_mut(w) {
+                        *o = false;
+                    }
+                    members.push(w);
+                    if w == v {
+                        break;
+                    }
+                }
+                if members.len() > 1 || looped.get(v) == Some(&true) {
+                    for w in members {
+                        if let Some(c) = found.get_mut(w) {
+                            *c = Some(next_cycle);
+                        }
+                    }
+                    next_cycle += 1;
+                }
+            }
+        }
+    }
+    found
 }
 
 fn check_uses(p: &mut Program, m: usize) -> Result<()> {
@@ -1117,17 +1236,6 @@ fn recursive_types(p: &Program) -> Result<()> {
     Ok(())
 }
 
-/// The first call in check order that is part of a cycle, if any.
-fn find_recursion(count: usize, calls: &[(usize, usize, Pos)]) -> Option<(usize, usize, Pos)> {
-    let mut edges = vec![Vec::new(); count];
-    for &(from, to, _) in calls {
-        if let Some(out) = edges.get_mut(from) {
-            out.push(to);
-        }
-    }
-    calls.iter().find(|&&(from, to, _)| reaches(&edges, to, from)).copied()
-}
-
 /// Every name a module's code starts a path or a type with: the use names
 /// among them are the modules it mentions.
 fn mentions(module: &Module, out: &mut HashSet<String>) {
@@ -1280,10 +1388,20 @@ mod tests {
         assert!(!reaches(&edges, 2, 0));
         assert!(reaches(&edges, 3, 3));
         assert!(!reaches(&edges, 9, 0), "an unknown start reaches nothing");
-        let calls = [(0, 1, Pos::START), (1, 0, Pos { line: 2, col: 1 }), (2, 2, Pos { line: 3, col: 1 })];
-        assert_eq!(find_recursion(3, &calls).map(|c| c.0), Some(0));
-        assert_eq!(find_recursion(3, &calls[2..]).map(|c| c.0), Some(2));
-        assert_eq!(find_recursion(3, &[(0, 1, Pos::START)]), None);
+    }
+
+    #[test]
+    fn cycles_are_the_nodes_that_reach_each_other() {
+        let at = |line| Pos { line, col: 1 };
+        let calls = [(0, 1, at(1)), (1, 0, at(2)), (2, 2, at(3)), (3, 0, at(4)), (1, 4, at(5)), (4, 5, at(6)), (5, 4, at(7))];
+        let found = cycles_of(6, &calls);
+        assert_eq!(found[0], found[1]);
+        assert!(found[0].is_some() && found[2].is_some() && found[4].is_some());
+        assert_ne!(found[0], found[2]);
+        assert_ne!(found[0], found[4]);
+        assert_eq!(found[4], found[5]);
+        assert_eq!(found[3], None, "3 calls into a cycle but is in none");
+        assert_eq!(cycles_of(2, &[(0, 1, at(1))]), vec![None, None]);
     }
 
     #[test]

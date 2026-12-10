@@ -14,7 +14,7 @@
       ['com', /\/\/[^\n]*/y],
       ['str', /"(?:[^"\\\n]|\\.)*"?/y],
       ['num', /\b[0-9][A-Za-z0-9_.]*/y],
-      ['kw', words('function takes returns fails let mutable set to if then else while do for in match when end break continue return fail true false none some public use struct choice constant inout sink test convert truncate bitcast array slice optional of at from until otherwise failure else_if make as with realtime together queue')],
+      ['kw', words('function takes returns fails let mutable set to if then else while do for in match when end break continue return fail true false none some public use struct choice constant inout sink test convert truncate bitcast array slice optional of at from until otherwise failure else_if make as with realtime together queue recurses')],
       ['ty', words('i8 i16 i32 i64 u8 u16 u32 u64 f32 f64 bool str file file_table listener connection region audio midi midi_message io_error file_error net_error format_error argument_error memory_error queue_error input_error audio_error midi_error')],
       ['op', words(MOTL_OPS)],
       ['fn', /\b[a-z][a-z0-9_]*(?=\()/y],

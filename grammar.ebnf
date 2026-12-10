@@ -5,7 +5,7 @@ file          = { use_decl } { item } ;
 use_decl      = "use" IDENT { "." IDENT } ";" ;
 item          = [ "public" ] ( function | struct_decl | choice_decl | constant_decl ) | test_decl ;
 function      = [ "realtime" ] "function" IDENT [ "takes" param { "," param } ] [ "returns" type ] [ "fails" type ]
-                { statement } "end" "function" ;
+                [ "recurses" INT ] { statement } "end" "function" ;
 param         = [ mode ] IDENT ":" type ;
 mode          = "inout" | "sink" ;
 struct_decl   = "struct" IDENT field { field } "end" "struct" ;

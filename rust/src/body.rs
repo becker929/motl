@@ -13,6 +13,9 @@ use crate::types::{builtin_type, HandleK, IntK, Type};
 
 const U64: Type = Type::Int(IntK::U64);
 
+/// The largest limit `recurses` may give (SPEC.md section 8.8).
+pub const MOST_DEPTH: u64 = 10_000;
+
 /// An expected type for a place that takes no number: a literal there stays
 /// "a whole number" or "a float" (MESSAGES.md section 3).
 const NOT_A_NUMBER: Option<&Type> = Some(&Type::Void);
@@ -3133,6 +3136,15 @@ impl<'a> Fx<'a> {
                     self.report("type_mismatch.fails_type", te.pos, &[("type", &shown)]);
                     self.flush()?;
                 }
+            }
+        }
+        // `recurses N` (SPEC.md section 8.8)
+        if let Some(r) = &f.recurses {
+            if f.realtime {
+                return err("not_realtime.recurses", r.pos, &[]);
+            }
+            if !(1..=MOST_DEPTH).contains(&r.value) {
+                return err("bad_depth", r.value_pos, &[("text", &r.text)]);
             }
         }
         Ok(())

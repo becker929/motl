@@ -124,6 +124,9 @@ struct Em<'a> {
     /// The C uses a type or function of the audio device or MIDI (SPEC.md
     /// sections 9.8 and 9.9), so it includes `motl_audio.h` (section 14.1).
     audio: bool,
+    /// The cycle of calls the current function is in (SPEC.md section
+    /// 8.8): a call to a function of the same cycle passes its depth on.
+    cycle: Option<usize>,
 }
 
 /// The bytes the stack bound keeps for the C library (SPEC.md section 15.1).
@@ -807,6 +810,10 @@ impl<'a> Em<'a> {
         for (k, (arg, (mode, _, pty))) in args.iter().zip(&info.params).enumerate() {
             let later = args.iter().skip(k + 1).any(|a| contains_call(&a.expr));
             cargs.push(self.arg(arg, *mode, pty, later));
+        }
+        // the depth of the call in its cycle (SPEC.md section 14.2)
+        if info.cycle.is_some() {
+            cargs.push(if info.cycle == self.cycle { "t_0deep".to_string() } else { "UINT32_C(0)".to_string() });
         }
         self.finish_call(&name, cargs, &info.result, info.fails)
     }
@@ -1552,7 +1559,10 @@ impl<'a> Em<'a> {
             let held = self.temp(&job, &format!("{{ {} }}", values.join(", ")));
             let prefix = self.entry(&p.modules, info.module).map_or("", |md| md.c_prefix.as_str());
             let callee = format!("{prefix}{}", info.name);
-            let cargs: Vec<String> = info.params.iter().map(|(_, name, _)| format!("t_0job->v_{name}")).collect();
+            let mut cargs: Vec<String> = info.params.iter().map(|(_, name, _)| format!("t_0job->v_{name}")).collect();
+            if info.cycle.is_some() {
+                cargs.push("UINT32_C(0)".to_string());
+            }
             self.task(n, &job, &format!("{callee}({});", cargs.join(", ")));
             entries.push(format!("{{ t_0task{n}, &{held} }}"));
         }
@@ -1743,6 +1753,9 @@ impl<'a> Em<'a> {
             let sep = if c.ends_with('*') { "" } else { " " };
             params.push(format!("{c}{sep}v_{name}"));
         }
+        if info.cycle.is_some() {
+            params.push("uint32_t t_0depth".to_string());
+        }
         if fails && info.result != Type::Void {
             let c = self.cty(&info.result);
             params.push(format!("{c} *t_0out"));
@@ -1790,6 +1803,29 @@ impl<'a> Em<'a> {
             self.line("(void)t_0fail;");
             self.indent -= 1;
         }
+        self.cycle = info.cycle;
+        if let (Some(_), Some(limit)) = (info.cycle, info.recurses) {
+            // The runtime traps rather than give 0. Clang can't see that, so
+            // it never finds that every path calls the function again.
+            self.indent += 1;
+            self.line(&format!("uint32_t t_0deep = motl_depth_enter(t_0depth, UINT32_C({limit}));"));
+            self.line("if (t_0deep == 0) {");
+            self.indent += 1;
+            if self.fails {
+                self.line("return 0;");
+            } else if self.result == Type::Void {
+                self.line("return;");
+            } else {
+                let result = self.result.clone();
+                let c = self.cty(&result);
+                let zero = self.zero(&result);
+                self.line(&format!("{c} t_0none = {zero};"));
+                self.line("return t_0none;");
+            }
+            self.indent -= 1;
+            self.line("}");
+            self.indent -= 1;
+        }
         self.body(&func.body);
         self.out.push_str("}\n");
     }
@@ -1825,6 +1861,7 @@ impl<'a> Em<'a> {
         self.fails = false;
         self.fail_data = false;
         self.result = Type::Void;
+        self.cycle = None;
         let _ = write!(self.out, "\nstatic void t_{index}(void) {{\n");
         self.line = t.body.open.line;
         self.body(&t.body);
@@ -2039,6 +2076,7 @@ pub fn emit(p: &Program, testing: bool, stack_budget: u64) -> Result<String> {
         task_out: String::new(),
         stack: stack_budget.saturating_add(STACK_RESERVE),
         audio: false,
+        cycle: None,
     };
     let roots: Vec<(usize, usize)> = if testing {
         p.tests.iter().map(|t| (t.module, t.item)).collect()
@@ -2195,6 +2233,7 @@ mod tests {
             task_out: String::new(),
             stack: 1_048_576 + STACK_RESERVE,
             audio: false,
+            cycle: None,
         }
     }
 

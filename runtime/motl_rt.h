@@ -23,6 +23,7 @@
 #define MOTL_TRAP_SHIFT_RANGE 4
 #define MOTL_TRAP_CONVERSION 5
 #define MOTL_TRAP_IO 6
+#define MOTL_TRAP_DEPTH 7
 
 __attribute__((noreturn)) void motl_trap(int kind);
 /* For a switch default that the compiler knows can't be reached. Writes
@@ -106,6 +107,15 @@ static inline uint64_t motl_check_slice(uint64_t lo, uint64_t hi, uint64_t len) 
     if (lo > hi || hi > len) motl_trap(MOTL_TRAP_BOUNDS);
     return lo;
 }
+
+/* Recursion (SPEC.md section 8.8). A function that says `recurses limit`
+ * calls this first with its caller's depth in its cycle, 0 from outside
+ * it. It traps "depth" unless depth < limit, and gives the call's own
+ * depth, depth + 1, which it passes to the calls it makes in its cycle.
+ * It never gives 0, but it isn't inline, so clang can't tell: the emitted
+ * C returns when it is 0, and clang never finds a function whose every
+ * path calls itself (-Winfinite-recursion). */
+uint32_t motl_depth_enter(uint32_t depth, uint32_t limit);
 
 /* Handles. Move-only in MotL; plain structs here. */
 typedef struct { int32_t fd; } motl_file;

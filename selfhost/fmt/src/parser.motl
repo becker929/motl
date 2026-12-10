@@ -1362,8 +1362,33 @@ function function_item
   advance(inout now);
   type_of(tokens, inout now);
  end if
+ if is_word(tokens, now,
+   word: lexer.keyword.recurses_word)
+   then
+  advance(inout now);
+  depth_limit(tokens, inout now);
+ end if
  open_block(inout frames, inout now,
    step: doing.function_body, depth: 0);
+end function
+
+// After `recurses`: a number.
+function depth_limit
+  takes tokens: slice of lexer.token,
+  inout now: state
+ let limit: lexer.token =
+   peek(tokens, now);
+ if not_equal(limit.kind,
+   lexer.token_kind.integer) then
+  fail_here(tokens, inout now);
+  return;
+ end if
+ if limit.overflow then
+  fail_at(inout now, found: limit,
+    code: lexer.fault.literal_overflow);
+  return;
+ end if
+ advance(inout now);
 end function
 
 // param = [mode] name `:` type,

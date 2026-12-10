@@ -129,7 +129,18 @@ pub struct Function {
     pub params: Vec<Param>,
     pub result: Option<TypeExpr>,
     pub fails: Option<TypeExpr>,
+    /// `recurses N` (SPEC.md section 8.8).
+    pub recurses: Option<Recurses>,
     pub body: Block,
+}
+
+/// A function's `recurses N`: the limit, as written and its value, and
+/// where the keyword and the number are.
+pub struct Recurses {
+    pub pos: Pos,
+    pub value: u64,
+    pub text: String,
+    pub value_pos: Pos,
 }
 
 pub struct Param {

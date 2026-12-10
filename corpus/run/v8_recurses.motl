@@ -1,0 +1,133 @@
+// expect: exit 0
+// A function may call itself when its
+// header says how deep it may go
+// (SPEC.md section 8.8).
+struct node
+ value: u64
+ first_child: u64
+ next: u64
+end struct
+
+constant none_place: u64 = 99;
+
+// The sum of a node and every node
+// below it.
+function total
+  takes nodes: slice of node, place: u64
+  returns u64 recurses 20
+ let here: node =
+   nodes at place otherwise
+  return 0;
+ end otherwise
+ mutable sum: u64 = here.value;
+ mutable child: u64 = here.first_child;
+ while not_equal(child, none_place) do
+  let below: u64 =
+    total(nodes, place: child);
+  set sum to add(sum, below);
+  let next: node =
+    nodes at child otherwise
+   return sum;
+  end otherwise
+  set child to next.next;
+ end while
+ return sum;
+end function
+
+// Two functions in one cycle: each call
+// of either is one level.
+function is_even takes amount: u64
+  returns bool recurses 30
+ if equal(amount, 0) then
+  return true;
+ end if
+ let less_one: u64 =
+   subtract(amount, 1);
+ return is_odd(amount: less_one);
+end function
+
+function is_odd takes amount: u64
+  returns bool recurses 30
+ if equal(amount, 0) then
+  return false;
+ end if
+ let less_one: u64 =
+   subtract(amount, 1);
+ return is_even(amount: less_one);
+end function
+
+choice depth_error
+ too_many
+end choice
+
+// A cycle can fail, and its handlers
+// pass the failure up.
+function count_down takes start: u64
+  returns u64 fails depth_error
+  recurses 10
+ if equal(start, 0) then
+  return 0;
+ end if
+ if greater(start, 8) then
+  fail depth_error.too_many;
+ end if
+ let lower: u64 = subtract(start, 1);
+ let rest: u64 =
+   count_down(
+   start: lower) otherwise fail;
+ return add(rest, 1);
+end function
+
+function report takes start: u64
+ let found: u64 =
+   count_down(start) otherwise
+  print(text: "too long\n");
+  return;
+ end otherwise
+ print_u64(value: found);
+ print(text: "\n");
+end function
+
+// Exactly as deep as it may go: 10
+// calls, the last one at depth 10.
+function full_depth takes level: u64
+  recurses 10
+ if less(level, 10) then
+  full_depth(level: add(level, 1));
+ end if
+end function
+
+function main
+ mutable nodes: array 5 of node =
+   fill(
+   value: make node(value: 0,
+   first_child: none_place,
+   next: none_place));
+ set nodes at 0 to make node(value: 1,
+   first_child: 1, next: none_place);
+ set nodes at 1 to make node(value: 2,
+   first_child: 3, next: 2);
+ set nodes at 2 to make node(value: 3,
+   first_child: none_place,
+   next: none_place);
+ set nodes at 3 to make node(value: 4,
+   first_child: none_place, next: 4);
+ set nodes at 4 to make node(value: 5,
+   first_child: none_place,
+   next: none_place);
+ print_u64(
+   value: total(nodes, place: 0));
+ print(text: "\n");
+ print_bool(value: is_even(amount: 28));
+ print(text: " ");
+ print_bool(value: is_odd(amount: 7));
+ print(text: "\n");
+ report(start: 5);
+ report(start: 9);
+ full_depth(level: 1);
+ print(text: "done\n");
+end function
+
+test "a test calls a cycle at depth 1"
+ expect(condition: is_even(amount: 4));
+end test

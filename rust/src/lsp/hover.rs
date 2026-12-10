@@ -185,6 +185,9 @@ fn written_signature(f: &Function) -> String {
     if let Some(t) = &f.fails {
         s.push_str(&format!(" fails {}", squash(&t.text)));
     }
+    if let Some(r) = &f.recurses {
+        s.push_str(&format!(" recurses {}", r.text));
+    }
     s
 }
 

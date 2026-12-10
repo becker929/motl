@@ -75,6 +75,7 @@ public choice keyword
  realtime_word
  together_word
  queue_word
+ recurses_word
 end choice
 
 public choice mark
@@ -146,7 +147,7 @@ public constant missing: u64 =
 
 constant keywords: array of u8 =
   bytes_of(
-  text: "function takes returns fails let mutable set to if then else while do for in match when end break continue return fail true false none some public use struct choice constant inout sink test convert truncate bitcast array slice optional of at from until otherwise failure else_if make as with realtime together queue");
+  text: "function takes returns fails let mutable set to if then else while do for in match when end break continue return fail true false none some public use struct choice constant inout sink test convert truncate bitcast array slice optional of at from until otherwise failure else_if make as with realtime together queue recurses");
 
 // The byte at place, or 0 past the end.
 public function byte_at

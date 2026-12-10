@@ -1,0 +1,2 @@
+error: syntax_error at 5:12: Expected a number after `recurses`, found `amount`.
+  help: `recurses` says how many calls deep the function may go: `recurses 200`.

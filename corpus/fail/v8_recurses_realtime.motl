@@ -1,0 +1,14 @@
+// expect: error not_realtime 4:15
+// A realtime function can't recurse.
+realtime function lower takes level: f64
+  returns f64 recurses 8
+ if less(level, 1.0) then
+  return level;
+ end if
+ let half: f64 = divide(level, 2.0);
+ return lower(level: half);
+end function
+
+function main
+ print_f64(value: lower(level: 9.0));
+end function

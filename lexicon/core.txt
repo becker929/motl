@@ -84,7 +84,9 @@ cut: make shorter by taking a part away
 cycle: a chain that leads back to where it started
 data: the values a program reads, keeps or writes
 decimal: a number written in tens, maybe with a point
+deep: many levels down, one inside another
 denied: refused
+depth: how many levels down, one inside another
 describe: say what something is
 destination: the place that data is moved to
 device: a piece of hardware a program uses, such as a sound card
@@ -110,6 +112,7 @@ ends: finishes at
 entry: one item in a list or table
 equal: the same in value
 error: a value that says what went wrong
+even: divisible by two
 exclusive: true for one but not both
 exists: is present
 exit: end the program with a status
@@ -270,6 +273,7 @@ now: at this moment
 number: a numeric value
 numbers: more than one number
 numeric: made of numbers
+odd: not divisible by two
 of: belonging to
 off: not running; not on
 offset: a distance from a start
@@ -317,6 +321,7 @@ realtime: able to run on an audio thread, never waiting for the system
 receive: take the next message that was sent
 record: a struct value with named fields
 record: keep sound or data so it can be played back later
+recurse: call itself, directly or through other functions
 red: the colour red
 region: a block of memory that values are taken from and given back all at once
 release: give back what was taken, such as a region's memory

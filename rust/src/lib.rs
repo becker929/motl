@@ -42,8 +42,11 @@ pub use error::{CompileError, Pos};
 pub use interp::{Ending, Options as RunOptions, Outcome};
 
 /// The stack the compiler runs on. The deepest program the parser accepts
-/// needs a small fraction of it, even in a debug build.
-pub const STACK_BYTES: usize = 64 << 20;
+/// needs a small fraction of it, even in a debug build. The interpreter
+/// runs on it too, and a recursion may go 10000 calls deep (SPEC.md
+/// section 8.8), each call a few frames of the interpreter's own. The
+/// system gives a thread's stack pages only as they are used.
+pub const STACK_BYTES: usize = 256 << 20;
 
 /// Checks one file, the module `main` (SPEC.md section 1). `line_path`
 /// is the path `#line` directives name. `testing` checks it for `motlc

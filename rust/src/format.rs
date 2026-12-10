@@ -89,14 +89,14 @@ fn breaks_after(p: &Piece) -> bool {
 
 /// ...or before these words.
 fn breaks_before(p: &Piece) -> bool {
-    matches!(p.kind, TokenKind::Keyword("then" | "do" | "else" | "returns" | "fails" | "takes"))
+    matches!(p.kind, TokenKind::Keyword("then" | "do" | "else" | "returns" | "fails" | "recurses" | "takes"))
 }
 
 /// Splits one line's tokens into rows no wider than `width` where it can.
 /// A row may end after `(`, `,`, `=` or a `set`'s `to`, or before then, do, else, returns,
-/// fails or takes. If breaking after a top-level `=` lets the value fit on
+/// fails, recurses or takes. If breaking after a top-level `=` lets the value fit on
 /// one row, that is the break. Otherwise it is, of the breaks that fit, the
-/// one before takes, returns or fails, the latest that fits; then the
+/// one before takes, returns, fails or recurses, the latest that fits; then the
 /// one least deep inside parentheses, and of those the latest; a break
 /// before another word is the last resort, and if none fits, the earliest.
 fn wrap(pieces: &[Piece], lead: usize, cont: usize, width: usize) -> Vec<Vec<Piece>> {
@@ -144,11 +144,12 @@ fn wrap(pieces: &[Piece], lead: usize, cont: usize, width: usize) -> Vec<Vec<Pie
                 pick = Some(k);
             }
         }
-        // a function's header breaks before `takes`, `returns` or `fails`
-        // first, so each part starts a row
+        // a function's header breaks before `takes`, `returns`, `fails` or
+        // `recurses` first, so each part starts a row
         if pick.is_none() {
             let header = |k: &usize| {
-                rest.get(k + 1).is_some_and(|p| matches!(p.kind, TokenKind::Keyword("returns" | "fails" | "takes")))
+                rest.get(k + 1)
+                    .is_some_and(|p| matches!(p.kind, TokenKind::Keyword("returns" | "fails" | "recurses" | "takes")))
             };
             pick = words.iter().copied().filter(header).filter(|&k| fits(k)).max();
         }
