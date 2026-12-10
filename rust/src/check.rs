@@ -103,6 +103,9 @@ pub struct FuncInfo {
     pub fails: Option<usize>,
     /// The limit of `recurses N` (SPEC.md section 8.8), once checked.
     pub recurses: Option<u32>,
+    /// The number `recurses` gives, a constant's value for `recurses
+    /// NAME`, once step 7 has checked the signature.
+    pub depth: Option<u64>,
     /// The cycle of calls the function is in, by number, once step 10
     /// has found it: functions in one cycle share it.
     pub cycle: Option<usize>,
@@ -754,7 +757,7 @@ fn checks(p: &mut Program, program: bool, testing: bool) -> Result<()> {
                 let texts = f.params.iter().map(|q| q.ty.text.clone()).collect();
                 let result_text = f.result.as_ref().map_or(String::new(), |t| t.text.clone());
                 let fails_text = f.fails.as_ref().map_or(String::new(), |t| t.text.clone());
-                let info = FuncInfo { module: m, item: i, name: f.name.clone(), public: f.public, realtime: f.realtime, params, texts, result_text, fails_text, result, fails, recurses: None, cycle: None };
+                let info = FuncInfo { module: m, item: i, name: f.name.clone(), public: f.public, realtime: f.realtime, params, texts, result_text, fails_text, result, fails, recurses: None, depth: None, cycle: None };
                 p.func_of.insert((m, i), p.funcs.len());
                 p.funcs.push(info);
             }
@@ -865,7 +868,7 @@ fn checks(p: &mut Program, program: bool, testing: bool) -> Result<()> {
         let Item::Function(decl) = p.module(info.module)?.ast.items.at(info.item)? else {
             return Err(CompileError::bug(Pos::START));
         };
-        Ok(decl.recurses.as_ref().map(|r| (f, r.value, r.text.clone(), r.pos)))
+        Ok(decl.recurses.as_ref().map(|r| (f, info.depth.unwrap_or(r.value), r.text.clone(), r.pos)))
     };
     let mut unbounded = None;
     for &(from, to, pos) in &calls {

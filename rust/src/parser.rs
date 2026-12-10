@@ -374,10 +374,15 @@ impl Parser<'_> {
         Ok(Function { public, realtime, name, name_pos, params, result, fails, recurses, body })
     }
 
-    /// `recurses INT`, at `recurses` (SPEC.md section 8.8).
+    /// `recurses INT` or `recurses NAME`, at `recurses` (SPEC.md section
+    /// 8.8).
     fn recurses(&mut self) -> Result<Recurses> {
         let pos = self.advance()?.pos;
         let token = self.peek().clone();
+        if let TokenKind::Ident(_) = token.kind {
+            self.advance()?;
+            return Ok(Recurses { pos, value: 0, named: true, text: token.text, value_pos: token.pos });
+        }
         let TokenKind::Int(value) = token.kind else {
             return self.error("syntax.recurses_depth", &[]);
         };
@@ -385,7 +390,7 @@ impl Parser<'_> {
             return Err(CompileError::new("literal_overflow", token.pos, &[("text", &token.text)]));
         };
         self.advance()?;
-        Ok(Recurses { pos, value, text: token.text, value_pos: token.pos })
+        Ok(Recurses { pos, value, named: false, text: token.text, value_pos: token.pos })
     }
 
     fn struct_decl(&mut self, public: bool) -> Result<StructDecl> {

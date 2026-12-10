@@ -522,9 +522,9 @@ M: Expected a function name after `function`, found ${found}.
 H: Function names are lowercase words like `greet` or `add_total`.
 
 [syntax.recurses_depth]
-# After recurses in a function's header: an integer was expected.
-M: Expected a number after `recurses`, found ${found}.
-H: `recurses` says how many calls deep the function may go: `recurses 200`.
+# After recurses in a function's header: an integer or a name was expected.
+M: Expected a number or a constant's name after `recurses`, found ${found}.
+H: `recurses` says how many calls deep the function may go: `recurses 200`, or `recurses tree_depth` for a constant of the module.
 
 [syntax.fn_paren]
 # After function ${name}, ${found} is (.
@@ -1982,6 +1982,21 @@ H: Delete `recurses ${text}`. Only a function that calls itself, directly or thr
 # The INT after recurses is 0 or more than 10000. ${text} is its text. At the INT.
 M: `recurses ${text}` is out of range.
 H: A function recurses from 1 to 10000 levels deep. Say how deep its input can go, like `recurses 200`.
+
+[bad_depth.constant]
+# recurses NAME, where the constant's value is 0 or more than 10000. At the name.
+M: `recurses ${text}` is out of range: `${text}` is ${value}.
+H: A function recurses from 1 to 10000 levels deep. Give `${text}` a value in that range.
+
+[bad_depth.name]
+# recurses NAME, where NAME is not a constant of this module. At the name.
+M: `recurses ${text}` needs a constant, but `${text}` isn't a constant of this module.
+H: Declare it at the top level, `constant ${text}: u64 = 200;`, or write the number: `recurses 200`.
+
+[bad_depth.type]
+# recurses NAME, where the constant is not of an integer type. At the name.
+M: `recurses ${text}` needs a whole number, but `${text}` is ${type}.
+H: Give `${text}` an integer type: `constant ${text}: u64 = 200;`.
 
 [not_realtime.recurses]
 # recurses in the header of a realtime function. At recurses.

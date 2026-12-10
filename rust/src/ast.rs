@@ -142,7 +142,11 @@ pub struct Function {
 /// where the keyword and the number are.
 pub struct Recurses {
     pub pos: Pos,
+    /// The number; 0 when a constant names it, until the checker finds its
+    /// value.
     pub value: u64,
+    /// `recurses NAME`: a constant of the module gives the limit.
+    pub named: bool,
     pub text: String,
     pub value_pos: Pos,
 }

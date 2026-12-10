@@ -141,6 +141,8 @@ pub struct Fx<'a> {
     item_names: HashMap<String, (&'static str, Pos)>,
     /// Void calls used as values.
     void_calls: std::collections::HashSet<ExprId>,
+    /// The number the function's `recurses` gives, once checked.
+    depth: Option<u64>,
 }
 
 /// A plain place, not a slice of one: it may be passed whole as a slice.
@@ -418,6 +420,7 @@ impl<'a> Fx<'a> {
             failing: Table::default(),
             item_names,
             void_calls: Default::default(),
+            depth: None,
         })
     }
 
@@ -3195,16 +3198,41 @@ impl<'a> Fx<'a> {
                 }
             }
         }
-        // `recurses N` (SPEC.md section 8.8)
+        // `recurses N` or `recurses NAME` (SPEC.md section 8.8)
         if let Some(r) = &f.recurses {
             if f.realtime {
                 return err("not_realtime.recurses", r.pos, &[]);
             }
-            if !(1..=MOST_DEPTH).contains(&r.value) {
-                return err("bad_depth", r.value_pos, &[("text", &r.text)]);
+            let value = if r.named { self.depth_constant(r)? } else { i128::from(r.value) };
+            if !(1..=i128::from(MOST_DEPTH)).contains(&value) {
+                let key = if r.named { "bad_depth.constant" } else { "bad_depth" };
+                return err(key, r.value_pos, &[("text", &r.text), ("value", &value.to_string())]);
             }
+            self.depth = u64::try_from(value).ok();
         }
         Ok(())
+    }
+
+    /// The value of the constant `recurses NAME` names: one of this module,
+    /// of an integer type (SPEC.md section 8.8).
+    fn depth_constant(&mut self, r: &Recurses) -> Result<i128> {
+        let p = self.p;
+        let found = match self.module.items.get(&r.text) {
+            Some(&ItemRef::Const(c)) => p.consts.get(c),
+            _ => None,
+        };
+        let Some(info) = found else {
+            return err("bad_depth.name", r.value_pos, &[("text", &r.text)]);
+        };
+        if !matches!(info.ty, Type::Int(_)) {
+            let shown = self.show(&info.ty);
+            return err("bad_depth.type", r.value_pos, &[("text", &r.text), ("type", &shown)]);
+        }
+        let value = match self.module.ast.items.get(info.item) {
+            Some(Item::Const(c)) => int_literal_value(&c.value),
+            _ => None,
+        };
+        value.ok_or_else(|| CompileError::bug(r.value_pos))
     }
 
     fn finish(&mut self, body: &Block, ends: bool) -> Result<()> {
@@ -3395,10 +3423,22 @@ pub fn check_function(p: &mut Program, m: usize, item: usize, calls: &mut Vec<(u
     let mut an = std::mem::take(&mut p.annot);
     let r = check_function_in(p, &mut an, m, item, calls);
     p.annot = an;
-    r
+    let depth = r?;
+    if let (Some(depth), Some(&f)) = (depth, p.func_of.get(&(m, item))) {
+        p.funcs.at_mut(f)?.depth = Some(depth);
+    }
+    Ok(())
 }
 
-fn check_function_in(p: &Program, an: &mut Annot, m: usize, item: usize, calls: &mut Vec<(usize, Pos)>) -> Result<()> {
+/// The checks of `check_function`: the number the function's `recurses`
+/// gives, if it says it.
+fn check_function_in(
+    p: &Program,
+    an: &mut Annot,
+    m: usize,
+    item: usize,
+    calls: &mut Vec<(usize, Pos)>,
+) -> Result<Option<u64>> {
     let mut fx = Fx::new(p, an, m)?;
     let (params, body): (&[Param], &Block) = match p.module(m)?.ast.items.at(item)? {
         Item::Function(f) => {
@@ -3412,7 +3452,7 @@ fn check_function_in(p: &Program, an: &mut Annot, m: usize, item: usize, calls: 
             fx.is_test = true;
             (&[], &t.body)
         }
-        Item::Struct(_) | Item::Enum(_) | Item::Const(_) | Item::Number(_) => return Ok(()),
+        Item::Struct(_) | Item::Enum(_) | Item::Const(_) | Item::Number(_) => return Ok(None),
     };
     fx.declared = collect_declared(params, body);
     let ends = fx.statements(body)?;
@@ -3422,7 +3462,7 @@ fn check_function_in(p: &Program, an: &mut Annot, m: usize, item: usize, calls: 
     fx.finish(body, ends)?;
     fx.flush()?;
     calls.extend(fx.calls.iter().copied());
-    Ok(())
+    Ok(fx.depth)
 }
 
 /// SPEC.md section 8.1: an argument that is just a variable's name.

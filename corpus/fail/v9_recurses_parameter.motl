@@ -1,0 +1,12 @@
+// expect: error bad_depth 6:12
+// A parameter is not a constant: the
+// limit is known before the program
+// runs.
+function forever takes amount: u64
+  recurses amount
+ forever(amount);
+end function
+
+function main
+ forever(amount: 1);
+end function

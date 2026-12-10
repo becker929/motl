@@ -1,2 +1,2 @@
-error: syntax_error at 5:12: Expected a number after `recurses`, found `amount`.
-  help: `recurses` says how many calls deep the function may go: `recurses 200`.
+error: syntax_error at 5:12: Expected a number or a constant's name after `recurses`, found `(`.
+  help: `recurses` says how many calls deep the function may go: `recurses 200`, or `recurses tree_depth` for a constant of the module.

@@ -348,7 +348,8 @@ end function
 
 // function_decl = "function" IDENT
 //   [ "takes" params ] [ "returns" type ]
-//   [ "fails" type ] [ "recurses" INT ]
+//   [ "fails" type ]
+//   [ "recurses" ( INT | IDENT ) ]
 //   { statement } "end" "function"
 function function_item
   takes text: slice of u8,
@@ -461,7 +462,8 @@ function word_and_type
  return held;
 end function
 
-// "recurses" INT (SPEC.md section 8.8)
+// "recurses" ( INT | IDENT ) (SPEC.md
+// section 8.8)
 function depth_limit
   takes tokens: slice of lexer.token,
   inout tree: slice of nodes.node,
@@ -471,8 +473,11 @@ function depth_limit
  reader.advance(inout now);
  let found: lexer.token =
    reader.peek(tokens, now);
- if not_equal(found.kind,
-   lexer.token_kind.integer) then
+ let named: bool = reader.is_name(found);
+ let digits: bool =
+   equal(found.kind,
+   lexer.token_kind.integer);
+ if not(or(named, digits)) then
   fail reader.refuse(tokens, inout now,
     key: "syntax.recurses_depth");
  end if

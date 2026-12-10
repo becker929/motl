@@ -465,8 +465,8 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "syntax.recurses_depth",
-        message: r#"Expected a number after `recurses`, found ${found}."#,
-        help: r#"`recurses` says how many calls deep the function may go: `recurses 200`."#,
+        message: r#"Expected a number or a constant's name after `recurses`, found ${found}."#,
+        help: r#"`recurses` says how many calls deep the function may go: `recurses 200`, or `recurses tree_depth` for a constant of the module."#,
         names: false,
     },
     Template {
@@ -2105,6 +2105,24 @@ pub const TEMPLATES: &[Template] = &[
         key: "bad_depth",
         message: r#"`recurses ${text}` is out of range."#,
         help: r#"A function recurses from 1 to 10000 levels deep. Say how deep its input can go, like `recurses 200`."#,
+        names: false,
+    },
+    Template {
+        key: "bad_depth.constant",
+        message: r#"`recurses ${text}` is out of range: `${text}` is ${value}."#,
+        help: r#"A function recurses from 1 to 10000 levels deep. Give `${text}` a value in that range."#,
+        names: false,
+    },
+    Template {
+        key: "bad_depth.name",
+        message: r#"`recurses ${text}` needs a constant, but `${text}` isn't a constant of this module."#,
+        help: r#"Declare it at the top level, `constant ${text}: u64 = 200;`, or write the number: `recurses 200`."#,
+        names: false,
+    },
+    Template {
+        key: "bad_depth.type",
+        message: r#"`recurses ${text}` needs a whole number, but `${text}` is ${type}."#,
+        help: r#"Give `${text}` an integer type: `constant ${text}: u64 = 200;`."#,
         names: false,
     },
     Template {

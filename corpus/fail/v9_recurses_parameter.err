@@ -1,0 +1,2 @@
+error: bad_depth at 6:12: `recurses amount` needs a constant, but `amount` isn't a constant of this module.
+  help: Declare it at the top level, `constant amount: u64 = 200;`, or write the number: `recurses 200`.

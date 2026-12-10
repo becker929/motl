@@ -1,0 +1,2 @@
+error: bad_depth at 6:12: `recurses most` needs a whole number, but `most` is `f64`.
+  help: Give `most` an integer type: `constant most: u64 = 200;`.
