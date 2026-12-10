@@ -123,6 +123,12 @@ pub struct Fx<'a> {
     /// The `let` locals whose value is `length(values: V)`, by index: what
     /// `length_of` gives for that call, which the local stands for.
     lengths: HashMap<usize, (String, Option<u64>)>,
+    /// Each `let` that names a slice, and the local its value views: that
+    /// local can't change while the slice is visible (SPEC.md section 7.3).
+    views: Vec<(usize, usize)>,
+    /// Each `let` declared `bool` whose value says something: what it says
+    /// when true, and when false (SPEC.md section 7.3).
+    held: HashMap<usize, (Vec<Proof>, Vec<Proof>)>,
     /// Set when the last index of a handled value was not proven.
     index_handled: bool,
     errs: Errors,
@@ -137,6 +143,28 @@ pub struct Fx<'a> {
 /// A plain place, not a slice of one: it may be passed whole as a slice.
 fn whole_array(e: &Expr) -> bool {
     matches!(&e.kind, ExprKind::Path(p) if !matches!(p.parts.last(), Some(PathPart::Slice { .. })))
+}
+
+/// The first name of a named slice's value: the variable it views.
+fn view_root(init: &Expr) -> Option<&str> {
+    match &init.kind {
+        ExprKind::Path(p) => Some(p.root.as_str()),
+        ExprKind::Int(_)
+        | ExprKind::Float
+        | ExprKind::Str(_)
+        | ExprKind::Bool(_)
+        | ExprKind::None
+        | ExprKind::Some(_)
+        | ExprKind::Convert { .. }
+        | ExprKind::Array(_)
+        | ExprKind::Call { .. }
+        | ExprKind::Struct { .. } => None,
+    }
+}
+
+/// `slice of u8`, where a string stands for its bytes (SPEC.md section 6).
+fn is_byte_slice(t: &Type) -> bool {
+    matches!(t, Type::Slice(inner) if **inner == Type::Int(IntK::U8))
 }
 
 /// Whether `t` is an array of the element type of the slice type `to`.
@@ -376,6 +404,8 @@ impl<'a> Fx<'a> {
             loops: 0,
             proofs: Vec::new(),
             lengths: HashMap::new(),
+            views: Vec::new(),
+            held: HashMap::new(),
             index_handled: false,
             errs: Errors::default(),
             calls: Vec::new(),
@@ -480,6 +510,16 @@ impl<'a> Fx<'a> {
             Some(scope) => scope.push(index),
             None => self.bug(Pos::START),
         }
+    }
+
+    /// `not_assignable.viewed` when a named slice of local `root` is
+    /// visible: the local can't change then (SPEC.md section 7.3).
+    fn viewed(&mut self, root: usize, pos: Pos) {
+        let in_scope = |i: usize| self.scopes.iter().any(|s| s.contains(&i));
+        let Some(&(view, _)) = self.views.iter().find(|&&(v, r)| r == root && in_scope(v)) else { return };
+        let (Some(r), Some(v)) = (self.locals.get(root), self.locals.get(view)) else { return };
+        let (name, view_name, line) = (r.name.clone(), v.name.clone(), v.pos.line.to_string());
+        self.report("not_assignable.viewed", pos, &[("name", &name), ("view", &view_name), ("line", &line)]);
     }
 
     // ----- unknown names -----
@@ -662,6 +702,9 @@ impl<'a> Fx<'a> {
             ExprKind::Int(_) if e.text.starts_with('\'') => Type::Int(IntK::U8),
             ExprKind::Int(v) => self.int_lit(i128::from(*v), e, expected),
             ExprKind::Float => self.float_lit(&e.text, e, expected),
+            // A string stands for its bytes where a `slice of u8` is
+            // expected (SPEC.md section 6).
+            ExprKind::Str(_) if expected.is_some_and(is_byte_slice) => Type::Slice(Rc::new(Type::Int(IntK::U8))),
             ExprKind::Str(_) => {
                 self.report("type_mismatch.string", e.pos, &[]);
                 Type::Unknown
@@ -762,6 +805,9 @@ impl<'a> Fx<'a> {
     /// A value where `declared` is the declared type, with widening.
     fn value(&mut self, e: &Expr, declared: &Type, want: Want, ex: Ex) -> Type {
         if let ExprKind::Str(_) = e.kind {
+            if is_byte_slice(declared) {
+                return self.expr(e, Some(declared), ex);
+            }
             if let Want::Arg { callee, index, text, .. } = want {
                 let expected = if declared.unknown() { format!("`{text}`") } else { self.show(declared) };
                 let i = index.to_string();
@@ -1072,6 +1118,15 @@ impl<'a> Fx<'a> {
     /// section 7.3): `less(index, B)` true is a guard; `and` true and `or`
     /// false say what both their conditions say; `not` turns true to false.
     fn facts(&self, cond: &Expr, holds: bool) -> Vec<Proof> {
+        // a condition kept in a `let`
+        if let ExprKind::Path(p) = &cond.kind {
+            if p.parts.is_empty() {
+                if let Some((yes, no)) = self.visible(&p.root).and_then(|i| self.held.get(&i)) {
+                    return if holds { yes.clone() } else { no.clone() };
+                }
+            }
+            return Vec::new();
+        }
         if let ExprKind::Call { callee, args, .. } = &cond.kind {
             if callee.parts.is_empty() && self.visible(&callee.root).is_none() {
                 match (callee.root.as_str(), holds, args.as_slice()) {
@@ -1285,6 +1340,7 @@ impl<'a> Fx<'a> {
                 Some("not_assignable.slice_parameter")
             }
             LocalKind::Var | LocalKind::Param(Mode::Inout) => None,
+            LocalKind::Let if matches!(local.ty, Type::Slice(_)) => Some("not_assignable.let_slice"),
             LocalKind::Let => Some("not_assignable.let"),
             LocalKind::Param(_) => Some("not_assignable.parameter"),
             LocalKind::For => Some("not_assignable.for_variable"),
@@ -1294,6 +1350,8 @@ impl<'a> Fx<'a> {
         if let Some(key) = key {
             let v: Vec<(&str, &str)> = vars.iter().map(|(k, v)| (*k, v.as_str())).collect();
             self.report(key, pos, &v);
+        } else {
+            self.viewed(i, pos);
         }
         let Some(local) = self.local_mut(i, pos) else { return Type::Unknown };
         local.changed = true;
@@ -1927,8 +1985,9 @@ impl<'a> Fx<'a> {
         let place = self.visible(&path.root).filter(|&i| {
             self.locals.get(i).is_some_and(|l| matches!(l.kind, LocalKind::Var | LocalKind::Param(Mode::Inout)))
         });
-        if place.is_none() {
-            self.report("not_a_place.inout", arg.expr.pos, &[]);
+        match place {
+            None => self.report("not_a_place.inout", arg.expr.pos, &[]),
+            Some(i) => self.viewed(i, arg.expr.pos),
         }
         let t = self.expr(&arg.expr, Some(pty), Ex { slice_ok, handle_ok: true, ..Ex::default() });
         if let Some(local) = place.and_then(|i| self.local_mut(i, arg.expr.pos)) {
@@ -2456,7 +2515,10 @@ impl<'a> Fx<'a> {
                 self.name_check(name, *name_pos, "variable");
                 // `mutable samples: slice of f32 = region_take(...)` (SPEC.md section 9.6)
                 let taking = *mutable && matches!(ty.kind, TypeExprKind::Slice(_)) && is_region_take(init);
-                let place = if taking {
+                // `let window: slice of f32 = samples from 2 until 6;`
+                // names a slice (SPEC.md section 7.3).
+                let viewing = !*mutable && matches!(ty.kind, TypeExprKind::Slice(_));
+                let place = if taking || viewing {
                     TypePlace::Param
                 } else if *mutable {
                     TypePlace::Var
@@ -2477,12 +2539,19 @@ impl<'a> Fx<'a> {
                     None => {
                         if handle_var && !is_call {
                             self.expr(init, Some(&t), Ex { handle_ok: true, ..top });
+                        } else if viewing && whole_array(init) {
+                            // a slice variable, or an array named whole, as
+                            // a slice parameter takes it
+                            let got = self.expr(init, Some(&t), Ex { slice_ok: true, ..top });
+                            if !got.widens_to(&t) && !array_of(&got, &t) {
+                                self.mismatch(&got, &t, &Want::Decl(name), init.pos);
+                            }
                         } else {
-                            self.value(init, &t, Want::Decl(name), top);
+                            self.value(init, &t, Want::Decl(name), Ex { slice_ok: viewing, ..top });
                         }
                     }
                     Some(oc) => {
-                        let ex = Ex { handled: true, handle_ok: handle_var && !is_call, ..top };
+                        let ex = Ex { handled: true, handle_ok: handle_var && !is_call, slice_ok: viewing, ..top };
                         self.index_handled = false;
                         let got = self.expr(init, Some(&t), ex);
                         binding = self.handled(s, init, oc, &got, Some(&t), Want::Decl(name));
@@ -2504,6 +2573,19 @@ impl<'a> Fx<'a> {
                 let local = self.add_local(name, *name_pos, kind, t, ty.text.clone());
                 if let Some(length) = length {
                     self.lengths.insert(local, length);
+                }
+                if viewing {
+                    if let Some(root) = view_root(init).and_then(|r| self.visible(r)) {
+                        self.views.push((local, root));
+                    }
+                }
+                // `let inside: bool = less(index, count);` keeps what the
+                // condition says, for wherever `inside` is read.
+                if !*mutable && otherwise.is_none() && self.locals.get(local).is_some_and(|l| l.ty == Type::Bool) {
+                    let held = (self.facts(init, true), self.facts(init, false));
+                    if !held.0.is_empty() || !held.1.is_empty() {
+                        self.held.insert(local, held);
+                    }
                 }
                 self.flush()?;
                 if let Some(oc) = otherwise {

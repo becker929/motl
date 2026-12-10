@@ -1,0 +1,10 @@
+// expect: error not_assignable 8:6
+// A named slice only reads: nothing is
+// set through it.
+function main
+ mutable buffer: array 4 of u8 =
+   fill(value: 1);
+ let all: slice of u8 = buffer;
+ set all at 0 to 2;
+ print_bytes(bytes: buffer);
+end function

@@ -1,0 +1,2 @@
+error: type_mismatch at 10:16: Argument 1 of `total` must be `slice of u16`, but this is a string.
+  help: A string stands for bytes only where a `slice of u8` is expected: `print_bytes(bytes: "hi")`. For an array of bytes, use `bytes_of(text: "hello")`.

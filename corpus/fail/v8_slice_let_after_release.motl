@@ -1,0 +1,19 @@
+// expect: error handle_used_after_close 18:21
+// A slice named from a region's memory
+// goes with the region.
+function main
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  return;
+ end otherwise
+ mutable bytes: slice of u8 =
+   region_take(inout memory,
+   count: 4) otherwise
+  region_release(sink memory);
+  return;
+ end otherwise
+ let head: slice of u8 =
+   bytes from 0 until 1;
+ region_release(sink memory);
+ print_bytes(bytes: head);
+end function

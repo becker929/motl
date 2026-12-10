@@ -1,0 +1,12 @@
+// expect: trap bounds
+// A named slice past its array's end
+// traps where it is named.
+function main
+ let numbers: array 4 of u8 =
+   fill(value: 1);
+ let end_place: u64 = 6;
+ print(text: "before\n");
+ let window: slice of u8 =
+   numbers from 2 until end_place;
+ print_bytes(bytes: window);
+end function

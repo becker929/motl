@@ -1,0 +1,2 @@
+error: not_assignable at 9:6: `samples` can't change while `window`, a slice of it named on line 7, is visible.
+  help: A named slice keeps what it held when it was named. Change `samples` after the block that holds `window` ends, or move the work with `window` into a function.

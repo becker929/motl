@@ -1,0 +1,11 @@
+// expect: error unhandled_error 8:4
+// folder_list can fail, so its call is
+// handled where it is made.
+function main
+ mutable names: array 256 of u8 =
+   fill(value: 0);
+ let count: u64 =
+   folder_list(path: ".",
+   inout buffer: names);
+ print_u64(value: count);
+end function

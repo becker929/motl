@@ -700,6 +700,11 @@ impl<'a> Em<'a> {
 
     /// The pointer and length of a slice argument.
     fn slice_parts(&mut self, e: &Expr) -> (String, String) {
+        // A string's own bytes (SPEC.md section 14.2).
+        if let ExprKind::Str(text) = &e.kind {
+            let ptr = self.temp("const uint8_t *", &format!("motl_text({})", c_string(text)));
+            return (ptr, format!("UINT64_C({})", text.len()));
+        }
         if let ExprKind::Path(path) = &e.kind {
             if let Some(PathPart::Slice { lo, hi, .. }) = path.parts.last() {
                 let (base, t) = self.place(path, path.parts.len().saturating_sub(1));
@@ -1360,8 +1365,17 @@ impl<'a> Em<'a> {
 
     fn statement_inner(&mut self, s: &Statement) {
         match &s.kind {
-            StatementKind::Declare { name, init, otherwise, .. } => {
+            StatementKind::Declare { name, init, otherwise, mutable, .. } => {
                 let t = self.an().decl.get(s.id).cloned().unwrap_or(Type::Unknown);
+                if let (false, Some(e)) = (*mutable, t.slice_elem().cloned()) {
+                    // a named slice (SPEC.md section 7.3): read-only, made
+                    // as an argument is
+                    let c = self.slice_cty(&e, false);
+                    let value = self.slice_arg(init, false);
+                    self.line(&format!("{c} v_{name} = {value};"));
+                    self.locals.insert(name.clone(), LocalE { ty: t, ptr: false, mutable_slice: false });
+                    return;
+                }
                 // a slice from a region: its elements can change
                 let mutable_slice = matches!(t, Type::Slice(_));
                 let c = match t.slice_elem() {

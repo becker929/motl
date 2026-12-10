@@ -1,0 +1,2 @@
+error: not_realtime at 10:3: `print_error` can't be called in a realtime function: it can wait for the system, and an audio thread must never wait.
+  help: A realtime function calls only realtime functions, built-in operations and the real-time runtime functions listed in SPEC.md section 8.6. Call `print_error` before or after the real-time work, outside the realtime function.

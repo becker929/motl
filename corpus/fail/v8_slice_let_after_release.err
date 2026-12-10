@@ -1,0 +1,2 @@
+error: handle_used_after_close at 18:21: `head` was taken from `memory`, which was released on line 17.
+  help: A slice's memory goes with its region. Use `head` before releasing `memory`.

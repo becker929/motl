@@ -133,6 +133,21 @@ void motl_print_bytes(const uint8_t *bytes, uint64_t len) {
     out_leave();
 }
 
+void motl_print_error(const uint8_t *bytes, uint64_t len) {
+    bool ok;
+    out_enter();
+    flush_out();
+    /* uint8_t and char have the same representation. */
+    ok = write_fd_all(2, (const char *)bytes, (size_t)len);
+    out_leave();
+    if (!ok) trap_named("io");
+}
+
+const uint8_t *motl_text(const char *text) {
+    /* uint8_t and char have the same representation. */
+    return (const uint8_t *)text;
+}
+
 /* Decimal digits of mag, most significant first, into digits[]; returns the count. */
 static size_t u64_digits(uint64_t mag, char digits[20]) {
     char rev[20];
@@ -890,6 +905,106 @@ uint32_t motl_file_remove(const uint8_t *path, uint64_t path_len) {
         }
         return file_err(e);
     }
+    return 0;
+}
+
+/* folder_list */
+
+typedef struct {
+    char *name;
+    size_t len;
+} folder_name;
+
+/* Byte order, as memcmp orders them; the start of a name comes first. */
+static int folder_name_order(const void *a, const void *b) {
+    const folder_name *x = a;
+    const folder_name *y = b;
+    size_t n = x->len < y->len ? x->len : y->len;
+    int c = memcmp(x->name, y->name, n);
+    if (c != 0) return c;
+    return x->len < y->len ? -1 : (x->len > y->len ? 1 : 0);
+}
+
+static void folder_names_free(folder_name *names, size_t count) {
+    size_t i;
+    for (i = 0; i < count; i++) free(names[i].name);
+    free(names);
+}
+
+/* Every entry of dir but . and .., copied; fails with a file_error code. */
+static uint32_t folder_read(DIR *dir, folder_name **out, size_t *out_count) {
+    folder_name *names = NULL;
+    size_t count = 0, room = 0;
+    for (;;) {
+        struct dirent *entry;
+        size_t len;
+        errno = 0;
+        entry = readdir(dir);
+        if (entry == NULL) {
+            if (errno != 0) {
+                uint32_t err = file_err(errno);
+                folder_names_free(names, count);
+                return err;
+            }
+            break;
+        }
+        len = strlen(entry->d_name);
+        if ((len == 1 && entry->d_name[0] == '.') || (len == 2 && entry->d_name[0] == '.' && entry->d_name[1] == '.')) {
+            continue;
+        }
+        if (count == room) {
+            size_t bigger = room == 0 ? 16 : room * 2;
+            folder_name *grown = realloc(names, bigger * sizeof *grown);
+            if (grown == NULL) {
+                folder_names_free(names, count);
+                return MOTL_FILE_UNEXPECTED + 1;
+            }
+            names = grown;
+            room = bigger;
+        }
+        names[count].name = malloc(len == 0 ? 1 : len);
+        if (names[count].name == NULL) {
+            folder_names_free(names, count);
+            return MOTL_FILE_UNEXPECTED + 1;
+        }
+        memcpy(names[count].name, entry->d_name, len);
+        names[count].len = len;
+        count = count + 1;
+    }
+    *out = names;
+    *out_count = count;
+    return 0;
+}
+
+uint32_t motl_folder_list(const uint8_t *path, uint64_t path_len, uint8_t *buf, uint64_t len, uint64_t *count) {
+    char cpath[1024];
+    DIR *dir;
+    folder_name *names = NULL;
+    size_t n = 0, i;
+    uint64_t total = 0, at = 0;
+    uint32_t err;
+    if (!c_path(path, path_len, cpath)) return MOTL_FILE_BAD_PATH + 1;
+    do {
+        dir = opendir(cpath);
+    } while (dir == NULL && errno == EINTR);
+    if (dir == NULL) return file_err(errno);
+    err = folder_read(dir, &names, &n);
+    (void)closedir(dir);
+    if (err != 0) return err;
+    if (n > 1) qsort(names, n, sizeof *names, folder_name_order);
+    for (i = 0; i < n; i++) total = total + (uint64_t)names[i].len + 1;
+    if (total > len) {
+        folder_names_free(names, n);
+        return MOTL_FILE_NO_ROOM + 1;
+    }
+    for (i = 0; i < n; i++) {
+        memcpy(buf + at, names[i].name, names[i].len);
+        at = at + (uint64_t)names[i].len;
+        buf[at] = 0;
+        at = at + 1;
+    }
+    folder_names_free(names, n);
+    *count = total;
     return 0;
 }
 

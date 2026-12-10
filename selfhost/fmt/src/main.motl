@@ -11,9 +11,9 @@
 // - `motlfmt --why FILE...` prints the
 //   first error, as motlc reports it.
 //
-// `-` reads standard input. MotL has no
-// standard error, so what motlc writes
-// there goes to standard output.
+// `-` reads standard input. A file
+// that doesn't parse is named on
+// standard error, as motlc names it.
 use lexer;
 use parser;
 use printer;
@@ -333,7 +333,7 @@ function no_directory
     file_error.bad_path,
     file_error.is_link,
     file_error.not_regular,
-    file_error.io,
+    file_error.no_room, file_error.io,
     file_error.unexpected then
    return;
  end match
@@ -461,8 +461,9 @@ function no_parse
   set bad to 1;
  end if
  if not(options.check) then
-  print_bytes(bytes: path);
-  print(text: ": does not parse\n");
+  print_error(text: path);
+  print_error(
+    text: ": does not parse\n");
   set bad to 1;
  end if
  return bad;

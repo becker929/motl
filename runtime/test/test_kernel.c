@@ -1,6 +1,6 @@
 /* Tests of the runtime's kernel contracts (SPEC.md sections 9.1, 9.2, 9.3
  * and 9.6) against the real OS: file_open_under, file_size, file_remove,
- * conn_close, conn_abort, regions, file tables and read_standard_input.
+ * folder_list, conn_close, conn_abort, regions, file tables and read_standard_input.
  *
  *     make -C runtime/test kernel
  *
@@ -141,6 +141,65 @@ static void files(void) {
     check(motl_file_remove((const uint8_t *)"a\0b", 3) == IS(MOTL_FILE_BAD_PATH), "a zero byte is bad_path");
     snprintf(p, sizeof p, "%s/fifo", root);
     check(REMOVE(p) == 0, "a FIFO is removed without being opened");
+
+    char cmd[1200];
+    snprintf(cmd, sizeof cmd, "rm -rf '%s'", base);
+    if (system(cmd) != 0) fprintf(stderr, "could not remove %s\n", base);
+}
+
+#define LIST(path, buf, len, count) motl_folder_list((const uint8_t *)(path), strlen(path), buf, len, count)
+
+/* folder_list: every name but . and .., in byte order, each ended by a zero
+ * byte, whatever the volume's own order; no_room leaves the buffer. */
+static void folders(void) {
+    char base[] = "/tmp/motl-folders-XXXXXX";
+    char p[1200];
+    uint8_t buf[256];
+    uint64_t count = 99;
+    if (!mkdtemp(base)) {
+        perror("mkdtemp");
+        exit(2);
+    }
+    /* Made out of order, with a folder, a link, a FIFO and a name that is
+     * the start of another. */
+    const char *names[] = {"zeta", "b.txt", "B", "a.txt", "a", "caf\xc3\xa9", NULL};
+    for (int k = 0; names[k]; k++) {
+        snprintf(p, sizeof p, "%s/%s", base, names[k]);
+        put(p, "x");
+    }
+    snprintf(p, sizeof p, "%s/sub", base), mkdir(p, 0755);
+    snprintf(p, sizeof p, "%s/link", base), symlink("sub", p);
+    snprintf(p, sizeof p, "%s/fifo", base), mkfifo(p, 0644);
+    snprintf(p, sizeof p, "%s/empty", base), mkdir(p, 0755);
+
+    static const char want[] = "B\0a\0a.txt\0b.txt\0caf\xc3\xa9\0empty\0fifo\0link\0sub\0zeta\0";
+    uint64_t want_len = sizeof want - 1;
+    memset(buf, 7, sizeof buf);
+    uint32_t r = LIST(base, buf, sizeof buf, &count);
+    check(r == 0 && count == want_len, "folder_list counts every name and its zero byte");
+    check(r == 0 && memcmp(buf, want, (size_t)want_len) == 0, "in byte order: B, a, a.txt, ..., zeta");
+    check(buf[want_len] == 7, "and writes nothing past the list");
+
+    memset(buf, 7, sizeof buf);
+    count = 99;
+    check(LIST(base, buf, want_len - 1, &count) == IS(MOTL_FILE_NO_ROOM), "one byte short is no_room");
+    check(buf[0] == 7 && buf[want_len - 2] == 7 && count == 99, "and the buffer is left as it was");
+    check(LIST(base, buf, want_len, &count) == 0 && count == want_len, "exactly enough room fits");
+
+    snprintf(p, sizeof p, "%s/empty", base);
+    check(LIST(p, buf, 0, &count) == 0 && count == 0, "an empty folder gives 0, even with no room");
+    snprintf(p, sizeof p, "%s/link", base);
+    check(LIST(p, buf, sizeof buf, &count) == 0 && count == 0, "a link to a folder lists the folder");
+    snprintf(p, sizeof p, "%s/a.txt", base);
+    check(LIST(p, buf, sizeof buf, &count) == IS(MOTL_FILE_NOT_DIRECTORY), "a file is not_directory");
+    snprintf(p, sizeof p, "%s/fifo", base);
+    check(LIST(p, buf, sizeof buf, &count) == IS(MOTL_FILE_NOT_DIRECTORY), "a FIFO is not_directory, without blocking");
+    snprintf(p, sizeof p, "%s/missing", base);
+    check(LIST(p, buf, sizeof buf, &count) == IS(MOTL_FILE_NOT_FOUND), "a missing folder is not_found");
+    check(motl_folder_list((const uint8_t *)"", 0, buf, sizeof buf, &count) == IS(MOTL_FILE_BAD_PATH),
+          "an empty path is bad_path");
+    check(motl_folder_list((const uint8_t *)"a\0b", 3, buf, sizeof buf, &count) == IS(MOTL_FILE_BAD_PATH),
+          "a zero byte is bad_path");
 
     char cmd[1200];
     snprintf(cmd, sizeof cmd, "rm -rf '%s'", base);
@@ -409,6 +468,7 @@ static void standard_input(void) {
 
 int main(void) {
     files();
+    folders();
     sockets();
     regions();
     file_tables();

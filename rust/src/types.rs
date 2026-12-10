@@ -366,6 +366,7 @@ pub const BUILTIN_ENUMS: &[(&str, &[&str])] = &[
             "bad_path",
             "is_link",
             "not_regular",
+            "no_room",
             "io",
             "unexpected",
         ],

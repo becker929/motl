@@ -1,8 +1,8 @@
-# MotL v0.7
+# MotL v0.8
 
-This is the language the compiler implements: MotL v0.7, as far as it is built. It is MotL v0.1 as described in the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB). v0.2 changed the syntax so every mark has one job and everything else is a word; v0.3 settled the decisions in DECISIONS.md (section 4); v0.4 adds what offline audio needs. It adds math operations, float printing, program arguments, choices with data and regions. v0.5 adds what real-time audio needs: real-time functions (section 8.6), threads (section 8.7), queues (section 9.7), standard input (section 9.1), the audio device (section 9.8) and MIDI input (section 9.9). v0.6 adds what the engine's friction log asked for: handlers on `set` (section 8.3), more index proofs (section 7.3), `file_remove` (section 9.2) and `argument_length` (section 9.5). v0.7 adds what the song's friction log asked for: file tables (section 9.2), regions that grow (section 9.6), guards that prove constants and `minimum` as a loop bound (section 7.3), and `u64` loops over literals (section 5.2). Where this file and the compilers disagree, this file wins. Where this file is unclear, fix this file first, then the compilers.
+This is the language the compiler implements: MotL v0.8, as far as it is built. It is MotL v0.1 as described in the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB). v0.2 changed the syntax so every mark has one job and everything else is a word; v0.3 settled the decisions in DECISIONS.md (section 4); v0.4 adds what offline audio needs. It adds math operations, float printing, program arguments, choices with data and regions. v0.5 adds what real-time audio needs: real-time functions (section 8.6), threads (section 8.7), queues (section 9.7), standard input (section 9.1), the audio device (section 9.8) and MIDI input (section 9.9). v0.6 adds what the engine's friction log asked for: handlers on `set` (section 8.3), more index proofs (section 7.3), `file_remove` (section 9.2) and `argument_length` (section 9.5). v0.7 adds what the song's friction log asked for: file tables (section 9.2), regions that grow (section 9.6), guards that prove constants and `minimum` as a loop bound (section 7.3), and `u64` loops over literals (section 5.2). v0.8 begins epoch 2, the compiler in MotL. Its part 1 adds what a compiler written in MotL needs first: a string stands for its bytes where a `slice of u8` is expected (section 6), `print_error` (section 9.1), `folder_list` (section 9.2), a `let` that names a slice, and a condition kept in a `let` that proves an index (section 7.3). Where this file and the compilers disagree, this file wins. Where this file is unclear, fix this file first, then the compilers.
 
-v0.7 has integer and float types, booleans, fixed arrays, slices (as parameters only), structs, closed choices (whose variants may carry data), optionals, error unions, functions with parameter modes, move-only handles, threads that share only queues, modules and packages, tests, and a small runtime for standard input and output, files, sockets, memory, queues, time, program arguments, the audio device and MIDI. Anything not described here is absent.
+v0.8 has integer and float types, booleans, fixed arrays, slices (as parameters and `let`s), structs, closed choices (whose variants may carry data), optionals, error unions, functions with parameter modes, move-only handles, threads that share only queues, modules and packages, tests, and a small runtime for standard input and output, files, sockets, memory, queues, time, program arguments, the audio device and MIDI. Anything not described here is absent.
 
 Section 16 lists where this file narrows the design doc, and why.
 
@@ -271,7 +271,7 @@ The first statement, value or type deeper than level 200 is `nesting_too_deep`, 
 | `f32` `f64` | IEEE 754 binary32 and binary64 | `float`, `double` |
 | `bool` | `true`, `false` | `bool` |
 | `array N of T` | a fixed array of N values of type T | compiler's choice |
-| `slice of T` | a slice: a view of part of an array, parameters only | compiler's choice |
+| `slice of T` | a slice: a view of part of an array, as a parameter or a `let` | compiler's choice |
 | `optional T` | an optional: `some value` or `none` | compiler's choice |
 | a struct name | a struct value | compiler's choice |
 | a choice name | one of the choice's variants | compiler's choice |
@@ -285,7 +285,7 @@ Every type except the handles is a **value type**: assigning or passing it copie
 
 - `N` in `array N of T` is an `INT` from 1 to 4294967295. Otherwise `bad_array_size` at the `INT`.
 - `T` in `array N of T`, `slice of T` and `queue of T` is any value type except a slice. `T` in `optional T` is any value type except a slice or an optional. A slice there is `slice_position`; an optional there is `unknown_type` at `T` (`optional optional i64` is at the second `optional`).
-- A slice type is legal only as the type of a parameter, or of a `mutable` whose value is `region_take(...)` (section 9.6). Anywhere else: `slice_position` at the `slice`.
+- A slice type is legal only as the type of a parameter, of a `let` (section 7.3), or of a `mutable` whose value is `region_take(...)` (section 9.6). Anywhere else: `slice_position` at the `slice`.
 - A handle type is legal only as the type of a parameter, a function result, or a `mutable`. Inside an array, struct field, optional, queue or constant, or as a `let`: `handle_in_value` at the type's name. A handle parameter must be `inout` or `sink`: otherwise `mode_mismatch` at the parameter's name.
 - A struct may not contain itself, directly or through other structs, arrays, optionals or the data of a choice's variants: `recursive_type` at the type of the field that leads into the cycle, in the struct or variant declared first (in module order and source order) among those in the cycle; if it has several such fields, the first.
 - A type name is a built-in type, a struct or choice declared in this module, or `module.name` for a `public` struct or choice of a used module. Otherwise `unknown_type`.
@@ -420,7 +420,7 @@ In the table, `int` is any integer type, `sint` any signed integer type, `uint` 
 - Otherwise: an optional `-`, the first digit, then `.` and the other digits if there are any, `e`, and the exponent with `-` if it is negative: `1e21`, `1.5e-7`, `-2.5e300`.
 
 
-A string literal is legal only as the argument of `print` or `bytes_of`. Anywhere else: `type_mismatch` at the string, with the string's own message (`type_mismatch.string`) rather than the place's, as in `match "one"`.
+A string literal is the argument of `print` or `bytes_of`, or stands for its UTF-8 bytes where a `slice of u8` is expected. That is an argument to a `slice of u8` parameter that isn't `inout`: `print_bytes(bytes: "hi\n")`, `file_open_read(path: "notes.txt")`, or a function of the program's own. The bytes are a read-only slice, so a string given to an `inout` parameter is `not_a_place`. `""` is a slice of length 0. As an argument anywhere else: `type_mismatch` at the string (`type_mismatch.string_argument`). Anywhere else at all: `type_mismatch` at the string, with the string's own message (`type_mismatch.string`) rather than the place's, as in `match "one"`. A string is never an array: `bytes_of` makes one.
 
 `fill(value: ...)`: the value takes the element type of the expected array, so `mutable buffer: array 512 of u8 = fill(value: 0);` and `mutable grid: array 8 of array 8 of bool = fill(value: fill(value: false));` work.
 
@@ -459,10 +459,13 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 
 ### 7.3 Slices
 
-- A slice is made only as an argument, written `place from lo until hi` (half-open: `lo` up to but not including `hi`), where `place` is an array (any variable, parameter or constant) or a slice parameter. Elsewhere: `slice_position` at the `from`. `lo` and `hi` are `u64` (narrower unsigned types widen). At run time `lo ≤ hi ≤ length(place)`, or the program traps `bounds`.
+- A slice is made only as an argument or as the value of a `let` (below), written `place from lo until hi` (half-open: `lo` up to but not including `hi`), where `place` is an array (any variable, parameter or constant) or a slice parameter. Elsewhere: `slice_position` at the `from`. `lo` and `hi` are `u64` (narrower unsigned types widen). At run time `lo ≤ hi ≤ length(place)`, or the program traps `bounds`.
 - A slice parameter may also be passed on whole, by name, to another slice parameter. So may an array of the slice's element type: a variable, parameter, constant, or element or field of one, written without `from`. It is a slice of the whole array: `total(values: numbers)` is `total(values: numbers from 0 until length(values: numbers))`. For `inout`, the array must be a place, as for any `inout` argument.
 - A slice argument has the type `slice of T`. Passed to a parameter that isn't a slice, it is `type_mismatch` at the argument, like any other wrong type (`print(text: buffer from 0 until 4)`: use `print_bytes`).
 - For an `inout` slice parameter, the argument is `inout place from lo until hi` and the place must be changeable (a `mutable` or an `inout` parameter). Writing `set buffer at index to value;` inside the callee changes the caller's array.
+- **Naming a slice.** A `let` may name a slice: `let window: slice of f32 = samples from 2 until 6;`. Its value is what a `slice of T` parameter that isn't `inout` takes: `place from lo until hi`, a slice variable by name, a whole array of `T`, or for `slice of u8` a string (section 6). Anything else is `type_mismatch`, as for an argument. The name is a slice like a parameter: index it, loop over it, take its `length`, slice it again, and pass it on to a parameter that isn't `inout`. It is a `let`, so its elements can't be set through it (`not_assignable`), and it can't be passed `inout` (`not_a_place`).
+- **What a named slice views can't change while it is visible.** The root of its value, the first name of `place`, is fixed from the `let` to the end of the `let`'s block: setting any part of the root, or passing it `inout`, is `not_assignable` at the root's name (`not_assignable.viewed`). So the slice always holds what it held when it was named, whether the program reads the array through it or by its own name. A string or a constant never changes, and a slice of a slice is fixed through the first: the root of `window from 0 until 2` is `window`, and `samples` stays fixed while `window` is visible. To change the array, end the block first, or move the work with the slice into a function.
+- A slice named from a slice that a region gave (section 9.6) belongs to that region too: once the region is released, using it is `handle_used_after_close.slice`.
 - Indexing: `values at index` on an array or slice, where `index` is `u64` (narrower unsigned types widen; a signed index is `type_mismatch`). Indexing anything else: `not_indexable` at the `at`.
 - **An index is proven or handled.** `values at index` is *proven* in range when one of these holds, where `values` is compared as written up to its `at`:
   1. `index` is an integer literal and `values` is an array longer than it.
@@ -476,6 +479,8 @@ The runtime functions of section 9 are also built-ins, with the signatures given
   **Known conditions.** A condition `C` is known true in the `then` block of `if C then`, and in the second argument of `and(C, ...)`. It is known false in the `else` block of `if C then`, in an `else_if` after it (its condition and its block), and in the second argument of `or(C, ...)`, which runs only when `C` is false. After an `if` where one branch reaches its end and every other branch ends (section 8.4), the statements after it, to the end of its block, know what that branch knows. An `if` with no `else` has an empty one, which reaches its end. So after a **guard**, `if not(less(index, length(values: samples))) then fail ...; end if`, `samples at index` is proven.
 
   **What a known condition says.** A true `less(index, B)` says that `index` is less than `B`. A true `and(C1, C2)` says what `C1` and `C2` each say when true, and a false `or(C1, C2)` what each says when false. `not(C)` says what `C` says when the opposite is known. Nothing else says anything: not a true `or`, a false `and`, or any other call. `if and(less(place, length(values: line)), less(index, length(values: input))) then` proves both indexes in its `then` block, and so does `if not(and(...)) then return; end if` after it.
+
+  **A condition kept in a `let`.** The plain name of a `let` declared `bool`, with no handler, says what its value says: `let inside: bool = less(index, count);` then `if inside then` proves `samples at index` as `if less(index, count) then` would, when `count` is a bound of `samples`. The name stands for its value wherever a condition is read: in `if`, `else_if`, `not`, `and` and `or`, and after a guard, `if not(inside) then return; end if`. What the value says is worked out at the `let`. It still holds where the name is visible: a `let` is never set, and a condition says something only about an index that can't change (rule 3) and a bound that can't change (rule 2). A `mutable` bool says nothing, nor does a condition on a `mutable` index, wherever it is kept.
 
   No other fact counts, however true. An index that isn't proven must be the last index of the whole value of a `let`, `mutable`, `set`, `_ =` or `return`, or of a `set` target, with a handler: `let byte: u8 = bytes at place otherwise ... end otherwise`. The handler runs when the index is not less than the length, and has no `failure` (`bad_else` at a `failure` in it). Anywhere else: `unproven_index` at the `at`. A proven index is still checked at run time; it can't fail, so it never traps.
 
@@ -625,8 +630,11 @@ The runtime is the program's whole view of the OS. Each function below is a buil
 |---|---|
 | `write_standard_output` | `takes bytes: slice of u8 returns u64 fails io_error` — writes directly, after flushing the print buffer |
 | `read_standard_input` | `takes inout buffer: slice of u8, timeout_milliseconds: u32 returns u64 fails input_error` — reads what is waiting on standard input, at most `length(values: buffer)` bytes, waiting at most `timeout_milliseconds` for the first (0: no limit); returns the count, 0 at the end of the input |
+| `print_error` | `takes text: slice of u8` — writes `text` to standard error now, after flushing the print buffer |
 
 `read_standard_input` writes the bytes it reads at the start of `buffer`, and leaves the rest of it as it was. With nothing to read in time, it fails with `timed_out` and reads nothing. A line typed at a terminal arrives whole, newline included; from a pipe, the bytes come as they were written, so a line may arrive in pieces. It doesn't flush the print buffer.
+
+`print_error` is for messages about the run, apart from its output: a compiler prints C on standard output and its errors here. A string literal stands for its bytes (section 6), so `print_error(text: "no file\n")` and `print_error(text: path)` both work. Like `print`, it adds no newline, and it traps `io` if it can't write. It isn't buffered: standard output is flushed first, then `text` is written whole, so the two keep their order on a terminal.
 
 ### 9.2 Files
 
@@ -640,10 +648,19 @@ The runtime is the program's whole view of the OS. Each function below is a buil
 | `file_size` | `takes inout handle: file returns u64 fails file_error` — the file's size in bytes at the time of the call |
 | `file_close` | `takes sink handle: file fails file_error` |
 | `file_remove` | `takes path: slice of u8 fails file_error` — removes the file at `path`, by the rules below |
+| `folder_list` | `takes path: slice of u8, inout buffer: slice of u8 returns u64 fails file_error` — writes the names in the folder `path` to the start of `buffer`, sorted, each followed by a zero byte; returns the count of bytes written |
 
 Paths are relative to the current directory or absolute. A path that is empty, longer than 1023 bytes, or contains a zero byte fails with `bad_path`.
 
 `file_remove(path)` removes the directory entry `path`, so the name is gone. It removes a file, or a symbolic link itself, never what the link points to. A directory fails with `is_directory`, and nothing is removed. A name that isn't there fails with `not_found`, and a name below something that isn't a directory with `not_directory`. A file that is open stays readable and writable through its handle until it is closed: the program that made a file can remove it when a later step fails, before or after closing it.
+
+`folder_list(path, inout buffer)` lists a folder, so a program can find its files without a shell, as a compiler finds a package's modules. What it gives never depends on the disk's own order:
+
+- `path` follows the path rules above. A name that isn't there fails with `not_found`, and one that isn't a folder with `not_directory`. A link to a folder lists the folder.
+- Every entry but `.` and `..` is listed: files, folders, links and anything else, by name only.
+- The names are sorted by their bytes, as `memcmp` orders them: a name that is the start of another comes first. So `B` comes before `a`, and `a` before `a.txt`.
+- Each name is followed by a zero byte, which no name can hold. The count is every name's bytes plus one each, so an empty folder gives 0.
+- When the names don't fit in `buffer`, it fails with `no_room`, and `buffer` stays as it was. A larger buffer from a region (section 9.6) can try again.
 
 **File tables.** A `file_table` is one handle that holds several open files, so a program can keep as many open as it needs, such as a mix and each of its stems, written a block at a time. It is made with a capacity, opens each file into the next numbered place, from 0, and reads or writes a file by its place's number. Giving it up with `sink` closes every file it holds. `file_table` is a handle (section 7): made once, closed once, never copied. The files in it are not handles of their own.
 
@@ -695,7 +712,7 @@ The variants, in ordinal order, and the errno values each maps from. Any other e
 | Choice | Variants |
 |---|---|
 | `io_error` | `broken_pipe` (EPIPE), `no_space` (ENOSPC, EDQUOT), `io` (EIO), `unexpected` |
-| `file_error` | `not_found` (ENOENT), `permission_denied` (EACCES, EPERM), `already_exists` (EEXIST), `is_directory` (EISDIR), `not_directory` (ENOTDIR), `no_space` (ENOSPC, EDQUOT), `too_many_open` (EMFILE, ENFILE, and a full file table), `bad_path` (ENAMETOOLONG, and the checks above), `is_link` (`file_open_under` only), `not_regular` (`file_open_under` only), `io` (EIO), `unexpected` |
+| `file_error` | `not_found` (ENOENT), `permission_denied` (EACCES, EPERM), `already_exists` (EEXIST), `is_directory` (EISDIR), `not_directory` (ENOTDIR), `no_space` (ENOSPC, EDQUOT), `too_many_open` (EMFILE, ENFILE, and a full file table), `bad_path` (ENAMETOOLONG, and the checks above), `is_link` (`file_open_under` only), `not_regular` (`file_open_under` only), `no_room` (`folder_list` only), `io` (EIO), `unexpected` |
 | `net_error` | `address_in_use` (EADDRINUSE), `address_unavailable` (EADDRNOTAVAIL), `permission_denied` (EACCES, EPERM), `connection_reset` (ECONNRESET, EPIPE, ECONNABORTED), `timed_out` (a timeout, ETIMEDOUT, EAGAIN, EWOULDBLOCK), `too_many_open` (EMFILE, ENFILE), `unexpected` |
 | `format_error` | `no_room` |
 | `argument_error` | `missing`, `no_room` |
@@ -729,7 +746,7 @@ A **region** is memory reserved while the program runs, for data whose size is k
 
 `region_take` gives a slice, and a slice from a region is held by a `mutable` declared with its type: `mutable samples: slice of f32 = region_take(inout memory, count: frames) otherwise ... end otherwise`. The declared type gives T, any value type. That is the only place `region_take` may appear: anywhere else it is `slice_position` at its name (`slice_position.take`). A `mutable` declared `slice of T` with any other value is `slice_position` at `slice`, as before.
 
-Such a variable does what a slice parameter does: index it, `set` its elements, loop over it with `for`, take its `length`, take a slice of it with `from ... until`, and pass it on as a slice, `inout` to change its elements. It is never copied, returned or stored: `set samples to ...` is `not_assignable` at `samples` (`not_assignable.slice`), and a slice type is legal nowhere else. Every element starts at zero: integers 0, floats `0.0`, `false`, `none`, a choice's first variant with its data zero, and so on inside arrays and structs.
+Such a variable does what a slice parameter does: index it, `set` its elements, loop over it with `for`, take its `length`, take a slice of it with `from ... until`, and pass it on as a slice, `inout` to change its elements. It is never copied, returned or stored: `set samples to ...` is `not_assignable` at `samples` (`not_assignable.slice`). A `let` may name a slice of it (section 7.3). Every element starts at zero: integers 0, floats `0.0`, `false`, `none`, a choice's first variant with its data zero, and so on inside arrays and structs.
 
 Its memory belongs to the region. Once the region is released (or passed on with `sink`), using a slice taken from it is `handle_used_after_close` at the slice's name (`handle_used_after_close.slice`), by the handle walk (section 11.3). Memory is taken in order and never given back on its own: the whole region is released at once. A path that ends in `exit` releases nothing.
 
@@ -799,7 +816,7 @@ An **audio device** plays blocks of samples as a program writes them, at the dev
 
 - A program (a single file, or a package of kind `program`) must have a function `main` in its module `main`, with no parameters, no result type and no `fails`. None: `missing_main` at the end position of the main module's file (or `motl.toml:1:1` if the package has no `src/main.motl`). One with parameters, a result or `fails`: `bad_main` at its name. For `motlc test`, a missing `main` is not an error, but a `main` that exists must still be valid (`bad_main`). A library doesn't need `main`; if its module `main` has a function named `main`, the same rules apply to it.
 - The call graph (user functions and tests) must have no cycles, including a function calling itself. A call from F to G is part of a cycle if G can reach F through calls. Otherwise `recursion` at the name, in the call, of the first call in check order that is part of a cycle.
-- Output to stdout is buffered by the runtime and flushed at program end, at `exit`, before `write_standard_output`, and at a trap.
+- Output to stdout is buffered by the runtime and flushed at program end, at `exit`, before `write_standard_output` and `print_error`, and at a trap.
 - A trap flushes stdout, writes `trap: KIND\n` to stderr, and exits with status 101. `KIND` is `overflow`, `divide_by_zero`, `exit_range`, `bounds`, `shift_range`, `conversion`, `io` or `thread` (section 8.7). For `expect` and `expect_equal` the line has a location and, for `expect_equal`, the values:
 
 ```
@@ -860,7 +877,7 @@ For each function and test, walk the body in source order, keeping a state (live
 
 - A `mutable` holding a handle starts live after its statement.
 - An argument `sink name`, labeled or not, or `return name;`: if `name` is consumed, `handle_used_after_close`; otherwise it becomes consumed. An argument `inout name` when consumed: `handle_used_after_close`.
-- A `mutable` whose value is `region_take(inout memory, ...)` is a slice of `memory`. Wherever a path starts with its name, if `memory` is consumed: `handle_used_after_close.slice` at the name.
+- A `mutable` whose value is `region_take(inout memory, ...)` is a slice of `memory`, and so is a `let` whose value is a path that starts with the name of a slice of `memory`. Wherever a path starts with its name, if `memory` is consumed: `handle_used_after_close.slice` at the name.
 - `if`: walk the then-block, then the else-block (if any), each from the state before the `if`. Then merge the branches that don't end: if they disagree on any handle, `handle_maybe_closed` at `if`. If all branches end, the code after is unreachable anyway. `match` works the same over its arms, in order.
 - `while` and `for`: walk the body from the state before the loop. A handle declared outside the loop must have its starting state at the body's end and at each `break` and `continue` inside it (not inside a nested loop): otherwise `handle_closed_in_loop` there.
 - At `return`, `fail`, `break` and `continue`: every handle that is live and declared in a scope this statement leaves (for `return` and `fail`: all of them) is `handle_not_closed` at the keyword. The handle returned by `return name;` is consumed first.
@@ -1003,6 +1020,7 @@ The driver emits the C every time and runs clang only when the build would chang
   | `sleep_milliseconds` | `sleep_ms` |
 - Inside function bodies, **every line of C** is preceded by its own `#line LINE "PATH"` directive naming the MotL line it comes from: the line of the statement's first token, and for the C lines that evaluate a loop's condition or range, the line of `while` or `for`. (A `#line N` numbers the line after it N, the next N+1, and so on, so one directive per statement would drift.) This is how a debugger stops on MotL lines. `PATH` is the input path as given (single file) or the package directory as given joined with the file's path under it.
 - `print("…")` passes a C string literal and its length: `motl_print("…", N)`. Bytes outside printable ASCII, `"`, `\` and `?` are written as octal escapes `\NNN` (three digits), never `\value`. Non-ASCII code points become their UTF-8 bytes. The same goes for `bytes_of` and for test descriptions.
+- A string literal that stands for bytes (section 6) becomes a pointer temporary, `const uint8_t *t_0tN = motl_text("…");`, written as for `print`, and its length, `UINT64_C(N)`. `motl_text` gives back the literal's own storage as bytes, so nothing is copied. A C string literal lives as long as the program, so the slice never outlives it. The literal is a call's argument, which the emitted-C checker already allows (section 15.2).
 - A `while` condition is evaluated again before every iteration: `while (1) { /* condition */ if (!t_N) break; /* body */ }`.
 - The C must compile without warnings in every case. How to avoid them is up to the compiler.
 - A program defines `int main(int argc, char **argv)` that calls `motl_start()`, then `motl_arguments(argc, argv)`, then `m_main()`, then returns `motl_finish()`.
@@ -1074,7 +1092,7 @@ A line's share is where `-O2` put the machine code, not what the line costs. A c
 - **Words.** The design doc asks for a language without ambiguous words. Section 7.5 carries that to names: every declared name is made of words from a lexicon, each with one meaning. That is the rule. The norm, which the rule can't check, is that a name says what it is: MotL's keywords and built-ins are whole words for that reason. Only spelling is checked, against one definition per word; the compiler can't check that a program uses a word in its defined sense.
 - **The stack budget** is declared in `motl.toml`, the package's source of truth, rather than in a `.motl` file.
 - **v0.2 and v0.3 syntax.** Every mark has one job (section 3), and everything else is a word: blocks close with `end` and the word they close, arrays are `array 4 of u8` and `array(1, 2)`, indexing is `values at index`, slices are `buffer from 0 until count`, struct values are `make point(...)`, errors are handled with `otherwise`, assignment is `set`, optionals are `optional T` and `some value`, conversions are `convert value to T`, and every argument of a function is labeled, unless it is a variable named like its parameter. Whitespace means nothing to the compilers. A program's files hold the one stored form that the formatter prints, and an editor may show it at any indent and width (section 4.1). A reader can say every program aloud in one way (`tools/read_aloud.py`).
-- **Kernel contracts.** `connection_close` takes a linger time and never resets; `connection_abort` resets on purpose; `file_open_under` and `file_size` are added, with two `file_error` variants (`is_link`, `not_regular`), `file_remove`, which never removes a directory or follows a link, and the `file_table`, whose close closes every file it holds. Each runtime function promises an effect on the world, not a system call: a plain `close` on a socket with unread input, or `open` through a link or on a case-insensitive volume, does something the call doesn't say. `runtime/test/test_kernel.c` checks each promise against the real OS (`make kernel`).
+- **Kernel contracts.** `connection_close` takes a linger time and never resets; `connection_abort` resets on purpose; `file_open_under` and `file_size` are added, with two `file_error` variants (`is_link`, `not_regular`), `file_remove`, which never removes a directory or follows a link, the `file_table`, whose close closes every file it holds, and `folder_list`, whose order is the names' bytes, never the disk's. Each runtime function promises an effect on the world, not a system call: a plain `close` on a socket with unread input, or `open` through a link or on a case-insensitive volume, does something the call doesn't say. `runtime/test/test_kernel.c` checks each promise against the real OS (`make kernel`).
 
 ## 17. Style
 

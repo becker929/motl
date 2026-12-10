@@ -1,0 +1,2 @@
+error: not_assignable at 8:6: `all` is a slice named with `let` on line 7, so nothing can change through it.
+  help: A named slice only reads. Set the array it views by the array's own name, after the block that holds `all` ends, or pass the array `inout` to a function.

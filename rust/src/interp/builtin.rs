@@ -429,6 +429,12 @@ fn runtime(m: &mut Machine<'_>, name: &str, values: &mut [Value], pos: Pos, modu
             print(m, &bytes(values, 0, pos)?)?;
             ok(Value::Void)
         }
+        "print_error" => {
+            if !m.out.print_error(&bytes(values, 0, pos)?) {
+                return Err(trap("io"));
+            }
+            ok(Value::Void)
+        }
         "print_f32" => {
             let x = values.first().and_then(Value::f32).ok_or_else(|| bug(pos))?;
             print(m, float::text(f64::from(x), true).as_bytes())?;
@@ -564,6 +570,17 @@ fn runtime(m: &mut Machine<'_>, name: &str, values: &mut [Value], pos: Pos, modu
             outside(m, name)?;
             let h = handle(values, 0, pos)?;
             either(system::file_size(file(m, h, pos)?).map(|size| Value::Int(i128::from(size))))
+        }
+        "folder_list" => {
+            outside(m, name)?;
+            let room = buffer(values, 1, pos)?.len();
+            match system::folder_list(&bytes(values, 0, pos)?, room) {
+                Ok(list) => {
+                    fill_buffer(values, 1, &list, pos)?;
+                    ok(count(list.len()))
+                }
+                Err(code) => either(Err(code)),
+            }
         }
         "file_remove" => {
             outside(m, name)?;
