@@ -1,6 +1,7 @@
-// expect: error type_mismatch 9:17
+// expect: error type_mismatch 10:17
 // Two number types never mix.
 number node_id is u32
+
 number edge_id is u32
 
 function main
