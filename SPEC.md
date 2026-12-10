@@ -373,7 +373,7 @@ end function
 
 ### 5.4 Structs that hold slices
 
-A struct may hold a slice. It then holds what its slices hold, so it may live no longer than they do. A parser's state can be one value this way: the text, the tokens, the tree, and where it has reached. The error keys of this section call such a struct a **holder** (lexicon/core.txt: a struct that holds another value).
+A struct may hold a slice. **A struct can never outlive what was passed into it by `view` or `edit`.** The `make` that builds one gives each slice field the way a call gives an argument: bare, passed into it by `view`, or with `edit`, passed into it by `edit`. A parser's state can be one value this way: the text, the tokens, the tree, and where it has reached. The error keys of this section call such a struct a **holder** (lexicon/core.txt: a struct that holds another value).
 
 ```motl
 struct reader
@@ -388,11 +388,11 @@ end struct
 - A struct that holds a slice is the type of a parameter, a `let` or a `mutable` only. It is never a result, a field, an element, an optional, a queue's or table's value, or a constant's type: `slice_position.holder` at its name.
 - It is made only as the value of a `let` or `mutable`: `mutable now: reader = make reader(text, edit tree, next: 0);`. A `make` of it anywhere else is `slice_position.make`. A `let` or `mutable` of it whose value isn't a `make` is `slice_position.holder_copy`: such a struct is never copied. It is passed on to `view` or `edit` parameters.
 - In a `make`, a slice field takes what a `view` slice parameter takes: `place from lo until hi`, a slice by name, a whole array, or a string. An `edit` field takes what an `edit` slice parameter takes, written with `edit`, and the place must be changeable (a `mutable` or an `edit` parameter). Without `edit`: `mode_mismatch.field_missing`. Not a changeable place: `not_a_place.field`. A slice from a region is given to no field: `slice_position.region_holder`.
-- **Its roots.** The root of a slice field's value is fixed while the struct is visible, as for a named slice (section 7.3): `not_assignable.holder_root`. The root of an `edit` field's value is **lent** to the struct: from the `let` or `mutable` to the end of its block, naming the root at all is `exclusive_access.lent`. The struct is then the only way to it, as an `edit` parameter is the only way to the caller's place. A lent root is given to no other field of the same `make`: `exclusive_access.holder`.
+- **Its roots.** The root of what was passed into it by `view` is fixed while the struct is visible, as for a named slice (section 7.3): `not_assignable.holder_root`. The root of what was passed into it by `edit` is **lent** to the struct: from the `let` or `mutable` to the end of its block, naming the root at all is `exclusive_access.lent`. The struct is then the only way to it, as an `edit` parameter is the only way to the caller's place. A lent root is given to no other field of the same `make`: `exclusive_access.holder`.
 - A slice field is never set, through any struct: `not_assignable.slice_field`. So `length(values: now.text)` is a bound of `now.text` (section 7.3).
 - The elements of an `edit` field change through a struct held in a `mutable` or an `edit` parameter: `set now.tree at index to value;`, or `grow(edit tree: now.tree)`. A slice field without `edit` only reads: setting its elements, or passing it `edit`, is `not_assignable.holder_field`. A struct held in a `let`, or passed to a `view` parameter, only reads.
 - A struct that holds a slice, passed `edit`, goes alone, as any `edit` argument does (section 7.2): `step(edit now, tree: now.tree)` is `exclusive_access`. A field of it that isn't a slice is copied, so `step(edit now, place: now.next)` is allowed.
-- Why this is sound: the struct's roots are named before it, in its block or an outer one, so they outlive it. It is never returned, stored or copied, so it can't outlive its block. A lent root is reached only through the struct; a root its slices only read never changes. So no slice in it ever sees memory that changed under it, or memory that is gone.
+- Why this is sound: what was passed into the struct by `view` or `edit` is named before it, in its block or an outer one, so it outlives the struct. The struct is never returned, stored or copied, so it can't outlive its block. What was passed into it by `edit` is reached only through the struct; what was passed into it by `view` never changes. So no slice in it ever sees memory that changed under it, or memory that is gone.
 - In C, it is a struct whose slice fields are the slice structs of section 14.2: a pointer and a length, with a pointer to `const` unless the field is `edit`.
 
 ## 6. Operations
@@ -954,7 +954,7 @@ The compiler stops at the first error, in this order:
 | package | `bad_config` `bad_module_name` |
 | file | `not_utf8` `not_nfc` `bad_whitespace` |
 | lexing | `bad_whitespace` `illegal_character` `ascii_operator` `bad_number` `bad_identifier` `bad_string` `bad_char` |
-| parsing | `syntax_error` `literal_overflow` `nesting_too_deep` |
+| parsing | `syntax_error` `literal_overflow` `nesting_too_deep` `mode_missing` `view_outside_header` |
 | modules | `unknown_module` `duplicate_use` `module_cycle` `unused_use` `not_public` |
 | declarations | `reserved_name` `duplicate_function` `duplicate_name` `duplicate_test` `duplicate_field` `duplicate_variant` `recursive_type` `not_constant` `bad_array_size` `slice_position` `handle_in_value` `number_base` |
 | names | `unknown_word` `unknown_type` `unknown_name` `unknown_field` `unknown_variant` `shadowing` `unused_variable` `var_never_assigned` `not_assignable` |
