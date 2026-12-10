@@ -64,10 +64,10 @@ function main
  end otherwise
  while true do
   mutable peer: connection =
-    tcp_accept(inout server) otherwise
+    tcp_accept(edit server) otherwise
    continue;
   end otherwise
-  answer(inout peer);
+  answer(edit peer);
   connection_close(sink peer,
     linger_milliseconds: 2_000) otherwise
    continue;
@@ -79,18 +79,18 @@ function main
 end function
 
 function answer
-  takes inout peer: connection
+  takes edit peer: connection
  mutable buffer: array 4_096 of u8 =
    fill(value: 0);
  let got: u64 =
-   connection_read(inout peer,
-   inout buffer: buffer from 0 until 4_096,
+   connection_read(edit peer,
+   edit buffer: buffer from 0 until 4_096,
    timeout_milliseconds: 5_000) otherwise
   return;
  end otherwise
  _ = got;
  let sent: u64 =
-   connection_write(inout peer,
+   connection_write(edit peer,
    bytes: reply,
    timeout_milliseconds: 5_000) otherwise
   return;
@@ -111,7 +111,7 @@ error: unhandled_error at src/main.motl:26:17: `connection_read` can fail with `
 
 Leave `failure` out when you don't need the error. `exit(code: add(convert failure to i64, 1))` turns the error's ordinal into an exit status. `convert` is the exact conversion, and choice to integer is always exact.
 
-**Handles are move-only.** `listener` and `connection` live only in a `mutable`, and only a call can create one. You use one by passing it `inout`, and give it up by passing it `sink`. `connection_close(sink peer, linger_milliseconds: 2000)` consumes `peer`, and the compiler checks that every handle is consumed exactly once on every path. That's why `listener_close` comes after a loop that never ends. The compiler doesn't reason about `while true`, and nothing is silent, so the handle has to be closed at the end of its block. Delete those three lines and you get:
+**Handles are move-only.** `listener` and `connection` live only in a `mutable`, and only a call can create one. You use one by passing it `edit`, and give it up by passing it `sink`. `connection_close(sink peer, linger_milliseconds: 2000)` consumes `peer`, and the compiler checks that every handle is consumed exactly once on every path. That's why `listener_close` comes after a loop that never ends. The compiler doesn't reason about `while true`, and nothing is silent, so the handle has to be closed at the end of its block. Delete those three lines and you get:
 
 ```
 error: handle_not_closed at src/main.motl:19:1: `server` is still open here, where it goes out of reach.
@@ -119,7 +119,7 @@ error: handle_not_closed at src/main.motl:19:1: `server` is still open here, whe
 
 The `2000` is how long `connection_close` may wait for the client to finish, in milliseconds. Step 7 explains why closing a connection needs one.
 
-Look at `answer`'s early `return`s too. `answer` borrows the connection `inout` and never closes it, so it can leave on any path. Closing happens in exactly one place, in `main`. The rest of the server keeps that shape.
+Look at `answer`'s early `return`s too. `answer` borrows the connection `edit` and never closes it, so it can leave on any path. Closing happens in exactly one place, in `main`. The rest of the server keeps that shape.
 
 **A failed accept or close doesn't end the server.** `continue` goes back to the top of the loop. The `listener` was only borrowed by `tcp_accept`, so it's in the same state at every `continue`, and the compiler checks that too (`handle_closed_in_loop`).
 
@@ -133,7 +133,7 @@ error: type_mismatch at src/main.motl:3:34: `reply` is declared `array 80 of u8`
 
 The string escapes are `\n`, `\t`, `\r`, `\\`, `\"` and `\u{...}`.
 
-**Slices are made at the call.** `buffer from 0 until 4_096` is a slice: a view of part of an array, half-open, `u64` positions. In MotL a slice exists only as an argument. You can't keep one in a variable or a struct. That shapes the rest of this program: positions are kept as pairs of `u64`, and slices are made from them when a function needs one.
+**Slices are made at the call.** `buffer from 0 until 4_096` is a slice: part of an array, reached in place, half-open, `u64` positions. In MotL a slice exists only as an argument. You can't keep one in a variable or a struct. That shapes the rest of this program: positions are kept as pairs of `u64`, and slices are made from them when a function needs one.
 
 ## 2. Searching bytes
 
@@ -145,9 +145,9 @@ HTTP parsing is mostly looking for bytes: a space, `\r\n`, `\r\n\r\n`, `..`. Tha
 // slice. True if needle appears in hay
 // starting at pos.
 public function has_at
-  takes haystack: slice of u8,
-  position: u64, needle: slice of u8
-  returns bool
+  takes view haystack: slice of u8,
+  view position: u64,
+  view needle: slice of u8 returns bool
  let span: u64 = length(values: needle);
  let limit: u64 = add(position, span);
  if greater(limit,
@@ -217,9 +217,9 @@ Write these two in `bytes.motl`:
 
 ```motl
 // The first position at or after start where needle appears in haystack.
-public function find takes haystack: slice of u8, start: u64, needle: slice of u8 returns optional u64
+public function find takes view haystack: slice of u8, view start: u64, view needle: slice of u8 returns optional u64
 
-public function ends_with takes haystack: slice of u8, needle: slice of u8 returns bool
+public function ends_with takes view haystack: slice of u8, view needle: slice of u8 returns bool
 ```
 
 `optional u64` is an optional: either `some value` or `none`. Here's what you need for them:
@@ -301,15 +301,15 @@ constant blank_line: array of u8 =
 // or none if buffer filled up or the
 // client closed first.
 public function read_head
-  takes inout peer: connection,
-  inout buffer: slice of u8
+  takes edit peer: connection,
+  edit buffer: slice of u8
   returns optional u64 fails net_error
  let size: u64 = length(values: buffer);
  mutable got: u64 = 0;
  while less(got, size) do
   let count: u64 =
-    connection_read(inout peer,
-    inout buffer: buffer from got until size,
+    connection_read(edit peer,
+    edit buffer: buffer from got until size,
     timeout_milliseconds: 5_000) otherwise fail;
   if equal(count, 0) then
    return none;
@@ -330,7 +330,7 @@ end function
 
 - `use bytes;` makes the module available as `bytes`, and its `public` items as `bytes.find`. A `use` that nothing mentions is an error (`unused_use`), so the `use` line won't compile until `bytes.find` appears below it.
 - **The result is `optional u64 fails net_error`.** It has three outcomes, and the caller handles each one. A network error comes through `fail`. A full buffer or an early close comes back as `none`. A complete head comes back as `some(length)`.
-- `inout buffer: slice of u8` is a slice the function may write into. The caller's array changes. `buffer from got until size` hands `connection_read` the part not yet filled.
+- `edit buffer: slice of u8` is a slice the function may write into. The caller's array changes. `buffer from got until size` hands `connection_read` the part not yet filled.
 - `fail read_failure;` passes the error on. You can't write `fail;` with no error, or let it pass silently. Every error is named where it goes.
 - `let found ... otherwise` with `continue;` inside unwraps an optional. If there's no blank line yet, it reads more.
 
@@ -371,7 +371,7 @@ end struct
 // line doesn't have that shape or the
 // path doesn't start with a slash.
 public function parse_request_line
-  takes head: slice of u8
+  takes view head: slice of u8
   returns optional request_line
  let line_end: u64 =
    bytes.find(haystack: head, start: 0,
@@ -486,7 +486,7 @@ end test
 // Expects head's first line not to
 // parse.
 function expect_bad
-  takes head: slice of u8
+  takes view head: slice of u8
  let line: optional request_line =
    parse_request_line(head);
  let found: bool = is_some(value: line);
@@ -507,7 +507,8 @@ A failing `expect_equal` prints both values and the line, like `trap: expect_equ
 
 ```motl
 public function has_dot_dot
-  takes path: slice of u8 returns bool
+  takes view path: slice of u8
+  returns bool
 ```
 
 True if `..` appears anywhere in the path. It's one line with `bytes.find`. Write a test for `/docs/../../secret.txt` too.
@@ -536,7 +537,7 @@ public choice content
 end choice
 ```
 
-A function can't return a slice, so it can't return "the text for this status". Instead each piece is written into the caller's buffer at a position, and the function returns how many bytes it wrote. `copy_bytes(inout out, position, source)` does that for a slice, and fails with `format_error.no_room` if it doesn't fit.
+A function can't return a slice, so it can't return "the text for this status". Instead each piece is written into the caller's buffer at a position, and the function returns how many bytes it wrote. `copy_bytes(edit out, position, source)` does that for a slice, and fails with `format_error.no_room` if it doesn't fit.
 
 ```motl
 constant ok_text: array of u8 =
@@ -556,25 +557,26 @@ constant not_allowed_text: array of u8 =
 // like "404 Not Found", at pos. Returns
 // the length written.
 public function write_status
-  takes inout out: slice of u8,
-  position: u64, outcome: status
-  returns u64 fails format_error
+  takes edit out: slice of u8,
+  view position: u64,
+  view outcome: status returns u64
+  fails format_error
  match outcome
   when status.ok then
    return copy_bytes(
-     inout destination: out, position,
+     edit destination: out, position,
      source: ok_text) otherwise fail;
   when status.bad_request then
    return copy_bytes(
-     inout destination: out, position,
+     edit destination: out, position,
      source: bad_request_text) otherwise fail;
   when status.not_found then
    return copy_bytes(
-     inout destination: out, position,
+     edit destination: out, position,
      source: not_found_text) otherwise fail;
   when status.not_allowed then
    return copy_bytes(
-     inout destination: out, position,
+     edit destination: out, position,
      source: not_allowed_text) otherwise fail;
  end match
 end function
@@ -607,25 +609,26 @@ constant end_of_head: array of u8 =
 //     HTTP/1.0 STATUS\r\nContent-Type: TYPE\r\nContent-Length: N\r\n\r\n
 // Returns its length.
 public function write_head
-  takes inout out: slice of u8,
-  outcome: status, kind: content,
-  body_length: u64 returns u64
+  takes edit out: slice of u8,
+  view outcome: status,
+  view kind: content,
+  view body_length: u64 returns u64
   fails format_error
  mutable position: u64 =
-   copy_bytes(inout destination: out,
+   copy_bytes(edit destination: out,
    position: 0,
    source: version) otherwise
   fail format_error.no_room;
  end otherwise
  let status_length: u64 =
-   write_status(inout out, position,
+   write_status(edit out, position,
    outcome) otherwise
   fail format_error.no_room;
  end otherwise
  set position to
    add(position, status_length);
  let type_label_length: u64 =
-   copy_bytes(inout destination: out,
+   copy_bytes(edit destination: out,
    position,
    source: type_label) otherwise
   fail format_error.no_room;
@@ -633,14 +636,14 @@ public function write_head
  set position to
    add(position, type_label_length);
  let type_length: u64 =
-   write_type(inout out, position,
+   write_type(edit out, position,
    kind) otherwise
   fail format_error.no_room;
  end otherwise
  set position to
    add(position, type_length);
  let length_label_length: u64 =
-   copy_bytes(inout destination: out,
+   copy_bytes(edit destination: out,
    position,
    source: length_label) otherwise
   fail format_error.no_room;
@@ -648,14 +651,14 @@ public function write_head
  set position to
    add(position, length_label_length);
  let digits: u64 =
-   format_u64(inout buffer: out,
+   format_u64(edit buffer: out,
    position,
    value: body_length) otherwise
   fail format_error.no_room;
  end otherwise
  set position to add(position, digits);
  let end_length: u64 =
-   copy_bytes(inout destination: out,
+   copy_bytes(edit destination: out,
    position,
    source: end_of_head) otherwise
   fail format_error.no_room;
@@ -664,13 +667,13 @@ public function write_head
 end function
 ```
 
-`write_head` calls `write_type`, which you write below, so the module compiles once that exists. `format_u64` writes a number's decimal digits at a position, the same way. Passing `out` on to `write_status` with `inout` works because `out` is itself an `inout` parameter.
+`write_head` calls `write_type`, which you write below, so the module compiles once that exists. `format_u64` writes a number's decimal digits at a position, the same way. Passing `out` on to `write_status` with `edit` works because `out` is itself an `edit` parameter.
 
 ### Your turn: four functions in `response.motl`
 
 ```motl
 public function content_type
-  takes path: slice of u8
+  takes view path: slice of u8
   returns content
 ```
 
@@ -680,8 +683,8 @@ The content type from the path's extension: `.html` is `content.html`, `.txt` is
 // Writes the content type's name at
 // position. Returns the length written.
 public function write_type
-  takes inout out: slice of u8,
-  position: u64, kind: content
+  takes edit out: slice of u8,
+  view position: u64, view kind: content
   returns u64 fails format_error
 ```
 
@@ -694,8 +697,8 @@ Like `write_status`. The names are `text/html`, `text/plain`, `image/png` and `a
 // index.html. Returns the length
 // written.
 public function file_name
-  takes inout out: slice of u8,
-  path: slice of u8 returns u64
+  takes edit out: slice of u8,
+  view path: slice of u8 returns u64
   fails format_error
 ```
 
@@ -707,8 +710,8 @@ This turns the URL path into the name `file_open_under` takes in step 6: `/docs/
 // status and a newline, like "404 Not
 // Found\n". Returns its length.
 public function write_error
-  takes inout out: slice of u8,
-  outcome: status returns u64
+  takes edit out: slice of u8,
+  view outcome: status returns u64
   fails format_error
 ```
 
@@ -744,8 +747,8 @@ constant missing: array of u8 =
   text: "HTTP/1.0 404 Not Found\r\nContent-Type: text/plain\r\nContent-Length: 14\r\n\r\n404 Not Found\n");
 
 function same
-  takes left: slice of u8,
-  right: slice of u8 returns bool
+  takes view left: slice of u8,
+  view right: slice of u8 returns bool
  let size: u64 = length(values: left);
  let other: u64 = length(values: right);
  if not_equal(size, other) then
@@ -757,8 +760,8 @@ end function
 
 // True if path's content type is kind.
 function has_type
-  takes path: slice of u8, kind: content
-  returns bool
+  takes view path: slice of u8,
+  view kind: content returns bool
  let got: content = content_type(path);
  return equal(got, kind);
 end function
@@ -767,7 +770,7 @@ test "the root means index.html"
  mutable out: array 64 of u8 =
    fill(value: 0);
  let out_length: u64 =
-   file_name(inout out,
+   file_name(edit out,
    path: root) otherwise
   expect(condition: false);
   return;
@@ -782,7 +785,7 @@ test "a path loses its first slash"
  mutable out: array 64 of u8 =
    fill(value: 0);
  let out_length: u64 =
-   file_name(inout out,
+   file_name(edit out,
    path: notes) otherwise
   expect(condition: false);
   return;
@@ -797,7 +800,7 @@ test "a path that doesn't fit fails"
  mutable out: array 8 of u8 =
    fill(value: 0);
  let out_length: u64 =
-   file_name(inout out,
+   file_name(edit out,
    path: notes) otherwise
   expect(
     condition: equal(failure,
@@ -827,7 +830,7 @@ test "writes a 200 head"
  mutable out: array 128 of u8 =
    fill(value: 0);
  let head_length: u64 =
-   write_head(inout out,
+   write_head(edit out,
    outcome: status.ok,
    kind: content.html,
    body_length: 1_234) otherwise
@@ -844,7 +847,7 @@ test "writes a whole error response"
  mutable out: array 128 of u8 =
    fill(value: 0);
  let reply_length: u64 =
-   write_error(inout out,
+   write_error(edit out,
    outcome: status.not_found) otherwise
   expect(condition: false);
   return;
@@ -856,7 +859,7 @@ test "writes a whole error response"
 end test
 ```
 
-`mutable out: array 64 of u8 = fill(value: 0);` makes an array with every byte 0. `fill` takes its size from the declared type. `inout out` passes the whole array as a slice.
+`mutable out: array 64 of u8 = fill(value: 0);` makes an array with every byte 0. `fill` takes its size from the declared type. `edit out` passes the whole array as a slice.
 
 ## 6. Serving files
 
@@ -883,16 +886,16 @@ constant web_root: array of u8 =
 // timed out before sending a whole
 // head, so it got no reply.
 function serve
-  takes inout peer: connection
+  takes edit peer: connection
   returns bool
  mutable buffer: array 4_096 of u8 =
    fill(value: 0);
  let head: optional u64 =
-   request.read_head(inout peer,
-   inout buffer) otherwise
+   request.read_head(edit peer,
+   edit buffer) otherwise
   return false;
  end otherwise
- respond(inout peer, buffer, head);
+ respond(edit peer, buffer, head);
  return true;
 end function
 
@@ -909,18 +912,18 @@ end function
 // Answers the request in buffer. Any
 // failure just ends the reply.
 function respond
-  takes inout peer: connection,
-  buffer: slice of u8,
-  head: optional u64
+  takes edit peer: connection,
+  view buffer: slice of u8,
+  view head: optional u64
  let head_length: u64 = head otherwise
-  send_error(inout peer,
+  send_error(edit peer,
     outcome: response.status.bad_request);
   return;
  end otherwise
  let line: request.request_line =
    request.parse_request_line(
    head: buffer from 0 until head_length) otherwise
-  send_error(inout peer,
+  send_error(edit peer,
     outcome: response.status.bad_request);
   return;
  end otherwise
@@ -929,36 +932,36 @@ function respond
  if request.has_dot_dot(
    path: buffer from low until high)
    then
-  send_error(inout peer,
+  send_error(edit peer,
     outcome: response.status.bad_request);
   return;
  end if
  if not(line.is_get) then
-  send_error(inout peer,
+  send_error(edit peer,
     outcome: response.status.not_allowed);
   return;
  end if
  mutable name: array 1_024 of u8 =
    fill(value: 0);
  let name_length: u64 =
-   response.file_name(inout out: name,
+   response.file_name(edit out: name,
    path: buffer from low until high) otherwise
-  send_error(inout peer,
+  send_error(edit peer,
     outcome: response.status.not_found);
   return;
  end otherwise
  mutable input: file =
    file_open_under(root: web_root,
    path: name from 0 until name_length) otherwise
-  send_error(inout peer,
+  send_error(edit peer,
     outcome: response.status.not_found);
   return;
  end otherwise
  let size: u64 =
    file_size(
-   inout handle: input) otherwise
+   edit handle: input) otherwise
   close_file(sink input);
-  send_error(inout peer,
+  send_error(edit peer,
     outcome: response.status.not_found);
   return;
  end otherwise
@@ -968,18 +971,18 @@ function respond
    response.content_type(
    path: name from 0 until name_length);
  let out_length: u64 =
-   response.write_head(inout out,
+   response.write_head(edit out,
    outcome: response.status.ok, kind,
    body_length: size) otherwise
   close_file(sink input);
   return;
  end otherwise
- send_all(inout peer,
+ send_all(edit peer,
    bytes: out from 0 until out_length) otherwise
   close_file(sink input);
   return;
  end otherwise
- send_body(inout peer, inout input,
+ send_body(edit peer, edit input,
    size) otherwise
   close_file(sink input);
   return;
@@ -1007,16 +1010,17 @@ end function
 
 ```motl
 function send_all
-  takes inout peer: connection,
-  bytes: slice of u8 fails net_error
+  takes edit peer: connection,
+  view bytes: slice of u8
+  fails net_error
 ```
 
 Write all of `bytes` with `connection_write`, with a 5000 ms timeout, and pass any error on. (`connection_write` already loops until every byte is written. This wrapper is here so callers have no count to discard.)
 
 ```motl
 function send_error
-  takes inout peer: connection,
-  outcome: response.status
+  takes edit peer: connection,
+  view outcome: response.status
 ```
 
 Build the response with `response.write_error` into a local buffer and send it. If anything fails, just return.
@@ -1024,16 +1028,15 @@ Build the response with `response.write_error` into a local buffer and send it. 
 ```motl
 // Sends at most size bytes of the file, so the body matches the
 // Content-Length already sent even if the file grew.
-function send_body takes inout peer: connection, inout input: file, size: u64 fails ...
+function send_body takes edit peer: connection, edit input: file, view size: u64 fails ...
 ```
 
-Read `input` in chunks with `file_read` and send each with `send_all`, until `size` bytes are sent or the file ends. Both handles are borrowed `inout`, so neither is yours to close. But there are two kinds of failure, `file_error` and `net_error`, and one function can fail with only one choice. Declare a choice of your own for it, like `choice send_failure` with the variants `file` and `net`, and fail with its variants.
+Read `input` in chunks with `file_read` and send each with `send_all`, until `size` bytes are sent or the file ends. Both handles are borrowed `edit`, so neither is yours to close. But there are two kinds of failure, `file_error` and `net_error`, and one function can fail with only one choice. Declare a choice of your own for it, like `choice send_failure` with the variants `file` and `net`, and fail with its variants.
 
 Then change one line in `main`. `serve` returns a `bool` now, and a result can't be dropped:
 
 ```motl
-let got_reply: bool =
-  serve(inout peer);
+let got_reply: bool = serve(edit peer);
 _ = got_reply;
 ```
 

@@ -189,7 +189,7 @@ Some rules it keeps, each as SPEC.md says:
 - A queue is the list of messages waiting, and its capacity. It runs on one thread, so `full` and `none` come exactly when SPEC.md section 9.7 says they do on one thread. `queue_create` counts cells as `motl_rt.c` does, so it fails with `no_memory` for the same sizes.
 - `and` and `or` stop early.
 - Values are copied. An array is shared until one copy is written, so copies stay cheap.
-- An `edit` argument is written back to the caller's variable, even when the call fails. A slice is a view of the caller's array.
+- An `edit` argument is written back to the caller's variable, even when the call fails. A slice reaches the caller's array in place.
 - Every index is checked at run time, even one the checker proved. An `otherwise` handler runs when an index is out of range.
 - The runtime functions of SPEC.md section 9 use Rust's standard library only.
 

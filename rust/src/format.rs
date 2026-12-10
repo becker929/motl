@@ -512,7 +512,7 @@ fn motl_files(path: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
 pub const USAGE: &str = "usage: motlc fmt [--check [--strict]] [--print] [--fill] PATH...      the stored form (- reads standard input)
        motlc fmt --markdown [--check | --print] [--fill] FILE.md... the ```motl blocks of documents
        (--fill fills each paragraph of comments again to the width)
-       motlc fmt --indent N [--width W] [--origins] FILE   a view: N spaces a block, lines up to W";
+       motlc fmt --indent N [--width W] [--origins] FILE   a layout: N spaces a block, lines up to W";
 
 struct Options {
     check: bool,

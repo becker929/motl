@@ -12,9 +12,9 @@ So `motlfmt` keeps its own stack of steps. This is how it reads one argument of 
 
 ```motl
  set top.step to doing.after_argument;
- set_top(inout frames, now,
+ set_top(edit frames, now,
    changed: top);
- push(inout frames, inout now,
+ push(edit frames, edit now,
    step: doing.value_start);
 end function
 ```
@@ -25,11 +25,11 @@ It pushes a step, `value_start`, and notes where to come back. A reader must fol
 
 ```motl
 recursive function read_value
-  takes inout reader: reader
+  takes edit reader: reader
   returns node_id
   at most 200 deep
  let inner: node_id =
-   read_value(inout reader);
+   read_value(edit reader);
 ```
 
 The word `recursive` and the limit are visible. The stack stays measured: one frame times the limit. Going deeper than the limit stops the program, like reading past the end of an array.
@@ -54,8 +54,7 @@ Then it searches that list by hand.
 
 ```motl
 if equal(word, "function") then
- write(inout out,
-   bytes: "int64_t ");
+ write(edit out, bytes: "int64_t ");
 end if
 ```
 
@@ -71,15 +70,15 @@ A compiler looks names up all the time: which function is `main`? With no generi
 
 ```motl
 mutable names: table of u32 =
-  table_create(inout memory,
-  count: 1024) otherwise
+  table_create(edit memory,
+  count: 1_024) otherwise
  return;
 end otherwise
-table_put(inout names,
-  key: "main", value: 7);
+table_put(edit names, key: "main",
+  value: 7);
 let found: u32 =
-  table_find(names, key: word)
-  otherwise
+  table_find(names,
+  key: word) otherwise
  return;
 end otherwise
 ```

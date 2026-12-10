@@ -355,7 +355,8 @@ A number type is an integer type of its own. It is declared as an item: `number 
 number node_id is u32
 
 function next_node
-  takes view current: node_id returns node_id
+  takes view current: node_id
+  returns node_id
  return add(current, 1);
 end function
 ```
@@ -684,8 +685,9 @@ A function may call itself, directly or through other functions, only if its hea
 
 ```motl
 function walk
-  takes view nodes: slice of node, view place: u64
-  returns u64 recurses 200
+  takes view nodes: slice of node,
+  view place: u64 returns u64
+  recurses 200
 ```
 
 - A **cycle** is a set of functions that each can reach all the others through calls, and a function that calls itself is a cycle on its own. A call from F to G is part of a cycle when G can reach F.
