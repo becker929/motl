@@ -20,6 +20,21 @@ Each row names a choice, the options, and what was decided. Status moves from Op
 | Leaving out a label | Same name only (today); more | Keep today's rule | Decided |
 | Slices inside structs | No (today); yes, with lifetime rules | Later | Decided |
 
+### Stage 1 friction
+
+Stage 1 wrote the lexer and a recursive-descent parser in MotL (`selfhost/front`, 9 Dec). These walls cost the most. Nothing below is decided: each row shows what the code says today and what it might say.
+
+| Friction | Before (today) | After (asked) | Status |
+| --- | --- | --- | --- |
+| Parser state in four parameters | `reader` can't hold the tokens or the tree, since a struct holds no slice, so most of the parser's 107 functions take `text, inout tokens, inout tree, inout now` | `takes inout now: reader`, with the slices inside it (the v0.8 row "Slices inside structs", asked for sooner) | Open |
+| `else` in a match on a choice | `match shown.kind` in `show.motl` names all 54 node kinds, so the printout is one long match | `else` after the variants a match cares about, refused only if it covers none | Open |
+| `recurses` on every function of a cycle | 20 functions of `statements.motl` each say `recurses 1_601`; adding one call pulled `leaving` and `declaration` into the cycle, and dropping one pushed `call_head` out, each a compile error | `recurses` on the cycle's entry, or a module-wide limit | Open |
+| A name that is a module | The parameter `tree` hid the module `tree`, so the module became `nodes`; `lexing` became `stopped` | A local name may hide a module, as long as the module isn't used in its scope | Open |
+| Keywords as names | `end`, `then`, `until`, `array`, `number`, `optional`, `together`, `file` and `failure` can't name a local: `ending`, `body`, `high`, `sized`, `integer`, `maybe`, `together_statement`, `whole`, `passed` | Fine as it is: the renames read well. Logged for the count | Open |
+| A `let` of `minimum` as a bound | `let size: u64 = minimum(count, length(values: x)); for place in 0 until size do ... x at place` is `unproven_index`, so the minimum is written in the loop header | A `let` whose value is a bound is a bound | Open |
+| A field of an `inout` argument | `reader.refuse_at(tokens, inout now, place: now.next)` is `exclusive_access`, so `let next: nodes.token_id = now.next;` comes first | Fields read before the call are copies, so they are allowed | Open |
+| Stack budget of deep cycles | `recurses 1_601` times the largest frame of the cycle is 14 MB, so motlfmt and motltree say `stack_budget = 16777216`, where 256 KB was enough with frames kept by hand | Budget from the frames actually on each path, or a per-cycle budget | Open |
+
 ## v0.7: phase 6, retiring Live
 
 **Taken 9 Dec 2026.** Anthony asked Claude to go on through the plan on its own defaults (ROADMAP.md). Every v0.7 row below is Claude's default. Phase 6 asks for one zpkt track made end to end without Live. A survey of zpkt (9 Dec) ranked what its seven steps still need from Live: audio clips (step I, collage, and step III, arrange), insert effects with groups, buses and sidechain (steps IV and V), warping, a chain on the main (step VI), real instruments, each pad's own processing, more automation targets, larger limits, and resampling.
