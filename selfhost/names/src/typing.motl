@@ -1,0 +1,355 @@
+// typing: what a value's type is, as
+// far as names need to know: whether
+// it is a struct, and its fields, or
+// an array or slice, and its elements.
+// A type is kept as it is written, a
+// node of its module, and resolved
+// only when a field is named.
+use front.nodes;
+use front.words;
+use language;
+use locals;
+use named;
+use program;
+
+// The type written at node of module
+// owner.
+public function written
+  takes view owner: u64,
+  view node: nodes.node_id
+  returns program.value_type
+ return make program.value_type(
+   shape: program.shape.written,
+   module: owner, node);
+end function
+
+// The type that is item place.
+public function of_item
+  takes view check: program.checker,
+  view place: u64
+  returns program.value_type
+ let found: program.item =
+   program.item_at(check, place);
+ return make program.value_type(
+   shape: program.shape.item,
+   module: found.module,
+   node: truncate place to nodes.node_id);
+end function
+
+// type, with a named type resolved to
+// its item when it names one.
+public function normal
+  takes view check: program.checker,
+  view type: program.value_type
+  returns program.value_type
+ if not_equal(type.shape,
+   program.shape.written) then
+  return type;
+ end if
+ let found: nodes.node =
+   named.node_of(check,
+   owner: type.module,
+   place: type.node);
+ if not_equal(found.kind,
+   nodes.node_kind.named_type) then
+  return type;
+ end if
+ let item: u64 =
+   type_item(check, owner: type.module,
+   found);
+ if equal(item, program.none_here) then
+  return built_in(check, type, found);
+ end if
+ return of_item(check, place: item);
+end function
+
+// A named type that names no item: a
+// built-in choice, or a built-in type
+// kept as written.
+function built_in
+  takes view check: program.checker,
+  view type: program.value_type,
+  view found: nodes.node
+  returns program.value_type
+ let whole: u64 =
+   named.token_in(check,
+   owner: type.module,
+   place: found.start);
+ let run: program.range =
+   program.bytes_at(check,
+   place: whole);
+ let index: u64 =
+   words.find_word(
+   list: language.choice_names,
+   text: check.text, first: run.first,
+   last: run.last);
+ if equal(index, words.missing) then
+  return type;
+ end if
+ return make program.value_type(
+   shape: program.shape.built_in,
+   module: index, node: nodes.no_node);
+end function
+
+// The struct, choice or number type
+// the named type found of module owner
+// names, or none_here.
+public function type_item
+  takes view check: program.checker,
+  view owner: u64,
+  view found: nodes.node returns u64
+ let start: u64 =
+   named.token_in(check, owner,
+   place: found.start);
+ if equal(found.name,
+   nodes.no_token) then
+  let own: u64 =
+    named.item_named(check, owner,
+    name: start);
+  return only_type(check, place: own);
+ end if
+ let link: u64 =
+   named.use_named(check, owner,
+   name: start);
+ let used: program.link =
+   named.link_at(check, place: link);
+ let name: u64 =
+   named.token_in(check, owner,
+   place: found.name);
+ let other: u64 =
+   named.item_named(check,
+   owner: used.target, name);
+ return only_type(check, place: other);
+end function
+
+// place, if it is a struct, a choice
+// or a number type; else none_here.
+function only_type
+  takes view check: program.checker,
+  view place: u64 returns u64
+ if equal(place, program.none_here) then
+  return place;
+ end if
+ let found: program.item =
+   program.item_at(check, place);
+ let kind: nodes.node_kind = found.kind;
+ let struct_type: bool =
+   equal(kind,
+   nodes.node_kind.struct_item);
+ let choice_type: bool =
+   equal(kind,
+   nodes.node_kind.choice_item);
+ let number_type: bool =
+   equal(kind,
+   nodes.node_kind.number_item);
+ if or(struct_type,
+   or(choice_type, number_type)) then
+  return place;
+ end if
+ return program.none_here;
+end function
+
+// The first field of type: of a struct,
+// or of a variant's data. no_node if it
+// has none or isn't one.
+public function first_field
+  takes view check: program.checker,
+  view type: program.value_type
+  returns nodes.node_id
+ if equal(type.shape,
+   program.shape.data) then
+  let variant: nodes.node =
+    named.node_of(check,
+    owner: type.module,
+    place: type.node);
+  return variant.first;
+ end if
+ if not(is_struct(check, type)) then
+  return nodes.no_node;
+ end if
+ let place: u64 =
+   convert type.node to u64;
+ let found: nodes.node =
+   named.item_node(check, place);
+ return found.first;
+end function
+
+// Whether type has fields: a struct, or
+// a variant's data.
+public function is_struct
+  takes view check: program.checker,
+  view type: program.value_type
+  returns bool
+ if equal(type.shape,
+   program.shape.data) then
+  return true;
+ end if
+ if not_equal(type.shape,
+   program.shape.item) then
+  return false;
+ end if
+ let place: u64 =
+   convert type.node to u64;
+ let found: program.item =
+   program.item_at(check, place);
+ return equal(found.kind,
+   nodes.node_kind.struct_item);
+end function
+
+// The field of type named like token
+// name of the whole program: its node,
+// or no_node.
+public function field_named
+  takes view check: program.checker,
+  view type: program.value_type,
+  view name: u64 returns nodes.node_id
+ mutable field: nodes.node_id =
+   first_field(check, type);
+ while not_equal(field,
+   nodes.no_node) do
+  let found: nodes.node =
+    named.node_of(check,
+    owner: type.module, place: field);
+  let whole: u64 =
+    named.token_in(check,
+    owner: type.module,
+    place: found.name);
+  if program.same_name(check, one: name,
+    other: whole) then
+   return field;
+  end if
+  set field to found.next;
+ end while
+ return nodes.no_node;
+end function
+
+// The type of field node of type.
+public function field_type
+  takes view check: program.checker,
+  view type: program.value_type,
+  view field: nodes.node_id
+  returns program.value_type
+ let found: nodes.node =
+   named.node_of(check,
+   owner: type.module, place: field);
+ return written(owner: type.module,
+   node: found.last);
+end function
+
+// The type of an element of type, an
+// array or a slice; else unknown.
+public function element_of
+  takes view check: program.checker,
+  view type: program.value_type
+  returns program.value_type
+ if not_equal(type.shape,
+   program.shape.written) then
+  return locals.unknown_type();
+ end if
+ let found: nodes.node =
+   named.node_of(check,
+   owner: type.module,
+   place: type.node);
+ let fixed_size: bool =
+   equal(found.kind,
+   nodes.node_kind.array_type);
+ let open_size: bool =
+   equal(found.kind,
+   nodes.node_kind.slice_type);
+ if or(fixed_size, open_size) then
+  return written(owner: type.module,
+    node: found.last);
+ end if
+ return locals.unknown_type();
+end function
+
+// Whether type is written as a slice.
+public function is_slice
+  takes view check: program.checker,
+  view type: program.value_type
+  returns bool
+ return written_kind(check, type,
+   kind: nodes.node_kind.slice_type);
+end function
+
+// Whether type is written as an array.
+public function is_array
+  takes view check: program.checker,
+  view type: program.value_type
+  returns bool
+ return written_kind(check, type,
+   kind: nodes.node_kind.array_type);
+end function
+
+// Whether type is written as a node of
+// kind.
+function written_kind
+  takes view check: program.checker,
+  view type: program.value_type,
+  view kind: nodes.node_kind
+  returns bool
+ if not_equal(type.shape,
+   program.shape.written) then
+  return false;
+ end if
+ let found: nodes.node =
+   named.node_of(check,
+   owner: type.module,
+   place: type.node);
+ return equal(found.kind, kind);
+end function
+
+// Whether type is a handle: a built-in
+// handle type, a queue or a table.
+public function is_handle
+  takes view check: program.checker,
+  view type: program.value_type
+  returns bool
+ if written_kind(check, type,
+   kind: nodes.node_kind.queue_type)
+   then
+  return true;
+ end if
+ if written_kind(check, type,
+   kind: nodes.node_kind.table_type)
+   then
+  return true;
+ end if
+ if not(
+   written_kind(check, type,
+   kind: nodes.node_kind.named_type))
+   then
+  return false;
+ end if
+ let found: nodes.node =
+   named.node_of(check,
+   owner: type.module,
+   place: type.node);
+ if not_equal(found.name,
+   nodes.no_token) then
+  return false;
+ end if
+ return names_one(check,
+   owner: type.module,
+   place: found.start,
+   list: language.handle_names);
+end function
+
+// Whether token place of module owner
+// is a word of list.
+public function names_one
+  takes view check: program.checker,
+  view owner: u64,
+  view place: nodes.token_id,
+  view list: slice of u8 returns bool
+ let whole: u64 =
+   named.token_in(check, owner, place);
+ let run: program.range =
+   program.bytes_at(check,
+   place: whole);
+ let index: u64 =
+   words.find_word(list,
+   text: check.text, first: run.first,
+   last: run.last);
+ return not_equal(index, words.missing);
+end function

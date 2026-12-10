@@ -1,0 +1,441 @@
+// views: what can't change while a
+// slice of it is held (SPEC.md sections
+// 5.4 and 7.3). A `let` slice of a
+// local, or a struct made with a slice
+// of it passed by `view`, holds it:
+// while the holder is in reach, the
+// local can't change. A struct's slice
+// field is never set as a whole, and
+// its elements change only if the
+// field is `edit`.
+use front.lexer;
+use front.nodes;
+use errors;
+use locals;
+use named;
+use program;
+use shown;
+use typing;
+
+// A `let` or `mutable` found, local
+// place, is declared: what it holds a
+// slice of.
+public function declared
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view local: u64
+ let held: program.local =
+   locals.local_at(check, place: local);
+ let type_node: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let value: nodes.node =
+   program.node_of(check,
+   place: type_node.next);
+ let fixed: bool =
+   equal(held.kind,
+   program.local_kind.fixed);
+ if and(fixed,
+   typing.is_slice(check,
+   type: held.type)) then
+  hold(edit check, holder: local,
+    value);
+ end if
+ if is_holder(check,
+   type: held.type) then
+  made_holder(edit check, local, value);
+ end if
+end function
+
+// Lists holder as holding a slice of
+// the local value's path starts with,
+// if it is one in reach.
+function hold
+  takes edit check: program.checker,
+  view holder: u64,
+  view value: nodes.node
+ if not_equal(value.kind,
+   nodes.node_kind.path) then
+  return;
+ end if
+ let name: u64 =
+   program.whole_token(check,
+   place: value.start);
+ let root: u64 =
+   locals.visible(check, name);
+ if equal(root, program.none_here) then
+  return;
+ end if
+ set check.holders at check.holder_count to make program.slice_holder(
+   holder, root) otherwise
+  return;
+ end otherwise
+ set check.holder_count to
+   add(check.holder_count, 1);
+end function
+
+// A struct that holds slices, made at
+// value for local: each argument passed
+// by `view` that is a slice or an array
+// makes local hold its root.
+function made_holder
+  takes edit check: program.checker,
+  view local: u64,
+  view value: nodes.node
+ if not_equal(value.kind,
+   nodes.node_kind.call) then
+  return;
+ end if
+ let callee: nodes.node =
+   program.node_of(check,
+   place: value.first);
+ mutable argument: nodes.node_id =
+   callee.next;
+ while not_equal(argument,
+   nodes.no_node) do
+  let found: nodes.node =
+    program.node_of(check,
+    place: argument);
+  let given: nodes.node =
+    program.node_of(check,
+    place: found.first);
+  let not_edit: bool =
+    not(
+    is_edit(check, argument: found));
+  if and(not_edit,
+    holds_elements(check,
+    value: given)) then
+   hold(edit check, holder: local,
+     value: given);
+  end if
+  set argument to found.next;
+ end while
+end function
+
+// Whether an argument is written with
+// `edit`.
+function is_edit
+  takes view check: program.checker,
+  view argument: nodes.node returns bool
+ let first: lexer.token =
+   program.token_of(check,
+   place: argument.start);
+ let keyword: bool =
+   equal(first.kind,
+   lexer.token_kind.keyword);
+ return and(keyword,
+   equal(first.word,
+   lexer.keyword.edit_word));
+end function
+
+// Whether the path value is a slice or
+// an array: a local's, through its
+// fields and elements, or a slice of
+// one.
+function holds_elements
+  takes view check: program.checker,
+  view value: nodes.node returns bool
+ if not_equal(value.kind,
+   nodes.node_kind.path) then
+  return false;
+ end if
+ let name: u64 =
+   program.whole_token(check,
+   place: value.start);
+ let root: u64 =
+   locals.visible(check, name);
+ if equal(root, program.none_here) then
+  return false;
+ end if
+ let held: program.local =
+   locals.local_at(check, place: root);
+ mutable type: program.value_type =
+   held.type;
+ mutable part: nodes.node_id =
+   value.first;
+ while not_equal(part, nodes.no_node) do
+  let found: nodes.node =
+    program.node_of(check, place: part);
+  if equal(found.kind,
+    nodes.node_kind.slice_part) then
+   return true;
+  end if
+  set type to
+    part_type(check, type, found);
+  set part to found.next;
+ end while
+ return or(typing.is_slice(check, type),
+   typing.is_array(check, type));
+end function
+
+// The type a field or an index part
+// found leads to from type.
+function part_type
+  takes view check: program.checker,
+  view type: program.value_type,
+  view found: nodes.node
+  returns program.value_type
+ if equal(found.kind,
+   nodes.node_kind.index_part) then
+  return typing.element_of(check, type);
+ end if
+ let normal: program.value_type =
+   typing.normal(check, type);
+ let name: u64 =
+   program.whole_token(check,
+   place: found.start);
+ let field: nodes.node_id =
+   typing.field_named(check,
+   type: normal, name);
+ if equal(field, nodes.no_node) then
+  return locals.unknown_type();
+ end if
+ return typing.field_type(check,
+   type: normal, field);
+end function
+
+// Whether type is a struct with a slice
+// field.
+public function is_holder
+  takes view check: program.checker,
+  view type: program.value_type
+  returns bool
+ let normal: program.value_type =
+   typing.normal(check, type);
+ if not_equal(normal.shape,
+   program.shape.item) then
+  return false;
+ end if
+ if not(
+   typing.is_struct(check,
+   type: normal)) then
+  return false;
+ end if
+ mutable field: nodes.node_id =
+   typing.first_field(check,
+   type: normal);
+ while not_equal(field,
+   nodes.no_node) do
+  let held: program.value_type =
+    typing.field_type(check,
+    type: normal, field);
+  if typing.is_slice(check,
+    type: held) then
+   return true;
+  end if
+  let found: nodes.node =
+    named.node_of(check,
+    owner: normal.module, place: field);
+  set field to found.next;
+ end while
+ return false;
+end function
+
+// A change to local root through the
+// path found, by `set` when whole_set,
+// else as an `edit` argument: an error
+// if a holder of root is in reach, or
+// the path sets a slice field.
+public function changed
+  takes edit check: program.checker,
+  view root: u64,
+  view found: nodes.node,
+  view whole_set: bool
+ held_root(edit check, root,
+   place: found.start);
+ let held: program.local =
+   locals.local_at(check, place: root);
+ field_change(edit check, held, found,
+   whole_set);
+end function
+
+// not_assignable.named_slice or
+// holder_root, if a holder of root is
+// in reach.
+function held_root
+  takes edit check: program.checker,
+  view root: u64,
+  view place: nodes.token_id
+ let holder: u64 =
+   holder_of(check, root);
+ if equal(holder,
+   program.none_here) then
+  return;
+ end if
+ let holding: program.local =
+   locals.local_at(check,
+   place: holder);
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "name", place);
+ let line: lexer.token =
+   program.token_at(check,
+   place: holding.name);
+ errors.put_number(edit check,
+   name: "line", value: line.line);
+ if is_holder(check,
+   type: holding.type) then
+  put_name(edit check, name: "holder",
+    place: holding.name);
+  errors.report(edit check,
+    key: "not_assignable.holder_root",
+    place);
+  return;
+ end if
+ put_name(edit check, name: "slice",
+   place: holding.name);
+ errors.report(edit check,
+   key: "not_assignable.named_slice",
+   place);
+end function
+
+// Adds the value name: the name at
+// token place of the whole program.
+function put_name
+  takes edit check: program.checker,
+  view name: slice of u8,
+  view place: u64
+ let run: program.range =
+   program.bytes_at(check, place);
+ errors.put_run(edit check, name, run);
+end function
+
+// The first holder of root still in
+// reach, or none_here.
+function holder_of
+  takes view check: program.checker,
+  view root: u64 returns u64
+ for place in 0 until check.holder_count
+   do
+  let found: program.slice_holder =
+    check.holders at place otherwise
+   return program.none_here;
+  end otherwise
+  let in_reach: bool =
+    is_in_reach(check,
+    local: found.holder);
+  if and(equal(found.root, root),
+    in_reach) then
+   return found.holder;
+  end if
+ end for
+ return program.none_here;
+end function
+
+// Whether local is in reach.
+function is_in_reach
+  takes view check: program.checker,
+  view local: u64 returns bool
+ for place in 0 until check.reach_count
+   do
+  let found: u64 =
+    check.reach at place otherwise
+   return false;
+  end otherwise
+  if equal(found, local) then
+   return true;
+  end if
+ end for
+ return false;
+end function
+
+// not_assignable.slice_field or
+// holder_field: a change through a
+// slice field of the struct held.
+function field_change
+  takes edit check: program.checker,
+  view held: program.local,
+  view found: nodes.node,
+  view whole_set: bool
+ if not(
+   is_holder(check,
+   type: held.type)) then
+  return;
+ end if
+ let part: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ if not_equal(part.kind,
+   nodes.node_kind.field_part) then
+  return;
+ end if
+ let normal: program.value_type =
+   typing.normal(check,
+   type: held.type);
+ let name: u64 =
+   program.whole_token(check,
+   place: part.start);
+ let field: nodes.node_id =
+   typing.field_named(check,
+   type: normal, name);
+ if equal(field, nodes.no_node) then
+  return;
+ end if
+ let field_type: program.value_type =
+   typing.field_type(check,
+   type: normal, field);
+ if not(
+   typing.is_slice(check,
+   type: field_type)) then
+  return;
+ end if
+ let whole: bool =
+   equal(part.next, nodes.no_node);
+ if and(whole_set, whole) then
+  report_field(edit check, type: normal,
+    found, part,
+    key: "not_assignable.slice_field");
+  return;
+ end if
+ if not(
+   is_edit_field(check, type: normal,
+   field)) then
+  report_field(edit check, type: normal,
+    found, part,
+    key: "not_assignable.holder_field");
+ end if
+end function
+
+// Whether field of the struct type is
+// declared `edit`.
+function is_edit_field
+  takes view check: program.checker,
+  view type: program.value_type,
+  view field: nodes.node_id returns bool
+ let found: nodes.node =
+   named.node_of(check,
+   owner: type.module, place: field);
+ let whole: u64 =
+   named.token_in(check,
+   owner: type.module,
+   place: found.name);
+ let before: lexer.token =
+   program.token_at(check,
+   place: subtract(whole, 1));
+ let keyword: bool =
+   equal(before.kind,
+   lexer.token_kind.keyword);
+ return and(keyword,
+   equal(before.word,
+   lexer.keyword.edit_word));
+end function
+
+// Reports key for the slice field part
+// of the struct type, on the path
+// found.
+function report_field
+  takes edit check: program.checker,
+  view type: program.value_type,
+  view found: nodes.node,
+  view part: nodes.node,
+  view key: slice of u8
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "field", place: part.start);
+ shown.put_plain(edit check,
+   name: "struct", type);
+ errors.put_token(edit check,
+   name: "name", place: found.start);
+ errors.report(edit check, key,
+   place: part.start);
+end function

@@ -1,0 +1,328 @@
+// functions: steps 6, 7 and 8 of
+// SPEC.md section 11.1, for names: the
+// constants, then each function and
+// test, then the `use` lines no name
+// mentions. With check.printing, the
+// same walk prints what each name
+// means, module by module, in source
+// order.
+use front.lexer;
+use front.nodes;
+use bodies;
+use errors;
+use locals;
+use named;
+use program;
+use rows;
+use types;
+use typing;
+use values;
+
+// Step 6: the constants of the module
+// being checked.
+public function check_constants
+  takes edit check: program.checker
+  fails program.name_error
+ let own: program.range =
+   program.own_items(check);
+ for place in own.first until own.last
+   do
+  let item: program.item =
+    program.item_at(check, place);
+  if equal(item.kind,
+    nodes.node_kind.constant_item) then
+   check_constant(edit check,
+     item) otherwise fail;
+  end if
+ end for
+end function
+
+// A constant: its type, then its value.
+function check_constant
+  takes edit check: program.checker,
+  view item: program.item
+  fails program.name_error
+ let found: nodes.node =
+   program.node_of(check,
+   place: item.node);
+ _ =
+   types.resolve(edit check,
+   node: found.first);
+ errors.flush(
+   edit check) otherwise fail;
+ let type: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ _ =
+   values.value_of(edit check,
+   node: type.next);
+ errors.flush(
+   edit check) otherwise fail;
+end function
+
+// Step 7: each function and test of the
+// module being checked.
+public function check_functions
+  takes edit check: program.checker
+  fails program.name_error
+ let own: program.range =
+   program.own_items(check);
+ for place in own.first until own.last
+   do
+  let item: program.item =
+    program.item_at(check, place);
+  if is_unit(item) then
+   check_unit(edit check,
+     place) otherwise fail;
+  end if
+ end for
+end function
+
+// Whether item is a function or a test.
+function is_unit
+  takes view item: program.item
+  returns bool
+ let is_function: bool =
+   equal(item.kind,
+   nodes.node_kind.function_item);
+ return or(is_function,
+   equal(item.kind,
+   nodes.node_kind.test_item));
+end function
+
+// The function or test at item place:
+// its header, its body, then its
+// unused locals.
+function check_unit
+  takes edit check: program.checker,
+  view place: u64
+  fails program.name_error
+ locals.begin_item(edit check, place);
+ let found: nodes.node =
+   named.item_node(check, place);
+ let body: nodes.node_id =
+   check_header(edit check,
+   first: found.first) otherwise fail;
+ let block: nodes.node =
+   program.node_of(check, place: body);
+ bodies.check_statements(edit check,
+   first: block.first) otherwise fail;
+ if check.printing then
+  return;
+ end if
+ check_unused(
+   edit check) otherwise fail;
+end function
+
+// The header's parts from node first
+// on: each parameter, the result and
+// the error type. The body's node.
+function check_header
+  takes edit check: program.checker,
+  view first: nodes.node_id
+  returns nodes.node_id
+  fails program.name_error
+ mutable child: nodes.node_id = first;
+ while not_equal(child,
+   nodes.no_node) do
+  let found: nodes.node =
+    program.node_of(check,
+    place: child);
+  if equal(found.kind,
+    nodes.node_kind.block) then
+   return child;
+  end if
+  check_header_part(edit check,
+    found) otherwise fail;
+  set child to found.next;
+ end while
+ return nodes.no_node;
+end function
+
+// A parameter: its name, then its type;
+// then it is in reach.
+function check_parameter
+  takes edit check: program.checker,
+  view found: nodes.node
+  fails program.name_error
+ bodies.check_name(edit check,
+   place: found.name,
+   kind: "parameter");
+ errors.flush(
+   edit check) otherwise fail;
+ _ =
+   types.resolve(edit check,
+   node: found.first);
+ errors.flush(
+   edit check) otherwise fail;
+ let mode: lexer.token =
+   program.token_of(check,
+   place: wrap_subtract(found.name, 1));
+ let whole: u64 =
+   program.whole_token(check,
+   place: found.name);
+ let type: program.value_type =
+   typing.written(owner: check.module,
+   node: found.first);
+ let local: u64 =
+   locals.put_local(edit check,
+   made: make program.local(name: whole,
+   kind: program.local_kind.parameter,
+   mode: mode.word, type, read: false,
+   changed: false));
+ locals.bring(edit check, place: local);
+end function
+
+// unused_variable and
+// var_never_assigned
+// (step 7.5), in declaration order.
+function check_unused
+  takes edit check: program.checker
+  fails program.name_error
+ for place in 0 until check.local_count
+   do
+  let found: program.local =
+    locals.local_at(check, place);
+  check_local(edit check,
+    found) otherwise fail;
+ end for
+end function
+
+// A local is read; a `mutable` that
+// isn't a slice also changes.
+function check_local
+  takes edit check: program.checker,
+  view found: program.local
+  fails program.name_error
+ let place: nodes.token_id =
+   module_token(check,
+   place: found.name);
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "name", place);
+ if not(found.read) then
+  report_unused(edit check, found,
+    place);
+  errors.flush(
+    edit check) otherwise fail;
+ end if
+ let changing: bool =
+   equal(found.kind,
+   program.local_kind.changing);
+ if or(not(changing),
+   found.changed) then
+  return;
+ end if
+ if typing.is_slice(check,
+   type: found.type) then
+  return;
+ end if
+ values.put_type_of(edit check,
+   held: found);
+ errors.report(edit check,
+   key: "var_never_assigned", place);
+ errors.flush(
+   edit check) otherwise fail;
+end function
+
+// Token place of the whole program, as
+// a token of the module being checked.
+function module_token
+  takes view check: program.checker,
+  view place: u64 returns nodes.token_id
+ let here: program.module =
+   program.current(check);
+ return truncate subtract(place,
+   here.tokens) to nodes.token_id;
+end function
+
+// unused_variable for found, at token
+// place: a parameter, a local only
+// changed, or a local.
+function report_unused
+  takes edit check: program.checker,
+  view found: program.local,
+  view place: nodes.token_id
+ let parameter: bool =
+   equal(found.kind,
+   program.local_kind.parameter);
+ if and(parameter,
+   typing.is_handle(check,
+   type: found.type)) then
+  errors.report(edit check,
+    key: "unused_variable.handle_parameter",
+    place);
+ else_if parameter then
+  errors.report(edit check,
+    key: "unused_variable.parameter",
+    place);
+ else_if found.changed then
+  errors.report(edit check,
+    key: "unused_variable.write_only",
+    place);
+ else
+  errors.report(edit check,
+    key: "unused_variable.local",
+    place);
+ end if
+end function
+
+// Prints `module PATH`, then what each
+// name of the module being checked
+// means, item by item.
+public function print_module
+  takes edit check: program.checker
+ print(text: "module ");
+ rows.print_path(check,
+   owner: check.module);
+ print(text: "\n");
+ let own: program.range =
+   program.own_items(check);
+ for place in own.first until own.last
+   do
+  print_item(edit check,
+    place) otherwise
+   return;
+  end otherwise
+ end for
+end function
+
+// Prints the names of item place.
+function print_item
+  takes edit check: program.checker,
+  view place: u64
+  fails program.name_error
+ let item: program.item =
+   program.item_at(check, place);
+ if is_unit(item) then
+  check_unit(edit check,
+    place) otherwise fail;
+  return;
+ end if
+ if equal(item.kind,
+   nodes.node_kind.constant_item) then
+  check_constant(edit check,
+    item) otherwise fail;
+ end if
+end function
+
+// One part of a header: a parameter,
+// the result or the error type.
+function check_header_part
+  takes edit check: program.checker,
+  view found: nodes.node
+  fails program.name_error
+ match found.kind
+  when nodes.node_kind.parameter then
+   check_parameter(edit check,
+     found) otherwise fail;
+  when nodes.node_kind.result_type,
+    nodes.node_kind.error_type then
+   _ =
+     types.resolve(edit check,
+     node: found.first);
+   errors.flush(
+     edit check) otherwise fail;
+  else
+ end match
+end function

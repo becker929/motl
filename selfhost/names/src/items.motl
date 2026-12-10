@@ -62,29 +62,6 @@ function add_item
    add(check.item_count, 1);
 end function
 
-// Step 3 for a single file: it has no
-// other module to use.
-public function check_uses
-  takes edit check: program.checker
-  fails program.name_error
- let here: program.module =
-   program.current(check);
- let root: nodes.node =
-   program.node_in(check, owner: here,
-   place: 0);
- let first: nodes.node =
-   program.node_of(check,
-   place: root.first);
- if not_equal(first.kind,
-   nodes.node_kind.use_line) then
-  return;
- end if
- errors.clear(edit check);
- errors.stop_at(edit check,
-   key: "unknown_module.single_file",
-   place: first.start) otherwise fail;
-end function
-
 // Step 4: the names of the items of the
 // module being checked, then its
 // tests' descriptions.
@@ -206,7 +183,7 @@ end function
 
 // Adds the value kind: how an error
 // names an item's kind.
-function put_kind
+public function put_kind
   takes edit check: program.checker,
   view kind: nodes.node_kind
  match kind
@@ -244,21 +221,73 @@ function check_reserved
  let run: program.range =
    program.bytes_at(check,
    place: whole);
+ let key: reserved_kind =
+   reserved_of(check, run);
+ if equal(key,
+   reserved_kind.none_reserved) then
+  return;
+ end if
+ errors.clear(edit check);
+ errors.put_run(edit check,
+   name: "name", run);
+ put_kind(edit check, kind: found.kind);
+ report_reserved(edit check, key,
+   place: found.name);
+ errors.flush(
+   edit check) otherwise fail;
+end function
+
+// Why a name is reserved, if it is: a
+// type's, a word kept for later, or a
+// built-in's.
+public choice reserved_kind
+ none_reserved
+ type_name
+ future_name
+ built_in_name
+end choice
+
+// Why the name at run is reserved.
+public function reserved_of
+  takes view check: program.checker,
+  view run: program.range
+  returns reserved_kind
  if listed(check, run,
    list: language.type_names) then
-  stop_reserved(edit check, found, run,
-    key: "reserved_name.type") otherwise fail;
+  return reserved_kind.type_name;
  end if
  if listed(check, run,
    list: language.future_names) then
-  stop_reserved(edit check, found, run,
-    key: "reserved_name.future") otherwise fail;
+  return reserved_kind.future_name;
  end if
  if listed(check, run,
    list: language.built_in_names) then
-  stop_reserved(edit check, found, run,
-    key: "reserved_name.builtin") otherwise fail;
+  return reserved_kind.built_in_name;
  end if
+ return reserved_kind.none_reserved;
+end function
+
+// Reports reserved_name for key at
+// token place, with the values given.
+public function report_reserved
+  takes edit check: program.checker,
+  view key: reserved_kind,
+  view place: nodes.token_id
+ match key
+  when reserved_kind.type_name then
+   errors.report(edit check,
+     key: "reserved_name.type", place);
+  when reserved_kind.future_name then
+   errors.report(edit check,
+     key: "reserved_name.future",
+     place);
+  when reserved_kind.built_in_name then
+   errors.report(edit check,
+     key: "reserved_name.builtin",
+     place);
+  else
+   return;
+ end match
 end function
 
 // Whether the name at run is a word of
@@ -272,22 +301,6 @@ public function listed
    text: check.text, first: run.first,
    last: run.last);
  return not_equal(index, words.missing);
-end function
-
-// Reports reserved_name with key, and
-// stops.
-function stop_reserved
-  takes edit check: program.checker,
-  view found: program.item,
-  view run: program.range,
-  view key: slice of u8
-  fails program.name_error
- errors.clear(edit check);
- errors.put_run(edit check,
-   name: "name", run);
- put_kind(edit check, kind: found.kind);
- errors.stop_at(edit check, key,
-   place: found.name) otherwise fail;
 end function
 
 // duplicate_test, if an earlier test of

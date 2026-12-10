@@ -9,3 +9,60 @@ parsed: read by the parser
 spelled: written as these letters
 stopped: ended by a problem
 work: space to do a computation in
+link: one `use` line: which module uses which
+local: a parameter or a variable of a function
+reach: the locals a name can mean here
+declarations: the lines that name items, fields and variants
+holder: a local that holds a slice of another
+config: the settings of a package, in its motl.toml file
+stop: why reading stopped before the checks
+required: that must be there
+setting: one key and its value in motl.toml
+quoted: between double quotes
+budget: the most a thing may use
+ending: the last part of a thing
+meaning: what a word stands for
+defined: given a meaning
+pending: waiting to be done later
+loader: what reads a package and the packages it uses
+begin: to start
+os: the operating system
+into: to the inside of
+load: to read a package and what it uses
+pend: to leave a check to be done later
+collect: to gather things into one list
+src: the folder of a package that holds its modules
+keep: to hold on to
+motl: the language MotL
+dotted: with `.` in place of `/`
+earlier: coming before
+loading: being read now
+used: taken by another package with uses
+tidy: without empty, `.` or `..` parts
+join: to put together
+clashes: more than one clash
+clash: two things given one name
+order: the place of each thing in a sequence
+whitespace: spaces, tabs and line ends
+relative: given from another folder
+seen: met already
+split: to cut in two
+comma: the character `,`
+long: of great length
+another: one more, or a different one
+tab: the tab character
+colon: the character `:`
+made: built
+toml: the format of motl.toml
+stem: a file name without its ending
+keyword: a word the language keeps for itself
+written: as given in the text
+named: given a name
+alike: the same
+joined: put together
+checking: running the checks
+parsing: reading tokens into a tree
+ended: how a thing finished
+lexing: reading text into tokens
+divider: a byte that splits a path into parts
+per: for each

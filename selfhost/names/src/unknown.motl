@@ -1,0 +1,580 @@
+// unknown: the errors for a name that
+// means nothing where it is used:
+// unknown_name in its forms, with the
+// help that fits (MESSAGES.md): a
+// function named as a value, a name
+// used in its own declaration, before
+// it, or after its block ends, or the
+// closest name in reach.
+use front.lexer;
+use front.nodes;
+use front.words;
+use closest;
+use errors;
+use language;
+use locals;
+use named;
+use program;
+
+// A declaration in the function being
+// checked: its name's token and the
+// token that ends its block, both in
+// the whole program. A parameter's
+// block never ends.
+public struct declared
+ found: bool
+ name: u64
+ close: u64
+end struct
+
+// unknown_name for the value at token
+// place: assign when it is the target
+// of a `set`.
+public function unknown_value
+  takes edit check: program.checker,
+  view place: nodes.token_id,
+  view assign: bool
+ let whole: u64 =
+   program.whole_token(check, place);
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "name", place);
+ if not(assign) then
+  if is_function(check,
+    name: whole) then
+   errors.report(edit check,
+     key: "unknown_name.function_as_value",
+     place);
+   return;
+  end if
+  if is_declaring(check,
+    name: whole) then
+   errors.report(edit check,
+     key: "unknown_name.own_declaration",
+     place);
+   return;
+  end if
+ end if
+ if declared_help(edit check,
+   place) then
+  return;
+ end if
+ suggest_local(edit check, place,
+   assign);
+end function
+
+// Whether the name at token name of the
+// whole program is the local whose
+// declaration is being checked.
+function is_declaring
+  takes view check: program.checker,
+  view name: u64 returns bool
+ if equal(check.declaring,
+   program.none_here) then
+  return false;
+ end if
+ return program.same_name(check,
+   one: name, other: check.declaring);
+end function
+
+// The help from a declaration of the
+// name at token place in this function:
+// later than here, or in a block that
+// has ended. Whether it gave one.
+function declared_help
+  takes edit check: program.checker,
+  view place: nodes.token_id
+  returns bool
+ let whole: u64 =
+   program.whole_token(check, place);
+ let first: declared =
+   first_declared(check, name: whole);
+ if not(first.found) then
+  return false;
+ end if
+ let line: u64 =
+   line_of(check, place: first.name);
+ if greater(first.name, whole) then
+  errors.put_number(edit check,
+    name: "line", value: line);
+  errors.report(edit check,
+    key: "unknown_name.before_declaration",
+    place);
+  return true;
+ end if
+ if less(first.close, whole) then
+  errors.put_number(edit check,
+    name: "line", value: line);
+  errors.report(edit check,
+    key: "unknown_name.out_of_scope",
+    place);
+  return true;
+ end if
+ return false;
+end function
+
+// The line of token place of the whole
+// program.
+public function line_of
+  takes view check: program.checker,
+  view place: u64 returns u64
+ let found: lexer.token =
+   program.token_at(check, place);
+ return found.line;
+end function
+
+// unknown_name with the closest local
+// in reach as help, or the plain one.
+function suggest_local
+  takes edit check: program.checker,
+  view place: nodes.token_id,
+  view assign: bool
+ let whole: u64 =
+   program.whole_token(check, place);
+ let run: program.range =
+   program.bytes_at(check,
+   place: whole);
+ mutable best: closest.closest =
+   closest.nothing_close();
+ for index in 0 until check.reach_count
+   do
+  let local: u64 =
+    check.reach at index otherwise
+   return;
+  end otherwise
+  let found: program.local =
+    locals.local_at(check,
+    place: local);
+  let name: program.range =
+    program.bytes_at(check,
+    place: found.name);
+  closest.consider(edit check,
+    edit best, run,
+    other: closest.in_text(run: name));
+ end for
+ if best.found then
+  closest.put_best(edit check,
+    name: "s", best);
+  errors.report(edit check,
+    key: "unknown_name.suggest", place);
+  return;
+ end if
+ if assign then
+  errors.report(edit check,
+    key: "unknown_name.assign_target",
+    place);
+  return;
+ end if
+ errors.report(edit check,
+   key: "unknown_name.value", place);
+end function
+
+// Whether the name at token name of the
+// whole program is a function: a
+// built-in, or one of the module being
+// checked.
+public function is_function
+  takes view check: program.checker,
+  view name: u64 returns bool
+ if is_built_in(check, name) then
+  return true;
+ end if
+ let item: u64 =
+   named.own_item(check, name);
+ if equal(item, program.none_here) then
+  return false;
+ end if
+ let found: program.item =
+   program.item_at(check, place: item);
+ return equal(found.kind,
+   nodes.node_kind.function_item);
+end function
+
+// Whether the name at token name of the
+// whole program is a built-in's.
+public function is_built_in
+  takes view check: program.checker,
+  view name: u64 returns bool
+ let run: program.range =
+   program.bytes_at(check, place: name);
+ let index: u64 =
+   words.find_word(
+   list: language.built_in_names,
+   text: check.text, first: run.first,
+   last: run.last);
+ return not_equal(index, words.missing);
+end function
+
+// The first declaration, by place, of a
+// parameter or a `let` or `mutable`
+// named like token name, in the
+// function being checked.
+public function first_declared
+  takes view check: program.checker,
+  view name: u64 returns declared
+ let span: program.range =
+   item_nodes(check);
+ mutable first: declared =
+   make declared(found: false, name: 0,
+   close: 0);
+ for place in span.first until span.last
+   do
+  let node: nodes.node_id =
+    truncate place to nodes.node_id;
+  let found: nodes.node =
+    program.node_of(check, place: node);
+  let whole: u64 =
+    program.whole_token(check,
+    place: found.name);
+  if is_first(check, found, name, whole,
+    first) then
+   set first to make declared(
+     found: true, name: whole,
+     close: block_close(check, span,
+     found));
+  end if
+ end for
+ return first;
+end function
+
+// Whether node found declares name at
+// whole, before the first found so far.
+function is_first
+  takes view check: program.checker,
+  view found: nodes.node,
+  view name: u64, view whole: u64,
+  view first: declared returns bool
+ if not(declares(found)) then
+  return false;
+ end if
+ if not(
+   program.same_name(check, one: name,
+   other: whole)) then
+  return false;
+ end if
+ return or(not(first.found),
+   less(whole, first.name));
+end function
+
+// Whether node found declares a local
+// this help names: a parameter, a `let`
+// or a `mutable`.
+function declares
+  takes view found: nodes.node
+  returns bool
+ let parameter: bool =
+   equal(found.kind,
+   nodes.node_kind.parameter);
+ let declaration: bool =
+   equal(found.kind,
+   nodes.node_kind.declaration);
+ return or(parameter, declaration);
+end function
+
+// The nodes of the function or test
+// being checked: from its own until the
+// next item's.
+function item_nodes
+  takes view check: program.checker
+  returns program.range
+ let found: program.item =
+   program.item_at(check,
+   place: check.item);
+ let next: program.item =
+   program.item_at(check,
+   place: add(check.item, 1));
+ let first: u64 =
+   convert found.node to u64;
+ mutable last: u64 = tree_end(check);
+ let more: bool =
+   less(add(check.item, 1),
+   check.item_count);
+ if and(more,
+   equal(next.module,
+   check.module)) then
+  set last to convert next.node to u64;
+ end if
+ return make program.range(first, last);
+end function
+
+// How many nodes the module being
+// checked has.
+function tree_end
+  takes view check: program.checker
+  returns u64
+ let here: program.module =
+   program.current(check);
+ let next: program.module =
+   program.module_at(check,
+   place: add(check.module, 1));
+ if less(add(check.module, 1),
+   check.module_count) then
+  return subtract(next.nodes,
+    here.nodes);
+ end if
+ return subtract(
+   length(values: check.tree),
+   here.nodes);
+end function
+
+// The token that ends the innermost
+// block holding declaration found: none
+// for a parameter.
+function block_close
+  takes view check: program.checker,
+  view span: program.range,
+  view found: nodes.node returns u64
+ if equal(found.kind,
+   nodes.node_kind.parameter) then
+  return program.none_here;
+ end if
+ mutable best: nodes.node =
+   nodes.empty_node(
+   kind: nodes.node_kind.file,
+   start: 0);
+ set best.close to nodes.no_token;
+ for place in span.first until span.last
+   do
+  let node: nodes.node_id =
+    truncate place to nodes.node_id;
+  let block: nodes.node =
+    program.node_of(check, place: node);
+  let inner: bool =
+    less(block.close, best.close);
+  if and(holds(block, found),
+    inner) then
+   set best to block;
+  end if
+ end for
+ return program.whole_token(check,
+   place: best.close);
+end function
+
+// Whether block holds the statement
+// found.
+function holds
+  takes view block: nodes.node,
+  view found: nodes.node returns bool
+ if not_equal(block.kind,
+   nodes.node_kind.block) then
+  return false;
+ end if
+ let after_start: bool =
+   less_or_equal(block.start,
+   found.start);
+ return and(after_start,
+   less(found.start, block.close));
+end function
+
+// unknown_name for the call at token
+// place: a variable, a misspelled
+// function, another language's name,
+// or none at all.
+public function unknown_call
+  takes edit check: program.checker,
+  view place: nodes.token_id
+ let whole: u64 =
+   program.whole_token(check, place);
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "name", place);
+ let first: declared =
+   first_declared(check, name: whole);
+ let local: u64 =
+   locals.visible(check, name: whole);
+ if or(first.found,
+   not_equal(local,
+   program.none_here)) then
+  errors.report(edit check,
+    key: "unknown_name.call_variable",
+    place);
+  return;
+ end if
+ if alias_help(edit check, place) then
+  return;
+ end if
+ let best: closest.closest =
+   closest_function(edit check, place);
+ if best.found then
+  closest.put_best(edit check,
+    name: "s", best);
+  errors.report(edit check,
+    key: "unknown_name.call_suggest",
+    place);
+  return;
+ end if
+ errors.report(edit check,
+   key: "unknown_name.call", place);
+end function
+
+// The help for a name another language
+// gives a built-in: whether it gave
+// one.
+function alias_help
+  takes edit check: program.checker,
+  view place: nodes.token_id
+  returns bool
+ let whole: u64 =
+   program.whole_token(check, place);
+ let run: program.range =
+   program.bytes_at(check,
+   place: whole);
+ let index: u64 =
+   words.find_word(
+   list: language.alias_names,
+   text: check.text, first: run.first,
+   last: run.last);
+ if equal(index, words.missing) then
+  return false;
+ end if
+ let first: u64 =
+   words.word_start(
+   list: language.alias_targets,
+   place: index);
+ let last: u64 =
+   words.word_end(
+   list: language.alias_targets,
+   start: first);
+ errors.put_value(edit check, name: "s",
+   value: language.alias_targets from first until last);
+ errors.report(edit check,
+   key: "unknown_name.call_suggest",
+   place);
+ return true;
+end function
+
+// The closest function to the name at
+// token place: the built-ins and the
+// module's functions.
+function closest_function
+  takes edit check: program.checker,
+  view place: nodes.token_id
+  returns closest.closest
+ let whole: u64 =
+   program.whole_token(check, place);
+ let run: program.range =
+   program.bytes_at(check,
+   place: whole);
+ mutable best: closest.closest =
+   closest.nothing_close();
+ let size: u64 =
+   length(
+   values: language.built_in_names);
+ mutable start: u64 = 0;
+ while less(start, size) do
+  let after: u64 =
+    words.word_end(
+    list: language.built_in_names,
+    start);
+  let other: closest.candidate =
+    make closest.candidate(
+    source: closest.source.built_in_names,
+    first: start, last: after);
+  closest.consider(edit check,
+    edit best, run, other);
+  set start to add(after, 1);
+ end while
+ consider_items(edit check, edit best,
+   run, owner: check.module,
+   kind: nodes.node_kind.function_item);
+ return best;
+end function
+
+// Weighs the items of module owner of
+// kind as candidates for the name at
+// run; every public item when kind is
+// file.
+public function consider_items
+  takes edit check: program.checker,
+  edit best: closest.closest,
+  view run: program.range,
+  view owner: u64,
+  view kind: nodes.node_kind
+ let own: program.range =
+   named.items_of(check, owner);
+ for place in own.first until own.last
+   do
+  let item: program.item =
+    program.item_at(check, place);
+  if wanted(item, kind) then
+   let whole: u64 =
+     named.token_in(check, owner,
+     place: item.name);
+   let name: program.range =
+     program.bytes_at(check,
+     place: whole);
+   closest.consider(edit check,
+     edit best, run,
+     other: closest.in_text(run: name));
+  end if
+ end for
+end function
+
+// Whether item is of kind, or public
+// and no test when kind is file.
+function wanted
+  takes view item: program.item,
+  view kind: nodes.node_kind
+  returns bool
+ if not_equal(kind,
+   nodes.node_kind.file) then
+  return equal(item.kind, kind);
+ end if
+ let is_test: bool =
+   equal(item.kind,
+   nodes.node_kind.test_item);
+ return and(item.visible, not(is_test));
+end function
+
+// unknown_name for the part at token
+// part of a path whose module, named at
+// token root, has no item so named.
+public function not_in_module
+  takes edit check: program.checker,
+  view root: nodes.token_id,
+  view part: nodes.token_id,
+  view target: u64
+ let whole: u64 =
+   program.whole_token(check,
+   place: part);
+ let run: program.range =
+   program.bytes_at(check,
+   place: whole);
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "module", place: root);
+ errors.put_token(edit check,
+   name: "name", place: part);
+ mutable best: closest.closest =
+   closest.nothing_close();
+ consider_items(edit check, edit best,
+   run, owner: target,
+   kind: nodes.node_kind.file);
+ if best.found then
+  closest.put_best(edit check,
+    name: "s", best);
+  errors.report(edit check,
+    key: "unknown_name.in_module_suggest",
+    place: part);
+  return;
+ end if
+ errors.report(edit check,
+   key: "unknown_name.in_module",
+   place: part);
+end function
+
+// not_public for the part at token part
+// of a path whose module is named at
+// token root.
+public function not_public
+  takes edit check: program.checker,
+  view root: nodes.token_id,
+  view part: nodes.token_id
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "module", place: root);
+ errors.put_token(edit check,
+   name: "name", place: part);
+ errors.report(edit check,
+   key: "not_public", place: part);
+end function

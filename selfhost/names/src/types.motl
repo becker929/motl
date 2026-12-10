@@ -11,7 +11,10 @@ use closest;
 use errors;
 use items;
 use language;
+use named;
 use program;
+use shown;
+use uses;
 
 // What a type turned out to be, as far
 // as names need to know.
@@ -38,7 +41,7 @@ public function resolve
    program.node_of(check, place: node);
  if equal(found.kind,
    nodes.node_kind.named_type) then
-  return named(edit check, found);
+  return named_one(edit check, found);
  end if
  let inner: found_type =
    resolve(edit check,
@@ -172,14 +175,13 @@ end function
 // the module. A name with a module's
 // name before it, in a single file,
 // names a module there isn't.
-function named
+function named_one
   takes edit check: program.checker,
   view found: nodes.node
   returns found_type
  if not_equal(found.name,
    nodes.no_token) then
-  no_module(edit check, found);
-  return found_type.unknown;
+  return qualified(edit check, found);
  end if
  let whole: u64 =
    program.whole_token(check,
@@ -255,19 +257,85 @@ function is_type
    or(choice_type, number_type));
 end function
 
-// unknown_module: a single file uses no
-// module.
-function no_module
+// A type with a module's name before
+// it: a public struct, choice or
+// number type of a module this one
+// uses.
+function qualified
   takes edit check: program.checker,
   view found: nodes.node
- errors.clear(edit check);
- errors.put_token(edit check,
-   name: "module", place: found.start);
- errors.put_value(edit check,
-   name: "modules", value: "");
- errors.report(edit check,
-   key: "unknown_module",
+  returns found_type
+ let module_name: u64 =
+   program.whole_token(check,
    place: found.start);
+ let link: u64 =
+   named.use_named(check,
+   owner: check.module,
+   name: module_name);
+ if equal(link, program.none_here) then
+  errors.clear(edit check);
+  errors.put_token(edit check,
+    name: "module", place: found.start);
+  uses.put_modules(edit check);
+  errors.report(edit check,
+    key: "unknown_module",
+    place: found.start);
+  return found_type.unknown;
+ end if
+ let used: program.link =
+   named.link_at(check, place: link);
+ let name: u64 =
+   program.whole_token(check,
+   place: found.name);
+ let item: u64 =
+   used_type(check, target: used.target,
+   name);
+ if equal(item, program.none_here) then
+  errors.clear(edit check);
+  shown.put_tokens(edit check,
+    name: "name", owner: check.module,
+    first: found.start,
+    last: found.name);
+  errors.report(edit check,
+    key: "unknown_type",
+    place: found.name);
+  return found_type.unknown;
+ end if
+ if not(
+   named.is_public(check,
+   place: item)) then
+  errors.clear(edit check);
+  errors.put_token(edit check,
+    name: "module", place: found.start);
+  errors.put_token(edit check,
+    name: "name", place: found.name);
+  errors.report(edit check,
+    key: "not_public",
+    place: found.name);
+  return found_type.unknown;
+ end if
+ return found_type.known;
+end function
+
+// The struct, choice or number type of
+// module target named like token name,
+// or none_here.
+function used_type
+  takes view check: program.checker,
+  view target: u64, view name: u64
+  returns u64
+ let item: u64 =
+   named.item_named(check,
+   owner: target, name);
+ if equal(item, program.none_here) then
+  return item;
+ end if
+ let found: program.item =
+   program.item_at(check, place: item);
+ if is_type(item: found) then
+  return item;
+ end if
+ return program.none_here;
 end function
 
 // unknown_type for the name at run: a

@@ -1,0 +1,2012 @@
+// values: the names in an expression,
+// as rust/src/body.rs resolves them. A
+// path's first name is a local in
+// reach, a constant, a module's item or
+// a choice's variant; each field after
+// it is one of its type. A call names a
+// function of the module, of a module
+// it uses, or a built-in; a call on a
+// struct's or a variant's name makes a
+// value, and its labels are fields.
+// Errors wait for errors.flush; each
+// name's meaning is printed when
+// check.printing says so.
+use front.lexer;
+use front.nodes;
+use front.words;
+use errors;
+use language;
+use locals;
+use named;
+use program;
+use rows;
+use shown;
+use types;
+use typing;
+use unknown;
+use views;
+
+// How deep expressions go, in calls of
+// the functions below: at most eight
+// for each of the 200 levels the
+// parser allows.
+constant expression_depth: u64 = 1_601;
+
+// What a call's name means: nothing
+// (an error was reported), an item, or
+// a built-in.
+choice meaning_kind
+ missing
+ item
+ built_in
+end choice
+
+// A call's name: what it means, and the
+// item, when it is one.
+struct meaning
+ kind: meaning_kind
+ item: u64
+end struct
+
+// A choice and the node of the part of
+// a path that names its variant.
+struct choice_part
+ item: u64
+ part: nodes.node_id
+end struct
+
+// The type of the expression at node of
+// the module being checked, once its
+// names are checked.
+public function value_of
+  takes edit check: program.checker,
+  view node: nodes.node_id
+  returns program.value_type
+  recurses expression_depth
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ match found.kind
+  when nodes.node_kind.path then
+   return path_value(edit check, found);
+  when nodes.node_kind.call then
+   return call_value(edit check, found);
+  when nodes.node_kind.conversion then
+   _ =
+     value_of(edit check,
+     node: found.first);
+   _ =
+     types.resolve(edit check,
+     node: found.last);
+   return typing.written(
+     owner: check.module,
+     node: found.last);
+  when nodes.node_kind.some_value,
+    nodes.node_kind.array_value then
+   children(edit check,
+     first: found.first);
+  else
+ end match
+ return locals.unknown_type();
+end function
+
+// Checks the expressions from first on.
+function children
+  takes edit check: program.checker,
+  view first: nodes.node_id
+  recurses expression_depth
+ mutable child: nodes.node_id = first;
+ while not_equal(child,
+   nodes.no_node) do
+  _ = value_of(edit check, node: child);
+  let found: nodes.node =
+    program.node_of(check,
+    place: child);
+  set child to found.next;
+ end while
+end function
+
+// A path used as a value: its type.
+function path_value
+  takes edit check: program.checker,
+  view found: nodes.node
+  returns program.value_type
+  recurses expression_depth
+ let root: u64 =
+   program.whole_token(check,
+   place: found.start);
+ let local: u64 =
+   locals.visible(check, name: root);
+ if not_equal(local,
+   program.none_here) then
+  locals.mark_read(edit check,
+    place: local);
+  rows.print_local(check, name: root,
+    place: local);
+  let held: program.local =
+    locals.local_at(check,
+    place: local);
+  return parts(edit check,
+    first: found.first,
+    type: held.type);
+ end if
+ return item_value(edit check, found);
+end function
+
+// A path whose first name is no local:
+// its type.
+function item_value
+  takes edit check: program.checker,
+  view found: nodes.node
+  returns program.value_type
+  recurses expression_depth
+ let root: u64 =
+   program.whole_token(check,
+   place: found.start);
+ let item: u64 =
+   named.own_item(check, name: root);
+ let kind: nodes.node_kind =
+   kind_of(check, place: item);
+ if equal(kind,
+   nodes.node_kind.constant_item) then
+  rows.print_constant(check, name: root,
+    place: item);
+  return parts(edit check,
+    first: found.first,
+    type: constant_type(check,
+    place: item));
+ end if
+ let target: u64 =
+   named.used_module(check, name: root);
+ if not_equal(target,
+   program.none_here) then
+  return module_value(edit check, found,
+    target);
+ end if
+ if equal(kind,
+   nodes.node_kind.choice_item) then
+  return variant_value(edit check,
+    found, item, part: found.first);
+ end if
+ let index: u64 =
+   built_in_choice(check, name: root);
+ if not_equal(index, words.missing) then
+  return built_in_value(edit check,
+    found, index);
+ end if
+ unknown.unknown_value(edit check,
+   place: found.start, assign: false);
+ quiet(edit check, first: found.first);
+ return locals.unknown_type();
+end function
+
+// The kind of item place, or file for
+// none.
+function kind_of
+  takes view check: program.checker,
+  view place: u64
+  returns nodes.node_kind
+ if equal(place, program.none_here) then
+  return nodes.node_kind.file;
+ end if
+ let found: program.item =
+   program.item_at(check, place);
+ return found.kind;
+end function
+
+// The type of constant item place, as
+// written.
+function constant_type
+  takes view check: program.checker,
+  view place: u64
+  returns program.value_type
+ let found: program.item =
+   program.item_at(check, place);
+ let node: nodes.node =
+   named.item_node(check, place);
+ return typing.written(
+   owner: found.module,
+   node: node.first);
+end function
+
+// The place of the built-in choice
+// named at token name, or missing.
+function built_in_choice
+  takes view check: program.checker,
+  view name: u64 returns u64
+ let run: program.range =
+   program.bytes_at(check, place: name);
+ return words.find_word(
+   list: language.choice_names,
+   text: check.text, first: run.first,
+   last: run.last);
+end function
+
+// A path that starts with the name of a
+// module it uses: an item of module
+// target.
+function module_value
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view target: u64
+  returns program.value_type
+  recurses expression_depth
+ let part: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ if not_equal(part.kind,
+   nodes.node_kind.field_part) then
+  errors.clear(edit check);
+  errors.put_token(edit check,
+    name: "name", place: found.start);
+  errors.report(edit check,
+    key: "unknown_name.value",
+    place: found.start);
+  quiet(edit check, first: found.first);
+  return locals.unknown_type();
+ end if
+ let item: u64 =
+   module_item(edit check, root: found,
+   part, target);
+ if equal(item, program.none_here) then
+  quiet(edit check, first: found.first);
+  return locals.unknown_type();
+ end if
+ return used_item(edit check, found,
+   part, item);
+end function
+
+// The item of module target named by
+// the path part, if it is there and
+// public; else none_here, once an error
+// is reported.
+function module_item
+  takes edit check: program.checker,
+  view root: nodes.node,
+  view part: nodes.node,
+  view target: u64 returns u64
+ let name: u64 =
+   program.whole_token(check,
+   place: part.start);
+ let item: u64 =
+   named.item_named(check,
+   owner: target, name);
+ if equal(item, program.none_here) then
+  unknown.not_in_module(edit check,
+    root: root.start, part: part.start,
+    target);
+  return program.none_here;
+ end if
+ if not(
+   named.is_public(check,
+   place: item)) then
+  unknown.not_public(edit check,
+    root: root.start, part: part.start);
+  return program.none_here;
+ end if
+ return item;
+end function
+
+// A path whose part names item of a
+// module it uses: its type.
+function used_item
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view part: nodes.node, view item: u64
+  returns program.value_type
+  recurses expression_depth
+ let root: u64 =
+   program.whole_token(check,
+   place: found.start);
+ let kind: nodes.node_kind =
+   kind_of(check, place: item);
+ if equal(kind,
+   nodes.node_kind.constant_item) then
+  rows.print_constant(check, name: root,
+    place: item);
+  return parts(edit check,
+    first: part.next,
+    type: constant_type(check,
+    place: item));
+ end if
+ if equal(kind,
+   nodes.node_kind.choice_item) then
+  return variant_value(edit check,
+    found, item, part: part.next);
+ end if
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "name", place: part.start);
+ if equal(kind,
+   nodes.node_kind.function_item) then
+  errors.report(edit check,
+    key: "unknown_name.function_as_value",
+    place: part.start);
+ else
+  errors.report(edit check,
+    key: "unknown_name.value",
+    place: part.start);
+ end if
+ quiet(edit check, first: found.first);
+ return locals.unknown_type();
+end function
+
+// `choice.variant`, the choice item
+// place and part the node of the
+// variant's part: its type.
+function variant_value
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view item: u64,
+  view part: nodes.node_id
+  returns program.value_type
+  recurses expression_depth
+ let named_part: nodes.node =
+   program.node_of(check, place: part);
+ if not_equal(named_part.kind,
+   nodes.node_kind.field_part) then
+  no_variant_part(edit check, found);
+  return locals.unknown_type();
+ end if
+ let variant: nodes.node_id =
+   variant_named(check, item,
+   part: named_part);
+ if equal(variant, nodes.no_node) then
+  unknown_variant(edit check, item,
+    part: named_part);
+  quiet(edit check, first: found.first);
+  return locals.unknown_type();
+ end if
+ let root: u64 =
+   program.whole_token(check,
+   place: found.start);
+ let name: u64 =
+   program.whole_token(check,
+   place: named_part.start);
+ rows.print_variant(check, name: root,
+   place: item, variant: name);
+ return parts(edit check,
+   first: named_part.next,
+   type: typing.of_item(check,
+   place: item));
+end function
+
+// unknown_name for a choice named as a
+// value with no variant after it.
+function no_variant_part
+  takes edit check: program.checker,
+  view found: nodes.node
+  recurses expression_depth
+ errors.clear(edit check);
+ let last: nodes.token_id =
+   path_end(check, found);
+ shown.put_tokens(edit check,
+   name: "name", owner: check.module,
+   first: found.start, last);
+ errors.report(edit check,
+   key: "unknown_name.value",
+   place: found.start);
+ quiet(edit check, first: found.first);
+end function
+
+// The last token of a path's names:
+// its first name and its fields.
+function path_end
+  takes view check: program.checker,
+  view found: nodes.node
+  returns nodes.token_id
+ mutable last: nodes.token_id =
+   found.start;
+ mutable part: nodes.node_id =
+   found.first;
+ while not_equal(part, nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check, place: part);
+  if not_equal(here.kind,
+    nodes.node_kind.field_part) then
+   return last;
+  end if
+  set last to here.start;
+  set part to here.next;
+ end while
+ return last;
+end function
+
+// The variant of choice item place
+// named like part: its node, or
+// no_node.
+public function variant_named
+  takes view check: program.checker,
+  view item: u64, view part: nodes.node
+  returns nodes.node_id
+ let name: u64 =
+   program.whole_token(check,
+   place: part.start);
+ let owner: program.item =
+   program.item_at(check, place: item);
+ let owner_choice: nodes.node =
+   named.item_node(check, place: item);
+ mutable variant: nodes.node_id =
+   owner_choice.first;
+ while not_equal(variant,
+   nodes.no_node) do
+  let found: nodes.node =
+    named.node_of(check,
+    owner: owner.module,
+    place: variant);
+  let whole: u64 =
+    named.token_in(check,
+    owner: owner.module,
+    place: found.name);
+  if program.same_name(check, one: name,
+    other: whole) then
+   return variant;
+  end if
+  set variant to found.next;
+ end while
+ return nodes.no_node;
+end function
+
+// unknown_variant: the choice item
+// place has no variant named like part.
+function unknown_variant
+  takes edit check: program.checker,
+  view item: u64, view part: nodes.node
+ let owner: program.item =
+   program.item_at(check, place: item);
+ let owner_choice: nodes.node =
+   named.item_node(check, place: item);
+ errors.clear(edit check);
+ errors.begin_value(edit check,
+   name: "enum");
+ shown.put_item(edit check,
+   place: item);
+ errors.end_value(edit check);
+ errors.put_token(edit check,
+   name: "variant", place: part.start);
+ shown.put_names(edit check,
+   name: "variants",
+   owner: owner.module,
+   first: owner_choice.first);
+ errors.report(edit check,
+   key: "unknown_variant",
+   place: part.start);
+end function
+
+// A variant of built-in choice number
+// index: its type.
+function built_in_value
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view index: u64
+  returns program.value_type
+  recurses expression_depth
+ let part: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ if not_equal(part.kind,
+   nodes.node_kind.field_part) then
+  no_variant_part(edit check, found);
+  return locals.unknown_type();
+ end if
+ let span: program.range =
+   built_in_variants(index);
+ let name: u64 =
+   program.whole_token(check,
+   place: part.start);
+ let run: program.range =
+   program.bytes_at(check, place: name);
+ if not(has_word(check, span, run)) then
+  built_in_unknown(edit check, found,
+    part, index);
+  return locals.unknown_type();
+ end if
+ let root: u64 =
+   program.whole_token(check,
+   place: found.start);
+ rows.print_built_in_variant(check,
+   name: root, index, variant: name);
+ let type: program.value_type =
+   make program.value_type(
+   shape: program.shape.built_in,
+   module: index, node: nodes.no_node);
+ return parts(edit check,
+   first: part.next, type);
+end function
+
+// unknown_variant for a built-in
+// choice.
+function built_in_unknown
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view part: nodes.node, view index: u64
+  recurses expression_depth
+ let span: program.range =
+   built_in_variants(index);
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "enum", place: found.start);
+ errors.put_token(edit check,
+   name: "variant", place: part.start);
+ shown.put_words(edit check,
+   name: "variants",
+   list: language.variant_names,
+   first: span.first, last: span.last);
+ errors.report(edit check,
+   key: "unknown_variant",
+   place: part.start);
+ quiet(edit check, first: found.first);
+end function
+
+// The words of language.variant_names
+// that are the variants of built-in
+// choice number index.
+function built_in_variants
+  takes view index: u64
+  returns program.range
+ mutable first: u64 = 0;
+ for place in 0 until index do
+  let count: u64 =
+    language.variant_counts at place otherwise
+   return make program.range(first,
+     last: first);
+  end otherwise
+  set first to add(first, count);
+ end for
+ let count: u64 =
+   language.variant_counts at index otherwise
+  return make program.range(first,
+    last: first);
+ end otherwise
+ return make program.range(first,
+   last: add(first, count));
+end function
+
+// Whether run is one of the words of
+// variant_names in span.
+function has_word
+  takes view check: program.checker,
+  view span: program.range,
+  view run: program.range returns bool
+ for place in span.first until span.last
+   do
+  let start: u64 =
+    words.word_start(
+    list: language.variant_names,
+    place);
+  let after: u64 =
+    words.word_end(
+    list: language.variant_names,
+    start);
+  if words.same_bytes(
+    list: language.variant_names, start,
+    after, text: check.text,
+    first: run.first,
+    last: run.last) then
+   return true;
+  end if
+ end for
+ return false;
+end function
+
+// The parts of a path from node first
+// on, after a start of type: the type
+// they lead to.
+function parts
+  takes edit check: program.checker,
+  view first: nodes.node_id,
+  view type: program.value_type
+  returns program.value_type
+  recurses expression_depth
+ mutable now: program.value_type = type;
+ mutable part: nodes.node_id = first;
+ while not_equal(part, nodes.no_node) do
+  let found: nodes.node =
+    program.node_of(check, place: part);
+  set now to part_type(edit check,
+    type: now, found);
+  set part to found.next;
+ end while
+ return now;
+end function
+
+// The index and slice parts of a path
+// whose first name meant nothing.
+function quiet
+  takes edit check: program.checker,
+  view first: nodes.node_id
+  recurses expression_depth
+ mutable part: nodes.node_id = first;
+ while not_equal(part, nodes.no_node) do
+  let found: nodes.node =
+    program.node_of(check, place: part);
+  if not_equal(found.kind,
+    nodes.node_kind.field_part) then
+   children(edit check,
+     first: found.first);
+  end if
+  set part to found.next;
+ end while
+end function
+
+// The field the part found names, of a
+// value of type: its type.
+function field_of
+  takes edit check: program.checker,
+  view type: program.value_type,
+  view found: nodes.node
+  returns program.value_type
+ let shape: program.shape = type.shape;
+ let unknown_shape: bool =
+   equal(shape, program.shape.unknown);
+ if or(unknown_shape,
+   equal(shape,
+   program.shape.counter)) then
+  return locals.unknown_type();
+ end if
+ let normal: program.value_type =
+   typing.normal(check, type);
+ if is_message(check, type: normal) then
+  message_field(edit check, found);
+  return locals.unknown_type();
+ end if
+ if not(
+   typing.is_struct(check,
+   type: normal)) then
+  not_struct(edit check, type: normal,
+    found);
+  return locals.unknown_type();
+ end if
+ let name: u64 =
+   program.whole_token(check,
+   place: found.start);
+ let place: nodes.node_id =
+   typing.field_named(check,
+   type: normal, name);
+ if equal(place, nodes.no_node) then
+  unknown_field(edit check,
+    type: normal, place: found.start);
+  return locals.unknown_type();
+ end if
+ return typing.field_type(check,
+   type: normal, field: place);
+end function
+
+// unknown_field.not_struct: a value of
+// type has no fields.
+function not_struct
+  takes edit check: program.checker,
+  view type: program.value_type,
+  view found: nodes.node
+ errors.clear(edit check);
+ shown.put_quoted(edit check,
+   name: "type", type);
+ errors.put_token(edit check,
+   name: "field", place: found.start);
+ errors.report(edit check,
+   key: "unknown_field.not_struct",
+   place: found.start);
+end function
+
+// unknown_field: a struct of type has
+// no field named at token place.
+function unknown_field
+  takes edit check: program.checker,
+  view type: program.value_type,
+  view place: nodes.token_id
+ errors.clear(edit check);
+ shown.put_plain(edit check,
+   name: "struct", type);
+ errors.put_token(edit check,
+   name: "field", place);
+ shown.put_names(edit check,
+   name: "fields", owner: type.module,
+   first: typing.first_field(check,
+   type));
+ errors.report(edit check,
+   key: "unknown_field", place);
+end function
+
+// Whether type is midi_message, the
+// built-in struct.
+function is_message
+  takes view check: program.checker,
+  view type: program.value_type
+  returns bool
+ if equal(type.shape,
+   program.shape.message) then
+  return true;
+ end if
+ if not_equal(type.shape,
+   program.shape.written) then
+  return false;
+ end if
+ let found: nodes.node =
+   named.node_of(check,
+   owner: type.module,
+   place: type.node);
+ if not_equal(found.kind,
+   nodes.node_kind.named_type) then
+  return false;
+ end if
+ let whole: u64 =
+   named.token_in(check,
+   owner: type.module,
+   place: found.start);
+ return program.name_is(check,
+   place: whole, word: "midi_message");
+end function
+
+// A field of midi_message:
+// unknown_field
+// if it isn't one of its three.
+function message_field
+  takes edit check: program.checker,
+  view found: nodes.node
+ if message_has(check,
+   place: found.start) then
+  return;
+ end if
+ message_unknown(edit check,
+   place: found.start);
+end function
+
+// Whether the name at token place is a
+// field of midi_message.
+function message_has
+  takes view check: program.checker,
+  view place: nodes.token_id
+  returns bool
+ let whole: u64 =
+   program.whole_token(check, place);
+ let run: program.range =
+   program.bytes_at(check,
+   place: whole);
+ let index: u64 =
+   words.find_word(
+   list: language.message_fields,
+   text: check.text, first: run.first,
+   last: run.last);
+ return not_equal(index, words.missing);
+end function
+
+// unknown_field for midi_message.
+function message_unknown
+  takes edit check: program.checker,
+  view place: nodes.token_id
+ errors.clear(edit check);
+ errors.put_value(edit check,
+   name: "struct",
+   value: "midi_message");
+ errors.put_token(edit check,
+   name: "field", place);
+ shown.put_words(edit check,
+   name: "fields",
+   list: language.message_fields,
+   first: 0, last: 3);
+ errors.report(edit check,
+   key: "unknown_field", place);
+end function
+
+// The target of a `set`: its type, once
+// the rules of what can change are
+// checked.
+public function target_of
+  takes edit check: program.checker,
+  view node: nodes.node_id
+  returns program.value_type
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ let root: u64 =
+   program.whole_token(check,
+   place: found.start);
+ let local: u64 =
+   locals.visible(check, name: root);
+ if equal(local, program.none_here) then
+  no_local_named(edit check, found);
+  quiet(edit check, first: found.first);
+  return locals.unknown_type();
+ end if
+ let held: program.local =
+   locals.local_at(check, place: local);
+ if can_change(edit check, found,
+   held) then
+  views.changed(edit check, root: local,
+    found, whole_set: true);
+ end if
+ locals.mark_changed(edit check,
+   place: local);
+ if is_edit_parameter(local: held) then
+  locals.mark_read(edit check,
+    place: local);
+ end if
+ rows.print_local(check, name: root,
+   place: local);
+ return parts(edit check,
+   first: found.first, type: held.type);
+end function
+
+// Whether local is an `edit` parameter.
+public function is_edit_parameter
+  takes view local: program.local
+  returns bool
+ let parameter: bool =
+   equal(local.kind,
+   program.local_kind.parameter);
+ return and(parameter,
+   equal(local.mode,
+   lexer.keyword.edit_word));
+end function
+
+// The error for a `set` on a name that
+// is no local: a constant, a function,
+// or nothing.
+function no_local_named
+  takes edit check: program.checker,
+  view found: nodes.node
+ let root: u64 =
+   program.whole_token(check,
+   place: found.start);
+ let item: u64 =
+   named.own_item(check, name: root);
+ if equal(kind_of(check, place: item),
+   nodes.node_kind.constant_item) then
+  let type: program.value_type =
+    constant_type(check, place: item);
+  errors.clear(edit check);
+  errors.put_token(edit check,
+    name: "name", place: found.start);
+  shown.put_type_text(edit check,
+    name: "t", owner: type.module,
+    node: type.node);
+  errors.report(edit check,
+    key: "not_assignable.constant",
+    place: found.start);
+  return;
+ end if
+ if unknown.is_function(check,
+   name: root) then
+  errors.clear(edit check);
+  errors.put_token(edit check,
+    name: "name", place: found.start);
+  errors.report(edit check,
+    key: "not_assignable.function",
+    place: found.start);
+  return;
+ end if
+ unknown.unknown_value(edit check,
+   place: found.start, assign: true);
+end function
+
+// not_assignable, if the local held
+// can't change through the path found:
+// whether it can.
+function can_change
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view held: program.local returns bool
+ let whole: bool =
+   equal(found.first, nodes.no_node);
+ let open_size: bool =
+   typing.is_slice(check,
+   type: held.type);
+ let whole_slice: bool =
+   and(whole, open_size);
+ match held.kind
+  when program.local_kind.changing then
+   return changing_slice(edit check,
+     found, held, whole_slice);
+  when program.local_kind.parameter then
+   return parameter_change(edit check,
+     found, held);
+  when program.local_kind.fixed then
+   refuse_fixed(edit check, found, held,
+     open_size);
+  when program.local_kind.counter then
+   refuse(edit check, found, held,
+     key: "not_assignable.for_variable");
+  when program.local_kind.arm then
+   refuse(edit check, found, held,
+     key: "not_assignable.arm_binding");
+  when program.local_kind.error_value
+    then
+   refuse(edit check, found, held,
+     key: "not_assignable.binding");
+ end match
+ return false;
+end function
+
+// not_assignable, if the parameter held
+// can't change through the path found:
+// whether it can.
+function parameter_change
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view held: program.local returns bool
+ if not(
+   is_edit_parameter(local: held)) then
+  refuse(edit check, found, held,
+    key: "not_assignable.parameter");
+  return false;
+ end if
+ let whole: bool =
+   equal(found.first, nodes.no_node);
+ if and(whole,
+   typing.is_slice(check,
+   type: held.type)) then
+  refuse(edit check, found, held,
+    key: "not_assignable.slice_parameter");
+  return false;
+ end if
+ return true;
+end function
+
+// Reports not_assignable with key for
+// the local held.
+function refuse
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view held: program.local,
+  view key: slice of u8
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "name", place: found.start);
+ put_type_of(edit check, held);
+ errors.put_number(edit check,
+   name: "line",
+   value: unknown.line_of(check,
+   place: held.name));
+ errors.report(edit check, key,
+   place: found.start);
+end function
+
+// Adds the value t: the local's type
+// as written, or as messages show it.
+public function put_type_of
+  takes edit check: program.checker,
+  view held: program.local
+ let type: program.value_type =
+   held.type;
+ if equal(type.shape,
+   program.shape.written) then
+  shown.put_type_text(edit check,
+    name: "t", owner: type.module,
+    node: type.node);
+  return;
+ end if
+ shown.put_plain(edit check, name: "t",
+   type);
+end function
+
+// A call: its names, its arguments'
+// and its type, as far as names need.
+function call_value
+  takes edit check: program.checker,
+  view found: nodes.node
+  returns program.value_type
+  recurses expression_depth
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ if is_literal_call(check, callee) then
+  return struct_value(edit check,
+    callee);
+ end if
+ if is_made(check, found) then
+  arguments(edit check,
+    first: callee.next);
+  return locals.unknown_type();
+ end if
+ let root: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ if is_negative(check, callee) then
+  rows.print_built_in(check,
+    name: root);
+  return locals.unknown_type();
+ end if
+ _ = callee_of(edit check, callee);
+ arguments(edit check,
+   first: callee.next);
+ return locals.unknown_type();
+end function
+
+// Whether `make` is written before the
+// call found.
+function is_made
+  takes view check: program.checker,
+  view found: nodes.node returns bool
+ let before: lexer.token =
+   program.token_of(check,
+   place: wrap_subtract(found.start,
+   1));
+ let keyword: bool =
+   equal(before.kind,
+   lexer.token_kind.keyword);
+ return and(keyword,
+   equal(before.word,
+   lexer.keyword.make_word));
+end function
+
+// Whether a call on callee is a
+// negative literal: `negate` of one
+// number.
+function is_negative
+  takes view check: program.checker,
+  view callee: nodes.node returns bool
+ let root: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ let negated: bool =
+   program.name_is(check, place: root,
+   word: "negate");
+ if or(not(negated),
+   not_equal(callee.first,
+   nodes.no_node)) then
+  return false;
+ end if
+ let argument: nodes.node =
+   program.node_of(check,
+   place: callee.next);
+ if not_equal(argument.next,
+   nodes.no_node) then
+  return false;
+ end if
+ if has_mode(check, argument) then
+  return false;
+ end if
+ let value: nodes.node =
+   program.node_of(check,
+   place: argument.first);
+ let integer: bool =
+   equal(value.kind,
+   nodes.node_kind.integer);
+ return or(integer,
+   equal(value.kind,
+   nodes.node_kind.float));
+end function
+
+// Whether an argument is written with
+// `edit` or `sink`.
+function has_mode
+  takes view check: program.checker,
+  view argument: nodes.node returns bool
+ let mode: lexer.keyword =
+   mode_of(check, argument);
+ return not_equal(mode,
+   lexer.keyword.view_word);
+end function
+
+// An argument's mode: view_word when
+// none is written.
+public function mode_of
+  takes view check: program.checker,
+  view argument: nodes.node
+  returns lexer.keyword
+ let first: lexer.token =
+   program.token_of(check,
+   place: argument.start);
+ if not_equal(first.kind,
+   lexer.token_kind.keyword) then
+  return lexer.keyword.view_word;
+ end if
+ let edit_mode: bool =
+   equal(first.word,
+   lexer.keyword.edit_word);
+ let sink_mode: bool =
+   equal(first.word,
+   lexer.keyword.sink_word);
+ if or(edit_mode, sink_mode) then
+  return first.word;
+ end if
+ return lexer.keyword.view_word;
+end function
+
+// What a call's name means: its row is
+// printed, or its error reported.
+function callee_of
+  takes edit check: program.checker,
+  view callee: nodes.node
+  returns meaning
+  recurses expression_depth
+ let root: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ if equal(callee.first,
+   nodes.no_node) then
+  return plain_callee(edit check,
+    callee);
+ end if
+ let part: nodes.node =
+   program.node_of(check,
+   place: callee.first);
+ let target: u64 =
+   named.used_module(check, name: root);
+ let local: u64 =
+   locals.visible(check, name: root);
+ let one_part: bool =
+   and(
+   equal(part.kind,
+   nodes.node_kind.field_part),
+   equal(part.next, nodes.no_node));
+ let module_name: bool =
+   and(
+   not_equal(target, program.none_here),
+   equal(local, program.none_here));
+ if and(one_part, module_name) then
+  return module_callee(edit check,
+    callee, part, target);
+ end if
+ _ =
+   path_value(edit check,
+   found: callee);
+ return nothing_called();
+end function
+
+// A call's name that means nothing: an
+// error was reported.
+function nothing_called returns meaning
+ return make meaning(
+   kind: meaning_kind.missing,
+   item: program.none_here);
+end function
+
+// A call's name with no parts: a
+// function of the module, or a
+// built-in.
+function plain_callee
+  takes edit check: program.checker,
+  view callee: nodes.node
+  returns meaning
+ let root: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ let item: u64 =
+   named.own_item(check, name: root);
+ if equal(kind_of(check, place: item),
+   nodes.node_kind.function_item) then
+  rows.print_function(check, name: root,
+    place: item);
+  return make meaning(
+    kind: meaning_kind.item, item);
+ end if
+ if unknown.is_built_in(check,
+   name: root) then
+  rows.print_built_in(check,
+    name: root);
+  return make meaning(
+    kind: meaning_kind.built_in,
+    item: program.none_here);
+ end if
+ unknown.unknown_call(edit check,
+   place: callee.start);
+ return nothing_called();
+end function
+
+// `module.function`: a function of
+// module target.
+function module_callee
+  takes edit check: program.checker,
+  view callee: nodes.node,
+  view part: nodes.node,
+  view target: u64 returns meaning
+ let item: u64 =
+   module_item(edit check, root: callee,
+   part, target);
+ if equal(item, program.none_here) then
+  return nothing_called();
+ end if
+ if not_equal(
+   kind_of(check, place: item),
+   nodes.node_kind.function_item) then
+  return nothing_called();
+ end if
+ let root: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ rows.print_function(check, name: root,
+   place: item);
+ return make meaning(
+   kind: meaning_kind.item, item);
+end function
+
+// The arguments from node first on:
+// their values, and what an `edit` or
+// `sink` argument changes.
+function arguments
+  takes edit check: program.checker,
+  view first: nodes.node_id
+  recurses expression_depth
+ mutable argument: nodes.node_id =
+   first;
+ while not_equal(argument,
+   nodes.no_node) do
+  let found: nodes.node =
+    program.node_of(check,
+    place: argument);
+  _ =
+    value_of(edit check,
+    node: found.first);
+  changes(edit check, found);
+  set argument to found.next;
+ end while
+end function
+
+// Marks what an `edit` or `sink`
+// argument changes: a `mutable`, or a
+// parameter of the same mode; for
+// `sink`, only a handle named alone.
+function changes
+  takes edit check: program.checker,
+  view found: nodes.node
+ let mode: lexer.keyword =
+   mode_of(check, argument: found);
+ if equal(mode,
+   lexer.keyword.view_word) then
+  return;
+ end if
+ let value: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ if not_equal(value.kind,
+   nodes.node_kind.path) then
+  return;
+ end if
+ let root: u64 =
+   program.whole_token(check,
+   place: value.start);
+ let local: u64 =
+   locals.visible(check, name: root);
+ let held: program.local =
+   locals.local_at(check, place: local);
+ if not(
+   changeable(check, held, mode,
+   value)) then
+  return;
+ end if
+ if equal(mode,
+   lexer.keyword.edit_word) then
+  views.changed(edit check, root: local,
+    found: value, whole_set: false);
+ end if
+ locals.mark_changed(edit check,
+   place: local);
+end function
+
+// Whether the local held changes when
+// passed with mode as value.
+function changeable
+  takes view check: program.checker,
+  view held: program.local,
+  view mode: lexer.keyword,
+  view value: nodes.node returns bool
+ let changing: bool =
+   equal(held.kind,
+   program.local_kind.changing);
+ let parameter: bool =
+   equal(held.kind,
+   program.local_kind.parameter);
+ let same_mode: bool =
+   and(parameter,
+   equal(held.mode, mode));
+ if not(or(changing, same_mode)) then
+  return false;
+ end if
+ if equal(mode,
+   lexer.keyword.edit_word) then
+  return true;
+ end if
+ let alone: bool =
+   equal(value.first, nodes.no_node);
+ return and(alone,
+   typing.is_handle(check,
+   type: held.type));
+end function
+
+// Whether a call on the path callee
+// makes a value: its name names a
+// struct or a choice of the module, a
+// built-in type, `module.struct`,
+// `choice.variant` or
+// `module.choice.variant`.
+function is_literal_call
+  takes view check: program.checker,
+  view callee: nodes.node returns bool
+ let root: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ let item: u64 =
+   named.own_item(check, name: root);
+ let kind: nodes.node_kind =
+   kind_of(check, place: item);
+ let count: u64 =
+   field_count(check,
+   first: callee.first);
+ if equal(count, 0) then
+  return or(is_type_kind(kind),
+    built_in_type(check, item,
+    name: root));
+ end if
+ let part: nodes.node =
+   program.node_of(check,
+   place: callee.first);
+ let target: u64 =
+   named.used_module(check, name: root);
+ let used: u64 =
+   used_item_named(check, target, part);
+ let used_kind: nodes.node_kind =
+   kind_of(check, place: used);
+ if equal(count, 1) then
+  let own_choice: bool =
+    equal(kind,
+    nodes.node_kind.choice_item);
+  return or(
+    is_type_kind(kind: used_kind),
+    own_choice);
+ end if
+ if equal(count, 2) then
+  return equal(used_kind,
+    nodes.node_kind.choice_item);
+ end if
+ return false;
+end function
+
+// Whether kind is a struct's or a
+// choice's.
+function is_type_kind
+  takes view kind: nodes.node_kind
+  returns bool
+ let struct_kind: bool =
+   equal(kind,
+   nodes.node_kind.struct_item);
+ return or(struct_kind,
+   equal(kind,
+   nodes.node_kind.choice_item));
+end function
+
+// Whether the name at token name is a
+// built-in type's, other than `str`,
+// and no item of the module, at place,
+// has it.
+function built_in_type
+  takes view check: program.checker,
+  view item: u64, view name: u64
+  returns bool
+ if not_equal(item,
+   program.none_here) then
+  return false;
+ end if
+ if program.name_is(check, place: name,
+   word: "str") then
+  return false;
+ end if
+ let run: program.range =
+   program.bytes_at(check, place: name);
+ let index: u64 =
+   words.find_word(
+   list: language.type_names,
+   text: check.text, first: run.first,
+   last: run.last);
+ return not_equal(index, words.missing);
+end function
+
+// How many parts from first on there
+// are, when all are fields; else a
+// number past any that counts.
+function field_count
+  takes view check: program.checker,
+  view first: nodes.node_id returns u64
+ mutable count: u64 = 0;
+ mutable part: nodes.node_id = first;
+ while not_equal(part, nodes.no_node) do
+  let found: nodes.node =
+    program.node_of(check, place: part);
+  if not_equal(found.kind,
+    nodes.node_kind.field_part) then
+   return 1_000;
+  end if
+  set count to add(count, 1);
+  set part to found.next;
+ end while
+ return count;
+end function
+
+// The item of module target named like
+// part, or none_here.
+function used_item_named
+  takes view check: program.checker,
+  view target: u64,
+  view part: nodes.node returns u64
+ if equal(target,
+   program.none_here) then
+  return program.none_here;
+ end if
+ let name: u64 =
+   program.whole_token(check,
+   place: part.start);
+ return named.item_named(check,
+   owner: target, name);
+end function
+
+// A call on callee that makes a value:
+// a struct, or a variant with data.
+// Its labels name fields.
+function struct_value
+  takes edit check: program.checker,
+  view callee: nodes.node
+  returns program.value_type
+  recurses expression_depth
+ let made: program.value_type =
+   made_type(edit check, callee);
+ fields_of(edit check, made,
+   first: callee.next);
+ return made;
+end function
+
+// The type a literal makes, its name
+// at callee: a struct, a variant's
+// data, or midi_message; unknown when
+// an error was reported.
+function made_type
+  takes edit check: program.checker,
+  view callee: nodes.node
+  returns program.value_type
+  recurses expression_depth
+ let root: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ let local: u64 =
+   locals.visible(check, name: root);
+ if equal(local, program.none_here) then
+  let owner_choice: choice_part =
+    choice_named(check, callee);
+  if not_equal(owner_choice.item,
+    program.none_here) then
+   return variant_data(edit check,
+     callee, owner_choice);
+  end if
+ end if
+ return struct_named(edit check, callee,
+   local);
+end function
+
+// The choice a literal's name starts
+// with, `choice.variant` or
+// `module.choice.variant`, and the part
+// that names the variant; none_here
+// when it names no choice.
+function choice_named
+  takes view check: program.checker,
+  view callee: nodes.node
+  returns choice_part
+ let none_found: choice_part =
+   make choice_part(
+   item: program.none_here,
+   part: nodes.no_node);
+ let root: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ let count: u64 =
+   field_count(check,
+   first: callee.first);
+ let part: nodes.node =
+   program.node_of(check,
+   place: callee.first);
+ if equal(count, 1) then
+  let item: u64 =
+    named.own_item(check, name: root);
+  if equal(kind_of(check, place: item),
+    nodes.node_kind.choice_item) then
+   return make choice_part(item,
+     part: callee.first);
+  end if
+  return none_found;
+ end if
+ if not_equal(count, 2) then
+  return none_found;
+ end if
+ let target: u64 =
+   named.used_module(check, name: root);
+ let used: u64 =
+   used_item_named(check, target, part);
+ if equal(kind_of(check, place: used),
+   nodes.node_kind.choice_item) then
+  return make choice_part(item: used,
+    part: part.next);
+ end if
+ return none_found;
+end function
+
+// The data of the variant a literal
+// names: its type, or unknown once an
+// error is reported.
+function variant_data
+  takes edit check: program.checker,
+  view callee: nodes.node,
+  view owner_choice: choice_part
+  returns program.value_type
+ let named_part: nodes.node =
+   program.node_of(check,
+   place: owner_choice.part);
+ let in_module: bool =
+   not_equal(owner_choice.part,
+   callee.first);
+ let open_to_all: bool =
+   named.is_public(check,
+   place: owner_choice.item);
+ if and(in_module,
+   not(open_to_all)) then
+  let first: nodes.node =
+    program.node_of(check,
+    place: callee.first);
+  unknown.not_public(edit check,
+    root: callee.start,
+    part: first.start);
+  return locals.unknown_type();
+ end if
+ let variant: nodes.node_id =
+   variant_named(check,
+   item: owner_choice.item,
+   part: named_part);
+ if equal(variant, nodes.no_node) then
+  unknown_variant(edit check,
+    item: owner_choice.item,
+    part: named_part);
+  return locals.unknown_type();
+ end if
+ let root: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ let name: u64 =
+   program.whole_token(check,
+   place: named_part.start);
+ rows.print_variant(check, name: root,
+   place: owner_choice.item,
+   variant: name);
+ let owner: program.item =
+   program.item_at(check,
+   place: owner_choice.item);
+ return make program.value_type(
+   shape: program.shape.data,
+   module: owner.module, node: variant);
+end function
+
+// The struct a literal names: its type,
+// or unknown once an error is reported.
+// local is a local named like it.
+function struct_named
+  takes edit check: program.checker,
+  view callee: nodes.node,
+  view local: u64
+  returns program.value_type
+  recurses expression_depth
+ let none_local: bool =
+   equal(local, program.none_here);
+ let count: u64 =
+   field_count(check,
+   first: callee.first);
+ if and(none_local,
+   equal(count, 0)) then
+  return own_struct(edit check, callee);
+ end if
+ let root: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ let target: u64 =
+   named.used_module(check, name: root);
+ let used: bool =
+   not_equal(target, program.none_here);
+ if and(and(none_local, used),
+   equal(count, 1)) then
+  return used_struct(edit check, callee,
+    target);
+ end if
+ _ =
+   path_value(edit check,
+   found: callee);
+ return locals.unknown_type();
+end function
+
+// A literal named by one name: a struct
+// of the module, or midi_message; a
+// choice or another built-in type is
+// no struct.
+function own_struct
+  takes edit check: program.checker,
+  view callee: nodes.node
+  returns program.value_type
+ let root: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ let item: u64 =
+   named.own_item(check, name: root);
+ let kind: nodes.node_kind =
+   kind_of(check, place: item);
+ if equal(kind,
+   nodes.node_kind.struct_item) then
+  return typing.of_item(check,
+    place: item);
+ end if
+ let message: bool =
+   program.name_is(check, place: root,
+   word: "midi_message");
+ if and(equal(item, program.none_here),
+   message) then
+  return make program.value_type(
+    shape: program.shape.message,
+    module: check.module,
+    node: nodes.no_node);
+ end if
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "name", place: callee.start);
+ errors.report(edit check,
+   key: "unknown_type.not_struct",
+   place: callee.start);
+ return locals.unknown_type();
+end function
+
+// `module.struct`: a struct of module
+// target.
+function used_struct
+  takes edit check: program.checker,
+  view callee: nodes.node,
+  view target: u64
+  returns program.value_type
+ let part: nodes.node =
+   program.node_of(check,
+   place: callee.first);
+ let item: u64 =
+   module_item(edit check, root: callee,
+   part, target);
+ if equal(item, program.none_here) then
+  return locals.unknown_type();
+ end if
+ let kind: nodes.node_kind =
+   kind_of(check, place: item);
+ if equal(kind,
+   nodes.node_kind.struct_item) then
+  return typing.of_item(check,
+    place: item);
+ end if
+ errors.clear(edit check);
+ shown.put_tokens(edit check,
+   name: "name", owner: check.module,
+   first: callee.start,
+   last: part.start);
+ let not_type: bool =
+   or(
+   equal(kind,
+   nodes.node_kind.function_item),
+   equal(kind,
+   nodes.node_kind.constant_item));
+ if not_type then
+  errors.report(edit check,
+    key: "unknown_type",
+    place: callee.start);
+ else
+  errors.report(edit check,
+    key: "unknown_type.not_struct",
+    place: callee.start);
+ end if
+ return locals.unknown_type();
+end function
+
+// The fields a literal of type made
+// gives, from argument first on: each
+// label names a field, once.
+function fields_of
+  takes edit check: program.checker,
+  view made: program.value_type,
+  view first: nodes.node_id
+  recurses expression_depth
+ mutable argument: nodes.node_id =
+   first;
+ while not_equal(argument,
+   nodes.no_node) do
+  let found: nodes.node =
+    program.node_of(check,
+    place: argument);
+  given_field(edit check, made, first,
+    found);
+  _ =
+    value_of(edit check,
+    node: found.first);
+  changes(edit check, found);
+  set argument to found.next;
+ end while
+end function
+
+// The field an argument found gives:
+// unknown_field if made has no such
+// field, duplicate_field if an earlier
+// argument from first gave it.
+function given_field
+  takes edit check: program.checker,
+  view made: program.value_type,
+  view first: nodes.node_id,
+  view found: nodes.node
+ let label: nodes.token_id =
+   label_of(check, found);
+ if or(equal(label, nodes.no_token),
+   equal(made.shape,
+   program.shape.unknown)) then
+  return;
+ end if
+ if is_message(check, type: made) then
+  message_field_at(edit check, label);
+  return;
+ end if
+ let name: u64 =
+   program.whole_token(check,
+   place: label);
+ let field: nodes.node_id =
+   typing.field_named(check, type: made,
+   name);
+ if equal(field, nodes.no_node) then
+  unknown_field(edit check, type: made,
+    place: label);
+  return;
+ end if
+ if given_before(check, made, first,
+   found, field) then
+  errors.clear(edit check);
+  errors.put_token(edit check,
+    name: "field", place: label);
+  errors.report(edit check,
+    key: "duplicate_field",
+    place: label);
+ end if
+end function
+
+// A label of a midi_message literal.
+function message_field_at
+  takes edit check: program.checker,
+  view label: nodes.token_id
+ if message_has(check,
+   place: label) then
+  return;
+ end if
+ message_unknown(edit check,
+   place: label);
+end function
+
+// The label of an argument of a
+// literal: as written, or the name of
+// a variable given alone; no_token if
+// neither.
+function label_of
+  takes view check: program.checker,
+  view found: nodes.node
+  returns nodes.token_id
+ if not_equal(found.name,
+   nodes.no_token) then
+  return found.name;
+ end if
+ let value: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let path: bool =
+   equal(value.kind,
+   nodes.node_kind.path);
+ if and(path,
+   equal(value.first,
+   nodes.no_node)) then
+  return value.start;
+ end if
+ return nodes.no_token;
+end function
+
+// Whether an argument from first,
+// before found, gives field.
+function given_before
+  takes view check: program.checker,
+  view made: program.value_type,
+  view first: nodes.node_id,
+  view found: nodes.node,
+  view field: nodes.node_id returns bool
+ mutable argument: nodes.node_id =
+   first;
+ while not_equal(argument,
+   nodes.no_node) do
+  let before: nodes.node =
+    program.node_of(check,
+    place: argument);
+  if equal(before.start,
+    found.start) then
+   return false;
+  end if
+  let label: nodes.token_id =
+    label_of(check, found: before);
+  let name: u64 =
+    program.whole_token(check,
+    place: label);
+  let has_label: bool =
+    not_equal(label, nodes.no_token);
+  let named_field: nodes.node_id =
+    typing.field_named(check,
+    type: made, name);
+  let same: bool =
+    and(has_label,
+    equal(named_field, field));
+  if same then
+   return true;
+  end if
+  set argument to before.next;
+ end while
+ return false;
+end function
+
+// The choice the call at node fails
+// with: unknown when it is no call, or
+// can't fail. Nothing is reported.
+public function fails_of
+  takes view check: program.checker,
+  view node: nodes.node_id
+  returns program.value_type
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ if not_equal(found.kind,
+   nodes.node_kind.call) then
+  return locals.unknown_type();
+ end if
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let root: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ let count: u64 =
+   field_count(check,
+   first: callee.first);
+ if equal(count, 0) then
+  let item: u64 =
+    named.own_item(check, name: root);
+  if equal(kind_of(check, place: item),
+    nodes.node_kind.function_item) then
+   return item_fails(check, item);
+  end if
+  return built_in_fails(check,
+    name: root);
+ end if
+ let part: nodes.node =
+   program.node_of(check,
+   place: callee.first);
+ let target: u64 =
+   named.used_module(check, name: root);
+ let used: u64 =
+   used_item_named(check, target, part);
+ if equal(kind_of(check, place: used),
+   nodes.node_kind.function_item) then
+  return item_fails(check, item: used);
+ end if
+ return locals.unknown_type();
+end function
+
+// The choice function item fails with,
+// as written: unknown if it can't fail.
+function item_fails
+  takes view check: program.checker,
+  view item: u64
+  returns program.value_type
+ let owner: program.item =
+   program.item_at(check, place: item);
+ let found: nodes.node =
+   named.item_node(check, place: item);
+ mutable child: nodes.node_id =
+   found.first;
+ while not_equal(child,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(check,
+    owner: owner.module, place: child);
+  if equal(here.kind,
+    nodes.node_kind.error_type) then
+   return typing.written(
+     owner: owner.module,
+     node: here.first);
+  end if
+  set child to here.next;
+ end while
+ return locals.unknown_type();
+end function
+
+// The choice the built-in named at
+// token name fails with: unknown if it
+// can't fail.
+function built_in_fails
+  takes view check: program.checker,
+  view name: u64
+  returns program.value_type
+ let run: program.range =
+   program.bytes_at(check, place: name);
+ let index: u64 =
+   words.find_word(
+   list: language.failing_names,
+   text: check.text, first: run.first,
+   last: run.last);
+ if equal(index, words.missing) then
+  return locals.unknown_type();
+ end if
+ let start: u64 =
+   words.word_start(
+   list: language.failing_choices,
+   place: index);
+ let after: u64 =
+   words.word_end(
+   list: language.failing_choices,
+   start);
+ let owner_choice: u64 =
+   words.find_word(
+   list: language.choice_names,
+   text: language.failing_choices,
+   first: start, last: after);
+ return make program.value_type(
+   shape: program.shape.built_in,
+   module: owner_choice,
+   node: nodes.no_node);
+end function
+
+// Whether the call at node can fail.
+public function can_fail
+  takes view check: program.checker,
+  view node: nodes.node_id returns bool
+ let type: program.value_type =
+   fails_of(check, node);
+ return not_equal(type.shape,
+   program.shape.unknown);
+end function
+
+// The type one part of a path leads to,
+// after type.
+function part_type
+  takes edit check: program.checker,
+  view type: program.value_type,
+  view found: nodes.node
+  returns program.value_type
+  recurses expression_depth
+ match found.kind
+  when nodes.node_kind.field_part then
+   return field_of(edit check, type,
+     found);
+  when nodes.node_kind.index_part then
+   _ =
+     value_of(edit check,
+     node: found.first);
+   return typing.element_of(check,
+     type);
+  else
+   children(edit check,
+     first: found.first);
+   return locals.unknown_type();
+ end match
+end function
+
+// not_assignable for a `let`, or a
+// `let` of a slice.
+function refuse_fixed
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view held: program.local,
+  view open_size: bool
+ if open_size then
+  refuse(edit check, found, held,
+    key: "not_assignable.let_slice");
+  return;
+ end if
+ refuse(edit check, found, held,
+   key: "not_assignable.let");
+end function
+
+// not_assignable for a whole slice in a
+// `mutable`: whether it can change.
+function changing_slice
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view held: program.local,
+  view whole_slice: bool returns bool
+ if whole_slice then
+  refuse(edit check, found, held,
+    key: "not_assignable.slice");
+ end if
+ return not(whole_slice);
+end function

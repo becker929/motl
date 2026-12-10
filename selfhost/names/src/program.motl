@@ -42,10 +42,16 @@ end struct
 
 // A package: the lexicons it uses
 // besides core, a flag each, and
-// whether it is the first package.
+// whether it is the first package; its
+// name in paths, its glossary's lines
+// in text, and the packages it uses, a
+// flag each.
 public struct package
  lexicons: array 8 of bool
  first: bool
+ name: range
+ glossary: range
+ used: array 32 of bool
 end struct
 
 // An item of a module: what kind of
@@ -103,6 +109,85 @@ public struct loaded
  single: bool
 end struct
 
+// A name of a package or a module to
+// spell before the checks: its run in
+// text, its package, the module whose
+// file an error names, and where.
+public struct pending_name
+ run: range
+ package: u64
+ module: u64
+ line: u64
+ column: u64
+end struct
+
+// A `use` line of a module: the
+// tokens of its first and last parts,
+// in the whole program, and the module
+// it means.
+public struct link
+ module: u64
+ first: u64
+ name: u64
+ target: u64
+end struct
+
+// What a local is: a parameter, a
+// `let`, a `mutable`, a `for`
+// variable, the `failure` of a
+// handler, or the data a `when` names
+// with `as`.
+public choice local_kind
+ parameter
+ fixed
+ changing
+ counter
+ error_value
+ arm
+end choice
+
+// What the type of a value is, as far
+// as names need to know: unknown; a
+// type node as written in module; an
+// item of module (a struct, a choice
+// or a number type); the data of a
+// variant node of module; a built-in
+// choice, by its place in
+// language.choice_names; the built-in
+// struct midi_message; a whole number
+// counted by a `for`. For an item,
+// node is its place in items.
+public choice shape
+ unknown
+ written
+ item
+ data
+ built_in
+ message
+ counter
+end choice
+
+// A value's type: its shape, and the
+// module and node the shape names.
+public struct value_type
+ shape: shape
+ module: u64
+ node: nodes.node_id
+end struct
+
+// A local: its name's token in the
+// whole program, its kind, a
+// parameter's mode, its type, and
+// whether it is read and changed.
+public struct local
+ name: u64
+ kind: local_kind
+ mode: lexer.keyword
+ type: value_type
+ read: bool
+ changed: bool
+end struct
+
 // The checker: the program it reads,
 // and what it learns.
 // - text, tokens and tree: every file's
@@ -117,8 +202,32 @@ end struct
 //   error's message, a line each; out:
 //   the first error's two lines.
 // - distances: room to compare names.
+// - links: every module's `use` lines.
+// - locals: the locals of the function
+//   being checked; reach: those in
+//   reach, innermost last; holders:
+//   the locals that hold a slice of
+//   another.
+// - item: the function or test being
+//   checked; declaring: the token of the
+//   name a `let` or `mutable` declares,
+//   while its value is checked.
+// - printing: the checks passed, and
+//   each name's meaning is printed.
 // - module: the module being checked;
 //   problem: the first error found.
+// A local that holds a slice of
+// another,
+// the root: a `let` slice of it, or a
+// struct made with it passed by `view`
+// (SPEC.md sections 5.4 and 7.3). While
+// the holder is in reach, the root
+// can't change.
+public struct slice_holder
+ holder: u64
+ root: u64
+end struct
+
 public struct checker
  text: slice of u8
  tokens: slice of lexer.token
@@ -136,6 +245,17 @@ public struct checker
  edit out: slice of u8
  out_size: u64
  edit distances: slice of u64
+ edit links: slice of link
+ link_count: u64
+ edit locals: slice of local
+ local_count: u64
+ edit reach: slice of u64
+ reach_count: u64
+ edit holders: slice of slice_holder
+ holder_count: u64
+ item: u64
+ declaring: u64
+ printing: bool
  module: u64
  problem: error
 end struct

@@ -150,7 +150,8 @@ end struct
 public constant missing: u64 =
   18_446_744_073_709_551_615;
 
-constant keywords: array of u8 =
+// The keywords, each once.
+public constant keywords: array of u8 =
   bytes_of(
   text: "function takes returns fails let mutable set to if then else while do for in match when end break continue return fail true false none some public use struct choice constant view edit sink test convert truncate bitcast array slice optional of at from until otherwise failure else_if make as with realtime together queue recurses number is table");
 

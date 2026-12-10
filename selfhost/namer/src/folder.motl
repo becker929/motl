@@ -1,0 +1,439 @@
+// folder: checks the names of a
+// package, as `motlc names FOLDER`
+// does: the package and the packages
+// it uses are loaded, every module is
+// lexed and parsed in module order,
+// and then checked.
+use front.checks;
+use front.lexer;
+use front.nodes;
+use front.parser;
+use front.problem;
+use front.reader;
+use checking;
+use config;
+use package;
+use names.program;
+
+// Room for every file's bytes.
+constant text_room: u64 = 16_777_216;
+
+// Room for paths, and for a folder's
+// names.
+constant path_room: u64 = 1_048_576;
+
+// Room for modules, and for the names
+// spelled before the checks.
+constant module_room: u64 = 2_049;
+
+// Room for packages.
+constant package_room: u64 = 32;
+
+// How far lexing and parsing went: the
+// tokens and nodes used, and why they
+// stopped, if they did.
+struct parsing
+ tokens: u64
+ nodes: u64
+ ended: checking.outcome
+end struct
+
+// The room the modules are lexed and
+// parsed with, sized for the largest.
+struct sizes
+ largest: u64
+ count: u64
+end struct
+
+// Whether path is a folder.
+public function is_folder
+  takes view path: slice of u8
+  returns bool
+ mutable room: array 1 of u8 =
+   fill(value: 0);
+ _ =
+   folder_list(path,
+   edit buffer: room) otherwise
+  return equal(failure,
+    file_error.no_room);
+ end otherwise
+ return true;
+end function
+
+// Loads the package in folder path and
+// checks its names: the exit status.
+public function check_folder
+  takes edit memory: region,
+  view path: slice of u8 returns u64
+ mutable text: slice of u8 =
+   region_take(edit memory,
+   count: text_room) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable paths: slice of u8 =
+   region_take(edit memory,
+   count: path_room) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable list: slice of u8 =
+   region_take(edit memory,
+   count: path_room) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable modules: slice of program.module =
+   region_take(edit memory,
+   count: module_room) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable now: package.loader =
+   package.empty_loader();
+ package.begin(edit paths, edit now,
+   base: path);
+ let stopped: config.stop =
+   load_all(edit text, edit paths,
+   edit list, edit now, edit modules);
+ return after_load(edit memory,
+   text: text from 0 until now.text_size,
+   paths: paths from 0 until now.path_size,
+   edit modules, now, stopped);
+end function
+
+// Loads every package and module:
+// what stopped it, if anything.
+function load_all
+  takes edit text: slice of u8,
+  edit paths: slice of u8,
+  edit list: slice of u8,
+  edit now: package.loader,
+  edit modules: slice of program.module
+  returns config.stop
+ let root: program.range =
+   make program.range(first: 0,
+   last: 0);
+ _ =
+   package.load_package(edit text,
+   edit paths, edit list, edit now,
+   relative: root) otherwise
+  return failure;
+ end otherwise
+ package.check_clashes(paths,
+   now) otherwise
+  return failure;
+ end otherwise
+ _ =
+   package.order_modules(edit text,
+   edit paths, edit now,
+   edit modules) otherwise
+  return failure;
+ end otherwise
+ return config.stop.none_stop;
+end function
+
+// The packages, and a module for each
+// name pending, so its error names its
+// file; then lexing and parsing.
+function after_load
+  takes edit memory: region,
+  view text: slice of u8,
+  view paths: slice of u8,
+  edit modules: slice of program.module,
+  view now: package.loader,
+  view stopped: config.stop returns u64
+ mutable packages: slice of program.package =
+   region_take(edit memory,
+   count: package_room) otherwise
+  exit(code: 2);
+ end otherwise
+ let package_count: u64 =
+   package.list_packages(now,
+   edit packages);
+ mutable count: u64 = 0;
+ if equal(stopped,
+   config.stop.none_stop) then
+  set count to now.file_count;
+ end if
+ mutable pending: slice of program.pending_name =
+   region_take(edit memory,
+   count: add(now.check_count,
+   1)) otherwise
+  exit(code: 2);
+ end otherwise
+ pend(edit modules, edit pending, now,
+   count);
+ return parse_all(edit memory, text,
+   paths, edit modules,
+   packages: packages from 0 until package_count,
+   pending: pending from 0 until now.check_count,
+   count,
+   ended: make checking.outcome(stopped,
+   problem: 0));
+end function
+
+// The names pending, each with a module
+// after the first count that names its
+// file.
+function pend
+  takes edit modules: slice of program.module,
+  edit pending: slice of program.pending_name,
+  view now: package.loader,
+  view count: u64
+ let empty: program.range =
+   make program.range(first: 0,
+   last: 0);
+ for place in 0 until now.check_count do
+  mutable name: program.pending_name =
+    now.checks at place otherwise
+   return;
+  end otherwise
+  let file_run: program.range =
+    now.check_files at place otherwise
+   return;
+  end otherwise
+  let index: u64 = add(count, place);
+  set name.module to index;
+  set pending at place to name otherwise
+   return;
+  end otherwise
+  set modules at index to make program.module(
+    path: empty, file: file_run,
+    text: empty, tokens: 0, nodes: 0,
+    package: name.package) otherwise
+   return;
+  end otherwise
+ end for
+end function
+
+// The largest module's size, and how
+// many modules there are.
+function sizes_of
+  takes view modules: slice of program.module,
+  view count: u64 returns sizes
+ mutable largest: u64 = 0;
+ for place in 0 until count do
+  let found: program.module =
+    modules at place otherwise
+   return make sizes(largest, count);
+  end otherwise
+  set largest to maximum(largest,
+    subtract(found.text.last,
+    found.text.first));
+ end for
+ return make sizes(largest, count);
+end function
+
+// Lexes and parses the first count
+// modules, into one list of tokens and
+// one tree, then checks their names:
+// the exit status.
+function parse_all
+  takes edit memory: region,
+  view text: slice of u8,
+  view paths: slice of u8,
+  edit modules: slice of program.module,
+  view packages: slice of program.package,
+  view pending: slice of program.pending_name,
+  view count: u64,
+  view ended: checking.outcome
+  returns u64
+ let size: u64 = length(values: text);
+ let ends: u64 =
+   add(multiply(count, 2), 2);
+ let room: u64 = add(size, ends);
+ mutable tokens: slice of lexer.token =
+   region_take(edit memory,
+   count: room) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable tree: slice of nodes.node =
+   region_take(edit memory,
+   count: tree_room(room,
+   count)) otherwise
+  exit(code: 2);
+ end otherwise
+ let found: sizes =
+   sizes_of(modules, count);
+ let done: parsing =
+   parse_modules(edit memory, text,
+   edit tokens, edit tree, edit modules,
+   found, ended) otherwise
+  exit(code: 2);
+ end otherwise
+ return check_parsed(edit memory, text,
+   tokens: tokens from 0 until done.tokens,
+   tree, paths, packages, modules,
+   pending, count, done);
+end function
+
+// The names of the modules parsed, or
+// the names pending if parsing
+// stopped: the exit status.
+function check_parsed
+  takes edit memory: region,
+  view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view tree: slice of nodes.node,
+  view paths: slice of u8,
+  view packages: slice of program.package,
+  view modules: slice of program.module,
+  view pending: slice of program.pending_name,
+  view count: u64, view done: parsing
+  returns u64
+ mutable out: slice of u8 =
+   region_take(edit memory,
+   count: checking.message_room) otherwise
+  exit(code: 2);
+ end otherwise
+ let read: program.loaded =
+   make program.loaded(text, tokens,
+   tree, paths, packages, modules,
+   module_count: count, single: false);
+ return checking.check_modules(
+   edit memory, read,
+   room: add(done.tokens, 1), edit out,
+   pending, ended: done.ended);
+end function
+
+// Lexes and parses each module, with
+// room for the largest: how far it
+// went.
+function parse_modules
+  takes edit memory: region,
+  view text: slice of u8,
+  edit tokens: slice of lexer.token,
+  edit tree: slice of nodes.node,
+  edit modules: slice of program.module,
+  view found: sizes,
+  view ended: checking.outcome
+  returns parsing fails memory_error
+ let size: u64 = found.largest;
+ mutable points: slice of u32 =
+   region_take(edit memory,
+   count: add(size, 2)) otherwise fail;
+ mutable work: slice of u32 =
+   region_take(edit memory,
+   count: work_room(
+   size)) otherwise fail;
+ mutable comments: slice of lexer.comment =
+   region_take(edit memory,
+   count: comment_room(
+   size)) otherwise fail;
+ mutable done: parsing =
+   make parsing(tokens: 0, nodes: 0,
+   ended);
+ for place in 0 until found.count do
+  if not_equal(done.ended.stopped,
+    config.stop.none_stop) then
+   return done;
+  end if
+  parse_module(text, edit tokens,
+    edit tree, edit points, edit work,
+    edit comments, edit modules, place,
+    edit done);
+ end for
+ return done;
+end function
+
+// Lexes and parses module place: its
+// first token and node are where done
+// says, and done moves past them.
+function parse_module
+  takes view text: slice of u8,
+  edit tokens: slice of lexer.token,
+  edit tree: slice of nodes.node,
+  edit points: slice of u32,
+  edit work: slice of u32,
+  edit comments: slice of lexer.comment,
+  edit modules: slice of program.module,
+  view place: u64, edit done: parsing
+ mutable here: program.module =
+   modules at place otherwise
+  return;
+ end otherwise
+ let source: slice of u8 =
+   text from here.text.first until here.text.last;
+ let size: u64 = length(values: source);
+ let point_end: u64 = add(size, 2);
+ let work_end: u64 = work_room(size);
+ let comment_end: u64 =
+   comment_room(size);
+ let checked: problem.problem =
+   checks.file_problem(text: source,
+   edit points: points from 0 until point_end,
+   edit work: work from 0 until work_end);
+ if not_equal(checked.key,
+   problem.no_key) then
+  stop_at(edit done, found: checked);
+  return;
+ end if
+ let first: u64 = done.tokens;
+ let token_end: u64 =
+   add(first, add(size, 2));
+ let lexed: lexer.lexed =
+   lexer.lex(text: source,
+   edit tokens: tokens from first until token_end,
+   edit comments: comments from 0 until comment_end,
+   edit points: points from 0 until point_end,
+   edit work: work from 0 until work_end);
+ let count: u64 = lexed.tokens;
+ let node_first: u64 = done.nodes;
+ let node_end: u64 =
+   add(node_first,
+   nodes.tree_size(count));
+ let lexing: problem.problem =
+   parser.lexing_problem(text: source,
+   tokens: tokens from first until token_end,
+   count,
+   edit points: points from 0 until point_end,
+   edit work: work from 0 until work_end);
+ let parsed: reader.outcome =
+   parser.parse(text: source,
+   edit tokens: tokens from first until token_end,
+   edit tree: tree from node_first until node_end,
+   count, stopped: lexing);
+ if parsed.failed then
+  stop_at(edit done,
+    found: parsed.problem);
+  return;
+ end if
+ set here.tokens to first;
+ set here.nodes to node_first;
+ set modules at place to here otherwise
+  return;
+ end otherwise
+ set done.tokens to add(first, count);
+ set done.nodes to node_end;
+end function
+
+// Parsing stops at a problem found.
+function stop_at
+  takes edit done: parsing,
+  view found: problem.problem
+ set done.ended to make checking.outcome(
+   stopped: config.stop.problem,
+   problem: found.key);
+end function
+
+// Room for the tree of room tokens in
+// count modules.
+function tree_room
+  takes view room: u64, view count: u64
+  returns u64
+ let per_module: u64 =
+   multiply(add(count, 1), 16);
+ return add(multiply(room, 4),
+   per_module);
+end function
+
+// Room for the work of lexing size
+// bytes.
+function work_room takes view size: u64
+  returns u64
+ return add(multiply(size, 4), 16);
+end function
+
+// Room for the comments in size bytes.
+function comment_room
+  takes view size: u64 returns u64
+ return add(divide_truncate(size, 2),
+   2);
+end function

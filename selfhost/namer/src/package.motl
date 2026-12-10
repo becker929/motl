@@ -1,0 +1,1400 @@
+// package: loads a package as
+// rust/src/package.rs does (SPEC.md
+// section 12): its motl.toml and
+// glossary.txt, its modules under src,
+// and the packages it uses, depth
+// first; then every module, in module
+// order, the byte order of the full
+// paths. Each file's bytes go to text;
+// module paths and file names to paths.
+// The names of packages and modules are
+// spelled later, in the order motlc
+// spells them, as pending checks.
+use front.lexer;
+use front.words;
+use config;
+use names.program;
+
+// How deep packages use packages.
+constant package_depth: u64 = 33;
+
+// A package found: its folder from the
+// first one and its name, in paths;
+// its settings; its glossary, in text;
+// the packages it uses.
+struct folder
+ relative: program.range
+ name: program.range
+ settings: config.settings
+ glossary: program.range
+ used: array 16 of u64
+ used_count: u64
+end struct
+
+// A module file of a package: its path
+// there, `net.http`, and its file under
+// src, `net/http.motl`, in paths; its
+// path again, in text, to be spelled.
+struct module_file
+ package: u64
+ path: program.range
+ file: program.range
+ spelled: program.range
+end struct
+
+// What the load found so far, and how
+// much of text and paths it used.
+public struct loader
+ base: program.range
+ folders: array 32 of folder
+ folder_count: u64
+ loading: array 32 of u64
+ loading_count: u64
+ files: array 1_024 of module_file
+ file_count: u64
+ checks: array 1_024 of program.pending_name
+ check_files: array 1_024 of program.range
+ check_count: u64
+ stopped: config.stop
+ problem: u64
+ text_size: u64
+ path_size: u64
+end struct
+
+// Starts a load of the package in the
+// folder base.
+public function begin
+  takes edit paths: slice of u8,
+  edit now: loader,
+  view base: slice of u8
+ set now.base to put_bytes(edit paths,
+   edit now, bytes: base);
+end function
+
+// Adds bytes to paths: where they are.
+function put_bytes
+  takes edit paths: slice of u8,
+  edit now: loader,
+  view bytes: slice of u8
+  returns program.range
+ let first: u64 = now.path_size;
+ for letter in bytes do
+  put_byte(edit paths, edit now,
+    letter);
+ end for
+ return make program.range(first,
+   last: now.path_size);
+end function
+
+// Adds one byte to paths.
+function put_byte
+  takes edit paths: slice of u8,
+  edit now: loader, view letter: u8
+ set paths at now.path_size to
+   letter otherwise
+  return;
+ end otherwise
+ set now.path_size to
+   add(now.path_size, 1);
+end function
+
+// Adds the bytes of paths at run again,
+// at the end.
+function copy_path
+  takes edit paths: slice of u8,
+  edit now: loader,
+  view run: program.range
+ for place in run.first until run.last
+   do
+  let letter: u8 =
+    config.byte_of(text: paths, place);
+  put_byte(edit paths, edit now,
+    letter);
+ end for
+end function
+
+// Adds the bytes of text at run to
+// paths.
+function copy_text
+  takes view text: slice of u8,
+  edit paths: slice of u8,
+  edit now: loader,
+  view run: program.range
+ for place in run.first until run.last
+   do
+  put_byte(edit paths, edit now,
+    letter: config.byte_of(text,
+    place));
+ end for
+end function
+
+// `RELATIVE/tail`, or tail for the
+// first package's folder, in paths:
+// where it is.
+function under
+  takes edit paths: slice of u8,
+  edit now: loader,
+  view relative: program.range,
+  view tail: slice of u8
+  returns program.range
+ let first: u64 = now.path_size;
+ if greater(relative.last,
+   relative.first) then
+  copy_path(edit paths, edit now,
+    run: relative);
+  put_byte(edit paths, edit now,
+    letter: '/');
+ end if
+ _ =
+   put_bytes(edit paths, edit now,
+   bytes: tail);
+ return make program.range(first,
+   last: now.path_size);
+end function
+
+// The path of a file to open, at the
+// end of paths but not kept there: the
+// folder given, then `/` and file.
+function os_path
+  takes edit paths: slice of u8,
+  edit now: loader,
+  view file_run: program.range
+  returns program.range
+ let first: u64 = now.path_size;
+ copy_path(edit paths, edit now,
+   run: now.base);
+ put_byte(edit paths, edit now,
+   letter: '/');
+ copy_path(edit paths, edit now,
+   run: file_run);
+ let made: program.range =
+   make program.range(first,
+   last: now.path_size);
+ set now.path_size to first;
+ return made;
+end function
+
+// Reads the file at path into text:
+// where it is. Fails if it can't.
+function read_into
+  takes edit text: slice of u8,
+  edit now: loader,
+  view path: slice of u8
+  returns program.range
+  fails config.stop
+ mutable handle: file =
+   file_open_read(path) otherwise
+  fail config.stop.bad_config;
+ end otherwise
+ let size: u64 =
+   file_size(edit handle) otherwise
+  close_file(sink handle);
+  fail config.stop.bad_config;
+ end otherwise
+ let first: u64 = now.text_size;
+ let last: u64 = add(first, size);
+ if greater(last,
+   length(values: text)) then
+  close_file(sink handle);
+  fail config.stop.bad_config;
+ end if
+ let done: u64 =
+   read_all(edit handle,
+   edit bytes: text from first until last);
+ close_file(sink handle);
+ set now.text_size to add(first, done);
+ return make program.range(first,
+   last: now.text_size);
+end function
+
+// Fills bytes from the file: how many
+// it read.
+function read_all
+  takes edit handle: file,
+  edit bytes: slice of u8 returns u64
+ mutable done: u64 = 0;
+ let size: u64 = length(values: bytes);
+ while less(done, size) do
+  let count: u64 =
+    file_read(edit handle,
+    edit buffer: bytes from done until size) otherwise
+   return done;
+  end otherwise
+  if equal(count, 0) then
+   return done;
+  end if
+  set done to add(done, count);
+ end while
+ return done;
+end function
+
+// Closes a file.
+function close_file
+  takes sink handle: file
+ file_close(sink handle) otherwise
+  return;
+ end otherwise
+end function
+
+// Reads the file of the package at
+// relative named tail: where it is in
+// text. Fails if it can't.
+function read_package_file
+  takes edit text: slice of u8,
+  edit paths: slice of u8,
+  edit now: loader,
+  view relative: program.range,
+  view tail: slice of u8
+  returns program.range
+  fails config.stop
+ let file_run: program.range =
+   under(edit paths, edit now, relative,
+   tail);
+ let path: program.range =
+   os_path(edit paths, edit now,
+   file_run);
+ set now.path_size to file_run.first;
+ return read_into(edit text, edit now,
+   path: paths from path.first until path.last) otherwise fail;
+end function
+
+// Loads the package in folder relative
+// and those it uses, depth first: its
+// number. Fails at the first thing
+// wrong that is no name.
+public function load_package
+  takes edit text: slice of u8,
+  edit paths: slice of u8,
+  edit list: slice of u8,
+  edit now: loader,
+  view relative: program.range
+  returns u64 fails config.stop
+  recurses package_depth
+ let toml: program.range =
+   read_package_file(edit text,
+   edit paths, edit now, relative,
+   tail: "motl.toml") otherwise fail;
+ let found: config.settings =
+   config.read_settings(text,
+   run: toml);
+ if not_equal(found.stopped,
+   config.stop.none_stop) then
+  fail found.stopped;
+ end if
+ let glossary: program.range =
+   read_glossary(edit text, edit paths,
+   edit now, relative) otherwise fail;
+ let index: u64 =
+   add_folder(text, edit paths,
+   edit now, relative, found, glossary);
+ pend_name(edit paths, edit now, index,
+   found);
+ collect(edit text, edit paths,
+   edit list, edit now, index);
+ check_modules(edit paths, edit now,
+   index) otherwise fail;
+ load_uses(edit text, edit paths,
+   edit list, edit now,
+   index) otherwise fail;
+ return index;
+end function
+
+// Reads glossary.txt, if the package at
+// relative has one: where it is in
+// text, an empty run if none.
+function read_glossary
+  takes edit text: slice of u8,
+  edit paths: slice of u8,
+  edit now: loader,
+  view relative: program.range
+  returns program.range
+  fails config.stop
+ let none_found: program.range =
+   make program.range(
+   first: now.text_size,
+   last: now.text_size);
+ let glossary: program.range =
+   read_package_file(edit text,
+   edit paths, edit now, relative,
+   tail: "glossary.txt") otherwise
+  return none_found;
+ end otherwise
+ let stopped: config.stop =
+   config.check_glossary(text,
+   run: glossary);
+ if not_equal(stopped,
+   config.stop.none_stop) then
+  fail stopped;
+ end if
+ return glossary;
+end function
+
+// Lists a package found: its number.
+function add_folder
+  takes view text: slice of u8,
+  edit paths: slice of u8,
+  edit now: loader,
+  view relative: program.range,
+  view found: config.settings,
+  view glossary: program.range
+  returns u64
+ let index: u64 = now.folder_count;
+ let first: u64 = now.path_size;
+ copy_text(text, edit paths, edit now,
+   run: found.name);
+ let name: program.range =
+   make program.range(first,
+   last: now.path_size);
+ set now.folders at index to make folder(
+   relative, name, settings: found,
+   glossary, used: fill(value: 0),
+   used_count: 0) otherwise
+  return index;
+ end otherwise
+ set now.folder_count to add(index, 1);
+ return index;
+end function
+
+// The package's name is spelled later:
+// in motl.toml, after its quote.
+function pend_name
+  takes edit paths: slice of u8,
+  edit now: loader, view index: u64,
+  view found: config.settings
+ let here: folder =
+   now.folders at index otherwise
+  return;
+ end otherwise
+ let file_run: program.range =
+   under(edit paths, edit now,
+   relative: here.relative,
+   tail: "motl.toml");
+ add_check(edit now,
+   made: make program.pending_name(
+   run: found.name, package: index,
+   module: 0, line: found.line,
+   column: 9), file_run);
+end function
+
+// Adds a name to spell later, and the
+// file its error names.
+function add_check
+  takes edit now: loader,
+  view made: program.pending_name,
+  view file_run: program.range
+ set now.check_files at now.check_count to file_run otherwise
+  return;
+ end otherwise
+ set now.checks at now.check_count to
+   made otherwise
+  return;
+ end otherwise
+ set now.check_count to
+   add(now.check_count, 1);
+end function
+
+// The folders under src still to list,
+// by their path from src, in paths.
+struct folders_left
+ runs: array 256 of program.range
+ count: u64
+end struct
+
+// Lists the `.motl` files under the src
+// folder of package index, in any
+// order: they are sorted after.
+function collect
+  takes edit text: slice of u8,
+  edit paths: slice of u8,
+  edit list: slice of u8,
+  edit now: loader, view index: u64
+ let start: program.range =
+   make program.range(
+   first: now.path_size,
+   last: now.path_size);
+ mutable left: folders_left =
+   make folders_left(
+   runs: fill(value: start), count: 1);
+ while greater(left.count, 0) do
+  set left.count to
+    subtract(left.count, 1);
+  let folder_run: program.range =
+    left.runs at left.count otherwise
+   return;
+  end otherwise
+  list_folder(edit text, edit paths,
+    edit list, edit now, edit left,
+    index, folder_run);
+ end while
+end function
+
+// Lists the folder at folder_run under
+// src: its folders are left to list,
+// its `.motl` files are kept.
+function list_folder
+  takes edit text: slice of u8,
+  edit paths: slice of u8,
+  edit list: slice of u8,
+  edit now: loader,
+  edit left: folders_left,
+  view index: u64,
+  view folder_run: program.range
+ let path: program.range =
+   src_path(edit paths, edit now, index,
+   run: folder_run);
+ let count: u64 =
+   folder_list(
+   path: paths from path.first until path.last,
+   edit buffer: list) otherwise
+  return;
+ end otherwise
+ mutable start: u64 = 0;
+ while less(start, count) do
+  let after: u64 =
+    config.part_end(text: list, start,
+    last: count, letter: 0);
+  let child: program.range =
+    child_of(edit paths, edit now,
+    folder_run,
+    name: list from start until after);
+  keep_child(edit text, edit paths,
+    edit now, edit left, index, child);
+  set start to add(after, 1);
+ end while
+end function
+
+// `FOLDER/name`, or name in src itself:
+// kept in paths.
+function child_of
+  takes edit paths: slice of u8,
+  edit now: loader,
+  view folder_run: program.range,
+  view name: slice of u8
+  returns program.range
+ let first: u64 = now.path_size;
+ if greater(folder_run.last,
+   folder_run.first) then
+  copy_path(edit paths, edit now,
+    run: folder_run);
+  put_byte(edit paths, edit now,
+    letter: '/');
+ end if
+ _ =
+   put_bytes(edit paths, edit now,
+   bytes: name);
+ return make program.range(first,
+   last: now.path_size);
+end function
+
+// The path to open for run under the
+// src folder of package index: not
+// kept in paths.
+function src_path
+  takes edit paths: slice of u8,
+  edit now: loader, view index: u64,
+  view run: program.range
+  returns program.range
+ let here: folder =
+   now.folders at index otherwise
+  return run;
+ end otherwise
+ let first: u64 = now.path_size;
+ let file_run: program.range =
+   under(edit paths, edit now,
+   relative: here.relative,
+   tail: "src");
+ if greater(run.last, run.first) then
+  put_byte(edit paths, edit now,
+    letter: '/');
+  copy_path(edit paths, edit now, run);
+ end if
+ let whole: program.range =
+   make program.range(
+   first: file_run.first,
+   last: now.path_size);
+ let path: program.range =
+   os_path(edit paths, edit now,
+   file_run: whole);
+ set now.path_size to first;
+ return path;
+end function
+
+// A child of a folder under src: a
+// folder to list, a `.motl` file to
+// keep, or neither.
+function keep_child
+  takes edit text: slice of u8,
+  edit paths: slice of u8,
+  edit now: loader,
+  edit left: folders_left,
+  view index: u64,
+  view child: program.range
+ if is_folder(edit paths, edit now,
+   index, run: child) then
+  set left.runs at left.count to
+    child otherwise
+   return;
+  end otherwise
+  set left.count to add(left.count, 1);
+  return;
+ end if
+ if ends_motl(paths, run: child) then
+  add_file(edit text, edit paths,
+    edit now, index, file_run: child);
+ end if
+end function
+
+// Whether run under src is a folder.
+function is_folder
+  takes edit paths: slice of u8,
+  edit now: loader, view index: u64,
+  view run: program.range returns bool
+ let path: program.range =
+   src_path(edit paths, edit now, index,
+   run);
+ mutable room: array 1 of u8 =
+   fill(value: 0);
+ _ =
+   folder_list(
+   path: paths from path.first until path.last,
+   edit buffer: room) otherwise
+  return not_equal(failure,
+    file_error.not_directory);
+ end otherwise
+ return true;
+end function
+
+// Whether run ends with `.motl`.
+function ends_motl
+  takes view paths: slice of u8,
+  view run: program.range returns bool
+ if less(subtract(run.last, run.first),
+   5) then
+  return false;
+ end if
+ let ending: program.range =
+   make program.range(
+   first: subtract(run.last, 5),
+   last: run.last);
+ return config.text_is(text: paths,
+   run: ending, word: ".motl");
+end function
+
+// Keeps the module file at file under
+// src: its path, with `.` for `/` and
+// no `.motl`, in paths and in text.
+function add_file
+  takes edit text: slice of u8,
+  edit paths: slice of u8,
+  edit now: loader, view index: u64,
+  view file_run: program.range
+ let stem: u64 =
+   subtract(file_run.last, 5);
+ let path_first: u64 = now.path_size;
+ let text_first: u64 = now.text_size;
+ for place in file_run.first until stem
+   do
+  let letter: u8 =
+    dotted(
+    letter: config.byte_of(text: paths,
+    place));
+  put_byte(edit paths, edit now,
+    letter);
+  put_text_byte(edit text, edit now,
+    letter);
+ end for
+ set now.files at now.file_count to make module_file(
+   package: index,
+   path: make program.range(
+   first: path_first,
+   last: now.path_size), file: file_run,
+   spelled: make program.range(
+   first: text_first,
+   last: now.text_size)) otherwise
+  return;
+ end otherwise
+ set now.file_count to
+   add(now.file_count, 1);
+end function
+
+// letter, with `.` for `/`.
+function dotted takes view letter: u8
+  returns u8
+ if equal(letter, '/') then
+  return '.';
+ end if
+ return letter;
+end function
+
+// Adds one byte to text.
+function put_text_byte
+  takes edit text: slice of u8,
+  edit now: loader, view letter: u8
+ set text at now.text_size to
+   letter otherwise
+  return;
+ end otherwise
+ set now.text_size to
+   add(now.text_size, 1);
+end function
+
+// Sorts the module files of package
+// index by path, then checks their
+// names: each part a name and no
+// keyword, then each part spelled
+// later.
+function check_modules
+  takes edit paths: slice of u8,
+  edit now: loader, view index: u64
+  fails config.stop
+ let first: u64 =
+   first_file(now, index);
+ sort_files(paths, edit now, first);
+ for place in first until now.file_count
+   do
+  let found: module_file =
+    now.files at place otherwise
+   return;
+  end otherwise
+  if not(
+    good_parts(paths,
+    run: found.path)) then
+   fail config.stop.bad_module_name;
+  end if
+  pend_parts(edit paths, edit now,
+    found);
+ end for
+end function
+
+// The first module file of package
+// index: they are the last ones listed.
+function first_file
+  takes view now: loader,
+  view index: u64 returns u64
+ mutable first: u64 = now.file_count;
+ while greater(first, 0) do
+  let found: module_file =
+    now.files at subtract(first,
+    1) otherwise
+   return first;
+  end otherwise
+  if not_equal(found.package,
+    index) then
+   return first;
+  end if
+  set first to subtract(first, 1);
+ end while
+ return first;
+end function
+
+// Sorts the module files from first on
+// by their paths' bytes.
+function sort_files
+  takes view paths: slice of u8,
+  edit now: loader, view first: u64
+ for place in first until now.file_count
+   do
+  mutable here: u64 = place;
+  while file_out_of_order(paths, now,
+    here, first) do
+   swap_elements(edit values: now.files,
+     first: here,
+     second: subtract(here, 1));
+   set here to subtract(here, 1);
+  end while
+ end for
+end function
+
+// Whether file here is after first and
+// comes before the one before it.
+function file_out_of_order
+  takes view paths: slice of u8,
+  view now: loader, view here: u64,
+  view first: u64 returns bool
+ if less_or_equal(here, first) then
+  return false;
+ end if
+ return earlier(paths, now, one: here,
+   other: subtract(here, 1));
+end function
+
+// Whether file one's path comes before
+// file other's.
+function earlier
+  takes view paths: slice of u8,
+  view now: loader, view one: u64,
+  view other: u64 returns bool
+ let left: module_file =
+   now.files at one otherwise
+  return false;
+ end otherwise
+ let right: module_file =
+   now.files at other otherwise
+  return false;
+ end otherwise
+ return run_before(paths,
+   one: left.path, other: right.path);
+end function
+
+// Whether the bytes of run one come
+// before those of run other.
+public function run_before
+  takes view paths: slice of u8,
+  view one: program.range,
+  view other: program.range returns bool
+ let size: u64 =
+   minimum(
+   subtract(one.last, one.first),
+   subtract(other.last, other.first));
+ for place in 0 until size do
+  let left: u8 =
+    config.byte_of(text: paths,
+    place: add(one.first, place));
+  let right: u8 =
+    config.byte_of(text: paths,
+    place: add(other.first, place));
+  if not_equal(left, right) then
+   return less(left, right);
+  end if
+ end for
+ return less(
+   subtract(one.last, one.first),
+   subtract(other.last, other.first));
+end function
+
+// Whether each part of a module path is
+// a name and no keyword.
+function good_parts
+  takes view paths: slice of u8,
+  view run: program.range returns bool
+ mutable start: u64 = run.first;
+ while less(start, run.last) do
+  let after: u64 =
+    config.part_end(text: paths, start,
+    last: run.last, letter: '.');
+  let part: program.range =
+    make program.range(first: start,
+    last: after);
+  if not(
+    config.is_name(text: paths,
+    run: part)) then
+   return false;
+  end if
+  let keyword: u64 =
+    words.find_word(
+    list: lexer.keywords, text: paths,
+    first: start, last: after);
+  if not_equal(keyword,
+    words.missing) then
+   return false;
+  end if
+  set start to add(after, 1);
+ end while
+ return true;
+end function
+
+// Each part of a module's path is
+// spelled later, at the start of its
+// file.
+function pend_parts
+  takes edit paths: slice of u8,
+  edit now: loader,
+  view found: module_file
+ let here: folder =
+   now.folders at found.package otherwise
+  return;
+ end otherwise
+ let tail: program.range =
+   under(edit paths, edit now,
+   relative: here.relative,
+   tail: "src/");
+ copy_path(edit paths, edit now,
+   run: found.file);
+ let file_run: program.range =
+   make program.range(first: tail.first,
+   last: now.path_size);
+ let run: program.range = found.spelled;
+ mutable start: u64 = run.first;
+ while less(start, run.last) do
+  let after: u64 =
+    spelled_part_end(paths, found,
+    start);
+  let part: program.range =
+    make program.range(first: start,
+    last: after);
+  add_check(edit now,
+    made: make program.pending_name(
+    run: part, package: found.package,
+    module: 0, line: 1, column: 1),
+    file_run);
+  set start to add(after, 1);
+ end while
+end function
+
+// Where the part of the spelled path of
+// found that starts at start ends: its
+// path has a `.` at the same place.
+function spelled_part_end
+  takes view paths: slice of u8,
+  view found: module_file,
+  view start: u64 returns u64
+ let offset: u64 =
+   subtract(start, found.spelled.first);
+ let after: u64 =
+   config.part_end(text: paths,
+   start: add(found.path.first, offset),
+   last: found.path.last, letter: '.');
+ return add(found.spelled.first,
+   subtract(after, found.path.first));
+end function
+
+// Loads the packages package index
+// uses, each once, and lists them.
+function load_uses
+  takes edit text: slice of u8,
+  edit paths: slice of u8,
+  edit list: slice of u8,
+  edit now: loader, view index: u64
+  fails config.stop
+  recurses package_depth
+ let here: folder =
+   now.folders at index otherwise
+  return;
+ end otherwise
+ set now.loading at now.loading_count to
+   index otherwise
+  return;
+ end otherwise
+ set now.loading_count to
+   add(now.loading_count, 1);
+ for place in 0 until here.settings.use_count
+   do
+  let written: program.range =
+    here.settings.uses at place otherwise
+   return;
+  end otherwise
+  let relative: program.range =
+    tidy(text, edit paths, edit now,
+    base: here.relative, written);
+  let used: u64 =
+    use_folder(edit text, edit paths,
+    edit list, edit now,
+    relative) otherwise fail;
+  add_used(paths, edit now, index,
+    used) otherwise fail;
+ end for
+ set now.loading_count to
+   subtract(now.loading_count, 1);
+end function
+
+// The package in folder relative: one
+// found already, or loaded now.
+function use_folder
+  takes edit text: slice of u8,
+  edit paths: slice of u8,
+  edit list: slice of u8,
+  edit now: loader,
+  view relative: program.range
+  returns u64 fails config.stop
+  recurses package_depth
+ let found: u64 =
+   folder_at(paths, now, relative);
+ if equal(found, words.missing) then
+  return load_package(edit text,
+    edit paths, edit list, edit now,
+    relative) otherwise fail;
+ end if
+ if is_loading(now, index: found) then
+  fail config.stop.bad_config;
+ end if
+ return found;
+end function
+
+// The package found in folder relative,
+// or missing.
+function folder_at
+  takes view paths: slice of u8,
+  view now: loader,
+  view relative: program.range
+  returns u64
+ for place in 0 until now.folder_count
+   do
+  let found: folder =
+    now.folders at place otherwise
+   return words.missing;
+  end otherwise
+  if config.same_run(text: paths,
+    one: found.relative,
+    another: relative) then
+   return place;
+  end if
+ end for
+ return words.missing;
+end function
+
+// Whether package index is being
+// loaded: it uses itself, through
+// others.
+function is_loading
+  takes view now: loader,
+  view index: u64 returns bool
+ for place in 0 until now.loading_count
+   do
+  let found: u64 =
+    now.loading at place otherwise
+   return false;
+  end otherwise
+  if equal(found, index) then
+   return true;
+  end if
+ end for
+ return false;
+end function
+
+// Lists used as used by package index:
+// a library, its name no other
+// package's.
+function add_used
+  takes view paths: slice of u8,
+  edit now: loader, view index: u64,
+  view used: u64 fails config.stop
+ let found: folder =
+   now.folders at used otherwise
+  return;
+ end otherwise
+ if found.settings.runs then
+  fail config.stop.bad_config;
+ end if
+ for place in 0 until now.folder_count
+   do
+  let other: folder =
+    now.folders at place otherwise
+   return;
+  end otherwise
+  let named_alike: bool =
+    config.same_run(text: paths,
+    one: other.name,
+    another: found.name);
+  if and(named_alike,
+    not_equal(place, used)) then
+   fail config.stop.bad_config;
+  end if
+ end for
+ mutable here: folder =
+   now.folders at index otherwise
+  return;
+ end otherwise
+ set here.used at here.used_count to
+   used otherwise
+  return;
+ end otherwise
+ set here.used_count to
+   add(here.used_count, 1);
+ set now.folders at index to
+   here otherwise
+  return;
+ end otherwise
+end function
+
+// The parts of a folder path, while it
+// is made tidy.
+struct parts_kept
+ runs: array 64 of program.range
+ count: u64
+end struct
+
+// `BASE/written`, tidy: no empty or `.`
+// parts, and each `..` after a name
+// takes the name away. Kept in paths.
+function tidy
+  takes view text: slice of u8,
+  edit paths: slice of u8,
+  edit now: loader,
+  view base: program.range,
+  view written: program.range
+  returns program.range
+ let joined: program.range =
+   under(edit paths, edit now,
+   relative: base, tail: "");
+ copy_text(text, edit paths, edit now,
+   run: written);
+ let whole: program.range =
+   make program.range(
+   first: joined.first,
+   last: now.path_size);
+ mutable kept: parts_kept =
+   make parts_kept(
+   runs: fill(value: whole), count: 0);
+ mutable start: u64 = whole.first;
+ while less(start, whole.last) do
+  let after: u64 =
+    config.part_end(text: paths, start,
+    last: whole.last, letter: '/');
+  keep_part(paths, edit kept,
+    part: make program.range(
+    first: start, last: after));
+  set start to add(after, 1);
+ end while
+ return join_parts(edit paths, edit now,
+   kept);
+end function
+
+// Keeps one part of a folder path: none
+// if empty or `.`; a `..` after a name
+// takes the name away.
+function keep_part
+  takes view paths: slice of u8,
+  edit kept: parts_kept,
+  view part: program.range
+ let empty: bool =
+   equal(part.first, part.last);
+ if or(empty,
+   config.text_is(text: paths,
+   run: part, word: ".")) then
+  return;
+ end if
+ let up: bool =
+   config.text_is(text: paths,
+   run: part, word: "..");
+ if and(up,
+   after_name(paths, kept)) then
+  set kept.count to
+    subtract(kept.count, 1);
+  return;
+ end if
+ set kept.runs at kept.count to
+   part otherwise
+  return;
+ end otherwise
+ set kept.count to add(kept.count, 1);
+end function
+
+// Whether the last part kept is a name,
+// not `..`.
+function after_name
+  takes view paths: slice of u8,
+  view kept: parts_kept returns bool
+ if equal(kept.count, 0) then
+  return false;
+ end if
+ let last: program.range =
+   kept.runs at subtract(kept.count,
+   1) otherwise
+  return false;
+ end otherwise
+ return not(
+   config.text_is(text: paths,
+   run: last, word: ".."));
+end function
+
+// The parts kept, joined by `/`, in
+// paths.
+function join_parts
+  takes edit paths: slice of u8,
+  edit now: loader,
+  view kept: parts_kept
+  returns program.range
+ let first: u64 = now.path_size;
+ for place in 0 until kept.count do
+  let part: program.range =
+    kept.runs at place otherwise
+   return make program.range(first,
+     last: now.path_size);
+  end otherwise
+  if greater(place, 0) then
+   put_byte(edit paths, edit now,
+     letter: '/');
+  end if
+  copy_path(edit paths, edit now,
+    run: part);
+ end for
+ return make program.range(first,
+   last: now.path_size);
+end function
+
+// No module of the first package may
+// start with the name of a package it
+// reaches through `uses`.
+public function check_clashes
+  takes view paths: slice of u8,
+  view now: loader fails config.stop
+ for place in 0 until now.file_count do
+  let found: module_file =
+    now.files at place otherwise
+   return;
+  end otherwise
+  if equal(found.package, 0) then
+   check_clash(paths, now,
+     found) otherwise fail;
+  end if
+ end for
+end function
+
+// The first part of found's path is no
+// other package's name.
+function check_clash
+  takes view paths: slice of u8,
+  view now: loader,
+  view found: module_file
+  fails config.stop
+ let after: u64 =
+   config.part_end(text: paths,
+   start: found.path.first,
+   last: found.path.last, letter: '.');
+ let part: program.range =
+   make program.range(
+   first: found.path.first,
+   last: after);
+ for place in 1 until now.folder_count
+   do
+  let other: folder =
+    now.folders at place otherwise
+   return;
+  end otherwise
+  if config.same_run(text: paths,
+    one: other.name, another: part) then
+   fail config.stop.bad_config;
+  end if
+ end for
+end function
+
+// The modules, in module order: the
+// byte order of their full paths,
+// `main` or `front.lexer`. Each file's
+// bytes are read into text. How many.
+public function order_modules
+  takes edit text: slice of u8,
+  edit paths: slice of u8,
+  edit now: loader,
+  edit modules: slice of program.module
+  returns u64 fails config.stop
+ for place in 0 until now.file_count do
+  let module_made: program.module =
+    module_of(edit paths, edit now,
+    place);
+  set modules at place to
+    module_made otherwise
+   fail config.stop.bad_config;
+  end otherwise
+ end for
+ sort_modules(paths, edit modules,
+   count: now.file_count);
+ for place in 0 until now.file_count do
+  read_module(edit text, edit paths,
+    edit now, edit modules,
+    place) otherwise fail;
+ end for
+ return now.file_count;
+end function
+
+// Module file place, its text not read
+// yet: its full path and its file.
+function module_of
+  takes edit paths: slice of u8,
+  edit now: loader, view place: u64
+  returns program.module
+ let found: module_file =
+   now.files at place otherwise
+  return empty_module();
+ end otherwise
+ let here: folder =
+   now.folders at found.package otherwise
+  return empty_module();
+ end otherwise
+ let first: u64 = now.path_size;
+ if greater(found.package, 0) then
+  copy_path(edit paths, edit now,
+    run: here.name);
+  put_byte(edit paths, edit now,
+    letter: '.');
+ end if
+ copy_path(edit paths, edit now,
+   run: found.path);
+ let path: program.range =
+   make program.range(first,
+   last: now.path_size);
+ let file_run: program.range =
+   under(edit paths, edit now,
+   relative: here.relative,
+   tail: "src/");
+ copy_path(edit paths, edit now,
+   run: found.file);
+ return make program.module(path,
+   file: make program.range(
+   first: file_run.first,
+   last: now.path_size),
+   text: make program.range(first: 0,
+   last: 0), tokens: 0, nodes: 0,
+   package: found.package);
+end function
+
+// A module of nothing.
+function empty_module
+  returns program.module
+ let empty: program.range =
+   make program.range(first: 0,
+   last: 0);
+ return make program.module(path: empty,
+   file: empty, text: empty, tokens: 0,
+   nodes: 0, package: 0);
+end function
+
+// Sorts the first count modules by full
+// path.
+function sort_modules
+  takes view paths: slice of u8,
+  edit modules: slice of program.module,
+  view count: u64
+ for place in 0 until count do
+  mutable here: u64 = place;
+  while module_out_of_order(paths,
+    modules, here) do
+   swap_elements(edit values: modules,
+     first: here,
+     second: subtract(here, 1));
+   set here to subtract(here, 1);
+  end while
+ end for
+end function
+
+// Whether module here comes before the
+// one before it.
+function module_out_of_order
+  takes view paths: slice of u8,
+  view modules: slice of program.module,
+  view here: u64 returns bool
+ if equal(here, 0) then
+  return false;
+ end if
+ return module_before(paths, modules,
+   one: here, other: subtract(here, 1));
+end function
+
+// Whether module one's path comes
+// before module other's.
+function module_before
+  takes view paths: slice of u8,
+  view modules: slice of program.module,
+  view one: u64, view other: u64
+  returns bool
+ let left: program.module =
+   modules at one otherwise
+  return false;
+ end otherwise
+ let right: program.module =
+   modules at other otherwise
+  return false;
+ end otherwise
+ return run_before(paths,
+   one: left.path, other: right.path);
+end function
+
+// Reads module place's file into text.
+function read_module
+  takes edit text: slice of u8,
+  edit paths: slice of u8,
+  edit now: loader,
+  edit modules: slice of program.module,
+  view place: u64 fails config.stop
+ mutable found: program.module =
+   modules at place otherwise
+  fail config.stop.bad_config;
+ end otherwise
+ let path: program.range =
+   os_path(edit paths, edit now,
+   file_run: found.file);
+ set found.text to read_into(edit text,
+   edit now,
+   path: paths from path.first until path.last) otherwise fail;
+ set modules at place to found otherwise
+  fail config.stop.bad_config;
+ end otherwise
+end function
+
+// The packages, as the checks need
+// them, into packages: how many.
+public function list_packages
+  takes view now: loader,
+  edit packages: slice of program.package
+  returns u64
+ for place in 0 until now.folder_count
+   do
+  let found: folder =
+    now.folders at place otherwise
+   return place;
+  end otherwise
+  set packages at place to package_of(
+    found,
+    first: equal(place, 0)) otherwise
+   return place;
+  end otherwise
+ end for
+ return now.folder_count;
+end function
+
+// A package found, as the checks need
+// it.
+function package_of
+  takes view found: folder,
+  view first: bool
+  returns program.package
+ mutable used: array 32 of bool =
+   fill(value: false);
+ for place in 0 until found.used_count
+   do
+  let index: u64 =
+    found.used at place otherwise
+   return make program.package(
+     lexicons: found.settings.lexicons,
+     first, name: found.name,
+     glossary: found.glossary, used);
+  end otherwise
+  set used at index to true otherwise
+   return make program.package(
+     lexicons: found.settings.lexicons,
+     first, name: found.name,
+     glossary: found.glossary, used);
+  end otherwise
+ end for
+ return make program.package(
+   lexicons: found.settings.lexicons,
+   first, name: found.name,
+   glossary: found.glossary, used);
+end function
+
+// A loader that found nothing yet.
+public function empty_loader
+  returns loader
+ let empty: program.range =
+   make program.range(first: 0,
+   last: 0);
+ let none_found: config.settings =
+   config.read_settings(text: "",
+   run: empty);
+ let no_folder: folder =
+   make folder(relative: empty,
+   name: empty, settings: none_found,
+   glossary: empty,
+   used: fill(value: 0), used_count: 0);
+ let no_file: module_file =
+   make module_file(package: 0,
+   path: empty, file: empty,
+   spelled: empty);
+ let no_check: program.pending_name =
+   make program.pending_name(run: empty,
+   package: 0, module: 0, line: 0,
+   column: 0);
+ return make loader(base: empty,
+   folders: fill(value: no_folder),
+   folder_count: 0,
+   loading: fill(value: 0),
+   loading_count: 0,
+   files: fill(value: no_file),
+   file_count: 0,
+   checks: fill(value: no_check),
+   check_files: fill(value: empty),
+   check_count: 0,
+   stopped: config.stop.none_stop,
+   problem: 0, text_size: 0,
+   path_size: 0);
+end function
