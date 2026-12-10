@@ -4,11 +4,11 @@ Each row names a choice, the options, and what was decided. Status moves from Op
 
 ## v0.8: epoch 2, the compiler in MotL
 
-**Raised 9 Dec 2026.** Epoch 2 writes the MotL compiler in MotL (ROADMAP.md). Agents write it, Anthony reads it. Each row is shown as code to read in [docs/epoch-2/stage-0.md](docs/epoch-2/stage-0.md). Anthony decided rows 2 to 7 on 9 Dec as picked. Recursion is Leaning: he asked for a shorter limit, and `recurses N` is the pick among the alternatives below.
+**Raised 9 Dec 2026.** Epoch 2 writes the MotL compiler in MotL (ROADMAP.md). Agents write it, Anthony reads it. Each row is shown as code to read in [docs/epoch-2/stage-0.md](docs/epoch-2/stage-0.md). Anthony decided every row on 9 Dec. For recursion he asked for a shorter limit than `at most N deep`; he chose `recurses N` from the alternatives below.
 
 | Decision | Options | Decided | Status |
 | --- | --- | --- | --- |
-| Recursion | Steps kept by hand (today); `recursive` and `at most N deep`; `recursive N function`; `maximum_recursion_depth N`; `depth N`; a limit in `motl.toml`; no limit | A header clause, `recurses 200`, beside `takes`, `returns` and `fails`. Deeper is a trap. Every function in a cycle of calls says it | Leaning |
+| Recursion | Steps kept by hand (today); `recursive` and `at most N deep`; `recursive N function`; `maximum_recursion_depth N`; `depth N`; a limit in `motl.toml`; no limit | A header clause, `recurses 200`, beside `takes`, `returns` and `fails`. Deeper is a trap. Every function in a cycle of calls says it | Decided |
 | Text | Quoted strings only in `print` and `bytes_of` (today); quoted strings as bytes anywhere; a `text` type | Quoted strings as bytes | Decided |
 | Lookup tables | Written in MotL per value type; a built-in table in a region | The built-in table; a missing key must be handled | Decided |
 | Tree numbers | Plain `u64` (today); number types of their own | `number node_id is u32`, which mixes with nothing | Decided |
