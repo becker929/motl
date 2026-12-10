@@ -28,6 +28,7 @@ mod lexer;
 mod lexicon_data;
 mod lsp;
 mod messages;
+mod names;
 mod nfc;
 mod nfc_data;
 mod package;
@@ -134,6 +135,43 @@ pub fn tree(bytes: &[u8]) -> Result<String, CompileError> {
     let (tokens, lex_error) = lexer::lex(&source);
     let module = parser::parse(tokens, &source.chars, lex_error, ast::Ids::default())?;
     Ok(tree::print(&module))
+}
+
+/// `motlc names INPUT`: a file or a package checked as `motlc test`
+/// checks it, and what each name in it means (`names.rs`). `Ok` holds the
+/// table, or for a first error that isn't a name error, its code alone.
+/// With `declarations`, only steps 3 to 5 run, and the table is theirs.
+pub fn names(input: &str, declarations: bool) -> Result<Result<String, String>, CompileError> {
+    let checked = if std::path::Path::new(input).is_dir() {
+        words::reset();
+        package::load(input, false).and_then(|(cfg, modules)| {
+            if declarations {
+                check::check_declarations(modules, false)
+            } else {
+                check::check(modules, false, cfg.program, true)
+            }
+        })
+    } else {
+        let Ok(bytes) = std::fs::read(input) else {
+            return Ok(Err(String::new()));
+        };
+        words::reset();
+        words::single_file();
+        let module = package::module(&bytes, "main".to_string(), None, input.to_string(), ast::Ids::default());
+        module.and_then(|module| {
+            if declarations {
+                check::check_declarations(vec![module], true)
+            } else {
+                check::check(vec![module], true, true, true)
+            }
+        })
+    };
+    match checked {
+        Ok(program) if declarations => Ok(Ok(names::declarations(&program))),
+        Ok(program) => Ok(Ok(names::table(&program))),
+        Err(e) if names::is_name_code(&e.code) => Err(e),
+        Err(e) => Ok(Err(e.code)),
+    }
 }
 
 /// Checks a `motl.toml` file's text and nothing else, for the fuzzer.

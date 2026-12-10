@@ -685,7 +685,20 @@ pub fn check(modules: Vec<ModInfo>, single_file: bool, program: bool, testing: b
 /// [`check`], keeping the program when it finds an error: its tables then
 /// hold what the checks learned before it. The language server uses them.
 pub fn check_keeping(modules: Vec<ModInfo>, single_file: bool, program: bool, testing: bool) -> (Program, Result<()>) {
-    let mut p = Program {
+    let mut p = new_program(modules, single_file);
+    let checked = checks(&mut p, program, testing);
+    (p, checked)
+}
+
+/// Steps 3 to 5 only (`motlc names --declarations`).
+pub fn check_declarations(modules: Vec<ModInfo>, single_file: bool) -> Result<Program> {
+    let mut p = new_program(modules, single_file);
+    declare(&mut p).map(|()| p)
+}
+
+/// The tables before any check: the built-in structs and choices.
+fn new_program(modules: Vec<ModInfo>, single_file: bool) -> Program {
+    Program {
         modules,
         structs: BUILTIN_STRUCTS
             .iter()
@@ -719,49 +732,12 @@ pub fn check_keeping(modules: Vec<ModInfo>, single_file: bool, program: bool, te
         struct_of: HashMap::new(),
         annot: Annot::default(),
         single_file,
-    };
-    let checked = checks(&mut p, program, testing);
-    (p, checked)
+    }
 }
 
 fn checks(p: &mut Program, program: bool, testing: bool) -> Result<()> {
     let in_module = |p: &Program, m: usize, r: Result<()>| r.map_err(|e| p.error_in(m, e));
-
-    // Step 3: use declarations.
-    for m in 0..p.modules.len() {
-        let r = check_uses(p, m);
-        in_module(p, m, r)?;
-    }
-    if let Some((m, e)) = module_cycle(p) {
-        return Err(p.error_in(m, e));
-    }
-
-    // Step 4: item names.
-    for m in 0..p.modules.len() {
-        let r = item_names(p, m);
-        in_module(p, m, r)?;
-    }
-    for (m, module) in p.modules.iter().enumerate() {
-        let mut seen: HashMap<&str, Pos> = HashMap::new();
-        for item in &module.ast.items {
-            if let Item::Test(t) = item {
-                if let Some(first) = seen.get(t.desc.as_str()) {
-                    let line = first.line.to_string();
-                    let e = CompileError::new("duplicate_test", t.pos, &[("desc", &t.desc), ("line", &line)]);
-                    return Err(p.error_in(m, e));
-                }
-                seen.insert(&t.desc, t.pos);
-            }
-        }
-    }
-
-    // Step 5: structs and enums.
-    for m in 0..p.modules.len() {
-        let r = declarations(p, m);
-        in_module(p, m, r)?;
-    }
-    recursive_types(p)?;
-
+    declare(p)?;
     struct_literals(p);
 
     // Signatures, quietly, so calls can be checked before their callee.
@@ -925,6 +901,48 @@ fn checks(p: &mut Program, program: bool, testing: bool) -> Result<()> {
         info.cycle = Some(cycle);
     }
     Ok(())
+}
+
+/// Steps 3 to 5 of SPEC.md section 11.1: `use` lines, item names, and
+/// the fields and variants of structs and choices. `motlc names
+/// --declarations` stops after them.
+fn declare(p: &mut Program) -> Result<()> {
+    let in_module = |p: &Program, m: usize, r: Result<()>| r.map_err(|e| p.error_in(m, e));
+
+    // Step 3: use declarations.
+    for m in 0..p.modules.len() {
+        let r = check_uses(p, m);
+        in_module(p, m, r)?;
+    }
+    if let Some((m, e)) = module_cycle(p) {
+        return Err(p.error_in(m, e));
+    }
+
+    // Step 4: item names.
+    for m in 0..p.modules.len() {
+        let r = item_names(p, m);
+        in_module(p, m, r)?;
+    }
+    for (m, module) in p.modules.iter().enumerate() {
+        let mut seen: HashMap<&str, Pos> = HashMap::new();
+        for item in &module.ast.items {
+            if let Item::Test(t) = item {
+                if let Some(first) = seen.get(t.desc.as_str()) {
+                    let line = first.line.to_string();
+                    let e = CompileError::new("duplicate_test", t.pos, &[("desc", &t.desc), ("line", &line)]);
+                    return Err(p.error_in(m, e));
+                }
+                seen.insert(&t.desc, t.pos);
+            }
+        }
+    }
+
+    // Step 5: structs and enums.
+    for m in 0..p.modules.len() {
+        let r = declarations(p, m);
+        in_module(p, m, r)?;
+    }
+    recursive_types(p)
 }
 
 /// For each node, the cycle of calls it is in, by number: nodes that
