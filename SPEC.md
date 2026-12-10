@@ -271,7 +271,7 @@ The first statement, value or type deeper than level 200 is `nesting_too_deep`, 
 | `f32` `f64` | IEEE 754 binary32 and binary64 | `float`, `double` |
 | `bool` | `true`, `false` | `bool` |
 | `array N of T` | a fixed array of N values of type T | compiler's choice |
-| `slice of T` | a slice: a view of part of an array, parameters only | compiler's choice |
+| `slice of T` | a slice: a view of part of an array, as a parameter or a `let` | compiler's choice |
 | `optional T` | an optional: `some value` or `none` | compiler's choice |
 | a struct name | a struct value | compiler's choice |
 | a choice name | one of the choice's variants | compiler's choice |
@@ -285,7 +285,7 @@ Every type except the handles is a **value type**: assigning or passing it copie
 
 - `N` in `array N of T` is an `INT` from 1 to 4294967295. Otherwise `bad_array_size` at the `INT`.
 - `T` in `array N of T`, `slice of T` and `queue of T` is any value type except a slice. `T` in `optional T` is any value type except a slice or an optional. A slice there is `slice_position`; an optional there is `unknown_type` at `T` (`optional optional i64` is at the second `optional`).
-- A slice type is legal only as the type of a parameter, or of a `mutable` whose value is `region_take(...)` (section 9.6). Anywhere else: `slice_position` at the `slice`.
+- A slice type is legal only as the type of a parameter, of a `let` (section 7.3), or of a `mutable` whose value is `region_take(...)` (section 9.6). Anywhere else: `slice_position` at the `slice`.
 - A handle type is legal only as the type of a parameter, a function result, or a `mutable`. Inside an array, struct field, optional, queue or constant, or as a `let`: `handle_in_value` at the type's name. A handle parameter must be `inout` or `sink`: otherwise `mode_mismatch` at the parameter's name.
 - A struct may not contain itself, directly or through other structs, arrays, optionals or the data of a choice's variants: `recursive_type` at the type of the field that leads into the cycle, in the struct or variant declared first (in module order and source order) among those in the cycle; if it has several such fields, the first.
 - A type name is a built-in type, a struct or choice declared in this module, or `module.name` for a `public` struct or choice of a used module. Otherwise `unknown_type`.
@@ -459,10 +459,13 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 
 ### 7.3 Slices
 
-- A slice is made only as an argument, written `place from lo until hi` (half-open: `lo` up to but not including `hi`), where `place` is an array (any variable, parameter or constant) or a slice parameter. Elsewhere: `slice_position` at the `from`. `lo` and `hi` are `u64` (narrower unsigned types widen). At run time `lo ≤ hi ≤ length(place)`, or the program traps `bounds`.
+- A slice is made only as an argument or as the value of a `let` (below), written `place from lo until hi` (half-open: `lo` up to but not including `hi`), where `place` is an array (any variable, parameter or constant) or a slice parameter. Elsewhere: `slice_position` at the `from`. `lo` and `hi` are `u64` (narrower unsigned types widen). At run time `lo ≤ hi ≤ length(place)`, or the program traps `bounds`.
 - A slice parameter may also be passed on whole, by name, to another slice parameter. So may an array of the slice's element type: a variable, parameter, constant, or element or field of one, written without `from`. It is a slice of the whole array: `total(values: numbers)` is `total(values: numbers from 0 until length(values: numbers))`. For `inout`, the array must be a place, as for any `inout` argument.
 - A slice argument has the type `slice of T`. Passed to a parameter that isn't a slice, it is `type_mismatch` at the argument, like any other wrong type (`print(text: buffer from 0 until 4)`: use `print_bytes`).
 - For an `inout` slice parameter, the argument is `inout place from lo until hi` and the place must be changeable (a `mutable` or an `inout` parameter). Writing `set buffer at index to value;` inside the callee changes the caller's array.
+- **Naming a slice.** A `let` may name a slice: `let window: slice of f32 = samples from 2 until 6;`. Its value is what a `slice of T` parameter that isn't `inout` takes: `place from lo until hi`, a slice variable by name, a whole array of `T`, or for `slice of u8` a string (section 6). Anything else is `type_mismatch`, as for an argument. The name is a slice like a parameter: index it, loop over it, take its `length`, slice it again, and pass it on to a parameter that isn't `inout`. It is a `let`, so its elements can't be set through it (`not_assignable`), and it can't be passed `inout` (`not_a_place`).
+- **What a named slice views can't change while it is visible.** The root of its value, the first name of `place`, is fixed from the `let` to the end of the `let`'s block: setting any part of the root, or passing it `inout`, is `not_assignable` at the root's name (`not_assignable.viewed`). So the slice always holds what it held when it was named, whether the program reads the array through it or by its own name. A string or a constant never changes, and a slice of a slice is fixed through the first: the root of `window from 0 until 2` is `window`, and `samples` stays fixed while `window` is visible. To change the array, end the block first, or move the work with the slice into a function.
+- A slice named from a slice that a region gave (section 9.6) belongs to that region too: once the region is released, using it is `handle_used_after_close.slice`.
 - Indexing: `values at index` on an array or slice, where `index` is `u64` (narrower unsigned types widen; a signed index is `type_mismatch`). Indexing anything else: `not_indexable` at the `at`.
 - **An index is proven or handled.** `values at index` is *proven* in range when one of these holds, where `values` is compared as written up to its `at`:
   1. `index` is an integer literal and `values` is an array longer than it.
@@ -741,7 +744,7 @@ A **region** is memory reserved while the program runs, for data whose size is k
 
 `region_take` gives a slice, and a slice from a region is held by a `mutable` declared with its type: `mutable samples: slice of f32 = region_take(inout memory, count: frames) otherwise ... end otherwise`. The declared type gives T, any value type. That is the only place `region_take` may appear: anywhere else it is `slice_position` at its name (`slice_position.take`). A `mutable` declared `slice of T` with any other value is `slice_position` at `slice`, as before.
 
-Such a variable does what a slice parameter does: index it, `set` its elements, loop over it with `for`, take its `length`, take a slice of it with `from ... until`, and pass it on as a slice, `inout` to change its elements. It is never copied, returned or stored: `set samples to ...` is `not_assignable` at `samples` (`not_assignable.slice`), and a slice type is legal nowhere else. Every element starts at zero: integers 0, floats `0.0`, `false`, `none`, a choice's first variant with its data zero, and so on inside arrays and structs.
+Such a variable does what a slice parameter does: index it, `set` its elements, loop over it with `for`, take its `length`, take a slice of it with `from ... until`, and pass it on as a slice, `inout` to change its elements. It is never copied, returned or stored: `set samples to ...` is `not_assignable` at `samples` (`not_assignable.slice`). A `let` may name a slice of it (section 7.3). Every element starts at zero: integers 0, floats `0.0`, `false`, `none`, a choice's first variant with its data zero, and so on inside arrays and structs.
 
 Its memory belongs to the region. Once the region is released (or passed on with `sink`), using a slice taken from it is `handle_used_after_close` at the slice's name (`handle_used_after_close.slice`), by the handle walk (section 11.3). Memory is taken in order and never given back on its own: the whole region is released at once. A path that ends in `exit` releases nothing.
 
@@ -872,7 +875,7 @@ For each function and test, walk the body in source order, keeping a state (live
 
 - A `mutable` holding a handle starts live after its statement.
 - An argument `sink name`, labeled or not, or `return name;`: if `name` is consumed, `handle_used_after_close`; otherwise it becomes consumed. An argument `inout name` when consumed: `handle_used_after_close`.
-- A `mutable` whose value is `region_take(inout memory, ...)` is a slice of `memory`. Wherever a path starts with its name, if `memory` is consumed: `handle_used_after_close.slice` at the name.
+- A `mutable` whose value is `region_take(inout memory, ...)` is a slice of `memory`, and so is a `let` whose value is a path that starts with the name of a slice of `memory`. Wherever a path starts with its name, if `memory` is consumed: `handle_used_after_close.slice` at the name.
 - `if`: walk the then-block, then the else-block (if any), each from the state before the `if`. Then merge the branches that don't end: if they disagree on any handle, `handle_maybe_closed` at `if`. If all branches end, the code after is unreachable anyway. `match` works the same over its arms, in order.
 - `while` and `for`: walk the body from the state before the loop. A handle declared outside the loop must have its starting state at the body's end and at each `break` and `continue` inside it (not inside a nested loop): otherwise `handle_closed_in_loop` there.
 - At `return`, `fail`, `break` and `continue`: every handle that is live and declared in a scope this statement leaves (for `return` and `fail`: all of them) is `handle_not_closed` at the keyword. The handle returned by `return name;` is consumed first.

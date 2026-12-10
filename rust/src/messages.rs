@@ -1160,6 +1160,12 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "not_assignable.let_slice",
+        message: r#"`${name}` is a slice named with `let` on line ${line}, so nothing can change through it."#,
+        help: r#"A named slice only reads. Set the array it views by the array's own name, after the block that holds `${name}` ends, or pass the array `inout` to a function."#,
+        names: false,
+    },
+    Template {
         key: "not_assignable.parameter",
         message: r#"`${name}` is a parameter, and parameters can't change unless they are `inout`."#,
         help: r#"Copy it into a variable first: `mutable current: ${t} = ${name};`. To change the caller's value, declare it `inout ${name}: ${t}`."#,
@@ -1199,6 +1205,12 @@ pub const TEMPLATES: &[Template] = &[
         key: "not_assignable.slice_parameter",
         message: r#"`${name}` is an `inout` slice, so its elements can change, but it can't be set to another slice."#,
         help: r#"Set its elements one at a time: `set ${name} at index to value;`."#,
+        names: false,
+    },
+    Template {
+        key: "not_assignable.viewed",
+        message: r#"`${name}` can't change while `${view}`, a slice of it named on line ${line}, is visible."#,
+        help: r#"A named slice keeps what it held when it was named. Change `${name}` after the block that holds `${view}` ends, or move the work with `${view}` into a function."#,
         names: false,
     },
     Template {
@@ -1336,7 +1348,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "type_mismatch.string",
         message: r#"A string can only be bytes where a `slice of u8` is expected, or the argument of `print` or `bytes_of`."#,
-        help: r#"Text as data is bytes: `let word: array 5 of u8 = bytes_of(text: "hello");`."#,
+        help: r#"Text as data is bytes. Name it as a slice, `let word: slice of u8 = "hello";`, or keep it in an array: `let word: array 5 of u8 = bytes_of(text: "hello");`."#,
         names: false,
     },
     Template {
@@ -1575,14 +1587,14 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "slice_position.type",
-        message: r#"A slice type can only be a parameter's type, or that of a `mutable` that takes memory from a region."#,
-        help: r#"Slices are views into arrays, made for one call. Store data in an array, `array 64 of u8`, or take it from a region: `mutable samples: slice of f32 = region_take(inout memory, count: 64) otherwise ...`."#,
+        message: r#"A slice type can only be the type of a parameter, a `let`, or a `mutable` that takes memory from a region."#,
+        help: r#"Slices are views into arrays. Name one with `let`: `let window: slice of u8 = buffer from 0 until 4;`. Store data in an array, `array 64 of u8`, or take it from a region: `mutable samples: slice of f32 = region_take(inout memory, count: 64) otherwise ...`."#,
         names: false,
     },
     Template {
         key: "slice_position.value",
-        message: r#"A slice can only be made as an argument of a call."#,
-        help: r#"Pass it straight to a function: `parse(text: buffer from 0 until count)`. To keep the data, copy it into an array."#,
+        message: r#"A slice can only be made as an argument of a call, or as the value of a `let` declared `slice of T`."#,
+        help: r#"Pass it straight to a function, `parse(text: buffer from 0 until count)`, or name it: `let text: slice of u8 = buffer from 0 until count;`. To keep the data, copy it into an array."#,
         names: false,
     },
     Template {

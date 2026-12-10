@@ -1,0 +1,84 @@
+// expect: exit 0
+// A let names a slice (SPEC.md section
+// 7.3): part of an array, a slice of a
+// slice, a whole array, a string, or a
+// region's memory. What it views can't
+// change while it is visible.
+function total
+  takes values: slice of f32 returns f32
+ mutable sum: f32 = 0.0;
+ for value in values do
+  set sum to add(sum, value);
+ end for
+ return sum;
+end function
+
+function show_window
+  takes samples: array 8 of f32
+ let window: slice of f32 =
+   samples from 2 until 6;
+ let inner: slice of f32 =
+   window from 1 until 3;
+ let whole: slice of f32 = samples;
+ print_f32(
+   value: total(values: window));
+ print(text: " ");
+ print_f32(value: total(values: inner));
+ print(text: " ");
+ print_u64(
+   value: length(values: whole));
+ print(text: "\n");
+ let count: u64 =
+   length(values: window);
+ for index in 0 until count do
+  print_f32(value: window at index);
+  print(text: " ");
+ end for
+ print(text: "\n");
+end function
+
+function show_region
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  return;
+ end otherwise
+ mutable letters: slice of u8 =
+   region_take(inout memory,
+   count: 4) otherwise
+  region_release(sink memory);
+  return;
+ end otherwise
+ for index in 0 until length(
+   values: letters) do
+  let letter: u8 = convert index to u8;
+  set letters at index to
+    add('a', letter);
+ end for
+ let head: slice of u8 =
+   letters from 1 until 3;
+ print_bytes(bytes: head);
+ print(text: "\n");
+ region_release(sink memory);
+end function
+
+function main
+ mutable samples: array 8 of f32 =
+   fill(value: 1.5);
+ set samples at 3 to 4.0;
+ show_window(samples);
+ let word: slice of u8 = "named\n";
+ print_bytes(bytes: word);
+ if true then
+  let first: slice of f32 =
+    samples from 0 until 1;
+  print_f32(
+    value: total(values: first));
+  print(text: "\n");
+ end if
+ // The block that held `first` ended,
+ // so `samples` may change again.
+ set samples at 0 to 2.5;
+ print_f32(value: samples at 0);
+ print(text: "\n");
+ show_region();
+end function

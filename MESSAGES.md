@@ -1186,6 +1186,11 @@ H: If it should change, change it somewhere, like `set ${name} to ...;`. If it s
 M: `${name}` was declared with `let` on line ${line}, so it can't change.
 H: To change it, declare it with `mutable`: `mutable ${name}: ${t} = ...;`.
 
+[not_assignable.let_slice]
+# A set on a named slice, a let declared slice of T, or on one of its elements.
+M: `${name}` is a slice named with `let` on line ${line}, so nothing can change through it.
+H: A named slice only reads. Set the array it views by the array's own name, after the block that holds `${name}` ends, or pass the array `inout` to a function.
+
 [not_assignable.parameter]
 M: `${name}` is a parameter, and parameters can't change unless they are `inout`.
 H: Copy it into a variable first: `mutable current: ${t} = ${name};`. To change the caller's value, declare it `inout ${name}: ${t}`.
@@ -1216,6 +1221,11 @@ H: Set its elements one at a time: `set ${name} at index to value;`.
 # set on a whole inout slice parameter, ${name}.
 M: `${name}` is an `inout` slice, so its elements can change, but it can't be set to another slice.
 H: Set its elements one at a time: `set ${name} at index to value;`.
+
+[not_assignable.viewed]
+# A set on, or an inout argument of, ${name} while ${view}, a let slice of it named on line ${line}, is visible.
+M: `${name}` can't change while `${view}`, a slice of it named on line ${line}, is visible.
+H: A named slice keeps what it held when it was named. Change `${name}` after the block that holds `${view}` ends, or move the work with `${view}` into a function.
 
 [not_assignable.arm_binding]
 # A set on the name a when gives a variant's data with as.
@@ -1333,7 +1343,7 @@ H: It is written ${signature}.
 [type_mismatch.string]
 # A string anywhere other than an argument.
 M: A string can only be bytes where a `slice of u8` is expected, or the argument of `print` or `bytes_of`.
-H: Text as data is bytes: `let word: array 5 of u8 = bytes_of(text: "hello");`.
+H: Text as data is bytes. Name it as a slice, `let word: slice of u8 = "hello";`, or keep it in an array: `let word: array 5 of u8 = bytes_of(text: "hello");`.
 
 [type_mismatch.condition]
 M: The condition of `${kw}` must be `bool`, but this is ${actual}.
@@ -1543,12 +1553,12 @@ H: The calls run at the same time, so a variable that one of them may change can
 
 ```
 [slice_position.type]
-M: A slice type can only be a parameter's type, or that of a `mutable` that takes memory from a region.
-H: Slices are views into arrays, made for one call. Store data in an array, `array 64 of u8`, or take it from a region: `mutable samples: slice of f32 = region_take(inout memory, count: 64) otherwise ...`.
+M: A slice type can only be the type of a parameter, a `let`, or a `mutable` that takes memory from a region.
+H: Slices are views into arrays. Name one with `let`: `let window: slice of u8 = buffer from 0 until 4;`. Store data in an array, `array 64 of u8`, or take it from a region: `mutable samples: slice of f32 = region_take(inout memory, count: 64) otherwise ...`.
 
 [slice_position.value]
-M: A slice can only be made as an argument of a call.
-H: Pass it straight to a function: `parse(text: buffer from 0 until count)`. To keep the data, copy it into an array.
+M: A slice can only be made as an argument of a call, or as the value of a `let` declared `slice of T`.
+H: Pass it straight to a function, `parse(text: buffer from 0 until count)`, or name it: `let text: slice of u8 = buffer from 0 until count;`. To keep the data, copy it into an array.
 
 [slice_position.take]
 # region_take anywhere but the value of a mutable declared slice of T. The error is at region_take.

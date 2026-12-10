@@ -356,6 +356,12 @@ impl<'p> Machine<'p> {
         match &s.kind {
             StatementKind::Declare { name, init, otherwise, .. } => match self.handled(f, s, init, otherwise.as_ref())? {
                 Ok(v) => {
+                    // An array named whole as a slice is a view of all of
+                    // it (SPEC.md section 7.3).
+                    let v = match (&v, self.p.annot.decl.get(s.id)) {
+                        (Value::Array(all), Some(Type::Slice(_))) => v.view(0, all.len()).ok_or_else(|| bug(s.pos))?,
+                        _ => v,
+                    };
                     f.locals.push((name, v));
                     Ok(Flow::Next)
                 }

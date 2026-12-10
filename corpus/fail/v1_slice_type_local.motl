@@ -1,4 +1,4 @@
-// expect: error slice_position 3:15
+// expect: error type_mismatch 4:4
 function main
  let numbers: slice of u8 =
    fill(value: 0);

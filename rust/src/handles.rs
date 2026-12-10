@@ -222,6 +222,15 @@ impl Walk<'_> {
                         }
                     }
                 }
+                // a `let` slice of a region's slice is that region's too
+                // (SPEC.md section 7.3)
+                if let ExprKind::Path(viewed) = &init.kind {
+                    if !*mutable {
+                        if let Some(region) = self.slices.get(&viewed.root).cloned() {
+                            self.slices.insert(name.clone(), region);
+                        }
+                    }
+                }
                 if *mutable {
                     if let Some(&(owned, kind)) = self.handles.get(name) {
                         state.push(Handle { name: name.clone(), owned, kind, consumed: None });

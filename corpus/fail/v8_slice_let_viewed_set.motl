@@ -1,0 +1,12 @@
+// expect: error not_assignable 9:6
+// What a named slice views can't change
+// while the slice is visible.
+function main
+ mutable samples: array 8 of f32 =
+   fill(value: 1.5);
+ let window: slice of f32 =
+   samples from 2 until 6;
+ set samples at 0 to 2.0;
+ print_u64(
+   value: length(values: window));
+end function

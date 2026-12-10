@@ -1,2 +1,2 @@
 error: type_mismatch at 3:8: A string can only be bytes where a `slice of u8` is expected, or the argument of `print` or `bytes_of`.
-  help: Text as data is bytes: `let word: array 5 of u8 = bytes_of(text: "hello");`.
+  help: Text as data is bytes. Name it as a slice, `let word: slice of u8 = "hello";`, or keep it in an array: `let word: array 5 of u8 = bytes_of(text: "hello");`.

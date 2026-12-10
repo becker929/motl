@@ -1,2 +1,2 @@
-error: slice_position at 3:18: A slice type can only be a parameter's type, or that of a `mutable` that takes memory from a region.
-  help: Slices are views into arrays, made for one call. Store data in an array, `array 64 of u8`, or take it from a region: `mutable samples: slice of f32 = region_take(inout memory, count: 64) otherwise ...`.
+error: slice_position at 3:18: A slice type can only be the type of a parameter, a `let`, or a `mutable` that takes memory from a region.
+  help: Slices are views into arrays. Name one with `let`: `let window: slice of u8 = buffer from 0 until 4;`. Store data in an array, `array 64 of u8`, or take it from a region: `mutable samples: slice of f32 = region_take(inout memory, count: 64) otherwise ...`.

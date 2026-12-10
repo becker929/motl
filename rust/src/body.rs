@@ -123,6 +123,9 @@ pub struct Fx<'a> {
     /// The `let` locals whose value is `length(values: V)`, by index: what
     /// `length_of` gives for that call, which the local stands for.
     lengths: HashMap<usize, (String, Option<u64>)>,
+    /// Each `let` that names a slice, and the local its value views: that
+    /// local can't change while the slice is visible (SPEC.md section 7.3).
+    views: Vec<(usize, usize)>,
     /// Set when the last index of a handled value was not proven.
     index_handled: bool,
     errs: Errors,
@@ -137,6 +140,23 @@ pub struct Fx<'a> {
 /// A plain place, not a slice of one: it may be passed whole as a slice.
 fn whole_array(e: &Expr) -> bool {
     matches!(&e.kind, ExprKind::Path(p) if !matches!(p.parts.last(), Some(PathPart::Slice { .. })))
+}
+
+/// The first name of a named slice's value: the variable it views.
+fn view_root(init: &Expr) -> Option<&str> {
+    match &init.kind {
+        ExprKind::Path(p) => Some(p.root.as_str()),
+        ExprKind::Int(_)
+        | ExprKind::Float
+        | ExprKind::Str(_)
+        | ExprKind::Bool(_)
+        | ExprKind::None
+        | ExprKind::Some(_)
+        | ExprKind::Convert { .. }
+        | ExprKind::Array(_)
+        | ExprKind::Call { .. }
+        | ExprKind::Struct { .. } => None,
+    }
 }
 
 /// `slice of u8`, where a string stands for its bytes (SPEC.md section 6).
@@ -381,6 +401,7 @@ impl<'a> Fx<'a> {
             loops: 0,
             proofs: Vec::new(),
             lengths: HashMap::new(),
+            views: Vec::new(),
             index_handled: false,
             errs: Errors::default(),
             calls: Vec::new(),
@@ -485,6 +506,16 @@ impl<'a> Fx<'a> {
             Some(scope) => scope.push(index),
             None => self.bug(Pos::START),
         }
+    }
+
+    /// `not_assignable.viewed` when a named slice of local `root` is
+    /// visible: the local can't change then (SPEC.md section 7.3).
+    fn viewed(&mut self, root: usize, pos: Pos) {
+        let in_scope = |i: usize| self.scopes.iter().any(|s| s.contains(&i));
+        let Some(&(view, _)) = self.views.iter().find(|&&(v, r)| r == root && in_scope(v)) else { return };
+        let (Some(r), Some(v)) = (self.locals.get(root), self.locals.get(view)) else { return };
+        let (name, view_name, line) = (r.name.clone(), v.name.clone(), v.pos.line.to_string());
+        self.report("not_assignable.viewed", pos, &[("name", &name), ("view", &view_name), ("line", &line)]);
     }
 
     // ----- unknown names -----
@@ -1296,6 +1327,7 @@ impl<'a> Fx<'a> {
                 Some("not_assignable.slice_parameter")
             }
             LocalKind::Var | LocalKind::Param(Mode::Inout) => None,
+            LocalKind::Let if matches!(local.ty, Type::Slice(_)) => Some("not_assignable.let_slice"),
             LocalKind::Let => Some("not_assignable.let"),
             LocalKind::Param(_) => Some("not_assignable.parameter"),
             LocalKind::For => Some("not_assignable.for_variable"),
@@ -1305,6 +1337,8 @@ impl<'a> Fx<'a> {
         if let Some(key) = key {
             let v: Vec<(&str, &str)> = vars.iter().map(|(k, v)| (*k, v.as_str())).collect();
             self.report(key, pos, &v);
+        } else {
+            self.viewed(i, pos);
         }
         let Some(local) = self.local_mut(i, pos) else { return Type::Unknown };
         local.changed = true;
@@ -1938,8 +1972,9 @@ impl<'a> Fx<'a> {
         let place = self.visible(&path.root).filter(|&i| {
             self.locals.get(i).is_some_and(|l| matches!(l.kind, LocalKind::Var | LocalKind::Param(Mode::Inout)))
         });
-        if place.is_none() {
-            self.report("not_a_place.inout", arg.expr.pos, &[]);
+        match place {
+            None => self.report("not_a_place.inout", arg.expr.pos, &[]),
+            Some(i) => self.viewed(i, arg.expr.pos),
         }
         let t = self.expr(&arg.expr, Some(pty), Ex { slice_ok, handle_ok: true, ..Ex::default() });
         if let Some(local) = place.and_then(|i| self.local_mut(i, arg.expr.pos)) {
@@ -2467,7 +2502,10 @@ impl<'a> Fx<'a> {
                 self.name_check(name, *name_pos, "variable");
                 // `mutable samples: slice of f32 = region_take(...)` (SPEC.md section 9.6)
                 let taking = *mutable && matches!(ty.kind, TypeExprKind::Slice(_)) && is_region_take(init);
-                let place = if taking {
+                // `let window: slice of f32 = samples from 2 until 6;`
+                // names a slice (SPEC.md section 7.3).
+                let viewing = !*mutable && matches!(ty.kind, TypeExprKind::Slice(_));
+                let place = if taking || viewing {
                     TypePlace::Param
                 } else if *mutable {
                     TypePlace::Var
@@ -2488,12 +2526,19 @@ impl<'a> Fx<'a> {
                     None => {
                         if handle_var && !is_call {
                             self.expr(init, Some(&t), Ex { handle_ok: true, ..top });
+                        } else if viewing && whole_array(init) {
+                            // a slice variable, or an array named whole, as
+                            // a slice parameter takes it
+                            let got = self.expr(init, Some(&t), Ex { slice_ok: true, ..top });
+                            if !got.widens_to(&t) && !array_of(&got, &t) {
+                                self.mismatch(&got, &t, &Want::Decl(name), init.pos);
+                            }
                         } else {
-                            self.value(init, &t, Want::Decl(name), top);
+                            self.value(init, &t, Want::Decl(name), Ex { slice_ok: viewing, ..top });
                         }
                     }
                     Some(oc) => {
-                        let ex = Ex { handled: true, handle_ok: handle_var && !is_call, ..top };
+                        let ex = Ex { handled: true, handle_ok: handle_var && !is_call, slice_ok: viewing, ..top };
                         self.index_handled = false;
                         let got = self.expr(init, Some(&t), ex);
                         binding = self.handled(s, init, oc, &got, Some(&t), Want::Decl(name));
@@ -2515,6 +2560,11 @@ impl<'a> Fx<'a> {
                 let local = self.add_local(name, *name_pos, kind, t, ty.text.clone());
                 if let Some(length) = length {
                     self.lengths.insert(local, length);
+                }
+                if viewing {
+                    if let Some(root) = view_root(init).and_then(|r| self.visible(r)) {
+                        self.views.push((local, root));
+                    }
                 }
                 self.flush()?;
                 if let Some(oc) = otherwise {
