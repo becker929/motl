@@ -16,18 +16,18 @@
 // standard error, as motlc names it.
 use front.checks;
 use front.lexer;
+use front.nodes;
+use front.parser;
+use front.problem;
+use front.reader;
+use front.report;
 use front.words;
-use parser;
 use printer;
 use source;
 
 // A region's first block: more blocks
 // come as it is taken from.
 constant region_start: u64 = 1_048_576;
-
-// How many frames the parser may hold:
-// about two a level.
-constant frame_count: u64 = 4_096;
 
 // What the command line asks for.
 struct asked
@@ -420,19 +420,23 @@ function format_bytes
    count: add(four, 16)) otherwise
   exit(code: 2);
  end otherwise
- mutable frames: slice of parser.frame =
-   region_take(inout memory,
-   count: frame_count) otherwise
-  exit(code: 2);
- end otherwise
  let lexed: lexer.lexed =
    lexer.lex(text, inout tokens,
    inout comments, inout points,
    inout work);
- let parsed: parser.state =
+ let count: u64 = lexed.tokens;
+ let room: u64 = nodes.tree_size(count);
+ mutable tree: slice of nodes.node =
+   region_take(inout memory,
+   count: room) otherwise
+  exit(code: 2);
+ end otherwise
+ let stopped: problem.problem =
+   parser.lexing_problem(text, tokens,
+   count, inout points, inout work);
+ let parsed: reader.reader =
    parser.parse(text, inout tokens,
-   count: lexed.tokens, inout frames,
-   lexing: lexed.problem);
+   inout tree, count, stopped);
  if options.why then
   explain(path, parsed);
   return 0;
@@ -471,49 +475,25 @@ function no_parse
  return bad;
 end function
 
-constant codes: array of u8 =
-  bytes_of(
-  text: "syntax_error literal_overflow nesting_too_deep bad_whitespace illegal_character ascii_operator bad_number bad_identifier bad_string bad_char internal_error");
-
 // The first error, as `error: CODE at
 // LINE:COLUMN`.
 function explain
   takes path: slice of u8,
-  parsed: parser.state
+  parsed: reader.reader
  print_bytes(bytes: path);
  if not(parsed.failed) then
   print(text: ": parses\n");
   return;
  end if
  print(text: ": error: ");
- let index: u64 =
-   convert parsed.problem to u64;
- print_word(list: codes, index);
+ report.print_code(
+   key: parsed.problem.key);
  print(text: " at ");
- print_u64(value: parsed.line);
+ print_u64(value: parsed.problem.line);
  print(text: ":");
- print_u64(value: parsed.column);
+ print_u64(
+   value: parsed.problem.column);
  print(text: "\n");
-end function
-
-// Prints the word at index in list,
-// words with a space between.
-function print_word
-  takes list: slice of u8, index: u64
- mutable start: u64 = 0;
- mutable count: u64 = 0;
- while less(start,
-   length(values: list)) do
-  let after: u64 =
-    words.word_end(list, start);
-  if equal(count, index) then
-   print_bytes(
-     bytes: list from start until after);
-   return;
-  end if
-  set count to add(count, 1);
-  set start to add(after, 1);
- end while
 end function
 
 // Prints the stored form, into a buffer

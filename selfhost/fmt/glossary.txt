@@ -150,6 +150,7 @@ started: has begun
 starter: a token that begins a line of the stored form
 state: where a process has got to
 statement: one step of a function's body
+stopped: ended by a problem
 stops: ends what came before
 stored: as the stored form keeps it
 strict: taking more as wrong

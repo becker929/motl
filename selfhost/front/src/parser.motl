@@ -597,8 +597,14 @@ function struct_item
  mutable place: listed =
    listed.first_field;
  while true do
+  if reader.next_is_name(tokens,
+    now) then
+   reader.starter(inout tokens,
+     inout now,
+     depth: 1) otherwise fail;
+  end if
   let field: nodes.node_id =
-    read_field(inout tokens, inout tree,
+    read_field(tokens, inout tree,
     inout now, owner: name,
     place) otherwise fail;
   nodes.attach(inout tree, parent: item,
@@ -616,20 +622,15 @@ function struct_item
  return item;
 end function
 
-// A field of the struct owner, on its
-// own line.
+// A field of the struct or variant
+// owner: a name and its type.
 function read_field
-  takes inout tokens: slice of lexer.token,
+  takes tokens: slice of lexer.token,
   inout tree: slice of nodes.node,
   inout now: reader.reader,
   owner: nodes.token_id, place: listed
   returns nodes.node_id
   fails reader.parse_error
- if reader.next_is_name(tokens,
-   now) then
-  reader.starter(inout tokens,
-    inout now, depth: 1) otherwise fail;
- end if
  set now.problem.name to
    problem.one_token(place: owner);
  let name: nodes.token_id =
@@ -730,7 +731,7 @@ function read_variant
   set now.problem.name to
     problem.one_token(place: name);
   let field: nodes.node_id =
-    read_field(inout tokens, inout tree,
+    read_field(tokens, inout tree,
     inout now, owner: name,
     place: listed.variant_field) otherwise fail;
   nodes.attach(inout tree,
