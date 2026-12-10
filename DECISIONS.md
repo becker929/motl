@@ -2,6 +2,24 @@
 
 Each row names a choice, the options, and what was decided. Status moves from Open to Leaning to Decided, or to Dropped. The project is early, so a decision can still be reversed if using it shows it is wrong.
 
+## v0.8: epoch 2, the compiler in MotL
+
+**Raised 9 Dec 2026.** Epoch 2 writes the MotL compiler in MotL (ROADMAP.md). Agents write it, Anthony reads it. Each row is shown as code to read in [docs/epoch-2/stage-0.md](docs/epoch-2/stage-0.md). Every row waits for Anthony.
+
+| Decision | Options | Claude's pick | Status |
+| --- | --- | --- | --- |
+| Recursion | Steps kept by hand (today); `recursive` with `at most N deep`; recursion with no limit | `recursive` with a limit; deeper is a trap | Open |
+| Text | Quoted strings only in `print` and `bytes_of` (today); quoted strings as bytes anywhere; a `text` type | Quoted strings as bytes | Open |
+| Lookup tables | Written in MotL per value type; a built-in table in a region | The built-in table; a missing key must be handled | Open |
+| Tree numbers | Plain `u64` (today); number types of their own | `number node_id is u32`, which mixes with nothing | Open |
+| Packages that use packages | None (today); folders on this disk; versions and downloads | Folders only | Open |
+| Standard error | None (today); `print_error` | `print_error` | Open |
+| Listing a folder | None (today); `folder_list`, sorted | `folder_list`, sorted | Open |
+| Naming a slice | Not in a `let` (today); allowed | Allowed | Open |
+| A safety check in a `let` | Inside the `if` only (today); a `let` proves it while nothing changes | Allowed | Open |
+| Leaving out a label | Same name only (today); more | Keep today's rule | Open |
+| Slices inside structs | No (today); yes, with lifetime rules | Later | Open |
+
 ## v0.7: phase 6, retiring Live
 
 **Taken 9 Dec 2026.** Anthony asked Claude to go on through the plan on its own defaults (ROADMAP.md). Every v0.7 row below is Claude's default. Phase 6 asks for one zpkt track made end to end without Live. A survey of zpkt (9 Dec) ranked what its seven steps still need from Live: audio clips (step I, collage, and step III, arrange), insert effects with groups, buses and sidechain (steps IV and V), warping, a chain on the main (step VI), real instruments, each pad's own processing, more automation targets, larger limits, and resampling.
