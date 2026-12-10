@@ -1,0 +1,15 @@
+// expect: error unproven_index 13:27
+// A condition on a mutable index proves
+// nothing, kept in a let or not: the
+// index could change after the let.
+function main
+ let values: array 4 of u8 =
+   fill(value: 1);
+ mutable place: u64 = 0;
+ set place to 2;
+ let count: u64 = length(values);
+ let inside: bool = less(place, count);
+ if inside then
+  print_u64(value: values at place);
+ end if
+end function

@@ -126,6 +126,9 @@ pub struct Fx<'a> {
     /// Each `let` that names a slice, and the local its value views: that
     /// local can't change while the slice is visible (SPEC.md section 7.3).
     views: Vec<(usize, usize)>,
+    /// Each `let` declared `bool` whose value says something: what it says
+    /// when true, and when false (SPEC.md section 7.3).
+    held: HashMap<usize, (Vec<Proof>, Vec<Proof>)>,
     /// Set when the last index of a handled value was not proven.
     index_handled: bool,
     errs: Errors,
@@ -402,6 +405,7 @@ impl<'a> Fx<'a> {
             proofs: Vec::new(),
             lengths: HashMap::new(),
             views: Vec::new(),
+            held: HashMap::new(),
             index_handled: false,
             errs: Errors::default(),
             calls: Vec::new(),
@@ -1114,6 +1118,15 @@ impl<'a> Fx<'a> {
     /// section 7.3): `less(index, B)` true is a guard; `and` true and `or`
     /// false say what both their conditions say; `not` turns true to false.
     fn facts(&self, cond: &Expr, holds: bool) -> Vec<Proof> {
+        // a condition kept in a `let`
+        if let ExprKind::Path(p) = &cond.kind {
+            if p.parts.is_empty() {
+                if let Some((yes, no)) = self.visible(&p.root).and_then(|i| self.held.get(&i)) {
+                    return if holds { yes.clone() } else { no.clone() };
+                }
+            }
+            return Vec::new();
+        }
         if let ExprKind::Call { callee, args, .. } = &cond.kind {
             if callee.parts.is_empty() && self.visible(&callee.root).is_none() {
                 match (callee.root.as_str(), holds, args.as_slice()) {
@@ -2564,6 +2577,14 @@ impl<'a> Fx<'a> {
                 if viewing {
                     if let Some(root) = view_root(init).and_then(|r| self.visible(r)) {
                         self.views.push((local, root));
+                    }
+                }
+                // `let inside: bool = less(index, count);` keeps what the
+                // condition says, for wherever `inside` is read.
+                if !*mutable && otherwise.is_none() && self.locals.get(local).is_some_and(|l| l.ty == Type::Bool) {
+                    let held = (self.facts(init, true), self.facts(init, false));
+                    if !held.0.is_empty() || !held.1.is_empty() {
+                        self.held.insert(local, held);
                     }
                 }
                 self.flush()?;

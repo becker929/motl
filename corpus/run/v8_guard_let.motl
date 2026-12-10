@@ -1,0 +1,61 @@
+// expect: exit 0
+// A condition kept in a let proves an
+// index as the condition would, where
+// the let is read (SPEC.md section
+// 7.3).
+function value_at
+  takes values: slice of u8, index: u64
+  returns u8
+ let count: u64 = length(values);
+ let inside: bool = less(index, count);
+ if inside then
+  return values at index;
+ end if
+ return 0;
+end function
+
+// Two guards in one name, and the guard
+// after an if that leaves.
+function pair_sum
+  takes first: slice of u8,
+  second: slice of u8, index: u64
+  returns u64
+ let first_count: u64 =
+   length(values: first);
+ let second_count: u64 =
+   length(values: second);
+ let in_first: bool =
+   less(index, first_count);
+ let in_second: bool =
+   less(index, second_count);
+ let both: bool =
+   and(in_first, in_second);
+ if not(both) then
+  return 0;
+ end if
+ let left: u64 = first at index;
+ let right: u64 = second at index;
+ return add(left, right);
+end function
+
+function main
+ let word: slice of u8 = "abc";
+ print_u64(
+   value: value_at(values: word,
+   index: 1));
+ print(text: " ");
+ print_u64(
+   value: value_at(values: word,
+   index: 9));
+ print(text: " ");
+ let sum: u64 =
+   pair_sum(first: "ab", second: "xyz",
+   index: 1);
+ print_u64(value: sum);
+ print(text: " ");
+ let missing: u64 =
+   pair_sum(first: "ab", second: "xyz",
+   index: 2);
+ print_u64(value: missing);
+ print(text: "\n");
+end function
