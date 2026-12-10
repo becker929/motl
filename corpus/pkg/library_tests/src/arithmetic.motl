@@ -1,20 +1,20 @@
-public function square takes number: i64
+public function square takes amount: i64
   returns i64
- return multiply(number, number);
+ return multiply(amount, amount);
 end function
 
-function cube takes number: i64
+function cube takes amount: i64
   returns i64
- let squared: i64 = square(number);
- return multiply(number, squared);
+ let squared: i64 = square(amount);
+ return multiply(amount, squared);
 end function
 
 test "squares"
- let got: i64 = square(number: 4);
+ let got: i64 = square(amount: 4);
  expect_equal(got, expected: 16);
 end test
 
 test "cubes"
- let got: i64 = cube(number: 2);
+ let got: i64 = cube(amount: 2);
  expect_equal(got, expected: 9);
 end test

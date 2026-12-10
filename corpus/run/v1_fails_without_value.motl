@@ -4,20 +4,20 @@ choice check_error
 end choice
 
 function require_positive
-  takes number: i64 fails check_error
- if less(number, 0) then
+  takes amount: i64 fails check_error
+ if less(amount, 0) then
   fail check_error.negative;
  end if
 end function
 
 function main
- require_positive(number: 5) otherwise
+ require_positive(amount: 5) otherwise
   print(text: "five failed\n");
   return;
  end otherwise
  print(text: "five ok\n");
- let number: i64 = negate(5);
- require_positive(number) otherwise
+ let amount: i64 = negate(5);
+ require_positive(amount) otherwise
   print_bool(
     value: equal(failure,
     check_error.negative));

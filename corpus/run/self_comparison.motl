@@ -1,9 +1,9 @@
 // expect: exit 0
 function main
- let number: i64 = 4;
- let same: bool = equal(number, number);
+ let amount: i64 = 4;
+ let same: bool = equal(amount, amount);
  print_bool(value: same);
- let below: bool = less(number, number);
+ let below: bool = less(amount, amount);
  print_bool(value: below);
  print(text: "\n");
 end function

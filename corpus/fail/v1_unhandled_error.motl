@@ -3,15 +3,15 @@ choice parse_error
  bad
 end choice
 
-function parse takes number: i64
+function parse takes amount: i64
   returns u64 fails parse_error
- if less(number, 0) then
+ if less(amount, 0) then
   fail parse_error.bad;
  end if
  return 1;
 end function
 
 function main
- let value: u64 = parse(number: 1);
+ let value: u64 = parse(amount: 1);
  print_u64(value);
 end function

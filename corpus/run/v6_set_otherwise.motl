@@ -10,21 +10,21 @@ choice problem
  worse
 end choice
 
-function value_of takes number: u64
+function value_of takes amount: u64
   returns u64 fails problem
- if equal(number, 0) then
+ if equal(amount, 0) then
   fail problem.bad;
  end if
- if equal(number, 1) then
+ if equal(amount, 1) then
   fail problem.worse;
  end if
- return number;
+ return amount;
 end function
 
-function find takes number: u64
+function find takes amount: u64
   returns optional u64
- if less(number, 5) then
-  return some add(number, 10);
+ if less(amount, 5) then
+  return some add(amount, 10);
  end if
  return none;
 end function
@@ -34,11 +34,11 @@ function sum
   returns u64 fails problem
  mutable total: u64 = 0;
  set total to value_of(
-   number: first) otherwise fail;
+   amount: first) otherwise fail;
  set total to add(total, 1);
  mutable second_value: u64 = 0;
  set second_value to value_of(
-   number: second) otherwise fail;
+   amount: second) otherwise fail;
  return add(total, second_value);
 end function
 
@@ -56,7 +56,7 @@ function fill_values
    fill(value: 7);
  for index in 0 until length(values) do
   set values at index to
-    value_of(number: index) otherwise
+    value_of(amount: index) otherwise
    show(code: failure);
    continue;
   end otherwise
@@ -68,9 +68,9 @@ function fill_values
  print(text: "\n");
 end function
 
-function show_found takes number: u64
+function show_found takes amount: u64
  mutable found: u64 = 0;
- set found to find(number) otherwise
+ set found to find(amount) otherwise
   print(text: "none\n");
   return;
  end otherwise
@@ -106,8 +106,8 @@ function main
  print_u64(value: total);
  print(text: "\n");
  fill_values();
- show_found(number: 2);
- show_found(number: 9);
+ show_found(amount: 2);
+ show_found(amount: 9);
  mutable values: array 2 of u64 =
    array(20, 30);
  pick(values, place: 1);

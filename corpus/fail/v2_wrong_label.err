@@ -1,2 +1,2 @@
-error: wrong_label at 3:12: Expected the label `value` here, found `number`.
+error: wrong_label at 3:12: Expected the label `value` here, found `amount`.
   help: Each argument is labeled with its parameter's name, in order: `print_i64 takes value: i64`.

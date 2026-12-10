@@ -18,13 +18,13 @@ function is_prime takes value: i64
 end function
 
 function main
- mutable number: i64 = 2;
- while less(number, 50) do
-  if is_prime(value: number) then
-   print_i64(value: number);
+ mutable amount: i64 = 2;
+ while less(amount, 50) do
+  if is_prime(value: amount) then
+   print_i64(value: amount);
    print(text: " ");
   end if
-  set number to add(number, 1);
+  set amount to add(amount, 1);
  end while
  print(text: "\n");
 end function

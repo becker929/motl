@@ -1,9 +1,9 @@
 // expect: error not_assignable 3
-function helper takes number: i64
- set number to 2;
- print_i64(value: number);
+function helper takes amount: i64
+ set amount to 2;
+ print_i64(value: amount);
 end function
 
 function main
- helper(number: 1);
+ helper(amount: 1);
 end function

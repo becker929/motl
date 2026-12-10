@@ -1,18 +1,18 @@
 // expect: error else_not_ending 18:2
 // A handler on `set` must end, as on
 // `let` (SPEC.md sections 8.3, 8.4).
-function value_of takes number: u64
+function value_of takes amount: u64
   returns u64 fails format_error
- if equal(number, 0) then
+ if equal(amount, 0) then
   fail format_error.no_room;
  end if
- return number;
+ return amount;
 end function
 
 function main
  mutable total: u64 = 1;
  set total to
-   value_of(number: 0) otherwise
+   value_of(amount: 0) otherwise
   print(text: "no room\n");
   set total to 0;
  end otherwise

@@ -27,7 +27,7 @@ function bytes_total
 end function
 
 // Each value is its place plus `base`.
-function number
+function amount
   takes inout values: slice of u64,
   base: u64
  let count: u64 = length(values);
@@ -61,7 +61,7 @@ function main
   region_release(sink memory);
   return;
  end otherwise
- number(inout values: first, base: 0);
+ amount(inout values: first, base: 0);
  // 32 bytes don't fit in the 16 left: a
  // second block of 64
  mutable second: slice of u64 =
@@ -71,7 +71,7 @@ function main
   region_release(sink memory);
   return;
  end otherwise
- number(inout values: second, base: 10);
+ amount(inout values: second, base: 10);
  // 1000 bytes: a block of 1000, so 1128
  // in all
  mutable bytes: slice of u8 =

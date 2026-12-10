@@ -1,9 +1,9 @@
 // expect: error recursion 4
-function forever takes number: i64
+function forever takes amount: i64
   returns i64
- return forever(number);
+ return forever(amount);
 end function
 
 function main
- print_i64(value: forever(number: 1));
+ print_i64(value: forever(amount: 1));
 end function

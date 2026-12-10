@@ -1,15 +1,15 @@
 // expect: exit 0
 function main
- mutable number: i64 = 0;
+ mutable amount: i64 = 0;
  while true do
-  set number to add(number, 1);
-  if less(number, 3) then
+  set amount to add(amount, 1);
+  if less(amount, 3) then
    continue;
   end if
-  if greater(number, 5) then
+  if greater(amount, 5) then
    break;
   end if
-  print_i64(value: number);
+  print_i64(value: amount);
  end while
  print(text: "\n");
 end function

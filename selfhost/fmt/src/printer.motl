@@ -164,7 +164,7 @@ function piece_size
  if not(is_number(found)) then
   return plain;
  end if
- let number: digits =
+ let amount: digits =
    digits_of(text, first: found.first,
    last: found.last);
  let groups: u64 =
@@ -177,7 +177,7 @@ function piece_size
    add(add(prefix, number.count),
    groups);
  return add(whole,
-   fraction_size(text, number,
+   fraction_size(text, amount,
    last: found.last));
 end function
 
@@ -185,7 +185,7 @@ end function
 // no `_`.
 function fraction_size
   takes text: slice of u8,
-  number: digits, last: u64 returns u64
+  amount: digits, last: u64 returns u64
  mutable size: u64 = 0;
  for place in number.point until last do
   if not_equal(
@@ -209,7 +209,7 @@ function put_piece
     bytes: text from found.first until found.last);
   return;
  end if
- let number: digits =
+ let amount: digits =
    digits_of(text, first: found.first,
    last: found.last);
  put_bytes(inout out, inout done,
@@ -234,14 +234,14 @@ function put_piece
   set left to subtract(left, 1);
  end for
  put_fraction(text, inout out,
-   inout done, number,
+   inout done, amount,
    last: found.last);
 end function
 
 function put_fraction
   takes text: slice of u8,
   inout out: slice of u8,
-  inout done: printed, number: digits,
+  inout done: printed, amount: digits,
   last: u64
  for place in number.point until last do
   let letter: u8 =
@@ -280,13 +280,13 @@ function gap
  // `0 .place` keeps its space:
  // `0.place`
  // would read as a number
- let number: bool =
+ let amount: bool =
    equal(one.kind,
    lexer.token_kind.integer);
  let dot: bool =
    is_sign(found: other,
    sign: lexer.mark.dot);
- if and(number, dot) then
+ if and(amount, dot) then
   return 1;
  end if
  let closing: bool =

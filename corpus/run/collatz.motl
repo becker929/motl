@@ -1,19 +1,19 @@
 // expect: exit 0
-function next takes number: i64
+function next takes amount: i64
   returns i64
- if equal(remainder(number, 2), 0) then
-  return divide_truncate(number, 2);
+ if equal(remainder(amount, 2), 0) then
+  return divide_truncate(amount, 2);
  end if
- let product: i64 = multiply(number, 3);
+ let product: i64 = multiply(amount, 3);
  return add(product, 1);
 end function
 
 function steps takes start: i64
   returns i64
- mutable number: i64 = start;
+ mutable amount: i64 = start;
  mutable count: i64 = 0;
- while not_equal(number, 1) do
-  set number to next(number);
+ while not_equal(amount, 1) do
+  set amount to next(amount);
   set count to add(count, 1);
  end while
  return count;

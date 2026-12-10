@@ -3,14 +3,14 @@
 // counts are `u64`; one with a `negate`
 // in a bound counts in `i64` (SPEC.md
 // section 5.2).
-function twice takes number: u64
+function twice takes amount: u64
   returns u64
- return multiply(number, 2);
+ return multiply(amount, 2);
 end function
 
 function main
- for number in 1 until 6 do
-  print_u64(value: twice(number));
+ for amount in 1 until 6 do
+  print_u64(value: twice(amount));
   print(text: " ");
  end for
  print(text: "\n");

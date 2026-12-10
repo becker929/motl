@@ -353,7 +353,7 @@ end function
 
 // Where an integer's digits are, and in
 // what radix.
-struct number
+struct integer
  first: u64
  last: u64
  radix: u64
@@ -363,9 +363,9 @@ end struct
 // place, or one ending at missing.
 function prefixed
   takes text: slice of u8, place: u64,
-  prefix: u8, radix: u64 returns number
- let none_found: number =
-   make number(first: 0, last: missing,
+  prefix: u8, radix: u64 returns integer
+ let none_found: integer =
+   make integer(first: 0, last: missing,
    radix);
  if not_equal(byte_at(text, place),
    '0') then
@@ -384,7 +384,7 @@ function prefixed
  let last: u64 =
    digits(text, place: start, radix,
    group);
- return make number(first: start, last,
+ return make integer(first: start, last,
    radix);
 end function
 
@@ -410,10 +410,10 @@ end function
 // integer, or one ending at missing.
 function integer_at
   takes text: slice of u8, place: u64
-  returns number
- mutable found: array 4 of number =
+  returns integer
+ mutable found: array 4 of integer =
    fill(
-   value: make number(first: 0,
+   value: make integer(first: 0,
    last: missing, radix: 10));
  set found at 0 to prefixed(text, place,
    prefix: 'x', radix: 16);
@@ -422,7 +422,7 @@ function integer_at
  set found at 2 to prefixed(text, place,
    prefix: 'b', radix: 2);
  let plain: u64 = decimal(text, place);
- set found at 3 to make number(
+ set found at 3 to make integer(
    first: place, last: plain,
    radix: 10);
  for candidate in found do
@@ -434,14 +434,14 @@ function integer_at
    return candidate;
   end if
  end for
- return make number(first: 0,
+ return make integer(first: 0,
    last: missing, radix: 10);
 end function
 
 // Whether the digits overflow a u64.
 function overflows
-  takes text: slice of u8, found: number
-  returns bool
+  takes text: slice of u8,
+  found: integer returns bool
  mutable value: u64 = 0;
  for place in found.first until found.last
    do
@@ -1296,7 +1296,7 @@ function token_at_place
     kind: token_kind.float,
     first: place, last: floating);
  end if
- let whole: number =
+ let whole: integer =
    integer_at(text, place);
  if not_equal(whole.last, missing) then
   mutable found: token =

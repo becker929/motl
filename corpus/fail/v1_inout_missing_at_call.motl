@@ -4,7 +4,7 @@ function bump takes inout count: i64
 end function
 
 function main
- mutable number: i64 = 0;
- bump(count: number);
- print_i64(value: number);
+ mutable amount: i64 = 0;
+ bump(count: amount);
+ print_i64(value: amount);
 end function

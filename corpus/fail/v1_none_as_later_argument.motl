@@ -1,7 +1,7 @@
 // expect: error type_mismatch 4:18
 function main
- let number: i64 = 1;
- if less(number, none) then
+ let amount: i64 = 1;
+ if less(amount, none) then
   print(text: "x");
  end if
 end function
