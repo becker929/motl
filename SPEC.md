@@ -625,8 +625,11 @@ The runtime is the program's whole view of the OS. Each function below is a buil
 |---|---|
 | `write_standard_output` | `takes bytes: slice of u8 returns u64 fails io_error` — writes directly, after flushing the print buffer |
 | `read_standard_input` | `takes inout buffer: slice of u8, timeout_milliseconds: u32 returns u64 fails input_error` — reads what is waiting on standard input, at most `length(values: buffer)` bytes, waiting at most `timeout_milliseconds` for the first (0: no limit); returns the count, 0 at the end of the input |
+| `print_error` | `takes text: slice of u8` — writes `text` to standard error now, after flushing the print buffer |
 
 `read_standard_input` writes the bytes it reads at the start of `buffer`, and leaves the rest of it as it was. With nothing to read in time, it fails with `timed_out` and reads nothing. A line typed at a terminal arrives whole, newline included; from a pipe, the bytes come as they were written, so a line may arrive in pieces. It doesn't flush the print buffer.
+
+`print_error` is for messages about the run, apart from its output: a compiler prints C on standard output and its errors here. Like `print`, it adds no newline, and it traps `io` if it can't write. It isn't buffered: standard output is flushed first, then `text` is written whole, so the two keep their order on a terminal.
 
 ### 9.2 Files
 
@@ -799,7 +802,7 @@ An **audio device** plays blocks of samples as a program writes them, at the dev
 
 - A program (a single file, or a package of kind `program`) must have a function `main` in its module `main`, with no parameters, no result type and no `fails`. None: `missing_main` at the end position of the main module's file (or `motl.toml:1:1` if the package has no `src/main.motl`). One with parameters, a result or `fails`: `bad_main` at its name. For `motlc test`, a missing `main` is not an error, but a `main` that exists must still be valid (`bad_main`). A library doesn't need `main`; if its module `main` has a function named `main`, the same rules apply to it.
 - The call graph (user functions and tests) must have no cycles, including a function calling itself. A call from F to G is part of a cycle if G can reach F through calls. Otherwise `recursion` at the name, in the call, of the first call in check order that is part of a cycle.
-- Output to stdout is buffered by the runtime and flushed at program end, at `exit`, before `write_standard_output`, and at a trap.
+- Output to stdout is buffered by the runtime and flushed at program end, at `exit`, before `write_standard_output` and `print_error`, and at a trap.
 - A trap flushes stdout, writes `trap: KIND\n` to stderr, and exits with status 101. `KIND` is `overflow`, `divide_by_zero`, `exit_range`, `bounds`, `shift_range`, `conversion`, `io` or `thread` (section 8.7). For `expect` and `expect_equal` the line has a location and, for `expect_equal`, the values:
 
 ```

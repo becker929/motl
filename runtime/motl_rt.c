@@ -133,6 +133,16 @@ void motl_print_bytes(const uint8_t *bytes, uint64_t len) {
     out_leave();
 }
 
+void motl_print_error(const uint8_t *bytes, uint64_t len) {
+    bool ok;
+    out_enter();
+    flush_out();
+    /* uint8_t and char have the same representation. */
+    ok = write_fd_all(2, (const char *)bytes, (size_t)len);
+    out_leave();
+    if (!ok) trap_named("io");
+}
+
 /* Decimal digits of mag, most significant first, into digits[]; returns the count. */
 static size_t u64_digits(uint64_t mag, char digits[20]) {
     char rev[20];

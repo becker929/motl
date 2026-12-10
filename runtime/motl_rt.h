@@ -76,6 +76,9 @@ void motl_print_bool(bool value);
 void motl_print_f32(float value);
 void motl_print_f64(double value);
 void motl_print_bytes(const uint8_t *bytes, uint64_t len);
+/* print_error: flushes the print buffer, then writes every byte to
+ * standard error, unbuffered. A failed write traps "io". */
+void motl_print_error(const uint8_t *bytes, uint64_t len);
 __attribute__((noreturn)) void motl_exit_now(int64_t code);
 
 static inline void motl_exit(int64_t code) {

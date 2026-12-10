@@ -96,7 +96,9 @@ def observe(compiler, src, work):
         return 'test %d' % status, out, errtext
     if status == 101 and errtext.startswith('trap: '):
         return 'trap %s' % errtext.split()[1], out, errtext
-    if status not in range(256) or errtext.strip():
+    # A program that writes to standard error on purpose (print_error) has
+    # a NAME.err beside it, which locks the text; any other is a crash.
+    if status not in range(256) or (errtext.strip() and not os.path.exists(side_file(src, 'err'))):
         return 'crash %s' % status, errtext[:800], errtext
     return 'exit %d' % status, out, errtext
 

@@ -1,0 +1,19 @@
+// expect: exit 0
+// print_error writes to standard
+// error now, after the print buffer
+// (SPEC.md section 9.1).
+constant message: array 13 of u8 =
+  bytes_of(text: "careful: one\n");
+
+constant last: array 5 of u8 =
+  bytes_of(text: "two\n\n");
+
+function main
+ print(text: "before\n");
+ print_error(text: message);
+ print(text: "after\n");
+ let half: u64 = 3;
+ print_error(
+   text: last from 0 until half);
+ print_error(text: last from 3 until 3);
+end function

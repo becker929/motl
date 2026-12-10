@@ -273,6 +273,22 @@ impl Output {
         }
     }
 
+    /// `print_error` (SPEC.md section 9.1): the buffer, then `bytes` to
+    /// standard error, now. False if either write failed: the caller traps
+    /// `io`.
+    pub fn print_error(&mut self, bytes: &[u8]) -> bool {
+        if self.flush().is_err() {
+            return false;
+        }
+        if self.test_errors.is_none() {
+            if let Sink::Process(_) = self.sink {
+                return std::io::stderr().write_all(bytes).is_ok();
+            }
+        }
+        self.error(bytes);
+        true
+    }
+
     /// Keeps what is written to standard error from now on.
     pub fn keep_errors(&mut self) {
         self.test_errors = Some(Vec::new());

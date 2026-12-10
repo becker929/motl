@@ -4,7 +4,7 @@ Programs every compiler must handle identically. `make test` runs them all again
 
 | Directory | Built with | First line | Also |
 |---|---|---|---|
-| `run/` | `motlc FILE` | `// expect: exit N` | `NAME.out`: the exact stdout |
+| `run/` | `motlc FILE` | `// expect: exit N` | `NAME.out`: the exact stdout; `NAME.err`, if present: the exact stderr, which is otherwise empty |
 | `trap/` | `motlc FILE` | `// expect: trap KIND` | `NAME.out`: stdout before the trap; `NAME.err`, if present: the exact stderr |
 | `fail/` | `motlc FILE` | `// expect: error CODE LINE` or `LINE:COL` | `NAME.err`, if present: the exact two lines |
 | `test/` | `motlc test FILE` | `// expect: test STATUS` | `NAME.out`: the test program's exact stdout |

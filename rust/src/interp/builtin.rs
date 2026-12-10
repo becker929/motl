@@ -429,6 +429,12 @@ fn runtime(m: &mut Machine<'_>, name: &str, values: &mut [Value], pos: Pos, modu
             print(m, &bytes(values, 0, pos)?)?;
             ok(Value::Void)
         }
+        "print_error" => {
+            if !m.out.print_error(&bytes(values, 0, pos)?) {
+                return Err(trap("io"));
+            }
+            ok(Value::Void)
+        }
         "print_f32" => {
             let x = values.first().and_then(Value::f32).ok_or_else(|| bug(pos))?;
             print(m, float::text(f64::from(x), true).as_bytes())?;
