@@ -58,7 +58,7 @@ fn int_c(v: i128, k: IntK) -> String {
 
 /// The `type_names` key of a type that needs a C definition: arrays (0),
 /// optionals (1), read-only slices by element type (2) and structs (3).
-/// Slices an `inout` parameter can write through are 4.
+/// Slices an `edit` parameter can write through are 4.
 fn type_key(t: &Type) -> Option<(u8, Type)> {
     match t {
         Type::Array(..) => Some((0, t.clone())),
@@ -86,9 +86,9 @@ fn type_key(t: &Type) -> Option<(u8, Type)> {
 #[derive(Clone)]
 struct LocalE {
     ty: Type,
-    /// Held by pointer: an inout parameter that is not a slice.
+    /// Held by pointer: an edit parameter that is not a slice.
     ptr: bool,
-    /// A slice whose C struct has a non-const pointer (an inout slice
+    /// A slice whose C struct has a non-const pointer (an edit slice
     /// parameter).
     mutable_slice: bool,
 }
@@ -296,9 +296,9 @@ impl<'a> Em<'a> {
                 let name = format!("struct {prefix}{}", s.name.replace('.', "_0"));
                 let mut fields = Vec::new();
                 for (k, (f, ft)) in s.fields.iter().enumerate() {
-                    // an `inout` slice field's elements change (SPEC.md section 5.4)
-                    let inout = s.inout.get(k).copied().unwrap_or(false);
-                    let c = match (ft, inout) {
+                    // an `edit` slice field's elements change (SPEC.md section 5.4)
+                    let edit = s.edit.get(k).copied().unwrap_or(false);
+                    let c = match (ft, edit) {
                         (Type::Slice(e), true) => self.slice_cty(e, true),
                         (_, _) => self.name_of(ft),
                     };
@@ -519,16 +519,16 @@ impl<'a> Em<'a> {
     }
 
     /// A view's fields (SPEC.md section 5.4): each slice as its C struct,
-    /// mutable for an `inout` field. A slice only reads its root, so no
+    /// mutable for an `edit` field. A slice only reads its root, so no
     /// later value changes it.
     fn view_values(&mut self, id: usize, exprs: &[&Expr]) -> Vec<String> {
         let p = self.p;
         let Some(s) = p.structs.get(id) else { return Vec::new() };
         let mut out = Vec::new();
         for (k, e) in exprs.iter().enumerate() {
-            let inout = s.inout.get(k).copied().unwrap_or(false);
+            let edit = s.edit.get(k).copied().unwrap_or(false);
             let v = if matches!(s.fields.get(k).map(|f| &f.1), Some(Type::Slice(_))) {
-                self.slice_arg(e, inout)
+                self.slice_arg(e, edit)
             } else {
                 let v = self.expr(e);
                 self.snapshot(v, e, exprs.iter().skip(k + 1).any(|x| contains_call(x)))
@@ -869,10 +869,10 @@ impl<'a> Em<'a> {
 
     fn arg(&mut self, arg: &Arg, mode: Mode, pty: &Type, later_call: bool) -> String {
         match (mode, pty) {
-            (Mode::Let, Type::Slice(_)) => self.slice_arg(&arg.expr, false),
-            (Mode::Inout, Type::Slice(_)) => self.slice_arg(&arg.expr, true),
-            (Mode::Inout, _) => format!("&{}", self.expr(&arg.expr)),
-            (Mode::Let | Mode::Sink, _) => {
+            (Mode::View, Type::Slice(_)) => self.slice_arg(&arg.expr, false),
+            (Mode::Edit, Type::Slice(_)) => self.slice_arg(&arg.expr, true),
+            (Mode::Edit, _) => format!("&{}", self.expr(&arg.expr)),
+            (Mode::View | Mode::Sink, _) => {
                 let v = self.expr(&arg.expr);
                 self.snapshot(v, &arg.expr, later_call)
             }
@@ -1208,7 +1208,7 @@ impl<'a> Em<'a> {
         self.line(&format!("{base}.{field}[{b}] = {keep};"));
     }
 
-    /// `region_take(inout memory, count: n)` for a `slice of T`: the
+    /// `region_take(edit memory, count: n)` for a `slice of T`: the
     /// runtime gets the element size as `sizeof(T)` and hands back untyped
     /// memory, which C converts to `T *` without a cast.
     fn region_take(&mut self, args: &[Arg], t: &Type) -> (String, Option<String>) {
@@ -1242,7 +1242,7 @@ impl<'a> Em<'a> {
         (out, Some(code))
     }
 
-    /// `queue_send(inout messages, message: value)`: the runtime copies the
+    /// `queue_send(edit messages, message: value)`: the runtime copies the
     /// message from memory, so it is held in a temporary of the queue's
     /// message type first, which also widens it.
     fn queue_send(&mut self, args: &[Arg]) -> (String, Option<String>) {
@@ -1262,7 +1262,7 @@ impl<'a> Em<'a> {
         (String::new(), Some(code))
     }
 
-    /// `queue_receive(inout messages)`: an optional whose value the runtime
+    /// `queue_receive(edit messages)`: an optional whose value the runtime
     /// writes, and whose `has` says if it did.
     fn queue_receive(&mut self, args: &[Arg], t: &Type) -> (String, Option<String>) {
         let Some(messages) = self.first(args) else { return (String::new(), None) };
@@ -1289,7 +1289,7 @@ impl<'a> Em<'a> {
         (out, Some(code))
     }
 
-    /// `table_put(inout entries, key: bytes, value: v)`: the runtime copies
+    /// `table_put(edit entries, key: bytes, value: v)`: the runtime copies
     /// the value from memory, so it is held in a temporary of the table's
     /// value type first, which also widens it.
     fn table_put(&mut self, args: &[Arg]) -> (String, Option<String>) {
@@ -1310,7 +1310,7 @@ impl<'a> Em<'a> {
         (String::new(), Some(code))
     }
 
-    /// `table_find(inout entries, key: bytes)`: an optional whose value the
+    /// `table_find(edit entries, key: bytes)`: an optional whose value the
     /// runtime writes, and whose `has` says if it did.
     fn table_find(&mut self, args: &[Arg], t: &Type) -> (String, Option<String>) {
         let (Some(entries), Some(key)) = (args.first(), args.get(1)) else {
@@ -1326,7 +1326,7 @@ impl<'a> Em<'a> {
         (out, None)
     }
 
-    /// `midi_receive(inout input)`: as `queue_receive`, an optional whose
+    /// `midi_receive(edit input)`: as `queue_receive`, an optional whose
     /// value the runtime writes, and whose `has` says if it did.
     fn midi_receive(&mut self, args: &[Arg], t: &Type) -> (String, Option<String>) {
         let Some(input) = self.first(args) else { return (String::new(), None) };
@@ -1355,7 +1355,7 @@ impl<'a> Em<'a> {
                     cargs.push(ptr);
                     cargs.push(n);
                 }
-                (Mode::Inout, _) => cargs.push(format!("&{}", self.expr(&arg.expr))),
+                (Mode::Edit, _) => cargs.push(format!("&{}", self.expr(&arg.expr))),
                 (_, Type::Array(4, _)) => {
                     let v = self.expr(&arg.expr);
                     let v = self.snapshot(v, &arg.expr, later);
@@ -1363,7 +1363,7 @@ impl<'a> Em<'a> {
                         cargs.push(format!("{v}.e[{i}]"));
                     }
                 }
-                (Mode::Let | Mode::Sink, _) => {
+                (Mode::View | Mode::Sink, _) => {
                     let v = self.expr(&arg.expr);
                     cargs.push(self.snapshot(v, &arg.expr, later));
                 }
@@ -1651,9 +1651,9 @@ impl<'a> Em<'a> {
             let mut values = Vec::new();
             for (k, (arg, (mode, name, pty))) in args.iter().zip(&info.params).enumerate() {
                 let c = match (mode, pty) {
-                    (Mode::Inout, Type::Slice(e)) => self.slice_cty(e, true),
-                    (Mode::Inout, _) => format!("{} *", self.cty(pty)),
-                    (Mode::Let | Mode::Sink, _) => self.cty(pty),
+                    (Mode::Edit, Type::Slice(e)) => self.slice_cty(e, true),
+                    (Mode::Edit, _) => format!("{} *", self.cty(pty)),
+                    (Mode::View | Mode::Sink, _) => self.cty(pty),
                 };
                 let sep = if c.ends_with('*') { "" } else { " " };
                 fields.push(format!("{c}{sep}v_{name};"));
@@ -1860,9 +1860,9 @@ impl<'a> Em<'a> {
         let mut params: Vec<String> = Vec::new();
         for (mode, name, t) in &info.params {
             let c = match (mode, t) {
-                (Mode::Inout, Type::Slice(e)) => self.slice_cty(e, true),
-                (Mode::Inout, _) => format!("{} *", self.cty(t)),
-                (Mode::Let | Mode::Sink, _) => self.cty(t),
+                (Mode::Edit, Type::Slice(e)) => self.slice_cty(e, true),
+                (Mode::Edit, _) => format!("{} *", self.cty(t)),
+                (Mode::View | Mode::Sink, _) => self.cty(t),
             };
             let sep = if c.ends_with('*') { "" } else { " " };
             params.push(format!("{c}{sep}v_{name}"));
@@ -1896,8 +1896,8 @@ impl<'a> Em<'a> {
         self.fail_of.clear();
         self.locals.clear();
         for (mode, name, t) in &info.params {
-            let ptr = *mode == Mode::Inout && !matches!(t, Type::Slice(_));
-            let mutable_slice = *mode == Mode::Inout && matches!(t, Type::Slice(_));
+            let ptr = *mode == Mode::Edit && !matches!(t, Type::Slice(_));
+            let mutable_slice = *mode == Mode::Edit && matches!(t, Type::Slice(_));
             self.locals.insert(name.clone(), LocalE { ty: t.clone(), ptr, mutable_slice });
         }
         self.fails = info.fails.is_some();

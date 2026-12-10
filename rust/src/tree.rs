@@ -55,7 +55,7 @@ impl Printer {
                 self.node(&strs(&words), |p| {
                     for q in &f.params {
                         let mut words = vec!["parameter".to_string(), at(q.pos), q.name.clone()];
-                        if q.mode != Mode::Let {
+                        if q.mode != Mode::View {
                             words.push(q.mode.word().to_string());
                         }
                         p.node(&strs(&words), |p| p.ty(&q.ty));
@@ -75,10 +75,10 @@ impl Printer {
             Item::Struct(s) => {
                 let words = public(vec!["struct".to_string(), at(s.name_pos), s.name.clone()], s.public);
                 self.node(&strs(&words), |p| {
-                    for ((name, pos, ty), mark) in s.fields.iter().zip(&s.inout) {
+                    for ((name, pos, ty), mark) in s.fields.iter().zip(&s.edit) {
                         let mut words = vec!["field".to_string(), at(*pos), name.clone()];
                         if mark.is_some() {
-                            words.push("inout".to_string());
+                            words.push("edit".to_string());
                         }
                         p.node(&strs(&words), |p| p.ty(ty));
                     }
@@ -252,7 +252,7 @@ impl Printer {
                     p.path(callee);
                     for arg in args {
                         let mut words = vec!["argument".to_string(), at(arg.pos)];
-                        if arg.mode != Mode::Let {
+                        if arg.mode != Mode::View {
                             words.push(arg.mode.word().to_string());
                         }
                         if !arg.label.is_empty() {

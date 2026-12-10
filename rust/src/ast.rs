@@ -109,16 +109,16 @@ impl Item {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
-    Let,
-    Inout,
+    View,
+    Edit,
     Sink,
 }
 
 impl Mode {
     pub fn word(self) -> &'static str {
         match self {
-            Mode::Let => "let",
-            Mode::Inout => "inout",
+            Mode::View => "view",
+            Mode::Edit => "edit",
             Mode::Sink => "sink",
         }
     }
@@ -163,9 +163,9 @@ pub struct StructDecl {
     pub name: String,
     pub name_pos: Pos,
     pub fields: Vec<(String, Pos, TypeExpr)>,
-    /// For each field, where its `inout` is, if it has one (SPEC.md
+    /// For each field, where its `edit` is, if it has one (SPEC.md
     /// section 5.4).
-    pub inout: Vec<Option<Pos>>,
+    pub edit: Vec<Option<Pos>>,
 }
 
 pub struct EnumDecl {

@@ -21,7 +21,7 @@ pub const MAX_LEVEL: u32 = 200;
 /// Where a value is being parsed, for the error when there is none.
 #[derive(Clone, Copy)]
 enum Ctx<'a> {
-    /// After `inout` or `sink` in an argument.
+    /// After `edit` or `sink` in an argument.
     ModeValue(&'a str),
     Return,
     Fail,
@@ -331,19 +331,20 @@ impl Parser<'_> {
             self.advance()?;
             let mut key = "syntax.param_first";
             loop {
-                let mode = if self.is_kw("inout") {
-                    Mode::Inout
+                let mode = if self.is_kw("view") {
+                    Mode::View
+                } else if self.is_kw("edit") {
+                    Mode::Edit
                 } else if self.is_kw("sink") {
                     Mode::Sink
+                } else if let TokenKind::Ident(name) = &self.peek().kind {
+                    // every parameter says its mode (SPEC.md section 7.2)
+                    return Err(CompileError::new("mode_missing", self.peek().pos, &[("name", name)]));
                 } else {
-                    Mode::Let
+                    return self.error(key, &[]);
                 };
-                let (pname, pos) = if mode != Mode::Let {
-                    let kw = self.advance()?.text;
-                    self.expect_ident("syntax.param_mode", &[("kw", &kw)])?
-                } else {
-                    self.expect_ident(key, &[])?
-                };
+                let kw = self.advance()?.text;
+                let (pname, pos) = self.expect_ident("syntax.param_mode", &[("kw", &kw)])?;
                 let p: &[(&str, &str)] = &[("name", &pname)];
                 self.expect_punct(Punct::Colon, "syntax.param_colon", p)?;
                 let ty = self.type_expr()?;
@@ -397,10 +398,13 @@ impl Parser<'_> {
         let line = self.advance()?.pos.line;
         let (name, name_pos) = self.expect_ident("syntax.struct_name", &[])?;
         let mut fields = Vec::new();
-        let mut inout = Vec::new();
+        let mut edit = Vec::new();
         let mut key = "syntax.field_first";
         loop {
-            let marked = self.is_kw("inout");
+            if self.is_kw("view") {
+                return self.error("view_outside_header.field", &[]);
+            }
+            let marked = self.is_kw("edit");
             if marked || matches!(self.peek().kind, TokenKind::Ident(_)) {
                 self.starter(1)?;
             }
@@ -409,14 +413,14 @@ impl Parser<'_> {
             self.expect_punct(Punct::Colon, "syntax.field_colon", &[("name", &field)])?;
             let ty = self.type_expr()?;
             fields.push((field.clone(), pos, ty));
-            inout.push(mark);
+            edit.push(mark);
             if self.is_kw("end") {
                 break;
             }
             key = "syntax.field_next";
         }
         self.end(0, "struct", line)?;
-        Ok(StructDecl { public, name, name_pos, fields, inout })
+        Ok(StructDecl { public, name, name_pos, fields, edit })
     }
 
     fn enum_decl(&mut self, public: bool) -> Result<EnumDecl> {
@@ -1145,7 +1149,7 @@ impl Parser<'_> {
     }
 
     /// args = "(" [ arg { "," arg } ] ")" ;
-    /// arg = mode IDENT ( ":" expr | name_tail ) | IDENT ( ":" expr | name_tail ) | value ;
+    /// arg = arg_mode IDENT ( ":" expr | name_tail ) | IDENT ( ":" expr | name_tail ) | value ;
     /// a label not written is "". `made` is the position of `make`, if any.
     fn call_rest(&mut self, callee: Path, start: usize, pos: Pos, made: Option<Pos>) -> Result<Expr> {
         let open = self.advance()?.pos;
@@ -1156,15 +1160,18 @@ impl Parser<'_> {
             close = self.advance()?.pos;
         } else {
             loop {
+                if self.is_kw("view") {
+                    return self.error("view_outside_header", &[]);
+                }
                 let arg_pos = self.peek().pos;
-                let mode = if self.is_kw("inout") {
-                    Mode::Inout
+                let mode = if self.is_kw("edit") {
+                    Mode::Edit
                 } else if self.is_kw("sink") {
                     Mode::Sink
                 } else {
-                    Mode::Let
+                    Mode::View
                 };
-                let kw = if mode == Mode::Let { String::new() } else { self.advance()?.text };
+                let kw = if mode == Mode::View { String::new() } else { self.advance()?.text };
                 let labeled = matches!(
                     (&self.peek().kind, self.kind_at(1)),
                     (TokenKind::Ident(_), TokenKind::Punct(Punct::Colon))
@@ -1186,17 +1193,20 @@ impl Parser<'_> {
                     let label = self.advance()?;
                     self.advance()?;
                     (label.text, label.pos)
-                } else if starts_arg || mode != Mode::Let {
+                } else if starts_arg || mode != Mode::View {
                     (String::new(), self.peek().pos)
                 } else {
                     return self.error("syntax.argument", &[("name", &name)]);
                 };
-                if labeled && matches!(self.peek().kind, TokenKind::Keyword("inout" | "sink")) {
+                if labeled && self.is_kw("view") {
+                    return self.error("view_outside_header", &[]);
+                }
+                if labeled && matches!(self.peek().kind, TokenKind::Keyword("edit" | "sink")) {
                     let kw = self.peek().text.clone();
                     return self.error("syntax.mode_after_label", &[("kw", &kw), ("label", &label)]);
                 }
-                let arg_pos = if mode == Mode::Let { self.peek().pos } else { arg_pos };
-                let expr = if mode == Mode::Let { self.expr(Ctx::Other)? } else { self.expr(Ctx::ModeValue(&kw))? };
+                let arg_pos = if mode == Mode::View { self.peek().pos } else { arg_pos };
+                let expr = if mode == Mode::View { self.expr(Ctx::Other)? } else { self.expr(Ctx::ModeValue(&kw))? };
                 let same_name = matches!(&expr.kind, ExprKind::Path(p) if p.parts.is_empty() && p.root == label);
                 if labeled && (same_name || (callee.parts.is_empty() && is_operation(&callee.root))) {
                     self.layout.dropped.extend([label_at, label_at + 1]);

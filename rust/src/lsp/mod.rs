@@ -772,13 +772,13 @@ end choice
 
 constant limit: u32 = 100;
 
-function shift takes inout place: point, amount: i64
+function shift takes edit place: point, view amount: i64
  set place.east to add(place.east, amount);
 end function
 
 function main
  mutable spot: point = make point(east: 1, north: 2);
- shift(inout place: spot, amount: 3);
+ shift(edit place: spot, amount: 3);
  for index in 0 until 3 do
   print_u64(value: index);
  end for
@@ -896,22 +896,22 @@ end function
     #[test]
     fn hover_says_what_a_name_is() {
         let asks = [
-            ("place.east", 1, 0, "inout place: point", "Parameter of `shift`"),
+            ("place.east", 1, 0, "edit place: point", "Parameter of `shift`"),
             ("spot", 1, 0, "mutable spot: point", "Local"),
             ("index", 1, 0, "index: u64", "`for` loop"),
             ("shade", 1, 0, "let shade: color", "Local"),
             ("east", 1, 0, "east: i64", "Field of `point`"),
             ("green", 1, 0, "color.green", "Variant 1"),
             ("limit", 1, 0, "constant limit: u32 = 100", "Constant"),
-            ("shift(", 0, 0, "shift takes inout place: point, amount: i64", "Function"),
+            ("shift(", 0, 0, "shift takes edit place: point, view amount: i64", "Function"),
             ("point", 2, 0, "struct point\n east: i64\n north: i64\nend struct", "Struct"),
             ("color", 3, 0, "choice color\n red\n green\nend choice", "Choice"),
             ("i64", 0, 0, "i64", "-9223372036854775808 to 9223372036854775807"),
-            ("print_u64", 0, 0, "print_u64 takes value: u64", "Built-in"),
+            ("print_u64", 0, 0, "print_u64 takes view value: u64", "Built-in"),
             ("remainder", 0, 0, "count % 2", "the sign of the dividend, `count`"),
             ("less", 0, 0, "spot.east < spot.north", "`less` on `i64`"),
             ("add", 0, 2, "place.east + amount", "`add` on `i64`"),
-            ("amount: 3", 0, 0, "amount: i64", "Parameter of `shift`"),
+            ("amount: 3", 0, 0, "view amount: i64", "Parameter of `shift`"),
         ];
         let mut bodies = vec![open(URI, SAMPLE)];
         for (k, (needle, nth, skip, _, _)) in asks.iter().enumerate() {
@@ -979,7 +979,7 @@ choice sound
  rest
 end choice
 
-function loudness takes value: sound returns f32
+function loudness takes view value: sound returns f32
  match value
   when sound.kick as beat then
    return beat.gain;
@@ -1035,7 +1035,7 @@ choice count_error
  empty
 end choice
 
-function check takes count: i64 fails count_error
+function check takes view count: i64 fails count_error
  if equal(count, 0) then
   fail count_error.empty;
  end if
@@ -1159,7 +1159,7 @@ end function
         assert_eq!(found.at(&["result", "uri"]), Some(&Json::str(&geometry)));
         let line = geometry_text.lines().position(|l| l == "public function area").unwrap() as u64;
         assert_eq!(range_of(found.get("result").unwrap()), (line, 16, line, 20));
-        assert!(hover_text(&sent, 2).contains("geometry.area takes location: geometry.point returns i64"));
+        assert!(hover_text(&sent, 2).contains("geometry.area takes view location: geometry.point returns i64"));
         assert_eq!(answer(&sent, 3).at(&["result", "uri"]), Some(&Json::str(&geometry)));
         assert_eq!(range_of(answer(&sent, 4).get("result").unwrap()), (0, 0, 0, 0), "the module's file");
 

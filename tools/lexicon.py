@@ -78,7 +78,7 @@ def load():
 # MotL code in the docs: every part of every identifier must be a word.
 DOCS = ['targets/http_server/TUTORIAL.md']
 KEYWORDS = set('function takes returns fails let mutable set to if then else while do for in match when end break '
-               'continue return fail true false none some public use struct choice constant inout sink test convert '
+               'continue return fail true false none some public use struct choice constant view edit sink test convert '
                'truncate bitcast array slice optional of at from until otherwise failure else_if make as with realtime together queue recurses number is table'.split())
 
 

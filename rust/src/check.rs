@@ -61,9 +61,9 @@ pub struct StructInfo {
     pub name: String,
     pub public: bool,
     pub fields: Vec<(String, Type)>,
-    /// For each field, whether it is `inout`: a slice whose elements may
+    /// For each field, whether it is `edit`: a slice whose elements may
     /// change through the struct (SPEC.md section 5.4).
-    pub inout: Vec<bool>,
+    pub edit: Vec<bool>,
     /// It holds a slice: it is a view (SPEC.md section 5.4).
     pub view: bool,
     /// The item that declares it, and for a variant's data, the variant's
@@ -454,7 +454,7 @@ impl Program {
             .iter()
             .zip(&info.texts)
             .map(|((mode, name, t), text)| {
-                let prefix = if *mode == Mode::Let { String::new() } else { format!("{} ", mode.word()) };
+                let prefix = format!("{} ", mode.word());
                 format!("{prefix}{name}: {}", shown(t, text))
             })
             .collect();
@@ -584,7 +584,7 @@ impl Program {
                     let ok = top && matches!(place, TypePlace::Param | TypePlace::Var | TypePlace::Let);
                     if !ok && self.structs.get(*id).is_some_and(|s| s.view) {
                         let shown = self.show_bare(&t, m);
-                        errs.push(CompileError::new("slice_position.view", *name_pos, &[("type", &shown)]));
+                        errs.push(CompileError::new("slice_position.holder", *name_pos, &[("type", &shown)]));
                     }
                 }
                 t
@@ -694,7 +694,7 @@ pub fn check_keeping(modules: Vec<ModInfo>, single_file: bool, program: bool, te
                 name: name.to_string(),
                 public: true,
                 fields: fields.iter().map(|(f, k)| (f.to_string(), Type::Int(*k))).collect(),
-                inout: vec![false; fields.len()],
+                edit: vec![false; fields.len()],
                 view: false,
                 item: 0,
                 variant: None,
@@ -1149,10 +1149,10 @@ fn item_names(p: &mut Program, m: usize) -> Result<()> {
                 items.insert(s.name.clone(), ItemRef::Struct(p.structs.len()));
                 p.struct_of.insert((m, i), p.structs.len());
                 let public = s.public;
-                let inout = s.inout.iter().map(Option::is_some).collect();
+                let edit = s.edit.iter().map(Option::is_some).collect();
                 let view = s.fields.iter().any(|f| matches!(f.2.kind, TypeExprKind::Slice(_)));
                 let name = s.name.clone();
-                p.structs.push(StructInfo { module: Some(m), name, public, fields: Vec::new(), inout, view, item: i, variant: None });
+                p.structs.push(StructInfo { module: Some(m), name, public, fields: Vec::new(), edit, view, item: i, variant: None });
             }
             Item::Enum(e) => {
                 items.insert(e.name.clone(), ItemRef::Enum(p.enums.len()));
@@ -1164,10 +1164,10 @@ fn item_names(p: &mut Program, m: usize) -> Result<()> {
                     }
                     data.push(Some(p.structs.len()));
                     let name = format!("{}.{}", e.name, v.name);
-                    let inout = vec![false; v.fields.len()];
+                    let edit = vec![false; v.fields.len()];
                     let fields = Vec::new();
                     let (public, view, variant) = (e.public, false, Some(k));
-                    p.structs.push(StructInfo { module: Some(m), name, public, fields, inout, view, item: i, variant });
+                    p.structs.push(StructInfo { module: Some(m), name, public, fields, edit, view, item: i, variant });
                 }
                 p.enums.push(EnumInfo {
                     module: Some(m),
@@ -1222,15 +1222,15 @@ fn declarations(p: &mut Program, m: usize) -> Result<()> {
                     }
                 }
                 let mut fields = Vec::new();
-                for ((name, _, te), mark) in s.fields.iter().zip(&s.inout) {
+                for ((name, _, te), mark) in s.fields.iter().zip(&s.edit) {
                     let mut errs = Errors::default();
                     let t = p.resolve_type(te, m, TypePlace::Field, name, &mut errs);
                     errs.flush()?;
-                    // `inout` marks a slice whose elements may change
+                    // `edit` marks a slice whose elements may change
                     // through the struct (SPEC.md section 5.4).
                     if let Some(at) = mark {
                         if !matches!(t, Type::Slice(_)) && !t.unknown() {
-                            return err("mode_mismatch.field_inout", *at, &[("field", name)]);
+                            return err("mode_mismatch.field_edit", *at, &[("field", name)]);
                         }
                     }
                     fields.push((name.clone(), t));

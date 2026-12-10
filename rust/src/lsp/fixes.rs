@@ -54,7 +54,7 @@ pub fn fixes(text: &str, e: &CompileError) -> Vec<Fix> {
         "wrong_label" => one(format!("Change the label to `{}`", var("expected")), vec![replace(token, &var("expected"))]),
         "wrong_label.missing" => {
             let at = match token.kind {
-                TokenKind::Keyword("inout" | "sink") => tokens.get(k + 1).map_or(e.pos, |t| t.pos),
+                TokenKind::Keyword("edit" | "sink") => tokens.get(k + 1).map_or(e.pos, |t| t.pos),
                 TokenKind::Int(_)
                 | TokenKind::Float
                 | TokenKind::Str(_)
@@ -79,10 +79,14 @@ pub fn fixes(text: &str, e: &CompileError) -> Vec<Fix> {
             let at = if labeled { tokens.get(k - 2).map_or(e.pos, |t| t.pos) } else { e.pos };
             one(format!("Write `{}` before the argument", var("mode")), vec![insert(at, format!("{} ", var("mode")))])
         }
-        "mode_mismatch.extra" | "mode_mismatch.field" if matches!(token.kind, TokenKind::Keyword("inout" | "sink")) => {
+        "mode_missing" => one(format!("Write `view {}`", var("name")), vec![insert(e.pos, "view ".to_string())]),
+        "view_outside_header" | "view_outside_header.field" if token.kind == TokenKind::Keyword("view") => {
+            remove(k).map_or_else(Vec::new, |edit| one("Remove `view`".to_string(), vec![edit]))
+        }
+        "mode_mismatch.extra" | "mode_mismatch.field" if matches!(token.kind, TokenKind::Keyword("edit" | "sink")) => {
             remove(k).map_or_else(Vec::new, |edit| one(format!("Remove `{}`", token.text), vec![edit]))
         }
-        "mode_mismatch.wrong" if matches!(token.kind, TokenKind::Keyword("inout" | "sink")) => {
+        "mode_mismatch.wrong" if matches!(token.kind, TokenKind::Keyword("edit" | "sink")) => {
             one(format!("Write `{}` instead", var("param_mode")), vec![replace(token, &var("param_mode"))])
         }
         "var_never_assigned" if k >= 1 && kind(k - 1) == Some(&TokenKind::Keyword("mutable")) => match tokens.get(k - 1) {
@@ -522,15 +526,22 @@ mod tests {
 
     #[test]
     fn fixes_modes() {
-        let callee = "function show takes inout value: i64\n set value to 1;\nend function\n\n";
+        let callee = "function show takes edit value: i64\n set value to 1;\nend function\n\n";
         let text = format!("{callee}{}", main_with(" mutable count: i64 = 1;\n show(value: count);\n print_i64(value: count);\n"));
-        check(&text, "mode_mismatch", &text.replace("show(value: count)", "show(inout value: count)"));
-        let callee = "function show takes value: i64\n print_i64(value);\nend function\n\n";
-        let text = format!("{callee}{}", main_with(" let count: i64 = 1;\n show(inout value: count);\n"));
-        check(&text, "mode_mismatch", &text.replace("inout value: count", "value: count"));
-        let callee = "function show takes inout value: i64\n set value to 1;\nend function\n\n";
+        check(&text, "mode_mismatch", &text.replace("show(value: count)", "show(edit value: count)"));
+        let callee = "function show takes view value: i64\n print_i64(value);\nend function\n\n";
+        let text = format!("{callee}{}", main_with(" let count: i64 = 1;\n show(edit value: count);\n"));
+        check(&text, "mode_mismatch", &text.replace("edit value: count", "value: count"));
+        let callee = "function show takes edit value: i64\n set value to 1;\nend function\n\n";
         let text = format!("{callee}{}", main_with(" mutable count: i64 = 1;\n show(sink value: count);\n print_i64(value: count);\n"));
-        check(&text, "mode_mismatch", &text.replace("sink value", "inout value"));
+        check(&text, "mode_mismatch", &text.replace("sink value", "edit value"));
+
+        let callee = "function show takes value: i64\n print_i64(value);\nend function\n\n";
+        let text = format!("{callee}{}", main_with(" show(value: 1);\n"));
+        check(&text, "mode_missing", &text.replace("takes value", "takes view value"));
+        let callee = "function show takes view value: i64\n print_i64(value);\nend function\n\n";
+        let text = format!("{callee}{}", main_with(" show(view value: 1);\n"));
+        check(&text, "view_outside_header", &text.replace("(view value", "(value"));
     }
 
     #[test]

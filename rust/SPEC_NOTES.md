@@ -68,23 +68,23 @@ the file, the spec section, the readings, and the choice.
 - Choice: `type_mismatch.widening` ("`T` is expected here, but this is
   ...") for any mismatch there, numeric or not, at the value.
 
-### 6. `inout` arguments and widening
+### 6. `edit` arguments and widening
 
 - Spec: section 8.1 says each argument must have the parameter's type
   "with widening".
-- An `inout` argument is a place the callee writes, so `u8` can't stand in
-  for `u32`. Choice: inout and sink arguments must have exactly the
+- An `edit` argument is a place the callee writes, so `u8` can't stand in
+  for `u32`. Choice: edit and sink arguments must have exactly the
   parameter's type (`type_mismatch.argument`).
 
-### 7. Sinking or returning an `inout` handle parameter
+### 7. Sinking or returning an `edit` handle parameter
 
 - Spec: section 7.2 ("a sink argument must be a plain variable name of a
   handle type") and 7.4 (consumed exactly once on every path).
-- Readings: (a) any handle-typed name, including an inout parameter, may
-  be sunk; (b) an inout parameter is borrowed, so consuming it would let
+- Readings: (a) any handle-typed name, including an edit parameter, may
+  be sunk; (b) an edit parameter is borrowed, so consuming it would let
   the caller use or close it again, which the handle walk can't see.
-- Choice: (b): `sink` of an inout parameter is `not_a_place`, and
-  `return name;` of one is `handle_copy`. The walk tracks inout handle
+- Choice: (b): `sink` of an edit parameter is `not_a_place`, and
+  `return name;` of one is `handle_copy`. The walk tracks edit handle
   parameters for use after close but doesn't require them to be closed;
   `sink` parameters must be consumed like `mutable`s.
 
@@ -163,7 +163,7 @@ the file, the spec section, the readings, and the choice.
 
 ## Resolved by the lead during this work
 
-- An `inout` parameter that is assigned counts as used, and a handle `mutable`
+- An `edit` parameter that is assigned counts as used, and a handle `mutable`
   that is returned counts as changed (SPEC 7.1). Implemented.
 - `[unknown_type.foreign]` now comes before `[unknown_type.suggest]`, and
   `[duplicate_variant]` has an entry (MESSAGES.md). Implemented.
