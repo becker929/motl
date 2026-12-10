@@ -14,7 +14,9 @@
 // `-` reads standard input. A file
 // that doesn't parse is named on
 // standard error, as motlc names it.
+use front.checks;
 use front.lexer;
+use front.words;
 use parser;
 use printer;
 use source;
@@ -156,7 +158,7 @@ function read_options
   let name: span =
     argument_at(starts, index);
   let flag: u64 =
-    lexer.find_word(list: flags, text,
+    words.find_word(list: flags, text,
     first: name.first, last: name.last);
   if equal(flag, 0) then
    set options.check to true;
@@ -383,7 +385,7 @@ function format_bytes
   options: asked returns u64
  let size: u64 = length(values: text);
  if not(
-   source.is_utf8(bytes: text)) then
+   checks.is_utf8(bytes: text)) then
   return 0;
  end if
  let header: source.header =
@@ -503,7 +505,7 @@ function print_word
  while less(start,
    length(values: list)) do
   let after: u64 =
-    lexer.word_end(list, start);
+    words.word_end(list, start);
   if equal(count, index) then
    print_bytes(
      bytes: list from start until after);

@@ -1,0 +1,927 @@
+// report: a problem as motlc reports it
+// (rust/src/error.rs): `error: CODE at
+// LINE:COLUMN: MESSAGE` and ` help:
+// HELP`, the message and help from
+// MESSAGES.md with the values they
+// name filled in.
+use lexer;
+use messages;
+use nodes;
+use problem;
+use words;
+
+// A point that stands for no character.
+constant nothing: u32 = 4_294_967_295;
+
+// Prints found on standard error, as
+// two lines. out is room to build them
+// in.
+public function print_problem
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  found: problem.problem,
+  inout out: slice of u8
+ mutable size: u64 = 0;
+ put(inout out, inout size,
+   bytes: "error: ");
+ put_code(inout out, inout size,
+   key: found.key);
+ put(inout out, inout size,
+   bytes: " at ");
+ put_number(inout out, inout size,
+   value: found.line);
+ put(inout out, inout size, bytes: ":");
+ put_number(inout out, inout size,
+   value: found.column);
+ put(inout out, inout size,
+   bytes: ": ");
+ let message: u64 =
+   multiply(found.key, 2);
+ put_text(text, tokens, found,
+   inout out, inout size,
+   place: message);
+ put(inout out, inout size,
+   bytes: "\n  help: ");
+ put_help(text, tokens, found,
+   inout out, inout size);
+ put(inout out, inout size,
+   bytes: "\n");
+ print_error(
+   text: out from 0 until size);
+end function
+
+// Prints the code of key: the part of
+// it before `.`, or syntax_error.
+public function print_code
+  takes key: u64
+ let first: u64 =
+   words.word_start(list: messages.keys,
+   place: key);
+ let last: u64 = code_end(first);
+ let code: slice of u8 =
+   messages.keys from first until last;
+ if words.same_bytes(list: code,
+   start: 0,
+   after: length(values: code),
+   text: "syntax", first: 0,
+   last: 6) then
+  print(text: "syntax_error");
+  return;
+ end if
+ print_bytes(bytes: code);
+end function
+
+// Where the code of the key that starts
+// at first ends.
+function code_end takes first: u64
+  returns u64
+ mutable last: u64 = first;
+ while less(last,
+   length(values: messages.keys)) do
+  let letter: u8 =
+    lexer.byte_at(text: messages.keys,
+    place: last);
+  if or(equal(letter, ' '),
+    equal(letter, '.')) then
+   return last;
+  end if
+  set last to add(last, 1);
+ end while
+ return last;
+end function
+
+// Puts the code of key.
+function put_code
+  takes inout out: slice of u8,
+  inout size: u64, key: u64
+ let first: u64 =
+   words.word_start(list: messages.keys,
+   place: key);
+ let last: u64 = code_end(first);
+ let code: slice of u8 =
+   messages.keys from first until last;
+ if words.same_bytes(list: code,
+   start: 0,
+   after: length(values: code),
+   text: "syntax", first: 0,
+   last: 6) then
+  put(inout out, inout size,
+    bytes: "syntax_error");
+  return;
+ end if
+ put(inout out, inout size,
+   bytes: code);
+end function
+
+// Puts the help. A message that names
+// what was found has the keyword help
+// when that is a keyword.
+function put_help
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  found: problem.problem,
+  inout out: slice of u8,
+  inout size: u64
+ let names: bool =
+   messages.names at found.key otherwise
+  return;
+ end otherwise
+ let token: lexer.token =
+   token_of(tokens, place: found.found);
+ let keyword: bool =
+   equal(token.kind,
+   lexer.token_kind.keyword);
+ if and(names, keyword) then
+  put_template(text, tokens, found,
+    inout out, inout size,
+    template: messages.keyword_help);
+  return;
+ end if
+ let help: u64 =
+   add(multiply(found.key, 2), 1);
+ put_text(text, tokens, found,
+   inout out, inout size, place: help);
+end function
+
+// Puts text number place of messages,
+// filled.
+function put_text
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  found: problem.problem,
+  inout out: slice of u8,
+  inout size: u64, place: u64
+ let first: u32 =
+   messages.starts at place otherwise
+  return;
+ end otherwise
+ let last: u32 =
+   messages.starts at add(place,
+   1) otherwise
+  return;
+ end otherwise
+ let start: u64 = convert first to u64;
+ let after: u64 = convert last to u64;
+ put_template(text, tokens, found,
+   inout out, inout size,
+   template: messages.texts from start until after);
+end function
+
+// Puts template, with each `${NAME}` in
+// it filled.
+function put_template
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  found: problem.problem,
+  inout out: slice of u8,
+  inout size: u64, template: slice of u8
+ mutable place: u64 = 0;
+ let length_of: u64 =
+   length(values: template);
+ while less(place, length_of) do
+  let opens: bool =
+    starts_name(template, place);
+  if opens then
+   let close: u64 =
+     name_end(template, place);
+   let name: u64 =
+     words.find_word(list: value_names,
+     text: template,
+     first: add(place, 2), last: close);
+   put_value(text, tokens, found,
+     inout out, inout size, name);
+   set place to add(close, 1);
+  else
+   put_letter(inout out, inout size,
+     letter: lexer.byte_at(
+     text: template, place));
+   set place to add(place, 1);
+  end if
+ end while
+end function
+
+// The names a message may fill, in the
+// order put_value knows them.
+constant value_names: array of u8 =
+  bytes_of(
+  text: "found name kw keyword word line type label text ch U hex c digits lower run stripped before grouped trimmed collapsed len");
+
+// Whether `${` starts at place.
+function starts_name
+  takes template: slice of u8,
+  place: u64 returns bool
+ let dollar: u8 =
+   lexer.byte_at(text: template, place);
+ let brace: u8 =
+   lexer.byte_at(text: template,
+   place: add(place, 1));
+ return and(equal(dollar, '$'),
+   equal(brace, '{'));
+end function
+
+// Where the `}` after place is.
+function name_end
+  takes template: slice of u8,
+  place: u64 returns u64
+ mutable close: u64 = place;
+ while less(close,
+   length(values: template)) do
+  if equal(
+    lexer.byte_at(text: template,
+    place: close), '}') then
+   return close;
+  end if
+  set close to add(close, 1);
+ end while
+ return close;
+end function
+
+// Puts the value named name, by its
+// place in value_names.
+function put_value
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  found: problem.problem,
+  inout out: slice of u8,
+  inout size: u64, name: u64
+ if less(name, 9) then
+  put_syntax(text, tokens, found,
+    inout out, inout size, name);
+  return;
+ end if
+ if less(name, 13) then
+  put_character(text, found, inout out,
+    inout size, name);
+  return;
+ end if
+ let run: slice of u8 =
+   text from found.first until found.last;
+ put_run(inout out, inout size, run,
+   name);
+end function
+
+// A value a syntax error names.
+function put_syntax
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  found: problem.problem,
+  inout out: slice of u8,
+  inout size: u64, name: u64
+ match name
+  when 0 then
+   put_found(text, tokens, found,
+     inout out, inout size);
+  when 1 then
+   put_span(text, tokens, inout out,
+     inout size, span: found.name);
+  when 2 then
+   put_token(text, tokens, inout out,
+     inout size, place: found.keyword);
+  when 3 then
+   put_new_word(text, tokens, found,
+     inout out, inout size);
+  when 4 then
+   put_token(text, tokens, inout out,
+     inout size, place: found.opener);
+  when 5 then
+   let opener: lexer.token =
+     token_of(tokens,
+     place: found.opener);
+   put_number(inout out, inout size,
+     value: opener.line);
+  when 6 then
+   put_span(text, tokens, inout out,
+     inout size, span: found.type);
+  when 7 then
+   put_token(text, tokens, inout out,
+     inout size, place: found.label);
+  else
+   put_token(text, tokens, inout out,
+     inout size, place: found.found);
+ end match
+end function
+
+// `${found}`: how a token is shown in a
+// message (MESSAGES.md section 3).
+function put_found
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  found: problem.problem,
+  inout out: slice of u8,
+  inout size: u64
+ let token: lexer.token =
+   token_of(tokens, place: found.found);
+ match token.kind
+  when lexer.token_kind.text then
+   put(inout out, inout size,
+     bytes: "a string");
+   return;
+  when lexer.token_kind.character then
+   put(inout out, inout size,
+     bytes: "the character ");
+  when lexer.token_kind.file_end then
+   put(inout out, inout size,
+     bytes: "the end of the file");
+   return;
+  when lexer.token_kind.integer,
+    lexer.token_kind.float,
+    lexer.token_kind.name,
+    lexer.token_kind.keyword,
+    lexer.token_kind.mark,
+    lexer.token_kind.broken then
+   put(inout out, inout size,
+     bytes: "");
+ end match
+ put(inout out, inout size, bytes: "`");
+ put_token(text, tokens, inout out,
+   inout size, place: found.found);
+ put(inout out, inout size, bytes: "`");
+end function
+
+// The keyword an old keyword is
+// written as in MotL.
+function put_new_word
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  found: problem.problem,
+  inout out: slice of u8,
+  inout size: u64
+ let token: lexer.token =
+   token_of(tokens,
+   place: found.name.first);
+ let place: u64 =
+   words.find_word(list: old_words,
+   text, first: token.first,
+   last: token.last);
+ let first: u64 =
+   words.word_start(list: new_words,
+   place);
+ let last: u64 =
+   words.word_end(list: new_words,
+   start: first);
+ put(inout out, inout size,
+   bytes: new_words from first until last);
+end function
+
+constant old_words: array of u8 =
+  bytes_of(
+  text: "fn pub const enum var");
+
+constant new_words: array of u8 =
+  bytes_of(
+  text: "function public constant choice mutable");
+
+// The token at place: a file_end past
+// the end.
+function token_of
+  takes tokens: slice of lexer.token,
+  place: nodes.token_id
+  returns lexer.token
+ let found: lexer.token =
+   tokens at place otherwise
+  return lexer.plain_token(
+    kind: lexer.token_kind.file_end,
+    first: 0, last: 0);
+ end otherwise
+ return found;
+end function
+
+// Puts the text of the token at place.
+function put_token
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  inout out: slice of u8,
+  inout size: u64, place: nodes.token_id
+ let token: lexer.token =
+   token_of(tokens, place);
+ put(inout out, inout size,
+   bytes: text from token.first until token.last);
+end function
+
+// Puts the tokens of span, spaced as
+// SPEC.md section 3 says.
+function put_span
+  takes text: slice of u8,
+  tokens: slice of lexer.token,
+  inout out: slice of u8,
+  inout size: u64, span: problem.span
+ for place in span.first until span.last
+   do
+  let token: lexer.token =
+    token_of(tokens, place);
+  if equal(token.kind,
+    lexer.token_kind.file_end) then
+   return;
+  end if
+  let before: lexer.token =
+    token_of(tokens,
+    place: wrap_subtract(place, 1));
+  let first: bool =
+    equal(place, span.first);
+  let joined: bool =
+    no_space(before, after: token);
+  if not(or(first, joined)) then
+   put(inout out, inout size,
+     bytes: " ");
+  end if
+  put_token(text, tokens, inout out,
+    inout size, place);
+ end for
+end function
+
+// Whether no space goes between before
+// and after, as rust/src/lexer.rs
+// says.
+function no_space
+  takes before: lexer.token,
+  after: lexer.token returns bool
+ let integer: bool =
+   equal(before.kind,
+   lexer.token_kind.integer);
+ if and(integer,
+   is_sign(found: after,
+   sign: lexer.mark.dot)) then
+  return false;
+ end if
+ if closes(found: after) then
+  return true;
+ end if
+ if or(
+   is_sign(found: before,
+   sign: lexer.mark.open),
+   is_sign(found: before,
+   sign: lexer.mark.dot)) then
+  return true;
+ end if
+ let name: bool =
+   equal(before.kind,
+   lexer.token_kind.name);
+ let sized: bool =
+   and(
+   equal(before.kind,
+   lexer.token_kind.keyword),
+   equal(before.word,
+   lexer.keyword.array_word));
+ return and(
+   is_sign(found: after,
+   sign: lexer.mark.open),
+   or(name, sized));
+end function
+
+// Whether found is `,`, `;`, `:`, `)`
+// or `.`.
+function closes takes found: lexer.token
+  returns bool
+ if not(
+   equal(found.kind,
+   lexer.token_kind.mark)) then
+  return false;
+ end if
+ match found.sign
+  when lexer.mark.comma,
+    lexer.mark.semicolon,
+    lexer.mark.colon, lexer.mark.close,
+    lexer.mark.dot then
+   return true;
+  when lexer.mark.underscore,
+    lexer.mark.equals,
+    lexer.mark.open then
+   return false;
+ end match
+end function
+
+// Whether found is the mark sign.
+function is_sign
+  takes found: lexer.token,
+  sign: lexer.mark returns bool
+ let mark: bool =
+   equal(found.kind,
+   lexer.token_kind.mark);
+ return and(mark,
+   equal(found.sign, sign));
+end function
+
+// A value a lexing error names from its
+// character: ch, U, hex or c.
+function put_character
+  takes text: slice of u8,
+  found: problem.problem,
+  inout out: slice of u8,
+  inout size: u64, name: u64
+ let point: u32 = found.point;
+ let run: bool =
+   less(found.first, found.last);
+ if equal(name, 9) then
+  put_point(inout out, inout size,
+    point);
+ else_if equal(name, 10) then
+  put_code_point(inout out, inout size,
+    point);
+ else_if and(equal(name, 11), run) then
+  let digits: slice of u8 =
+    text from found.first until found.last;
+  put_stripped(inout out, inout size,
+    run: digits);
+ else_if equal(name, 11) then
+  put_hex(inout out, inout size,
+    value: point, least: 1,
+    upper: false);
+ else_if is_character(point) then
+  put_point(inout out, inout size,
+    point);
+ end if
+end function
+
+// Whether point is a character: not a
+// surrogate, not past U+10FFFF.
+function is_character takes point: u32
+  returns bool
+ let surrogate: bool =
+   and(greater_or_equal(point, 55_296),
+   less_or_equal(point, 57_343));
+ return and(not(surrogate),
+   less(point, 1_114_112));
+end function
+
+// `U+` and at least four uppercase hex
+// digits, or nothing for no point.
+function put_code_point
+  takes inout out: slice of u8,
+  inout size: u64, point: u32
+ if equal(point, nothing) then
+  return;
+ end if
+ put(inout out, inout size,
+   bytes: "U+");
+ put_hex(inout out, inout size,
+   value: point, least: 4, upper: true);
+end function
+
+// Hex digits of value, at least least
+// of them, in uppercase or lowercase.
+function put_hex
+  takes inout out: slice of u8,
+  inout size: u64, value: u32,
+  least: u64, upper: bool
+ mutable count: u64 = 1;
+ mutable rest: u32 =
+   shift_right(value, 4);
+ while greater(rest, 0) do
+  set count to add(count, 1);
+  set rest to shift_right(rest, 4);
+ end while
+ let digits: u64 =
+   maximum(count, least);
+ for index in 0 until digits do
+  let left: u64 =
+    subtract(digits, index);
+  let shift: u64 =
+    multiply(subtract(left, 1), 4);
+  let nibble: u32 =
+    bit_and(
+    shift_right(value,
+    truncate shift to u32), 15);
+  put_letter(inout out, inout size,
+    letter: hex_letter(nibble, upper));
+ end for
+end function
+
+function hex_letter
+  takes nibble: u32, upper: bool
+  returns u8
+ let small: u8 = truncate nibble to u8;
+ if less(small, 10) then
+  return add(small, '0');
+ end if
+ let over: u8 = subtract(small, 10);
+ if upper then
+  return add(over, 'A');
+ end if
+ return add(over, 'a');
+end function
+
+// Puts point as UTF-8.
+function put_point
+  takes inout out: slice of u8,
+  inout size: u64, point: u32
+ if less(point, 128) then
+  put_letter(inout out, inout size,
+    letter: truncate point to u8);
+  return;
+ end if
+ mutable count: u64 = 2;
+ if greater_or_equal(point, 65_536) then
+  set count to 4;
+ else_if greater_or_equal(point,
+   2_048) then
+  set count to 3;
+ end if
+ let marks: array 5 of u32 =
+   array(0, 0, 192, 224, 240);
+ let lead_shift: u64 =
+   multiply(subtract(count, 1), 6);
+ let lead: u32 =
+   shift_right(point,
+   truncate lead_shift to u32);
+ let mark: u32 =
+   marks at count otherwise
+  return;
+ end otherwise
+ put_letter(inout out, inout size,
+   letter: truncate bit_or(lead,
+   mark) to u8);
+ for index in 1 until count do
+  let left: u64 =
+    subtract(count, index);
+  let shift: u64 =
+    multiply(subtract(left, 1), 6);
+  let low: u32 =
+    bit_and(
+    shift_right(point,
+    truncate shift to u32), 63);
+  put_letter(inout out, inout size,
+    letter: truncate bit_or(low,
+    128) to u8);
+ end for
+end function
+
+// A value a lexing error names from its
+// run of bytes.
+function put_run
+  takes inout out: slice of u8,
+  inout size: u64, run: slice of u8,
+  name: u64
+ match name
+  when 13, 15 then
+   put(inout out, inout size,
+     bytes: run);
+  when 14 then
+   put_lower(inout out, inout size,
+     run);
+  when 16 then
+   put_stripped(inout out, inout size,
+     run);
+  when 17 then
+   put_before(inout out, inout size,
+     run);
+  when 18 then
+   put_grouped(inout out, inout size,
+     run);
+  when 19 then
+   put_trimmed(inout out, inout size,
+     run, collapse: false);
+  when 20 then
+   put_trimmed(inout out, inout size,
+     run, collapse: true);
+  when 21 then
+   put_number(inout out, inout size,
+     value: length(values: run));
+  else
+   put(inout out, inout size,
+     bytes: "?");
+ end match
+end function
+
+// run, in lowercase.
+function put_lower
+  takes inout out: slice of u8,
+  inout size: u64, run: slice of u8
+ for letter in run do
+  mutable low: u8 = letter;
+  if lexer.is_upper(letter) then
+   set low to add(letter, 32);
+  end if
+  put_letter(inout out, inout size,
+    letter: low);
+ end for
+end function
+
+// run without its leading zeros, or `0`
+// if it is all zeros.
+function put_stripped
+  takes inout out: slice of u8,
+  inout size: u64, run: slice of u8
+ let total: u64 = length(values: run);
+ mutable first: u64 = 0;
+ while less(first, total) do
+  if not_equal(
+    lexer.byte_at(text: run,
+    place: first), '0') then
+   break;
+  end if
+  set first to add(first, 1);
+ end while
+ if equal(first, total) then
+  put(inout out, inout size,
+    bytes: "0");
+  return;
+ end if
+ put(inout out, inout size,
+   bytes: run from first until total);
+end function
+
+// run up to its first `.`.
+function put_before
+  takes inout out: slice of u8,
+  inout size: u64, run: slice of u8
+ for letter in run do
+  if equal(letter, '.') then
+   return;
+  end if
+  put_letter(inout out, inout size,
+    letter);
+ end for
+end function
+
+// run without `_` at its ends, and with
+// collapse, with one `_` for each run
+// of
+// them.
+function put_trimmed
+  takes inout out: slice of u8,
+  inout size: u64, run: slice of u8,
+  collapse: bool
+ let total: u64 = length(values: run);
+ mutable first: u64 = 0;
+ while less(first, total) do
+  if not_equal(
+    lexer.byte_at(text: run,
+    place: first), '_') then
+   break;
+  end if
+  set first to add(first, 1);
+ end while
+ mutable last: u64 = total;
+ while greater(last, first) do
+  let before: u64 = subtract(last, 1);
+  let letter: u8 =
+    lexer.byte_at(text: run,
+    place: before);
+  if not_equal(letter, '_') then
+   break;
+  end if
+  set last to subtract(last, 1);
+ end while
+ mutable previous: u8 = 0;
+ for place in first until last do
+  let letter: u8 =
+    lexer.byte_at(text: run, place);
+  let doubled: bool =
+    and(equal(letter, '_'),
+    equal(previous, '_'));
+  if not(and(collapse, doubled)) then
+   put_letter(inout out, inout size,
+     letter);
+  end if
+  set previous to letter;
+ end for
+end function
+
+// A number's stored form: its digits
+// grouped from the right, by threes in
+// decimal and octal and by fours in hex
+// and binary, and a fraction with no
+// `_`.
+function put_grouped
+  takes inout out: slice of u8,
+  inout size: u64, run: slice of u8
+ let second: u8 =
+   lexer.byte_at(text: run, place: 1);
+ let zero: bool =
+   equal(
+   lexer.byte_at(text: run, place: 0),
+   '0');
+ mutable start: u64 = 0;
+ mutable group: u64 = 3;
+ let hex: bool = equal(second, 'x');
+ let octal: bool = equal(second, 'o');
+ let binary: bool = equal(second, 'b');
+ let prefixed: bool =
+   or(hex, or(octal, binary));
+ if and(zero, prefixed) then
+  set start to 2;
+  put(inout out, inout size,
+    bytes: run from 0 until 2);
+ end if
+ if and(zero, or(hex, binary)) then
+  set group to 4;
+ end if
+ let point: u64 =
+   point_place(run, start);
+ let digits: u64 =
+   count_digits(run, start,
+   last: point);
+ mutable seen: u64 = 0;
+ for place in start until point do
+  let letter: u8 =
+    lexer.byte_at(text: run, place);
+  if not_equal(letter, '_') then
+   let left: u64 =
+     subtract(digits, seen);
+   put_digit(inout out, inout size,
+     letter, left, group,
+     first: equal(seen, 0));
+   set seen to add(seen, 1);
+  end if
+ end for
+ put_fraction(inout out, inout size,
+   run, point);
+end function
+
+// A digit of a grouped number, left
+// digits from the end: a `_` goes
+// before it when a group starts there.
+function put_digit
+  takes inout out: slice of u8,
+  inout size: u64, letter: u8,
+  left: u64, group: u64, first: bool
+ let breaks: bool =
+   equal(remainder(left, group), 0);
+ if and(not(first), breaks) then
+  put_letter(inout out, inout size,
+    letter: '_');
+ end if
+ put_letter(inout out, inout size,
+   letter);
+end function
+
+// Where the first `.` from start is, or
+// the end.
+function point_place
+  takes run: slice of u8, start: u64
+  returns u64
+ let total: u64 = length(values: run);
+ for place in start until total do
+  if equal(run at place, '.') then
+   return place;
+  end if
+ end for
+ return total;
+end function
+
+// How many digits, not `_`, are from
+// start until last.
+function count_digits
+  takes run: slice of u8, start: u64,
+  last: u64 returns u64
+ mutable count: u64 = 0;
+ for place in start until last do
+  let letter: u8 =
+    lexer.byte_at(text: run, place);
+  if not_equal(letter, '_') then
+   set count to add(count, 1);
+  end if
+ end for
+ return count;
+end function
+
+// `.` and the fraction from point,
+// without `_`, if there is one.
+function put_fraction
+  takes inout out: slice of u8,
+  inout size: u64, run: slice of u8,
+  point: u64
+ let total: u64 = length(values: run);
+ if greater_or_equal(point, total) then
+  return;
+ end if
+ for place in point until total do
+  let letter: u8 = run at place;
+  if not_equal(letter, '_') then
+   put_letter(inout out, inout size,
+     letter);
+  end if
+ end for
+end function
+
+// Puts value in decimal.
+function put_number
+  takes inout out: slice of u8,
+  inout size: u64, value: u64
+ let count: u64 =
+   format_u64(inout buffer: out,
+   position: size, value) otherwise
+  return;
+ end otherwise
+ set size to add(size, count);
+end function
+
+// Puts bytes.
+function put
+  takes inout out: slice of u8,
+  inout size: u64, bytes: slice of u8
+ for letter in bytes do
+  put_letter(inout out, inout size,
+    letter);
+ end for
+end function
+
+// Puts one byte, if there is room.
+function put_letter
+  takes inout out: slice of u8,
+  inout size: u64, letter: u8
+ set out at size to letter otherwise
+  return;
+ end otherwise
+ set size to add(size, 1);
+end function

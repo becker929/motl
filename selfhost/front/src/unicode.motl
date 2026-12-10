@@ -329,7 +329,7 @@ function compose
  return now.count;
 end function
 
-constant no_place: u64 =
+public constant no_place: u64 =
   18_446_744_073_709_551_615;
 
 function compose_one
@@ -394,6 +394,19 @@ public function is_normal
   takes inout points: slice of u32,
   count: u64, inout work: slice of u32
   returns bool
+ let changed: u64 =
+   first_change(inout points, count,
+   inout work);
+ return equal(changed, no_place);
+end function
+
+// Where points from 0 until count first
+// differ from their NFC form, or
+// no_place if they don't.
+public function first_change
+  takes inout points: slice of u32,
+  count: u64, inout work: slice of u32
+  returns u64
  mutable high: bool = false;
  for index in 0 until minimum(count,
    length(values: points)) do
@@ -403,7 +416,7 @@ public function is_normal
   end if
  end for
  if not(high) then
-  return true;
+  return no_place;
  end if
  mutable done: written =
    make written(count: 0, good: true);
@@ -416,27 +429,38 @@ public function is_normal
  let composed: u64 =
    compose(inout work,
    count: done.count);
- return same_points(points, count, work,
+ return first_other(points, count, work,
    composed);
 end function
 
-function same_points
+// Where points and work first differ,
+// or no_place if they are the same.
+function first_other
   takes points: slice of u32,
   count: u64, work: slice of u32,
-  composed: u64 returns bool
- if not_equal(count, composed) then
-  return false;
- end if
- for index in 0 until minimum(count,
+  composed: u64 returns u64
+ let shorter: u64 =
+   minimum(count, composed);
+ for index in 0 until minimum(shorter,
    length(values: points)) do
   let other: u32 =
     work at index otherwise
-   return false;
+   return index;
   end otherwise
   if not_equal(points at index,
     other) then
-   return false;
+   return index;
   end if
  end for
- return true;
+ if equal(count, composed) then
+  return no_place;
+ end if
+ return shorter;
+end function
+
+// The combining class of point: 0 for
+// most.
+public function combining_class
+  takes point: u32 returns u8
+ return class_of(point);
 end function

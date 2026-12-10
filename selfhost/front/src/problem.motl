@@ -1,0 +1,89 @@
+// problem: what went wrong in a file,
+// to be reported as an error. It holds
+// the key of its message in
+// MESSAGES.md, where it is, and the
+// values the message names.
+use messages;
+use nodes;
+use words;
+
+// The tokens from first until last.
+public struct span
+ first: nodes.token_id
+ last: nodes.token_id
+end struct
+
+// The key of no problem.
+public constant no_key: u64 =
+  18_446_744_073_709_551_615;
+
+// No tokens.
+public constant no_span: span =
+  make span(first: 0, last: 0);
+
+// A problem. found is the token found,
+// if there is one; keyword, name, type,
+// label and opener are what the
+// message names. point is a character
+// it names, and first until last some
+// bytes of the file.
+public struct problem
+ key: u64
+ line: u64
+ column: u64
+ found: nodes.token_id
+ keyword: nodes.token_id
+ name: span
+ type: span
+ label: nodes.token_id
+ opener: nodes.token_id
+ point: u32
+ first: u64
+ last: u64
+end struct
+
+// The place of key in messages.keys,
+// or internal_error's if it isn't
+// there.
+public function key_of
+  takes key: slice of u8 returns u64
+ let size: u64 = length(values: key);
+ let place: u64 =
+   words.find_word(list: messages.keys,
+   text: key, first: 0, last: size);
+ if equal(place, words.missing) then
+  return internal_key();
+ end if
+ return place;
+end function
+
+// The place of internal_error.
+public function internal_key returns u64
+ return words.find_word(
+   list: messages.keys,
+   text: "internal_error", first: 0,
+   last: 14);
+end function
+
+// A problem with key at a line and
+// column, naming nothing.
+public function problem_at
+  takes key: slice of u8, line: u64,
+  column: u64 returns problem
+ let found: u64 = key_of(key);
+ return make problem(key: found, line,
+   column, found: nodes.no_token,
+   keyword: nodes.no_token,
+   name: no_span, type: no_span,
+   label: nodes.no_token,
+   opener: nodes.no_token, point: 0,
+   first: 0, last: 0);
+end function
+
+// The span of one token.
+public function one_token
+  takes place: nodes.token_id
+  returns span
+ return make span(first: place,
+   last: add(place, 1));
+end function

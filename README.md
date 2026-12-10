@@ -93,7 +93,7 @@ python3 -I targets/check.py http_server workspace/http_server   # check a target
 | `corpus/` | programs that must run, trap, fail with a named error, or pass and fail tests, plus packages (see `corpus/README.md`) |
 | `tools/` | the driver (`motl.py`) and its profiler (`profiler.py`), the emitted-C checker (`check_c.py`), the corpus runner, the snapshot tool, the grammar checker, the reading-aloud test, and the check of the WebAssembly build (`wasm_check.js`) |
 | `ide/` | the IDE: `server.py`, the lldb helper `debugger.py`, and the page. It shows MotL at the indent and width you pick, names each mark's job on hover and draws each level of indentation as a rail. It checks and formats code in the browser, running the compiler built for WebAssembly on `wasi.js` and `motlc.js` |
-| `selfhost/` | MotL written in MotL: `fmt/` is `motlfmt`, the formatter |
+| `selfhost/` | MotL written in MotL: `front/` is the lexer and parser, `fmt/` is `motlfmt`, the formatter, and `tree/` prints the syntax tree |
 | `targets/` | the target programs (the five of v0.1, then the audio ones): briefs, fixtures, Python references and a checker, no solutions |
 | `bench/` | speed baselines: `render.c` and `effects.c`, two targets written by hand in C, and `run.py`, which times a MotL solution against one |
 | `docs/` | notes, such as `compcert.md`, which records that CompCert 3.18 compiles MotL's C on this Mac |

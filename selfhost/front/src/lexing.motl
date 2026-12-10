@@ -1,0 +1,1001 @@
+// lexing: what is wrong where the lexer
+// stops, as rust/src/lexer.rs reports
+// it (MESSAGES.md section 5): which
+// message, and the character or bytes
+// it names. The lexer only says where.
+use lexer;
+use problem;
+use unicode;
+use words;
+
+// The problem at place, where no token
+// could be read. points and work are
+// room to check a string's NFC.
+public function problem_of
+  takes text: slice of u8, place: u64,
+  line: u64, column: u64,
+  inout points: slice of u32,
+  inout work: slice of u32
+  returns problem.problem
+ let letter: u8 =
+   lexer.byte_at(text, place);
+ mutable found: problem.problem =
+   no_match(text, place);
+ if equal(letter, '"') then
+  set found to string_problem(text,
+    place, inout points, inout work);
+ else_if equal(letter, 39) then
+  set found to
+    character_problem(text, place);
+ end if
+ set found.line to line;
+ set found.column to column;
+ return found;
+end function
+
+// A problem with key naming point.
+function naming
+  takes key: slice of u8, point: u32
+  returns problem.problem
+ mutable found: problem.problem =
+   problem.problem_at(key, line: 0,
+   column: 0);
+ set found.point to point;
+ return found;
+end function
+
+// A problem with key naming the bytes
+// from first until last.
+function naming_bytes
+  takes key: slice of u8, first: u64,
+  last: u64 returns problem.problem
+ mutable found: problem.problem =
+   problem.problem_at(key, line: 0,
+   column: 0);
+ set found.first to first;
+ set found.last to last;
+ return found;
+end function
+
+// The character whose UTF-8 starts at
+// place: 0 past the end.
+public function point_at
+  takes text: slice of u8, place: u64
+  returns u32
+ let first: u8 =
+   lexer.byte_at(text, place);
+ let lead: u32 = convert first to u32;
+ if less(first, 128) then
+  return lead;
+ end if
+ let size: u64 = sequence_size(first);
+ mutable point: u32 =
+   bit_and(lead, lead_mask(size));
+ for index in 1 until size do
+  let next: u8 =
+    lexer.byte_at(text,
+    place: add(place, index));
+  let low: u32 =
+    bit_and(convert next to u32, 63);
+  set point to
+    bit_or(shift_left(point, 6), low);
+ end for
+ return point;
+end function
+
+// How many bytes a UTF-8 sequence that
+// starts with first has.
+function sequence_size takes first: u8
+  returns u64
+ if greater_or_equal(first, 240) then
+  return 4;
+ end if
+ if greater_or_equal(first, 224) then
+  return 3;
+ end if
+ return 2;
+end function
+
+// The bits of a first byte that belong
+// to the character.
+function lead_mask takes size: u64
+  returns u32
+ if equal(size, 4) then
+  return 7;
+ end if
+ if equal(size, 3) then
+  return 15;
+ end if
+ return 31;
+end function
+
+// Where no pattern matches at place.
+function no_match
+  takes text: slice of u8, place: u64
+  returns problem.problem
+ let point: u32 = point_at(text, place);
+ if equal(point, 9) then
+  return naming(
+    key: "bad_whitespace.tab", point);
+ end if
+ if equal(point, 13) then
+  return naming(
+    key: "bad_whitespace.carriage_return",
+    point);
+ end if
+ if greater_or_equal(point, 128) then
+  return naming(
+    key: "illegal_character.non_ascii",
+    point);
+ end if
+ let letter: u8 = truncate point to u8;
+ if not(lexer.is_printable(letter)) then
+  return naming(
+    key: "illegal_character.control",
+    point);
+ end if
+ if lexer.is_digit(letter) then
+  return bad_number(text, place);
+ end if
+ if lexer.is_part(letter) then
+  return bad_identifier(text, place);
+ end if
+ return operator_problem(letter);
+end function
+
+// An ASCII operator, which MotL writes
+// as a word.
+function operator_problem
+  takes letter: u8
+  returns problem.problem
+ let point: u32 = convert letter to u32;
+ let place: u64 =
+   find_letter(letter,
+   list: operator_letters);
+ if equal(place, lexer.missing) then
+  return naming(
+    key: "illegal_character.control",
+    point);
+ end if
+ let key: slice of u8 =
+   operator_keys from 0 until length(
+   values: operator_keys);
+ let first: u64 =
+   words.word_start(list: key, place);
+ let last: u64 =
+   words.word_end(list: key,
+   start: first);
+ return naming(
+   key: key from first until last,
+   point);
+end function
+
+// Each operator letter, and the key of
+// its message below, in the same order.
+constant operator_letters: array of u8 =
+  bytes_of(
+  text: "+-*/%<>=!&|^~#@$\\`[]{}?.");
+
+constant operator_keys: array of u8 =
+  bytes_of(
+  text: "ascii_operator.plus ascii_operator.minus ascii_operator.star ascii_operator.slash ascii_operator.percent ascii_operator.less ascii_operator.greater ascii_operator.equal_equal ascii_operator.bang ascii_operator.ampersand ascii_operator.bar ascii_operator.bits ascii_operator.bits ascii_operator.hash ascii_operator.other ascii_operator.other ascii_operator.other ascii_operator.other ascii_operator.bracket ascii_operator.bracket ascii_operator.brace ascii_operator.brace ascii_operator.question ascii_operator.dot_dot");
+
+// Where letter is in list, or missing.
+function find_letter
+  takes letter: u8, list: slice of u8
+  returns u64
+ for index in 0 until length(
+   values: list) do
+  if equal(list at index, letter) then
+   return index;
+  end if
+ end for
+ return lexer.missing;
+end function
+
+// Past a run of letters, digits, `_`
+// and, with dots, `.`, from place.
+function run_end
+  takes text: slice of u8, place: u64,
+  dots: bool returns u64
+ mutable here: u64 = place;
+ while true do
+  let letter: u8 =
+    lexer.byte_at(text, place: here);
+  let dot: bool =
+    and(dots, equal(letter, '.'));
+  let part: bool =
+    lexer.is_part(letter);
+  if not(or(part, dot)) then
+   return here;
+  end if
+  set here to add(here, 1);
+ end while
+ return here;
+end function
+
+// A number that doesn't lex: which of
+// MESSAGES.md's cases it is.
+function bad_number
+  takes text: slice of u8, place: u64
+  returns problem.problem
+ let last: u64 =
+   run_end(text, place, dots: true);
+ let run: slice of u8 =
+   text from place until last;
+ let key: u64 = number_case(run);
+ let cases: slice of u8 =
+   number_keys from 0 until length(
+   values: number_keys);
+ let first: u64 =
+   words.word_start(list: cases,
+   place: key);
+ let after: u64 =
+   words.word_end(list: cases,
+   start: first);
+ return naming_bytes(
+   key: cases from first until after,
+   first: place, last);
+end function
+
+constant number_keys: array of u8 =
+  bytes_of(
+  text: "bad_number.grouping bad_number.leading_zero bad_number.uppercase_prefix bad_number.uppercase_hex bad_number.hex bad_number.octal bad_number.binary bad_number.decimal_point bad_number.letters");
+
+// Which of number_keys run is.
+function number_case
+  takes run: slice of u8 returns u64
+ let first: u8 =
+   lexer.byte_at(text: run, place: 0);
+ let second: u8 =
+   lexer.byte_at(text: run, place: 1);
+ let zero: bool = equal(first, '0');
+ if and(has(run, letter: '_'),
+   plain_number(run)) then
+  return 0;
+ end if
+ if and(zero,
+   lexer.is_digit(letter: second)) then
+  return 1;
+ end if
+ if and(zero,
+   upper_prefix(letter: second)) then
+  return 2;
+ end if
+ if and(zero, equal(second, 'x')) then
+  if lower_hex(run) then
+   return 3;
+  end if
+  return 4;
+ end if
+ if and(zero, equal(second, 'o')) then
+  return 5;
+ end if
+ if and(zero, equal(second, 'b')) then
+  return 6;
+ end if
+ if has(run, letter: '.') then
+  return 7;
+ end if
+ return 8;
+end function
+
+function upper_prefix takes letter: u8
+  returns bool
+ let hex: bool = equal(letter, 'X');
+ let octal: bool = equal(letter, 'O');
+ let binary: bool = equal(letter, 'B');
+ return or(hex, or(octal, binary));
+end function
+
+// Whether run has letter.
+function has
+  takes run: slice of u8, letter: u8
+  returns bool
+ for each in run do
+  if equal(each, letter) then
+   return true;
+  end if
+ end for
+ return false;
+end function
+
+// Whether run after `0x`, made
+// lowercase, is hex digits.
+function lower_hex
+  takes run: slice of u8 returns bool
+ let size: u64 = length(values: run);
+ if less_or_equal(size, 2) then
+  return false;
+ end if
+ for each in run from 2 until size do
+  let low: u8 = lower_of(letter: each);
+  if not(
+    lexer.is_radix_digit(letter: low,
+    radix: 16)) then
+   return false;
+  end if
+ end for
+ return true;
+end function
+
+// letter, lowercase.
+public function lower_of
+  takes letter: u8 returns u8
+ if lexer.is_upper(letter) then
+  return add(letter, 32);
+ end if
+ return letter;
+end function
+
+// Whether run, its `_` left out, is a
+// number written plainly.
+function plain_number
+  takes run: slice of u8 returns bool
+ let first: u64 =
+   kept_at(run, count: 0);
+ let second: u64 =
+   kept_at(run, count: 1);
+ let rest: u64 = add(second, 1);
+ let zero: bool =
+   equal(
+   lexer.byte_at(text: run,
+   place: first), '0');
+ let prefix: u8 =
+   lexer.byte_at(text: run,
+   place: second);
+ if and(zero, equal(prefix, 'x')) then
+  return all_radix(run, first: rest,
+    radix: 16);
+ end if
+ if and(zero, equal(prefix, 'o')) then
+  return all_radix(run, first: rest,
+    radix: 8);
+ end if
+ if and(zero, equal(prefix, 'b')) then
+  return all_radix(run, first: rest,
+    radix: 2);
+ end if
+ return plain_decimal(run);
+end function
+
+// Where the letter after count others
+// that aren't `_` is in run, or its
+// length.
+function kept_at
+  takes run: slice of u8, count: u64
+  returns u64
+ mutable seen: u64 = 0;
+ for place in 0 until length(
+   values: run) do
+  if equal(run at place, '_') then
+   continue;
+  end if
+  if equal(seen, count) then
+   return place;
+  end if
+  set seen to add(seen, 1);
+ end for
+ return length(values: run);
+end function
+
+// Whether run from first has digits of
+// radix and `_` only, and a digit.
+function all_radix
+  takes run: slice of u8, first: u64,
+  radix: u64 returns bool
+ mutable digits: u64 = 0;
+ let size: u64 = length(values: run);
+ for place in first until size do
+  let letter: u8 = run at place;
+  if lexer.is_radix_digit(letter,
+    radix) then
+   set digits to add(digits, 1);
+  else_if not_equal(letter, '_') then
+   return false;
+  end if
+ end for
+ return greater(digits, 0);
+end function
+
+// Whether run, its `_` left out, is a
+// decimal integer or float with no
+// leading zero.
+function plain_decimal
+  takes run: slice of u8 returns bool
+ let size: u64 = length(values: run);
+ let point: u64 =
+   find_letter(letter: '.', list: run);
+ let whole_end: u64 =
+   minimum(point, size);
+ if not(
+   all_radix(
+   run: run from 0 until whole_end,
+   first: 0, radix: 10)) then
+  return false;
+ end if
+ if less(point, size) then
+  let fraction: slice of u8 =
+    run from add(point, 1) until size;
+  if not(
+    all_radix(run: fraction, first: 0,
+    radix: 10)) then
+   return false;
+  end if
+ end if
+ return not(
+   leading_zero(run, last: whole_end));
+end function
+
+// Whether the digits of run until last
+// start with a zero and have more.
+function leading_zero
+  takes run: slice of u8, last: u64
+  returns bool
+ mutable digits: u64 = 0;
+ mutable zero: bool = false;
+ for place in 0 until minimum(last,
+   length(values: run)) do
+  let letter: u8 = run at place;
+  if equal(letter, '_') then
+   continue;
+  end if
+  if equal(digits, 0) then
+   set zero to equal(letter, '0');
+  end if
+  set digits to add(digits, 1);
+ end for
+ return and(zero, greater(digits, 1));
+end function
+
+// A name that doesn't lex: which of
+// MESSAGES.md's cases it is.
+function bad_identifier
+  takes text: slice of u8, place: u64
+  returns problem.problem
+ let last: u64 =
+   run_end(text, place, dots: false);
+ let run: slice of u8 =
+   text from place until last;
+ let key: u64 = identifier_case(run);
+ let cases: slice of u8 =
+   identifier_keys from 0 until length(
+   values: identifier_keys);
+ let first: u64 =
+   words.word_start(list: cases,
+   place: key);
+ let after: u64 =
+   words.word_end(list: cases,
+   start: first);
+ return naming_bytes(
+   key: cases from first until after,
+   first: place, last);
+end function
+
+constant identifier_keys: array of u8 =
+  bytes_of(
+  text: "bad_identifier.uppercase bad_identifier.leading_underscore bad_identifier.underscores bad_identifier.too_short bad_identifier.too_long bad_identifier.double_underscore bad_identifier.trailing_underscore");
+
+// Which of identifier_keys run is.
+function identifier_case
+  takes run: slice of u8 returns u64
+ let size: u64 = length(values: run);
+ let first: u8 =
+   lexer.byte_at(text: run, place: 0);
+ let underscores: u64 =
+   count_of(run, letter: '_');
+ if has_upper(run) then
+  return 0;
+ end if
+ let leading: bool = equal(first, '_');
+ let only: bool =
+   equal(underscores, size);
+ if and(leading, not(only)) then
+  return 1;
+ end if
+ if only then
+  return 2;
+ end if
+ if equal(size, 1) then
+  return 3;
+ end if
+ if greater(size, 31) then
+  return 4;
+ end if
+ if has_double(run) then
+  return 5;
+ end if
+ return 6;
+end function
+
+function has_upper
+  takes run: slice of u8 returns bool
+ for each in run do
+  if lexer.is_upper(letter: each) then
+   return true;
+  end if
+ end for
+ return false;
+end function
+
+function count_of
+  takes run: slice of u8, letter: u8
+  returns u64
+ mutable count: u64 = 0;
+ for each in run do
+  if equal(each, letter) then
+   set count to add(count, 1);
+  end if
+ end for
+ return count;
+end function
+
+// Whether run has `__`.
+function has_double
+  takes run: slice of u8 returns bool
+ mutable previous: u8 = 0;
+ for each in run do
+  let both: bool =
+    and(equal(each, '_'),
+    equal(previous, '_'));
+  if both then
+   return true;
+  end if
+  set previous to each;
+ end for
+ return false;
+end function
+
+// A string that doesn't lex, at place:
+// the first thing wrong, left to right.
+function string_problem
+  takes text: slice of u8, place: u64,
+  inout points: slice of u32,
+  inout work: slice of u32
+  returns problem.problem
+ mutable here: u64 = add(place, 1);
+ mutable count: u64 = 0;
+ while true do
+  let letter: u8 =
+    lexer.byte_at(text, place: here);
+  let inside: bool =
+    less(here, length(values: text));
+  let ended: bool = not(inside);
+  if or(ended, equal(letter, 10)) then
+   return naming(
+     key: "bad_string.unclosed",
+     point: 0);
+  end if
+  if equal(letter, '"') then
+   return nfc_problem(inout points,
+     count, inout work);
+  end if
+  let one: step =
+    string_step(text, place: here);
+  if not(one.good) then
+   return one.wrong;
+  end if
+  set here to one.last;
+  if equal(one.point, nothing) then
+   continue;
+  end if
+  set points at count to
+    one.point otherwise
+   return naming(key: "internal_error",
+     point: 0);
+  end otherwise
+  set count to add(count, 1);
+ end while
+ return naming(key: "internal_error",
+   point: 0);
+end function
+
+// A point that stands for no character.
+constant nothing: u32 = 4_294_967_295;
+
+// One step along a string or character
+// literal: the character it reads, or
+// nothing, where it ends, or what is
+// wrong.
+struct step
+ point: u32
+ last: u64
+ good: bool
+ wrong: problem.problem
+end struct
+
+function good_step
+  takes point: u32, last: u64
+  returns step
+ return make step(point, last,
+   good: true,
+   wrong: naming(key: "internal_error",
+   point: 0));
+end function
+
+function bad_step
+  takes wrong: problem.problem
+  returns step
+ return make step(point: nothing,
+   last: 0, good: false, wrong);
+end function
+
+// One letter of a string at place, or a
+// backslash and its escape.
+function string_step
+  takes text: slice of u8, place: u64
+  returns step
+ let letter: u8 =
+   lexer.byte_at(text, place);
+ let after: u64 = add(place, 1);
+ if equal(letter, 92) then
+  let next: u8 =
+    lexer.byte_at(text, place: after);
+  if not(
+    lexer.is_printable(
+    letter: next)) then
+   return good_step(point: nothing,
+     last: after);
+  end if
+  return escape_step(text,
+    place: after);
+ end if
+ let point: u32 = point_at(text, place);
+ if greater_or_equal(point, 128) then
+  return bad_step(
+    wrong: naming(
+    key: "bad_string.non_ascii",
+    point));
+ end if
+ if equal(point, 9) then
+  return bad_step(
+    wrong: naming(key: "bad_string.tab",
+    point));
+ end if
+ if not(lexer.is_printable(letter)) then
+  return bad_step(
+    wrong: naming(
+    key: "bad_string.control", point));
+ end if
+ return good_step(point, last: after);
+end function
+
+// The escape whose letter is at place,
+// after a backslash.
+function escape_step
+  takes text: slice of u8, place: u64
+  returns step
+ let letter: u8 =
+   lexer.byte_at(text, place);
+ let after: u64 = add(place, 1);
+ let point: u32 = convert letter to u32;
+ if equal(letter, 'n') then
+  return good_step(point: 10,
+    last: after);
+ end if
+ if equal(letter, 't') then
+  return good_step(point: 9,
+    last: after);
+ end if
+ if equal(letter, 'r') then
+  return good_step(point: 13,
+    last: after);
+ end if
+ if or(equal(letter, 92),
+   equal(letter, '"')) then
+  return good_step(point, last: after);
+ end if
+ if not_equal(letter, 'u') then
+  return bad_step(
+    wrong: naming(
+    key: "bad_string.unknown_escape",
+    point));
+ end if
+ return code_step(text,
+   place: add(place, 1));
+end function
+
+// `{H}` at place, after `\u`.
+function code_step
+  takes text: slice of u8, place: u64
+  returns step
+ if not_equal(
+   lexer.byte_at(text, place), '{') then
+  return bad_step(
+    wrong: naming(
+    key: "bad_string.escape_no_brace",
+    point: 0));
+ end if
+ let start: u64 = add(place, 1);
+ let last: u64 =
+   hex_run(text, place: start);
+ let closing: u8 =
+   lexer.byte_at(text, place: last);
+ if or(equal(last, start),
+   not_equal(closing, '}')) then
+  return bad_step(
+    wrong: naming(
+    key: "bad_string.escape_no_digits",
+    point: 0));
+ end if
+ let digits: slice of u8 =
+   text from start until last;
+ if has_upper(run: digits) then
+  return bad_step(
+    wrong: naming_bytes(
+    key: "bad_string.escape_uppercase",
+    first: start, last));
+ end if
+ if leading_zero(run: digits,
+   last: length(values: digits)) then
+  return bad_step(
+    wrong: naming_bytes(
+    key: "bad_string.escape_leading_zero",
+    first: start, last));
+ end if
+ return code_point(text, first: start,
+   last);
+end function
+
+// Past a run of hex digits, either
+// case, from place.
+function hex_run
+  takes text: slice of u8, place: u64
+  returns u64
+ mutable here: u64 = place;
+ while true do
+  let letter: u8 =
+    lexer.byte_at(text, place: here);
+  let low: u8 = lower_of(letter);
+  if not(
+    lexer.is_radix_digit(letter: low,
+    radix: 16)) then
+   return here;
+  end if
+  set here to add(here, 1);
+ end while
+ return here;
+end function
+
+// The character the hex digits from
+// first until last name, or what is
+// wrong with it.
+function code_point
+  takes text: slice of u8, first: u64,
+  last: u64 returns step
+ let point: u32 =
+   hex_value(text, first, last);
+ let key: u64 = code_case(point);
+ if equal(key, lexer.missing) then
+  return good_step(point,
+    last: add(last, 1));
+ end if
+ let cases: slice of u8 =
+   code_keys from 0 until length(
+   values: code_keys);
+ let start: u64 =
+   words.word_start(list: cases,
+   place: key);
+ let after: u64 =
+   words.word_end(list: cases, start);
+ mutable wrong: problem.problem =
+   naming_bytes(
+   key: cases from start until after,
+   first, last);
+ set wrong.point to point;
+ return bad_step(wrong);
+end function
+
+constant code_keys: array of u8 =
+  bytes_of(
+  text: "bad_string.escape_quote bad_string.escape_backslash bad_string.escape_printable bad_string.escape_tab bad_string.escape_newline bad_string.escape_return bad_string.escape_surrogate bad_string.escape_too_big");
+
+// Which of code_keys point is, or
+// missing for a character an escape
+// may name.
+function code_case takes point: u32
+  returns u64
+ if equal(point, 34) then
+  return 0;
+ end if
+ if equal(point, 92) then
+  return 1;
+ end if
+ if and(greater_or_equal(point, 32),
+   less_or_equal(point, 126)) then
+  return 2;
+ end if
+ if equal(point, 9) then
+  return 3;
+ end if
+ if equal(point, 10) then
+  return 4;
+ end if
+ if equal(point, 13) then
+  return 5;
+ end if
+ if and(greater_or_equal(point, 55_296),
+   less_or_equal(point, 57_343)) then
+  return 6;
+ end if
+ if greater_or_equal(point,
+   1_114_112) then
+  return 7;
+ end if
+ return lexer.missing;
+end function
+
+// The value of hex digits, or nothing
+// for more than six.
+function hex_value
+  takes text: slice of u8, first: u64,
+  last: u64 returns u32
+ if greater(subtract(last, first),
+   6) then
+  return nothing;
+ end if
+ mutable value: u32 = 0;
+ for place in first until last do
+  let letter: u8 =
+    lexer.byte_at(text, place);
+  let digit: u32 = digit_of(letter);
+  set value to
+    add(multiply(value, 16), digit);
+ end for
+ return value;
+end function
+
+// The value of a hex digit.
+function digit_of takes letter: u8
+  returns u32
+ if greater_or_equal(letter, 'a') then
+  let offset: u8 =
+    subtract(letter, 'a');
+  return add(convert offset to u32, 10);
+ end if
+ let offset: u8 = subtract(letter, '0');
+ return convert offset to u32;
+end function
+
+// A closed string whose value, points
+// until count, isn't in NFC: the first
+// combining mark at or after where it
+// changes.
+function nfc_problem
+  takes inout points: slice of u32,
+  count: u64, inout work: slice of u32
+  returns problem.problem
+ let changed: u64 =
+   unicode.first_change(inout points,
+   count, inout work);
+ if equal(changed,
+   unicode.no_place) then
+  return naming(key: "internal_error",
+    point: 0);
+ end if
+ mutable found: problem.problem =
+   naming(key: "bad_string.not_nfc",
+   point: 0);
+ set found.point to mark_from(points,
+   count, place: changed);
+ return found;
+end function
+
+// The first combining mark from place,
+// or the point there. nothing if
+// there is neither.
+function mark_from
+  takes points: slice of u32,
+  count: u64, place: u64 returns u32
+ for index in place until length(
+   values: points) do
+  let point: u32 = points at index;
+  let class: u8 =
+    unicode.combining_class(point);
+  if greater_or_equal(index, count) then
+   break;
+  end if
+  if not_equal(class, 0) then
+   return point;
+  end if
+ end for
+ if not(less(place, count)) then
+  return nothing;
+ end if
+ let point: u32 =
+   points at place otherwise
+  return nothing;
+ end otherwise
+ return point;
+end function
+
+// A character literal that doesn't lex,
+// at place.
+function character_problem
+  takes text: slice of u8, place: u64
+  returns problem.problem
+ let first: u8 =
+   lexer.byte_at(text,
+   place: add(place, 1));
+ let second: u8 =
+   lexer.byte_at(text,
+   place: add(place, 2));
+ let size: u64 = length(values: text);
+ let next: u64 = add(place, 1);
+ let ended: bool =
+   not(less(next, size));
+ let empty: bool =
+   or(equal(first, 10),
+   equal(first, 39));
+ if or(ended, empty) then
+  return naming(key: "bad_char.empty",
+    point: 0);
+ end if
+ let one: step =
+   character_step(text, place, first,
+   second);
+ if not(one.good) then
+  return one.wrong;
+ end if
+ let closing: u8 =
+   lexer.byte_at(text, place: one.last);
+ if not_equal(closing, 39) then
+  return naming(
+    key: "bad_char.unclosed", point: 0);
+ end if
+ if greater_or_equal(one.point,
+   128) then
+  return naming(
+    key: "bad_char.non_ascii",
+    point: one.point);
+ end if
+ return naming(key: "internal_error",
+   point: 0);
+end function
+
+// The character of a character literal
+// at place, whose first letters are
+// first and second, and where it ends.
+function character_step
+  takes text: slice of u8, place: u64,
+  first: u8, second: u8 returns step
+ let quote: bool = equal(second, 39);
+ let double: bool = equal(second, '"');
+ let printable: bool =
+   lexer.is_printable(letter: second);
+ if equal(first, 92) then
+  if quote then
+   return good_step(point: 39,
+     last: add(place, 3));
+  end if
+  if double then
+   return bad_step(
+     wrong: naming(
+     key: "bad_char.escape_double_quote",
+     point: 0));
+  end if
+  if printable then
+   return escape_step(text,
+     place: add(place, 2));
+  end if
+  return bad_step(
+    wrong: naming(
+    key: "bad_char.control",
+    point: 92));
+ end if
+ let point: u32 =
+   point_at(text, place: add(place, 1));
+ if lexer.is_printable(
+   letter: first) then
+  return good_step(point,
+    last: add(place, 2));
+ end if
+ if greater_or_equal(point, 128) then
+  return bad_step(
+    wrong: naming(
+    key: "bad_char.non_ascii", point));
+ end if
+ return bad_step(
+   wrong: naming(
+   key: "bad_char.control", point));
+end function

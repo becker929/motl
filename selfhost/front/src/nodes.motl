@@ -1,0 +1,159 @@
+// nodes: the syntax tree the parser
+// builds. Its nodes are in one list,
+// and each points at others by number:
+// its first and last child, and its
+// next sibling. A node also points at
+// the tokens that say where it is and
+// what it names.
+// A node's place in the list.
+public number node_id is u32
+
+// A token's place in the list of
+// tokens.
+public number token_id is u32
+
+// No node: past every list.
+public constant no_node: node_id =
+  4_294_967_295;
+
+// No token: past every list.
+public constant no_token: token_id =
+  4_294_967_295;
+
+// What a node is. Each is one part of
+// the grammar (grammar.ebnf).
+public choice node_kind
+ file
+ use_line
+ function_item
+ parameter
+ result_type
+ error_type
+ depth_limit
+ struct_item
+ choice_item
+ variant
+ field
+ constant_item
+ number_item
+ test_item
+ array_type
+ slice_type
+ optional_type
+ queue_type
+ table_type
+ named_type
+ block
+ handler
+ declaration
+ setting
+ discard
+ call_statement
+ if_statement
+ else_part
+ while_loop
+ for_loop
+ for_until
+ match_statement
+ arm
+ arm_name
+ else_arm
+ return_statement
+ fail_statement
+ break_statement
+ continue_statement
+ together_block
+ integer
+ float
+ string
+ truth
+ nothing
+ some_value
+ conversion
+ array_value
+ path
+ field_part
+ index_part
+ slice_part
+ call
+ argument
+end choice
+
+// One node. start is the token it
+// begins at; name is a token it names,
+// and close one that ends it, when it
+// has them.
+public struct node
+ kind: node_kind
+ start: token_id
+ name: token_id
+ close: token_id
+ first: node_id
+ last: node_id
+ next: node_id
+end struct
+
+// How many nodes a file of count tokens
+// may need: a few for each token.
+public function tree_size
+  takes count: u64 returns u64
+ return add(multiply(count, 4), 16);
+end function
+
+// The node at place, or a file node
+// with no children past the end.
+public function node_at
+  takes tree: slice of node,
+  place: node_id returns node
+ let found: node =
+   tree at place otherwise
+  return empty_node(
+    kind: node_kind.file,
+    start: no_token);
+ end otherwise
+ return found;
+end function
+
+// A node of kind that starts at a
+// token, with no children yet.
+public function empty_node
+  takes kind: node_kind, start: token_id
+  returns node
+ return make node(kind, start,
+   name: no_token, close: no_token,
+   first: no_node, last: no_node,
+   next: no_node);
+end function
+
+// Puts changed at place.
+public function put_node
+  takes inout tree: slice of node,
+  place: node_id, changed: node
+ set tree at place to changed otherwise
+  return;
+ end otherwise
+end function
+
+// Makes child the last child of
+// parent. No node does nothing.
+public function attach
+  takes inout tree: slice of node,
+  parent: node_id, child: node_id
+ if equal(child, no_node) then
+  return;
+ end if
+ mutable above: node =
+   node_at(tree, place: parent);
+ if equal(above.first, no_node) then
+  set above.first to child;
+ else
+  mutable before: node =
+    node_at(tree, place: above.last);
+  set before.next to child;
+  put_node(inout tree,
+    place: above.last, changed: before);
+ end if
+ set above.last to child;
+ put_node(inout tree, place: parent,
+   changed: above);
+end function

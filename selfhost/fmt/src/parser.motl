@@ -13,6 +13,7 @@
 // which begin an item, and which labels
 // the stored form leaves out.
 use front.lexer;
+use front.words;
 
 // The deepest level a statement, value
 // or type may have.
@@ -304,7 +305,7 @@ function name_in
   return false;
  end if
  let place: u64 =
-   lexer.find_word(list, text,
+   words.find_word(list, text,
    first: found.first,
    last: found.last);
  return not_equal(place, lexer.missing);
@@ -1135,7 +1136,7 @@ function same_name
   return false;
  end if
  let found: u64 =
-   lexer.find_word(
+   words.find_word(
    list: text from value.first until value.last,
    text, first: named.first,
    last: named.last);
