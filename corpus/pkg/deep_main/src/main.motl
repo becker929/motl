@@ -1,0 +1,39 @@
+// main runs on a thread whose stack is
+// the budget plus the reserve (SPEC.md
+// section 14.2). Here the budget is
+// 64 MiB, and the cycle below holds
+// about 20 MiB at its deepest: more
+// than
+// the 8 MiB a system's main thread has.
+constant most_depth: u64 = 5_000;
+
+// Each call holds 4 KiB of its own, and
+// reads one byte of it at a place known
+// only as it runs.
+function fill_down takes left: u64
+  returns u64 recurses most_depth
+ mutable room: array 4_096 of u8 =
+   fill(value: 0);
+ for place in 0 until 4_096 do
+  let sum: u64 = add(left, place);
+  set room at place to
+    truncate sum to u8;
+ end for
+ if equal(left, 0) then
+  return 0;
+ end if
+ let below: u64 =
+   fill_down(left: subtract(left, 1));
+ let place: u64 =
+   remainder(left, 4_096);
+ let byte: u8 = room at place otherwise
+  return below;
+ end otherwise
+ return add(below, convert byte to u64);
+end function
+
+function main
+ print_u64(
+   value: fill_down(left: 4_999));
+ print(text: "\n");
+end function

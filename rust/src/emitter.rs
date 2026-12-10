@@ -2247,19 +2247,37 @@ pub fn emit(p: &Program, testing: bool, stack_budget: u64) -> Result<String> {
             shown.len(),
             shown.join(", ")
         );
-        out.push_str("int main(int argc, char **argv) {\n    motl_start();\n");
-        let _ = writeln!(out, "    motl_test_start(argc, argv, UINT32_C({count}), t_0names);");
-        out.push_str("    int64_t t_0which = motl_test_next();\n    switch (t_0which) {\n");
+        // the test runs on a thread of its own, as main does
+        out.push_str("struct t_0job0 { int64_t t_0which; };\n\nstatic void t_0task0(void *t_0p) {\n");
+        out.push_str("    struct t_0job0 *t_0job = t_0p;\n    switch (t_0job->t_0which) {\n");
         for i in 0..count {
             let _ = writeln!(out, "    case {i}:\n        t_{i}();\n        break;");
         }
-        out.push_str("    default:\n        motl_trap_internal();\n    }\n    motl_test_pass();\n}\n");
+        out.push_str("    default:\n        motl_trap_internal();\n    }\n}\n\n");
+        out.push_str("int main(int argc, char **argv) {\n    motl_start();\n");
+        let _ = writeln!(out, "    motl_test_start(argc, argv, UINT32_C({count}), t_0names);");
+        out.push_str("    int64_t t_0which = motl_test_next();\n    struct t_0job0 t_0job = { t_0which };\n");
+        out.push_str(&main_thread(em.stack));
+        out.push_str("    motl_test_pass();\n}\n");
     } else {
-        out.push_str(
-            "int main(int argc, char **argv) {\n    motl_start();\n    motl_arguments(argc, argv);\n    m_main();\n    return motl_finish();\n}\n",
-        );
+        // `main` runs on a thread whose stack is the budget plus the
+        // reserve, as a `together` call does (SPEC.md section 14.2)
+        out.push_str("struct t_0job0 { uint8_t t_0none; };\n\nstatic void t_0task0(void *t_0p) {\n");
+        out.push_str("    struct t_0job0 *t_0job = t_0p;\n    (void)t_0job;\n    m_main();\n}\n\n");
+        out.push_str("int main(int argc, char **argv) {\n    motl_start();\n    motl_arguments(argc, argv);\n");
+        out.push_str("    struct t_0job0 t_0job = { 0 };\n");
+        out.push_str(&main_thread(em.stack));
+        out.push_str("    return motl_finish();\n}\n");
     }
     Ok(out)
+}
+
+/// The lines of C `main` that run `t_0task0` on a thread whose stack is
+/// `stack` bytes, the budget plus the reserve, and wait for it.
+fn main_thread(stack: u64) -> String {
+    format!(
+        "    motl_task t_0main[1] = {{ {{ t_0task0, &t_0job }} }};\n    motl_together(t_0main, UINT64_C(1), UINT64_C({stack}));\n"
+    )
 }
 
 #[cfg(test)]

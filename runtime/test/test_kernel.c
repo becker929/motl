@@ -466,7 +466,34 @@ static void standard_input(void) {
     close(saved);
 }
 
+/* main's thread (SPEC.md section 14.2): motl_together with one task and a
+ * stack of the largest budget plus the reserve. The task recurses about
+ * 16 MiB deep, twice the 8 MiB the system gives its own main thread, and
+ * each frame's bytes are read back, so none can be left out. */
+static uint64_t deep(uint64_t left) {
+    volatile uint8_t room[4096];
+    uint64_t i, below;
+    for (i = 0; i < sizeof room; i++) room[i] = (uint8_t)(left + i);
+    if (left == 0) return 0;
+    below = deep(left - 1);
+    return below + room[left % sizeof room];
+}
+
+static void deep_task(void *args) {
+    uint64_t *out = args;
+    *out = deep(4000);
+}
+
+static void main_thread(void) {
+    uint64_t got = 0, want = 0, left;
+    motl_task task[1] = {{deep_task, &got}};
+    for (left = 1; left <= 4000; left++) want += (uint8_t)(left + left % 4096);
+    motl_together(task, 1, ((uint64_t)64 << 20) + 16384);
+    check(got == want, "main's thread: 64 MiB of stack backs 16 MiB of frames");
+}
+
 int main(void) {
+    main_thread();
     files();
     folders();
     sockets();

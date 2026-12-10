@@ -1,0 +1,4 @@
+name = "deep_main"
+kind = "program"
+stack_budget = 67108864
+lexicons = []
