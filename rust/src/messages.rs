@@ -909,7 +909,7 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "view_outside_header",
-        message: r#"`view` is written only in a function's header, not in a call."#,
+        message: r#"`view` is written only in a function's header, not in a call or a `make`."#,
         help: r#"Pass the value with no mode: it goes to a `view` parameter. A call writes only `edit` and `sink`, the modes that can change the caller's variable."#,
         names: false,
     },

@@ -906,7 +906,7 @@ H: Write `${kw} ${label}: value`. The mode comes first, as in a parameter: `${kw
 
 [view_outside_header]
 # `view` where an argument starts, in a call, a together call or a make, or right after an argument's label and its :. At the view.
-M: `view` is written only in a function's header, not in a call.
+M: `view` is written only in a function's header, not in a call or a `make`.
 H: Pass the value with no mode: it goes to a `view` parameter. A call writes only `edit` and `sink`, the modes that can change the caller's variable.
 
 [view_outside_header.field]
