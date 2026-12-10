@@ -1,31 +1,38 @@
-"""Name checks written in MotL (selfhost/names) against motlc: what each
-declared name means in every program, and every name error of steps 3 to
-5 of SPEC.md section 11.1, byte for byte.
+"""Name checks written in MotL (selfhost/names) against motlc: what every
+name means in every program and package, and the first name error, as
+the hidden `motlc names INPUT` (rust/src/names.rs) prints them, byte for
+byte.
 
     python3 -I tools/selfhost_names.py              # build, compare, report
+    python3 -I tools/selfhost_names.py --codes      # and the count of each code
     python3 -I tools/selfhost_names.py --seed N     # other mutated inputs
     python3 -I tools/selfhost_names.py --texts      # print selfhost/names/src/texts.motl
     python3 -I tools/selfhost_names.py --language   # print selfhost/names/src/language.motl
     python3 -I tools/selfhost_names.py --lexicon    # print selfhost/names/src/lexicon.motl
 
-It builds `motlnames` (selfhost/namer). Both it and the hidden `motlc
-names --declarations FILE` (rust/src/names.rs) run the checks of steps 3
-to 5 on one file: its `use` lines, its item names, and the fields and
-variants of its structs and choices, with the types the fields name. When
-they pass, both print what each declared name is: a listing. When the
-first error is a name error, both print it, as motlc reports it. The
-first error can be another kind: a parse error, or a type error such as a
-handle in a struct. motlc then says so with status 3, and the two can't
-be compared there: such inputs are counted, not compared.
+It builds `motlnames` (selfhost/namer). Given a file or a package folder,
+both load it as motlc does (motl.toml, glossary.txt, the modules under
+src, the packages it `uses`), run the name checks of SPEC.md section 11.1
+steps 1 to 8 in order, and print the table of what each name means, or
+the first name error as motlc reports it. When the first error is
+another kind, both print `not a name error: CODE` with status 3: for a
+parse or package error the codes are compared. For a later error (a type
+error, say) motlnames finds no name error and the two can't be compared
+in full; then `--declarations` (steps 3 to 5 only) is compared instead,
+and inputs where even that stops are counted, not compared.
 
 The inputs are every file under corpus/, targets/ and selfhost/ (a module
 of a package is checked as a single file, so its `use` lines are errors),
-the mutated copies tools/selfhost_fmt.py makes of each corpus program,
-and copies of each made to break a name: an item named with a reserved
-name or a word that isn't one, two items or fields or variants or tests
-given one name, a field's type misspelled or foreign, an optional of an
-optional, a `use` line; in a body, a local misspelled, declared twice,
-never read, never set or no longer declared, and a field or variant misspelled.
+every package folder in corpus/pkg, selfhost and targets, the mutated
+copies tools/selfhost_fmt.py makes of each corpus program, and copies
+made to break a name: an item named with a reserved name or a word that
+isn't one, two items or fields or variants or tests given one name, a
+field's type misspelled or foreign, an optional of an optional, a `use`
+line; in a body, a local misspelled, declared twice, never read, never
+set or no longer declared, and a field or variant misspelled; in a
+package, a `use` line unknown, unused, twice or making a cycle, an item
+made non-public or removed, a module named with a keyword, the package's
+name misspelled, and a module's body broken as above.
 """
 import concurrent.futures
 import os
@@ -296,6 +303,82 @@ def body_mutants(text, rng, keep):
         keep('field_typo', text[:u.end()] + 's' + text[u.end():])
 
 
+ITEM_LINE = re.compile(r'^public ((?:function|struct|choice|constant) ([a-z][a-z0-9_]*))', re.M)
+
+
+def packages():
+    """Every package folder: corpus/pkg, selfhost and targets."""
+    found = []
+    for top in ('corpus/pkg', 'selfhost', 'targets'):
+        base = os.path.join(ROOT, top)
+        for name in sorted(os.listdir(base)):
+            if os.path.isfile(os.path.join(base, name, 'motl.toml')):
+                found.append(os.path.join(base, name))
+    return found
+
+
+def package_mutants(path, index, seed, out):
+    """Copies of the package at path, in out, with a module or a `use`
+    line broken: a module made non-public, a `use` line unused, unknown,
+    twice or making a cycle, a module named with a keyword, the
+    package's name misspelled, and a module's body broken as
+    body_mutants breaks a program. Only packages that use no package
+    outside their folder are copied."""
+    with open(os.path.join(path, 'motl.toml'), encoding='utf-8') as f:
+        toml = f.read()
+    src = os.path.join(path, 'src')
+    if '"../' in toml or not os.path.isdir(src):
+        return []
+    modules = sorted(os.path.relpath(os.path.join(d, n), src)[:-5].replace(os.sep, '.')
+                     for d, _, ns in os.walk(src) for n in ns if n.endswith('.motl'))
+    if not modules:
+        return []
+    rng = random.Random('package %d %d' % (seed, index))
+    made = []
+
+    def file_of(module):
+        return os.path.join(module.replace('.', os.sep) + '.motl')
+
+    def read(module):
+        with open(os.path.join(src, file_of(module)), encoding='utf-8') as f:
+            return f.read()
+
+    def keep(kind, changes, toml_text=toml, moved=None):
+        copy = os.path.join(out, '%04d-package-%s' % (index, kind))
+        shutil.copytree(path, copy)
+        if moved:
+            os.rename(os.path.join(copy, 'src', file_of(moved[0])), os.path.join(copy, 'src', file_of(moved[1])))
+        for module, text in changes.items():
+            with open(os.path.join(copy, 'src', file_of(module)), 'w', encoding='utf-8', newline='') as f:
+                f.write(text)
+        with open(os.path.join(copy, 'motl.toml'), 'w', encoding='utf-8', newline='') as f:
+            f.write(toml_text)
+        made.append(copy)
+    main = rng.choice(modules)
+    text = read(main)
+    keep('use_unknown', {main: 'use nowhere_known;\n' + text})
+    others = [m for m in modules if m != main]
+    if others:
+        other = rng.choice(others)
+        keep('use_unused', {main: 'use %s;\n' % other + text})
+        keep('use_cycle', {main: 'use %s;\n' % other + text, other: 'use %s;\n' % main + read(other)})
+    uses = re.findall(r'^use [a-z0-9_.]+;\n', text, re.M)
+    if uses:
+        keep('use_twice', {main: rng.choice(uses) + text})
+    publics = [(m, item) for m in modules for item in ITEM_LINE.finditer(read(m))]
+    if publics:
+        module, item = rng.choice(publics)
+        source = read(module)
+        keep('not_public', {module: source[:item.start()] + source[item.start() + 7:]})
+        keep('item_gone', {module: source[:item.start()] + 'function unused_extra\nend function\n'
+                           + source[source.find('\nend ', item.end()) + 1:].split('\n', 1)[1]})
+    if len(modules) > 1:
+        keep('module_keyword', {}, moved=(others[0], 'loop') if '.' not in others[0] else None)
+    keep('package_word', {}, toml_text=re.sub(r'^name = "', 'name = "qzx_', toml, flags=re.M))
+    body_mutants(text, rng, lambda kind, new: keep('body_' + kind, {main: new}))
+    return made
+
+
 def run(args):
     done = subprocess.run(args, capture_output=True)
     return done.stdout, done.stderr, done.returncode
@@ -312,10 +395,20 @@ def compare(motlnames, path):
         found = ('table', None) if theirs[2] == 0 else ('error', code_of(theirs[1]))
         return found, differs(run([motlnames, path]), theirs, path)
     theirs = run([MOTLC, 'names', '--declarations', path])
+    if theirs[2] == 3:
+        mine = run([motlnames, '--declarations', path])
+        if mine[2] != 3:
+            return ('other', None), None
+        return ('stopped', stop_code(theirs[0])), differs(mine, theirs, path)
     if theirs[2] not in (0, 1):
         return ('other', None), None
     found = ('listing', None) if theirs[2] == 0 else ('declared', code_of(theirs[1]))
     return found, differs(run([motlnames, '--declarations', path]), theirs, path)
+
+
+def stop_code(output):
+    found = re.match(rb'not a name error: ([a-z_]+)', output)
+    return found.group(1).decode() if found else '?'
 
 
 def code_of(error):
@@ -344,13 +437,17 @@ def main(argv):
     for index, path in enumerate(corpus):
         made += selfhost_fmt.mutants(path, index, seed, scratch)
         made += name_mutants(path, index, seed, scratch)
+    folders = packages()
+    for index, path in enumerate(folders):
+        made += package_mutants(path, index, seed, scratch)
+    files += folders
     start = time.perf_counter()
     with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as pool:
         results = list(pool.map(lambda p: compare(motlnames, p), files + made))
     seconds = time.perf_counter() - start
     wrong = [w for _, w in results if w]
     kinds = {kind: sum(1 for (k, _), _ in results if k == kind)
-             for kind in ('table', 'error', 'listing', 'declared', 'other')}
+             for kind in ('table', 'error', 'listing', 'declared', 'stopped', 'other')}
     for path, name, a, b in wrong[:40]:
         mine, theirs = selfhost_front.first_difference(a, b)
         print('differs (%s): %s\n  motlnames %s\n  motlc     %s' % (name, path, mine, theirs))
@@ -358,16 +455,18 @@ def main(argv):
         codes = {}
         for (kind, code), _ in results:
             if code:
-                codes.setdefault(code, [0, 0])[kind == 'declared'] += 1
+                codes.setdefault(code, [0, 0, 0])[('error', 'declared', 'stopped').index(kind)] += 1
         for code in sorted(codes, key=lambda c: -sum(codes[c])):
-            print('  %-20s %5d full  %5d steps 3-5 only' % (code, codes[code][0], codes[code][1]))
+            print('  %-22s %5d full  %5d steps 3-5 only  %5d stops before the names' % ((code,) + tuple(codes[code])))
     total = len(results)
     full = kinds['table'] + kinds['error']
-    print('motlnames: %d programs and %d mutated copies: %d tables and %d name errors compared in full'
-          ' (%d%%); %d stop first at another kind of error, of which %d listings and %d name errors of'
-          ' steps 3 to 5 compared; %d differ from motlc names (%.1f s)'
-          % (len(files), len(made), kinds['table'], kinds['error'], round(100 * full / max(total, 1)),
-             total - full, kinds['listing'], kinds['declared'], len(wrong), seconds))
+    print('motlnames: %d programs and packages (%d packages) and %d mutated copies: %d tables and %d name'
+          ' errors compared in full (%d%%); %d stop first at another kind of error, of which %d listings'
+          ' and %d name errors of steps 3 to 5 compared, %d codes of a parse or package error compared'
+          ' and %d not compared; %d differ from motlc names (%.1f s)'
+          % (len(files), len(folders), len(made), kinds['table'], kinds['error'], round(100 * full / max(total, 1)),
+             total - full, kinds['listing'], kinds['declared'], kinds['stopped'], kinds['other'],
+             len(wrong), seconds))
     shutil.rmtree(scratch, ignore_errors=True)
     return 1 if wrong else 0
 

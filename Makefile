@@ -73,9 +73,9 @@ selfhost-front: rust
 	python3 -I tools/selfhost_front.py
 
 # The name checks written in MotL (selfhost/names), through motlnames
-# (selfhost/namer), against the hidden `motlc names --declarations`: steps
-# 3 to 5 of every file and of copies made to break a declared name. About
-# 10 s with its build, so not in check-steps.
+# (selfhost/namer), against the hidden `motlc names`: steps 1 to 8 of every
+# file and package, and of copies made to break a name. About 20 s with
+# its build, so not in check-steps.
 selfhost-names: rust
 	python3 -I tools/selfhost_names.py
 
