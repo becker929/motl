@@ -1,6 +1,6 @@
 # MotL roadmap: Rust compiler, ZPKT engine, self-hosting
 
-As of 9 Dec 2026.
+As of 9 Dec 2026. Epoch 1 (phases 0 to 6) is merged; epoch 2 is below.
 
 MotL's goal is to carry large programs, starting with ZPKT's audio engine. The path: one hardened Rust compiler, a ladder of audio targets that each force new language features, and a compiler written in MotL once ZPKT is in good shape.
 
@@ -96,17 +96,29 @@ Third-party effects start leaving at `effects`, while Live still hosts the sessi
 
 Each target follows the HTTP server's pattern: a brief, a tutorial, a checker and a fuzzer.
 
-## Self-hosting: after ZPKT
+## Epoch 2: MotL in MotL
 
-A self-hosted compiler is a MotL compiler written in MotL. It comes after the engine, for three reasons.
+Decided 9 Dec. Phases 0 to 6 were epoch 1. It asked whether a strict, wordy language can carry real audio work, and the answer was yes. Epoch 2 writes the MotL compiler in MotL.
 
-- **The language is still moving.** Versions 0.3 to 0.6 change syntax and add regions, `realtime` and threads. A compiler in MotL would be rewritten through each change.
-- **It would shape MotL toward compilers.** A compiler needs trees, recursion, strings and maps. An engine needs bounded memory, real-time proof and fast loops. The first large program shapes the language, and that should be ZPKT.
-- **It does not fix the real cost.** Three compilers multiply every feature. Consolidating on Rust fixes that far more cheaply.
+**The directive, tentative.** MotL is a language agents write and people read. Anthony reads MotL; agents write it. So a change is judged by how it reads, not by how it types. Choices go to Anthony as short code to read, before and after.
 
-**What opens it.** ZPKT is in good shape: the phase 6 gate is passed. The language has mostly stopped breaking programs. Two releases without a breaking change is a guide, not a rule. The features a compiler needs (strings, maps, tree-shaped data) have been designed for MotL's rules.
+**Why now.** The engine and the song passed phase 6's gate. The formatter, `motlfmt`, already lexes and parses MotL in MotL. A compiler is the largest program MotL could carry. It finds the walls a small target can't.
 
-**How it would run.** The Rust compiler stays the bootstrap. The MotL compiler must pass the whole corpus. Then it must compile itself to a fixed point: compiling itself twice gives the same output.
+**The stages.** Each pays off alone. The Rust compiler stays the bootstrap and the judge.
+
+| Stage | Delivers | Gate |
+| --- | --- | --- |
+| 0. Design | Text, maps and tree-shaped data under MotL's rules. Whether the compiler needs recursion, or keeps its own stack as `motlfmt` does. Packages that depend on packages, so the compiler can share `motlfmt`'s parser. The open rows from epoch 1 | Each choice read and decided by Anthony |
+| 1. Front end | The lexer and parser as one package, shared by `motlfmt` and the compiler | Every corpus program parses; syntax errors match `motlc` byte for byte |
+| 2. Names | Name resolution and the lexicon check | Every name error in the corpus matches |
+| 3. Types | The type checker | Every type error in the corpus matches |
+| 4. Proofs | Index proofs, handles, regions, `realtime` and threads | Every `.err` file in the corpus matches |
+| 5. C | The C emitter | Its C is byte for byte the Rust compiler's, for every corpus program |
+| 6. Fixed point | The compiler compiles itself | Compiling itself twice gives the same output |
+
+**Reading is a gate too.** Every stage keeps the phone form: 40 columns, flat code, inner results named with `let`. Each file opens with a comment saying what it does, in plain words. At the end of each stage, Anthony reads a function or two on his phone. If he can't follow one, it is rewritten.
+
+**What waits.** Warping, plug-in instruments, and comparing `effects` with Live's plug-ins. The engine keeps working; epoch 2 changes the language only where the compiler needs it.
 
 ## Risks and open questions
 
