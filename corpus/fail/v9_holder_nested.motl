@@ -1,0 +1,16 @@
+// expect: error slice_position 11:8
+// A struct that holds a slice is never
+// a field.
+struct record
+ text: slice of u8
+ edit counts: slice of u64
+ next: u64
+end struct
+
+struct pair
+ left: record
+ right: u64
+end struct
+
+function main
+end function

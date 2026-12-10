@@ -3,7 +3,7 @@ choice parse_error
  bad
 end choice
 
-function parse takes amount: i64
+function parse takes view amount: i64
   returns u64 fails parse_error
  if less(amount, 0) then
   fail parse_error.bad;

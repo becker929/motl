@@ -1,0 +1,21 @@
+// expect: error exclusive_access 19:11
+// A lent root goes to one field only.
+struct record
+ text: slice of u8
+ edit counts: slice of u64
+ next: u64
+end struct
+
+struct both
+ edit left: slice of u8
+ right: slice of u8
+end struct
+
+function main
+ mutable text: array 2 of u8 =
+   fill(value: 0);
+ let pair: both =
+   make both(edit left: text,
+   right: text);
+ _ = pair;
+end function

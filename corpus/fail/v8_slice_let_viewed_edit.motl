@@ -1,0 +1,15 @@
+// expect: error not_assignable 13:21
+// Passing a named slice's array edit
+// would change it under the slice.
+function clear
+  takes edit values: slice of u8
+ _ = values;
+end function
+
+function main
+ mutable buffer: array 4 of u8 =
+   fill(value: 1);
+ let all: slice of u8 = buffer;
+ clear(edit values: buffer);
+ print_bytes(bytes: all);
+end function

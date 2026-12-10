@@ -1,5 +1,5 @@
 // expect: error match_else 6:2
-function show takes amount: u8
+function show takes view amount: u8
  match amount
   when 1 then
    print(text: "one");

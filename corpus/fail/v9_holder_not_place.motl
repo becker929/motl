@@ -1,0 +1,19 @@
+// expect: error not_a_place 13:33
+// An edit field is given a place that
+// can change.
+struct record
+ text: slice of u8
+ edit counts: slice of u64
+ next: u64
+end struct
+
+function show
+  takes view counts: slice of u64
+ let now: record =
+   make record(text: "ab", edit counts,
+   next: 0);
+ print_u64(value: now.next);
+end function
+
+function main
+end function

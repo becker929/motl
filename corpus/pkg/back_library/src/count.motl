@@ -1,7 +1,7 @@
 // The package that `front_library`
 // uses.
-public function twice takes value: u64
-  returns u64
+public function twice
+  takes view value: u64 returns u64
  return multiply(value, 2);
 end function
 

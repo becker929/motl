@@ -1,2 +1,2 @@
-error: not_assignable at 3:6: `amount` is a parameter, and parameters can't change unless they are `inout`.
-  help: Copy it into a variable first: `mutable current: i64 = amount;`. To change the caller's value, declare it `inout amount: i64`.
+error: not_assignable at 3:6: `amount` is a parameter, and parameters can't change unless they are `edit`.
+  help: Copy it into a variable first: `mutable current: i64 = amount;`. To change the caller's value, declare it `edit amount: i64`.

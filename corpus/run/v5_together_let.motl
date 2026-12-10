@@ -3,11 +3,11 @@
 // number of calls in a `together` block
 // may take the same variable, even a
 // `mutable` (SPEC.md section 8.7). Each
-// call changes only its own `inout`
+// call changes only its own `edit`
 // variable.
 function scale_all
-  takes values: array 4 of i64,
-  factor: i64, inout total: i64
+  takes view values: array 4 of i64,
+  view factor: i64, edit total: i64
  for value in values do
   let part: i64 =
     multiply(value, factor);
@@ -16,8 +16,8 @@ function scale_all
 end function
 
 function count_above
-  takes values: slice of i64, low: i64,
-  inout count: u64
+  takes view values: slice of i64,
+  view low: i64, edit count: u64
  for value in values do
   if greater(value, low) then
    set count to add(count, 1);
@@ -34,13 +34,13 @@ function main
  mutable count: u64 = 0;
  together
   scale_all(values, factor,
-    inout total: first);
+    edit total: first);
   scale_all(values,
     factor: negate(factor),
-    inout total: second);
+    edit total: second);
   count_above(
     values: values from 1 until 4,
-    low: factor, inout count);
+    low: factor, edit count);
  end together
  set factor to 0;
  print_i64(value: first);

@@ -1,0 +1,19 @@
+// expect: error slice_position 13:11
+// A struct that holds a slice is never
+// returned.
+struct record
+ text: slice of u8
+ edit counts: slice of u64
+ next: u64
+end struct
+
+function first_record
+  takes view text: slice of u8,
+  edit counts: slice of u64
+  returns record
+ return make record(text, edit counts,
+   next: 0);
+end function
+
+function main
+end function

@@ -3,8 +3,8 @@
 // slice proves an index in that slice,
 // not in another.
 function pairs
-  takes first: slice of u64,
-  second: slice of u64
+  takes view first: slice of u64,
+  view second: slice of u64
  for index in 0 until minimum(
    length(values: first), 8) do
   print_u64(value: second at index);

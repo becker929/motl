@@ -23,7 +23,8 @@ constant missing: array 7 of u8 =
 constant text: array 6 of u8 =
   bytes_of(text: "hello\n");
 
-function show takes error: file_error
+function show
+  takes view error: file_error
  match error
   when file_error.not_found then
    print(text: "not_found\n");
@@ -45,15 +46,15 @@ function show takes error: file_error
 end function
 
 function open_file
-  takes root: slice of u8,
-  path: slice of u8
+  takes view root: slice of u8,
+  view path: slice of u8
  mutable handle: file =
    file_open_under(root, path) otherwise
   show(error: failure);
   return;
  end otherwise
  let size: u64 =
-   file_size(inout handle) otherwise
+   file_size(edit handle) otherwise
   file_close(sink handle) otherwise
    return;
   end otherwise
@@ -72,7 +73,7 @@ function main
   return;
  end otherwise
  let wrote: u64 =
-   file_write(inout handle,
+   file_write(edit handle,
    bytes: text) otherwise
   file_close(sink handle) otherwise
    return;

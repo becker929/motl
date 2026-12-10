@@ -1,2 +1,0 @@
-error: not_assignable at 16:24: `text` is a slice field of `record` without `inout`, so its elements can't change through it.
-  help: Declare the field `inout text: ...` and give it with `inout` in the `make`.

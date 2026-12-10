@@ -2,17 +2,17 @@
 // sine and cosine of the same value,
 // each the C library's own result to
 // the last bit (SPEC.md section 6).
-function show takes value: f32
+function show takes view value: f32
  let bits: u32 = bitcast value to u32;
  print_u64(value: convert bits to u64);
  print(text: " ");
 end function
 
-function show_bits takes value: f64
+function show_bits takes view value: f64
  print_u64(value: bitcast value to u64);
 end function
 
-function pair takes bits: u32
+function pair takes view bits: u32
  let value: f32 = bitcast bits to f32;
  show(value: sine(value));
  show(value: cosine(value));

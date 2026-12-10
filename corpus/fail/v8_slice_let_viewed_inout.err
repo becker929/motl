@@ -1,2 +1,0 @@
-error: not_assignable at 13:22: `buffer` can't change while `all`, a slice of it named on line 12, is visible.
-  help: A named slice keeps what it held when it was named. Change `buffer` after the block that holds `all` ends, or move the work with `all` into a function.

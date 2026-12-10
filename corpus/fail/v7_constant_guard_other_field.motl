@@ -1,4 +1,4 @@
-// expect: error unproven_index 21:16
+// expect: error unproven_index 22:16
 // A guard on one field of a constant
 // proves that field, not another.
 struct span
@@ -10,7 +10,8 @@ constant ends: span =
   make span(first: 1, last: 6);
 
 function last_of
-  takes values: slice of u64 returns u64
+  takes view values: slice of u64
+  returns u64
  let count: u64 = length(values);
  if not(less(ends.first, count)) then
   return 0;

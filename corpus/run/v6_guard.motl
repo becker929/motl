@@ -9,8 +9,9 @@ choice problem
 end choice
 
 function value_at
-  takes values: slice of u64, place: u64
-  returns u64 fails problem
+  takes view values: slice of u64,
+  view place: u64 returns u64
+  fails problem
  let count: u64 = length(values);
  if not(less(place, count)) then
   fail problem.missing;
@@ -19,8 +20,8 @@ function value_at
 end function
 
 function sum_at
-  takes values: slice of u64,
-  places: slice of u64 returns u64
+  takes view values: slice of u64,
+  view places: slice of u64 returns u64
  let count: u64 = length(values);
  mutable sum: u64 = 0;
  for place in places do
@@ -40,8 +41,8 @@ function sum_at
 end function
 
 function find_small
-  takes values: slice of u64, limit: u64
-  returns u64
+  takes view values: slice of u64,
+  view limit: u64 returns u64
  let count: u64 = length(values);
  let last: u64 = add(count, 2);
  // `else_if` and `else` know the
@@ -62,7 +63,8 @@ function find_small
 end function
 
 function show
-  takes values: slice of u64, place: u64
+  takes view values: slice of u64,
+  view place: u64
  let found: u64 =
    value_at(values, place) otherwise
   print(text: "missing\n");
@@ -73,8 +75,9 @@ function show
 end function
 
 function pair
-  takes values: slice of u64,
-  first: u64, second: u64 returns u64
+  takes view values: slice of u64,
+  view first: u64, view second: u64
+  returns u64
  let count: u64 = length(values);
  // A false `not(and(A, B))` says A and
  // B are both true.

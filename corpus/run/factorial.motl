@@ -1,6 +1,6 @@
 // expect: exit 0
-function factorial takes amount: i64
-  returns i64
+function factorial
+  takes view amount: i64 returns i64
  mutable total: i64 = 1;
  mutable factor: i64 = 2;
  while less_or_equal(factor, amount) do

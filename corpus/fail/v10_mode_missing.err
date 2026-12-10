@@ -1,0 +1,2 @@
+error: mode_missing at 5:26: The parameter `height` doesn't say its mode.
+  help: Every parameter starts with how the function uses it: `view height` when it only looks at it, `edit height` when it changes the caller's value, or `sink height` when it takes a handle over.

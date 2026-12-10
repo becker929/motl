@@ -3,7 +3,7 @@
 // counts are `u64`; one with a `negate`
 // in a bound counts in `i64` (SPEC.md
 // section 5.2).
-function twice takes amount: u64
+function twice takes view amount: u64
   returns u64
  return multiply(amount, 2);
 end function

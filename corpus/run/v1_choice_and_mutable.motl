@@ -7,7 +7,8 @@ end choice
 constant start: i64 = 2;
 
 public function next
-  takes current: color returns color
+  takes view current: color
+  returns color
  match current
   when color.red then
    return color.green;

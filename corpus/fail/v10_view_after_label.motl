@@ -1,0 +1,10 @@
+// expect: error view_outside_header 9:32
+// view after a label is refused too.
+function twice
+  takes view count: i64 returns i64
+ return add(count, count);
+end function
+
+function main
+ print_i64(value: twice(count: view 2));
+end function

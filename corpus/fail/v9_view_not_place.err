@@ -1,2 +1,0 @@
-error: not_a_place at 12:34: An `inout` field must be given a variable you can change, and this is not.
-  help: Give it a `mutable` array or an `inout` parameter: `inout tree: nodes`.

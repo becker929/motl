@@ -1,5 +1,6 @@
 // expect: trap bounds
-function total takes items: slice of i64
+function total
+  takes view items: slice of i64
   returns u64
  return length(values: items);
 end function

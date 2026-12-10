@@ -5,7 +5,8 @@ constant sizes: array of i64 =
   array(3, 1, 4);
 
 function total
-  takes values: slice of i64 returns i64
+  takes view values: slice of i64
+  returns i64
  mutable sum: i64 = 0;
  for value in values do
   set sum to add(sum, value);

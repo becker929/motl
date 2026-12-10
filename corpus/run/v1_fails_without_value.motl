@@ -4,7 +4,8 @@ choice check_error
 end choice
 
 function require_positive
-  takes amount: i64 fails check_error
+  takes view amount: i64
+  fails check_error
  if less(amount, 0) then
   fail check_error.negative;
  end if

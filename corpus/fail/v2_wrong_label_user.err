@@ -1,2 +1,2 @@
 error: wrong_label at 7:34: Expected the label `height` here, found `depth`.
-  help: Each argument is labeled with its parameter's name, in order: `area takes width: i64, height: i64 returns i64`.
+  help: Each argument is labeled with its parameter's name, in order: `area takes view width: i64, view height: i64 returns i64`.

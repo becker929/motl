@@ -1,0 +1,7 @@
+// expect: error syntax_error 5:6
+// view is a keyword, so it names
+// nothing.
+function main
+ let view: u64 = 1;
+ print_u64(value: view);
+end function

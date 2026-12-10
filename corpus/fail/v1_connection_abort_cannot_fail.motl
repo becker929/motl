@@ -9,7 +9,7 @@ function main
   return;
  end otherwise
  mutable peer: connection =
-   tcp_accept(inout server) otherwise
+   tcp_accept(edit server) otherwise
   listener_close(sink server) otherwise
    return;
   end otherwise

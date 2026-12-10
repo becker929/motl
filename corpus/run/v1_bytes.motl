@@ -19,7 +19,7 @@ function show_answer
  mutable position: u64 = 0;
  let copied: u64 =
    copy_bytes(
-   inout destination: buffer from 0 until 16,
+   edit destination: buffer from 0 until 16,
    position,
    source: label from 0 until 2) otherwise
   return;
@@ -27,7 +27,7 @@ function show_answer
  set position to add(position, copied);
  let digits: u64 =
    format_u64(
-   inout buffer: buffer from 0 until 16,
+   edit buffer: buffer from 0 until 16,
    position, value: 42) otherwise
   return;
  end otherwise
@@ -45,7 +45,7 @@ function show_no_room
  mutable room: array 2 of u8 = tiny;
  let wrote: u64 =
    format_u64(
-   inout buffer: room from 0 until 2,
+   edit buffer: room from 0 until 2,
    position: 0, value: 12_345) otherwise
   print_bool(
     value: equal(failure,

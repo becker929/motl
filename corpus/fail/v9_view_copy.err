@@ -1,2 +1,0 @@
-error: slice_position at 10:22: `record` holds a slice, so it can't be copied: a `let` or `mutable` of it takes a `make`.
-  help: Pass the view itself to the function that needs it. Or make a new one from the same slices.

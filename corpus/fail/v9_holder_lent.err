@@ -1,0 +1,2 @@
+error: exclusive_access at 16:19: `counts` was passed into `now` by `edit` on line 13, so it can't be named while `now` is visible.
+  help: Reach it through the struct, like `now.field`. Or name `counts` after the block that holds `now` ends.

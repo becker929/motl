@@ -8,7 +8,8 @@ constant sizes: array of i64 =
   array(2, 3, 5, 7);
 
 function total
-  takes values: slice of i64 returns i64
+  takes view values: slice of i64
+  returns i64
  mutable sum: i64 = 0;
  for index in 0 until length(values) do
   set sum to add(sum, values at index);
@@ -17,7 +18,7 @@ function total
 end function
 
 function double_all
-  takes inout values: slice of i64
+  takes edit values: slice of i64
  for index in 0 until length(values) do
   let value: i64 = values at index;
   let twice: i64 = multiply(value, 2);
@@ -34,7 +35,7 @@ function main
    array(1, 2, 3);
  let start: i64 = total(values);
  print_i64(value: start);
- double_all(inout values);
+ double_all(edit values);
  let after: i64 = total(values);
  print_i64(value: after);
  let item: pair =

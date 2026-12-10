@@ -23,10 +23,10 @@ end function
 // Prints the value of `key`, or
 // "missing".
 function show
-  takes inout entries: table of u32,
-  key: slice of u8
+  takes edit entries: table of u32,
+  view key: slice of u8
  let value: u32 =
-   table_find(inout entries,
+   table_find(edit entries,
    key) otherwise
   print(text: "missing\n");
   return;
@@ -37,9 +37,9 @@ end function
 
 // Prints whether the key went in.
 function put
-  takes inout entries: table of u32,
-  key: slice of u8, value: u32
- table_put(inout entries, key,
+  takes edit entries: table of u32,
+  view key: slice of u8, view value: u32
+ table_put(edit entries, key,
    value) otherwise
   print_bool(value: false);
   print(text: "\n");
@@ -51,7 +51,8 @@ end function
 
 // Prints whether a table of this
 // capacity can be made.
-function check_room takes capacity: u64
+function check_room
+  takes view capacity: u64
  mutable tiny: table of u8 =
    table_create(capacity) otherwise
   if equal(failure,
@@ -70,22 +71,22 @@ function main
    table_create(capacity: 3) otherwise
   exit(code: 1);
  end otherwise
- put(inout entries, key: "main",
+ put(edit entries, key: "main",
    value: 1);
- put(inout entries, key: "parse",
+ put(edit entries, key: "parse",
    value: 2);
- put(inout entries, key: "", value: 3);
+ put(edit entries, key: "", value: 3);
  // full: a new key has no place
- put(inout entries, key: "print",
+ put(edit entries, key: "print",
    value: 4);
  // a known key takes its new value
- put(inout entries, key: "main",
+ put(edit entries, key: "main",
    value: 5);
- show(inout entries, key: "main");
- show(inout entries, key: "parse");
- show(inout entries, key: "");
- show(inout entries, key: "print");
- show(inout entries, key: "mai");
+ show(edit entries, key: "main");
+ show(edit entries, key: "parse");
+ show(edit entries, key: "");
+ show(edit entries, key: "print");
+ show(edit entries, key: "mai");
  // the key is copied when it is put
  mutable word: array 3 of u8 =
    bytes_of(text: "abc");
@@ -94,15 +95,15 @@ function main
    table_create(capacity: 1) otherwise
   exit(code: 1);
  end otherwise
- table_put(inout entries: letters,
+ table_put(edit entries: letters,
    key: word from 0 until 3,
    value: 7) otherwise
   exit(code: 1);
  end otherwise
  set word at 0 to 120;
- show(inout entries: letters,
+ show(edit entries: letters,
    key: "abc");
- show(inout entries: letters,
+ show(edit entries: letters,
    key: word from 0 until 3);
  table_release(sink entries: letters);
  // structs are copied whole
@@ -111,12 +112,12 @@ function main
  let north: i64 = negate(4);
  let start: point =
    make point(east: 3, north);
- table_put(inout entries: points,
+ table_put(edit entries: points,
    key: "start", value: start) otherwise
   exit(code: 1);
  end otherwise
  let back: point =
-   table_find(inout entries: points,
+   table_find(edit entries: points,
    key: "start") otherwise
   exit(code: 1);
  end otherwise

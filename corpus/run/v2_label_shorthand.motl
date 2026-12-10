@@ -5,13 +5,13 @@ struct point
 end struct
 
 function area
-  takes width: i64, height: i64
-  returns i64
+  takes view width: i64,
+  view height: i64 returns i64
  return multiply(width, height);
 end function
 
 function bump
-  takes inout values: array 3 of i64
+  takes edit values: array 3 of i64
  set values at 0 to add(values at 0, 1);
 end function
 
@@ -20,7 +20,7 @@ function main
  let east: i64 = 5;
  mutable values: array 3 of i64 =
    array(1, 2, 3);
- bump(inout values);
+ bump(edit values);
  let place: point =
    make point(east, north: 2);
  let value: i64 =

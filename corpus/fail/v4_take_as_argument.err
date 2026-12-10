@@ -1,2 +1,2 @@
-error: slice_position at 14:12: `region_take` gives memory that only a `mutable` declared `slice of T` can hold.
-  help: Take it into a variable first: `mutable samples: slice of f32 = region_take(inout memory, count: 64) otherwise ...`. Then pass `samples`.
+error: slice_position at 15:12: `region_take` gives memory that only a `mutable` declared `slice of T` can hold.
+  help: Take it into a variable first: `mutable samples: slice of f32 = region_take(edit memory, count: 64) otherwise ...`. Then pass `samples`.

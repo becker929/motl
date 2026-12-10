@@ -8,7 +8,7 @@ function main
    port: 8_090, backlog: 4) otherwise
   return;
  end otherwise
- tcp_accept(inout server) otherwise
+ tcp_accept(edit server) otherwise
   listener_close(sink server) otherwise
    return;
   end otherwise

@@ -1,0 +1,9 @@
+// expect: error view_outside_header 4:2
+// A struct's field says no view.
+struct reader
+ view text: slice of u8
+ next: u64
+end struct
+
+function main
+end function

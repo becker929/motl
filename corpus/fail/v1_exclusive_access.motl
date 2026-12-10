@@ -1,14 +1,13 @@
-// expect: error exclusive_access 12:11
+// expect: error exclusive_access 11:33
 function pair
-  takes inout left: array 2 of i64,
-  right: array 2 of i64
+  takes edit left: array 2 of i64,
+  view right: array 2 of i64
  set left at 0 to right at 1;
 end function
 
 function main
  mutable values: array 2 of i64 =
    array(1, 2);
- pair(inout left: values,
-   right: values);
+ pair(edit left: values, right: values);
  print_i64(value: values at 0);
 end function

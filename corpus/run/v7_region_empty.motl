@@ -12,21 +12,21 @@ function main
   return;
  end otherwise
  mutable empty: slice of u32 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: 0) otherwise
   print(text: "no room\n");
   region_release(sink memory);
   return;
  end otherwise
  mutable words: slice of u32 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: 3) otherwise
   print(text: "no room\n");
   region_release(sink memory);
   return;
  end otherwise
  mutable flags: slice of bool =
-   region_take(inout memory,
+   region_take(edit memory,
    count: 2) otherwise
   print(text: "no room\n");
   region_release(sink memory);

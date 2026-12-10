@@ -3,9 +3,9 @@
 // memory: take it before the real-time
 // work starts, and pass the slice in.
 realtime function take_line
-  takes inout memory: region
+  takes edit memory: region
  mutable line: slice of f32 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: 64) otherwise
   return;
  end otherwise
@@ -18,6 +18,6 @@ function main
    region_create(bytes: 1_024) otherwise
   exit(code: 1);
  end otherwise
- take_line(inout memory);
+ take_line(edit memory);
  region_release(sink memory);
 end function

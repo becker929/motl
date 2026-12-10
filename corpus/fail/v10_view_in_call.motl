@@ -1,0 +1,11 @@
+// expect: error view_outside_header 10:25
+// A call writes no view: a bare
+// argument is one.
+function twice
+  takes view count: i64 returns i64
+ return add(count, count);
+end function
+
+function main
+ print_i64(value: twice(view count: 2));
+end function

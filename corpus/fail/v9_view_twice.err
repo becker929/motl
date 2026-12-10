@@ -1,2 +1,0 @@
-error: exclusive_access at 19:11: `text` is given to an `inout` field here, so no other field may name it.
-  help: An `inout` field is the only way to `text` while the view is visible. Read it through that field.

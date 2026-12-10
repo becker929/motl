@@ -1,5 +1,5 @@
 // expect: exit 0
-function is_prime takes value: i64
+function is_prime takes view value: i64
   returns bool
  if less(value, 2) then
   return false;

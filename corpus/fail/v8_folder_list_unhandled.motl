@@ -6,6 +6,6 @@ function main
    fill(value: 0);
  let count: u64 =
    folder_list(path: ".",
-   inout buffer: names);
+   edit buffer: names);
  print_u64(value: count);
 end function

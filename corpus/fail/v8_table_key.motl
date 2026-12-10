@@ -1,4 +1,4 @@
-// expect: error type_mismatch 9:32
+// expect: error type_mismatch 9:31
 // A key is a run of bytes, not a
 // number.
 function main
@@ -6,7 +6,7 @@ function main
    table_create(capacity: 4) otherwise
   return;
  end otherwise
- table_put(inout entries, key: 7,
+ table_put(edit entries, key: 7,
    value: 1) otherwise
   table_release(sink entries);
   return;

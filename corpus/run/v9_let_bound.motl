@@ -7,8 +7,8 @@ constant values: array 5 of u64 =
 
 // The first count values, summed.
 function total
-  takes numbers: slice of u64,
-  count: u64 returns u64
+  takes view numbers: slice of u64,
+  view count: u64 returns u64
  let size: u64 =
    minimum(count,
    length(values: numbers));

@@ -5,7 +5,8 @@
 // the program's own, print_bytes, a
 // path, or copy_bytes's source.
 function count_spaces
-  takes text: slice of u8 returns u64
+  takes view text: slice of u8
+  returns u64
  mutable spaces: u64 = 0;
  for byte in text do
   if equal(byte, ' ') then
@@ -16,8 +17,8 @@ function count_spaces
 end function
 
 function same
-  takes first: slice of u8,
-  second: slice of u8 returns bool
+  takes view first: slice of u8,
+  view second: slice of u8 returns bool
  let count: u64 = length(values: first);
  let other: u64 =
    length(values: second);
@@ -41,7 +42,7 @@ function copy_line
  mutable line: array 16 of u8 =
    fill(value: 0);
  let copied: u64 =
-   copy_bytes(inout destination: line,
+   copy_bytes(edit destination: line,
    position: 0,
    source: "caf\u{e9}\n") otherwise
   return;
@@ -57,7 +58,7 @@ function write_notes
   return;
  end otherwise
  _ =
-   file_write(inout handle,
+   file_write(edit handle,
    bytes: "written\n") otherwise
   file_close(sink handle) otherwise
    return;
@@ -78,8 +79,8 @@ function read_notes
  mutable read: array 16 of u8 =
    fill(value: 0);
  let got: u64 =
-   file_read(inout handle,
-   inout buffer: read) otherwise
+   file_read(edit handle,
+   edit buffer: read) otherwise
   file_close(sink handle) otherwise
    return;
   end otherwise

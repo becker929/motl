@@ -1,5 +1,5 @@
 // expect: error unused_variable 2
-function helper takes amount: i64
+function helper takes view amount: i64
  print(text: "x\n");
 end function
 

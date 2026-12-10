@@ -3,7 +3,7 @@ choice check_error
  bad
 end choice
 
-function check takes value: i64
+function check takes view value: i64
   returns i64 fails check_error
  if less(value, 0) then
   fail check_error.bad;

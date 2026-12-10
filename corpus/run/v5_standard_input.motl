@@ -9,7 +9,8 @@
 // closed never times out. How many
 // newlines `bytes` holds.
 function count_lines
-  takes bytes: slice of u8 returns u64
+  takes view bytes: slice of u8
+  returns u64
  mutable lines: u64 = 0;
  for byte in bytes do
   if equal(byte, 10) then
@@ -26,7 +27,7 @@ function main
  mutable lines: u64 = 0;
  while true do
   let count: u64 =
-    read_standard_input(inout buffer,
+    read_standard_input(edit buffer,
     timeout_milliseconds: 5_000) otherwise
    let late: bool =
      equal(failure,
@@ -52,7 +53,7 @@ function main
  print(text: " lines\n");
  // the end stays the end
  let again: u64 =
-   read_standard_input(inout buffer,
+   read_standard_input(edit buffer,
    timeout_milliseconds: 0) otherwise
   exit(code: 1);
  end otherwise

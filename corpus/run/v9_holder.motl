@@ -1,0 +1,99 @@
+// expect: exit 0
+// A struct may hold slices (SPEC.md
+// section 5.4). An edit field's
+// elements change through the struct,
+// and what was passed into it by edit
+// is reached only through it until its
+// block ends. A struct can never
+// outlive what was passed into it by
+// view or edit.
+struct record
+ text: slice of u8
+ edit counts: slice of u64
+ next: u64
+end struct
+
+// One letter more: a to d are counted.
+function step takes edit now: record
+ let count: u64 =
+   length(values: now.text);
+ let place: u64 = now.next;
+ if not(less(place, count)) then
+  return;
+ end if
+ let letter: u8 = now.text at place;
+ let first: u8 = 'a';
+ if not(less(letter, first)) then
+  let index: u64 =
+    convert subtract(letter,
+    first) to u64;
+  bump(edit values: now.counts, index);
+ end if
+ set now.next to add(place, 1);
+end function
+
+function bump
+  takes edit values: slice of u64,
+  view index: u64
+ if less(index, length(values)) then
+  set values at index to
+    add(values at index, 1);
+ end if
+end function
+
+function total takes view now: record
+  returns u64
+ mutable sum: u64 = 0;
+ for value in now.counts do
+  set sum to add(sum, value);
+ end for
+ return sum;
+end function
+
+function first_two
+  takes view text: slice of u8
+ print_bytes(bytes: text);
+ print(text: "\n");
+end function
+
+// What is passed into the struct here
+// are parameters: the caller's counts
+// change.
+function count_all
+  takes view text: slice of u8,
+  edit counts: slice of u64
+ mutable now: record =
+   make record(text, edit counts,
+   next: 0);
+ for index in 0 until length(
+   values: text) do
+  _ = index;
+  step(edit now);
+ end for
+ first_two(
+   text: now.text from 0 until 2);
+ print_u64(value: total(now));
+ print(text: "\n");
+end function
+
+function main
+ mutable counts: array 4 of u64 =
+   fill(value: 0);
+ count_all(text: "abacdab",
+   edit counts);
+ for value in counts do
+  print_u64(value);
+  print(text: " ");
+ end for
+ print(text: "\n");
+ for pass in 0 until 2 do
+  _ = pass;
+  let now: record =
+    make record(text: "dd", edit counts,
+    next: 1);
+  print_u64(value: total(now));
+  print(text: "\n");
+ end for
+ print_u64(value: counts at 0);
+ print(text: "\n");
+end function

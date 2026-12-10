@@ -3,7 +3,7 @@
 // change
 // before the loop ends.
 function total
-  takes numbers: slice of u64
+  takes view numbers: slice of u64
   returns u64
  mutable size: u64 =
    length(values: numbers);

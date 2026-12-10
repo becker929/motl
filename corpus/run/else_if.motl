@@ -1,5 +1,5 @@
 // expect: exit 0
-function sign takes value: i64
+function sign takes view value: i64
   returns i64
  if less(value, 0) then
   return negate(1);

@@ -5,7 +5,7 @@ choice color
  blue
 end choice
 
-function code takes shade: color
+function code takes view shade: color
   returns u8
  match shade
   when color.red then

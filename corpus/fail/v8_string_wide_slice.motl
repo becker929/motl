@@ -2,7 +2,7 @@
 // A string stands for bytes: a slice of
 // u8, never a slice of u16.
 function total
-  takes values: slice of u16
+  takes view values: slice of u16
  _ = values;
 end function
 

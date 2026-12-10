@@ -1,11 +1,11 @@
 // expect: exit 0
-function show takes value: i64
+function show takes view value: i64
  print_i64(value);
  print(text: " ");
 end function
 
 function show_all
-  takes left: i64, right: i64
+  takes view left: i64, view right: i64
  show(
    value: divide_truncate(left, right));
  show(value: divide_floor(left, right));

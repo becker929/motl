@@ -1,14 +1,14 @@
 // expect: error recursion 15:2
 // Every function in a cycle says
 // recurses: here pong doesn't.
-function ping takes amount: u64
+function ping takes view amount: u64
   recurses 9
  if greater(amount, 0) then
   pong(amount: subtract(amount, 1));
  end if
 end function
 
-function pong takes amount: u64
+function pong takes view amount: u64
  if equal(amount, 7) then
   return;
  end if

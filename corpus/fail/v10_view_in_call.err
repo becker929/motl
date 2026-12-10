@@ -1,0 +1,2 @@
+error: view_outside_header at 10:25: `view` is written only in a function's header, not in a call or a `make`.
+  help: Pass the value with no mode: it goes to a `view` parameter. A call writes only `edit` and `sink`, the modes that can change the caller's variable.

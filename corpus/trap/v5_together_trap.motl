@@ -4,18 +4,18 @@
 // 10). The other thread looks for a
 // message that never comes.
 function wait_forever
-  takes inout notes: queue of u8
+  takes edit notes: queue of u8
  while true do
   let next: u8 =
     queue_receive(
-    inout messages: notes) otherwise
+    edit messages: notes) otherwise
    continue;
   end otherwise
   print_u64(value: convert next to u64);
  end while
 end function
 
-function add_one takes value: u8
+function add_one takes view value: u8
  let next: u8 = add(value, 1);
  print_u64(value: convert next to u64);
 end function
@@ -27,7 +27,7 @@ function main
  end otherwise
  print(text: "start\n");
  together
-  wait_forever(inout notes);
+  wait_forever(edit notes);
   add_one(value: 255);
  end together
  queue_release(sink messages: notes);

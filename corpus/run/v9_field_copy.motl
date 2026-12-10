@@ -3,7 +3,7 @@
 // passed with no mode, is copied before
 // the call starts. So it may go with
 // the
-// variable passed `inout` (SPEC.md
+// variable passed `edit` (SPEC.md
 // section 7.2).
 struct counter
  next: u64
@@ -13,7 +13,8 @@ end struct
 // Steps on from place, which is a copy:
 // setting now.next leaves it as it was.
 function step_from
-  takes inout now: counter, place: u64
+  takes edit now: counter,
+  view place: u64
  set now.next to add(place, 10);
  print_u64(value: place);
  print(text: "\n");
@@ -23,8 +24,8 @@ function main
  mutable now: counter =
    make counter(next: 1,
    steps: array(5, 6, 7));
- step_from(inout now, place: now.next);
- step_from(inout now,
+ step_from(edit now, place: now.next);
+ step_from(edit now,
    place: now.steps at 2);
  print_u64(value: now.next);
  print(text: "\n");

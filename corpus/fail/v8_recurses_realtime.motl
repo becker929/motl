@@ -1,7 +1,8 @@
-// expect: error not_realtime 4:15
+// expect: error not_realtime 5:3
 // A realtime function can't recurse.
-realtime function lower takes level: f64
-  returns f64 recurses 8
+realtime function lower
+  takes view level: f64 returns f64
+  recurses 8
  if less(level, 1.0) then
   return level;
  end if

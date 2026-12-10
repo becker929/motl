@@ -1,5 +1,6 @@
 // expect: exit 0
-function sum takes values: slice of i64
+function sum
+  takes view values: slice of i64
   returns i64
  mutable total: i64 = 0;
  for value in values do
@@ -9,11 +10,13 @@ function sum takes values: slice of i64
 end function
 
 function sum_again
-  takes values: slice of i64 returns i64
+  takes view values: slice of i64
+  returns i64
  return sum(values);
 end function
 
-function show takes values: slice of i64
+function show
+  takes view values: slice of i64
  print_i64(value: sum(values));
 end function
 

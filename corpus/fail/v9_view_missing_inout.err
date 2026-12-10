@@ -1,2 +1,0 @@
-error: mode_mismatch at 13:28: The field `counts` of `record` is `inout`, so the `make` must say so.
-  help: Write `inout counts: name`. Then the reader sees that the struct can change what `name` holds.

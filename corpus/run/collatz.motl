@@ -1,5 +1,5 @@
 // expect: exit 0
-function next takes amount: i64
+function next takes view amount: i64
   returns i64
  if equal(remainder(amount, 2), 0) then
   return divide_truncate(amount, 2);
@@ -8,7 +8,7 @@ function next takes amount: i64
  return add(product, 1);
 end function
 
-function steps takes start: i64
+function steps takes view start: i64
   returns i64
  mutable amount: i64 = start;
  mutable count: i64 = 0;

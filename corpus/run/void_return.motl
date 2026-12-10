@@ -1,5 +1,5 @@
 // expect: exit 0
-function maybe takes flag: bool
+function maybe takes view flag: bool
  if flag then
   print(text: "early\n");
   return;

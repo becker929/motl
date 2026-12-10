@@ -1,8 +1,9 @@
-// expect: error unproven_index 11:30
+// expect: error unproven_index 12:30
 // An array's size says nothing about a
 // slice's length (SPEC.md section 7.3).
 function total
-  takes values: slice of u64 returns u64
+  takes view values: slice of u64
+  returns u64
  let counts: array 4 of u64 =
    fill(value: 1);
  mutable sum: u64 = 0;

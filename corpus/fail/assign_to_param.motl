@@ -1,5 +1,5 @@
 // expect: error not_assignable 3
-function helper takes amount: i64
+function helper takes view amount: i64
  set amount to 2;
  print_i64(value: amount);
 end function

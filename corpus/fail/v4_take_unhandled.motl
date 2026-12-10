@@ -5,7 +5,7 @@ function main
   return;
  end otherwise
  mutable samples: slice of f32 =
-   region_take(inout memory, count: 4);
+   region_take(edit memory, count: 4);
  print_u64(
    value: length(values: samples));
  region_release(sink memory);

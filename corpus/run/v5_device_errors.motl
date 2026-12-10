@@ -26,8 +26,8 @@ constant frame_counts: array 6 of u32 =
 // Opens the default output; prints true
 // if that fails with `bad_format`.
 function check_format
-  takes rate: u32, channels: u32,
-  frames: u32
+  takes view rate: u32,
+  view channels: u32, view frames: u32
  mutable device: audio =
    audio_open(rate, channels,
    frames) otherwise
@@ -46,7 +46,7 @@ end function
 // Opens MIDI input; prints true if that
 // fails with `bad_name`.
 function check_name
-  takes name: slice of u8
+  takes view name: slice of u8
  mutable input: midi =
    midi_open(name) otherwise
   let bad: bool =

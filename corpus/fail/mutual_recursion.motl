@@ -3,7 +3,7 @@ function main
  print_i64(value: ping(amount: 3));
 end function
 
-function ping takes amount: i64
+function ping takes view amount: i64
   returns i64
  if greater(amount, 0) then
   let next: i64 = subtract(amount, 1);
@@ -12,7 +12,7 @@ function ping takes amount: i64
  return 0;
 end function
 
-function pong takes amount: i64
+function pong takes view amount: i64
   returns i64
  return ping(amount);
 end function

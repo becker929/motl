@@ -1,7 +1,7 @@
 // expect: exit 0
 function below
-  takes amount: i64, limit: i64
-  returns bool
+  takes view amount: i64,
+  view limit: i64 returns bool
  print(text: "?");
  return less(amount, limit);
 end function

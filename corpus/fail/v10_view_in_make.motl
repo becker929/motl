@@ -1,0 +1,12 @@
+// expect: error view_outside_header 10:4
+// A make writes no view either.
+struct point
+ east: i64
+ north: i64
+end struct
+
+function main
+ let spot: point = make point(east: 1,
+   view north: 2);
+ print_i64(value: spot.north);
+end function

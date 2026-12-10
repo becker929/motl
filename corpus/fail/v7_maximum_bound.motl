@@ -1,8 +1,9 @@
-// expect: error unproven_index 10:27
+// expect: error unproven_index 11:27
 // `maximum` is at least each of its
 // values, so it proves nothing.
 function show
-  takes values: slice of u64, count: u64
+  takes view values: slice of u64,
+  view count: u64
  for index in 0 until maximum(count,
    length(values)) do
   // `maximum(count, ...)` can be more

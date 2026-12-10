@@ -1,0 +1,2 @@
+error: exclusive_access at 19:11: `text` is given to an `edit` field here, so no other field may name it.
+  help: What was passed into a struct by `edit` is reached only through that struct while it is visible. Read `text` through that field.

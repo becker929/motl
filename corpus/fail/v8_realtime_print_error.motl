@@ -1,11 +1,12 @@
-// expect: error not_realtime 10:3
+// expect: error not_realtime 11:3
 // print_error writes to standard error,
 // which can wait for the system, so a
 // realtime function can't call it.
 constant message: array 4 of u8 =
   bytes_of(text: "low\n");
 
-realtime function check takes level: f64
+realtime function check
+  takes view level: f64
  if less(level, 0.5) then
   print_error(text: message);
  end if

@@ -5,7 +5,7 @@ choice parse_error
  too_big
 end choice
 
-function is_digit takes letter: u8
+function is_digit takes view letter: u8
   returns bool
  if less(letter, 48) then
   return false;
@@ -14,8 +14,8 @@ function is_digit takes letter: u8
 end function
 
 function parse_digits
-  takes text: slice of u8 returns u64
-  fails parse_error
+  takes view text: slice of u8
+  returns u64 fails parse_error
  let size: u64 = length(values: text);
  if equal(size, 0) then
   fail parse_error.empty;
@@ -36,7 +36,7 @@ function parse_digits
 end function
 
 function describe
-  takes problem: parse_error
+  takes view problem: parse_error
  match problem
   when parse_error.empty then
    print(text: "empty");
@@ -48,7 +48,8 @@ function describe
  print(text: "\n");
 end function
 
-function show takes text: slice of u8
+function show
+  takes view text: slice of u8
  let value: u64 =
    parse_digits(text) otherwise
   describe(problem: failure);

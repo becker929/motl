@@ -10,7 +10,7 @@ constant most_depth: u64 = 5_000;
 // Each call holds 4 KiB of its own, and
 // reads one byte of it at a place known
 // only as it runs.
-function fill_down takes left: u64
+function fill_down takes view left: u64
   returns u64 recurses most_depth
  mutable room: array 4_096 of u8 =
    fill(value: 0);

@@ -1,7 +1,7 @@
 // expect: error wrong_arity 9:19
 function area
-  takes width: i64, height: i64
-  returns i64
+  takes view width: i64,
+  view height: i64 returns i64
  return multiply(width, height);
 end function
 

@@ -1,10 +1,10 @@
 // expect: exit 0
-function show takes value: i64
+function show takes view value: i64
  print_i64(value);
  print(text: " ");
 end function
 
-function wide takes value: u64
+function wide takes view value: u64
   returns u64
  return value;
 end function

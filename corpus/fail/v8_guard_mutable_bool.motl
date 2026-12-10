@@ -1,7 +1,7 @@
 // expect: error unproven_index 14:27
 // A mutable bool can change, so it
 // proves nothing.
-function show takes index: u64
+function show takes view index: u64
  let values: array 4 of u8 =
    fill(value: 1);
  let count: u64 = length(values);

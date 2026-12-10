@@ -1,2 +1,2 @@
-error: type_mismatch at 6:29: Argument 1 of `queue_send` must be a queue, but this is `u64`.
-  help: It is written `queue_send takes inout messages: queue of T, message: T fails queue_error`.
+error: type_mismatch at 6:28: Argument 1 of `queue_send` must be a queue, but this is `u64`.
+  help: It is written `queue_send takes edit messages: queue of T, view message: T fails queue_error`.

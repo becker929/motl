@@ -1,2 +1,0 @@
-error: exclusive_access at 17:26: `now` is passed twice in this call, and one of them can change it.
-  help: While a call may change a variable, nothing else in the call may see it. A field or element passed without a mode is copied first, so it may go along: `step(inout now, place: now.next)`. To swap two elements, use `swap_elements(inout now, index, place)`.

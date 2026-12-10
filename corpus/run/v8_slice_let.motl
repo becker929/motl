@@ -2,10 +2,11 @@
 // A let names a slice (SPEC.md section
 // 7.3): part of an array, a slice of a
 // slice, a whole array, a string, or a
-// region's memory. What it views can't
+// region's memory. What it reads can't
 // change while it is visible.
 function total
-  takes values: slice of f32 returns f32
+  takes view values: slice of f32
+  returns f32
  mutable sum: f32 = 0.0;
  for value in values do
   set sum to add(sum, value);
@@ -14,7 +15,7 @@ function total
 end function
 
 function show_window
-  takes samples: array 8 of f32
+  takes view samples: array 8 of f32
  let window: slice of f32 =
    samples from 2 until 6;
  let inner: slice of f32 =
@@ -43,7 +44,7 @@ function show_region
   return;
  end otherwise
  mutable letters: slice of u8 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: 4) otherwise
   region_release(sink memory);
   return;

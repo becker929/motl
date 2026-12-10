@@ -1,2 +1,2 @@
-error: type_mismatch at 9:32: Argument 2 of `table_put` must be `slice of u8`, but this is a whole number.
-  help: It is written `table_put takes inout entries: table of T, key: slice of u8, value: T fails memory_error`.
+error: type_mismatch at 9:31: Argument 2 of `table_put` must be `slice of u8`, but this is a whole number.
+  help: It is written `table_put takes edit entries: table of T, view key: slice of u8, view value: T fails memory_error`.

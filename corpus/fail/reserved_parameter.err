@@ -1,2 +1,2 @@
-error: reserved_name at 2:21: `print` is the name of a built-in operation, so it can't name a parameter.
+error: reserved_name at 2:26: `print` is the name of a built-in operation, so it can't name a parameter.
   help: Pick another name, made of words that say what this parameter is for.

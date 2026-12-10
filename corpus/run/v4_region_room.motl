@@ -20,9 +20,10 @@ struct step
 end struct
 
 function take_bytes
-  takes inout memory: region, count: u64
+  takes edit memory: region,
+  view count: u64
  mutable bytes: slice of u8 =
-   region_take(inout memory,
+   region_take(edit memory,
    count) otherwise
   print(text: "bytes: no room\n");
   return;
@@ -34,9 +35,10 @@ function take_bytes
 end function
 
 function take_steps
-  takes inout memory: region, count: u64
+  takes edit memory: region,
+  view count: u64
  mutable steps: slice of step =
-   region_take(inout memory,
+   region_take(edit memory,
    count) otherwise
   print(text: "steps: no room\n");
   return;
@@ -55,7 +57,8 @@ function take_steps
  print(text: "\n");
 end function
 
-function show_sound takes current: sound
+function show_sound
+  takes view current: sound
  match current
   when sound.rest then
    print(text: " rest");
@@ -69,9 +72,10 @@ function show_sound takes current: sound
 end function
 
 function take_sounds
-  takes inout memory: region, count: u64
+  takes edit memory: region,
+  view count: u64
  mutable sounds: slice of sound =
-   region_take(inout memory,
+   region_take(edit memory,
    count) otherwise
   print(text: "sounds: no room\n");
   return;
@@ -93,12 +97,12 @@ function first_region fails memory_error
    bytes: 64) otherwise fail;
  let most: u64 =
    18_446_744_073_709_551_615;
- take_bytes(inout memory, count: 1);
- take_steps(inout memory, count: 2);
- take_steps(inout memory, count: 1);
- take_bytes(inout memory, count: 1);
- take_bytes(inout memory, count: 0);
- take_bytes(inout memory, count: most);
+ take_bytes(edit memory, count: 1);
+ take_steps(edit memory, count: 2);
+ take_steps(edit memory, count: 1);
+ take_bytes(edit memory, count: 1);
+ take_bytes(edit memory, count: 0);
+ take_bytes(edit memory, count: most);
  region_release(sink memory);
 end function
 
@@ -107,9 +111,9 @@ function second_region
  mutable memory: region =
    region_create(
    bytes: 48) otherwise fail;
- take_sounds(inout memory, count: 4);
- take_sounds(inout memory, count: 3);
- take_sounds(inout memory, count: 0);
+ take_sounds(edit memory, count: 4);
+ take_sounds(edit memory, count: 3);
+ take_sounds(edit memory, count: 0);
  region_release(sink memory);
 end function
 
@@ -119,9 +123,9 @@ function third_region fails memory_error
    bytes: 47) otherwise fail;
  let many: u64 =
    1_152_921_504_606_846_976;
- take_sounds(inout memory, count: 3);
- take_sounds(inout memory, count: 2);
- take_steps(inout memory, count: many);
+ take_sounds(edit memory, count: 3);
+ take_sounds(edit memory, count: 2);
+ take_steps(edit memory, count: many);
  region_release(sink memory);
 end function
 
@@ -130,8 +134,8 @@ function fourth_region
  mutable memory: region =
    region_create(
    bytes: 0) otherwise fail;
- take_bytes(inout memory, count: 0);
- take_bytes(inout memory, count: 1);
+ take_bytes(edit memory, count: 0);
+ take_bytes(edit memory, count: 1);
  region_release(sink memory);
 end function
 

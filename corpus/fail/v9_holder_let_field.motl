@@ -1,0 +1,18 @@
+// expect: error not_assignable 13:11
+// Only an edit field changes.
+struct record
+ text: slice of u8
+ edit counts: slice of u64
+ next: u64
+end struct
+
+function show takes edit now: record
+ let place: u64 = 0;
+ if less(place,
+   length(values: now.text)) then
+  set now.text at place to 1;
+ end if
+end function
+
+function main
+end function

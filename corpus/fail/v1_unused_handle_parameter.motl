@@ -1,5 +1,5 @@
-// expect: error unused_variable 2:27
-function show takes inout document: file
+// expect: error unused_variable 2:26
+function show takes edit document: file
 end function
 
 function main

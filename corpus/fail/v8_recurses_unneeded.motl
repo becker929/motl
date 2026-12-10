@@ -1,7 +1,7 @@
 // expect: error recursion 5:15
 // A function that says recurses must be
 // in a cycle of calls.
-function twice takes amount: u64
+function twice takes view amount: u64
   returns u64 recurses 4
  return add(amount, amount);
 end function

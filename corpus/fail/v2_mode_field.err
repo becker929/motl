@@ -1,2 +1,2 @@
-error: mode_mismatch at 10:15: A field of `point` takes a value, not `inout`.
-  help: Remove `inout`. A struct value copies the values it is given.
+error: mode_mismatch at 10:15: A field of `point` takes a value, not `edit`.
+  help: Remove `edit`. A struct value copies the values it is given.

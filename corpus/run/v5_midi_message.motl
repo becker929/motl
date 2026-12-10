@@ -14,7 +14,8 @@ constant middle: midi_message =
 // The channel, 0 to 15, from the low
 // four bits of the status.
 function channel_of
-  takes note: midi_message returns u8
+  takes view note: midi_message
+  returns u8
  return bit_and(note.status, 15);
 end function
 
@@ -22,7 +23,7 @@ end function
 // 0x80, the same channel and key,
 // velocity 0.
 function silent_note
-  takes note: midi_message
+  takes view note: midi_message
   returns midi_message
  mutable rest: midi_message = note;
  let channel: u8 = channel_of(note);
@@ -32,11 +33,12 @@ function silent_note
  return rest;
 end function
 
-function show_byte takes value: u8
+function show_byte takes view value: u8
  print_u64(value: convert value to u64);
 end function
 
-function show takes note: midi_message
+function show
+  takes view note: midi_message
  show_byte(value: note.status);
  print(text: " ");
  show_byte(value: note.first);

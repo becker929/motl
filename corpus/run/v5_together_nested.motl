@@ -6,8 +6,8 @@
 // are complete when the outer block
 // ends.
 function add_span
-  takes inout total: u64, low: u64,
-  high: u64
+  takes edit total: u64, view low: u64,
+  view high: u64
  for value in low until high do
   set total to add(total, value);
  end for
@@ -16,16 +16,16 @@ end function
 // Cuts its span in two and adds both
 // parts at the same time.
 function add_in_two
-  takes inout total: u64, low: u64,
-  high: u64
+  takes edit total: u64, view low: u64,
+  view high: u64
  let middle: u64 =
    divide_truncate(add(low, high), 2);
  mutable first: u64 = 0;
  mutable second: u64 = 0;
  together
-  add_span(inout total: first, low,
+  add_span(edit total: first, low,
     high: middle);
-  add_span(inout total: second,
+  add_span(edit total: second,
     low: middle, high);
  end together
  set total to add(first, second);
@@ -35,9 +35,9 @@ function main
  mutable left: u64 = 0;
  mutable right: u64 = 0;
  together
-  add_in_two(inout total: left, low: 0,
+  add_in_two(edit total: left, low: 0,
     high: 1_000);
-  add_in_two(inout total: right,
+  add_in_two(edit total: right,
     low: 1_000, high: 2_000);
  end together
  print_u64(value: left);

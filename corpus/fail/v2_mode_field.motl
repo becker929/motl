@@ -7,6 +7,6 @@ function main
  mutable east: i64 = 1;
  set east to 2;
  let place: point =
-   make point(inout east);
+   make point(edit east);
  print_i64(value: place.east);
 end function

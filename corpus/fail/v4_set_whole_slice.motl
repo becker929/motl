@@ -5,13 +5,13 @@ function main
   return;
  end otherwise
  mutable first: slice of u8 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: 4) otherwise
   region_release(sink memory);
   return;
  end otherwise
  mutable second: slice of u8 =
-   region_take(inout memory,
+   region_take(edit memory,
    count: 4) otherwise
   region_release(sink memory);
   return;

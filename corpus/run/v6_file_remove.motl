@@ -14,7 +14,8 @@ constant current: array 1 of u8 =
 constant text: array 6 of u8 =
   bytes_of(text: "hello\n");
 
-function show takes problem: file_error
+function show
+  takes view problem: file_error
  match problem
   when file_error.not_found then
    print(text: "not found\n");
@@ -36,7 +37,8 @@ function show takes problem: file_error
  end match
 end function
 
-function remove takes name: slice of u8
+function remove
+  takes view name: slice of u8
  file_remove(path: name) otherwise
   show(problem: failure);
   return;
@@ -70,7 +72,7 @@ function main
  // closed.
  remove(name: path);
  _ =
-   file_write(inout handle,
+   file_write(edit handle,
    bytes: text) otherwise
   file_close(sink handle) otherwise
    return;

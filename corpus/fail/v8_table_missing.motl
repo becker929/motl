@@ -7,7 +7,7 @@ function main
   return;
  end otherwise
  let value: u32 =
-   table_find(inout entries, key: "a");
+   table_find(edit entries, key: "a");
  print_u64(value);
  table_release(sink entries);
 end function

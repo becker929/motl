@@ -31,12 +31,12 @@ end function
 // full; gives how many went in. A send
 // fails only with `full`.
 function send_all
-  takes inout numbers: queue of u64
+  takes edit numbers: queue of u64
   returns u64
  mutable count: u64 = 0;
  while true do
   let message: u64 = add(count, 10);
-  queue_send(inout messages: numbers,
+  queue_send(edit messages: numbers,
     message) otherwise
    return count;
   end otherwise
@@ -48,16 +48,15 @@ end function
 // queue_send and queue_receive are
 // real-time (SPEC.md section 8.6).
 realtime function pass_one
-  takes inout source: queue of u64,
-  inout target: queue of u64
-  returns bool
+  takes edit source: queue of u64,
+  edit target: queue of u64 returns bool
  let value: u64 =
    queue_receive(
-   inout messages: source) otherwise
+   edit messages: source) otherwise
   return false;
  end otherwise
  let message: u64 = multiply(value, 2);
- queue_send(inout messages: target,
+ queue_send(edit messages: target,
    message) otherwise
   return false;
  end otherwise
@@ -66,9 +65,9 @@ end function
 
 // Prints whether the queue had room.
 function send_sound
-  takes inout sounds: queue of sound,
-  value: sound
- queue_send(inout messages: sounds,
+  takes edit sounds: queue of sound,
+  view value: sound
+ queue_send(edit messages: sounds,
    message: value) otherwise
   print_bool(value: false);
   return;
@@ -78,7 +77,8 @@ end function
 
 // Prints whether a queue of this
 // capacity can be made.
-function check_room takes capacity: u64
+function check_room
+  takes view capacity: u64
  mutable tiny: queue of u8 =
    queue_create(capacity) otherwise
   if equal(failure,
@@ -93,11 +93,11 @@ function check_room takes capacity: u64
 end function
 
 function print_all
-  takes inout numbers: queue of u64
+  takes edit numbers: queue of u64
  while true do
   let value: u64 =
     queue_receive(
-    inout messages: numbers) otherwise
+    edit messages: numbers) otherwise
    print(text: "empty\n");
    return;
   end otherwise
@@ -106,7 +106,8 @@ function print_all
  end while
 end function
 
-function show_sound takes next: sound
+function show_sound
+  takes view next: sound
  match next
   when sound.play as note then
    print(text: "play ");
@@ -126,13 +127,13 @@ function main
  end otherwise
  print(text: "sent ");
  mutable sent: u64 =
-   send_all(inout numbers);
+   send_all(edit numbers);
  print_u64(value: sent);
  print(text: "\n");
- print_all(inout numbers);
+ print_all(edit numbers);
  // the queue holds 3 again after it was
  // emptied
- set sent to send_all(inout numbers);
+ set sent to send_all(edit numbers);
  print_u64(value: sent);
  print(text: "\n");
  mutable target: queue of u64 =
@@ -140,10 +141,10 @@ function main
   queue_release(sink messages: numbers);
   exit(code: 1);
  end otherwise
- while pass_one(inout source: numbers,
-   inout target) do
+ while pass_one(edit source: numbers,
+   edit target) do
  end while
- print_all(inout numbers: target);
+ print_all(edit numbers: target);
  queue_release(sink messages: target);
  queue_release(sink messages: numbers);
  // structs and choices with data are
@@ -155,14 +156,14 @@ function main
  let north: i64 = negate(4);
  mutable start: point =
    make point(east: 3, north);
- queue_send(inout messages: points,
+ queue_send(edit messages: points,
    message: start) otherwise
   exit(code: 1);
  end otherwise
  set start.east to 99;
  let back: point =
    queue_receive(
-   inout messages: points) otherwise
+   edit messages: points) otherwise
   exit(code: 1);
  end otherwise
  print_i64(value: back.east);
@@ -176,16 +177,16 @@ function main
    make sound.play(pitch: 60,
    level: 0.5);
  let value: sound = sound.rest;
- send_sound(inout sounds, value: play);
+ send_sound(edit sounds, value: play);
  print(text: " ");
- send_sound(inout sounds, value);
+ send_sound(edit sounds, value);
  print(text: " ");
- send_sound(inout sounds, value);
+ send_sound(edit sounds, value);
  print(text: "\n");
  while true do
   let next: sound =
     queue_receive(
-    inout messages: sounds) otherwise
+    edit messages: sounds) otherwise
    break;
   end otherwise
   show_sound(next);

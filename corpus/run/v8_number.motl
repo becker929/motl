@@ -15,14 +15,15 @@ end struct
 constant root: node_id = 0;
 
 function next_node
-  takes current: node_id returns node_id
+  takes view current: node_id
+  returns node_id
  return add(current, 1);
 end function
 
 // Counts the edges that leave a node.
 function count_from
-  takes edges: slice of edge,
-  start: node_id returns u64
+  takes view edges: slice of edge,
+  view start: node_id returns u64
  mutable count: u64 = 0;
  for place in 0 until length(
    values: edges) do

@@ -3,6 +3,6 @@ function main
  later(amount: print(text: "x"));
 end function
 
-function later takes amount: xyz
+function later takes view amount: xyz
  _ = amount;
 end function

@@ -1,0 +1,2 @@
+error: syntax_error at 5:14: Expected a parameter name after `view`, found `edit`.
+  help: `edit` is a keyword, so it can't be used as a name. Pick another name.

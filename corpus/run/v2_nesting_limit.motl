@@ -985,7 +985,7 @@ function nested_grid
  print(text: "\n");
 end function
 
-function pick takes count: i64
+function pick takes view count: i64
  if equal(count, 0) then
   print(text: "0\n");
  else_if equal(count, 1) then

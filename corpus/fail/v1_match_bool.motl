@@ -1,5 +1,5 @@
 // expect: error type_mismatch 3:8
-function show takes flag: bool
+function show takes view flag: bool
  match flag
   when true then
    print(text: "yes");

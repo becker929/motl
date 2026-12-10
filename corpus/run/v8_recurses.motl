@@ -13,8 +13,9 @@ constant none_place: u64 = 99;
 // The sum of a node and every node
 // below it.
 function total
-  takes nodes: slice of node, place: u64
-  returns u64 recurses 20
+  takes view nodes: slice of node,
+  view place: u64 returns u64
+  recurses 20
  let here: node =
    nodes at place otherwise
   return 0;
@@ -36,7 +37,7 @@ end function
 
 // Two functions in one cycle: each call
 // of either is one level.
-function is_even takes amount: u64
+function is_even takes view amount: u64
   returns bool recurses 30
  if equal(amount, 0) then
   return true;
@@ -46,7 +47,7 @@ function is_even takes amount: u64
  return is_odd(amount: less_one);
 end function
 
-function is_odd takes amount: u64
+function is_odd takes view amount: u64
   returns bool recurses 30
  if equal(amount, 0) then
   return false;
@@ -62,9 +63,9 @@ end choice
 
 // A cycle can fail, and its handlers
 // pass the failure up.
-function count_down takes start: u64
-  returns u64 fails depth_error
-  recurses 10
+function count_down
+  takes view start: u64 returns u64
+  fails depth_error recurses 10
  if equal(start, 0) then
   return 0;
  end if
@@ -78,7 +79,7 @@ function count_down takes start: u64
  return add(rest, 1);
 end function
 
-function report takes start: u64
+function report takes view start: u64
  let found: u64 =
    count_down(start) otherwise
   print(text: "too long\n");
@@ -90,8 +91,8 @@ end function
 
 // Exactly as deep as it may go: 10
 // calls, the last one at depth 10.
-function full_depth takes level: u64
-  recurses 10
+function full_depth
+  takes view level: u64 recurses 10
  if less(level, 10) then
   full_depth(level: add(level, 1));
  end if

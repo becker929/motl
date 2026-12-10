@@ -1,5 +1,5 @@
 // expect: exit 0
-function fibonacci takes count: i64
+function fibonacci takes view count: i64
   returns i64
  mutable previous: i64 = 0;
  mutable current: i64 = 1;

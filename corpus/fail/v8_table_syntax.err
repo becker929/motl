@@ -1,2 +1,2 @@
-error: syntax_error at 3:45: Expected `of` after `table`, found `u8`.
+error: syntax_error at 3:44: Expected `of` after `table`, found `u8`.
   help: A table type names the type of its values, which are found by byte keys: `table of u32`.
