@@ -1,0 +1,66 @@
+// lexicon: the words of the files in
+// lexicon/ (SPEC.md section 7.5).
+// tools/selfhost_names.py --lexicon
+// makes it. Do not change it by hand.
+// The lexicons: core first.
+public constant lexicon_names: array of u8 =
+  bytes_of(
+  text: "core audio graph math net parse time");
+
+// Every word, in byte order.
+public constant words: array of u8 =
+  bytes_of(
+  text: "a0 a1 a2 abort above absolute accept across add address after again alias alive all allowed allpass alpha already altitude amount and angle answer area argument arithmetic array as at attack audio b0 b1 b2 back backlog bad base beat before below beta big bigger binary biquad bit bitcast bits blank block blue body bool both bottom box breadth broken buffer build bump byte bytes called cannot capacity ceiling cell chain channel channels character check child choice choke chunk class clear client clock close closed code coefficient coefficients color column comb common compress condition connection constant content convert copied copy corner cosine count counter create crlf cube current cut cycle damp damping data dead deadline decay decibel decimal decode decoder deep delay denied depth describe destination device diagonal digit digits directory disconnected distance divide divisor do document done dot double down drain drive drum due duplicate east edge effect effects elapsed elements empty encode end ends entries entry envelope eq equal error evaluate even exclusive exists exit expect expected exponent exponential expression extra f32 f64 factor factorial failure false favorite feedback fibonacci fifth file fill filled filter find first fit flag flags flipped float floor folder forever format found fourth frame frames frequency from front full function fused gain game garbage gate generation geometry get good got granule graph greater greatest green greet greeting grid half handle has hat haystack head header height held hello helper helpers here high hit hits hold holder host html http huffman huge hyperbolic i16 i32 i64 i8 id in index infix inner input inside integer io is item items joint kept key kick kind label largest last late later layer least left length lengths less letter level library life limit line lines linger list listen listener localhost location logarithm logo loop loud loudness low lower main makeup mantissa many match maximum maybe maze measure memory message messages method mid middle midi million millisecond milliseconds minimum minus missed misses missing mix mixed module modules modulo monotonic more most mp3 mpeg multiply mutable name nan nanosecond nanoseconds narrowed natural needle negate negative neighbor nested net never next no node noise noisy none normalize north not note notes nothing now number numbers numeric odd of off offset ok once one oops open operand operator optional or origin other out outcome outer output over overlap pace paced package pad pair parent parenthesis parse parser part pass path pcm peak peer permission phase pi pick picked ping pipe pitch place places play plus png point pong pop population port position positive posted postfix power powers precedence previous prime print problem process product public purple push put quality queue rate ratio raw read realtime receive record recurse red reduction region release remainder remove render repeat reply report request require reservoir reset respond response rest result returns reverb riff right room root round route row run running same sample samples saturate scale scaled score scratch search second seconds secret segment segments send sent serve server set settings setup seven shade shape shelf shift short shortest show side sign silent simple sine six size sizes slash sleep slice slope slot small smallest socket some sort sound source space span spot spread square squared stack standard start stats status step steps stereo store subtract sum swap sweep synthesis table tag tail take takes tangent target tcp tempo tenth test tests text then third three threshold tick time timed timeout tiny to together token tokens tone too tool tools top total tree true truncate twice two type u16 u32 u64 u8 unary unavailable under unexpected unknown unused up upper usage use value values velocity version visit visited wait wall want wanted wav wave web wet when white whole wide widened width window with word words world worse wrap write wrote zero");
+
+// The lexicon of each word, by its
+// place in lexicon_names.
+public constant lexicon_of: array of u8 =
+  array(1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+  0, 1, 6, 0, 0, 1, 0, 0, 3, 0, 0, 3, 0,
+  3, 0, 3, 0, 0, 0, 1, 0, 1, 1, 1, 0, 0,
+  0, 3, 1, 0, 0, 0, 0, 0, 4, 1, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 2, 1, 0, 0, 0, 0, 2,
+  0, 1, 4, 0, 0, 4, 0, 0, 0, 0, 1, 1, 0,
+  0, 1, 3, 1, 0, 0, 0, 4, 0, 0, 0, 0, 0,
+  0, 0, 0, 4, 3, 0, 0, 0, 1, 1, 0, 6, 6,
+  1, 1, 0, 1, 1, 0, 6, 0, 0, 0, 0, 0, 3,
+  0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0,
+  4, 1, 1, 6, 0, 0, 2, 1, 1, 0, 0, 0, 1,
+  0, 0, 0, 0, 1, 1, 0, 0, 5, 0, 0, 0, 0,
+  0, 0, 3, 0, 5, 0, 0, 0, 0, 3, 0, 0, 0,
+  1, 3, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0,
+  0, 0, 1, 6, 0, 1, 6, 3, 4, 0, 0, 1, 2,
+  0, 3, 0, 0, 0, 0, 0, 0, 0, 1, 0, 4, 0,
+  0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 4, 4,
+  4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0,
+  0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0,
+  0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+  6, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0,
+  0, 1, 0, 0, 0, 1, 3, 0, 0, 0, 0, 2, 0,
+  0, 0, 0, 4, 1, 0, 0, 0, 0, 0, 0, 5, 0,
+  0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0,
+  0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  5, 5, 0, 0, 3, 0, 0, 0, 0, 0, 0, 1, 6,
+  0, 0, 1, 0, 2, 5, 5, 5, 0, 0, 0, 1, 1,
+  0, 0, 1, 3, 0, 0, 4, 0, 1, 0, 0, 1, 5,
+  4, 3, 4, 5, 6, 0, 0, 0, 4, 5, 0, 3, 5,
+  0, 3, 0, 0, 0, 3, 0, 0, 5, 0, 1, 0, 0,
+  3, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0,
+  1, 0, 4, 0, 4, 0, 1, 0, 4, 4, 0, 0, 0,
+  1, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0,
+  1, 1, 0, 1, 0, 2, 0, 0, 0, 1, 1, 0, 4,
+  4, 4, 0, 0, 0, 0, 0, 3, 1, 0, 0, 2, 0,
+  1, 0, 1, 0, 0, 0, 0, 0, 4, 0, 0, 3, 0,
+  0, 0, 4, 0, 0, 1, 0, 0, 0, 0, 1, 0, 3,
+  0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,
+  1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0,
+  0, 0, 0, 0, 1, 6, 0, 0, 0, 0, 0, 0, 5,
+  5, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 1, 4, 2, 2, 6, 2, 0, 0, 1, 1,
+  4, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0,
+  0, 0, 0, 0, 0);

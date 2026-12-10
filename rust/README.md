@@ -15,6 +15,7 @@ rust/target/release/motlc lsp   # the language server, for an editor (below)
 make wasm                       # build/motlc.wasm: checks and formatting, for a browser (below)
 make check-wasm                 # it against the native compiler, under node
 rust/target/release/motlc tree FILE   # the syntax tree, for the parser in MotL (below)
+rust/target/release/motlc names [--declarations] INPUT   # what names mean, for the name checks in MotL (below)
 ```
 
 `rust-toolchain.toml`, at the top of the repo, pins the toolchain. rustup installs Rust 1.97.0 with clippy and rustfmt on first use. Without rustup, use Rust 1.97 or newer.
@@ -29,6 +30,7 @@ rust/target/release/motlc tree FILE   # the syntax tree, for the parser in MotL 
 | `src/bin/motlc_wasm.rs` | Checks and the stored form, on standard input and output: the WebAssembly build |
 | `src/source.rs` `lexer.rs` `parser.rs` `ast.rs` | File checks, tokens, the syntax tree, whose nodes are numbered |
 | `src/tree.rs` | The syntax tree as text, for `motlc tree` |
+| `src/names.rs` | What names mean, as text, for `motlc names` |
 | `src/walk.rs` | One walk over the tree, for passes that only need to see every node |
 | `src/package.rs` `words.rs` | `motl.toml`, `glossary.txt`, modules, names made of words |
 | `src/check.rs` `body.rs` `handles.rs` | Program checks, function bodies, the handle walk. Facts about nodes go in `check::Annot`, by node number |
@@ -96,6 +98,14 @@ exports.deactivate = () => client && client.stop();
 `motlc tree FILE` is hidden: the usage line leaves it out, since it is for one test. It reads a file as `motlc` does, through the lexer and the parser only, and prints the syntax tree, one node a line. Each line is indented one space a level and names the node, then where it starts (`LINE:COLUMN`), then what it holds: a name, a mode, a number, or where a block or call closes. A file with an error prints the first lexing or parsing error as `motlc` would, with status 1.
 
 `selfhost/front` is the lexer and parser written in MotL, and `selfhost/tree` prints its tree the same way. `make selfhost-front` (`tools/selfhost_front.py`) compares the two on every program, on mutated copies of the corpus, and on programs nested 199 to 2,000 levels deep: standard output, standard error and status, byte for byte. So the printout says what the parser read, not how `ast.rs` holds it: a change to either parser shows up as a difference, and a change to the printout needs one to `selfhost/front/src/show.motl` too.
+
+## The names printout
+
+`motlc names INPUT` is hidden too, for the name checks written in MotL. It checks a file or a package as `motlc test` does. When the checks pass, it prints, module by module, what each name use means, from `check::Annot`: a local (with where it is declared and what kind), a constant, a variant, a function or a built-in. When the first error is a name error (`names::NAME_CODES`: unknown or misspelled names, words, reserved names, duplicates, `use` lines and visibility), it prints that error as `motlc` would, with status 1. Any other first error prints `not a name error: CODE`, with status 3.
+
+`motlc names --declarations INPUT` runs only steps 3 to 5 of SPEC.md section 11.1 (`check::check_declarations`): `use` lines, item names, and the fields and variants of structs and choices with the types their fields name. When they pass, it prints each item, field and variant by position, and what each type a field names means (`built-in`, or the item's module and name).
+
+`selfhost/names` is the name checks written in MotL, and `selfhost/namer` (`motlnames`) prints the same for one file. `make selfhost-names` (`tools/selfhost_names.py`) compares `motlnames` with `motlc names --declarations` on every file and on copies made to break a declared name: standard output, standard error and status, byte for byte. Interleaving limits what can be compared: motlc stops at the first error of any kind, in check order, so a file whose first error is a parse or type error (status 3) says nothing about its names, and is counted, not compared. Within steps 3 to 5 type errors and name errors interleave too: a field's types are resolved before the next struct's names are checked, and a handle or a slice in the wrong place is reported there. The MotL side reports only name errors, so it is right exactly when motlc's first error is a name error, or there is none. Packages and the steps after 5 (constants, function bodies, unused `use` lines) are not written in MotL yet: the full `motlc names` table is their target.
 
 ## Never panic
 

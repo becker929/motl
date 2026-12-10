@@ -1,0 +1,204 @@
+// declarations: step 5 of SPEC.md
+// section 11.1, for names. A struct's
+// fields, then their types; a choice's
+// variants and their fields, then the
+// types of those fields. Each name is
+// made of words and given once.
+use front.nodes;
+use errors;
+use program;
+use spelling;
+use types;
+
+// Step 5 for the module being checked.
+public function check_declarations
+  takes edit check: program.checker
+  fails program.name_error
+ let own: program.range =
+   program.own_items(check);
+ for place in own.first until own.last
+   do
+  let item: program.item =
+    program.item_at(check, place);
+  let found: nodes.node =
+    program.node_of(check,
+    place: item.node);
+  if equal(item.kind,
+    nodes.node_kind.struct_item) then
+   check_struct(edit check,
+     found) otherwise fail;
+  end if
+  if equal(item.kind,
+    nodes.node_kind.choice_item) then
+   check_choice(edit check,
+     found) otherwise fail;
+  end if
+ end for
+end function
+
+// A struct: its fields' names, then
+// their types.
+function check_struct
+  takes edit check: program.checker,
+  view found: nodes.node
+  fails program.name_error
+ check_fields(edit check,
+   first: found.first) otherwise fail;
+ check_types(edit check,
+   first: found.first) otherwise fail;
+end function
+
+// A choice: each variant's name and its
+// fields' names, then the types of
+// every variant's fields.
+function check_choice
+  takes edit check: program.checker,
+  view found: nodes.node
+  fails program.name_error
+ mutable variant: nodes.node_id =
+   found.first;
+ while not_equal(variant,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: variant);
+  check_variant(edit check,
+    first: found.first,
+    place: variant) otherwise fail;
+  check_fields(edit check,
+    first: here.first) otherwise fail;
+  set variant to here.next;
+ end while
+ set variant to found.first;
+ while not_equal(variant,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: variant);
+  check_types(edit check,
+    first: here.first) otherwise fail;
+  set variant to here.next;
+ end while
+end function
+
+// A variant's name: made of words, and
+// not an earlier variant's.
+function check_variant
+  takes edit check: program.checker,
+  view first: nodes.node_id,
+  view place: nodes.node_id
+  fails program.name_error
+ let found: nodes.node =
+   program.node_of(check, place);
+ spelling.report_words(edit check,
+   place: found.name);
+ errors.flush(
+   edit check) otherwise fail;
+ if not(
+   given_before(check, first,
+   place)) then
+  return;
+ end if
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "variant", place: found.name);
+ errors.put_token(edit check,
+   name: "field", place: found.name);
+ errors.stop_at(edit check,
+   key: "duplicate_variant",
+   place: found.name) otherwise fail;
+end function
+
+// The names of the fields from first
+// on: each made of words, and given
+// once.
+function check_fields
+  takes edit check: program.checker,
+  view first: nodes.node_id
+  fails program.name_error
+ mutable field: nodes.node_id = first;
+ while not_equal(field,
+   nodes.no_node) do
+  let found: nodes.node =
+    program.node_of(check,
+    place: field);
+  check_field(edit check, first,
+    place: field) otherwise fail;
+  set field to found.next;
+ end while
+end function
+
+// A field's name: made of words, and
+// not an earlier field's.
+function check_field
+  takes edit check: program.checker,
+  view first: nodes.node_id,
+  view place: nodes.node_id
+  fails program.name_error
+ let found: nodes.node =
+   program.node_of(check, place);
+ spelling.report_words(edit check,
+   place: found.name);
+ errors.flush(
+   edit check) otherwise fail;
+ if not(
+   given_before(check, first,
+   place)) then
+  return;
+ end if
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "field", place: found.name);
+ errors.stop_at(edit check,
+   key: "duplicate_field",
+   place: found.name) otherwise fail;
+end function
+
+// Whether a node from first on, before
+// place, has place's name.
+function given_before
+  takes view check: program.checker,
+  view first: nodes.node_id,
+  view place: nodes.node_id returns bool
+ let found: nodes.node =
+   program.node_of(check, place);
+ let name: u64 =
+   program.whole_token(check,
+   place: found.name);
+ mutable other: nodes.node_id = first;
+ while not_equal(other, place) do
+  let before: nodes.node =
+    program.node_of(check,
+    place: other);
+  let named: u64 =
+    program.whole_token(check,
+    place: before.name);
+  if program.same_name(check, one: name,
+    other: named) then
+   return true;
+  end if
+  set other to before.next;
+ end while
+ return false;
+end function
+
+// The types of the fields from first
+// on, one field at a time.
+function check_types
+  takes edit check: program.checker,
+  view first: nodes.node_id
+  fails program.name_error
+ mutable field: nodes.node_id = first;
+ while not_equal(field,
+   nodes.no_node) do
+  let found: nodes.node =
+    program.node_of(check,
+    place: field);
+  _ =
+    types.resolve(edit check,
+    node: found.last);
+  errors.flush(
+    edit check) otherwise fail;
+  set field to found.next;
+ end while
+end function

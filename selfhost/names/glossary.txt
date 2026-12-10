@@ -1,0 +1,50 @@
+alias: another name for the same thing
+begin: start something, like a value of an error message
+best: the closest found so far
+built: made by the language itself, not by a program
+candidate: one that might be chosen
+change: one letter put in place of another
+checker: what the name checks read and learn
+closest: the fewest edits away
+consider: weigh as a candidate
+cost: the edits one step adds to a distance
+declaration: a line that names an item, a field or a variant
+earlier: before this one
+edit: one letter added, removed or changed
+failing: giving up with an error
+field: one named part of a struct
+flush: end a statement's checks, reporting the first error found
+foreign: from another language
+future: kept for later
+given: named already, as given before
+glossary: a package's own words, in glossary.txt
+known: in a lexicon or a glossary
+language: what MotL itself names: its built-ins and operations
+lexicon: a list of words names may use
+listed: in a list
+listing: the lines that say what each name means
+loaded: read from files
+named: having a name
+own: of the module being checked
+owner: what something belongs to
+plural: ending in s, for more than one
+program: every module the checks read
+range: the entries from a first until a last
+rank: which error comes first at one place
+repeated: written again
+reserved: kept by MotL, so it can't name an item
+resolve: find what a name means
+single: one file, not a package
+spell: find a name's words
+spelled: written as these letters
+spelling: what is wrong with a name's words, if anything
+stem: a word without its last letter
+stop: end the checks at an error
+stopped: ended by a problem
+string: text, as other languages name its type
+struct: a type made of named fields
+used: taken into use, as a package uses a lexicon
+variant: one of a choice's options
+visible: marked public, so other modules can use it
+wording: whether a name is made of words
+wrong: not as it should be

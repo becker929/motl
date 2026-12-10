@@ -1,0 +1,199 @@
+// listing: what the declarations' names
+// mean, printed as `motlc names
+// --declarations` prints it: a line
+// `module PATH` for each module, then
+// by place each item (`LINE:COLUMN
+// KIND NAME`), each field and variant,
+// and each type a field names, with
+// `built-in` or the item it means.
+use front.lexer;
+use front.nodes;
+use program;
+use types;
+
+// Prints the listing of every module.
+public function print_table
+  takes edit check: program.checker
+ for place in 0 until check.module_count
+   do
+  set check.module to place;
+  print_module(check);
+ end for
+end function
+
+// The module being checked.
+function print_module
+  takes view check: program.checker
+ let here: program.module =
+   program.current(check);
+ let own: program.range =
+   program.own_items(check);
+ print(text: "module ");
+ print_bytes(
+   bytes: check.paths from here.path.first until here.path.last);
+ print(text: "\n");
+ for place in own.first until own.last
+   do
+  let item: program.item =
+    program.item_at(check, place);
+  print_item(check, item);
+ end for
+end function
+
+// An item, then its fields and
+// variants.
+function print_item
+  takes view check: program.checker,
+  view item: program.item
+ if equal(item.kind,
+   nodes.node_kind.test_item) then
+  return;
+ end if
+ let found: nodes.node =
+   program.node_of(check,
+   place: item.node);
+ print_place(check, place: found.name);
+ print_kind(kind: item.kind);
+ print_name(check, place: found.name);
+ if equal(item.kind,
+   nodes.node_kind.struct_item) then
+  print_fields(check,
+    first: found.first);
+ end if
+ if equal(item.kind,
+   nodes.node_kind.choice_item) then
+  print_variants(check,
+    first: found.first);
+ end if
+end function
+
+// The variants from first on, each
+// with its fields.
+function print_variants
+  takes view check: program.checker,
+  view first: nodes.node_id
+ mutable variant: nodes.node_id = first;
+ while not_equal(variant,
+   nodes.no_node) do
+  let found: nodes.node =
+    program.node_of(check,
+    place: variant);
+  print_place(check, place: found.name);
+  print(text: "variant");
+  print_name(check, place: found.name);
+  print_fields(check,
+    first: found.first);
+  set variant to found.next;
+ end while
+end function
+
+// The fields from first on, each with
+// the types it names.
+function print_fields
+  takes view check: program.checker,
+  view first: nodes.node_id
+ mutable field: nodes.node_id = first;
+ while not_equal(field,
+   nodes.no_node) do
+  let found: nodes.node =
+    program.node_of(check,
+    place: field);
+  print_place(check, place: found.name);
+  print(text: "field");
+  print_name(check, place: found.name);
+  print_type(check, node: found.last);
+  set field to found.next;
+ end while
+end function
+
+// The named type in the type at node:
+// `type NAME built-in`, or the item
+// it means.
+function print_type
+  takes view check: program.checker,
+  view node: nodes.node_id
+ mutable inner: nodes.node_id = node;
+ mutable found: nodes.node =
+   program.node_of(check, place: inner);
+ while not_equal(found.kind,
+   nodes.node_kind.named_type) do
+  set inner to found.last;
+  set found to program.node_of(check,
+    place: inner);
+ end while
+ print_place(check, place: found.start);
+ print(text: "type ");
+ print_token(check, place: found.start);
+ let whole: u64 =
+   program.whole_token(check,
+   place: found.start);
+ let item: u64 =
+   types.type_item(check, name: whole);
+ if equal(item, program.none_here) then
+  print(text: " built-in\n");
+  return;
+ end if
+ let here: program.module =
+   program.current(check);
+ print(text: " ");
+ print_bytes(
+   bytes: check.paths from here.path.first until here.path.last);
+ print(text: ".");
+ print_token(check, place: found.start);
+ print(text: "\n");
+end function
+
+// An item's kind, as the listing names
+// it.
+function print_kind
+  takes view kind: nodes.node_kind
+ match kind
+  when nodes.node_kind.function_item
+    then
+   print(text: "function");
+  when nodes.node_kind.struct_item then
+   print(text: "struct");
+  when nodes.node_kind.choice_item then
+   print(text: "choice");
+  when nodes.node_kind.constant_item
+    then
+   print(text: "constant");
+  else
+   print(text: "number");
+ end match
+end function
+
+// `LINE:COLUMN ` of token place.
+function print_place
+  takes view check: program.checker,
+  view place: nodes.token_id
+ let found: lexer.token =
+   program.token_of(check, place);
+ print_u64(value: found.line);
+ print(text: ":");
+ print_u64(value: found.column);
+ print(text: " ");
+end function
+
+// A space, the name at token place,
+// and the line's end.
+function print_name
+  takes view check: program.checker,
+  view place: nodes.token_id
+ print(text: " ");
+ print_token(check, place);
+ print(text: "\n");
+end function
+
+// The name at token place.
+function print_token
+  takes view check: program.checker,
+  view place: nodes.token_id
+ let whole: u64 =
+   program.whole_token(check, place);
+ let run: program.range =
+   program.bytes_at(check,
+   place: whole);
+ print_bytes(
+   bytes: check.text from run.first until run.last);
+end function

@@ -1,0 +1,59 @@
+// steps: the name checks in the order
+// of SPEC.md section 11.1, so the first
+// error found is the one motlc reports:
+// step 3 for every module, then step 4
+// for every module, then step 5.
+use items;
+use program;
+use declarations;
+use spelling;
+
+// Checks the names of every module:
+// whether they are all right. If not,
+// check holds the first error.
+public function check_names
+  takes edit check: program.checker,
+  edit entries: table of u8,
+  edit glossary: table of u64
+  returns bool
+ spelling.fill_words(
+   edit entries) otherwise
+  return false;
+ end otherwise
+ for place in 0 until check.module_count
+   do
+  set check.module to place;
+  spelling.spell_module(edit check,
+    edit entries, edit glossary, place);
+  items.list_items(edit check);
+ end for
+ run_steps(edit check) otherwise
+  return false;
+ end otherwise
+ return true;
+end function
+
+// Steps 3, 4 and 5, each for every
+// module.
+function run_steps
+  takes edit check: program.checker
+  fails program.name_error
+ for place in 0 until check.module_count
+   do
+  set check.module to place;
+  items.check_uses(
+    edit check) otherwise fail;
+ end for
+ for place in 0 until check.module_count
+   do
+  set check.module to place;
+  items.check_items(
+    edit check) otherwise fail;
+ end for
+ for place in 0 until check.module_count
+   do
+  set check.module to place;
+  declarations.check_declarations(
+    edit check) otherwise fail;
+ end for
+end function

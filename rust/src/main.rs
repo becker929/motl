@@ -8,6 +8,7 @@
 //!   motlc fmt ...   (the stored form; `motlc fmt` alone says how)
 //!   motlc lsp       (the language server, on standard input and output)
 //!   motlc tree INPUT.motl   (the syntax tree; not in the usage line: rust/README.md)
+//!   motlc names [--declarations] INPUT.motl|PACKAGE_DIR   (what names mean; not in the usage line either)
 
 #![forbid(unsafe_code)]
 
@@ -84,6 +85,14 @@ fn main() -> ExitCode {
         if first == "tree" {
             return tree(input.clone());
         }
+        if first == "names" {
+            return names(input.clone(), false);
+        }
+    }
+    if let [first, flag, input] = args.as_slice() {
+        if first == "names" && flag == "--declarations" {
+            return names(input.clone(), true);
+        }
     }
     std::panic::set_hook(Box::new(|info| {
         let place = info.location().map_or_else(|| "an unknown place".to_string(), |l| format!("{}:{}", l.file(), l.line()));
@@ -155,6 +164,29 @@ fn tree(input: String) -> ExitCode {
         Some(Ok(text)) => {
             print!("{text}");
             ExitCode::SUCCESS
+        }
+        Some(Err(e)) => report(Failure::Error(e)),
+        None => report(Failure::Error(panicked())),
+    }
+}
+
+/// `motlc names INPUT`: the table on standard output, or the first error
+/// if it is a name error, on standard error with status 1. Any other first
+/// error is `not a name error: CODE` on standard output, with status 3.
+fn names(input: String, declarations: bool) -> ExitCode {
+    let shown = input.clone();
+    match motlc::on_big_stack(move || motlc::names(&input, declarations)) {
+        Some(Ok(Ok(text))) => {
+            print!("{text}");
+            ExitCode::SUCCESS
+        }
+        Some(Ok(Err(code))) if code.is_empty() => {
+            eprintln!("motlc: cannot read {shown}");
+            ExitCode::from(2)
+        }
+        Some(Ok(Err(code))) => {
+            println!("not a name error: {code}");
+            ExitCode::from(3)
         }
         Some(Err(e)) => report(Failure::Error(e)),
         None => report(Failure::Error(panicked())),
