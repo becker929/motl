@@ -2,6 +2,25 @@
 
 Each row names a choice, the options, and what was decided. Status moves from Open to Leaning to Decided, or to Dropped. The project is early, so a decision can still be reversed if using it shows it is wrong.
 
+## Parameter modes: view, edit, sink
+
+**Decided 9 Dec 2026 by Anthony.** To be built right after v0.9.
+
+| Decision | Options | Decided | Status |
+| --- | --- | --- | --- |
+| The word for a parameter the function may change | `inout` (today); `edit`; `by_reference`; `changeable`; `mutable`; `borrows`; twenty more (change, update, modify, alter, amend, lend, writable, mutating, reference and others) | `edit`. Short, and reads the same in a call and a header: `advance(edit now)`, `takes edit now: reader`. `borrows` was out: in Rust a borrow may also only read. `mutable` was out: a mutable local doesn't send changes back | Decided |
+| A word for a parameter the function only looks at | None: a parameter with no word (today); `view`; `look`; `keep`; `see`. `read` and `copy` already have meanings in the lexicon | `view` | Decided |
+| Where the words are written | Headers only; headers and every call | Every parameter in a header says `view`, `edit` or `sink`. A call marks only `edit` and `sink`, the two that can affect the caller's variable | Decided |
+
+```motl
+function while_head
+  takes edit now: reader,
+  view statement: node_id
+  fails parse_error
+
+while_head(edit now, statement);
+```
+
 ## v0.8: epoch 2, the compiler in MotL
 
 **Raised 9 Dec 2026.** Epoch 2 writes the MotL compiler in MotL (ROADMAP.md). Agents write it, Anthony reads it. Each row is shown as code to read in [docs/epoch-2/stage-0.md](docs/epoch-2/stage-0.md). Anthony decided every row on 9 Dec. For recursion he asked for a shorter limit than `at most N deep`; he chose `recurses N` from the alternatives below.
