@@ -1,0 +1,601 @@
+// shown: a type as messages show it,
+// from the module being checked: a
+// type of another module with the name
+// this module uses for that module, as
+// rust/src/check.rs shows it.
+use front.lexer;
+use front.nodes;
+use front.words;
+use errors;
+use language;
+use named;
+use program;
+use typing;
+
+// How deep a type's nodes go: as deep
+// as the parser lets them.
+constant type_depth: u64 = 256;
+
+// Adds a value: the type, in backticks.
+public function put_quoted
+  takes edit check: program.checker,
+  view name: slice of u8,
+  view type: program.value_type
+ errors.begin_value(edit check, name);
+ errors.put_bytes(edit check,
+   bytes: "`");
+ put_bare(edit check, type);
+ errors.put_bytes(edit check,
+   bytes: "`");
+ errors.end_value(edit check);
+end function
+
+// Adds a value: the type, without
+// backticks.
+public function put_plain
+  takes edit check: program.checker,
+  view name: slice of u8,
+  view type: program.value_type
+ errors.begin_value(edit check, name);
+ put_bare(edit check, type);
+ errors.end_value(edit check);
+end function
+
+// Adds the type's text to the values.
+public function put_bare
+  takes edit check: program.checker,
+  view type: program.value_type
+ match type.shape
+  when program.shape.written then
+   put_written(edit check,
+     owner: type.module,
+     node: type.node);
+  when program.shape.item then
+   put_item(edit check,
+     place: convert type.node to u64);
+  when program.shape.data then
+   put_data(edit check, type);
+  when program.shape.built_in then
+   put_choice(edit check,
+     index: type.module);
+  when program.shape.message then
+   errors.put_bytes(edit check,
+     bytes: "midi_message");
+  else
+   errors.put_bytes(edit check,
+     bytes: "unknown");
+ end match
+end function
+
+// The built-in choice number index.
+function put_choice
+  takes edit check: program.checker,
+  view index: u64
+ let first: u64 =
+   words.word_start(
+   list: language.choice_names,
+   place: index);
+ let last: u64 =
+   words.word_end(
+   list: language.choice_names,
+   start: first);
+ errors.put_bytes(edit check,
+   bytes: language.choice_names from first until last);
+end function
+
+// The type written at node of module
+// owner.
+function put_written
+  takes edit check: program.checker,
+  view owner: u64,
+  view node: nodes.node_id
+  recurses type_depth
+ let found: nodes.node =
+   named.node_of(check, owner,
+   place: node);
+ match found.kind
+  when nodes.node_kind.named_type then
+   put_named(edit check, owner, found);
+   return;
+  when nodes.node_kind.optional_type
+    then
+   errors.put_bytes(edit check,
+     bytes: "optional ");
+  when nodes.node_kind.slice_type then
+   errors.put_bytes(edit check,
+     bytes: "slice of ");
+  when nodes.node_kind.queue_type then
+   errors.put_bytes(edit check,
+     bytes: "queue of ");
+  when nodes.node_kind.table_type then
+   errors.put_bytes(edit check,
+     bytes: "table of ");
+  else
+   put_size(edit check, owner, found);
+ end match
+ put_written(edit check, owner,
+   node: found.last);
+end function
+
+// `array N of `, its size without `_`.
+function put_size
+  takes edit check: program.checker,
+  view owner: u64,
+  view found: nodes.node
+ errors.put_bytes(edit check,
+   bytes: "array ");
+ let whole: u64 =
+   named.token_in(check, owner,
+   place: found.name);
+ let run: program.range =
+   program.bytes_at(check,
+   place: whole);
+ for place in run.first until run.last
+   do
+  let letter: u8 =
+    check.text at place otherwise
+   return;
+  end otherwise
+  if not_equal(letter, '_') then
+   errors.put_byte(edit check, letter);
+  end if
+ end for
+ errors.put_bytes(edit check,
+   bytes: " of ");
+end function
+
+// A named type: the item it names, or
+// a built-in type's name.
+function put_named
+  takes edit check: program.checker,
+  view owner: u64,
+  view found: nodes.node
+ let item: u64 =
+   typing.type_item(check, owner,
+   found);
+ if not_equal(item,
+   program.none_here) then
+  put_item(edit check, place: item);
+  return;
+ end if
+ let whole: u64 =
+   named.token_in(check, owner,
+   place: found.start);
+ let run: program.range =
+   program.bytes_at(check,
+   place: whole);
+ errors.put_run_bytes(edit check, run);
+end function
+
+// Item place's name, with the name of
+// its module when it is another's.
+public function put_item
+  takes edit check: program.checker,
+  view place: u64
+ let found: program.item =
+   program.item_at(check, place);
+ put_owner(edit check,
+   owner: found.module);
+ let whole: u64 =
+   named.token_in(check,
+   owner: found.module,
+   place: found.name);
+ let run: program.range =
+   program.bytes_at(check,
+   place: whole);
+ errors.put_run_bytes(edit check, run);
+end function
+
+// A variant's data: its choice and its
+// name, `sound.kick`.
+function put_data
+  takes edit check: program.checker,
+  view type: program.value_type
+ let owner_choice: u64 =
+   choice_of_variant(check, type);
+ put_item(edit check,
+   place: owner_choice);
+ errors.put_bytes(edit check,
+   bytes: ".");
+ let variant: nodes.node =
+   named.node_of(check,
+   owner: type.module,
+   place: type.node);
+ let whole: u64 =
+   named.token_in(check,
+   owner: type.module,
+   place: variant.name);
+ let run: program.range =
+   program.bytes_at(check,
+   place: whole);
+ errors.put_run_bytes(edit check, run);
+end function
+
+// The choice item whose variant is the
+// data of type.
+public function choice_of_variant
+  takes view check: program.checker,
+  view type: program.value_type
+  returns u64
+ let own: program.range =
+   named.items_of(check,
+   owner: type.module);
+ for place in own.first until own.last
+   do
+  let found: program.item =
+    program.item_at(check, place);
+  if holds_variant(check, found,
+    variant: type.node) then
+   return place;
+  end if
+ end for
+ return program.none_here;
+end function
+
+// Whether item found is a choice with
+// the variant node given.
+function holds_variant
+  takes view check: program.checker,
+  view found: program.item,
+  view variant: nodes.node_id
+  returns bool
+ if not_equal(found.kind,
+   nodes.node_kind.choice_item) then
+  return false;
+ end if
+ let owner_choice: nodes.node =
+   named.node_of(check,
+   owner: found.module,
+   place: found.node);
+ mutable here: nodes.node_id =
+   owner_choice.first;
+ while not_equal(here, nodes.no_node) do
+  if equal(here, variant) then
+   return true;
+  end if
+  let next: nodes.node =
+    named.node_of(check,
+    owner: found.module, place: here);
+  set here to next.next;
+ end while
+ return false;
+end function
+
+// The name the module being checked
+// gives module owner, and a `.`:
+// nothing for itself; the name of its
+// `use` line, the first by name; else
+// the last part of its path.
+public function put_owner
+  takes edit check: program.checker,
+  view owner: u64
+ if equal(owner, check.module) then
+  return;
+ end if
+ let link: u64 =
+   first_link(check, owner);
+ if not_equal(link,
+   program.none_here) then
+  let found: program.link =
+    named.link_at(check, place: link);
+  let run: program.range =
+    program.bytes_at(check,
+    place: found.name);
+  errors.put_run_bytes(edit check, run);
+  errors.put_bytes(edit check,
+    bytes: ".");
+  return;
+ end if
+ put_last_part(edit check, owner);
+ errors.put_bytes(edit check,
+   bytes: ".");
+end function
+
+// The `use` line of the module being
+// checked that means owner, the first
+// by name, or none_here.
+function first_link
+  takes view check: program.checker,
+  view owner: u64 returns u64
+ mutable best: u64 = program.none_here;
+ for place in 0 until check.link_count
+   do
+  let found: program.link =
+    named.link_at(check, place);
+  let own_link: bool =
+    equal(found.module, check.module);
+  if and(own_link,
+    equal(found.target, owner)) then
+   if earlier_name(check, place,
+     best) then
+    set best to place;
+   end if
+  end if
+ end for
+ return best;
+end function
+
+// Whether link place's name comes
+// before link best's, or there is no
+// best yet.
+function earlier_name
+  takes view check: program.checker,
+  view place: u64, view best: u64
+  returns bool
+ if equal(best, program.none_here) then
+  return true;
+ end if
+ let one: program.link =
+   named.link_at(check, place);
+ let other: program.link =
+   named.link_at(check, place: best);
+ let left: program.range =
+   program.bytes_at(check,
+   place: one.name);
+ let right: program.range =
+   program.bytes_at(check,
+   place: other.name);
+ return text_before(check, left, right);
+end function
+
+// Whether the bytes of left come before
+// those of right.
+public function text_before
+  takes view check: program.checker,
+  view left: program.range,
+  view right: program.range returns bool
+ let one: u64 =
+   subtract(left.last, left.first);
+ let other: u64 =
+   subtract(right.last, right.first);
+ for index in 0 until minimum(one,
+   other) do
+  let one_letter: u8 =
+    check.text at add(left.first,
+    index) otherwise
+   return false;
+  end otherwise
+  let other_letter: u8 =
+    check.text at add(right.first,
+    index) otherwise
+   return false;
+  end otherwise
+  if not_equal(one_letter,
+    other_letter) then
+   return less(one_letter,
+     other_letter);
+  end if
+ end for
+ return less(one, other);
+end function
+
+// The last part of module owner's path.
+function put_last_part
+  takes edit check: program.checker,
+  view owner: u64
+ let here: program.module =
+   program.module_at(check,
+   place: owner);
+ mutable first: u64 = here.path.first;
+ for place in here.path.first until here.path.last
+   do
+  let letter: u8 =
+    check.paths at place otherwise
+   return;
+  end otherwise
+  if equal(letter, '.') then
+   set first to add(place, 1);
+  end if
+ end for
+ for place in first until here.path.last
+   do
+  let letter: u8 =
+    check.paths at place otherwise
+   return;
+  end otherwise
+  errors.put_byte(edit check, letter);
+ end for
+end function
+
+// Adds a value: the names of the nodes
+// from first on, of module owner, each
+// in backticks, the last after `and`.
+public function put_names
+  takes edit check: program.checker,
+  view name: slice of u8,
+  view owner: u64,
+  view first: nodes.node_id
+ errors.begin_value(edit check, name);
+ mutable here: nodes.node_id = first;
+ while not_equal(here, nodes.no_node) do
+  let found: nodes.node =
+    named.node_of(check, owner,
+    place: here);
+  put_between(edit check, here, first,
+    next: found.next);
+  let whole: u64 =
+    named.token_in(check, owner,
+    place: found.name);
+  put_quoted_run(edit check,
+    place: whole);
+  set here to found.next;
+ end while
+ errors.end_value(edit check);
+end function
+
+// What goes before a name of a list:
+// nothing for the first, `and` for the
+// last, else a comma.
+function put_between
+  takes edit check: program.checker,
+  view here: nodes.node_id,
+  view first: nodes.node_id,
+  view next: nodes.node_id
+ if equal(here, first) then
+  return;
+ end if
+ if equal(next, nodes.no_node) then
+  errors.put_bytes(edit check,
+    bytes: " and ");
+  return;
+ end if
+ errors.put_bytes(edit check,
+   bytes: ", ");
+end function
+
+// The name at token place of the whole
+// program, in backticks.
+function put_quoted_run
+  takes edit check: program.checker,
+  view place: u64
+ let run: program.range =
+   program.bytes_at(check, place);
+ errors.put_bytes(edit check,
+   bytes: "`");
+ errors.put_run_bytes(edit check, run);
+ errors.put_bytes(edit check,
+   bytes: "`");
+end function
+
+// Adds a value: the words of list from
+// word first until word last, each in
+// backticks, the last after `and`.
+public function put_words
+  takes edit check: program.checker,
+  view name: slice of u8,
+  view list: slice of u8,
+  view first: u64, view last: u64
+ errors.begin_value(edit check, name);
+ for place in first until last do
+  if greater(place, first) then
+   put_word_between(edit check, place,
+     last);
+  end if
+  let start: u64 =
+    words.word_start(list, place);
+  let after: u64 =
+    words.word_end(list, start);
+  errors.put_bytes(edit check,
+    bytes: "`");
+  errors.put_bytes(edit check,
+    bytes: list from start until after);
+  errors.put_bytes(edit check,
+    bytes: "`");
+ end for
+ errors.end_value(edit check);
+end function
+
+// `and` before the last word, else a
+// comma.
+function put_word_between
+  takes edit check: program.checker,
+  view place: u64, view last: u64
+ if equal(add(place, 1), last) then
+  errors.put_bytes(edit check,
+    bytes: " and ");
+  return;
+ end if
+ errors.put_bytes(edit check,
+   bytes: ", ");
+end function
+
+// Adds a value: the text of the tokens
+// of module owner from first through
+// last, as motlc writes it: a space
+// between two tokens, but none around
+// a dot.
+public function put_tokens
+  takes edit check: program.checker,
+  view name: slice of u8,
+  view owner: u64,
+  view first: nodes.token_id,
+  view last: nodes.token_id
+ errors.begin_value(edit check, name);
+ let start: u64 =
+   named.token_in(check, owner,
+   place: first);
+ let after: u64 =
+   named.token_in(check, owner,
+   place: last);
+ for place in start until add(after,
+   1) do
+  if greater(place, start) then
+   put_space(edit check, place);
+  end if
+  let run: program.range =
+    program.bytes_at(check, place);
+  errors.put_run_bytes(edit check, run);
+ end for
+ errors.end_value(edit check);
+end function
+
+// A space before token place, unless
+// it or the token before it is a dot.
+function put_space
+  takes edit check: program.checker,
+  view place: u64
+ let here: lexer.token =
+   program.token_at(check, place);
+ let before: lexer.token =
+   program.token_at(check,
+   place: subtract(place, 1));
+ if or(is_dot(token: here),
+   is_dot(token: before)) then
+  return;
+ end if
+ errors.put_bytes(edit check,
+   bytes: " ");
+end function
+
+// Whether token is a dot.
+function is_dot
+  takes view token: lexer.token
+  returns bool
+ let mark: bool =
+   equal(token.kind,
+   lexer.token_kind.mark);
+ return and(mark,
+   equal(token.sign, lexer.mark.dot));
+end function
+
+// The last token of the type at node of
+// module owner.
+public function type_end
+  takes view check: program.checker,
+  view owner: u64,
+  view node: nodes.node_id
+  returns nodes.token_id
+ mutable found: nodes.node =
+   named.node_of(check, owner,
+   place: node);
+ while not_equal(found.kind,
+   nodes.node_kind.named_type) do
+  if equal(found.last,
+    nodes.no_node) then
+   return found.start;
+  end if
+  set found to named.node_of(check,
+    owner, place: found.last);
+ end while
+ if equal(found.name,
+   nodes.no_token) then
+  return found.start;
+ end if
+ return found.name;
+end function
+
+// Adds a value: the type at node of
+// module owner as written.
+public function put_type_text
+  takes edit check: program.checker,
+  view name: slice of u8,
+  view owner: u64,
+  view node: nodes.node_id
+ let found: nodes.node =
+   named.node_of(check, owner,
+   place: node);
+ let last: nodes.token_id =
+   type_end(check, owner, node);
+ put_tokens(edit check, name, owner,
+   first: found.start, last);
+end function

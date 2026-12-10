@@ -28,13 +28,17 @@ constant region_start: u64 = 4_194_304;
 constant message_room: u64 = 65_536;
 
 function main
- if not_equal(argument_count(), 1) then
+ let count: u64 = argument_count();
+ let last: u64 = subtract(count, 1);
+ if or(less(count, 1),
+   greater(count, 2)) then
   print_error(
-    text: "usage: motlnames FILE\n");
+    text: "usage: motlnames [--declarations] INPUT\n");
   exit(code: 2);
  end if
  let size: u64 =
-   argument_length(index: 0) otherwise
+   argument_length(
+   index: last) otherwise
   exit(code: 2);
  end otherwise
  mutable memory: region =
@@ -48,7 +52,7 @@ function main
   exit(code: 2);
  end otherwise
  _ =
-   argument_copy(index: 0,
+   argument_copy(index: last,
    edit buffer: path) otherwise
   exit(code: 2);
  end otherwise
@@ -269,9 +273,31 @@ function check_modules
    count: add(letters, 2)) otherwise
   exit(code: 2);
  end otherwise
+ mutable links: slice of program.link =
+   region_take(edit memory,
+   count: room) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable locals: slice of program.local =
+   region_take(edit memory,
+   count: room) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable reach: slice of u64 =
+   region_take(edit memory,
+   count: room) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable holders: slice of program.slice_holder =
+   region_take(edit memory,
+   count: room) otherwise
+  exit(code: 2);
+ end otherwise
  return start_checks(read, edit out,
    edit items, edit spelled,
-   edit values, edit distances);
+   edit values, edit distances,
+   edit links, edit locals, edit reach,
+   edit holders);
 end function
 
 // The checker, holding the room taken
@@ -285,7 +311,11 @@ function start_checks
   edit items: slice of program.item,
   edit spelled: slice of program.spelling,
   edit values: slice of u8,
-  edit distances: slice of u64
+  edit distances: slice of u64,
+  edit links: slice of program.link,
+  edit locals: slice of program.local,
+  edit reach: slice of u64,
+  edit holders: slice of program.slice_holder
   returns u64
  mutable check: program.checker =
    make program.checker(text: read.text,
@@ -298,7 +328,13 @@ function start_checks
    item_count: 0, edit spelled,
    edit values, value_size: 0, edit out,
    out_size: 0, edit distances,
-   module: 0,
+   edit links, link_count: 0,
+   edit locals, local_count: 0,
+   edit reach, reach_count: 0,
+   edit holders, holder_count: 0,
+   item: 0,
+   declaring: program.none_here,
+   printing: false, module: 0,
    problem: make program.error(
    key: program.none_here, rank: 0,
    line: 0, column: 0));
@@ -322,15 +358,22 @@ function run_checks
   table_release(sink entries);
   exit(code: 2);
  end otherwise
+ let declarations: bool =
+   equal(argument_count(), 2);
  let clean: bool =
    steps.check_names(edit check,
-   edit entries, edit glossary);
+   edit entries, edit glossary,
+   with_bodies: not(declarations));
  table_release(sink entries);
  table_release(sink entries: glossary);
  if not(clean) then
   errors.print_found(check);
   return 1;
  end if
- listing.print_table(edit check);
+ if declarations then
+  listing.print_table(edit check);
+  return 0;
+ end if
+ steps.print_names(edit check);
  return 0;
 end function

@@ -1,5 +1,5 @@
 name = "motlnames"
 kind = "program"
-stack_budget = 16777216
+stack_budget = 33554432
 lexicons = ["graph", "math", "parse"]
 uses = ["../names", "../front"]

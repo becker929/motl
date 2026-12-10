@@ -48,3 +48,61 @@ variant: one of a choice's options
 visible: marked public, so other modules can use it
 wording: whether a name is made of words
 wrong: not as it should be
+bodies: the statements of functions and tests
+locals: the parameters and variables of a function
+shown: written into an error message
+typing: what the name checks know of a value's type
+statement: one step of a block, ended by a semicolon or `end`
+shadowing: naming a local like something already in reach
+handler: the `otherwise` block after a call that can fail
+setting: a `set` statement
+returned: given back by `return`
+if: the keyword if
+while: the keyword while
+for: the keyword for
+arm: one `when` of a match
+unit: a function or a test: what has a body
+parameter: a name a function takes
+local: a parameter or a variable of a function
+bring: put a local in reach
+mark: how many locals are in reach, kept to go back to
+changed: given a new value, or passed to be changed
+link: one `use` line: which module uses which
+quoted: in backticks
+plain: without backticks
+bare: with nothing around it
+written: as the program writes it
+between: in the middle of two
+normal: with names followed to what they mean
+only: no more than
+element: one value of an array or a slice
+declared: named by `let`, `mutable` or a parameter
+help: the line of an error that says how to fix it
+suggest: offer a name that might have been meant
+declares: names a local
+call: a use of a function
+callee: the function a call names
+children: the nodes under a node
+quiet: checked without reporting a name
+can: is able to
+refuse: report that something can't be done
+made: built by `make`, or put together here
+mode: how an argument is passed: view, edit or sink
+changeable: that a call may change
+literal: a value written out in the program
+fails: can give up with an error
+fail: give up with an error
+fixed: declared with `let`
+changing: declared with `mutable`
+reach: the locals a name can mean here
+declaring: the local whose value is being checked
+printing: printing what each name means, once the checks pass
+
+assign: give a variable a value with `set`
+meaning: what a name stands for
+keyword: a word the language keeps, like `let`
+negated: with its sign turned around
+sink: pass a handle on, so the caller can't use it again
+alone: with nothing after it
+views: what a held slice keeps from changing
+holding: keeping a slice of another local

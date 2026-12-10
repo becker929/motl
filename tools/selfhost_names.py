@@ -263,17 +263,32 @@ def run(args):
 
 
 def compare(motlnames, path):
-    """What motlc found at path ('listing', 'error' or 'other'), and None
-    if motlnames agrees, else what differs."""
+    """What motlc found at path and None if motlnames agrees, else what
+    differs. Found is ('table', None) or ('error', CODE) when motlc's
+    full check stops at a name error or passes; when it stops first at
+    another kind of error, ('listing', None), ('declared', CODE) or
+    ('other', None), from steps 3 to 5 alone."""
+    theirs = run([MOTLC, 'names', path])
+    if theirs[2] in (0, 1):
+        found = ('table', None) if theirs[2] == 0 else ('error', code_of(theirs[1]))
+        return found, differs(run([motlnames, path]), theirs, path)
     theirs = run([MOTLC, 'names', '--declarations', path])
     if theirs[2] not in (0, 1):
-        return 'other', None
-    found = 'listing' if theirs[2] == 0 else 'error'
-    mine = run([motlnames, path])
+        return ('other', None), None
+    found = ('listing', None) if theirs[2] == 0 else ('declared', code_of(theirs[1]))
+    return found, differs(run([motlnames, '--declarations', path]), theirs, path)
+
+
+def code_of(error):
+    found = re.match(rb'error: ([a-z_]+)', error)
+    return found.group(1).decode() if found else '?'
+
+
+def differs(mine, theirs, path):
     for name, a, b in zip(('output', 'error', 'status'), mine, theirs):
         if a != b:
-            return found, (path, name, a, b)
-    return found, None
+            return path, name, a, b
+    return None
 
 
 def main(argv):
@@ -295,13 +310,25 @@ def main(argv):
         results = list(pool.map(lambda p: compare(motlnames, p), files + made))
     seconds = time.perf_counter() - start
     wrong = [w for _, w in results if w]
-    counts = {kind: sum(1 for k, _ in results if k == kind) for kind in ('listing', 'error', 'other')}
-    for path, name, a, b in wrong[:20]:
+    kinds = {kind: sum(1 for (k, _), _ in results if k == kind)
+             for kind in ('table', 'error', 'listing', 'declared', 'other')}
+    for path, name, a, b in wrong[:40]:
         mine, theirs = selfhost_front.first_difference(a, b)
         print('differs (%s): %s\n  motlnames %s\n  motlc     %s' % (name, path, mine, theirs))
-    print('motlnames: %d programs and %d mutated copies: %d listings and %d name errors compared, %d differ'
-          ' from motlc names --declarations; %d stop first at another kind of error (%.1f s)'
-          % (len(files), len(made), counts['listing'], counts['error'], len(wrong), counts['other'], seconds))
+    if '--codes' in argv:
+        codes = {}
+        for (kind, code), _ in results:
+            if code:
+                codes.setdefault(code, [0, 0])[kind == 'declared'] += 1
+        for code in sorted(codes, key=lambda c: -sum(codes[c])):
+            print('  %-20s %5d full  %5d steps 3-5 only' % (code, codes[code][0], codes[code][1]))
+    total = len(results)
+    full = kinds['table'] + kinds['error']
+    print('motlnames: %d programs and %d mutated copies: %d tables and %d name errors compared in full'
+          ' (%d%%); %d stop first at another kind of error, of which %d listings and %d name errors of'
+          ' steps 3 to 5 compared; %d differ from motlc names (%.1f s)'
+          % (len(files), len(made), kinds['table'], kinds['error'], round(100 * full / max(total, 1)),
+             total - full, kinds['listing'], kinds['declared'], len(wrong), seconds))
     shutil.rmtree(scratch, ignore_errors=True)
     return 1 if wrong else 0
 

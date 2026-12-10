@@ -9,3 +9,8 @@ parsed: read by the parser
 spelled: written as these letters
 stopped: ended by a problem
 work: space to do a computation in
+link: one `use` line: which module uses which
+local: a parameter or a variable of a function
+reach: the locals a name can mean here
+declarations: the lines that name items, fields and variants
+holder: a local that holds a slice of another

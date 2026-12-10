@@ -1,0 +1,198 @@
+// locals: the parameters and variables
+// of the function being checked. Each
+// is listed once, in the order it is
+// declared; those in reach are listed
+// again in check.reach, innermost
+// last, so the first one found from
+// the end is the one a name means.
+use front.lexer;
+use front.nodes;
+use program;
+
+// Starts the function or test at item
+// place: no locals yet.
+public function begin_item
+  takes edit check: program.checker,
+  view place: u64
+ set check.item to place;
+ set check.local_count to 0;
+ set check.reach_count to 0;
+ set check.holder_count to 0;
+ set check.declaring to
+   program.none_here;
+end function
+
+// A local of the module being checked,
+// declared at token name, not yet in
+// reach: its place.
+public function add_local
+  takes edit check: program.checker,
+  view name: nodes.token_id,
+  view kind: program.local_kind,
+  view type: program.value_type
+  returns u64
+ let whole: u64 =
+   program.whole_token(check,
+   place: name);
+ let made: program.local =
+   make program.local(name: whole, kind,
+   mode: lexer.keyword.view_word, type,
+   read: false, changed: false);
+ return put_local(edit check, made);
+end function
+
+// Lists made as a local: its place.
+public function put_local
+  takes edit check: program.checker,
+  view made: program.local returns u64
+ let place: u64 = check.local_count;
+ set check.locals at place to
+   made otherwise
+  return place;
+ end otherwise
+ set check.local_count to add(place, 1);
+ return place;
+end function
+
+// Brings local place into reach.
+public function bring
+  takes edit check: program.checker,
+  view place: u64
+ set check.reach at check.reach_count to
+   place otherwise
+  return;
+ end otherwise
+ set check.reach_count to
+   add(check.reach_count, 1);
+end function
+
+// The local at place, or one named by
+// no token.
+public function local_at
+  takes view check: program.checker,
+  view place: u64 returns program.local
+ let found: program.local =
+   check.locals at place otherwise
+  return make program.local(
+    name: program.none_here,
+    kind: program.local_kind.fixed,
+    mode: lexer.keyword.view_word,
+    type: unknown_type(), read: true,
+    changed: true);
+ end otherwise
+ return found;
+end function
+
+// A type nothing is known of.
+public function unknown_type
+  returns program.value_type
+ return make program.value_type(
+   shape: program.shape.unknown,
+   module: 0, node: nodes.no_node);
+end function
+
+// Whether token place of the whole
+// program is `failure`, or the `fail`
+// of `otherwise fail;`, which stands
+// for it.
+public function is_failure
+  takes view check: program.checker,
+  view place: u64 returns bool
+ let found: lexer.token =
+   program.token_at(check, place);
+ if not_equal(found.kind,
+   lexer.token_kind.keyword) then
+  return false;
+ end if
+ let named_error: bool =
+   equal(found.word,
+   lexer.keyword.failure_word);
+ return or(named_error,
+   equal(found.word,
+   lexer.keyword.fail_word));
+end function
+
+// The local in reach named like token
+// name of the whole program, the
+// innermost first, or none_here.
+public function visible
+  takes view check: program.checker,
+  view name: u64 returns u64
+ let error_name: bool =
+   is_failure(check, place: name);
+ mutable place: u64 = check.reach_count;
+ while greater(place, 0) do
+  set place to subtract(place, 1);
+  let index: u64 =
+    check.reach at place otherwise
+   return program.none_here;
+  end otherwise
+  if same_local_name(check, index, name,
+    error_name) then
+   return index;
+  end if
+ end while
+ return program.none_here;
+end function
+
+// Whether local index is named like
+// token name: `failure`, error_name,
+// is the name of a handler's error.
+function same_local_name
+  takes view check: program.checker,
+  view index: u64, view name: u64,
+  view error_name: bool returns bool
+ let found: program.local =
+   local_at(check, place: index);
+ let is_error: bool =
+   equal(found.kind,
+   program.local_kind.error_value);
+ if or(error_name, is_error) then
+  return and(error_name, is_error);
+ end if
+ return program.same_name(check,
+   one: name, other: found.name);
+end function
+
+// Marks local place read.
+public function mark_read
+  takes edit check: program.checker,
+  view place: u64
+ mutable found: program.local =
+   local_at(check, place);
+ set found.read to true;
+ set check.locals at place to
+   found otherwise
+  return;
+ end otherwise
+end function
+
+// Marks local place changed.
+public function mark_changed
+  takes edit check: program.checker,
+  view place: u64
+ mutable found: program.local =
+   local_at(check, place);
+ set found.changed to true;
+ set check.locals at place to
+   found otherwise
+  return;
+ end otherwise
+end function
+
+// How many locals are in reach: a block
+// keeps it, to put the reach back when
+// it ends.
+public function mark
+  takes view check: program.checker
+  returns u64
+ return check.reach_count;
+end function
+
+// Ends a block: the locals in reach go
+// back to those kept by mark.
+public function back_to
+  takes edit check: program.checker,
+  view kept: u64
+ set check.reach_count to kept;
+end function

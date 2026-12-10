@@ -10,10 +10,12 @@ use program;
 
 // Where a candidate's bytes are: in the
 // program's text, or in the list of
-// built-in type names.
+// built-in type names or of built-in
+// names.
 public choice source
  text
  type_names
+ built_in_names
 end choice
 
 // A candidate: its bytes, in source.
@@ -55,19 +57,30 @@ function letter
   takes view check: program.checker,
   view owner: candidate, view place: u64
   returns u8
- if equal(owner.source,
-   source.text) then
-  let found: u8 =
-    check.text at place otherwise
-   return 0;
-  end otherwise
-  return found;
- end if
- let listed: u8 =
-   language.type_names at place otherwise
+ match owner.source
+  when source.text then
+   return byte_of(bytes: check.text,
+     place);
+  when source.type_names then
+   return byte_of(
+     bytes: language.type_names, place);
+  when source.built_in_names then
+   return byte_of(
+     bytes: language.built_in_names,
+     place);
+ end match
+end function
+
+// Byte place of bytes, or 0 past the
+// end.
+function byte_of
+  takes view bytes: slice of u8,
+  view place: u64 returns u8
+ let found: u8 =
+   bytes at place otherwise
   return 0;
  end otherwise
- return listed;
+ return found;
 end function
 
 // Weighs other against the best so far,

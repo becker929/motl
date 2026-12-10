@@ -2,20 +2,23 @@
 // of SPEC.md section 11.1, so the first
 // error found is the one motlc reports:
 // step 3 for every module, then step 4
-// for every module, then step 5.
+// for every module, and so on to step
+// 8.
 use items;
 use program;
 use declarations;
+use functions;
 use spelling;
 
 // Checks the names of every module:
 // whether they are all right. If not,
-// check holds the first error.
+// check holds the first error. Only
+// steps 3 to 5 run unless with_bodies.
 public function check_names
   takes edit check: program.checker,
   edit entries: table of u8,
-  edit glossary: table of u64
-  returns bool
+  edit glossary: table of u64,
+  view with_bodies: bool returns bool
  spelling.fill_words(
    edit entries) otherwise
   return false;
@@ -28,6 +31,12 @@ public function check_names
   items.list_items(edit check);
  end for
  run_steps(edit check) otherwise
+  return false;
+ end otherwise
+ if not(with_bodies) then
+  return true;
+ end if
+ run_bodies(edit check) otherwise
   return false;
  end otherwise
  return true;
@@ -55,5 +64,35 @@ function run_steps
   set check.module to place;
   declarations.check_declarations(
     edit check) otherwise fail;
+ end for
+end function
+
+// Steps 6 and 7, each for every module.
+function run_bodies
+  takes edit check: program.checker
+  fails program.name_error
+ for place in 0 until check.module_count
+   do
+  set check.module to place;
+  functions.check_constants(
+    edit check) otherwise fail;
+ end for
+ for place in 0 until check.module_count
+   do
+  set check.module to place;
+  functions.check_functions(
+    edit check) otherwise fail;
+ end for
+end function
+
+// Prints what each name of every module
+// means, module by module.
+public function print_names
+  takes edit check: program.checker
+ set check.printing to true;
+ for place in 0 until check.module_count
+   do
+  set check.module to place;
+  functions.print_module(edit check);
  end for
 end function
