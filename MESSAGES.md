@@ -1261,7 +1261,7 @@ H: Set its elements one at a time: `set ${name} at index to value;`.
 M: `${name}` is an `edit` slice, so its elements can change, but it can't be set to another slice.
 H: Set its elements one at a time: `set ${name} at index to value;`.
 
-[not_assignable.viewed]
+[not_assignable.named_slice]
 # A set on, or an edit argument of, ${name} while ${slice}, a let slice of it named on line ${line}, is visible.
 M: `${name}` can't change while `${slice}`, a slice of it named on line ${line}, is visible.
 H: A named slice keeps what it held when it was named. Change `${name}` after the block that holds `${slice}` ends, or move the work with `${slice}` into a function.

@@ -546,13 +546,13 @@ impl<'p> Machine<'p> {
         self.turn(f, name, Value::Struct(id, data), &arm.block)
     }
 
-    /// Whether `init` makes a view (SPEC.md section 5.4).
+    /// Whether `init` makes a struct that holds a slice (SPEC.md section 5.4).
     fn is_view(&self, init: &Expr) -> bool {
         matches!(init.kind, ExprKind::Struct { .. })
-            && matches!(self.p.annot.ty.get(init.id), Some(Type::Struct(id)) if self.p.structs.get(*id).is_some_and(|s| s.view))
+            && matches!(self.p.annot.ty.get(init.id), Some(Type::Struct(id)) if self.p.structs.get(*id).is_some_and(|s| s.holder))
     }
 
-    /// Makes a view: each `edit` field takes its place's elements, as
+    /// Makes a struct that holds a slice: each `edit` field takes its place's elements, as
     /// an `edit` argument does, until the view's block ends.
     #[allow(clippy::type_complexity)]
     fn view(&mut self, f: &mut Frame<'p>, init: &'p Expr) -> Eval<(Value, Vec<(usize, Place<'p>, Shape)>)> {

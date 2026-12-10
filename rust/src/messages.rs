@@ -1256,7 +1256,7 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
-        key: "not_assignable.viewed",
+        key: "not_assignable.named_slice",
         message: r#"`${name}` can't change while `${slice}`, a slice of it named on line ${line}, is visible."#,
         help: r#"A named slice keeps what it held when it was named. Change `${name}` after the block that holds `${slice}` ends, or move the work with `${slice}` into a function."#,
         names: false,

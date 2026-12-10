@@ -489,7 +489,7 @@ impl<'a> Em<'a> {
             }
             ExprKind::Struct { name, fields, .. } => {
                 let exprs: Vec<&Expr> = fields.iter().map(|f| &f.2).collect();
-                let view = if let Type::Struct(id) = &t { self.p.structs.get(*id).filter(|s| s.view).map(|_| *id) } else { None };
+                let view = if let Type::Struct(id) = &t { self.p.structs.get(*id).filter(|s| s.holder).map(|_| *id) } else { None };
                 let vals = match view {
                     Some(id) => self.view_values(id, &exprs),
                     None => self.values_ref(&exprs),

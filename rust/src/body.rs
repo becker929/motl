@@ -80,7 +80,7 @@ struct Ex {
     /// The value of a `set` whose handler is its target's index's: a
     /// failing call here is `unhandled_error.set_index`.
     set_index: bool,
-    /// The value of a `let` or `mutable`: a view may be made here
+    /// The value of a `let` or `mutable`: a struct that holds a slice may be made here
     /// (SPEC.md section 5.4).
     view_ok: bool,
 }
@@ -528,9 +528,9 @@ impl<'a> Fx<'a> {
         }
     }
 
-    /// What a view's slices view (SPEC.md section 5.4): the root of an
-    /// `edit` field's value is lent to it, and the root of any other is
-    /// viewed. A lent root is named by no other field.
+    /// What was passed into a struct that holds slices (SPEC.md section
+    /// 5.4): the root of an `edit` field's value is lent to it, and the
+    /// root of any other is fixed. A lent root is named by no other field.
     fn view_roots(&mut self, local: usize, init: &Expr) {
         let ExprKind::Struct { fields, modes, .. } = &init.kind else { return };
         let mut seen: Vec<(usize, bool)> = Vec::new();
@@ -554,12 +554,12 @@ impl<'a> Fx<'a> {
         }
     }
 
-    /// A change through `path`, whose root has type `t`: a view's slice
+    /// A change through `path`, whose root has type `t`: a holder's slice
     /// field is never set, and only an `edit` one's elements change
     /// (SPEC.md section 5.4). `set` is false for an `edit` argument.
     fn view_change(&mut self, t: &Type, path: &Path, set: bool) {
         let Type::Struct(id) = t else { return };
-        let Some(s) = self.p.structs.get(*id).filter(|s| s.view) else { return };
+        let Some(s) = self.p.structs.get(*id).filter(|s| s.holder) else { return };
         let Some(PathPart::Field { name, pos }) = path.parts.first() else { return };
         let Some(k) = s.fields.iter().position(|f| &f.0 == name) else { return };
         if !matches!(s.fields.get(k).map(|f| &f.1), Some(Type::Slice(_))) {
@@ -578,7 +578,7 @@ impl<'a> Fx<'a> {
         self.report(key, *pos, &[("field", name), ("struct", &shown), ("name", &path.root)]);
     }
 
-    /// `exclusive_access.lent` when local `root` is named while a view
+    /// `exclusive_access.lent` when local `root` is named while a struct that holds it
     /// it is lent to is visible (SPEC.md section 5.4).
     fn lent(&mut self, root: usize, pos: Pos) {
         let in_scope = |i: usize| self.scopes.iter().any(|s| s.contains(&i));
@@ -588,15 +588,15 @@ impl<'a> Fx<'a> {
         self.report("exclusive_access.lent", pos, &[("name", &name), ("holder", &view_name), ("line", &line)]);
     }
 
-    /// `not_assignable.viewed` when a named slice of local `root` is
+    /// `not_assignable.named_slice` when a named slice of local `root` is
     /// visible: the local can't change then (SPEC.md section 7.3).
-    fn viewed(&mut self, root: usize, pos: Pos) {
+    fn named_slice_root(&mut self, root: usize, pos: Pos) {
         let in_scope = |i: usize| self.scopes.iter().any(|s| s.contains(&i));
         let Some(&(view, _)) = self.views.iter().find(|&&(v, r)| r == root && in_scope(v)) else { return };
         let (Some(r), Some(v)) = (self.locals.get(root), self.locals.get(view)) else { return };
         let (name, view_name, line) = (r.name.clone(), v.name.clone(), v.pos.line.to_string());
-        let key = if self.holds_slice(&v.ty) { "not_assignable.holder_root" } else { "not_assignable.viewed" };
-        let slot = if key == "not_assignable.viewed" { "slice" } else { "holder" };
+        let key = if self.holds_slice(&v.ty) { "not_assignable.holder_root" } else { "not_assignable.named_slice" };
+        let slot = if key == "not_assignable.named_slice" { "slice" } else { "holder" };
         self.report(key, pos, &[("name", &name), (slot, &view_name), ("line", &line)]);
     }
 
@@ -1432,7 +1432,7 @@ impl<'a> Fx<'a> {
             let v: Vec<(&str, &str)> = vars.iter().map(|(k, v)| (*k, v.as_str())).collect();
             self.report(key, pos, &v);
         } else {
-            self.viewed(i, pos);
+            self.named_slice_root(i, pos);
             let t = self.locals.get(i).map(|l| l.ty.clone()).unwrap_or(Type::Unknown);
             self.view_change(&t, path, true);
         }
@@ -1520,7 +1520,7 @@ impl<'a> Fx<'a> {
         if let Some((_, (missing, _))) = decl.iter().enumerate().find(|(k, _)| !given.iter().any(|g| g.0 == *k)) {
             self.report("missing_field", close, &[("struct", &sname), ("field", missing), ("fields", &all)]);
         }
-        if info.view && !view_ok {
+        if info.holder && !view_ok {
             self.report("slice_position.make", name.root_pos, &[("struct", &sname)]);
         }
         made
@@ -1541,7 +1541,7 @@ impl<'a> Fx<'a> {
             match place {
                 None => self.report("not_a_place.field", value.pos, &[]),
                 Some(i) => {
-                    self.viewed(i, value.pos);
+                    self.named_slice_root(i, value.pos);
                     if let ExprKind::Path(path) = &value.kind {
                         let t = self.locals.get(i).map(|l| l.ty.clone()).unwrap_or(Type::Unknown);
                         self.view_change(&t, path, false);
@@ -1632,10 +1632,10 @@ impl<'a> Fx<'a> {
         parts.join(", ")
     }
 
-    /// Whether `t` is a struct that holds a slice: a view (SPEC.md
+    /// Whether `t` is a struct that holds a slice (SPEC.md
     /// section 5.4).
     fn holds_slice(&self, t: &Type) -> bool {
-        matches!(t, Type::Struct(id) if self.p.structs.get(*id).is_some_and(|s| s.view))
+        matches!(t, Type::Struct(id) if self.p.structs.get(*id).is_some_and(|s| s.holder))
     }
 
     /// Whether `t` is a choice some variant of which carries data.
@@ -2168,7 +2168,7 @@ impl<'a> Fx<'a> {
         match place {
             None => self.report("not_a_place.edit", arg.expr.pos, &[]),
             Some(i) => {
-                self.viewed(i, arg.expr.pos);
+                self.named_slice_root(i, arg.expr.pos);
                 let t = self.locals.get(i).map(|l| l.ty.clone()).unwrap_or(Type::Unknown);
                 self.view_change(&t, path, false);
             }
