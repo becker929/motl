@@ -602,21 +602,8 @@ function parts
  while not_equal(part, nodes.no_node) do
   let found: nodes.node =
     program.node_of(check, place: part);
-  match found.kind
-   when nodes.node_kind.field_part then
-    set now to field_of(edit check,
-      type: now, found);
-   when nodes.node_kind.index_part then
-    _ =
-      value_of(edit check,
-      node: found.first);
-    set now to typing.element_of(check,
-      type: now);
-   else
-    children(edit check,
-      first: found.first);
-    set now to locals.unknown_type();
-  end match
+  set now to part_type(edit check,
+    type: now, found);
   set part to found.next;
  end while
  return now;
@@ -906,23 +893,14 @@ function can_change
    and(whole, open_size);
  match held.kind
   when program.local_kind.changing then
-   if whole_slice then
-    refuse(edit check, found, held,
-      key: "not_assignable.slice");
-    return false;
-   end if
-   return true;
+   return changing_slice(edit check,
+     found, held, whole_slice);
   when program.local_kind.parameter then
    return parameter_change(edit check,
      found, held);
   when program.local_kind.fixed then
-   if open_size then
-    refuse(edit check, found, held,
-      key: "not_assignable.let_slice");
-   else
-    refuse(edit check, found, held,
-      key: "not_assignable.let");
-   end if
+   refuse_fixed(edit check, found, held,
+     open_size);
   when program.local_kind.counter then
    refuse(edit check, found, held,
      key: "not_assignable.for_variable");
@@ -1552,10 +1530,11 @@ function variant_data
  let in_module: bool =
    not_equal(owner_choice.part,
    callee.first);
- if and(in_module,
-   not(
+ let open_to_all: bool =
    named.is_public(check,
-   place: owner_choice.item))) then
+   place: owner_choice.item);
+ if and(in_module,
+   not(open_to_all)) then
   let first: nodes.node =
     program.node_of(check,
     place: callee.first);
@@ -1841,12 +1820,14 @@ function given_before
   let name: u64 =
     program.whole_token(check,
     place: label);
-  let same: bool =
-    and(
-    not_equal(label, nodes.no_token),
-    equal(
+  let has_label: bool =
+    not_equal(label, nodes.no_token);
+  let named_field: nodes.node_id =
     typing.field_named(check,
-    type: made, name), field));
+    type: made, name);
+  let same: bool =
+    and(has_label,
+    equal(named_field, field));
   if same then
    return true;
   end if
@@ -1973,4 +1954,59 @@ public function can_fail
    fails_of(check, node);
  return not_equal(type.shape,
    program.shape.unknown);
+end function
+
+// The type one part of a path leads to,
+// after type.
+function part_type
+  takes edit check: program.checker,
+  view type: program.value_type,
+  view found: nodes.node
+  returns program.value_type
+  recurses expression_depth
+ match found.kind
+  when nodes.node_kind.field_part then
+   return field_of(edit check, type,
+     found);
+  when nodes.node_kind.index_part then
+   _ =
+     value_of(edit check,
+     node: found.first);
+   return typing.element_of(check,
+     type);
+  else
+   children(edit check,
+     first: found.first);
+   return locals.unknown_type();
+ end match
+end function
+
+// not_assignable for a `let`, or a
+// `let` of a slice.
+function refuse_fixed
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view held: program.local,
+  view open_size: bool
+ if open_size then
+  refuse(edit check, found, held,
+    key: "not_assignable.let_slice");
+  return;
+ end if
+ refuse(edit check, found, held,
+   key: "not_assignable.let");
+end function
+
+// not_assignable for a whole slice in a
+// `mutable`: whether it can change.
+function changing_slice
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view held: program.local,
+  view whole_slice: bool returns bool
+ if whole_slice then
+  refuse(edit check, found, held,
+    key: "not_assignable.slice");
+ end if
+ return not(whole_slice);
 end function

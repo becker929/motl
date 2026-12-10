@@ -304,12 +304,13 @@ function first_link
     named.link_at(check, place);
   let own_link: bool =
     equal(found.module, check.module);
+  let to_owner: bool =
+    equal(found.target, owner);
+  let earlier: bool =
+    earlier_name(check, place, best);
   if and(own_link,
-    equal(found.target, owner)) then
-   if earlier_name(check, place,
-     best) then
-    set best to place;
-   end if
+    and(to_owner, earlier)) then
+   set best to place;
   end if
  end for
  return best;

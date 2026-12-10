@@ -371,10 +371,12 @@ function field_change
  if equal(field, nodes.no_node) then
   return;
  end if
+ let field_type: program.value_type =
+   typing.field_type(check,
+   type: normal, field);
  if not(
    typing.is_slice(check,
-   type: typing.field_type(check,
-   type: normal, field))) then
+   type: field_type)) then
   return;
  end if
  let whole: bool =

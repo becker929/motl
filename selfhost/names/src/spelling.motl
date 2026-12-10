@@ -535,9 +535,10 @@ function add_word
    check.text from word.first until word.last;
  let packages: u64 =
    owners_of(edit glossary, key);
+ let bit: u64 = shift_left(1, package);
  table_put(edit entries: glossary, key,
    value: bit_or(packages,
-   shift_left(1, package))) otherwise
+   bit)) otherwise
   fail program.name_error.stopped;
  end otherwise
 end function

@@ -28,10 +28,10 @@ function first_item
  mutable low: u64 = 0;
  mutable high: u64 = check.item_count;
  while less(low, high) do
-  let middle: u64 =
-    add(low,
+  let half: u64 =
     divide_truncate(subtract(high, low),
-    2));
+    2);
+  let middle: u64 = add(low, half);
   let found: program.item =
     program.item_at(check,
     place: middle);

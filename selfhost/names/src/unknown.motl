@@ -226,19 +226,34 @@ public function first_declared
   let whole: u64 =
     program.whole_token(check,
     place: found.name);
-  if and(declares(found),
-    program.same_name(check, one: name,
-    other: whole)) then
-   if or(not(first.found),
-     less(whole, first.name)) then
-    set first to make declared(
-      found: true, name: whole,
-      close: block_close(check, span,
-      found));
-   end if
+  if is_first(check, found, name, whole,
+    first) then
+   set first to make declared(
+     found: true, name: whole,
+     close: block_close(check, span,
+     found));
   end if
  end for
  return first;
+end function
+
+// Whether node found declares name at
+// whole, before the first found so far.
+function is_first
+  takes view check: program.checker,
+  view found: nodes.node,
+  view name: u64, view whole: u64,
+  view first: declared returns bool
+ if not(declares(found)) then
+  return false;
+ end if
+ if not(
+   program.same_name(check, one: name,
+   other: whole)) then
+  return false;
+ end if
+ return or(not(first.found),
+   less(whole, first.name));
 end function
 
 // Whether node found declares a local
@@ -324,10 +339,11 @@ function block_close
     truncate place to nodes.node_id;
   let block: nodes.node =
     program.node_of(check, place: node);
-  if holds(block, found) then
-   if less(block.close, best.close) then
-    set best to block;
-   end if
+  let inner: bool =
+    less(block.close, best.close);
+  if and(holds(block, found),
+    inner) then
+   set best to block;
   end if
  end for
  return program.whole_token(check,

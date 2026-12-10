@@ -128,21 +128,12 @@ function check_header
   let found: nodes.node =
     program.node_of(check,
     place: child);
-  match found.kind
-   when nodes.node_kind.parameter then
-    check_parameter(edit check,
-      found) otherwise fail;
-   when nodes.node_kind.result_type,
-     nodes.node_kind.error_type then
-    _ =
-      types.resolve(edit check,
-      node: found.first);
-    errors.flush(
-      edit check) otherwise fail;
-   when nodes.node_kind.block then
-    return child;
-   else
-  end match
+  if equal(found.kind,
+    nodes.node_kind.block) then
+   return child;
+  end if
+  check_header_part(edit check,
+    found) otherwise fail;
   set child to found.next;
  end while
  return nodes.no_node;
@@ -170,14 +161,14 @@ function check_parameter
  let whole: u64 =
    program.whole_token(check,
    place: found.name);
+ let type: program.value_type =
+   typing.written(owner: check.module,
+   node: found.first);
  let local: u64 =
    locals.put_local(edit check,
    made: make program.local(name: whole,
    kind: program.local_kind.parameter,
-   mode: mode.word,
-   type: typing.written(
-   owner: check.module,
-   node: found.first), read: false,
+   mode: mode.word, type, read: false,
    changed: false));
  locals.bring(edit check, place: local);
 end function
@@ -313,4 +304,25 @@ function print_item
   check_constant(edit check,
     item) otherwise fail;
  end if
+end function
+
+// One part of a header: a parameter,
+// the result or the error type.
+function check_header_part
+  takes edit check: program.checker,
+  view found: nodes.node
+  fails program.name_error
+ match found.kind
+  when nodes.node_kind.parameter then
+   check_parameter(edit check,
+     found) otherwise fail;
+  when nodes.node_kind.result_type,
+    nodes.node_kind.error_type then
+   _ =
+     types.resolve(edit check,
+     node: found.first);
+   errors.flush(
+     edit check) otherwise fail;
+  else
+ end match
 end function
