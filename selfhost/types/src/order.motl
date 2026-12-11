@@ -1,0 +1,310 @@
+// order: the name checks and the type
+// checks together, in the order of
+// SPEC.md section 11.1, so the first
+// error found is the one motlc reports.
+// Steps 3 and 4 are names alone. In
+// steps 5 and 6, for each module, and
+// in step 7, for each function and
+// test, both run: the error at the
+// earlier place comes first, but a
+// local never used (step 7.5) comes
+// after every type error. Then step 8,
+// names, and step 9, types.
+use front.nodes;
+use front.words;
+use names.declarations;
+use names.functions;
+use names.items;
+use names.program;
+use names.texts;
+use names.spelling;
+use names.uses;
+use declared;
+use units;
+
+// Every check of every module: whether
+// all are right. If not, check holds
+// the first error.
+public function check_all
+  takes edit check: program.checker,
+  edit entries: table of u8,
+  edit glossary: table of u64
+  returns bool
+ for place in 0 until check.module_count
+   do
+  set check.module to place;
+  spelling.spell_module(edit check,
+    edit entries, edit glossary, place);
+  items.list_items(edit check);
+ end for
+ run_steps(edit check) otherwise
+  return false;
+ end otherwise
+ return true;
+end function
+
+// The steps in order.
+function run_steps
+  takes edit check: program.checker
+  fails program.name_error
+ for place in 0 until check.module_count
+   do
+  set check.module to place;
+  uses.check_uses(
+    edit check) otherwise fail;
+ end for
+ uses.check_cycles(
+   edit check) otherwise fail;
+ for place in 0 until check.module_count
+   do
+  set check.module to place;
+  items.check_items(
+    edit check) otherwise fail;
+ end for
+ run_declared(
+   edit check) otherwise fail;
+ run_units(edit check) otherwise fail;
+ uses.check_mentions(
+   edit check) otherwise fail;
+ units.check_main(
+   edit check) otherwise fail;
+end function
+
+// Steps 5 and 6, names and types, a
+// module at a time.
+function run_declared
+  takes edit check: program.checker
+  fails program.name_error
+ for place in 0 until check.module_count
+   do
+  set check.module to place;
+  run_both(edit check,
+    step: step_kind.declared,
+    place: 0) otherwise fail;
+ end for
+ for place in 0 until check.module_count
+   do
+  set check.module to place;
+  run_both(edit check,
+    step: step_kind.constants,
+    place: 0) otherwise fail;
+ end for
+end function
+
+// Step 7, a function or test at a time.
+function run_units
+  takes edit check: program.checker
+  fails program.name_error
+ for module in 0 until check.module_count
+   do
+  set check.module to module;
+  run_module_units(
+    edit check) otherwise fail;
+ end for
+end function
+
+// Step 7 for the module being checked.
+function run_module_units
+  takes edit check: program.checker
+  fails program.name_error
+ let own: program.range =
+   program.own_items(check);
+ for place in own.first until own.last
+   do
+  if is_unit(check, place) then
+   run_both(edit check,
+     step: step_kind.unit,
+     place) otherwise fail;
+  end if
+ end for
+end function
+
+// Whether item place is a function or a
+// test.
+function is_unit
+  takes view check: program.checker,
+  view place: u64 returns bool
+ let item: program.item =
+   program.item_at(check, place);
+ let is_function: bool =
+   equal(item.kind,
+   nodes.node_kind.function_item);
+ return or(is_function,
+   equal(item.kind,
+   nodes.node_kind.test_item));
+end function
+
+// The steps both checks take part in.
+public choice step_kind
+ declared
+ constants
+ unit
+end choice
+
+// One step for the module being
+// checked, or for the unit at item
+// place: types, then names. When both
+// find an error, the first is kept.
+function run_both
+  takes edit check: program.checker,
+  view step: step_kind, view place: u64
+  fails program.name_error
+ run_types(edit check, step,
+   place) otherwise
+  settle(edit check, step,
+    place) otherwise fail;
+  return;
+ end otherwise
+ run_names(edit check, step,
+   place) otherwise fail;
+end function
+
+// After the types found an error: the
+// names too, and the first error of the
+// two.
+function settle
+  takes edit check: program.checker,
+  view step: step_kind, view place: u64
+  fails program.name_error
+ let mine: program.error =
+   take_error(edit check);
+ let names_clean: bool =
+   names_pass(edit check, step, place);
+ if not(names_clean) then
+  if not(
+    is_mine_first(check, mine,
+    step)) then
+   fail program.name_error.stopped;
+  end if
+  _ = take_error(edit check);
+ end if
+ run_types(edit check, step,
+   place) otherwise fail;
+end function
+
+// The type checks of step.
+function run_types
+  takes edit check: program.checker,
+  view step: step_kind, view place: u64
+  fails program.name_error
+ match step
+  when step_kind.declared then
+   declared.check_items(
+     edit check) otherwise fail;
+  when step_kind.constants then
+   declared.check_constants(
+     edit check) otherwise fail;
+  else
+   let item: program.item =
+     program.item_at(check, place);
+   let found: nodes.node =
+     program.node_of(check,
+     place: item.node);
+   units.check_unit(edit check,
+     found) otherwise fail;
+ end match
+end function
+
+// The name checks of step.
+function run_names
+  takes edit check: program.checker,
+  view step: step_kind, view place: u64
+  fails program.name_error
+ match step
+  when step_kind.declared then
+   declarations.check_declarations(
+     edit check) otherwise fail;
+  when step_kind.constants then
+   functions.check_constants(
+     edit check) otherwise fail;
+  else
+   functions.check_unit(edit check,
+     place) otherwise fail;
+ end match
+end function
+
+// Whether the name checks of step pass.
+function names_pass
+  takes edit check: program.checker,
+  view step: step_kind, view place: u64
+  returns bool
+ run_names(edit check, step,
+   place) otherwise
+  return false;
+ end otherwise
+ return true;
+end function
+
+// The error found, which check forgets.
+function take_error
+  takes edit check: program.checker
+  returns program.error
+ let found: program.error =
+   check.problem;
+ set check.problem to make program.error(
+   key: program.none_here, rank: 0,
+   line: 0, column: 0);
+ set check.out_size to 0;
+ return found;
+end function
+
+// The codes of step 7.5, found after
+// the whole body is checked.
+constant late_codes: array of u8 =
+  bytes_of(
+  text: "unused_variable var_never_assigned");
+
+// Whether the type error mine comes
+// before the name error check holds: at
+// an earlier place, or before one of
+// step 7.5.
+function is_mine_first
+  takes view check: program.checker,
+  view mine: program.error,
+  view step: step_kind returns bool
+ let found: program.error =
+   check.problem;
+ if equal(step, step_kind.unit) then
+  if is_late(key: found.key) then
+   return true;
+  end if
+ end if
+ if not_equal(mine.line,
+   found.line) then
+  return less(mine.line, found.line);
+ end if
+ if not_equal(mine.column,
+   found.column) then
+  return less(mine.column,
+    found.column);
+ end if
+ return less(mine.rank, found.rank);
+end function
+
+// Whether the error key, by its place
+// in texts.keys, is of step 7.5.
+function is_late takes view key: u64
+  returns bool
+ let first: u64 =
+   words.word_start(list: texts.keys,
+   place: key);
+ let last: u64 =
+   words.word_end(list: texts.keys,
+   start: first);
+ mutable code_last: u64 = first;
+ while less(code_last, last) do
+  let letter: u8 =
+    texts.keys at code_last otherwise
+   return false;
+  end otherwise
+  if equal(letter, '.') then
+   break;
+  end if
+  set code_last to add(code_last, 1);
+ end while
+ let index: u64 =
+   words.find_word(list: late_codes,
+   text: texts.keys, first,
+   last: code_last);
+ return not_equal(index, words.missing);
+end function

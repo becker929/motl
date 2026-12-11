@@ -1,0 +1,293 @@
+// units: step 7 of SPEC.md section 11.1
+// for types written in functions and
+// tests, in order: each parameter's
+// type and mode, the result, `fails`
+// and `recurses`, then the types the
+// body's statements write.
+use front.lexer;
+use front.nodes;
+use front.words;
+use names.errors;
+use names.program;
+use names.shown;
+use names.typing;
+use depths;
+use places;
+use statements;
+
+// Step 7 for the module being checked.
+public function check_units
+  takes edit check: program.checker
+  fails program.name_error
+ let own: program.range =
+   program.own_items(check);
+ for place in own.first until own.last
+   do
+  let item: program.item =
+    program.item_at(check, place);
+  let found: nodes.node =
+    program.node_of(check,
+    place: item.node);
+  check_unit(edit check,
+    found) otherwise fail;
+ end for
+end function
+
+// A function or a test: its header's
+// parts, then its body.
+public function check_unit
+  takes edit check: program.checker,
+  view found: nodes.node
+  fails program.name_error
+ let unit: bool =
+   or(
+   equal(found.kind,
+   nodes.node_kind.function_item),
+   equal(found.kind,
+   nodes.node_kind.test_item));
+ if not(unit) then
+  return;
+ end if
+ mutable part: nodes.node_id =
+   found.first;
+ while not_equal(part, nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check, place: part);
+  check_part(edit check,
+    found: here) otherwise fail;
+  set part to here.next;
+ end while
+end function
+
+// One part of a function or test.
+function check_part
+  takes edit check: program.checker,
+  view found: nodes.node
+  fails program.name_error
+ match found.kind
+  when nodes.node_kind.parameter then
+   check_parameter(edit check,
+     found) otherwise fail;
+  when nodes.node_kind.result_type then
+   places.check_type(edit check,
+     node: found.first,
+     place: places.type_place.result,
+     top: true, owner: nodes.no_token);
+   errors.flush(
+     edit check) otherwise fail;
+  when nodes.node_kind.error_type then
+   check_error_type(edit check,
+     found) otherwise fail;
+  when nodes.node_kind.depth_limit then
+   depths.check_depth(edit check,
+     found) otherwise fail;
+  when nodes.node_kind.block then
+   statements.check_block(edit check,
+     found) otherwise fail;
+  else
+ end match
+end function
+
+// A parameter's type, then its mode:
+// only a handle is `sink`, and a handle
+// is never `view`.
+function check_parameter
+  takes edit check: program.checker,
+  view found: nodes.node
+  fails program.name_error
+ places.check_type(edit check,
+   node: found.first,
+   place: places.type_place.parameter,
+   top: true, owner: found.name);
+ errors.flush(
+   edit check) otherwise fail;
+ let type: program.value_type =
+   typing.written(owner: check.module,
+   node: found.first);
+ let handle: bool =
+   typing.is_handle(check, type);
+ let mode: lexer.token =
+   program.token_of(check,
+   place: wrap_subtract(found.name, 1));
+ errors.clear(edit check);
+ if equal(mode.word,
+   lexer.keyword.sink_word) then
+  if not(handle) then
+   shown.put_quoted(edit check,
+     name: "type", type);
+   errors.report(edit check,
+     key: "mode_mismatch.sink_param",
+     place: found.name);
+  end if
+ end if
+ if equal(mode.word,
+   lexer.keyword.view_word) then
+  if handle then
+   put_handle(edit check, found);
+  end if
+ end if
+ errors.flush(
+   edit check) otherwise fail;
+end function
+
+// mode_mismatch.handle_param for the
+// parameter found.
+function put_handle
+  takes edit check: program.checker,
+  view found: nodes.node
+ errors.put_token(edit check,
+   name: "name", place: found.name);
+ shown.put_type_text(edit check,
+   name: "t", owner: check.module,
+   node: found.first);
+ errors.report(edit check,
+   key: "mode_mismatch.handle_param",
+   place: found.name);
+end function
+
+// The type after `fails`: a value's,
+// and a choice.
+function check_error_type
+  takes edit check: program.checker,
+  view found: nodes.node
+  fails program.name_error
+ places.check_type(edit check,
+   node: found.first,
+   place: places.type_place.value,
+   top: true, owner: nodes.no_token);
+ errors.flush(
+   edit check) otherwise fail;
+ let type: program.value_type =
+   typing.written(owner: check.module,
+   node: found.first);
+ if is_choice(check, type) then
+  return;
+ end if
+ let written: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ errors.clear(edit check);
+ shown.put_quoted(edit check,
+   name: "type", type);
+ errors.stop_at(edit check,
+   key: "type_mismatch.fails_type",
+   place: written.start) otherwise fail;
+end function
+
+// Whether type is a choice: one of the
+// program's, or a built-in one.
+public function is_choice
+  takes view check: program.checker,
+  view type: program.value_type
+  returns bool
+ let normal: program.value_type =
+   typing.normal(check, type);
+ if equal(normal.shape,
+   program.shape.built_in) then
+  return true;
+ end if
+ if not_equal(normal.shape,
+   program.shape.item) then
+  return false;
+ end if
+ let item: program.item =
+   program.item_at(check,
+   place: convert normal.node to u64);
+ return equal(item.kind,
+   nodes.node_kind.choice_item);
+end function
+
+// Step 9: `main`, in the module named
+// main, takes nothing, returns nothing
+// and can't fail.
+public function check_main
+  takes edit check: program.checker
+  fails program.name_error
+ for place in 0 until check.module_count
+   do
+  set check.module to place;
+  if is_main_module(check) then
+   check_main_function(
+     edit check) otherwise fail;
+  end if
+ end for
+end function
+
+// Whether the module being checked is
+// named main.
+function is_main_module
+  takes view check: program.checker
+  returns bool
+ let here: program.module =
+   program.current(check);
+ let index: u64 =
+   words.find_word(list: "main",
+   text: check.paths,
+   first: here.path.first,
+   last: here.path.last);
+ return equal(index, 0);
+end function
+
+// The function `main` of the module
+// being checked, if it has one.
+function check_main_function
+  takes edit check: program.checker
+  fails program.name_error
+ let own: program.range =
+   program.own_items(check);
+ for place in own.first until own.last
+   do
+  let item: program.item =
+    program.item_at(check, place);
+  let found: nodes.node =
+    program.node_of(check,
+    place: item.node);
+  if is_main(check, found) then
+   check_header(edit check,
+     found) otherwise fail;
+  end if
+ end for
+end function
+
+// Whether found is a function named
+// main.
+function is_main
+  takes view check: program.checker,
+  view found: nodes.node returns bool
+ if not_equal(found.kind,
+   nodes.node_kind.function_item) then
+  return false;
+ end if
+ let whole: u64 =
+   program.whole_token(check,
+   place: found.name);
+ return program.name_is(check,
+   place: whole, word: "main");
+end function
+
+// main's header: the first part that
+// isn't allowed is the error.
+function check_header
+  takes edit check: program.checker,
+  view found: nodes.node
+  fails program.name_error
+ let first: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ errors.clear(edit check);
+ match first.kind
+  when nodes.node_kind.parameter then
+   errors.stop_at(edit check,
+     key: "bad_main.parameters",
+     place: found.name) otherwise fail;
+  when nodes.node_kind.result_type then
+   errors.stop_at(edit check,
+     key: "bad_main.result",
+     place: found.name) otherwise fail;
+  when nodes.node_kind.error_type then
+   errors.stop_at(edit check,
+     key: "bad_main.fails",
+     place: found.name) otherwise fail;
+  else
+ end match
+end function

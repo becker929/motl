@@ -1,0 +1,226 @@
+// declared: the types the items of a
+// module declare, steps 5 and 6 of
+// SPEC.md section 11.1: a struct's
+// fields, a choice's variants' fields
+// and a number type's base, then each
+// constant's type.
+use front.lexer;
+use front.nodes;
+use names.errors;
+use names.program;
+use names.typing;
+use places;
+
+// Step 5 for the module being checked.
+public function check_items
+  takes edit check: program.checker
+  fails program.name_error
+ let own: program.range =
+   program.own_items(check);
+ for place in own.first until own.last
+   do
+  let item: program.item =
+    program.item_at(check, place);
+  let found: nodes.node =
+    program.node_of(check,
+    place: item.node);
+  check_item(edit check,
+    found) otherwise fail;
+ end for
+end function
+
+// One item of step 5.
+function check_item
+  takes edit check: program.checker,
+  view found: nodes.node
+  fails program.name_error
+ match found.kind
+  when nodes.node_kind.struct_item then
+   let place: places.type_place =
+     places.type_place.field;
+   check_fields(edit check,
+     first: found.first,
+     place) otherwise fail;
+  when nodes.node_kind.choice_item then
+   check_variants(edit check,
+     first: found.first) otherwise fail;
+  when nodes.node_kind.number_item then
+   check_base(edit check,
+     found) otherwise fail;
+  else
+ end match
+end function
+
+// The variants from first on: the types
+// of their fields are values'.
+function check_variants
+  takes edit check: program.checker,
+  view first: nodes.node_id
+  fails program.name_error
+ mutable variant: nodes.node_id = first;
+ while not_equal(variant,
+   nodes.no_node) do
+  let found: nodes.node =
+    program.node_of(check,
+    place: variant);
+  let place: places.type_place =
+    places.type_place.value;
+  check_fields(edit check,
+    first: found.first,
+    place) otherwise fail;
+  set variant to found.next;
+ end while
+end function
+
+// The fields from first on: each one's
+// type, written at place, then its
+// `edit` mark.
+function check_fields
+  takes edit check: program.checker,
+  view first: nodes.node_id,
+  view place: places.type_place
+  fails program.name_error
+ mutable field: nodes.node_id = first;
+ while not_equal(field,
+   nodes.no_node) do
+  let found: nodes.node =
+    program.node_of(check,
+    place: field);
+  places.check_type(edit check,
+    node: found.last, place, top: true,
+    owner: found.name);
+  errors.flush(
+    edit check) otherwise fail;
+  check_mark(edit check,
+    found) otherwise fail;
+  set field to found.next;
+ end while
+end function
+
+// A field marked `edit` must be a
+// slice.
+function check_mark
+  takes edit check: program.checker,
+  view found: nodes.node
+  fails program.name_error
+ let mark: nodes.token_id =
+   wrap_subtract(found.name, 1);
+ if not(
+   is_edit(check, place: mark)) then
+  return;
+ end if
+ let type: nodes.node =
+   program.node_of(check,
+   place: found.last);
+ if equal(type.kind,
+   nodes.node_kind.slice_type) then
+  return;
+ end if
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "field", place: found.name);
+ errors.stop_at(edit check,
+   key: "mode_mismatch.field_edit",
+   place: mark) otherwise fail;
+end function
+
+// Whether token place of the module
+// being checked is `edit`.
+public function is_edit
+  takes view check: program.checker,
+  view place: nodes.token_id
+  returns bool
+ let found: lexer.token =
+   program.token_of(check, place);
+ if not_equal(found.kind,
+   lexer.token_kind.keyword) then
+  return false;
+ end if
+ return equal(found.word,
+   lexer.keyword.edit_word);
+end function
+
+// The integer types, a number type's
+// bases.
+public constant integer_names: array of u8 =
+  bytes_of(
+  text: "i8 i16 i32 i64 u8 u16 u32 u64");
+
+// A number type's base must be an
+// integer type.
+function check_base
+  takes edit check: program.checker,
+  view found: nodes.node
+  fails program.name_error
+ if typing.names_one(check,
+   owner: check.module,
+   place: found.close,
+   list: integer_names) then
+  return;
+ end if
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "name", place: found.name);
+ errors.put_token(edit check,
+   name: "base", place: found.close);
+ errors.stop_at(edit check,
+   key: "number_base",
+   place: found.close) otherwise fail;
+end function
+
+// Step 6 for the module being checked:
+// each constant's type is a value's. An
+// array whose length the value gives is
+// checked by its element type.
+public function check_constants
+  takes edit check: program.checker
+  fails program.name_error
+ let own: program.range =
+   program.own_items(check);
+ for place in own.first until own.last
+   do
+  let item: program.item =
+    program.item_at(check, place);
+  if equal(item.kind,
+    nodes.node_kind.constant_item) then
+   check_constant(edit check,
+     node: item.node) otherwise fail;
+  end if
+ end for
+end function
+
+// One constant's type.
+function check_constant
+  takes edit check: program.checker,
+  view node: nodes.node_id
+  fails program.name_error
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ let type: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ mutable checked: nodes.node_id =
+   found.first;
+ if is_open_array(type) then
+  set checked to type.last;
+ end if
+ places.check_type(edit check,
+   node: checked,
+   place: places.type_place.value,
+   top: true, owner: found.name);
+ errors.flush(
+   edit check) otherwise fail;
+end function
+
+// Whether type is an array type written
+// without its length.
+function is_open_array
+  takes view type: nodes.node
+  returns bool
+ if not_equal(type.kind,
+   nodes.node_kind.array_type) then
+  return false;
+ end if
+ return equal(type.name,
+   nodes.no_token);
+end function
