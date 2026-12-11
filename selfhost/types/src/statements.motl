@@ -123,8 +123,9 @@ function is_taking
    place: whole, word: "region_take");
 end function
 
-// The conversions under found, not in a
-// block or a statement inside it.
+// The conversions and calls under
+// found, not in a block or a statement
+// inside it.
 function check_inside
   takes edit check: program.checker,
   view found: nodes.node
@@ -138,6 +139,8 @@ function check_inside
     place: child);
   if not(is_apart(found: here)) then
    check_conversion(edit check,
+     found: here);
+   places.check_call(edit check,
      found: here);
    check_inside(edit check,
      found: here);

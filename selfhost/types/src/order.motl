@@ -78,9 +78,8 @@ function run_declared
  for place in 0 until check.module_count
    do
   set check.module to place;
-  run_both(edit check,
-    step: step_kind.declared,
-    place: 0) otherwise fail;
+  run_module_items(
+    edit check) otherwise fail;
  end for
  for place in 0 until check.module_count
    do
@@ -88,6 +87,21 @@ function run_declared
   run_both(edit check,
     step: step_kind.constants,
     place: 0) otherwise fail;
+ end for
+end function
+
+// Step 5 for the module being checked,
+// an item at a time.
+function run_module_items
+  takes edit check: program.checker
+  fails program.name_error
+ let own: program.range =
+   program.own_items(check);
+ for place in own.first until own.last
+   do
+  run_both(edit check,
+    step: step_kind.declared,
+    place) otherwise fail;
  end for
 end function
 
@@ -189,8 +203,8 @@ function run_types
   fails program.name_error
  match step
   when step_kind.declared then
-   declared.check_items(
-     edit check) otherwise fail;
+   declared.check_item_at(edit check,
+     place) otherwise fail;
   when step_kind.constants then
    declared.check_constants(
      edit check) otherwise fail;
@@ -212,8 +226,8 @@ function run_names
   fails program.name_error
  match step
   when step_kind.declared then
-   declarations.check_declarations(
-     edit check) otherwise fail;
+   declarations.check_item(edit check,
+     place) otherwise fail;
   when step_kind.constants then
    functions.check_constants(
      edit check) otherwise fail;
@@ -255,56 +269,112 @@ constant late_codes: array of u8 =
   text: "unused_variable var_never_assigned");
 
 // Whether the type error mine comes
-// before the name error check holds: at
-// an earlier place, or before one of
-// step 7.5.
+// before the name error check holds. In
+// step 5 an item's names come first,
+// then each field's type: a name error
+// that isn't a type's comes first, and
+// on a field's line the type's name
+// comes before its `edit` mark. In step
+// 7, a local never used (step 7.5)
+// comes after every type error. Else
+// the earlier place first.
 function is_mine_first
   takes view check: program.checker,
   view mine: program.error,
   view step: step_kind returns bool
  let found: program.error =
    check.problem;
- if equal(step, step_kind.unit) then
-  if is_late(key: found.key) then
-   return true;
-  end if
- end if
+ match step
+  when step_kind.declared then
+   if not(
+     has_code(key: found.key,
+     list: "unknown_type")) then
+    return false;
+   end if
+   if is_mark_line(mine, found) then
+    return false;
+   end if
+  when step_kind.unit then
+   if has_code(key: found.key,
+     list: late_codes) then
+    return true;
+   end if
+  else
+ end match
+ return is_before(one: mine,
+   other: found);
+end function
+
+// Whether mine is an `edit` mark's
+// error on the line of found.
+function is_mark_line
+  takes view mine: program.error,
+  view found: program.error returns bool
  if not_equal(mine.line,
    found.line) then
-  return less(mine.line, found.line);
+  return false;
  end if
- if not_equal(mine.column,
-   found.column) then
-  return less(mine.column,
-    found.column);
+ return has_code(key: mine.key,
+   list: "mode_mismatch.field_edit");
+end function
+
+// Whether error one is at an earlier
+// place than error other, or at the
+// same place with a lower rank.
+function is_before
+  takes view one: program.error,
+  view other: program.error returns bool
+ if not_equal(one.line, other.line) then
+  return less(one.line, other.line);
  end if
- return less(mine.rank, found.rank);
+ if not_equal(one.column,
+   other.column) then
+  return less(one.column, other.column);
+ end if
+ return less(one.rank, other.rank);
 end function
 
 // Whether the error key, by its place
-// in texts.keys, is of step 7.5.
-function is_late takes view key: u64
-  returns bool
+// in texts.keys, is in list: the whole
+// key, or its code before the dot.
+function has_code
+  takes view key: u64,
+  view list: slice of u8 returns bool
  let first: u64 =
    words.word_start(list: texts.keys,
    place: key);
  let last: u64 =
    words.word_end(list: texts.keys,
    start: first);
- mutable code_last: u64 = first;
- while less(code_last, last) do
-  let letter: u8 =
-    texts.keys at code_last otherwise
-   return false;
-  end otherwise
-  if equal(letter, '.') then
-   break;
-  end if
-  set code_last to add(code_last, 1);
- end while
+ let whole: u64 =
+   words.find_word(list,
+   text: texts.keys, first, last);
+ if not_equal(whole, words.missing) then
+  return true;
+ end if
+ let code_last: u64 =
+   code_end(first, last);
  let index: u64 =
-   words.find_word(list: late_codes,
+   words.find_word(list,
    text: texts.keys, first,
    last: code_last);
  return not_equal(index, words.missing);
+end function
+
+// Where the code of the key from first
+// until last in texts.keys ends: at its
+// dot, if it has one.
+function code_end
+  takes view first: u64, view last: u64
+  returns u64
+ for place in first until last do
+  let letter: u8 =
+    texts.keys at place otherwise
+   return last;
+  end otherwise
+  if equal(letter, '.') then
+   return place;
+  end if
+ end for
+ return last;
 end function

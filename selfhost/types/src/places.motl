@@ -361,3 +361,112 @@ function digit_of takes view letter: u8
  return convert add(
    subtract(letter, 'a'), 10) to u64;
 end function
+
+// How deep a value's nodes go: as deep
+// as the parser lets them.
+constant value_depth: u64 = 2_048;
+
+// The values at node and under it, not
+// in a block: `bytes_of` of no text
+// makes an array of length 0.
+public function check_values
+  takes edit check: program.checker,
+  view node: nodes.node_id
+  recurses value_depth
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ if equal(found.kind,
+   nodes.node_kind.block) then
+  return;
+ end if
+ check_call(edit check, found);
+ mutable child: nodes.node_id =
+   found.first;
+ while not_equal(child,
+   nodes.no_node) do
+  check_values(edit check, node: child);
+  let here: nodes.node =
+    program.node_of(check,
+    place: child);
+  set child to here.next;
+ end while
+end function
+
+// A call of `bytes_of` whose text is
+// empty makes an array of length 0.
+public function check_call
+  takes edit check: program.checker,
+  view found: nodes.node
+ if not_equal(found.kind,
+   nodes.node_kind.call) then
+  return;
+ end if
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ if not(
+   is_named(check, path: callee,
+   word: "bytes_of")) then
+  return;
+ end if
+ let argument: nodes.node =
+   program.node_of(check,
+   place: callee.next);
+ let value: nodes.node =
+   program.node_of(check,
+   place: argument.first);
+ if not_equal(value.kind,
+   nodes.node_kind.string) then
+  return;
+ end if
+ if not(
+   is_empty_text(check,
+   place: value.start)) then
+  return;
+ end if
+ errors.clear(edit check);
+ errors.put_value(edit check,
+   name: "text", value: "0");
+ errors.report(edit check,
+   key: "bad_array_size",
+   place: value.start);
+end function
+
+// Whether the string at token place of
+// the module being checked is `""`.
+function is_empty_text
+  takes view check: program.checker,
+  view place: nodes.token_id
+  returns bool
+ let whole: u64 =
+   program.whole_token(check, place);
+ let run: program.range =
+   program.bytes_at(check,
+   place: whole);
+ let size: u64 =
+   subtract(run.last, run.first);
+ let first: u8 =
+   check.text at run.first otherwise
+  return equal(size, 0);
+ end otherwise
+ if equal(first, '"') then
+  return equal(size, 2);
+ end if
+ return equal(size, 0);
+end function
+
+// Whether path is one name, word.
+public function is_named
+  takes view check: program.checker,
+  view path: nodes.node,
+  view word: slice of u8 returns bool
+ if not_equal(path.first,
+   nodes.no_node) then
+  return false;
+ end if
+ let whole: u64 =
+   program.whole_token(check,
+   place: path.start);
+ return program.name_is(check,
+   place: whole, word);
+end function

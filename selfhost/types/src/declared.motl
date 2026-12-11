@@ -11,22 +11,19 @@ use names.program;
 use names.typing;
 use places;
 
-// Step 5 for the module being checked.
-public function check_items
-  takes edit check: program.checker
+// Step 5 for item place of the module
+// being checked.
+public function check_item_at
+  takes edit check: program.checker,
+  view place: u64
   fails program.name_error
- let own: program.range =
-   program.own_items(check);
- for place in own.first until own.last
-   do
-  let item: program.item =
-    program.item_at(check, place);
-  let found: nodes.node =
-    program.node_of(check,
-    place: item.node);
-  check_item(edit check,
-    found) otherwise fail;
- end for
+ let item: program.item =
+   program.item_at(check, place);
+ let found: nodes.node =
+   program.node_of(check,
+   place: item.node);
+ check_item(edit check,
+   found) otherwise fail;
 end function
 
 // One item of step 5.
@@ -208,6 +205,10 @@ function check_constant
    node: checked,
    place: places.type_place.value,
    top: true, owner: found.name);
+ errors.flush(
+   edit check) otherwise fail;
+ places.check_values(edit check,
+   node: found.last);
  errors.flush(
    edit check) otherwise fail;
 end function

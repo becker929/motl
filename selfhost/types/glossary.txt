@@ -1,4 +1,5 @@
 apart: on its own, not with the statement it is in
+call: a use of a function, with its arguments
 callee: the function a call names
 changing: of a `mutable`, which may change
 checked: looked at by the checks already
