@@ -520,6 +520,17 @@ pub fn folder_list(path: &[u8], room: usize) -> Result<Vec<u8>, u32> {
     Ok(out)
 }
 
+/// `path_kind_of` (SPEC.md section 9.2): 0 a file, 1 a folder, 2 nothing,
+/// following links. ENOENT and ENOTDIR are nothing.
+pub fn path_kind_of(path: &[u8]) -> Result<u32, u32> {
+    match std::fs::metadata(path_of(path)?) {
+        Ok(m) if m.is_dir() => Ok(1),
+        Ok(_) => Ok(0),
+        Err(e) if matches!(e.raw_os_error(), Some(ENOENT | ENOTDIR)) => Ok(2),
+        Err(e) => Err(file_error(&e)),
+    }
+}
+
 /// `file_open_under`'s rules for `path` (SPEC.md section 9.2): names
 /// joined by single `/`, none empty, `.` or `..`, each 1 to 255 bytes.
 fn under_path_ok(path: &[u8]) -> bool {

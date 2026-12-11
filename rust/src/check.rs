@@ -515,7 +515,10 @@ impl Program {
                 Type::Array(*size, std::rc::Rc::new(e))
             }
             TypeExprKind::Slice(elem) => {
-                if !(top && matches!(place, TypePlace::Param | TypePlace::Field)) {
+                // A function may return fixed text, `slice of u8` (SPEC.md section 8.1).
+                let text = matches!(&elem.kind, TypeExprKind::Named { module: None, name, .. } if name == "u8");
+                let result = top && place == TypePlace::Result && text;
+                if !(top && matches!(place, TypePlace::Param | TypePlace::Field)) && !result {
                     errs.push(CompileError::new("slice_position.type", te.pos, &[]));
                 }
                 let e = self.resolve(elem, m, place, false, owner, errs);

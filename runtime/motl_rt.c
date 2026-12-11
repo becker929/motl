@@ -1122,6 +1122,27 @@ uint32_t motl_folder_list(const uint8_t *path, uint64_t path_len, uint8_t *buf, 
     return 0;
 }
 
+/* path_kind_of */
+
+uint32_t motl_path_kind_of(const uint8_t *path, uint64_t path_len, uint32_t *kind) {
+    char cpath[1024];
+    struct stat info;
+    int r;
+    if (!c_path(path, path_len, cpath)) return MOTL_FILE_BAD_PATH + 1;
+    do {
+        r = stat(cpath, &info);
+    } while (r != 0 && errno == EINTR);
+    if (r != 0) {
+        if (errno == ENOENT || errno == ENOTDIR) {
+            *kind = MOTL_PATH_KIND_MISSING;
+            return 0;
+        }
+        return file_err(errno);
+    }
+    *kind = S_ISDIR(info.st_mode) ? MOTL_PATH_KIND_FOLDER : MOTL_PATH_KIND_FILE;
+    return 0;
+}
+
 /* file tables */
 
 #define MOTL_FILE_TABLE_MOST 65536u

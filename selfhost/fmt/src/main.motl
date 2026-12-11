@@ -22,6 +22,7 @@ use front.problem;
 use front.reader;
 use front.report;
 use front.words;
+use helpers.files;
 use printer;
 use source;
 
@@ -261,7 +262,7 @@ function format_path
  end otherwise
  let size: u64 =
    file_size(edit handle) otherwise
-  close_file(sink handle);
+  files.close_read(sink handle);
   region_release(sink memory);
   return 0;
  end otherwise
@@ -271,13 +272,14 @@ function format_path
   exit(code: 2);
  end otherwise
  let read: u64 =
-   read_all(edit handle, edit bytes,
-   path);
- close_file(sink handle);
- if equal(read, lexer.missing) then
+   files.read_all(edit handle,
+   edit bytes) otherwise
+  files.close_read(sink handle);
+  no_directory(path, trouble: failure);
   region_release(sink memory);
   return 0;
- end if
+ end otherwise
+ files.close_read(sink handle);
  set bad to format_bytes(edit memory,
    path, text: bytes from 0 until read,
    options);
@@ -285,39 +287,9 @@ function format_path
  return bad;
 end function
 
-function close_file
-  takes sink handle: file
- file_close(sink handle) otherwise
-  return;
- end otherwise
-end function
-
-// Fills bytes from the file: how many
-// it read, or missing if it can't be
-// read. A directory stops the run: MotL
-// can't list one.
-function read_all
-  takes edit handle: file,
-  edit bytes: slice of u8,
-  view path: slice of u8 returns u64
- mutable done: u64 = 0;
- while less(done,
-   length(values: bytes)) do
-  let rest: u64 = length(values: bytes);
-  let count: u64 =
-    file_read(edit handle,
-    edit buffer: bytes from done until rest) otherwise
-   no_directory(path, trouble: failure);
-   return lexer.missing;
-  end otherwise
-  if equal(count, 0) then
-   return done;
-  end if
-  set done to add(done, count);
- end while
- return done;
-end function
-
+// A file that is a directory stops the
+// run: motlfmt formats files only, as
+// motlc fmt does.
 function no_directory
   takes view path: slice of u8,
   view trouble: file_error

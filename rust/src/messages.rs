@@ -1695,7 +1695,7 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "slice_position.type",
-        message: r#"A slice type can only be the type of a parameter, a struct's field, a `let`, or a `mutable` that takes memory from a region."#,
+        message: r#"A slice type can only be the type of a parameter, a struct's field, a `let`, a `mutable` that takes memory from a region, or `slice of u8` as a function's result."#,
         help: r#"A slice is part of an array, reached in place. Name one with `let`: `let window: slice of u8 = buffer from 0 until 4;`. Store data in an array, `array 64 of u8`, or take it from a region: `mutable samples: slice of f32 = region_take(edit memory, count: 64) otherwise ...`."#,
         names: false,
     },
@@ -1709,6 +1709,12 @@ pub const TEMPLATES: &[Template] = &[
         key: "slice_position.take",
         message: r#"`region_take` gives memory that only a `mutable` declared `slice of T` can hold."#,
         help: r#"Take it into a variable first: `mutable samples: slice of f32 = region_take(edit memory, count: 64) otherwise ...`. Then pass `samples`."#,
+        names: false,
+    },
+    Template {
+        key: "slice_position.result",
+        message: r#"A function that returns `slice of u8` returns fixed text only: a string, a constant, or what another such function returns."#,
+        help: r#"Return a string, `return "kick";`, or a constant, `return greeting;`, with no handler. Text made while the program runs goes to an `edit` parameter: `takes edit out: slice of u8`."#,
         names: false,
     },
     Template {
@@ -1727,12 +1733,6 @@ pub const TEMPLATES: &[Template] = &[
         key: "slice_position.holder_copy",
         message: r#"`${type}` holds a slice, so it can't be copied: a `let` or `mutable` of it takes a `make`."#,
         help: r#"Pass the struct itself to the function that needs it. Or make a new one from the same slices."#,
-        names: false,
-    },
-    Template {
-        key: "slice_position.region_holder",
-        message: r#"A struct can't hold memory taken from a region."#,
-        help: r#"Pass the region's slice to the function as a parameter instead."#,
         names: false,
     },
     Template {
@@ -1846,7 +1846,13 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "handle_used_after_close.slice",
         message: r#"`${name}` was taken from `${region}`, which was released on line ${line}."#,
-        help: r#"A slice's memory goes with its region. Use `${name}` before releasing `${region}`."#,
+        help: r#"A slice's memory goes with its region. Use `${name}` before releasing `${region}`, and never pass both to one call."#,
+        names: false,
+    },
+    Template {
+        key: "handle_used_after_close.holder",
+        message: r#"`${name}` holds memory taken from `${region}`, which was released on line ${line}."#,
+        help: r#"A struct's slices go with their region. Use `${name}` before releasing `${region}`, and never pass both to one call."#,
         names: false,
     },
     Template {

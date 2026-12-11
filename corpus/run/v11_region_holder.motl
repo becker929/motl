@@ -1,0 +1,69 @@
+// expect: exit 0
+// A struct holds slices taken from a
+// region: the text it reads and the
+// counts it changes. It is made in the
+// block that took them, and used
+// before the region is released.
+struct holder
+ text: slice of u8
+ edit counts: slice of u64
+ next: u64
+end struct
+
+function main
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable text: slice of u8 =
+   region_take(edit memory,
+   count: 4) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable counts: slice of u64 =
+   region_take(edit memory,
+   count: 4) otherwise
+  exit(code: 2);
+ end otherwise
+ for place in 0 until length(
+   values: text) do
+  let letter: u64 = add(place, 97);
+  set text at place to
+    convert letter to u8;
+ end for
+ if true then
+  mutable now: holder =
+    make holder(text, edit counts,
+    next: 0);
+  step(edit now);
+  step(edit now);
+  step(edit now);
+  show(now);
+ end if
+ let third: u64 = counts at 2 otherwise
+  exit(code: 2);
+ end otherwise
+ print_u64(value: third);
+ print(text: "\n");
+ region_release(sink memory);
+end function
+
+// Counts one more letter of the text.
+function step takes edit now: holder
+ let letter: u8 =
+   now.text at now.next otherwise
+  return;
+ end otherwise
+ set now.counts at now.next to
+   convert letter to u64 otherwise
+  return;
+ end otherwise
+ set now.next to add(now.next, 1);
+end function
+
+// Prints the letters counted so far.
+function show takes view now: holder
+ print_bytes(
+   bytes: now.text from 0 until now.next);
+ print(text: "\n");
+end function

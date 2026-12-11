@@ -91,7 +91,7 @@ def rust_type(ty):
               'listener': 'Type::Handle(HandleK::Listener)',
               'connection': 'Type::Handle(HandleK::Conn)', 'region': 'Type::Handle(HandleK::Region)',
               'audio': 'Type::Handle(HandleK::Audio)', 'midi': 'Type::Handle(HandleK::Midi)',
-              'midi_message': 'Type::Struct(MIDI_MESSAGE)'}
+              'midi_message': 'Type::Struct(MIDI_MESSAGE)', 'path_kind': 'Type::Enum(PATH_KIND)'}
     if ty is None:
         return None
     if ty in simple:
@@ -187,7 +187,7 @@ def generate(spec):
            '',
            'use crate::ast::Mode;',
            'use crate::builtins::Fixed;',
-           'use crate::types::{HandleK, IntK, Type, MIDI_MESSAGE};',
+           'use crate::types::{HandleK, IntK, Type, MIDI_MESSAGE, PATH_KIND};',
            '',
            '/// The operations, which take no labels (SPEC.md section 6).',
            'pub const OPERATIONS: &[&str] = &[']

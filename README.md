@@ -1,4 +1,4 @@
-# MotL v0.10
+# MotL v0.11
 
 MotL is a language with no ambiguous words: every symbol has one meaning and every program has one behavior. Every name a program declares is made of words from a lexicon, and each word in the lexicon has one meaning. It compiles to a narrow, checked subset of C99. This repo holds:
 - the compiler, written in Rust (the C and OCaml prototypes were frozen at v0.2 and live in git history)
@@ -21,6 +21,8 @@ Open the IDE: https://anthonys-mac-mini.tail771736.ts.net:8850/ on the tailnet, 
 - **MotL source:** the language itself (spec, compilers, runtime, tools and corpus), with syntax highlighting for every language in it. You can edit any of it. **Build compilers** and **Run corpus** rebuild it and test it.
 
 Every parameter says how the function uses it: `view` when it only looks, `edit` when it changes the caller's value, `sink` when it takes a handle over. A call writes only `edit` and `sink`, so a reader sees at the call what can change (v0.10; SPEC.md section 7.2).
+
+A struct can hold slices, memory taken from a region among them, so a program's state can be one value: `takes edit now: loader` (v0.11; SPEC.md section 5.4). A function can return fixed text, so the word for a value is one function: `function kind_word takes view kind: node_kind returns slice of u8` (SPEC.md section 8.1).
 
 To learn the language, start with an empty file and follow the errors. Each one says what's wrong and how MotL writes it instead.
 
@@ -85,7 +87,7 @@ python3 -I targets/check.py http_server workspace/http_server   # check a target
 | `SPEC.md` | the language: grammar, stored form, types, rules, check order, error codes, runtime API, packages, tests, the emitted-C contract, the driver |
 | `grammar.ebnf` | the grammar alone, as data, which `tools/grammar.py` checks is LL(1) and the same as SPEC.md's |
 | `MESSAGES.md` | the exact text of every error and its help line; the compiler prints it byte for byte |
-| `DECISIONS.md` | the design decisions of v0.3 to v0.10, each with its options and what was decided |
+| `DECISIONS.md` | the design decisions of v0.3 to v0.11, each with its options and what was decided |
 | `ROADMAP.md` | the plan from v0.3 to a ZPKT audio engine: one Rust compiler, a ladder of audio targets, then self-hosting |
 | `rust/` | the compiler; it reads `.motl` and writes C99. `rust/README.md` says how it never panics, and how it is fuzzed |
 | `rust-toolchain.toml` | the Rust toolchain the Rust compiler is built with |
@@ -95,7 +97,7 @@ python3 -I targets/check.py http_server workspace/http_server   # check a target
 | `corpus/` | programs that must run, trap, fail with a named error, or pass and fail tests, plus packages (see `corpus/README.md`) |
 | `tools/` | the driver (`motl.py`) and its profiler (`profiler.py`), the emitted-C checker (`check_c.py`), the corpus runner, the snapshot tool, the grammar checker, the reading-aloud test, and the check of the WebAssembly build (`wasm_check.js`) |
 | `ide/` | the IDE: `server.py`, the lldb helper `debugger.py`, and the page. It shows MotL at the indent and width you pick, names each mark's job on hover and draws each level of indentation as a rail. It checks and formats code in the browser, running the compiler built for WebAssembly on `wasi.js` and `motlc.js` |
-| `selfhost/` | MotL written in MotL: `front/` is the lexer and parser, `fmt/` is `motlfmt`, the formatter, and `tree/` prints the syntax tree |
+| `selfhost/` | MotL written in MotL: `front/` is the lexer and parser, `fmt/` is `motlfmt`, the formatter, `tree/` prints the syntax tree, `names/` and `namer/` are the name checks and `motlnames`, and `helpers/` is what the programs share |
 | `targets/` | the target programs (the five of v0.1, then the audio ones): briefs, fixtures, Python references and a checker, no solutions |
 | `bench/` | speed baselines: `render.c` and `effects.c`, two targets written by hand in C, and `run.py`, which times a MotL solution against one |
 | `docs/` | notes, such as `compcert.md`, which records that CompCert 3.18 compiles MotL's C on this Mac |
@@ -116,12 +118,12 @@ To add a word to MotL, add a line to the right file in `lexicon/` (keep it sorte
 
 ## Self-hosting
 
-The first parts of MotL written in MotL are its front end and its formatter. `selfhost/front` is a library package: the lexer, a recursive-descent parser with one function a grammar rule, the file checks, and the error report, which prints a lexing or parsing error as `motlc` does, message, position and help. `selfhost/fmt` is `motlfmt`, a program that uses it and prints the stored form as `motlc fmt` does: `motlfmt FILE...` prints it, `motlfmt --check FILE...` checks it, and `motlfmt --why FILE...` prints the first lexing or parsing error. `selfhost/tree` is `motltree`, which prints front's syntax tree as the hidden `motlc tree` does (rust/README.md). `make selfhost-fmt` (`tools/selfhost_fmt.py`) and `make selfhost-front` (`tools/selfhost_front.py`) build them and compare them with `motlc` on every program, on their own source, and on mutated copies of the corpus, byte for byte. motlfmt differs in one way: what motlc prints on standard error for `--why`, motlfmt prints on standard output. `selfhost/names` is the name checks (SPEC.md section 11.1 steps 1 to 8): every name made of words, the `use` lines and module cycles, the item names, the fields and variants of structs and choices with the types they name, constants, and function headers and bodies with their locals and scopes, then unused `use` lines. `selfhost/namer` is `motlnames`, which loads a file or a package as motlc does (motl.toml, glossary.txt, the modules under src, the packages it `uses`) and prints what each name means, or the first name error; `make selfhost-names` (`tools/selfhost_names.py`) compares it with the hidden `motlc names` (rust/README.md).
+The first parts of MotL written in MotL are its front end and its formatter. `selfhost/front` is a library package: the lexer, a recursive-descent parser with one function a grammar rule, the file checks, and the error report, which prints a lexing or parsing error as `motlc` does, message, position and help. `selfhost/fmt` is `motlfmt`, a program that uses it and prints the stored form as `motlc fmt` does: `motlfmt FILE...` prints it, `motlfmt --check FILE...` checks it, and `motlfmt --why FILE...` prints the first lexing or parsing error. `selfhost/tree` is `motltree`, which prints front's syntax tree as the hidden `motlc tree` does (rust/README.md). `make selfhost-fmt` (`tools/selfhost_fmt.py`) and `make selfhost-front` (`tools/selfhost_front.py`) build them and compare them with `motlc` on every program, on their own source, and on mutated copies of the corpus, byte for byte. motlfmt differs in one way: what motlc prints on standard error for `--why`, motlfmt prints on standard output. `selfhost/names` is the name checks (SPEC.md section 11.1 steps 1 to 8): every name made of words, the `use` lines and module cycles, the item names, the fields and variants of structs and choices with the types they name, constants, and function headers and bodies with their locals and scopes, then unused `use` lines. `selfhost/helpers` is a library the programs share: reading a whole file, and closing one that was only read. `selfhost/namer` is `motlnames`, which loads a file or a package as motlc does (motl.toml, glossary.txt, the modules under src, the packages it `uses`) and prints what each name means, or the first name error; `make selfhost-names` (`tools/selfhost_names.py`) compares it with the hidden `motlc names` (rust/README.md).
 
 ## Known gaps
 
 - The lexicon checks spelling, not sense: it can't tell whether a program uses `frame` the way its definition says.
-- Recursion is bounded: each function in a cycle of calls says how deep it may go, `recurses 200` (SPEC.md section 8.8). References, generics, a general allocator and the design doc's `set` parameter mode are absent in v0.10, by design. Memory sized at run time comes from regions (SPEC.md section 9.6), which are released whole. (`set` is the word for assignment instead.) SPEC.md section 16 lists where the spec narrows the design doc.
+- Recursion is bounded: each function in a cycle of calls says how deep it may go, `recurses 200` (SPEC.md section 8.8). References, generics, a general allocator and the design doc's `set` parameter mode are absent in v0.11, by design. Memory sized at run time comes from regions (SPEC.md section 9.6), which are released whole. (`set` is the word for assignment instead.) SPEC.md section 16 lists where the spec narrows the design doc.
 - CompCert is checked (see `docs/compcert.md`), but the driver builds with clang only.
 - A value of the wrong kind inside an array or struct literal (`none` in an `array 4 of i64`) gets the numeric-conversion help line, which doesn't fit. It needs its own MESSAGES.md entry.
 - `else` followed by `if` always continues the chain, so an `else` block can't begin with an `if`. Writing one leaves an extra `end if`, and the error is about the `end` after it, not the `else`. It needs its own MESSAGES.md entry.

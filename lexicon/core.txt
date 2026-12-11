@@ -129,6 +129,7 @@ false: the bool value that is not true
 favorite: the one liked best
 fifth: number five in order
 file: a named sequence of bytes kept by the system
+files: more than one file
 fill: give every element the same value
 filled: given a value in every place
 find: search for and locate

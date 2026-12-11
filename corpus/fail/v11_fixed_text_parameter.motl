@@ -1,0 +1,16 @@
+// expect: error slice_position 15:9
+// A slice given to the function is not
+// fixed text: it may be gone when the
+// caller reads it.
+function main
+ let bytes: array 2 of u8 =
+   array(104, 105);
+ print_bytes(bytes: same(bytes));
+end function
+
+// Gives back what it was given.
+function same
+  takes view bytes: slice of u8
+  returns slice of u8
+ return bytes;
+end function

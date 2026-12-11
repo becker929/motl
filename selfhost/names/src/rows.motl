@@ -89,28 +89,10 @@ public function print_local
  print(text: ":");
  print_u64(value: declared.column);
  print(text: " ");
- print_kind(kind: found.kind);
+ print_bytes(
+   bytes: program.local_word(
+   kind: found.kind));
  print(text: "\n");
-end function
-
-// How the table names a local's kind.
-function print_kind
-  takes view kind: program.local_kind
- match kind
-  when program.local_kind.parameter then
-   print(text: "parameter");
-  when program.local_kind.fixed then
-   print(text: "let");
-  when program.local_kind.changing then
-   print(text: "mutable");
-  when program.local_kind.counter then
-   print(text: "for");
-  when program.local_kind.error_value
-    then
-   print(text: "failure");
-  when program.local_kind.arm then
-   print(text: "arm");
- end match
 end function
 
 // A constant, item place.

@@ -1,2 +1,2 @@
 error: handle_used_after_close at 15:26: `samples` was taken from `memory`, which was released on line 13.
-  help: A slice's memory goes with its region. Use `samples` before releasing `memory`.
+  help: A slice's memory goes with its region. Use `samples` before releasing `memory`, and never pass both to one call.

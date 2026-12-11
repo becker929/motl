@@ -1,0 +1,2 @@
+error: slice_position at 15:9: A function that returns `slice of u8` returns fixed text only: a string, a constant, or what another such function returns.
+  help: Return a string, `return "kick";`, or a constant, `return greeting;`, with no handler. Text made while the program runs goes to an `edit` parameter: `takes edit out: slice of u8`.

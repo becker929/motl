@@ -988,14 +988,23 @@ impl<'p> Machine<'p> {
     ) -> Eval<(Vec<Value>, Vec<Option<Lent<'p>>>)> {
         let mut values = Vec::with_capacity(pending.len());
         let mut lent = Vec::with_capacity(pending.len());
-        for arg in pending {
+        // Slices are read before any place is taken: a struct's view field
+        // may go beside `edit` of the struct (SPEC.md section 5.4).
+        let mut read = Vec::with_capacity(pending.len());
+        for arg in &pending {
+            read.push(match arg {
+                Pending::View(place, lo, hi) => Some(self.get(f, place, pos)?.view(*lo, *hi).ok_or_else(|| bug(pos))?),
+                Pending::Value(_) | Pending::Edit(..) | Pending::Sink(_) => None,
+            });
+        }
+        for (arg, seen) in pending.into_iter().zip(read) {
             match arg {
                 Pending::Value(v) => {
                     values.push(v);
                     lent.push(None);
                 }
-                Pending::View(place, lo, hi) => {
-                    values.push(self.get(f, &place, pos)?.view(lo, hi).ok_or_else(|| bug(pos))?);
+                Pending::View(..) => {
+                    values.push(seen.ok_or_else(|| bug(pos))?);
                     lent.push(None);
                 }
                 Pending::Edit(place, None) => {

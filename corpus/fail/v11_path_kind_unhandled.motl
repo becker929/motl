@@ -1,0 +1,10 @@
+// expect: error unhandled_error 6:4
+// A path that can't be looked at
+// fails, so the call has a handler.
+function main
+ let kind: path_kind =
+   path_kind_of(path: ".");
+ print_bool(
+   value: equal(kind,
+   path_kind.folder));
+end function

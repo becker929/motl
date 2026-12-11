@@ -1,0 +1,38 @@
+// expect: exit 0
+// A slice of a struct's view field goes
+// beside edit of the struct: the call
+// can't change what the field views.
+struct holder
+ text: slice of u8
+ edit out: slice of u8
+ size: u64
+end struct
+
+function main
+ mutable out: array 16 of u8 =
+   fill(value: 0);
+ mutable now: holder =
+   make holder(text: "hello there",
+   edit out, size: 0);
+ put_bytes(edit now,
+   bytes: now.text from 6 until 11);
+ put_bytes(edit now,
+   bytes: now.text from 0 until 1);
+ put_bytes(edit now, bytes: now.text);
+ print_bytes(
+   bytes: now.out from 0 until now.size);
+ print(text: "\n");
+end function
+
+// Adds bytes at the end of out.
+function put_bytes
+  takes edit now: holder,
+  view bytes: slice of u8
+ for letter in bytes do
+  set now.out at now.size to
+    letter otherwise
+   return;
+  end otherwise
+  set now.size to add(now.size, 1);
+ end for
+end function

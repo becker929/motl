@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use crate::ast::Mode;
 use crate::builtins::Fixed;
-use crate::types::{HandleK, IntK, Type, MIDI_MESSAGE};
+use crate::types::{HandleK, IntK, Type, MIDI_MESSAGE, PATH_KIND};
 
 /// The operations, which take no labels (SPEC.md section 6).
 pub const OPERATIONS: &[&str] = &[
@@ -127,6 +127,7 @@ pub const BUILTIN_NAMES: &[&str] = &[
     "file_close",
     "file_remove",
     "folder_list",
+    "path_kind_of",
     "file_table_create",
     "file_table_create_file",
     "file_table_open_read",
@@ -271,6 +272,7 @@ pub const SIGNATURES: &[(&str, &str)] = &[
     ("file_close", "file_close takes sink handle: file fails file_error"),
     ("file_remove", "file_remove takes view path: slice of u8 fails file_error"),
     ("folder_list", "folder_list takes view path: slice of u8, edit buffer: slice of u8 returns u64 fails file_error"),
+    ("path_kind_of", "path_kind_of takes view path: slice of u8 returns path_kind fails file_error"),
     ("file_table_create", "file_table_create takes view capacity: u64 returns file_table fails memory_error"),
     ("file_table_create_file", "file_table_create_file takes edit files: file_table, view path: slice of u8 returns u64 fails file_error"),
     ("file_table_open_read", "file_table_open_read takes edit files: file_table, view path: slice of u8 returns u64 fails file_error"),
@@ -341,6 +343,7 @@ pub const LABELS: &[(&str, &[&str])] = &[
     ("file_close", &["handle"]),
     ("file_remove", &["path"]),
     ("folder_list", &["path", "buffer"]),
+    ("path_kind_of", &["path"]),
     ("file_table_create", &["capacity"]),
     ("file_table_create_file", &["files", "path"]),
     ("file_table_open_read", &["files", "path"]),
@@ -453,6 +456,7 @@ pub fn fixed(name: &str) -> Option<Fixed> {
         "file_close" => Some(Fixed { params: vec![(Mode::Sink, Type::Handle(HandleK::File))], result: Type::Void, fails: Some(1) }),
         "file_remove" => Some(Fixed { params: vec![(Mode::View, Type::Slice(Rc::new(Type::Int(IntK::U8))))], result: Type::Void, fails: Some(1) }),
         "folder_list" => Some(Fixed { params: vec![(Mode::View, Type::Slice(Rc::new(Type::Int(IntK::U8)))), (Mode::Edit, Type::Slice(Rc::new(Type::Int(IntK::U8))))], result: Type::Int(IntK::U64), fails: Some(1) }),
+        "path_kind_of" => Some(Fixed { params: vec![(Mode::View, Type::Slice(Rc::new(Type::Int(IntK::U8))))], result: Type::Enum(PATH_KIND), fails: Some(1) }),
         "file_table_create" => Some(Fixed { params: vec![(Mode::View, Type::Int(IntK::U64))], result: Type::Handle(HandleK::FileTable), fails: Some(5) }),
         "file_table_create_file" => Some(Fixed { params: vec![(Mode::Edit, Type::Handle(HandleK::FileTable)), (Mode::View, Type::Slice(Rc::new(Type::Int(IntK::U8))))], result: Type::Int(IntK::U64), fails: Some(1) }),
         "file_table_open_read" => Some(Fixed { params: vec![(Mode::Edit, Type::Handle(HandleK::FileTable)), (Mode::View, Type::Slice(Rc::new(Type::Int(IntK::U8))))], result: Type::Int(IntK::U64), fails: Some(1) }),

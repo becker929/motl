@@ -35,13 +35,20 @@ public function put_byte
    add(check.value_size, 1);
 end function
 
-// Adds bytes to the values.
+// Adds bytes to the values: all of
+// them, or none if they don't fit.
 public function put_bytes
   takes edit check: program.checker,
   view bytes: slice of u8
- for letter in bytes do
-  put_byte(edit check, letter);
- end for
+ let count: u64 =
+   copy_bytes(
+   edit destination: check.values,
+   position: check.value_size,
+   source: bytes) otherwise
+  return;
+ end otherwise
+ set check.value_size to
+   add(check.value_size, count);
 end function
 
 // Starts a value: its name and a space.
@@ -72,14 +79,8 @@ end function
 public function put_run_bytes
   takes edit check: program.checker,
   view run: program.range
- for place in run.first until run.last
-   do
-  let letter: u8 =
-    check.text at place otherwise
-   return;
-  end otherwise
-  put_byte(edit check, letter);
- end for
+ put_bytes(edit check,
+   bytes: check.text from run.first until run.last);
 end function
 
 // Adds the bytes of paths from first
@@ -87,13 +88,8 @@ end function
 public function put_path_bytes
   takes edit check: program.checker,
   view first: u64, view last: u64
- for place in first until last do
-  let letter: u8 =
-    check.paths at place otherwise
-   return;
-  end otherwise
-  put_byte(edit check, letter);
- end for
+ put_bytes(edit check,
+   bytes: check.paths from first until last);
 end function
 
 // Adds a value: the text at run.
@@ -127,30 +123,39 @@ public function put_digits
   view value: u64
  mutable digits: array 20 of u8 =
    fill(value: 0);
+ let count: u64 =
+   write_digits(value, edit digits);
+ put_bytes(edit check,
+   bytes: digits from 0 until count);
+end function
+
+// Writes the digits of value at the
+// start of digits, which has room for
+// twenty: how many.
+function write_digits
+  takes view value: u64,
+  edit digits: slice of u8 returns u64
  mutable count: u64 = 0;
  mutable left: u64 = value;
  while true do
-  let digit: u64 = remainder(left, 10);
-  let letter: u8 =
-    truncate add(digit, 48) to u8;
-  set digits at count to
-    letter otherwise
-   return;
-  end otherwise
   set count to add(count, 1);
   set left to divide_truncate(left, 10);
   if equal(left, 0) then
    break;
   end if
  end while
- while greater(count, 0) do
-  set count to subtract(count, 1);
-  let letter: u8 =
-    digits at count otherwise
-   return;
+ set left to value;
+ for index in 0 until count do
+  let digit: u64 = remainder(left, 10);
+  let place: u64 =
+    subtract(subtract(count, index), 1);
+  set digits at place to truncate add(
+    digit, 48) to u8 otherwise
+   return count;
   end otherwise
-  put_byte(edit check, letter);
- end while
+  set left to divide_truncate(left, 10);
+ end for
+ return count;
 end function
 
 // Adds a value: a number.
@@ -304,13 +309,20 @@ function put_letter
    add(check.out_size, 1);
 end function
 
-// Adds bytes to the error's lines.
+// Adds bytes to the error's lines: all
+// of them, or none if they don't fit.
 function put_out
   takes edit check: program.checker,
   view bytes: slice of u8
- for letter in bytes do
-  put_letter(edit check, letter);
- end for
+ let count: u64 =
+   copy_bytes(
+   edit destination: check.out,
+   position: check.out_size,
+   source: bytes) otherwise
+  return;
+ end otherwise
+ set check.out_size to
+   add(check.out_size, count);
 end function
 
 // Adds the digits of value to the
@@ -318,18 +330,12 @@ end function
 function put_out_number
   takes edit check: program.checker,
   view value: u64
- let size_before: u64 =
-   check.value_size;
- put_digits(edit check, value);
- for place in size_before until check.value_size
-   do
-  let letter: u8 =
-    check.values at place otherwise
-   return;
-  end otherwise
-  put_letter(edit check, letter);
- end for
- set check.value_size to size_before;
+ mutable digits: array 20 of u8 =
+   fill(value: 0);
+ let count: u64 =
+   write_digits(value, edit digits);
+ put_out(edit check,
+   bytes: digits from 0 until count);
 end function
 
 // Writes the first error's two lines,
@@ -372,15 +378,9 @@ function put_file
    here.file.last) then
   return;
  end if
- for place in here.file.first until here.file.last
-   do
-  let letter: u8 =
-    check.paths at place otherwise
-   return;
-  end otherwise
-  put_letter(edit check, letter);
- end for
- put_letter(edit check, letter: ':');
+ put_out(edit check,
+   bytes: check.paths from here.file.first until here.file.last);
+ put_out(edit check, bytes: ":");
 end function
 
 // Adds text number place of
@@ -401,32 +401,34 @@ function put_text
    convert first to u64;
  let after: u64 = convert last to u64;
  while less(here, after) do
-  let opens: bool =
-    starts_name(place: here, after);
-  if opens then
-   let close: u64 =
-     name_end(place: here, after);
-   put_named(edit check,
-     name: add(here, 2), close);
-   set here to add(close, 1);
-  else
-   put_text_letter(edit check,
-     place: here);
-   set here to add(here, 1);
+  let opens: u64 =
+    name_start(place: here, after);
+  put_out(edit check,
+    bytes: texts.texts from here until opens);
+  if equal(opens, after) then
+   return;
   end if
+  let close: u64 =
+    name_end(place: opens, after);
+  put_named(edit check,
+    name: add(opens, 2), close);
+  set here to add(close, 1);
  end while
 end function
 
-// Adds the letter of texts.texts at
-// place.
-function put_text_letter
-  takes edit check: program.checker,
-  view place: u64
- let letter: u8 =
-   texts.texts at place otherwise
-  return;
- end otherwise
- put_letter(edit check, letter);
+// Where the next `${` in texts.texts
+// starts, from place: after if none
+// does.
+function name_start
+  takes view place: u64, view after: u64
+  returns u64
+ for here in place until after do
+  if starts_name(place: here,
+    after) then
+   return here;
+  end if
+ end for
+ return after;
 end function
 
 // Whether `${` starts at place in

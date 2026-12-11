@@ -662,6 +662,10 @@ fn runtime(m: &mut Machine<'_>, name: &str, values: &mut [Value], pos: Pos, modu
                 Err(code) => either(Err(code)),
             }
         }
+        "path_kind_of" => {
+            outside(m, name)?;
+            either(system::path_kind_of(&bytes(values, 0, pos)?).map(|kind| Value::Choice(kind, None)))
+        }
         "file_remove" => {
             outside(m, name)?;
             either(system::file_remove(&bytes(values, 0, pos)?).map(|()| Value::Void))

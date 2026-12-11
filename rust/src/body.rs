@@ -1527,13 +1527,11 @@ impl<'a> Fx<'a> {
     }
 
     /// A slice field's value in a `make` (SPEC.md section 5.4). An `edit`
-    /// field's is a place that can change; a region's slice is neither.
+    /// field's is a place that can change. A region's slice may go in
+    /// either: the handle walk keeps the struct with the region
+    /// (SPEC.md section 11.3).
     fn view_field(&mut self, value: &Expr, t: &Type, edit: bool) {
         let root = view_root(value).and_then(|r| self.visible(r));
-        let region = root.and_then(|i| self.locals.get(i)).is_some_and(|l| l.kind == LocalKind::Var && matches!(l.ty, Type::Slice(_)));
-        if region {
-            self.report("slice_position.region_holder", value.pos, &[]);
-        }
         if edit {
             let place = root.filter(|&i| {
                 self.locals.get(i).is_some_and(|l| matches!(l.kind, LocalKind::Var | LocalKind::Param(Mode::Edit)))
@@ -2134,6 +2132,23 @@ impl<'a> Fx<'a> {
         arg.mode == Mode::View && parts && !view
     }
 
+    /// An argument with no mode that is a slice field of a struct that
+    /// holds slices, or a slice of one, where the field isn't `edit`: no
+    /// call can change what it views, so it may go beside `edit` of the
+    /// struct (SPEC.md section 5.4).
+    fn viewed_field(&self, arg: &Arg) -> bool {
+        let ExprKind::Path(p) = &arg.expr.kind else { return false };
+        let Some(PathPart::Field { name, .. }) = p.parts.first() else { return false };
+        if arg.mode != Mode::View || p.parts.iter().skip(1).any(|part| !matches!(part, PathPart::Slice { .. })) {
+            return false;
+        }
+        let Some(local) = self.visible(&p.root).and_then(|i| self.locals.get(i)) else { return false };
+        let Type::Struct(id) = local.ty else { return false };
+        let Some(info) = self.p.structs.get(id) else { return false };
+        let Some(k) = info.fields.iter().position(|f| &f.0 == name) else { return false };
+        info.holder && matches!(info.fields.get(k), Some((_, Type::Slice(_)))) && !info.edit.get(k).copied().unwrap_or(true)
+    }
+
     fn exclusive(&mut self, args: &[Arg]) {
         let roots: Vec<(&Arg, Option<String>)> = args.iter().map(|a| (a, self.arg_root(a))).collect();
         let mut clashes = Vec::new();
@@ -2144,6 +2159,8 @@ impl<'a> Fx<'a> {
                     && (arg_i.mode != Mode::View || arg_j.mode != Mode::View)
                     && !self.copied_part(arg_i)
                     && !self.copied_part(arg_j)
+                    && !self.viewed_field(arg_i)
+                    && !self.viewed_field(arg_j)
             });
             if clash {
                 clashes.push((rj.clone(), arg_j.pos));
@@ -2963,6 +2980,9 @@ impl<'a> Fx<'a> {
                 if result == Type::Void {
                     self.report("type_mismatch.return_extra", s.pos, &[]);
                 }
+                if matches!(result, Type::Slice(_)) {
+                    self.report("slice_position.result", v.pos, &[]);
+                }
                 let expected = if result == Type::Void { None } else { Some(&result) };
                 self.index_handled = false;
                 let got = self.expr(v, expected, Ex { handled: true, ..top });
@@ -2984,7 +3004,11 @@ impl<'a> Fx<'a> {
                             && self.visible(&p.root).and_then(|i| self.locals.get(i))
                                 .is_some_and(|l| l.kind != LocalKind::Param(Mode::Edit)));
                         let ex = Ex { handle_ok: result.is_handle() && plain_name, ..top };
-                        self.value(v, &result, Want::Return, ex);
+                        if matches!(result, Type::Slice(_)) {
+                            self.fixed_text(v);
+                        } else {
+                            self.value(v, &result, Want::Return, ex);
+                        }
                         // Returning a handle consumes it, as `sink` does.
                         if let ExprKind::Path(p) = &v.kind {
                             if let (true, Some(i)) = (plain_name, self.visible(&p.root)) {
@@ -3300,6 +3324,33 @@ impl<'a> Fx<'a> {
                 self.expr(v, None, Ex::default());
                 None
             }
+        }
+    }
+
+    /// The value of a `return` in a function that returns `slice of u8`:
+    /// fixed text, a string or a constant's bytes, which never change and
+    /// are never gone (SPEC.md section 8.1).
+    fn fixed_text(&mut self, v: &Expr) {
+        let want = Type::Slice(Rc::new(Type::Int(IntK::U8)));
+        if let ExprKind::Str(_) = v.kind {
+            self.value(v, &want, Want::Return, Ex::default());
+            return;
+        }
+        let got = self.expr(v, Some(&want), Ex { slice_ok: true, ..Ex::default() });
+        // a call that gives a slice gives fixed text: no other call may
+        // (region_take is the value of a `mutable` only)
+        let call = matches!(v.kind, ExprKind::Call { .. }) && matches!(got, Type::Slice(_));
+        let constant = call
+            || matches!(&v.kind, ExprKind::Path(p)
+            if matches!(self.an.path.get(p.id), Some(PathRoot::Const(_)))
+                && p.parts.iter().all(|part| matches!(part, PathPart::Field { .. })));
+        if got.unknown() {
+            return;
+        }
+        if !constant {
+            self.report("slice_position.result", v.pos, &[]);
+        } else if !call && !array_of(&got, &want) {
+            self.mismatch(&got, &want, &Want::Return, v.pos);
         }
     }
 
