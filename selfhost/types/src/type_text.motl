@@ -1,0 +1,179 @@
+// type_text: a type's text, as messages
+// and the table show it without
+// backticks: `array 4 of u8`, a struct
+// of another module with that module's
+// name, a literal's kind in words.
+use front.nodes;
+use names.errors;
+use names.language;
+use names.named;
+use names.program;
+use names.shown;
+use store;
+
+// How deep a type's tree goes.
+constant type_depth: u64 = 2_048;
+
+// Adds type's text to the values.
+public function put_type
+  takes edit check: program.checker,
+  view type: u64 recurses type_depth
+ let found: program.type_entry =
+   store.entry_of(check, type);
+ match found.form
+  when program.type_form.array_form then
+   errors.put_bytes(edit check,
+     bytes: "array ");
+   errors.put_digits(edit check,
+     value: found.size);
+   errors.put_bytes(edit check,
+     bytes: " of ");
+  when program.type_form.slice_form then
+   errors.put_bytes(edit check,
+     bytes: "slice of ");
+  when program.type_form.optional_form
+    then
+   errors.put_bytes(edit check,
+     bytes: "optional ");
+  when program.type_form.queue_form then
+   errors.put_bytes(edit check,
+     bytes: "queue of ");
+  when program.type_form.table_form then
+   errors.put_bytes(edit check,
+     bytes: "table of ");
+  else
+   put_plain(edit check, found);
+   return;
+ end match
+ put_type(edit check,
+   type: found.inner);
+end function
+
+// Adds the text of a type with nothing
+// inside it.
+function put_plain
+  takes edit check: program.checker,
+  view found: program.type_entry
+ match found.form
+  when program.type_form.integer then
+   put_word(edit check,
+     list: store.integer_names,
+     place: found.size);
+  when program.type_form.float then
+   errors.put_byte(edit check,
+     letter: 'f');
+   errors.put_digits(edit check,
+     value: found.size);
+  when program.type_form.handle then
+   put_word(edit check,
+     list: language.handle_names,
+     place: found.size);
+  when program.type_form.struct_form,
+    program.type_form.choice_form,
+    program.type_form.number_form then
+   put_named(edit check, found);
+  when program.type_form.data then
+   put_data(edit check, found);
+  else
+   put_kind(edit check,
+     form: found.form);
+ end match
+end function
+
+// The text of a type that is a kind:
+// bool, void, a literal's or unknown.
+function put_kind
+  takes edit check: program.checker,
+  view form: program.type_form
+ match form
+  when program.type_form.truth then
+   errors.put_bytes(edit check,
+     bytes: "bool");
+  when program.type_form.nothing then
+   errors.put_bytes(edit check,
+     bytes: "void");
+  when program.type_form.text then
+   errors.put_bytes(edit check,
+     bytes: "a string");
+  when program.type_form.whole then
+   errors.put_bytes(edit check,
+     bytes: "a whole number");
+  when program.type_form.fraction then
+   errors.put_bytes(edit check,
+     bytes: "a float");
+  when program.type_form.none_value then
+   errors.put_bytes(edit check,
+     bytes: "none");
+  when program.type_form.filled then
+   errors.put_bytes(edit check,
+     bytes: "an array");
+  else
+   errors.put_bytes(edit check,
+     bytes: "unknown");
+ end match
+end function
+
+// A struct, a choice or a number type:
+// its item's name, or a built-in one's.
+function put_named
+  takes edit check: program.checker,
+  view found: program.type_entry
+ if not_equal(found.item,
+   store.none_here) then
+  shown.put_item(edit check,
+    place: found.item);
+  return;
+ end if
+ if equal(found.form,
+   program.type_form.struct_form) then
+  errors.put_bytes(edit check,
+    bytes: "midi_message");
+  return;
+ end if
+ put_word(edit check,
+   list: language.choice_names,
+   place: found.size);
+end function
+
+// A variant's data: its choice and its
+// name, `sound.kick`.
+function put_data
+  takes edit check: program.checker,
+  view found: program.type_entry
+ shown.put_item(edit check,
+   place: found.item);
+ errors.put_byte(edit check,
+   letter: '.');
+ let item: program.item =
+   program.item_at(check,
+   place: found.item);
+ let variant: nodes.node =
+   named.node_of(check,
+   owner: item.module,
+   place: truncate found.size to nodes.node_id);
+ let whole: u64 =
+   named.token_in(check,
+   owner: item.module,
+   place: variant.name);
+ let run: program.range =
+   program.bytes_at(check,
+   place: whole);
+ errors.put_run_bytes(edit check, run);
+end function
+
+// Adds word number place of list.
+public function put_word
+  takes edit check: program.checker,
+  view list: slice of u8,
+  view place: u64
+ mutable index: u64 = 0;
+ for here in 0 until length(
+   values: list) do
+  let letter: u8 = list at here;
+  if equal(letter, ' ') then
+   set index to add(index, 1);
+  else_if equal(index, place) then
+   errors.put_byte(edit check, letter);
+  end if
+ end for
+end function

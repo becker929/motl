@@ -1,0 +1,2063 @@
+// values: the type of every value
+// (SPEC.md sections 5, 6 and 8), as
+// rust/src/body.rs finds it, kept by
+// node in check.node_types. A literal
+// takes the type expected where it is;
+// a path, its root's type through its
+// parts; a call, its function's result.
+// The locals are listed with their
+// types, the innermost last.
+use front.lexer;
+use front.nodes;
+use front.words;
+use names.language;
+use names.named;
+use names.program;
+use forms;
+use store;
+use written;
+
+// How deep values go, in calls of the
+// functions below.
+constant value_depth: u64 = 1_601;
+
+// How deep a literal's operations go,
+// in calls of untyped and default_of.
+constant literal_depth: u64 = 401;
+
+// Lists a local: name, its whole
+// token, and its type.
+public function add_local
+  takes edit check: program.checker,
+  view name: u64, view type: u64
+ let place: u64 =
+   multiply(check.typed_count, 2);
+ set check.local_types at place to
+   name otherwise
+  return;
+ end otherwise
+ set check.local_types at add(place,
+   1) to type otherwise
+  return;
+ end otherwise
+ set check.typed_count to
+   add(check.typed_count, 1);
+end function
+
+// The type of the innermost local
+// named like whole token name, or
+// none_here.
+public function local_type
+  takes view check: program.checker,
+  view name: u64 returns u64
+ mutable count: u64 = check.typed_count;
+ while greater(count, 0) do
+  set count to subtract(count, 1);
+  let place: u64 = multiply(count, 2);
+  let other: u64 =
+    check.local_types at place otherwise
+   return store.none_here;
+  end otherwise
+  if program.same_name(check, one: name,
+    other) then
+   return type_at(check,
+     place: add(place, 1));
+  end if
+ end while
+ return store.none_here;
+end function
+
+// The local type kept at place.
+function type_at
+  takes view check: program.checker,
+  view place: u64 returns u64
+ let found: u64 =
+   check.local_types at place otherwise
+  return store.none_here;
+ end otherwise
+ return found;
+end function
+
+// Keeps type as the type of the value
+// at node of the module being checked.
+public function keep_type
+  takes edit check: program.checker,
+  view node: nodes.node_id,
+  view type: u64
+ let here: program.module =
+   program.current(check);
+ let whole: u64 =
+   add(here.nodes, convert node to u64);
+ set check.node_types at whole to
+   type otherwise
+  return;
+ end otherwise
+end function
+
+// The type kept for the value at node
+// of the module being checked, or
+// none_here.
+public function noted
+  takes view check: program.checker,
+  view node: nodes.node_id returns u64
+ let here: program.module =
+   program.current(check);
+ let whole: u64 =
+   add(here.nodes, convert node to u64);
+ let found: u64 =
+   check.node_types at whole otherwise
+  return store.none_here;
+ end otherwise
+ return found;
+end function
+
+// The type of the value at node, where
+// expected is the type expected there,
+// or none_here; kept by node.
+public function value_of
+  takes edit check: program.checker,
+  view node: nodes.node_id,
+  view expected: u64 returns u64
+  recurses value_depth
+ let type: u64 =
+   value_inside(edit check, node,
+   expected);
+ keep_type(edit check, node, type);
+ return type;
+end function
+
+// The type of the value at node.
+function value_inside
+  takes edit check: program.checker,
+  view node: nodes.node_id,
+  view expected: u64 returns u64
+  recurses value_depth
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ match found.kind
+  when nodes.node_kind.integer then
+   return whole_value(check, found,
+     expected);
+  when nodes.node_kind.float then
+   return fraction_type_where(check,
+     expected);
+  when nodes.node_kind.string then
+   return text_type_where(edit check,
+     expected);
+  when nodes.node_kind.truth then
+   return store.bool_type;
+  when nodes.node_kind.nothing then
+   return none_type_where(check,
+     expected);
+  when nodes.node_kind.some_value then
+   return some_value(edit check, found,
+     expected);
+  when nodes.node_kind.conversion then
+   _ =
+     value_of(edit check,
+     node: found.first,
+     expected: store.none_here);
+   return written.full_type(edit check,
+     owner: check.module,
+     node: found.last);
+  when nodes.node_kind.array_value then
+   return array_value(edit check, found,
+     expected);
+  when nodes.node_kind.path then
+   return path_value(edit check, found);
+  when nodes.node_kind.call then
+   return call_value(edit check, found,
+     expected);
+  else
+ end match
+ return store.unknown;
+end function
+
+// A whole number: a character is a u8
+// wherever it is.
+function whole_value
+  takes view check: program.checker,
+  view found: nodes.node,
+  view expected: u64 returns u64
+ let first: lexer.token =
+   program.token_of(check,
+   place: found.start);
+ if equal(first.kind,
+   lexer.token_kind.character) then
+  return store.u8_type;
+ end if
+ return whole_type_where(check,
+   expected);
+end function
+
+// The type of a whole number where
+// expected is expected: an integer's,
+// i64 where none is, a whole number's
+// own where another type is.
+public function whole_type_where
+  takes view check: program.checker,
+  view expected: u64 returns u64
+ if equal(expected,
+   store.none_here) then
+  return store.i64_type;
+ end if
+ if store.is_integer(check,
+   type: expected) then
+  return expected;
+ end if
+ if store.is_float(check,
+   type: expected) then
+  return store.unknown;
+ end if
+ if equal(expected, store.unknown) then
+  return store.unknown;
+ end if
+ return store.whole_type;
+end function
+
+// The type of a float literal where
+// expected is expected.
+public function fraction_type_where
+  takes view check: program.checker,
+  view expected: u64 returns u64
+ if equal(expected,
+   store.none_here) then
+  return store.f64_type;
+ end if
+ if store.is_float(check,
+   type: expected) then
+  return expected;
+ end if
+ if store.is_integer(check,
+   type: expected) then
+  return store.unknown;
+ end if
+ if equal(expected, store.unknown) then
+  return store.unknown;
+ end if
+ return store.fraction_type;
+end function
+
+// A string: a slice of u8 where one is
+// expected.
+function text_type_where
+  takes edit check: program.checker,
+  view expected: u64 returns u64
+ let bytes: u64 =
+   store.slice_of(edit check,
+   element: store.u8_type);
+ if equal(expected, bytes) then
+  return bytes;
+ end if
+ return store.unknown;
+end function
+
+// `none`: the optional expected.
+function none_type_where
+  takes view check: program.checker,
+  view expected: u64 returns u64
+ if equal(expected,
+   store.none_here) then
+  return store.unknown;
+ end if
+ if store.is_form(check, type: expected,
+   form: program.type_form.optional_form)
+   then
+  return expected;
+ end if
+ if equal(expected, store.unknown) then
+  return store.unknown;
+ end if
+ return store.none_type;
+end function
+
+// `some(value)`: the optional expected,
+// or an optional of the value's type.
+function some_value
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view expected: u64 returns u64
+  recurses value_depth
+ if store.is_form(check, type: expected,
+   form: program.type_form.optional_form)
+   then
+  _ =
+    value_of(edit check,
+    node: found.first,
+    expected: store.inner_of(check,
+    type: expected));
+  return expected;
+ end if
+ let inner: u64 =
+   value_of(edit check,
+   node: found.first,
+   expected: store.none_here);
+ if optional_fits(check,
+   type: inner) then
+  return store.optional_of(edit check,
+    inner);
+ end if
+ return store.unknown;
+end function
+
+// Whether an optional may hold a value
+// of type.
+function optional_fits
+  takes view check: program.checker,
+  view type: u64 returns bool
+ match store.form_of(check, type)
+  when program.type_form.unknown,
+    program.type_form.optional_form,
+    program.type_form.slice_form,
+    program.type_form.nothing,
+    program.type_form.text,
+    program.type_form.handle,
+    program.type_form.queue_form,
+    program.type_form.table_form then
+   return false;
+  else
+ end match
+ return true;
+end function
+
+// `array(...)`: the array expected, or
+// one of the first element's type.
+function array_value
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view expected: u64 returns u64
+  recurses value_depth
+ let wanted: bool =
+   store.is_form(check, type: expected,
+   form: program.type_form.array_form);
+ mutable element: u64 = store.none_here;
+ if wanted then
+  set element to store.inner_of(check,
+    type: expected);
+ else_if equal(expected,
+   store.unknown) then
+  set element to store.unknown;
+ end if
+ mutable first: u64 = store.none_here;
+ mutable count: u64 = 0;
+ mutable child: nodes.node_id =
+   found.first;
+ while not_equal(child,
+   nodes.no_node) do
+  let type: u64 =
+    value_of(edit check, node: child,
+    expected: element);
+  if equal(count, 0) then
+   set first to type;
+  end if
+  set count to add(count, 1);
+  let here: nodes.node =
+    program.node_of(check,
+    place: child);
+  set child to here.next;
+ end while
+ if wanted then
+  return expected;
+ end if
+ return array_other(edit check,
+   expected, count, first);
+end function
+
+// An array literal where no array is
+// expected: unknown, or where another
+// type is, an array of count of the
+// first element's type.
+function array_other
+  takes edit check: program.checker,
+  view expected: u64, view count: u64,
+  view first: u64 returns u64
+ if equal(expected,
+   store.none_here) then
+  return store.unknown;
+ end if
+ if equal(expected, store.unknown) then
+  return store.unknown;
+ end if
+ if equal(first, store.unknown) then
+  return store.unknown;
+ end if
+ return store.array_of(edit check,
+   size: count, element: first);
+end function
+
+// A path used as a value: its root's
+// type, through each part after the
+// root.
+public function path_value
+  takes edit check: program.checker,
+  view found: nodes.node returns u64
+  recurses value_depth
+ let root: u64 =
+   program.whole_token(check,
+   place: found.start);
+ let start: program.range =
+   root_type(edit check, found, root);
+ mutable type: u64 = start.first;
+ mutable index: u64 = 0;
+ mutable part: nodes.node_id =
+   found.first;
+ while not_equal(part, nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check, place: part);
+  if greater_or_equal(index,
+    start.last) then
+   set type to part_type(edit check,
+     found: here, type);
+  end if
+  set index to add(index, 1);
+  set part to here.next;
+ end while
+ return type;
+end function
+
+// The type of a path's root named at
+// whole token root, and how many of
+// its parts name it too: a local, a
+// constant, or a choice's variant.
+function root_type
+  takes edit check: program.checker,
+  view found: nodes.node, view root: u64
+  returns program.range
+ if is_failure(check, place: root) then
+  return pair(first: check.failure_type,
+    count: 0);
+ end if
+ let local: u64 =
+   local_type(check, name: root);
+ if not_equal(local,
+   store.none_here) then
+  return pair(first: local, count: 0);
+ end if
+ let item: u64 =
+   named.own_item(check, name: root);
+ if not_equal(item,
+   store.none_here) then
+  return item_root(edit check, item,
+    count: 0);
+ end if
+ let link: u64 =
+   named.use_named(check,
+   owner: check.module, name: root);
+ if not_equal(link,
+   store.none_here) then
+  return used_root(edit check, found,
+    link);
+ end if
+ let run: program.range =
+   program.bytes_at(check, place: root);
+ let owner_choice: u64 =
+   words.find_word(
+   list: language.choice_names,
+   text: check.text, first: run.first,
+   last: run.last);
+ if equal(owner_choice,
+   words.missing) then
+  return pair(first: store.unknown,
+    count: 0);
+ end if
+ return pair(
+   first: store.built_in_choice(
+   index: owner_choice), count: 1);
+end function
+
+// A type and a count, as a range.
+function pair
+  takes view first: u64, view count: u64
+  returns program.range
+ return make program.range(first,
+   last: count);
+end function
+
+// Whether whole token place is
+// `failure`, or the `fail` of
+// `otherwise fail;`.
+function is_failure
+  takes view check: program.checker,
+  view place: u64 returns bool
+ let found: lexer.token =
+   program.token_at(check, place);
+ if not_equal(found.kind,
+   lexer.token_kind.keyword) then
+  return false;
+ end if
+ if equal(found.word,
+   lexer.keyword.failure_word) then
+  return true;
+ end if
+ return equal(found.word,
+   lexer.keyword.fail_word);
+end function
+
+// A root that names item place, after
+// count parts: a constant's type, or a
+// choice's, whose variant is the next
+// part.
+function item_root
+  takes edit check: program.checker,
+  view item: u64, view count: u64
+  returns program.range
+ let found: program.item =
+   program.item_at(check, place: item);
+ if equal(found.kind,
+   nodes.node_kind.constant_item) then
+  return pair(
+    first: constant_type(edit check,
+    item), count);
+ end if
+ return pair(
+   first: written.item_full(edit check,
+   place: item), count: add(count, 1));
+end function
+
+// A root that names a module the module
+// being checked uses at link: its
+// first part names the item.
+function used_root
+  takes edit check: program.checker,
+  view found: nodes.node, view link: u64
+  returns program.range
+ let used: program.link =
+   named.link_at(check, place: link);
+ let part: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let name: u64 =
+   program.whole_token(check,
+   place: part.start);
+ let item: u64 =
+   named.item_named(check,
+   owner: used.target, name);
+ if equal(item, store.none_here) then
+  return pair(first: store.unknown,
+    count: 0);
+ end if
+ return item_root(edit check, item,
+   count: 1);
+end function
+
+// The type of constant item place: as
+// written, or for an array written
+// without its length, the length of
+// its value.
+public function constant_type
+  takes edit check: program.checker,
+  view item: u64 returns u64
+ let found: program.item =
+   program.item_at(check, place: item);
+ let item_node: nodes.node =
+   named.item_node(check, place: item);
+ let type_node: nodes.node =
+   named.node_of(check,
+   owner: found.module,
+   place: item_node.first);
+ let open_size: bool =
+   equal(type_node.name,
+   nodes.no_token);
+ let fixed_size: bool =
+   equal(type_node.kind,
+   nodes.node_kind.array_type);
+ if not(and(open_size, fixed_size)) then
+  return written.full_type(edit check,
+    owner: found.module,
+    node: item_node.first);
+ end if
+ let element: u64 =
+   written.full_type(edit check,
+   owner: found.module,
+   node: type_node.last);
+ let size: u64 =
+   inferred_length(check,
+   owner: found.module,
+   node: type_node.next);
+ if equal(size, 0) then
+  return store.unknown;
+ end if
+ return store.array_of(edit check, size,
+   element);
+end function
+
+// The length of a constant's value at
+// node of module owner: the elements
+// of `array(...)`, or the bytes of
+// `bytes_of(text: "...")`; 0 if it is
+// neither.
+public function inferred_length
+  takes view check: program.checker,
+  view owner: u64,
+  view node: nodes.node_id returns u64
+ let found: nodes.node =
+   named.node_of(check, owner,
+   place: node);
+ if equal(found.kind,
+   nodes.node_kind.array_value) then
+  return count_from(check, owner,
+    first: found.first);
+ end if
+ if not(
+   is_call_of(check, owner, found,
+   word: "bytes_of")) then
+  return 0;
+ end if
+ let callee: nodes.node =
+   named.node_of(check, owner,
+   place: found.first);
+ let argument: nodes.node =
+   named.node_of(check, owner,
+   place: callee.next);
+ let value: nodes.node =
+   named.node_of(check, owner,
+   place: argument.first);
+ if not_equal(value.kind,
+   nodes.node_kind.string) then
+  return 0;
+ end if
+ let whole: u64 =
+   named.token_in(check, owner,
+   place: value.start);
+ return text_length(check,
+   place: whole);
+end function
+
+// How many nodes there are from first
+// on, of module owner.
+function count_from
+  takes view check: program.checker,
+  view owner: u64,
+  view first: nodes.node_id returns u64
+ mutable count: u64 = 0;
+ mutable child: nodes.node_id = first;
+ while not_equal(child,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(check, owner,
+    place: child);
+  set count to add(count, 1);
+  set child to here.next;
+ end while
+ return count;
+end function
+
+// Whether found, of module owner, is a
+// call of the built-in named word.
+function is_call_of
+  takes view check: program.checker,
+  view owner: u64,
+  view found: nodes.node,
+  view word: slice of u8 returns bool
+ if not_equal(found.kind,
+   nodes.node_kind.call) then
+  return false;
+ end if
+ let callee: nodes.node =
+   named.node_of(check, owner,
+   place: found.first);
+ if not_equal(callee.first,
+   nodes.no_node) then
+  return false;
+ end if
+ let whole: u64 =
+   named.token_in(check, owner,
+   place: callee.start);
+ let run: program.range =
+   program.bytes_at(check,
+   place: whole);
+ return program.text_is(check, run,
+   word);
+end function
+
+// How many bytes the string at whole
+// token place stands for: an escape is
+// one byte, `\u{...}` as many as its
+// code point takes in UTF-8.
+public function text_length
+  takes view check: program.checker,
+  view place: u64 returns u64
+ let run: program.range =
+   program.bytes_at(check, place);
+ mutable count: u64 = 0;
+ mutable here: u64 = add(run.first, 1);
+ let last: u64 = subtract(run.last, 1);
+ while less(here, last) do
+  let letter: u8 =
+    check.text at here otherwise
+   return count;
+  end otherwise
+  set here to add(here, 1);
+  if equal(letter, '\\') then
+   let code: program.range =
+     escape_at(check, place: here);
+   set count to add(count, code.first);
+   set here to code.last;
+  else
+   set count to add(count, 1);
+  end if
+ end while
+ return count;
+end function
+
+// The escape whose letter is at place:
+// how many bytes it stands for, and
+// where it ends.
+function escape_at
+  takes view check: program.checker,
+  view place: u64 returns program.range
+ let letter: u8 =
+   check.text at place otherwise
+  return make program.range(first: 1,
+    last: add(place, 1));
+ end otherwise
+ if not_equal(letter, 'u') then
+  return make program.range(first: 1,
+    last: add(place, 1));
+ end if
+ mutable point: u64 = 0;
+ mutable here: u64 = add(place, 2);
+ while true do
+  let digit: u8 =
+    check.text at here otherwise
+   break;
+  end otherwise
+  set here to add(here, 1);
+  if equal(digit, '}') then
+   break;
+  end if
+  set point to add(multiply(point, 16),
+    digit_value(digit));
+ end while
+ return make program.range(
+   first: point_size(point),
+   last: here);
+end function
+
+// The value of a hexadecimal digit.
+function digit_value
+  takes view digit: u8 returns u64
+ if less_or_equal(digit, '9') then
+  return convert subtract(digit,
+    '0') to u64;
+ end if
+ let over: u8 = subtract(digit, 'a');
+ return add(convert over to u64, 10);
+end function
+
+// How many bytes code point point takes
+// in UTF-8.
+function point_size
+  takes view point: u64 returns u64
+ if less(point, 128) then
+  return 1;
+ end if
+ if less(point, 2_048) then
+  return 2;
+ end if
+ if less(point, 65_536) then
+  return 3;
+ end if
+ return 4;
+end function
+
+// The type after one part of a path:
+// a field's, an element's, or a slice
+// of the elements.
+function part_type
+  takes edit check: program.checker,
+  view found: nodes.node, view type: u64
+  returns u64 recurses value_depth
+ match found.kind
+  when nodes.node_kind.field_part then
+   let name: u64 =
+     program.whole_token(check,
+     place: found.start);
+   return written.field_type(edit check,
+     type, name);
+  when nodes.node_kind.index_part then
+   _ =
+     value_of(edit check,
+     node: found.first,
+     expected: store.u64_type);
+   return element_or_unknown(check,
+     type);
+  when nodes.node_kind.slice_part then
+   _ =
+     value_of(edit check,
+     node: found.first,
+     expected: store.u64_type);
+   _ =
+     value_of(edit check,
+     node: found.last,
+     expected: store.u64_type);
+   return store.slice_of(edit check,
+     element: element_or_unknown(check,
+     type));
+  else
+ end match
+ return store.unknown;
+end function
+
+// The element of an array or a slice,
+// or unknown.
+function element_or_unknown
+  takes view check: program.checker,
+  view type: u64 returns u64
+ let element: u64 =
+   store.element_of(check, type);
+ if equal(element, store.none_here) then
+  return store.unknown;
+ end if
+ return element;
+end function
+
+// A call: a struct literal, a negative
+// literal, a function's or a
+// built-in's.
+function call_value
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view expected: u64 returns u64
+  recurses value_depth
+ if written.after_word(check,
+   owner: check.module,
+   place: found.start,
+   word: lexer.keyword.make_word) then
+  return made_value(edit check, found);
+ end if
+ let literal: nodes.node_id =
+   negative_literal(check, found);
+ if not_equal(literal,
+   nodes.no_node) then
+  return negative_value(edit check,
+    inner: literal, expected);
+ end if
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let root: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ if not_equal(callee.first,
+   nodes.no_node) then
+  let used: u64 =
+    used_function(check, callee, root);
+  return user_call(edit check, found,
+    item: used);
+ end if
+ let item: u64 =
+   named.own_item(check, name: root);
+ if not_equal(item,
+   store.none_here) then
+  return user_call(edit check, found,
+    item);
+ end if
+ let run: program.range =
+   program.bytes_at(check, place: root);
+ let entry: u64 =
+   forms.entry_named(check, run);
+ return built_in_call(edit check, found,
+   entry, expected);
+end function
+
+// The function of another module a
+// callee names: `module.function`.
+function used_function
+  takes view check: program.checker,
+  view callee: nodes.node,
+  view root: u64 returns u64
+ let target: u64 =
+   named.used_module(check, name: root);
+ if equal(target, store.none_here) then
+  return store.none_here;
+ end if
+ let part: nodes.node =
+   program.node_of(check,
+   place: callee.first);
+ let name: u64 =
+   program.whole_token(check,
+   place: part.start);
+ return named.item_named(check,
+   owner: target, name);
+end function
+
+// The value of `negate(N)` where N is a
+// literal: its node, or no_node if the
+// call isn't one.
+public function negative_literal
+  takes view check: program.checker,
+  view found: nodes.node
+  returns nodes.node_id
+ if not(
+   is_call_of(check,
+   owner: check.module, found,
+   word: "negate")) then
+  return nodes.no_node;
+ end if
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ if equal(callee.next,
+   nodes.no_node) then
+  return nodes.no_node;
+ end if
+ let argument: nodes.node =
+   program.node_of(check,
+   place: callee.next);
+ if not_equal(argument.next,
+   nodes.no_node) then
+  return nodes.no_node;
+ end if
+ if has_mode(check, argument) then
+  return nodes.no_node;
+ end if
+ let value: nodes.node =
+   program.node_of(check,
+   place: argument.first);
+ let whole: bool =
+   equal(value.kind,
+   nodes.node_kind.integer);
+ if or(whole,
+   equal(value.kind,
+   nodes.node_kind.float)) then
+  return argument.first;
+ end if
+ return nodes.no_node;
+end function
+
+// Whether argument is written with
+// `edit` or `sink`.
+function has_mode
+  takes view check: program.checker,
+  view argument: nodes.node returns bool
+ let first: lexer.token =
+   program.token_of(check,
+   place: argument.start);
+ if not_equal(first.kind,
+   lexer.token_kind.keyword) then
+  return false;
+ end if
+ let is_edit: bool =
+   equal(first.word,
+   lexer.keyword.edit_word);
+ return or(is_edit,
+   equal(first.word,
+   lexer.keyword.sink_word));
+end function
+
+// `negate(N)` of a literal at node
+// inner: a literal itself, the type
+// expected; N has that type too.
+function negative_value
+  takes edit check: program.checker,
+  view inner: nodes.node_id,
+  view expected: u64 returns u64
+ let found: nodes.node =
+   program.node_of(check, place: inner);
+ mutable type: u64 =
+   whole_type_where(check, expected);
+ if equal(found.kind,
+   nodes.node_kind.float) then
+  set type to fraction_type_where(check,
+    expected);
+ end if
+ keep_type(edit check, node: inner,
+   type);
+ return type;
+end function
+
+// The value of argument number place of
+// a call, or no_node.
+public function argument_value
+  takes view check: program.checker,
+  view found: nodes.node,
+  view place: u64 returns nodes.node_id
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ mutable argument: nodes.node_id =
+   callee.next;
+ for index in 0 until place do
+  _ = index;
+  let here: nodes.node =
+    program.node_of(check,
+    place: argument);
+  set argument to here.next;
+ end for
+ if equal(argument, nodes.no_node) then
+  return nodes.no_node;
+ end if
+ let at_place: nodes.node =
+   program.node_of(check,
+   place: argument);
+ return at_place.first;
+end function
+
+// How many arguments a call has.
+public function arguments_of
+  takes view check: program.checker,
+  view found: nodes.node returns u64
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ return count_from(check,
+   owner: check.module,
+   first: callee.next);
+end function
+
+// A call of function item place: each
+// argument has its parameter's type;
+// the call, the result's.
+function user_call
+  takes edit check: program.checker,
+  view found: nodes.node, view item: u64
+  returns u64 recurses value_depth
+ if equal(item, store.none_here) then
+  return store.unknown;
+ end if
+ let owner: program.item =
+   program.item_at(check, place: item);
+ let item_node: nodes.node =
+   named.item_node(check, place: item);
+ mutable result: u64 = store.void_type;
+ mutable place: u64 = 0;
+ mutable child: nodes.node_id =
+   item_node.first;
+ while not_equal(child,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(check,
+    owner: owner.module, place: child);
+  if equal(here.kind,
+    nodes.node_kind.parameter) then
+   let type: u64 =
+     written.full_type(edit check,
+     owner: owner.module,
+     node: here.first);
+   argument_typed(edit check, found,
+     place, expected: type);
+   set place to add(place, 1);
+  else_if equal(here.kind,
+    nodes.node_kind.result_type) then
+   set result to written.full_type(
+     edit check, owner: owner.module,
+     node: here.first);
+  end if
+  set child to here.next;
+ end while
+ return result;
+end function
+
+// Argument number place of a call,
+// where expected is expected, if there
+// is one.
+function argument_typed
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view place: u64, view expected: u64
+  recurses value_depth
+ let value: nodes.node_id =
+   argument_value(check, found, place);
+ if equal(value, nodes.no_node) then
+  return;
+ end if
+ _ =
+   value_of(edit check, node: value,
+   expected);
+end function
+
+// A call of the built-in of entry.
+function built_in_call
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view entry: u64, view expected: u64
+  returns u64 recurses value_depth
+ if equal(entry, store.none_here) then
+  return store.unknown;
+ end if
+ match forms.kind_of(entry)
+  when forms.built_in_kind.shared then
+   return shared_call(edit check, found,
+     entry, expected);
+  when forms.built_in_kind.fixed then
+   return fixed_call(edit check, found,
+     entry);
+  when forms.built_in_kind.special then
+   return special_call(edit check,
+     found, entry, expected);
+ end match
+end function
+
+// A built-in with fixed parameters.
+function fixed_call
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view entry: u64 returns u64
+  recurses value_depth
+ let count: u64 =
+   forms.parameter_count(entry);
+ for place in 0 until count do
+  let type: u64 =
+    forms.parameter_type(edit check,
+    entry, place);
+  argument_typed(edit check, found,
+    place, expected: type);
+ end for
+ return forms.fixed_result(edit check,
+   entry);
+end function
+
+// An operation whose arguments share a
+// type (SPEC.md sections 5.2 and 6):
+// the first argument with a type of its
+// own gives it, else the type expected,
+// else the first literal's.
+function shared_call
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view entry: u64, view expected: u64
+  returns u64 recurses value_depth
+ let count: u64 =
+   arguments_of(check, found);
+ let hint: u64 =
+   hint_of(check, entry, expected);
+ let first: u64 =
+   first_typed(check, found, count);
+ mutable shared: u64 = hint;
+ if not_equal(first,
+   store.none_here) then
+  set shared to first_shared(edit check,
+    found, first, hint);
+ else_if equal(hint,
+   store.none_here) then
+  set shared to default_of(check,
+    node: argument_value(check, found,
+    place: 0));
+ end if
+ for place in 0 until count do
+  if not_equal(place, first) then
+   shared_argument(edit check, found,
+     place, shared);
+  end if
+ end for
+ return shared_result(check, found,
+   entry, typed: first, shared);
+end function
+
+// The type expected, if an operation
+// that gives its arguments' type may
+// take it; else none_here.
+function hint_of
+  takes view check: program.checker,
+  view entry: u64, view expected: u64
+  returns u64
+ if not_equal(forms.result_of(entry),
+   0) then
+  return store.none_here;
+ end if
+ if equal(expected,
+   store.none_here) then
+  return store.none_here;
+ end if
+ if accepts(check,
+   group: forms.group_of(entry),
+   type: expected) then
+  return expected;
+ end if
+ return store.none_here;
+end function
+
+// The first argument, not a string,
+// with a type of its own, or
+// none_here.
+function first_typed
+  takes view check: program.checker,
+  view found: nodes.node,
+  view count: u64 returns u64
+ for place in 0 until count do
+  let value: nodes.node_id =
+    argument_value(check, found, place);
+  let here: nodes.node =
+    program.node_of(check,
+    place: value);
+  let text: bool =
+    equal(here.kind,
+    nodes.node_kind.string);
+  let literal: bool =
+    untyped(check, node: value);
+  if not(or(text, literal)) then
+   return place;
+  end if
+ end for
+ return store.none_here;
+end function
+
+// The type the first argument with one
+// gives the others: none, `fill` and
+// array literals take i64 if nothing
+// else is expected.
+function first_shared
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view first: u64, view hint: u64
+  returns u64 recurses value_depth
+ let value: nodes.node_id =
+   argument_value(check, found,
+   place: first);
+ mutable context: u64 = hint;
+ if and(equal(hint, store.none_here),
+   wants_context(check,
+   node: value)) then
+  set context to store.i64_type;
+ end if
+ return value_of(edit check,
+   node: value, expected: context);
+end function
+
+// Argument place of an operation: a
+// string has no type here.
+function shared_argument
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view place: u64, view shared: u64
+  recurses value_depth
+ let value: nodes.node_id =
+   argument_value(check, found, place);
+ let here: nodes.node =
+   program.node_of(check, place: value);
+ if equal(here.kind,
+   nodes.node_kind.string) then
+  keep_type(edit check, node: value,
+    type: store.unknown);
+  return;
+ end if
+ _ =
+   value_of(edit check, node: value,
+   expected: shared);
+end function
+
+// What an operation gives: its
+// arguments' type, bool or void.
+function shared_result
+  takes view check: program.checker,
+  view found: nodes.node,
+  view entry: u64, view typed: u64,
+  view shared: u64 returns u64
+ match forms.result_of(entry)
+  when 1 then
+   return store.bool_type;
+  when 2 then
+   return store.void_type;
+  else
+ end match
+ let untyped_all: bool =
+   equal(typed, store.none_here);
+ if and(untyped_all,
+   not_equal(shared,
+   store.none_here)) then
+  return shared;
+ end if
+ let first: u64 =
+   noted(check,
+   node: argument_value(check, found,
+   place: 0));
+ if equal(first, store.none_here) then
+  return store.unknown;
+ end if
+ return first;
+end function
+
+// Whether an operation of group, by its
+// place in forms.group_names, takes
+// type.
+function accepts
+  takes view check: program.checker,
+  view group: u64, view type: u64
+  returns bool
+ match group
+  when 0 then
+   return store.is_number(check, type);
+  when 1 then
+   return store.is_integer(check, type);
+  when 2 then
+   return store.is_unsigned(check,
+     type);
+  when 3 then
+   let signed: bool =
+     store.is_signed(check, type);
+   return or(signed,
+     store.is_float(check, type));
+  when 4 then
+   return store.is_float(check, type);
+  when 5 then
+   return equatable(check, type);
+  else
+ end match
+ let truth: bool =
+   equal(type, store.bool_type);
+ return or(truth,
+   store.is_integer(check, type));
+end function
+
+// Whether `equal` takes type: a
+// number, bool or a choice.
+function equatable
+  takes view check: program.checker,
+  view type: u64 returns bool
+ if store.is_number(check, type) then
+  return true;
+ end if
+ if equal(type, store.bool_type) then
+  return true;
+ end if
+ return store.is_form(check, type,
+   form: program.type_form.choice_form);
+end function
+
+// Whether the value at node has no type
+// of its own (SPEC.md section 5.2): a
+// literal, or an operation that gives
+// its arguments' type with only such
+// arguments.
+public function untyped
+  takes view check: program.checker,
+  view node: nodes.node_id returns bool
+  recurses literal_depth
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ if is_literal(check, found) then
+  return true;
+ end if
+ if not_equal(found.kind,
+   nodes.node_kind.call) then
+  return false;
+ end if
+ let entry: u64 =
+   operation_entry(check, found);
+ if equal(entry, store.none_here) then
+  return false;
+ end if
+ if not_equal(forms.result_of(entry),
+   0) then
+  return false;
+ end if
+ let count: u64 =
+   arguments_of(check, found);
+ let arity: u64 = forms.arity_of(entry);
+ if or(equal(count, 0),
+   not_equal(count, arity)) then
+  return false;
+ end if
+ return untyped_arguments(check, found,
+   count);
+end function
+
+// Whether each of a call's count
+// arguments is untyped and written
+// without a mode.
+function untyped_arguments
+  takes view check: program.checker,
+  view found: nodes.node,
+  view count: u64 returns bool
+  recurses literal_depth
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ mutable argument: nodes.node_id =
+   callee.next;
+ for place in 0 until count do
+  _ = place;
+  let here: nodes.node =
+    program.node_of(check,
+    place: argument);
+  if has_mode(check,
+    argument: here) then
+   return false;
+  end if
+  if not(
+    untyped(check,
+    node: here.first)) then
+   return false;
+  end if
+  set argument to here.next;
+ end for
+ return true;
+end function
+
+// The entry of the operation a call
+// names with no module, if it is one
+// whose arguments share a type; else
+// none_here.
+function operation_entry
+  takes view check: program.checker,
+  view found: nodes.node returns u64
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ if not_equal(callee.first,
+   nodes.no_node) then
+  return store.none_here;
+ end if
+ let root: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ let run: program.range =
+   program.bytes_at(check, place: root);
+ let entry: u64 =
+   forms.entry_named(check, run);
+ if equal(entry, store.none_here) then
+  return entry;
+ end if
+ if equal(forms.kind_of(entry),
+   forms.built_in_kind.shared) then
+  return entry;
+ end if
+ return store.none_here;
+end function
+
+// Whether found is a literal: a number,
+// or `negate` of one.
+function is_literal
+  takes view check: program.checker,
+  view found: nodes.node returns bool
+ match found.kind
+  when nodes.node_kind.integer,
+    nodes.node_kind.float then
+   return true;
+  when nodes.node_kind.call then
+   return not_equal(
+     negative_literal(check, found),
+     nodes.no_node);
+  else
+ end match
+ return false;
+end function
+
+// Whether the value at node takes its
+// type from where it is: `none`,
+// `fill(...)` or an array literal.
+function wants_context
+  takes view check: program.checker,
+  view node: nodes.node_id returns bool
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ match found.kind
+  when nodes.node_kind.nothing,
+    nodes.node_kind.array_value then
+   return true;
+  when nodes.node_kind.call then
+   return is_call_of(check,
+     owner: check.module, found,
+     word: "fill");
+  else
+ end match
+ return false;
+end function
+
+// The type an untyped value at node has
+// where nothing is expected: its first
+// literal's, i64 or f64; none_here if
+// it isn't untyped.
+function default_of
+  takes view check: program.checker,
+  view node: nodes.node_id returns u64
+  recurses literal_depth
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ mutable literal: nodes.node = found;
+ let inner: nodes.node_id =
+   negative_literal(check, found);
+ if not_equal(inner, nodes.no_node) then
+  set literal to program.node_of(check,
+    place: inner);
+ end if
+ match literal.kind
+  when nodes.node_kind.integer then
+   return store.i64_type;
+  when nodes.node_kind.float then
+   return store.f64_type;
+  else
+ end match
+ if not(untyped(check, node)) then
+  return store.none_here;
+ end if
+ return default_of(check,
+   node: argument_value(check, found,
+   place: 0));
+end function
+
+// The built-ins the checks know by
+// name: their arguments and what they
+// give.
+function special_call
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view entry: u64, view expected: u64
+  returns u64 recurses value_depth
+ let index: u64 =
+   forms.index_in(list: special_names,
+   start: entry);
+ match index
+  when 0 then
+   return print_call(edit check, found);
+  when 1, 2 then
+   return length_call(edit check, found,
+     index);
+  when 3 then
+   return swap_call(edit check, found);
+  when 4 then
+   return bytes_value(edit check,
+     found);
+  when 5 then
+   return filled(edit check, found,
+     expected);
+  when 6 then
+   return take_call(edit check, found,
+     expected);
+  else
+ end match
+ return queue_call(edit check, found,
+   index: subtract(index, 7), expected);
+end function
+
+// The built-ins special_call knows, in
+// its order: then the queue's and the
+// table's.
+constant special_names: array of u8 =
+  bytes_of(
+  text: "print length is_some swap_elements bytes_of fill region_take queue_create queue_send queue_receive queue_release table_create table_put table_find table_release");
+
+// `print(text: ...)`: a string, or a
+// value of no number type.
+function print_call
+  takes edit check: program.checker,
+  view found: nodes.node returns u64
+  recurses value_depth
+ text_argument(edit check, found);
+ return store.void_type;
+end function
+
+// The first argument of print or
+// bytes_of: a string as itself, else
+// a value of no number type.
+function text_argument
+  takes edit check: program.checker,
+  view found: nodes.node
+  recurses value_depth
+ let value: nodes.node_id =
+   argument_value(check, found,
+   place: 0);
+ let here: nodes.node =
+   program.node_of(check, place: value);
+ if equal(here.kind,
+   nodes.node_kind.string) then
+  keep_type(edit check, node: value,
+    type: store.text_type);
+  return;
+ end if
+ _ =
+   value_of(edit check, node: value,
+   expected: store.void_type);
+end function
+
+// `length(...)`, index 1, and
+// `is_some(...)`, index 2.
+function length_call
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view index: u64 returns u64
+  recurses value_depth
+ argument_typed(edit check, found,
+   place: 0, expected: store.void_type);
+ if equal(index, 1) then
+  return store.u64_type;
+ end if
+ return store.bool_type;
+end function
+
+// `swap_elements(...)`: the values,
+// then two indexes.
+function swap_call
+  takes edit check: program.checker,
+  view found: nodes.node returns u64
+  recurses value_depth
+ argument_typed(edit check, found,
+   place: 0, expected: store.void_type);
+ argument_typed(edit check, found,
+   place: 1, expected: store.u64_type);
+ argument_typed(edit check, found,
+   place: 2, expected: store.u64_type);
+ return store.void_type;
+end function
+
+// `bytes_of(text: "...")`: an array of
+// the string's bytes.
+function bytes_value
+  takes edit check: program.checker,
+  view found: nodes.node returns u64
+  recurses value_depth
+ text_argument(edit check, found);
+ let value: nodes.node_id =
+   argument_value(check, found,
+   place: 0);
+ let here: nodes.node =
+   program.node_of(check, place: value);
+ if not_equal(here.kind,
+   nodes.node_kind.string) then
+  return store.unknown;
+ end if
+ let whole: u64 =
+   program.whole_token(check,
+   place: here.start);
+ let size: u64 =
+   text_length(check, place: whole);
+ if equal(size, 0) then
+  return store.unknown;
+ end if
+ return store.array_of(edit check, size,
+   element: store.u8_type);
+end function
+
+// `fill(value)`: the array expected.
+function filled
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view expected: u64 returns u64
+  recurses value_depth
+ if store.is_form(check, type: expected,
+   form: program.type_form.array_form)
+   then
+  argument_typed(edit check, found,
+    place: 0,
+    expected: store.inner_of(check,
+    type: expected));
+  return expected;
+ end if
+ if equal(expected, store.unknown) then
+  argument_typed(edit check, found,
+    place: 0, expected);
+  return store.unknown;
+ end if
+ argument_typed(edit check, found,
+   place: 0, expected: store.none_here);
+ if equal(expected,
+   store.none_here) then
+  return store.unknown;
+ end if
+ return store.filled_type;
+end function
+
+// `region_take(...)`: the slice
+// expected.
+function take_call
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view expected: u64 returns u64
+  recurses value_depth
+ argument_typed(edit check, found,
+   place: 0,
+   expected: store.region_type);
+ argument_typed(edit check, found,
+   place: 1, expected: store.u64_type);
+ if store.is_form(check, type: expected,
+   form: program.type_form.slice_form)
+   then
+  return expected;
+ end if
+ return store.unknown;
+end function
+
+// The queue's built-ins, index 0 to 3,
+// and the table's, 4 to 7: a queue or
+// a table, a key and a message, as
+// each takes them.
+function queue_call
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view index: u64, view expected: u64
+  returns u64 recurses value_depth
+ let keyed: bool =
+   greater_or_equal(index, 4);
+ let action: u64 = remainder(index, 4);
+ if equal(action, 0) then
+  argument_typed(edit check, found,
+    place: 0, expected: store.u64_type);
+  return create_result(check, expected,
+    keyed);
+ end if
+ let holder: u64 =
+   held_queue(check, found, keyed);
+ argument_typed(edit check, found,
+   place: 0, expected: holder);
+ let message: u64 =
+   store.inner_of(check, type: holder);
+ let bytes: u64 =
+   store.slice_of(edit check,
+   element: store.u8_type);
+ if keyed then
+  table_arguments(edit check, found,
+    action, bytes, message);
+ else_if equal(action, 1) then
+  argument_typed(edit check, found,
+    place: 1, expected: message);
+ end if
+ return queue_result(edit check, action,
+   message);
+end function
+
+// The key and value of table_put,
+// action 1, and table_find, action 2.
+function table_arguments
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view action: u64, view bytes: u64,
+  view message: u64 recurses value_depth
+ if equal(action, 3) then
+  return;
+ end if
+ argument_typed(edit check, found,
+   place: 1, expected: bytes);
+ if equal(action, 1) then
+  argument_typed(edit check, found,
+    place: 2, expected: message);
+ end if
+end function
+
+// What queue_create or table_create
+// gives: the queue or table expected.
+function create_result
+  takes view check: program.checker,
+  view expected: u64, view keyed: bool
+  returns u64
+ mutable form: program.type_form =
+   program.type_form.queue_form;
+ if keyed then
+  set form to
+    program.type_form.table_form;
+ end if
+ if store.is_form(check, type: expected,
+   form) then
+  return expected;
+ end if
+ return store.unknown;
+end function
+
+// The queue or table a call's first
+// argument is, if it is a local of
+// one; else unknown.
+function held_queue
+  takes view check: program.checker,
+  view found: nodes.node,
+  view keyed: bool returns u64
+ let value: nodes.node_id =
+   argument_value(check, found,
+   place: 0);
+ let here: nodes.node =
+   program.node_of(check, place: value);
+ if not_equal(here.kind,
+   nodes.node_kind.path) then
+  return store.unknown;
+ end if
+ if not_equal(here.first,
+   nodes.no_node) then
+  return store.unknown;
+ end if
+ let name: u64 =
+   program.whole_token(check,
+   place: here.start);
+ let type: u64 =
+   local_type(check, name);
+ if equal(type, store.none_here) then
+  return store.unknown;
+ end if
+ if create_fits(check, type, keyed) then
+  return type;
+ end if
+ return store.unknown;
+end function
+
+// Whether type is a queue, or with
+// table, a table.
+function create_fits
+  takes view check: program.checker,
+  view type: u64, view keyed: bool
+  returns bool
+ if keyed then
+  return store.is_form(check, type,
+    form: program.type_form.table_form);
+ end if
+ return store.is_form(check, type,
+   form: program.type_form.queue_form);
+end function
+
+// What the queue's and table's action
+// gives: nothing for sending, putting
+// and releasing; an optional message
+// for receiving and finding.
+function queue_result
+  takes edit check: program.checker,
+  view action: u64, view message: u64
+  returns u64
+ if not_equal(action, 2) then
+  return store.void_type;
+ end if
+ return store.optional_of(edit check,
+   inner: message);
+end function
+
+// `make NAME(...)`: a struct, or a
+// variant's data, whose fields have
+// the types written for them. It is
+// the struct's type, or the choice's.
+function made_value
+  takes edit check: program.checker,
+  view found: nodes.node returns u64
+  recurses value_depth
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let made: program.range =
+   made_types(edit check, callee);
+ mutable argument: nodes.node_id =
+   callee.next;
+ while not_equal(argument,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: argument);
+  field_value(edit check,
+    argument: here, fields: made.last);
+  set argument to here.next;
+ end while
+ return made.first;
+end function
+
+// One field's value in a `make`.
+function field_value
+  takes edit check: program.checker,
+  view argument: nodes.node,
+  view fields: u64 recurses value_depth
+ mutable label: nodes.token_id =
+   argument.name;
+ if equal(label, nodes.no_token) then
+  let value: nodes.node =
+    program.node_of(check,
+    place: argument.first);
+  set label to value.start;
+ end if
+ let name: u64 =
+   program.whole_token(check,
+   place: label);
+ let type: u64 =
+   written.field_type(edit check,
+   type: fields, name);
+ _ =
+   value_of(edit check,
+   node: argument.first,
+   expected: type);
+end function
+
+// What a `make` names: the type it
+// makes, and the type whose fields it
+// gives.
+function made_types
+  takes edit check: program.checker,
+  view callee: nodes.node
+  returns program.range
+ let root: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ let run: program.range =
+   program.bytes_at(check, place: root);
+ if program.text_is(check, run,
+   word: "midi_message") then
+  return both(type: store.message_type);
+ end if
+ mutable item: u64 =
+   named.own_item(check, name: root);
+ mutable part: nodes.node_id =
+   callee.first;
+ if equal(item, store.none_here) then
+  let target: u64 =
+    named.used_module(check,
+    name: root);
+  let first: nodes.node =
+    program.node_of(check, place: part);
+  let name: u64 =
+    program.whole_token(check,
+    place: first.start);
+  set item to named.item_named(check,
+    owner: target, name);
+  set part to first.next;
+ end if
+ if equal(item, store.none_here) then
+  return both(type: store.unknown);
+ end if
+ return item_made(edit check, item,
+   part);
+end function
+
+// A type that is made, and whose fields
+// it is.
+function both takes view type: u64
+  returns program.range
+ return make program.range(first: type,
+   last: type);
+end function
+
+// A `make` of item place: a struct, or
+// a choice whose variant the path part
+// at part names.
+function item_made
+  takes edit check: program.checker,
+  view item: u64,
+  view part: nodes.node_id
+  returns program.range
+ let type: u64 =
+   written.item_full(edit check,
+   place: item);
+ let found: program.item =
+   program.item_at(check, place: item);
+ if not_equal(found.kind,
+   nodes.node_kind.choice_item) then
+  return both(type);
+ end if
+ if equal(part, nodes.no_node) then
+  return both(type: store.unknown);
+ end if
+ let named_part: nodes.node =
+   program.node_of(check, place: part);
+ let variant: nodes.node_id =
+   variant_in(check, item,
+   name: program.whole_token(check,
+   place: named_part.start));
+ let data: u64 =
+   store.data_type(edit check, item,
+   variant: convert variant to u64);
+ return make program.range(first: type,
+   last: data);
+end function
+
+// The variant of choice item place
+// named like whole token name, or
+// no_node.
+public function variant_in
+  takes view check: program.checker,
+  view item: u64, view name: u64
+  returns nodes.node_id
+ let owner: program.item =
+   program.item_at(check, place: item);
+ let owner_choice: nodes.node =
+   named.item_node(check, place: item);
+ mutable variant: nodes.node_id =
+   owner_choice.first;
+ while not_equal(variant,
+   nodes.no_node) do
+  let found: nodes.node =
+    named.node_of(check,
+    owner: owner.module,
+    place: variant);
+  let whole: u64 =
+    named.token_in(check,
+    owner: owner.module,
+    place: found.name);
+  if program.same_name(check, one: name,
+    other: whole) then
+   return variant;
+  end if
+  set variant to found.next;
+ end while
+ return nodes.no_node;
+end function
+
+// The choice the call at node fails
+// with, or none_here.
+public function failure_of
+  takes edit check: program.checker,
+  view node: nodes.node_id returns u64
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ if not_equal(found.kind,
+   nodes.node_kind.call) then
+  return store.none_here;
+ end if
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let root: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ mutable item: u64 =
+   named.own_item(check, name: root);
+ if not_equal(callee.first,
+   nodes.no_node) then
+  set item to
+    used_function(check, callee, root);
+ end if
+ if not_equal(item,
+   store.none_here) then
+  return item_failure(edit check, item);
+ end if
+ let run: program.range =
+   program.bytes_at(check, place: root);
+ return built_in_failure(edit check,
+   run);
+end function
+
+// The choice function item place fails
+// with, or none_here.
+function item_failure
+  takes edit check: program.checker,
+  view item: u64 returns u64
+ let owner: program.item =
+   program.item_at(check, place: item);
+ let item_node: nodes.node =
+   named.item_node(check, place: item);
+ mutable child: nodes.node_id =
+   item_node.first;
+ while not_equal(child,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(check,
+    owner: owner.module, place: child);
+  if equal(here.kind,
+    nodes.node_kind.error_type) then
+   return written.full_type(edit check,
+     owner: owner.module,
+     node: here.first);
+  end if
+  set child to here.next;
+ end while
+ return store.none_here;
+end function
+
+// The choice the built-in named at run
+// fails with, or none_here.
+function built_in_failure
+  takes edit check: program.checker,
+  view run: program.range returns u64
+ let index: u64 =
+   words.find_word(
+   list: language.failing_names,
+   text: check.text, first: run.first,
+   last: run.last);
+ if equal(index, words.missing) then
+  return store.none_here;
+ end if
+ let start: u64 =
+   words.word_start(
+   list: language.failing_choices,
+   place: index);
+ let after: u64 =
+   words.word_end(
+   list: language.failing_choices,
+   start);
+ let owner_choice: u64 =
+   words.find_word(
+   list: language.choice_names,
+   text: language.failing_choices,
+   first: start, last: after);
+ return store.built_in_choice(
+   index: owner_choice);
+end function

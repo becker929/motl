@@ -29,3 +29,49 @@ taking: getting memory from a region
 unit: a function or a test, checked as one
 variant: one of a choice's options
 written: as the program's text has it
+void: the type of a call that gives no value
+form: what a type is made of, like an array or a struct
+truth: the type bool, true or false
+fraction: a float literal that has no type yet
+plain: a type with a number of its own, like i64 or bool
+widens: may be given where a wider type is declared, losing nothing
+holding: of a type with another type inside it
+element: one value of an array or a slice
+built: made by the language itself, not by a program
+signed: of an integer type that holds negative values
+unsigned: of an integer type that holds no negative values
+passes: may be given as a value of another type, like an array as a slice
+made: built, as a value or an entry is
+action: what a queue's or a table's built-in does to it
+arity: how many arguments an operation takes
+arm: one `when` of a match, with its block
+bound: one end of a range
+context: the type expected where a value is
+default: the type a literal has where no type is expected
+equatable: that `equal` takes
+escape: a backslash and what follows it in a string
+failing: that can fail
+group: the types an operation's arguments may be of
+handled: with a handler after it
+handler: the `otherwise` after a value, and its block
+hint: a type expected, which a literal may take
+inferred: worked out from a value, not written
+keyed: of a table, whose values are found by a key
+literal: a value written as itself, like 4 or "text"
+local: a parameter or variable of a function
+noted: kept for a node
+operation: a built-in whose arguments share a type
+shared: of the one type all of an operation's arguments have
+special: a built-in the checks know by name
+typed: having a type of its own
+untyped: having no type of its own, as a literal
+user: written in the program, not built in
+fits: is of a type that may be held where another is wanted
+declaration: a `let` or a `mutable` statement
+setting: a `set` statement
+returned: given back by a `return`
+branch: an `if`, an `else_if` or an `else` and its block
+keep: hold on to, for later
+where: at the place given, with the type given
+used: of another module, named by a `use` line
+link: a `use` line, which names a module

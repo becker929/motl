@@ -1,0 +1,688 @@
+// store: every type a value can have,
+// each kept once and known by its
+// number, as rust/src/types.rs has
+// them. The plain types have numbers
+// of their own, from unknown to the
+// built-in choices; an array, a slice,
+// an optional, a queue, a table and an
+// item's type are listed when first
+// met.
+use names.language;
+use names.program;
+
+// Not a type: past every list.
+public constant none_here: u64 =
+  18_446_744_073_709_551_615;
+
+// A type already reported as an error:
+// it fits everywhere, so it causes no
+// more errors.
+public constant unknown: u64 = 0;
+
+// i8 to u64 are the integer types, by
+// their place in integer_names.
+public constant integer_names: array of u8 =
+  bytes_of(
+  text: "i8 i16 i32 i64 u8 u16 u32 u64");
+
+// The first integer type, i8.
+constant first_integer: u64 = 1;
+
+// u8, u64 and i64, the integer types
+// asked for by name most.
+public constant u8_type: u64 = 5;
+
+public constant u64_type: u64 = 8;
+
+public constant i64_type: u64 = 4;
+
+// The floats, bool and void.
+public constant f32_type: u64 = 9;
+
+public constant f64_type: u64 = 10;
+
+public constant bool_type: u64 = 11;
+
+public constant void_type: u64 = 12;
+
+// The kinds of literal that have no
+// type yet: a string, a whole number, a
+// float, `none` and `fill(...)` where
+// no optional or array is wanted.
+public constant text_type: u64 = 13;
+
+public constant whole_type: u64 = 14;
+
+public constant fraction_type: u64 = 15;
+
+public constant none_type: u64 = 16;
+
+public constant filled_type: u64 = 17;
+
+// The first handle, by its place in
+// language.handle_names: file to midi.
+constant first_handle: u64 = 18;
+
+// region, the handle memory is taken
+// from.
+public constant region_type: u64 = 22;
+
+// The built-in struct midi_message.
+public constant message_type: u64 = 25;
+
+// The first built-in choice, by its
+// place in language.choice_names.
+constant first_choice: u64 = 26;
+
+// How many types have numbers of their
+// own.
+constant plain_count: u64 = 37;
+
+// Fills the plain types, and forgets
+// the rest.
+public function fill_plain
+  takes edit check: program.checker
+ set check.type_count to 0;
+ add_entry(edit check,
+   form: program.type_form.unknown,
+   size: 0);
+ for kind in 0 until 8 do
+  add_entry(edit check,
+    form: program.type_form.integer,
+    size: kind);
+ end for
+ add_entry(edit check,
+   form: program.type_form.float,
+   size: 32);
+ add_entry(edit check,
+   form: program.type_form.float,
+   size: 64);
+ add_plain(edit check);
+ for kind in 0 until 7 do
+  add_entry(edit check,
+    form: program.type_form.handle,
+    size: kind);
+ end for
+ add_entry(edit check,
+   form: program.type_form.struct_form,
+   size: 0);
+ for kind in 0 until 11 do
+  add_entry(edit check,
+    form: program.type_form.choice_form,
+    size: kind);
+ end for
+end function
+
+// bool, void and the literals' kinds,
+// in order.
+function add_plain
+  takes edit check: program.checker
+ add_entry(edit check,
+   form: program.type_form.truth,
+   size: 0);
+ add_entry(edit check,
+   form: program.type_form.nothing,
+   size: 0);
+ add_entry(edit check,
+   form: program.type_form.text,
+   size: 0);
+ add_entry(edit check,
+   form: program.type_form.whole,
+   size: 0);
+ add_entry(edit check,
+   form: program.type_form.fraction,
+   size: 0);
+ add_entry(edit check,
+   form: program.type_form.none_value,
+   size: 0);
+ add_entry(edit check,
+   form: program.type_form.filled,
+   size: 0);
+end function
+
+// Lists a plain type of form, with no
+// item and nothing inside.
+function add_entry
+  takes edit check: program.checker,
+  view form: program.type_form,
+  view size: u64
+ let made: program.type_entry =
+   make program.type_entry(form,
+   item: none_here, size,
+   inner: unknown);
+ put_entry(edit check, made);
+end function
+
+// Lists made last.
+function put_entry
+  takes edit check: program.checker,
+  view made: program.type_entry
+ set check.type_list at check.type_count to made otherwise
+  return;
+ end otherwise
+ set check.type_count to
+   add(check.type_count, 1);
+end function
+
+// The type that is made: its number,
+// listed if it is new.
+function type_of_entry
+  takes edit check: program.checker,
+  view made: program.type_entry
+  returns u64
+ for place in plain_count until check.type_count
+   do
+  let found: program.type_entry =
+    entry_of(check, type: place);
+  if same_entry(one: found,
+    other: made) then
+   return place;
+  end if
+ end for
+ let place: u64 = check.type_count;
+ put_entry(edit check, made);
+ if equal(check.type_count, place) then
+  return unknown;
+ end if
+ return place;
+end function
+
+// Whether two entries are the same
+// type.
+function same_entry
+  takes view one: program.type_entry,
+  view other: program.type_entry
+  returns bool
+ if not_equal(one.form, other.form) then
+  return false;
+ end if
+ if not_equal(one.item, other.item) then
+  return false;
+ end if
+ if not_equal(one.size, other.size) then
+  return false;
+ end if
+ return equal(one.inner, other.inner);
+end function
+
+// The entry of type: unknown's past the
+// list.
+public function entry_of
+  takes view check: program.checker,
+  view type: u64
+  returns program.type_entry
+ let found: program.type_entry =
+   check.type_list at type otherwise
+  return make program.type_entry(
+    form: program.type_form.unknown,
+    item: none_here, size: 0,
+    inner: unknown);
+ end otherwise
+ return found;
+end function
+
+// The form of type.
+public function form_of
+  takes view check: program.checker,
+  view type: u64
+  returns program.type_form
+ let found: program.type_entry =
+   entry_of(check, type);
+ return found.form;
+end function
+
+// A type with one inside it: a slice,
+// an optional, a queue or a table.
+public function holding
+  takes edit check: program.checker,
+  view form: program.type_form,
+  view inner: u64 returns u64
+ if equal(inner, unknown) then
+  return unknown;
+ end if
+ let made: program.type_entry =
+   make program.type_entry(form,
+   item: none_here, size: 0, inner);
+ return type_of_entry(edit check, made);
+end function
+
+// `slice of element`.
+public function slice_of
+  takes edit check: program.checker,
+  view element: u64 returns u64
+ return holding(edit check,
+   form: program.type_form.slice_form,
+   inner: element);
+end function
+
+// `optional inner`.
+public function optional_of
+  takes edit check: program.checker,
+  view inner: u64 returns u64
+ return holding(edit check,
+   form: program.type_form.optional_form,
+   inner);
+end function
+
+// `array size of element`.
+public function array_of
+  takes edit check: program.checker,
+  view size: u64, view element: u64
+  returns u64
+ if equal(element, unknown) then
+  return unknown;
+ end if
+ let made: program.type_entry =
+   make program.type_entry(
+   form: program.type_form.array_form,
+   item: none_here, size,
+   inner: element);
+ return type_of_entry(edit check, made);
+end function
+
+// The type that is item place: a
+// struct, a choice or a number type of
+// base, by its place in
+// integer_names.
+public function item_type
+  takes edit check: program.checker,
+  view form: program.type_form,
+  view item: u64, view base: u64
+  returns u64
+ let made: program.type_entry =
+   make program.type_entry(form, item,
+   size: base, inner: unknown);
+ return type_of_entry(edit check, made);
+end function
+
+// The data of the variant at node
+// variant of choice item place: a
+// struct of its own.
+public function data_type
+  takes edit check: program.checker,
+  view item: u64, view variant: u64
+  returns u64
+ let made: program.type_entry =
+   make program.type_entry(
+   form: program.type_form.data, item,
+   size: variant, inner: unknown);
+ return type_of_entry(edit check, made);
+end function
+
+// The integer type at place of
+// integer_names.
+public function integer_type
+  takes view kind: u64 returns u64
+ return add(first_integer, kind);
+end function
+
+// The handle at place of
+// language.handle_names.
+public function handle_type
+  takes view kind: u64 returns u64
+ return add(first_handle, kind);
+end function
+
+// The built-in choice at place of
+// language.choice_names.
+public function built_in_choice
+  takes view index: u64 returns u64
+ return add(first_choice, index);
+end function
+
+// Whether type is an integer: a plain
+// one or a number type.
+public function is_integer
+  takes view check: program.checker,
+  view type: u64 returns bool
+ let form: program.type_form =
+   form_of(check, type);
+ let plain: bool =
+   equal(form,
+   program.type_form.integer);
+ return or(plain,
+   equal(form,
+   program.type_form.number_form));
+end function
+
+// Whether type is a number type.
+public function is_number_type
+  takes view check: program.checker,
+  view type: u64 returns bool
+ return equal(form_of(check, type),
+   program.type_form.number_form);
+end function
+
+// Whether type is f32 or f64.
+public function is_float
+  takes view check: program.checker,
+  view type: u64 returns bool
+ return equal(form_of(check, type),
+   program.type_form.float);
+end function
+
+// Whether type is a number: an integer
+// or a float.
+public function is_number
+  takes view check: program.checker,
+  view type: u64 returns bool
+ if is_integer(check, type) then
+  return true;
+ end if
+ return is_float(check, type);
+end function
+
+// The place of an integer type's kind
+// in integer_names: i8 is 0 and u64
+// is 7. none_here for any other type.
+public function integer_kind
+  takes view check: program.checker,
+  view type: u64 returns u64
+ if not(is_integer(check, type)) then
+  return none_here;
+ end if
+ let found: program.type_entry =
+   entry_of(check, type);
+ return found.size;
+end function
+
+// Whether type is a signed integer.
+public function is_signed
+  takes view check: program.checker,
+  view type: u64 returns bool
+ return less(integer_kind(check, type),
+   4);
+end function
+
+// Whether type is an unsigned integer.
+public function is_unsigned
+  takes view check: program.checker,
+  view type: u64 returns bool
+ let kind: u64 =
+   integer_kind(check, type);
+ return and(greater_or_equal(kind, 4),
+   less(kind, 8));
+end function
+
+// How many bits a number type has: 0
+// for any other type.
+public function bits_of
+  takes view check: program.checker,
+  view type: u64 returns u64
+ let found: program.type_entry =
+   entry_of(check, type);
+ if is_float(check, type) then
+  return found.size;
+ end if
+ if not(is_integer(check, type)) then
+  return 0;
+ end if
+ let place: u64 =
+   remainder(found.size, 4);
+ return shift_left(8, place);
+end function
+
+// Whether a value of type may be given
+// where wanted is declared: the same
+// type, an integer that widens without
+// loss, f32 for f64, or unknown.
+public function widens
+  takes view check: program.checker,
+  view type: u64, view wanted: u64
+  returns bool
+ if equal(type, wanted) then
+  return true;
+ end if
+ if or(equal(type, unknown),
+   equal(wanted, unknown)) then
+  return true;
+ end if
+ if and(equal(type, f32_type),
+   equal(wanted, f64_type)) then
+  return true;
+ end if
+ let one: program.type_form =
+   form_of(check, type);
+ let other: program.type_form =
+   form_of(check, type: wanted);
+ let plain: bool =
+   equal(one,
+   program.type_form.integer);
+ if and(plain,
+   equal(other,
+   program.type_form.integer)) then
+  return kind_widens(check, type,
+    wanted);
+ end if
+ return false;
+end function
+
+// Whether the plain integer type type
+// widens to wanted without loss.
+function kind_widens
+  takes view check: program.checker,
+  view type: u64, view wanted: u64
+  returns bool
+ let from_signed: bool =
+   is_signed(check, type);
+ let to_signed: bool =
+   is_signed(check, type: wanted);
+ if and(from_signed,
+   not(to_signed)) then
+  return false;
+ end if
+ let from_bits: u64 =
+   bits_of(check, type);
+ return greater(
+   bits_of(check, type: wanted),
+   from_bits);
+end function
+
+// Whether type is a handle: a built-in
+// one, a queue or a table.
+public function is_handle
+  takes view check: program.checker,
+  view type: u64 returns bool
+ match form_of(check, type)
+  when program.type_form.handle,
+    program.type_form.queue_form,
+    program.type_form.table_form then
+   return true;
+  else
+ end match
+ return false;
+end function
+
+// The element of an array or a slice,
+// or none_here.
+public function element_of
+  takes view check: program.checker,
+  view type: u64 returns u64
+ match form_of(check, type)
+  when program.type_form.array_form,
+    program.type_form.slice_form then
+   let found: program.type_entry =
+     entry_of(check, type);
+   return found.inner;
+  else
+ end match
+ return none_here;
+end function
+
+// The type inside type: an array's or
+// a slice's element, or what an
+// optional, a queue or a table holds.
+public function inner_of
+  takes view check: program.checker,
+  view type: u64 returns u64
+ let found: program.type_entry =
+   entry_of(check, type);
+ return found.inner;
+end function
+
+// Whether type has form.
+public function is_form
+  takes view check: program.checker,
+  view type: u64,
+  view form: program.type_form
+  returns bool
+ return equal(form_of(check, type),
+   form);
+end function
+
+// Whether type is an array of the
+// element of the slice type wanted.
+public function array_passes
+  takes view check: program.checker,
+  view type: u64, view wanted: u64
+  returns bool
+ if not(
+   is_form(check, type,
+   form: program.type_form.array_form))
+   then
+  return false;
+ end if
+ if not(
+   is_form(check, type: wanted,
+   form: program.type_form.slice_form))
+   then
+  return false;
+ end if
+ return equal(inner_of(check, type),
+   inner_of(check, type: wanted));
+end function
+
+// The built-in handle named like the
+// text from first until last of
+// check.text, or none_here.
+public function handle_named
+  takes view check: program.checker,
+  view run: program.range returns u64
+ return named_in(check,
+   list: language.handle_names, run,
+   first: first_handle);
+end function
+
+// The plain type whose name in list,
+// counted from first, is the text at
+// run, or none_here.
+public function named_in
+  takes view check: program.checker,
+  view list: slice of u8,
+  view run: program.range,
+  view first: u64 returns u64
+ let place: u64 =
+   find_in(check, list, run);
+ if equal(place, none_here) then
+  return none_here;
+ end if
+ return add(first, place);
+end function
+
+// The place of the text at run in
+// list, or none_here.
+function find_in
+  takes view check: program.checker,
+  view list: slice of u8,
+  view run: program.range returns u64
+ mutable index: u64 = 0;
+ mutable start: u64 = 0;
+ let size: u64 = length(values: list);
+ while less(start, size) do
+  let after: u64 =
+    word_end(list, start);
+  if same_word(check, list, start,
+    after, run) then
+   return index;
+  end if
+  set index to add(index, 1);
+  set start to add(after, 1);
+ end while
+ return none_here;
+end function
+
+// Where the word of list at start ends.
+function word_end
+  takes view list: slice of u8,
+  view start: u64 returns u64
+ mutable after: u64 = start;
+ while less(after,
+   length(values: list)) do
+  let letter: u8 =
+    list at after otherwise
+   return after;
+  end otherwise
+  if equal(letter, ' ') then
+   return after;
+  end if
+  set after to add(after, 1);
+ end while
+ return after;
+end function
+
+// Whether the word of list from start
+// until after is the text at run.
+function same_word
+  takes view check: program.checker,
+  view list: slice of u8,
+  view start: u64, view after: u64,
+  view run: program.range returns bool
+ let size: u64 = subtract(after, start);
+ if not_equal(size,
+   subtract(run.last, run.first)) then
+  return false;
+ end if
+ for index in 0 until size do
+  let one: u8 =
+    list at add(start, index) otherwise
+   return false;
+  end otherwise
+  let other: u8 =
+    check.text at add(run.first,
+    index) otherwise
+   return false;
+  end otherwise
+  if not_equal(one, other) then
+   return false;
+  end if
+ end for
+ return true;
+end function
+
+// The plain type a built-in type's name
+// at run names: an integer, a float,
+// bool, a handle, midi_message or a
+// built-in choice; none_here if none.
+public function built_in_named
+  takes view check: program.checker,
+  view run: program.range returns u64
+ let integer: u64 =
+   named_in(check, list: integer_names,
+   run, first: first_integer);
+ if not_equal(integer, none_here) then
+  return integer;
+ end if
+ let other: u64 =
+   named_in(check, list: other_names,
+   run, first: f32_type);
+ if not_equal(other, none_here) then
+  return other;
+ end if
+ let handle: u64 =
+   handle_named(check, run);
+ if not_equal(handle, none_here) then
+  return handle;
+ end if
+ if program.text_is(check, run,
+   word: "midi_message") then
+  return message_type;
+ end if
+ return named_in(check,
+   list: language.choice_names, run,
+   first: first_choice);
+end function
+
+// f32, f64 and bool, whose numbers
+// follow one another.
+constant other_names: array of u8 =
+  bytes_of(text: "f32 f64 bool");

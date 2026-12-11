@@ -1,0 +1,293 @@
+// forms: what each built-in takes and
+// gives, read from the entries of
+// built_ins.built_in_forms. An entry
+// is known by where its name starts in
+// that text; its words follow, each
+// after one space, until `;`.
+use front.words;
+use names.language;
+use names.program;
+use built_ins;
+use store;
+
+// What a built-in is: an operation
+// whose arguments share a type, one
+// with fixed parameters, or one the
+// checks know by name.
+public choice built_in_kind
+ shared
+ fixed
+ special
+end choice
+
+// The groups of types an operation's
+// arguments may share, as entries name
+// them.
+public constant group_names: array of u8 =
+  bytes_of(
+  text: "number integer unsigned signed_or_float float equatable integer_or_bool");
+
+// What an operation gives: the shared
+// type, bool or nothing.
+public constant result_names: array of u8 =
+  bytes_of(text: "same bool void");
+
+// The plain types an entry names, in
+// the order of their numbers, from i8.
+constant plain_names: array of u8 =
+  bytes_of(
+  text: "i8 i16 i32 i64 u8 u16 u32 u64 f32 f64 bool void");
+
+// The entry of the built-in named like
+// the text at run, or none_here.
+public function entry_named
+  takes view check: program.checker,
+  view run: program.range returns u64
+ mutable start: u64 = 0;
+ let size: u64 =
+   length(
+   values: built_ins.built_in_forms);
+ while less(start, size) do
+  let after: u64 =
+    words.word_end(
+    list: built_ins.built_in_forms,
+    start);
+  if words.same_bytes(
+    list: built_ins.built_in_forms,
+    start, after, text: check.text,
+    first: run.first,
+    last: run.last) then
+   return start;
+  end if
+  set start to entry_end(start);
+ end while
+ return store.none_here;
+end function
+
+// Where the entry after the one at
+// start starts.
+function entry_end takes view start: u64
+  returns u64
+ mutable here: u64 = start;
+ let size: u64 =
+   length(
+   values: built_ins.built_in_forms);
+ while less(here, size) do
+  let letter: u8 =
+    built_ins.built_in_forms at here otherwise
+   return size;
+  end otherwise
+  set here to add(here, 1);
+  if equal(letter, ';') then
+   return add(here, 1);
+  end if
+ end while
+ return size;
+end function
+
+// Where the word count words after the
+// one at start starts.
+public function word_after
+  takes view start: u64, view count: u64
+  returns u64
+ mutable here: u64 = start;
+ for index in 0 until count do
+  _ = index;
+  let after: u64 =
+    words.word_end(
+    list: built_ins.built_in_forms,
+    start: here);
+  set here to add(after, 1);
+ end for
+ return here;
+end function
+
+// The place in list of the word at
+// start, or words.missing.
+public function index_in
+  takes view list: slice of u8,
+  view start: u64 returns u64
+ let after: u64 =
+   words.word_end(
+   list: built_ins.built_in_forms,
+   start);
+ return words.find_word(list,
+   text: built_ins.built_in_forms,
+   first: start, last: after);
+end function
+
+// What the built-in of entry is.
+public function kind_of
+  takes view entry: u64
+  returns built_in_kind
+ let start: u64 =
+   word_after(start: entry, count: 1);
+ let letter: u8 =
+   built_ins.built_in_forms at start otherwise
+  return built_in_kind.special;
+ end otherwise
+ if equal(letter, 'f') then
+  return built_in_kind.fixed;
+ end if
+ if equal(letter, 's') then
+  let next: u8 =
+    built_ins.built_in_forms at add(
+    start, 1) otherwise
+   return built_in_kind.special;
+  end otherwise
+  if equal(next, 'h') then
+   return built_in_kind.shared;
+  end if
+ end if
+ return built_in_kind.special;
+end function
+
+// An operation's group, by its place in
+// group_names.
+public function group_of
+  takes view entry: u64 returns u64
+ return index_in(list: group_names,
+   start: word_after(start: entry,
+   count: 2));
+end function
+
+// How many arguments an operation
+// takes.
+public function arity_of
+  takes view entry: u64 returns u64
+ let start: u64 =
+   word_after(start: entry, count: 3);
+ let letter: u8 =
+   built_ins.built_in_forms at start otherwise
+  return 0;
+ end otherwise
+ return convert subtract(letter,
+   '0') to u64;
+end function
+
+// What an operation gives, by its place
+// in result_names.
+public function result_of
+  takes view entry: u64 returns u64
+ return index_in(list: result_names,
+   start: word_after(start: entry,
+   count: 4));
+end function
+
+// The type a fixed built-in gives.
+public function fixed_result
+  takes edit check: program.checker,
+  view entry: u64 returns u64
+ return type_at(edit check,
+   start: word_after(start: entry,
+   count: 2));
+end function
+
+// The choice a fixed built-in fails
+// with, or none_here.
+public function fixed_failure
+  takes view entry: u64 returns u64
+ let start: u64 =
+   word_after(start: entry, count: 3);
+ let index: u64 =
+   index_in(list: language.choice_names,
+   start);
+ if equal(index, words.missing) then
+  return store.none_here;
+ end if
+ return store.built_in_choice(index);
+end function
+
+// How many parameters a fixed built-in
+// has.
+public function parameter_count
+  takes view entry: u64 returns u64
+ let first: u64 =
+   word_after(start: entry, count: 4);
+ let last: u64 =
+   entry_end(start: entry);
+ mutable count: u64 = 0;
+ for here in first until last do
+  let letter: u8 =
+    built_ins.built_in_forms at here otherwise
+   return count;
+  end otherwise
+  if equal(letter, ' ') then
+   set count to add(count, 1);
+  end if
+ end for
+ return divide_truncate(count, 2);
+end function
+
+// The type of parameter place of a
+// fixed built-in.
+public function parameter_type
+  takes edit check: program.checker,
+  view entry: u64, view place: u64
+  returns u64
+ let count: u64 =
+   add(5, multiply(place, 2));
+ return type_at(edit check,
+   start: word_after(start: entry,
+   count));
+end function
+
+// The type the word at start names.
+function type_at
+  takes edit check: program.checker,
+  view start: u64 returns u64
+ let plain: u64 =
+   index_in(list: plain_names, start);
+ if not_equal(plain, words.missing) then
+  return add(plain, 1);
+ end if
+ let handle: u64 =
+   index_in(list: language.handle_names,
+   start);
+ if not_equal(handle,
+   words.missing) then
+  return store.handle_type(
+    kind: handle);
+ end if
+ let owner_choice: u64 =
+   index_in(list: language.choice_names,
+   start);
+ if not_equal(owner_choice,
+   words.missing) then
+  return store.built_in_choice(
+    index: owner_choice);
+ end if
+ return made_type(edit check, start);
+end function
+
+// The types an entry writes as one
+// word with `_`: a slice of u8 or of
+// f32, an array of 4 u8 and an
+// optional midi_message.
+function made_type
+  takes edit check: program.checker,
+  view start: u64 returns u64
+ let index: u64 =
+   index_in(list: made_names, start);
+ match index
+  when 0 then
+   return store.slice_of(edit check,
+     element: store.u8_type);
+  when 1 then
+   return store.slice_of(edit check,
+     element: store.f32_type);
+  when 2 then
+   return store.array_of(edit check,
+     size: 4, element: store.u8_type);
+  when 3 then
+   return store.optional_of(edit check,
+     inner: store.message_type);
+  else
+ end match
+ return store.unknown;
+end function
+
+// The types made_type knows.
+constant made_names: array of u8 =
+  bytes_of(
+  text: "slice_u8 slice_f32 array_4_u8 optional_midi_message");

@@ -1,0 +1,291 @@
+// written: the type a type written in
+// the program means, as store keeps
+// types, and the types of the fields
+// of a struct or of a variant's data.
+use front.lexer;
+use front.nodes;
+use names.named;
+use names.program;
+use names.typing;
+use store;
+
+// How deep a type's tree goes.
+constant type_depth: u64 = 2_048;
+
+// The type written at node of module
+// owner. An array written without its
+// length is unknown here: a constant's
+// value gives its length.
+public function full_type
+  takes edit check: program.checker,
+  view owner: u64,
+  view node: nodes.node_id returns u64
+  recurses type_depth
+ let found: nodes.node =
+   named.node_of(check, owner,
+   place: node);
+ if equal(found.kind,
+   nodes.node_kind.named_type) then
+  return named_full(edit check, owner,
+    found);
+ end if
+ if not(holds_type(found)) then
+  return store.unknown;
+ end if
+ let inner: u64 =
+   full_type(edit check, owner,
+   node: found.last);
+ match found.kind
+  when nodes.node_kind.array_type then
+   return array_full(edit check, owner,
+     found, inner);
+  when nodes.node_kind.slice_type then
+   return store.slice_of(edit check,
+     element: inner);
+  when nodes.node_kind.optional_type
+    then
+   return store.optional_of(edit check,
+     inner);
+  when nodes.node_kind.queue_type then
+   return store.holding(edit check,
+     form: program.type_form.queue_form,
+     inner);
+  else
+ end match
+ return store.holding(edit check,
+   form: program.type_form.table_form,
+   inner);
+end function
+
+// Whether found is a type with another
+// inside it.
+function holds_type
+  takes view found: nodes.node
+  returns bool
+ match found.kind
+  when nodes.node_kind.array_type,
+    nodes.node_kind.slice_type,
+    nodes.node_kind.optional_type,
+    nodes.node_kind.queue_type,
+    nodes.node_kind.table_type then
+   return true;
+  else
+ end match
+ return false;
+end function
+
+// `array N of inner`, written at found.
+function array_full
+  takes edit check: program.checker,
+  view owner: u64,
+  view found: nodes.node,
+  view inner: u64 returns u64
+ if equal(found.name,
+   nodes.no_token) then
+  return store.unknown;
+ end if
+ let whole: u64 =
+   named.token_in(check, owner,
+   place: found.name);
+ let size: u64 =
+   number_at(check, place: whole);
+ return store.array_of(edit check, size,
+   element: inner);
+end function
+
+// The value of the whole number at
+// token place of the whole program: its
+// digits, with `_` between them.
+public function number_at
+  takes view check: program.checker,
+  view place: u64 returns u64
+ let run: program.range =
+   program.bytes_at(check, place);
+ mutable value: u64 = 0;
+ for index in run.first until run.last
+   do
+  let letter: u8 =
+    check.text at index otherwise
+   return value;
+  end otherwise
+  if not_equal(letter, '_') then
+   let digit: u8 =
+     subtract(letter, '0');
+   let scaled: u64 =
+     wrap_multiply(value, 10);
+   set value to wrap_add(scaled,
+     convert digit to u64);
+  end if
+ end for
+ return value;
+end function
+
+// A named type: an item's, or a
+// built-in one's.
+function named_full
+  takes edit check: program.checker,
+  view owner: u64,
+  view found: nodes.node returns u64
+  recurses type_depth
+ let item: u64 =
+   typing.type_item(check, owner,
+   found);
+ if not_equal(item,
+   program.none_here) then
+  return item_full(edit check,
+    place: item);
+ end if
+ let whole: u64 =
+   named.token_in(check, owner,
+   place: found.start);
+ let run: program.range =
+   program.bytes_at(check,
+   place: whole);
+ let plain: u64 =
+   store.built_in_named(check, run);
+ if equal(plain, store.none_here) then
+  return store.unknown;
+ end if
+ return plain;
+end function
+
+// The type that is item place: a
+// struct, a choice or a number type.
+public function item_full
+  takes edit check: program.checker,
+  view place: u64 returns u64
+  recurses type_depth
+ let found: program.item =
+   program.item_at(check, place);
+ match found.kind
+  when nodes.node_kind.struct_item then
+   return store.item_type(edit check,
+     form: program.type_form.struct_form,
+     item: place, base: 0);
+  when nodes.node_kind.choice_item then
+   return store.item_type(edit check,
+     form: program.type_form.choice_form,
+     item: place, base: 0);
+  else
+ end match
+ let base: u64 =
+   base_kind(edit check, found);
+ return store.item_type(edit check,
+   form: program.type_form.number_form,
+   item: place, base);
+end function
+
+// The kind of integer the number type
+// found is made on.
+function base_kind
+  takes edit check: program.checker,
+  view found: program.item returns u64
+  recurses type_depth
+ let item_node: nodes.node =
+   named.node_of(check,
+   owner: found.module,
+   place: found.node);
+ let base: u64 =
+   full_type(edit check,
+   owner: found.module,
+   node: item_node.last);
+ return store.integer_kind(check,
+   type: base);
+end function
+
+// The module and first field node of
+// type's fields: a struct's, or a
+// variant's data's. no_node if it has
+// none.
+public function first_field
+  takes view check: program.checker,
+  view type: u64 returns program.range
+ let found: program.type_entry =
+   store.entry_of(check, type);
+ if equal(found.form,
+   program.type_form.data) then
+  let owner_choice: program.item =
+    program.item_at(check,
+    place: found.item);
+  let variant: nodes.node =
+    named.node_of(check,
+    owner: owner_choice.module,
+    place: truncate found.size to nodes.node_id);
+  return make program.range(
+    first: owner_choice.module,
+    last: convert variant.first to u64);
+ end if
+ let no_fields: program.range =
+   make program.range(first: 0,
+   last: convert nodes.no_node to u64);
+ if not_equal(found.form,
+   program.type_form.struct_form) then
+  return no_fields;
+ end if
+ if equal(found.item,
+   store.none_here) then
+  return no_fields;
+ end if
+ let item: program.item =
+   program.item_at(check,
+   place: found.item);
+ let item_node: nodes.node =
+   named.item_node(check,
+   place: found.item);
+ return make program.range(
+   first: item.module,
+   last: convert item_node.first to u64);
+end function
+
+// The type of the field of type named
+// like token name of the whole program:
+// unknown if it has none.
+public function field_type
+  takes edit check: program.checker,
+  view type: u64, view name: u64
+  returns u64
+ if equal(type, store.message_type) then
+  return store.u8_type;
+ end if
+ let start: program.range =
+   first_field(check, type);
+ let owner: u64 = start.first;
+ mutable field: nodes.node_id =
+   truncate start.last to nodes.node_id;
+ while not_equal(field,
+   nodes.no_node) do
+  let found: nodes.node =
+    named.node_of(check, owner,
+    place: field);
+  let whole: u64 =
+    named.token_in(check, owner,
+    place: found.name);
+  if program.same_name(check, one: name,
+    other: whole) then
+   return full_type(edit check, owner,
+     node: found.last);
+  end if
+  set field to found.next;
+ end while
+ return store.unknown;
+end function
+
+// Whether the token before place of
+// module owner is keyword word.
+public function after_word
+  takes view check: program.checker,
+  view owner: u64,
+  view place: nodes.token_id,
+  view word: lexer.keyword returns bool
+ if equal(place, 0) then
+  return false;
+ end if
+ let before: lexer.token =
+   named.token_of(check, owner,
+   place: subtract(place, 1));
+ if not_equal(before.kind,
+   lexer.token_kind.keyword) then
+  return false;
+ end if
+ return equal(before.word, word);
+end function

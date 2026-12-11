@@ -79,6 +79,23 @@ public function check_modules
    count: room) otherwise
   exit(code: 2);
  end otherwise
+ mutable type_list: slice of program.type_entry =
+   region_take(edit memory,
+   count: add(room, 64)) otherwise
+  exit(code: 2);
+ end otherwise
+ let tree_size: u64 =
+   length(values: read.tree);
+ mutable node_types: slice of u64 =
+   region_take(edit memory,
+   count: tree_size) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable local_types: slice of u64 =
+   region_take(edit memory,
+   count: room) otherwise
+  exit(code: 2);
+ end otherwise
  mutable check: program.checker =
    make program.checker(text: read.text,
    tokens: read.tokens, tree: read.tree,
@@ -99,7 +116,11 @@ public function check_modules
    printing: false, module: 0,
    problem: make program.error(
    key: program.none_here, rank: 0,
-   line: 0, column: 0));
+   line: 0, column: 0), edit type_list,
+   type_count: 0, edit node_types,
+   edit local_types, typed_count: 0,
+   result_type: 0, fails_type: 0,
+   failure_type: 0);
  return run_checks(edit check, pending,
    ended);
 end function

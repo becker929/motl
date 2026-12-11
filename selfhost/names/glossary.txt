@@ -115,3 +115,7 @@ mentioned: named by a path or a type
 waiting: found but not yet looked at
 reached: found by following `use` lines
 pending: waiting to be done later
+form: what a type is made of, like an array or a struct
+fraction: a float literal that has no type yet
+truth: the type bool, true or false
+typed: having a type of its own

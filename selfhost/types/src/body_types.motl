@@ -1,0 +1,692 @@
+// body_types: the type of every value
+// of every module (SPEC.md section 11.1
+// steps 6 and 7): each constant's, then
+// each function's and test's, one
+// statement at a time, with the locals
+// each block declares in reach until it
+// ends.
+use front.nodes;
+use names.program;
+use store;
+use values;
+use written;
+
+// How deep statements go, in calls of
+// the functions below.
+constant statement_depth: u64 = 1_001;
+
+// How deep a range's bounds go.
+constant bound_depth: u64 = 401;
+
+// Finds the type of every value of
+// every module.
+public function type_all
+  takes edit check: program.checker
+ let size: u64 =
+   length(values: check.node_types);
+ for place in 0 until size do
+  set check.node_types at place to
+    store.none_here;
+ end for
+ store.fill_plain(edit check);
+ for place in 0 until check.module_count
+   do
+  set check.module to place;
+  type_module(edit check);
+ end for
+end function
+
+// The items of the module being
+// checked.
+function type_module
+  takes edit check: program.checker
+ let own: program.range =
+   program.own_items(check);
+ for place in own.first until own.last
+   do
+  type_item(edit check, place);
+ end for
+end function
+
+// A constant, a function or a test.
+function type_item
+  takes edit check: program.checker,
+  view place: u64
+ let item: program.item =
+   program.item_at(check, place);
+ match item.kind
+  when nodes.node_kind.constant_item
+    then
+   type_constant(edit check, place);
+  when nodes.node_kind.function_item,
+    nodes.node_kind.test_item then
+   type_unit(edit check, place);
+  else
+ end match
+end function
+
+// A constant's value has the
+// constant's type.
+function type_constant
+  takes edit check: program.checker,
+  view place: u64
+ let found: nodes.node =
+   named_item(check, place);
+ let type_node: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let type: u64 =
+   values.constant_type(edit check,
+   item: place);
+ _ =
+   values.value_of(edit check,
+   node: type_node.next,
+   expected: type);
+end function
+
+// The node of item place.
+function named_item
+  takes view check: program.checker,
+  view place: u64 returns nodes.node
+ let item: program.item =
+   program.item_at(check, place);
+ return program.node_of(check,
+   place: item.node);
+end function
+
+// A function or a test: its parameters
+// are its first locals; then its body.
+function type_unit
+  takes edit check: program.checker,
+  view place: u64
+ set check.typed_count to 0;
+ set check.result_type to
+   store.void_type;
+ set check.fails_type to
+   store.none_here;
+ set check.failure_type to
+   store.none_here;
+ let found: nodes.node =
+   named_item(check, place);
+ mutable child: nodes.node_id =
+   found.first;
+ while not_equal(child,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: child);
+  if equal(here.kind,
+    nodes.node_kind.block) then
+   type_block(edit check, node: child);
+   return;
+  end if
+  header_part(edit check, found: here);
+  set child to here.next;
+ end while
+end function
+
+// A parameter, the result or the error
+// choice.
+function header_part
+  takes edit check: program.checker,
+  view found: nodes.node
+ match found.kind
+  when nodes.node_kind.parameter then
+   let type: u64 =
+     written.full_type(edit check,
+     owner: check.module,
+     node: found.first);
+   values.add_local(edit check,
+     name: program.whole_token(check,
+     place: found.name), type);
+  when nodes.node_kind.result_type then
+   set check.result_type to written.full_type(
+     edit check, owner: check.module,
+     node: found.first);
+  when nodes.node_kind.error_type then
+   set check.fails_type to written.full_type(
+     edit check, owner: check.module,
+     node: found.first);
+  else
+ end match
+end function
+
+// The statements of the block at node;
+// its locals are in reach until it
+// ends.
+function type_block
+  takes edit check: program.checker,
+  view node: nodes.node_id
+  recurses statement_depth
+ let kept: u64 = check.typed_count;
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ mutable statement: nodes.node_id =
+   found.first;
+ while not_equal(statement,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: statement);
+  type_statement(edit check,
+    found: here);
+  set statement to here.next;
+ end while
+ set check.typed_count to kept;
+end function
+
+// One statement, then the blocks it
+// holds.
+function type_statement
+  takes edit check: program.checker,
+  view found: nodes.node
+  recurses statement_depth
+ match found.kind
+  when nodes.node_kind.declaration then
+   type_declaration(edit check, found);
+  when nodes.node_kind.setting then
+   type_setting(edit check, found);
+  when nodes.node_kind.discard,
+    nodes.node_kind.call_statement then
+   handled(edit check,
+     value: found.first,
+     expected: store.none_here);
+  when nodes.node_kind.return_statement
+    then
+   type_returned(edit check, found);
+  when nodes.node_kind.fail_statement
+    then
+   handled(edit check,
+     value: found.first,
+     expected: check.fails_type);
+  when nodes.node_kind.if_statement then
+   type_branch(edit check, found);
+  when nodes.node_kind.while_loop then
+   type_condition(edit check, found);
+  when nodes.node_kind.for_loop then
+   type_loop(edit check, found);
+  when nodes.node_kind.match_statement
+    then
+   type_match(edit check, found);
+  when nodes.node_kind.together_block
+    then
+   type_block(edit check,
+     node: found.first);
+  else
+ end match
+end function
+
+// `let` or `mutable`: the value has the
+// type declared; the local is in reach
+// after the handler.
+function type_declaration
+  takes edit check: program.checker,
+  view found: nodes.node
+  recurses statement_depth
+ let type: u64 =
+   written.full_type(edit check,
+   owner: check.module,
+   node: found.first);
+ let type_node: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ handled(edit check,
+   value: type_node.next,
+   expected: type);
+ values.add_local(edit check,
+   name: program.whole_token(check,
+   place: found.name), type);
+end function
+
+// `set`: the value has the target's
+// type.
+function type_setting
+  takes edit check: program.checker,
+  view found: nodes.node
+  recurses statement_depth
+ let target: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let type: u64 =
+   values.path_value(edit check,
+   found: target);
+ handled(edit check, value: target.next,
+   expected: type);
+end function
+
+// `return`: a function that gives a
+// slice gives fixed text, a slice of
+// u8.
+function type_returned
+  takes edit check: program.checker,
+  view found: nodes.node
+  recurses statement_depth
+ mutable expected: u64 =
+   check.result_type;
+ if equal(expected,
+   store.void_type) then
+  set expected to store.none_here;
+ end if
+ if store.is_form(check, type: expected,
+   form: program.type_form.slice_form)
+   then
+  set expected to store.slice_of(
+    edit check, element: store.u8_type);
+ end if
+ handled(edit check, value: found.first,
+   expected);
+end function
+
+// The value at node, if there is one,
+// where expected is expected; then the
+// handler after it, with `failure` the
+// choice the value fails with.
+function handled
+  takes edit check: program.checker,
+  view value: nodes.node_id,
+  view expected: u64
+  recurses statement_depth
+ if equal(value, nodes.no_node) then
+  return;
+ end if
+ _ =
+   values.value_of(edit check,
+   node: value, expected);
+ let found: nodes.node =
+   program.node_of(check, place: value);
+ if equal(found.next,
+   nodes.no_node) then
+  return;
+ end if
+ let handler: nodes.node =
+   program.node_of(check,
+   place: found.next);
+ let kept: u64 = check.failure_type;
+ set check.failure_type to values.failure_of(
+   edit check, node: value);
+ type_block(edit check,
+   node: handler.first);
+ set check.failure_type to kept;
+end function
+
+// `if`: the condition, the block, then
+// `else_if` or `else`.
+function type_branch
+  takes edit check: program.checker,
+  view found: nodes.node
+  recurses statement_depth
+ type_condition(edit check, found);
+ let condition: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let block: nodes.node =
+   program.node_of(check,
+   place: condition.next);
+ if equal(block.next,
+   nodes.no_node) then
+  return;
+ end if
+ let rest: nodes.node =
+   program.node_of(check,
+   place: block.next);
+ if equal(rest.kind,
+   nodes.node_kind.if_statement) then
+  type_branch(edit check, found: rest);
+  return;
+ end if
+ type_block(edit check,
+   node: rest.first);
+end function
+
+// The condition of an `if` or a
+// `while`, a bool, and the block after
+// it.
+function type_condition
+  takes edit check: program.checker,
+  view found: nodes.node
+  recurses statement_depth
+ _ =
+   values.value_of(edit check,
+   node: found.first,
+   expected: store.bool_type);
+ let condition: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ type_block(edit check,
+   node: condition.next);
+end function
+
+// `for`: over values, the variable has
+// their element's type; over a range,
+// its bounds' type. It is in reach in
+// the block only.
+function type_loop
+  takes edit check: program.checker,
+  view found: nodes.node
+  recurses statement_depth
+ let low: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let next: nodes.node =
+   program.node_of(check,
+   place: low.next);
+ mutable block: nodes.node_id =
+   low.next;
+ mutable type: u64 = store.unknown;
+ if equal(next.kind,
+   nodes.node_kind.for_until) then
+  set type to range_type(edit check,
+    low: found.first, high: next.first);
+  set block to next.next;
+ else
+  set type to element_type(edit check,
+    node: found.first);
+ end if
+ let kept: u64 = check.typed_count;
+ values.add_local(edit check,
+   name: program.whole_token(check,
+   place: found.name), type);
+ type_block(edit check, node: block);
+ set check.typed_count to kept;
+end function
+
+// The type of each of the values at
+// node: their element's.
+function element_type
+  takes edit check: program.checker,
+  view node: nodes.node_id returns u64
+ let type: u64 =
+   values.value_of(edit check, node,
+   expected: store.none_here);
+ let element: u64 =
+   store.element_of(check, type);
+ if equal(element, store.none_here) then
+  return store.unknown;
+ end if
+ return element;
+end function
+
+// The type of a range's variable: the
+// type of a bound with one, which the
+// other takes; for two literals, u64,
+// or i64 if either has a `negate`.
+function range_type
+  takes edit check: program.checker,
+  view low: nodes.node_id,
+  view high: nodes.node_id returns u64
+ if not(
+   values.untyped(check,
+   node: low)) then
+  let first: u64 =
+    bound_pair(edit check, first: low,
+    second: high);
+  return integer_or_unknown(check,
+    type: first);
+ end if
+ if not(
+   values.untyped(check,
+   node: high)) then
+  _ =
+    bound_pair(edit check, first: high,
+    second: low);
+  let first: u64 =
+    values.noted(check, node: low);
+  return integer_or_unknown(check,
+    type: first);
+ end if
+ mutable both: u64 = store.u64_type;
+ let negative: bool =
+   has_negate(check, node: low);
+ if or(negative,
+   has_negate(check, node: high)) then
+  set both to store.i64_type;
+ end if
+ let first: u64 =
+   values.value_of(edit check,
+   node: low, expected: both);
+ _ =
+   values.value_of(edit check,
+   node: high, expected: both);
+ return integer_or_unknown(check,
+   type: first);
+end function
+
+// The bound at first, with no type
+// expected, then the one at second,
+// with first's if it is an integer:
+// first's type.
+function bound_pair
+  takes edit check: program.checker,
+  view first: nodes.node_id,
+  view second: nodes.node_id returns u64
+ let type: u64 =
+   values.value_of(edit check,
+   node: first,
+   expected: store.none_here);
+ mutable hint: u64 = store.none_here;
+ if store.is_integer(check, type) then
+  set hint to type;
+ end if
+ _ =
+   values.value_of(edit check,
+   node: second, expected: hint);
+ return type;
+end function
+
+// type, if it is an integer; else
+// unknown.
+function integer_or_unknown
+  takes view check: program.checker,
+  view type: u64 returns u64
+ if store.is_integer(check, type) then
+  return type;
+ end if
+ return store.unknown;
+end function
+
+// Whether the value at node has a
+// `negate` in it, at any depth.
+function has_negate
+  takes view check: program.checker,
+  view node: nodes.node_id returns bool
+  recurses bound_depth
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ if not_equal(found.kind,
+   nodes.node_kind.call) then
+  return false;
+ end if
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let root: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ let run: program.range =
+   program.bytes_at(check, place: root);
+ let plain: bool =
+   equal(callee.first, nodes.no_node);
+ if and(plain,
+   program.text_is(check, run,
+   word: "negate")) then
+  return true;
+ end if
+ mutable argument: nodes.node_id =
+   callee.next;
+ while not_equal(argument,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: argument);
+  if has_negate(check,
+    node: here.first) then
+   return true;
+  end if
+  set argument to here.next;
+ end while
+ return false;
+end function
+
+// `match`: the value; then each arm's
+// values, which have its type, and
+// block.
+function type_match
+  takes edit check: program.checker,
+  view found: nodes.node
+  recurses statement_depth
+ let type: u64 =
+   values.value_of(edit check,
+   node: found.first,
+   expected: store.none_here);
+ let value: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ mutable arm: nodes.node_id =
+   value.next;
+ while not_equal(arm, nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check, place: arm);
+  if equal(here.kind,
+    nodes.node_kind.arm) then
+   type_arm(edit check, found: here,
+     type);
+  else
+   type_block(edit check,
+     node: here.first);
+  end if
+  set arm to here.next;
+ end while
+end function
+
+// A `when`: its values, then the data
+// `as` names, then its block.
+function type_arm
+  takes edit check: program.checker,
+  view found: nodes.node, view type: u64
+  recurses statement_depth
+ mutable child: nodes.node_id =
+   found.first;
+ mutable here: nodes.node =
+   program.node_of(check, place: child);
+ while is_value(found: here) do
+  arm_value(edit check, node: child,
+    type);
+  set child to here.next;
+  set here to program.node_of(check,
+    place: child);
+ end while
+ if equal(here.kind,
+   nodes.node_kind.block) then
+  type_block(edit check, node: child);
+  return;
+ end if
+ let kept: u64 = check.typed_count;
+ values.add_local(edit check,
+   name: program.whole_token(check,
+   place: here.start),
+   type: arm_data(edit check,
+   value: found.first, type));
+ type_block(edit check,
+   node: here.next);
+ set check.typed_count to kept;
+end function
+
+// Whether a child of a `when` is one of
+// its values.
+function is_value
+  takes view found: nodes.node
+  returns bool
+ match found.kind
+  when nodes.node_kind.block,
+    nodes.node_kind.arm_name then
+   return false;
+  else
+ end match
+ return true;
+end function
+
+// A `when` value: a literal of the
+// integer matched, or a variant of the
+// choice matched.
+function arm_value
+  takes edit check: program.checker,
+  view node: nodes.node_id,
+  view type: u64
+ mutable expected: u64 =
+   store.none_here;
+ if store.is_integer(check, type) then
+  set expected to store.void_type;
+  if whole_literal(check, node) then
+   set expected to type;
+  end if
+ else_if store.is_form(check, type,
+   form: program.type_form.choice_form)
+   then
+  set expected to type;
+ end if
+ _ =
+   values.value_of(edit check, node,
+   expected);
+end function
+
+// Whether the value at node is a whole
+// number, or `negate` of one.
+function whole_literal
+  takes view check: program.checker,
+  view node: nodes.node_id returns bool
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ mutable literal: nodes.node_id = node;
+ if equal(found.kind,
+   nodes.node_kind.call) then
+  set literal to values.negative_literal(
+    check, found);
+ end if
+ if equal(literal, nodes.no_node) then
+  return false;
+ end if
+ let inner: nodes.node =
+   program.node_of(check,
+   place: literal);
+ return equal(inner.kind,
+   nodes.node_kind.integer);
+end function
+
+// The data of the variant the `when`
+// value at node value names, of the
+// choice type: unknown if it has none.
+function arm_data
+  takes edit check: program.checker,
+  view value: nodes.node_id,
+  view type: u64 returns u64
+ let entry: program.type_entry =
+   store.entry_of(check, type);
+ if not_equal(entry.form,
+   program.type_form.choice_form) then
+  return store.unknown;
+ end if
+ if equal(entry.item,
+   store.none_here) then
+  return store.unknown;
+ end if
+ let found: nodes.node =
+   program.node_of(check, place: value);
+ if equal(found.last,
+   nodes.no_node) then
+  return store.unknown;
+ end if
+ let part: nodes.node =
+   program.node_of(check,
+   place: found.last);
+ let variant: nodes.node_id =
+   values.variant_in(check,
+   item: entry.item,
+   name: program.whole_token(check,
+   place: part.start));
+ if equal(variant, nodes.no_node) then
+  return store.unknown;
+ end if
+ return store.data_type(edit check,
+   item: entry.item,
+   variant: convert variant to u64);
+end function

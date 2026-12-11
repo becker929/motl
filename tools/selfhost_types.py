@@ -5,6 +5,7 @@ written in every program and package, and the first error, as the hidden
     python3 -I tools/selfhost_types.py              # build, compare, report
     python3 -I tools/selfhost_types.py --codes      # and the count of each key
     python3 -I tools/selfhost_types.py --seed N     # other mutated inputs
+    python3 -I tools/selfhost_types.py --built-ins  # print selfhost/types/src/built_ins.motl
 
 It builds `motlnames` (selfhost/namer) and runs `motlnames --types`, which
 runs the name checks of selfhost/names and the type checks of
@@ -176,7 +177,67 @@ def differs(motlnames, path, theirs):
     return selfhost_names.differs(selfhost_names.run([motlnames, '--types', path]), theirs, path)
 
 
+def built_ins():
+    """selfhost/types/src/built_ins.motl: what each built-in takes and gives.
+
+    One entry a built-in, each ended by `;`: its name, then `shared`, the
+    group its arguments are of, how many it takes and what it gives
+    (`same`, `bool` or `void`); or `fixed`, what it gives, the choice it
+    fails with (or `none`), and a mode and a type for each parameter; or
+    `special`. A type is one word: `slice_u8` for `slice of u8`."""
+    code = open(os.path.join(ROOT, 'rust', 'src', 'builtins.rs'), encoding='utf-8').read()
+    data = open(os.path.join(ROOT, 'rust', 'src', 'builtins_data.rs'), encoding='utf-8').read()
+    names = re.findall(r'"([a-z0-9_]+)"', re.search(r'pub const BUILTIN_NAMES.*?\n\];', data, re.S).group(0))
+    signatures = dict(re.findall(r'\("([a-z0-9_]+)", "([^"]*)"\)',
+                                 re.search(r'pub const SIGNATURES.*?\n\];', data, re.S).group(0)))
+    groups = {'Num': 'number', 'Int': 'integer', 'Uint': 'unsigned', 'SignedOrFloat': 'signed_or_float',
+              'Float': 'float', 'Equatable': 'equatable', 'IntOrBool': 'integer_or_bool'}
+    shared = {}
+    for left, group, arity, result in re.findall(r'((?:"[a-z0-9_]+"\s*\|\s*)*"[a-z0-9_]+") => shared\((\w+), (\d), (\w+)\)', code):
+        for name in re.findall(r'"([a-z0-9_]+)"', left):
+            shared[name] = '%s %s %s' % (groups[group], arity, result.lower())
+    special = set(re.findall(r'"([a-z_]+)" => Some\(Builtin::Special', code))
+
+    def one_word(text):
+        return text.strip().replace(' of ', '_').replace(' ', '_')
+    entries = []
+    for name in names:
+        if name in shared:
+            entries.append('%s shared %s' % (name, shared[name]))
+            continue
+        if name in special:
+            entries.append('%s special' % name)
+            continue
+        sig = signatures.get(name, name)
+        if name in ('and', 'or'):
+            sig = '%s takes view left: bool, view right: bool returns bool' % name
+        if name == 'not':
+            sig = 'not takes view value: bool returns bool'
+        found = re.match(r'[a-z0-9_]+(?: takes (.*?))?(?: returns (.*?))?(?: fails ([a-z_]+))?$', sig)
+        params = []
+        for part in (found.group(1) or '').split(', '):
+            if part:
+                mode, rest = part.split(' ', 1)
+                params.append('%s %s' % (mode, one_word(rest.split(': ', 1)[1])))
+        result = one_word(found.group(2)) if found.group(2) else 'void'
+        fails = found.group(3) or 'none'
+        entries.append(' '.join(['%s fixed %s %s' % (name, result, fails)] + params))
+    text = ('// built_ins: what each built-in takes\n// and gives. tools/selfhost_types.py\n'
+            '// --built-ins makes it. Do not change\n// it by hand.\n\n')
+    text += ('// One entry a built-in, ended by `;`:\n'
+             '// its name, then `shared`, its\n// arguments\' group, how many it\n'
+             '// takes and what it gives; or `fixed`,\n// what it gives, the choice it fails\n'
+             '// with or `none`, and each\n// parameter\'s mode and type; or\n'
+             '// `special`. A type is one word.\n')
+    text += 'public constant built_in_forms: array of u8 = bytes_of(text: %s);\n' % selfhost_front.quoted(
+        ' ; '.join(entries) + ' ;')
+    return selfhost_names.formatted(text)
+
+
 def main(argv):
+    if '--built-ins' in argv:
+        sys.stdout.write(built_ins())
+        return 0
     seed = int(argv[argv.index('--seed') + 1]) if '--seed' in argv else SEED
     motlnames = selfhost_names.build()
     files = selfhost_front.programs()
