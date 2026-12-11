@@ -187,6 +187,7 @@ pub const WORDS: &[(&str, usize)] = &[
     ("fibonacci", 3),
     ("fifth", 0),
     ("file", 0),
+    ("files", 0),
     ("fill", 0),
     ("filled", 0),
     ("filter", 1),
