@@ -29,6 +29,7 @@ mod lexicon_data;
 mod lsp;
 mod messages;
 mod names;
+mod typed;
 mod nfc;
 mod nfc_data;
 mod package;
@@ -142,6 +143,31 @@ pub fn tree(bytes: &[u8]) -> Result<String, CompileError> {
 /// table, or for a first error that isn't a name error, its code alone.
 /// With `declarations`, only steps 3 to 5 run, and the table is theirs.
 pub fn names(input: &str, declarations: bool) -> Result<Result<String, String>, CompileError> {
+    let Some(checked) = checked(input, declarations) else { return Ok(Err(String::new())) };
+    match checked {
+        Ok(program) if declarations => Ok(Ok(names::declarations(&program))),
+        Ok(program) => Ok(Ok(names::table(&program))),
+        Err(e) if names::is_name_code(&e.code) => Err(e),
+        Err(e) => Ok(Err(e.code)),
+    }
+}
+
+/// `motlc types INPUT`: a file or a package checked as `motlc test`
+/// checks it, and the type of each value in it (`typed.rs`). `Ok` holds the
+/// table, or for a first error that is neither a name error nor a type
+/// error, its code alone.
+pub fn types(input: &str) -> Result<Result<String, String>, CompileError> {
+    let Some(checked) = checked(input, false) else { return Ok(Err(String::new())) };
+    match checked {
+        Ok(program) => Ok(Ok(typed::table(&program))),
+        Err(e) if typed::is_type_code(&e.code) => Err(e),
+        Err(e) => Ok(Err(e.code)),
+    }
+}
+
+/// A file or a package checked as `motlc test` checks it, or with
+/// `declarations` only to step 5; `None` when the file can't be read.
+fn checked(input: &str, declarations: bool) -> Option<Result<check::Program, CompileError>> {
     let checked = if std::path::Path::new(input).is_dir() {
         words::reset();
         package::load(input, false).and_then(|(cfg, modules)| {
@@ -153,7 +179,7 @@ pub fn names(input: &str, declarations: bool) -> Result<Result<String, String>, 
         })
     } else {
         let Ok(bytes) = std::fs::read(input) else {
-            return Ok(Err(String::new()));
+            return None;
         };
         words::reset();
         words::single_file();
@@ -166,12 +192,7 @@ pub fn names(input: &str, declarations: bool) -> Result<Result<String, String>, 
             }
         })
     };
-    match checked {
-        Ok(program) if declarations => Ok(Ok(names::declarations(&program))),
-        Ok(program) => Ok(Ok(names::table(&program))),
-        Err(e) if names::is_name_code(&e.code) => Err(e),
-        Err(e) => Ok(Err(e.code)),
-    }
+    Some(checked)
 }
 
 /// Checks a `motl.toml` file's text and nothing else, for the fuzzer.

@@ -9,6 +9,7 @@
 //!   motlc lsp       (the language server, on standard input and output)
 //!   motlc tree INPUT.motl   (the syntax tree; not in the usage line: rust/README.md)
 //!   motlc names [--declarations] INPUT.motl|PACKAGE_DIR   (what names mean; not in the usage line either)
+//!   motlc types INPUT.motl|PACKAGE_DIR   (the type of each value; nor this)
 
 #![forbid(unsafe_code)]
 
@@ -87,6 +88,9 @@ fn main() -> ExitCode {
         }
         if first == "names" {
             return names(input.clone(), false);
+        }
+        if first == "types" {
+            return types(input.clone());
         }
     }
     if let [first, flag, input] = args.as_slice() {
@@ -186,6 +190,30 @@ fn names(input: String, declarations: bool) -> ExitCode {
         }
         Some(Ok(Err(code))) => {
             println!("not a name error: {code}");
+            ExitCode::from(3)
+        }
+        Some(Err(e)) => report(Failure::Error(e)),
+        None => report(Failure::Error(panicked())),
+    }
+}
+
+/// `motlc types INPUT`: the table on standard output, or the first error
+/// if it is a name error or a type error, on standard error with status 1.
+/// Any other first error is `not a type error: CODE` on standard output,
+/// with status 3.
+fn types(input: String) -> ExitCode {
+    let shown = input.clone();
+    match motlc::on_big_stack(move || motlc::types(&input)) {
+        Some(Ok(Ok(text))) => {
+            print!("{text}");
+            ExitCode::SUCCESS
+        }
+        Some(Ok(Err(code))) if code.is_empty() => {
+            eprintln!("motlc: cannot read {shown}");
+            ExitCode::from(2)
+        }
+        Some(Ok(Err(code))) => {
+            println!("not a type error: {code}");
             ExitCode::from(3)
         }
         Some(Err(e)) => report(Failure::Error(e)),
