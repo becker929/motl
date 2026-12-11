@@ -286,21 +286,37 @@ function is_mine_first
    check.problem;
  match step
   when step_kind.declared then
-   if not(
-     has_code(key: found.key,
-     list: "unknown_type")) then
-    return false;
-   end if
-   if is_mark_line(mine, found) then
-    return false;
-   end if
+   return is_before_item_names(mine,
+     found);
   when step_kind.unit then
-   if has_code(key: found.key,
-     list: late_codes) then
-    return true;
-   end if
+   let late: bool =
+     has_code(key: found.key,
+     list: late_codes);
+   return or(late,
+     is_before(one: mine,
+     other: found));
   else
  end match
+ return is_before(one: mine,
+   other: found);
+end function
+
+// In step 5: whether the type error
+// mine comes before the name error
+// found. Only a type's name can come
+// later, and not on the line of mine's
+// `edit` mark.
+function is_before_item_names
+  takes view mine: program.error,
+  view found: program.error returns bool
+ if not(
+   has_code(key: found.key,
+   list: "unknown_type")) then
+  return false;
+ end if
+ if is_mark_line(mine, found) then
+  return false;
+ end if
  return is_before(one: mine,
    other: found);
 end function
