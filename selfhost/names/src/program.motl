@@ -507,3 +507,66 @@ public function item_at
  end otherwise
  return found;
 end function
+
+// The word for an item's kind, as the
+// table names it.
+public function kind_word
+  takes view kind: nodes.node_kind
+  returns slice of u8
+ match kind
+  when nodes.node_kind.function_item
+    then
+   return "function";
+  when nodes.node_kind.struct_item then
+   return "struct";
+  when nodes.node_kind.choice_item then
+   return "choice";
+  when nodes.node_kind.constant_item
+    then
+   return "constant";
+  else
+   return "number";
+ end match
+end function
+
+// The word for a local's kind, as the
+// table names it.
+public function local_word
+  takes view kind: local_kind
+  returns slice of u8
+ match kind
+  when local_kind.parameter then
+   return "parameter";
+  when local_kind.fixed then
+   return "let";
+  when local_kind.changing then
+   return "mutable";
+  when local_kind.counter then
+   return "for";
+  when local_kind.error_value then
+   return "failure";
+  when local_kind.arm then
+   return "arm";
+ end match
+end function
+
+// The words a type of kind starts with,
+// as errors show it: `slice of ` and
+// the like, or none.
+public function type_word
+  takes view kind: nodes.node_kind
+  returns slice of u8
+ match kind
+  when nodes.node_kind.optional_type
+    then
+   return "optional ";
+  when nodes.node_kind.slice_type then
+   return "slice of ";
+  when nodes.node_kind.queue_type then
+   return "queue of ";
+  when nodes.node_kind.table_type then
+   return "table of ";
+  else
+   return "";
+ end match
+end function

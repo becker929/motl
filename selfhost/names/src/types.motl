@@ -99,19 +99,13 @@ function show
   when nodes.node_kind.named_type then
    show_name(edit check, found);
    return;
-  when nodes.node_kind.optional_type
-    then
+  when nodes.node_kind.optional_type,
+    nodes.node_kind.slice_type,
+    nodes.node_kind.queue_type,
+    nodes.node_kind.table_type then
    errors.put_bytes(edit check,
-     bytes: "optional ");
-  when nodes.node_kind.slice_type then
-   errors.put_bytes(edit check,
-     bytes: "slice of ");
-  when nodes.node_kind.queue_type then
-   errors.put_bytes(edit check,
-     bytes: "queue of ");
-  when nodes.node_kind.table_type then
-   errors.put_bytes(edit check,
-     bytes: "table of ");
+     bytes: program.type_word(
+     kind: found.kind));
   else
    show_array(edit check, found);
  end match

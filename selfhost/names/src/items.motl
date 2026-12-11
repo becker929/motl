@@ -182,30 +182,21 @@ function is_function
 end function
 
 // Adds the value kind: how an error
-// names an item's kind.
+// names an item's kind, a number's as
+// `number type`.
 public function put_kind
   takes edit check: program.checker,
   view kind: nodes.node_kind
- match kind
-  when nodes.node_kind.function_item
-    then
-   errors.put_value(edit check,
-     name: "kind", value: "function");
-  when nodes.node_kind.struct_item then
-   errors.put_value(edit check,
-     name: "kind", value: "struct");
-  when nodes.node_kind.choice_item then
-   errors.put_value(edit check,
-     name: "kind", value: "choice");
-  when nodes.node_kind.constant_item
-    then
-   errors.put_value(edit check,
-     name: "kind", value: "constant");
-  else
-   errors.put_value(edit check,
-     name: "kind",
-     value: "number type");
- end match
+ errors.begin_value(edit check,
+   name: "kind");
+ errors.put_bytes(edit check,
+   bytes: program.kind_word(kind));
+ if equal(kind,
+   nodes.node_kind.number_item) then
+  errors.put_bytes(edit check,
+    bytes: " type");
+ end if
+ errors.end_value(edit check);
 end function
 
 // reserved_name, if the item's name is

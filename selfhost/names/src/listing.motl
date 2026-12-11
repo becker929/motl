@@ -53,7 +53,9 @@ function print_item
    program.node_of(check,
    place: item.node);
  print_place(check, place: found.name);
- print_kind(kind: item.kind);
+ print_bytes(
+   bytes: program.kind_word(
+   kind: item.kind));
  print_name(check, place: found.name);
  if equal(item.kind,
    nodes.node_kind.struct_item) then
@@ -141,26 +143,6 @@ function print_type
  print(text: ".");
  print_token(check, place: found.start);
  print(text: "\n");
-end function
-
-// An item's kind, as the listing names
-// it.
-function print_kind
-  takes view kind: nodes.node_kind
- match kind
-  when nodes.node_kind.function_item
-    then
-   print(text: "function");
-  when nodes.node_kind.struct_item then
-   print(text: "struct");
-  when nodes.node_kind.choice_item then
-   print(text: "choice");
-  when nodes.node_kind.constant_item
-    then
-   print(text: "constant");
-  else
-   print(text: "number");
- end match
 end function
 
 // `LINE:COLUMN ` of token place.
