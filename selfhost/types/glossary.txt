@@ -1,0 +1,31 @@
+apart: on its own, not with the statement it is in
+call: a use of a function, with its arguments
+callee: the function a call names
+changing: of a `mutable`, which may change
+checked: looked at by the checks already
+checker: what the name checks read and learn
+clean: with no error found
+conversion: `convert` or `truncate`, which give a value another type
+declared: given by a declaration
+edit: the mode of a value a function may change
+example: a name the help suggests
+field: one named part of a struct
+fixed: of a `let`, which never changes
+glossary: a package's own words, in glossary.txt
+mark: a keyword before a name, like `edit`
+mine: found by the type checks, not the name checks
+mode: how a value is passed: `view`, `edit` or `sink`
+named: having a name
+normal: with a named type resolved to its item
+order: the sequence the checks run in
+own: of the module being checked
+owner: what something belongs to
+parameter: a value a function takes
+range: the values from a least to a most
+settle: decide which of two errors comes first
+shown: as messages show it
+statement: one step of a body
+taking: getting memory from a region
+unit: a function or a test, checked as one
+variant: one of a choice's options
+written: as the program's text has it

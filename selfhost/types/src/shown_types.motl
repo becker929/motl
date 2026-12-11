@@ -1,0 +1,136 @@
+// shown_types: each type written in
+// every module, as `motlc types` prints
+// it: a line `module PATH`, then by
+// place each whole type (`LINE:COLUMN
+// TYPE`), as messages show types.
+use front.lexer;
+use front.nodes;
+use names.errors;
+use names.program;
+use names.shown;
+use names.typing;
+
+// How deep the tree goes: as deep as
+// the parser lets it.
+constant tree_depth: u64 = 2_048;
+
+// Prints the table of every module.
+public function print_table
+  takes edit check: program.checker
+ for place in 0 until check.module_count
+   do
+  set check.module to place;
+  print_module(edit check);
+ end for
+end function
+
+// The module being checked.
+function print_module
+  takes edit check: program.checker
+ let here: program.module =
+   program.current(check);
+ print(text: "module ");
+ print_bytes(
+   bytes: check.paths from here.path.first until here.path.last);
+ print(text: "\n");
+ let own: program.range =
+   program.own_items(check);
+ for place in own.first until own.last
+   do
+  let item: program.item =
+    program.item_at(check, place);
+  print_under(edit check,
+    node: item.node);
+ end for
+end function
+
+// The types under node, in order.
+function print_under
+  takes edit check: program.checker,
+  view node: nodes.node_id
+  recurses tree_depth
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ mutable child: nodes.node_id =
+   found.first;
+ while not_equal(child,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: child);
+  if is_type(found: here) then
+   print_type(edit check, node: child);
+  else
+   print_under(edit check, node: child);
+  end if
+  set child to here.next;
+ end while
+end function
+
+// Whether found is a type.
+function is_type
+  takes view found: nodes.node
+  returns bool
+ match found.kind
+  when nodes.node_kind.array_type,
+    nodes.node_kind.slice_type,
+    nodes.node_kind.optional_type,
+    nodes.node_kind.queue_type,
+    nodes.node_kind.table_type,
+    nodes.node_kind.named_type then
+   return true;
+  else
+ end match
+ return false;
+end function
+
+// One line: the type at node, where it
+// starts. An array whose length a
+// constant's value gives is `array of
+// T`.
+function print_type
+  takes edit check: program.checker,
+  view node: nodes.node_id
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ let first: lexer.token =
+   program.token_of(check,
+   place: found.start);
+ errors.clear(edit check);
+ errors.put_digits(edit check,
+   value: first.line);
+ errors.put_byte(edit check,
+   letter: ':');
+ errors.put_digits(edit check,
+   value: first.column);
+ errors.put_byte(edit check,
+   letter: ' ');
+ mutable shown_node: nodes.node_id =
+   node;
+ if is_open_array(found) then
+  errors.put_bytes(edit check,
+    bytes: "array of ");
+  set shown_node to found.last;
+ end if
+ shown.put_bare(edit check,
+   type: typing.written(
+   owner: check.module,
+   node: shown_node));
+ errors.put_byte(edit check,
+   letter: '\n');
+ print_bytes(
+   bytes: check.values from 0 until check.value_size);
+end function
+
+// Whether found is an array type
+// written without its length.
+function is_open_array
+  takes view found: nodes.node
+  returns bool
+ if not_equal(found.kind,
+   nodes.node_kind.array_type) then
+  return false;
+ end if
+ return equal(found.name,
+   nodes.no_token);
+end function

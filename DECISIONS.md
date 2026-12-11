@@ -102,6 +102,17 @@ Stage 2 began the name checks in MotL (`selfhost/names`, 9 Dec): steps 3 to 5 of
 | Reading a whole file | `file_read` may return fewer bytes than asked, so each program writes `read_all` (a loop to the end) and `close_file` (a `file_close` whose failure is dropped): four copies now, in fmt, tree and twice in namer (`main.motl`, `package.motl`). Before: one call. After: 30 lines a copy | A library package in selfhost that the programs `use`, or `file_read_all` beside `file_read` | Built in v0.11 |
 | Is this path a folder? | `motlnames` takes a file or a folder. Its test is `folder_list` into a one-byte buffer: `no_room` means a folder with names in it, success an empty folder, anything else a file (`folder.is_folder`, `package.is_folder`) | `path_kind` returning `file`, `folder` or `missing`, or a `not_directory` read made plain in SPEC's `folder_list` row | Built in v0.11 |
 
+### Stage 3 friction
+
+Stage 3 began the type checks in MotL (`selfhost/types`, 10 Dec): part 1, the types written (where each type may be written, array lengths, `edit` marks, number bases, headers, `recurses`, `main`), checked with the names in motlc's order. Open: none decided yet.
+
+| Friction | Today | Proposed | Status |
+| --- | --- | --- | --- |
+| Running one of several checks | No function values, so "run the type checks of this step, then the name checks" is a `step_kind` choice and two `match`es that call the right function (`order.run_types`, `order.run_names`). Before: pass the check. After: a choice, two functions of three arms each | Keep: the `match` says every step in one place; revisit if a third checker joins | Open |
+| Trying a call and going on | A handler must leave, so "did the names pass?" is a function of its own, `names_pass`, that turns `otherwise` into `return false`. Before: `let clean: bool = run_names(...) succeeded`. After: six lines | A way to ask whether a call failed without handling it, like `let ok: bool = succeeded run_names(...)` | Open |
+| A keyword in a module name | `table` is a keyword, so the module that prints the table of types is `shown_types`; `listing` was taken by names, and two `use` lines can't end in one name | Keep; the help for `bad_module_name` names the keyword | Open |
+| A label for a node named otherwise | `is_type(here)` is `wrong_label` because the parameter is `found`: loops name the node `here`, so every such call writes `found: here` | Keep: the label says which node it is | Open |
+
 ## v0.7: phase 6, retiring Live
 
 **Taken 9 Dec 2026.** Anthony asked Claude to go on through the plan on its own defaults (ROADMAP.md). Every v0.7 row below is Claude's default. Phase 6 asks for one zpkt track made end to end without Live. A survey of zpkt (9 Dec) ranked what its seven steps still need from Live: audio clips (step I, collage, and step III, arrange), insert effects with groups, buses and sidechain (steps IV and V), warping, a chain on the main (step VI), real instruments, each pad's own processing, more automation targets, larger limits, and resampling.

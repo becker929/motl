@@ -5,7 +5,10 @@
 // `motlc names INPUT` does. The first
 // name error is printed instead, as
 // motlc reports it; for another kind
-// of error, only its code.
+// of error, only its code. With
+// `--types`, the type checks of
+// selfhost/types run after the names,
+// as `motlc types INPUT`.
 use front.checks;
 use front.lexer;
 use front.nodes;
@@ -28,7 +31,7 @@ function main
  if or(less(count, 1),
    greater(count, 2)) then
   print_error(
-    text: "usage: motlnames [--declarations] INPUT\n");
+    text: "usage: motlnames [--declarations | --types] INPUT\n");
   exit(code: 2);
  end if
  let size: u64 =

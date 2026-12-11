@@ -18,22 +18,32 @@ public function check_declarations
    program.own_items(check);
  for place in own.first until own.last
    do
-  let item: program.item =
-    program.item_at(check, place);
-  let found: nodes.node =
-    program.node_of(check,
-    place: item.node);
-  if equal(item.kind,
-    nodes.node_kind.struct_item) then
-   check_struct(edit check,
-     found) otherwise fail;
-  end if
-  if equal(item.kind,
-    nodes.node_kind.choice_item) then
-   check_choice(edit check,
-     found) otherwise fail;
-  end if
+  check_item(edit check,
+    place) otherwise fail;
  end for
+end function
+
+// Step 5 for item place: a struct's or
+// a choice's names, then its types.
+public function check_item
+  takes edit check: program.checker,
+  view place: u64
+  fails program.name_error
+ let item: program.item =
+   program.item_at(check, place);
+ let found: nodes.node =
+   program.node_of(check,
+   place: item.node);
+ if equal(item.kind,
+   nodes.node_kind.struct_item) then
+  check_struct(edit check,
+    found) otherwise fail;
+ end if
+ if equal(item.kind,
+   nodes.node_kind.choice_item) then
+  check_choice(edit check,
+    found) otherwise fail;
+ end if
 end function
 
 // A struct: its fields' names, then

@@ -1,0 +1,146 @@
+// depths: `recurses` and how deep a
+// function may go (SPEC.md section
+// 8.8): a number from 1 to 10000, or a
+// constant of the module with an
+// integer type and such a value.
+use front.lexer;
+use front.nodes;
+use names.errors;
+use names.named;
+use names.program;
+use names.shown;
+use names.typing;
+use declared;
+use places;
+
+// The deepest a function may recurse.
+constant most_depth: u64 = 10_000;
+
+// The `recurses` part found.
+public function check_depth
+  takes edit check: program.checker,
+  view found: nodes.node
+  fails program.name_error
+ let value: lexer.token =
+   program.token_of(check,
+   place: found.start);
+ if equal(value.kind,
+   lexer.token_kind.integer) then
+  let depth: u64 =
+    places.value_of(check,
+    place: found.start);
+  check_range(edit check,
+    key: "bad_depth", depth,
+    place: found.start) otherwise fail;
+  return;
+ end if
+ check_named(edit check,
+   place: found.start) otherwise fail;
+end function
+
+// An error at token place, key, if
+// depth is out of range.
+function check_range
+  takes edit check: program.checker,
+  view key: slice of u8,
+  view depth: u64,
+  view place: nodes.token_id
+  fails program.name_error
+ if and(greater(depth, 0),
+   less_or_equal(depth,
+   most_depth)) then
+  return;
+ end if
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "text", place);
+ errors.put_number(edit check,
+   name: "value", value: depth);
+ errors.stop_at(edit check, key,
+   place) otherwise fail;
+end function
+
+// `recurses NAME`: a constant of this
+// module, of an integer type, written
+// as a number in range.
+function check_named
+  takes edit check: program.checker,
+  view place: nodes.token_id
+  fails program.name_error
+ let whole: u64 =
+   program.whole_token(check, place);
+ let item: u64 =
+   named.own_item(check, name: whole);
+ if not(is_constant(check, item)) then
+  errors.clear(edit check);
+  errors.put_token(edit check,
+    name: "text", place);
+  errors.stop_at(edit check,
+    key: "bad_depth.name",
+    place) otherwise fail;
+ end if
+ let found: program.item =
+   program.item_at(check, place: item);
+ let constant_node: nodes.node =
+   program.node_of(check,
+   place: found.node);
+ check_integer(edit check, place,
+   type: constant_node.first) otherwise fail;
+ let written: nodes.node =
+   program.node_of(check,
+   place: constant_node.last);
+ if not_equal(written.kind,
+   nodes.node_kind.integer) then
+  return;
+ end if
+ let depth: u64 =
+   places.value_of(check,
+   place: written.start);
+ check_range(edit check,
+   key: "bad_depth.constant", depth,
+   place) otherwise fail;
+end function
+
+// Whether item place is a constant.
+function is_constant
+  takes view check: program.checker,
+  view item: u64 returns bool
+ if equal(item, program.none_here) then
+  return false;
+ end if
+ let found: program.item =
+   program.item_at(check, place: item);
+ return equal(found.kind,
+   nodes.node_kind.constant_item);
+end function
+
+// The constant `recurses` names at
+// token place has an integer type, at
+// node type.
+function check_integer
+  takes edit check: program.checker,
+  view place: nodes.token_id,
+  view type: nodes.node_id
+  fails program.name_error
+ let found: nodes.node =
+   program.node_of(check, place: type);
+ if equal(found.kind,
+   nodes.node_kind.named_type) then
+  if typing.names_one(check,
+    owner: check.module,
+    place: found.start,
+    list: declared.integer_names) then
+   return;
+  end if
+ end if
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "text", place);
+ shown.put_quoted(edit check,
+   name: "type",
+   type: typing.written(
+   owner: check.module, node: type));
+ errors.stop_at(edit check,
+   key: "bad_depth.type",
+   place) otherwise fail;
+end function

@@ -16,6 +16,7 @@ make wasm                       # build/motlc.wasm: checks and formatting, for a
 make check-wasm                 # it against the native compiler, under node
 rust/target/release/motlc tree FILE   # the syntax tree, for the parser in MotL (below)
 rust/target/release/motlc names [--declarations] INPUT   # what names mean, for the name checks in MotL (below)
+rust/target/release/motlc types INPUT   # the types written, for the type checks in MotL (below)
 ```
 
 `rust-toolchain.toml`, at the top of the repo, pins the toolchain. rustup installs Rust 1.97.0 with clippy and rustfmt on first use. Without rustup, use Rust 1.97 or newer.
@@ -31,6 +32,7 @@ rust/target/release/motlc names [--declarations] INPUT   # what names mean, for 
 | `src/source.rs` `lexer.rs` `parser.rs` `ast.rs` | File checks, tokens, the syntax tree, whose nodes are numbered |
 | `src/tree.rs` | The syntax tree as text, for `motlc tree` |
 | `src/names.rs` | What names mean, as text, for `motlc names` |
+| `src/typed.rs` | The types written, as text, for `motlc types` |
 | `src/walk.rs` | One walk over the tree, for passes that only need to see every node |
 | `src/package.rs` `words.rs` | `motl.toml`, `glossary.txt`, modules, names made of words |
 | `src/check.rs` `body.rs` `handles.rs` | Program checks, function bodies, the handle walk. Facts about nodes go in `check::Annot`, by node number |
@@ -104,6 +106,8 @@ exports.deactivate = () => client && client.stop();
 `motlc names INPUT` is hidden too, for the name checks written in MotL. It checks a file or a package as `motlc test` does. When the checks pass, it prints, module by module, what each name use means, from `check::Annot`: a local (with where it is declared and what kind), a constant, a variant, a function or a built-in. When the first error is a name error (`names::NAME_CODES`: unknown or misspelled names, words, reserved names, duplicates, `use` lines and visibility), it prints that error as `motlc` would, with status 1. Any other first error prints `not a name error: CODE`, with status 3.
 
 `motlc names --declarations INPUT` runs only steps 3 to 5 of SPEC.md section 11.1 (`check::check_declarations`): `use` lines, item names, and the fields and variants of structs and choices with the types their fields name. When they pass, it prints each item, field and variant by position, and what each type a field names means (`built-in`, or the item's module and name).
+
+`motlc types INPUT` is hidden as well, for the type checks written in MotL (`selfhost/types`). It checks a file or a package as `motlc test` does. When the checks pass, it prints, module by module, each type written in the program (a field's, a constant's, a parameter's, a result, `fails`, a local's, a conversion's) by position, resolved and shown as messages show types. When the first error is a name error or a type error (`typed::TYPE_CODES`: values, modes, `otherwise`, flow, `match`, the declarations and program rules that aren't names), it prints that error as `motlc` would, with status 1. Any other first error (a parse or package error, or one of the proofs: `unproven_index`, `exclusive_access`, `not_realtime`, `together_call` and the handle codes) prints `not a type error: CODE`, with status 3.
 
 `selfhost/names` is the name checks written in MotL, and `selfhost/namer` (`motlnames`) prints the same for a file or a package. `make selfhost-names` (`tools/selfhost_names.py`) compares `motlnames` with `motlc names` on every file and package and on copies made to break a name: standard output, standard error and status, byte for byte. Interleaving limits what can be compared: motlc stops at the first error of any kind, in check order. A parse or package error comes before the names, and both print its code with status 3: that is compared. A type error comes after the names (or between them, within steps 3 to 5: a field's types are resolved before the next struct's names are checked); the MotL side reports only name errors, so there it is compared with `--declarations` (steps 3 to 5) alone, and counted when even that stops. The MotL side is right exactly when motlc's first error is a name error, a parse or package error, or there is none.
 

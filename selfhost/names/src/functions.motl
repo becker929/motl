@@ -93,7 +93,7 @@ end function
 // The function or test at item place:
 // its header, its body, then its
 // unused locals.
-function check_unit
+public function check_unit
   takes edit check: program.checker,
   view place: u64
   fails program.name_error
