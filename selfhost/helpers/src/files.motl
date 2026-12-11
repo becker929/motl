@@ -1,0 +1,37 @@
+// files: reading a whole file, and
+// closing one when a failure to close
+// changes nothing. The selfhost
+// programs use these, so each needn't
+// keep its own copy.
+// Fills bytes from the file, to the
+// end of the file or of bytes: how
+// many it read. file_read may give
+// fewer bytes than asked, so it is
+// called until one of them ends.
+public function read_all
+  takes edit handle: file,
+  edit bytes: slice of u8 returns u64
+  fails file_error
+ mutable done: u64 = 0;
+ let size: u64 = length(values: bytes);
+ while less(done, size) do
+  let count: u64 =
+    file_read(edit handle,
+    edit buffer: bytes from done until size) otherwise fail;
+  if equal(count, 0) then
+   return done;
+  end if
+  set done to add(done, count);
+ end while
+ return done;
+end function
+
+// Closes a file that was only read: a
+// failure to close loses nothing, so
+// it is dropped.
+public function close_read
+  takes sink handle: file
+ file_close(sink handle) otherwise
+  return;
+ end otherwise
+end function

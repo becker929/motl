@@ -45,19 +45,17 @@ struct sizes
  count: u64
 end struct
 
-// Whether path is a folder.
+// Whether path is a folder. A path that
+// can't be looked at is read as a file,
+// which then says it can't be read.
 public function is_folder
   takes view path: slice of u8
   returns bool
- mutable room: array 1 of u8 =
-   fill(value: 0);
- _ =
-   folder_list(path,
-   edit buffer: room) otherwise
-  return equal(failure,
-    file_error.no_room);
+ let kind: path_kind =
+   path_kind_of(path) otherwise
+  return false;
  end otherwise
- return true;
+ return equal(kind, path_kind.folder);
 end function
 
 // Loads the package in folder path and
