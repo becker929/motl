@@ -1,0 +1,33 @@
+// expect: error exclusive_access 18:11
+// A slice of a struct's edit field
+// still goes alone: the call could
+// change it through the struct.
+struct holder
+ text: slice of u8
+ edit out: slice of u8
+ size: u64
+end struct
+
+function main
+ mutable out: array 16 of u8 =
+   fill(value: 0);
+ mutable now: holder =
+   make holder(text: "hello", edit out,
+   size: 0);
+ put_bytes(edit now,
+   bytes: now.out from 0 until 2);
+ print_u64(value: now.size);
+end function
+
+// Adds bytes at the end of out.
+function put_bytes
+  takes edit now: holder,
+  view bytes: slice of u8
+ for letter in bytes do
+  set now.out at now.size to
+    letter otherwise
+   return;
+  end otherwise
+  set now.size to add(now.size, 1);
+ end for
+end function

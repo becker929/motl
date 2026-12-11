@@ -2132,6 +2132,23 @@ impl<'a> Fx<'a> {
         arg.mode == Mode::View && parts && !view
     }
 
+    /// An argument with no mode that is a slice field of a struct that
+    /// holds slices, or a slice of one, where the field isn't `edit`: no
+    /// call can change what it views, so it may go beside `edit` of the
+    /// struct (SPEC.md section 5.4).
+    fn viewed_field(&self, arg: &Arg) -> bool {
+        let ExprKind::Path(p) = &arg.expr.kind else { return false };
+        let Some(PathPart::Field { name, .. }) = p.parts.first() else { return false };
+        if arg.mode != Mode::View || p.parts.iter().skip(1).any(|part| !matches!(part, PathPart::Slice { .. })) {
+            return false;
+        }
+        let Some(local) = self.visible(&p.root).and_then(|i| self.locals.get(i)) else { return false };
+        let Type::Struct(id) = local.ty else { return false };
+        let Some(info) = self.p.structs.get(id) else { return false };
+        let Some(k) = info.fields.iter().position(|f| &f.0 == name) else { return false };
+        info.holder && matches!(info.fields.get(k), Some((_, Type::Slice(_)))) && !info.edit.get(k).copied().unwrap_or(true)
+    }
+
     fn exclusive(&mut self, args: &[Arg]) {
         let roots: Vec<(&Arg, Option<String>)> = args.iter().map(|a| (a, self.arg_root(a))).collect();
         let mut clashes = Vec::new();
@@ -2142,6 +2159,8 @@ impl<'a> Fx<'a> {
                     && (arg_i.mode != Mode::View || arg_j.mode != Mode::View)
                     && !self.copied_part(arg_i)
                     && !self.copied_part(arg_j)
+                    && !self.viewed_field(arg_i)
+                    && !self.viewed_field(arg_j)
             });
             if clash {
                 clashes.push((rj.clone(), arg_j.pos));
