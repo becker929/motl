@@ -26,7 +26,8 @@ end struct
 // Checks the names of the modules
 // given, after the names pending: the
 // exit status. room is how many tokens
-// there are in all.
+// there are in all. The checker holds
+// the memory taken here for the checks.
 public function check_modules
   takes edit memory: region,
   view read: program.loaded,
@@ -75,33 +76,6 @@ public function check_modules
    count: room) otherwise
   exit(code: 2);
  end otherwise
- return start_checks(read, pending,
-   ended, edit out, edit items,
-   edit spelled, edit values,
-   edit distances, edit links,
-   edit locals, edit reach,
-   edit holders);
-end function
-
-// The checker, holding the room taken
-// from the region: a struct may hold
-// it only as a parameter, so it is
-// made here. Then the checks: the exit
-// status.
-function start_checks
-  takes view read: program.loaded,
-  view pending: slice of program.pending_name,
-  view ended: outcome,
-  edit out: slice of u8,
-  edit items: slice of program.item,
-  edit spelled: slice of program.spelling,
-  edit values: slice of u8,
-  edit distances: slice of u64,
-  edit links: slice of program.link,
-  edit locals: slice of program.local,
-  edit reach: slice of u64,
-  edit holders: slice of program.slice_holder
-  returns u64
  mutable check: program.checker =
    make program.checker(text: read.text,
    tokens: read.tokens, tree: read.tree,

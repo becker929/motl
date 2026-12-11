@@ -83,44 +83,62 @@ public function check_folder
    count: module_room) otherwise
   exit(code: 2);
  end otherwise
+ let empty: program.range =
+   make program.range(first: 0,
+   last: 0);
+ let no_folder: package.folder =
+   package.no_folder();
+ let no_file: package.module_file =
+   package.no_file();
+ let no_check: program.pending_name =
+   make program.pending_name(run: empty,
+   package: 0, module: 0, line: 0,
+   column: 0);
  mutable now: package.loader =
-   package.empty_loader();
- package.begin(edit paths, edit now,
-   base: path);
+   make package.loader(edit text,
+   edit paths, base: empty,
+   folders: fill(value: no_folder),
+   folder_count: 0,
+   loading: fill(value: 0),
+   loading_count: 0,
+   files: fill(value: no_file),
+   file_count: 0,
+   checks: fill(value: no_check),
+   check_files: fill(value: empty),
+   check_count: 0,
+   stopped: config.stop.none_stop,
+   problem: 0, text_size: 0,
+   path_size: 0);
+ package.begin(edit now, base: path);
  let stopped: config.stop =
-   load_all(edit text, edit paths,
-   edit list, edit now, edit modules);
+   load_all(edit now, edit list,
+   edit modules);
  return after_load(edit memory,
-   text: text from 0 until now.text_size,
-   paths: paths from 0 until now.path_size,
+   text: now.text from 0 until now.text_size,
+   paths: now.paths from 0 until now.path_size,
    edit modules, now, stopped);
 end function
 
 // Loads every package and module:
 // what stopped it, if anything.
 function load_all
-  takes edit text: slice of u8,
-  edit paths: slice of u8,
+  takes edit now: package.loader,
   edit list: slice of u8,
-  edit now: package.loader,
   edit modules: slice of program.module
   returns config.stop
  let root: program.range =
    make program.range(first: 0,
    last: 0);
  _ =
-   package.load_package(edit text,
-   edit paths, edit list, edit now,
-   relative: root) otherwise
+   package.load_package(edit now,
+   edit list, relative: root) otherwise
   return failure;
  end otherwise
- package.check_clashes(paths,
-   now) otherwise
+ package.check_clashes(now) otherwise
   return failure;
  end otherwise
  _ =
-   package.order_modules(edit text,
-   edit paths, edit now,
+   package.order_modules(edit now,
    edit modules) otherwise
   return failure;
  end otherwise
@@ -221,8 +239,9 @@ end function
 
 // Lexes and parses the first count
 // modules, into one list of tokens and
-// one tree, then checks their names:
-// the exit status.
+// one tree, then checks their names,
+// or the names pending if parsing
+// stopped: the exit status.
 function parse_all
   takes edit memory: region,
   view text: slice of u8,
@@ -256,33 +275,14 @@ function parse_all
    found, ended) otherwise
   exit(code: 2);
  end otherwise
- return check_parsed(edit memory, text,
-   tokens: tokens from 0 until done.tokens,
-   tree, paths, packages, modules,
-   pending, count, done);
-end function
-
-// The names of the modules parsed, or
-// the names pending if parsing
-// stopped: the exit status.
-function check_parsed
-  takes edit memory: region,
-  view text: slice of u8,
-  view tokens: slice of lexer.token,
-  view tree: slice of nodes.node,
-  view paths: slice of u8,
-  view packages: slice of program.package,
-  view modules: slice of program.module,
-  view pending: slice of program.pending_name,
-  view count: u64, view done: parsing
-  returns u64
  mutable out: slice of u8 =
    region_take(edit memory,
    count: checking.message_room) otherwise
   exit(code: 2);
  end otherwise
  let read: program.loaded =
-   make program.loaded(text, tokens,
+   make program.loaded(text,
+   tokens: tokens from 0 until done.tokens,
    tree, paths, packages, modules,
    module_count: count, single: false);
  return checking.check_modules(
