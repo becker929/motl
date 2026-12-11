@@ -1,4 +1,4 @@
-# MotL v0.10: error messages
+# MotL v0.11: error messages
 
 Error messages are part of the spec. The compiler prints exactly this text, so a person can learn MotL from the messages alone, starting from an empty file. SPEC.md section 1 says where the text goes; this file says what it is.
 

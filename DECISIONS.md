@@ -2,6 +2,27 @@
 
 Each row names a choice, the options, and what was decided. Status moves from Open to Leaning to Decided, or to Dropped. The project is early, so a decision can still be reversed if using it shows it is wrong.
 
+## v0.11: stage 2's walls
+
+**Decided 10 Dec 2026 by Anthony.** Stage 2 reads well: the reading gate passed. He decided the six rows of "Stage 2 friction" below; each is built in v0.11, with corpus programs `v11_*`, and used in `selfhost`.
+
+| Friction | Decided | Status |
+| --- | --- | --- |
+| Region memory in a struct | A slice from `region_take` may go in a struct when the struct is made where the slice is visible, so in the block that took the memory or one inside it: it can't outlive the region. A struct can never outlive what was passed into it by `view` or `edit` | Built (SPEC.md sections 5.4, 9.6 and 11.3): `slice_position.region_holder` is gone. The handle walk keeps such a struct with its regions, as it keeps a named slice, so using it after the region is released is `handle_used_after_close.holder`. It found a hole on the way: a call that takes a region's slice and the region by `sink`, in either order, let the callee release the region and then use the slice; it is now `handle_used_after_close.slice` (`.holder` for a struct). In selfhost, the package loader holds `text` and `paths`, and the checker and `program.loaded` are made right after their takes: `start_checks` (12 parameters) and `check_parsed` (10) are gone |
+| A function that names a string | `returns slice of u8` when every `return` is a string literal or a constant's string | Built (SPEC.md section 8.1): a string, a constant of type `array N of u8` or a field of one, or a call to another such function. Anything else, or a `return` with a handler, is `slice_position.result`; another slice type as a result stays `slice_position.type`. In selfhost/names, `program.kind_word`, `local_word` and `type_word` replace a `match` at each place that adds or prints the word |
+| A slice of a field beside `edit` | A slice of a holder's `view` field may go beside `edit` of the holder in the same call. `edit` fields still clash | Built (SPEC.md sections 5.4 and 7.2). The interpreter reads every slice argument before it takes the `edit` places. selfhost/names' errors pass `check.text` and `check.paths` whole, and copy with `copy_bytes` |
+| Keywords that read as names | Keep the keywords (decided in v0.9) | Decided |
+| Reading a whole file | A shared library written in MotL, not a built-in | Built: `selfhost/helpers`, a library package with one module, `files`: `read_all` (fails with `file_error`) and `close_read`. fmt, tree and namer use it; the four copies are gone. Claude's pick of name: `kit` is not a word in the lexicon, and in a music project a kit is drums. `helpers` is: functions that do part of another's work. The lexicon gained `files` |
+| Is this path a folder? | A built-in `path_kind_of(path)` returning a built-in choice `path_kind`: `file`, `folder`, `missing` | Built (SPEC.md section 9.2), in the runtime, the interpreter and the kernel tests. Claude's picks: the name keeps `path_kind` for the choice, as `bytes_of` keeps `bytes` for the slice. Links are followed. `file` is anything there that isn't a folder, a FIFO or device included. `missing` is ENOENT or ENOTDIR. A path that can't be looked at fails with `file_error` (`permission_denied`, `unexpected` for a link loop, `bad_path`) and never answers `missing`. The IDE checks it as any built-in; like `folder_list`, it runs only in programs built here. motlnames tells a folder by it, not by `folder_list` into one byte |
+
+### Stage 2, still open
+
+What v0.11 left, met while using it.
+
+| Friction | Today | Proposed | Status |
+| --- | --- | --- | --- |
+| Two `edit` fields of one struct in one call | `folder_list(path: now.paths from first until last, edit buffer: now.list)` and `lexer.lex(edit tokens: room.tokens, edit work: room.work, ...)` are `exclusive_access`: two fields of one root, one of them `edit`. So the loader's `list` stays a parameter of five functions, and `parse_module` keeps its nine parameters (seven `edit`) | The v0.9 row "An edit field from a part": a field lends only itself, so distinct fields of a struct may go to one call. What was passed into a struct's `edit` field is in no other field (`exclusive_access.holder`), so its fields never overlap | Open |
+
 ## Parameter modes: view, edit, sink
 
 **Decided 9 Dec 2026 by Anthony.** Built as v0.10 (9 Dec), in SPEC.md sections 4, 5.4 and 7.2, with corpus programs `v10_*`.
@@ -65,21 +86,21 @@ Built in the v0.9 branch (9 Dec), with SPEC rules and corpus tests. A struct tha
 | Returning one | It is made in the function that names what is passed into it, so `parse` returns a plain `reader.outcome` | One returned from a function that takes what is passed into it `edit`, tied to that in the caller | Open |
 | One inside a struct, array or choice | `slice_position.holder` | Allow when the outer value itself holds a slice | Open |
 | Copying one | `slice_position.holder_copy`: only a `make` names one | A `let` copy that holds the same slices, with nothing passed into it by `edit` | Open |
-| A region's slice in one | `slice_position.region_holder` | Track the struct in the handle walk, as named slices are | Open |
+| A region's slice in one | `slice_position.region_holder` | Track the struct in the handle walk, as named slices are | Built in v0.11 |
 | An `edit` field from a part | An `edit` field lends its whole root, `edit grid.row` included | Lend only the part, as `exclusive_access` would allow | Open |
 
 ### Stage 2 friction
 
-Stage 2 began the name checks in MotL (`selfhost/names`, 9 Dec): steps 3 to 5 of SPEC.md section 11.1, for a single file. Part 2 (9 Dec) finished steps 1 to 8 and package loading (`selfhost/namer`). These walls are open.
+Stage 2 began the name checks in MotL (`selfhost/names`, 9 Dec): steps 3 to 5 of SPEC.md section 11.1, for a single file. Part 2 (9 Dec) finished steps 1 to 8 and package loading (`selfhost/namer`). Anthony decided every row on 10 Dec; v0.11 built them (above).
 
 | Friction | Today | Proposed | Status |
 | --- | --- | --- | --- |
-| Region memory in a struct | `make program.checker(edit items, ...)` with `items` from `region_take` is `slice_position`: the checker is made in `start_checks`, a function that takes the six slices as parameters only to pass them on. Part 2: nine slices now, and the package loader threads `edit text, edit paths, edit list, edit now` through twenty functions (`selfhost/namer/src/package.motl`) because the byte buffers can't sit in `loader` | The row "A region's slice in one" above, met again: a struct made in the function that took the slice, `make program.checker(edit items)` right after the take | Open |
-| A function that names a string | No function returns `slice of u8`, so "the word for this item's kind" is a `match` at each place that prints it: `put_kind` adds it to an error's values, `print_kind` prints it | A function may return a string literal, or a slice of a constant: `returns slice of u8` when every `return` is one | Open |
-| A slice of a field beside `edit` | `put_bytes(edit check, bytes: check.text from first until last)` is `exclusive_access`, so text is copied a byte at a time through `put_byte` | A slice of a holder's `view` field may go beside `edit` of the holder: the call can't change what the field views | Open |
-| Keywords that read as names | `number`, `mark`, `field`, `public`, `file` (a type), `negate` (a built-in) are refused as locals, so a line's count, a path divider and an item's openness get second-choice names: `count`, `divider`, `open_to_all` | Keep the keywords; the help for `reserved_name` and `syntax_error` already says why. A list of keywords that most often trip a name, in the lexicon guide | Open |
-| Reading a whole file | `file_read` may return fewer bytes than asked, so each program writes `read_all` (a loop to the end) and `close_file` (a `file_close` whose failure is dropped): four copies now, in fmt, tree and twice in namer (`main.motl`, `package.motl`). Before: one call. After: 30 lines a copy | A library package in selfhost that the programs `use`, or `file_read_all` beside `file_read` | Open |
-| Is this path a folder? | `motlnames` takes a file or a folder. Its test is `folder_list` into a one-byte buffer: `no_room` means a folder with names in it, success an empty folder, anything else a file (`folder.is_folder`, `package.is_folder`) | `path_kind` returning `file`, `folder` or `missing`, or a `not_directory` read made plain in SPEC's `folder_list` row | Open |
+| Region memory in a struct | `make program.checker(edit items, ...)` with `items` from `region_take` is `slice_position`: the checker is made in `start_checks`, a function that takes the six slices as parameters only to pass them on. Part 2: nine slices now, and the package loader threads `edit text, edit paths, edit list, edit now` through twenty functions (`selfhost/namer/src/package.motl`) because the byte buffers can't sit in `loader` | The row "A region's slice in one" above, met again: a struct made in the function that took the slice, `make program.checker(edit items)` right after the take | Built in v0.11 |
+| A function that names a string | No function returns `slice of u8`, so "the word for this item's kind" is a `match` at each place that prints it: `put_kind` adds it to an error's values, `print_kind` prints it | A function may return a string literal, or a slice of a constant: `returns slice of u8` when every `return` is one | Built in v0.11 |
+| A slice of a field beside `edit` | `put_bytes(edit check, bytes: check.text from first until last)` is `exclusive_access`, so text is copied a byte at a time through `put_byte` | A slice of a holder's `view` field may go beside `edit` of the holder: the call can't change what the field views | Built in v0.11 |
+| Keywords that read as names | `number`, `mark`, `field`, `public`, `file` (a type), `negate` (a built-in) are refused as locals, so a line's count, a path divider and an item's openness get second-choice names: `count`, `divider`, `open_to_all` | Keep the keywords; the help for `reserved_name` and `syntax_error` already says why. A list of keywords that most often trip a name, in the lexicon guide | Decided |
+| Reading a whole file | `file_read` may return fewer bytes than asked, so each program writes `read_all` (a loop to the end) and `close_file` (a `file_close` whose failure is dropped): four copies now, in fmt, tree and twice in namer (`main.motl`, `package.motl`). Before: one call. After: 30 lines a copy | A library package in selfhost that the programs `use`, or `file_read_all` beside `file_read` | Built in v0.11 |
+| Is this path a folder? | `motlnames` takes a file or a folder. Its test is `folder_list` into a one-byte buffer: `no_room` means a folder with names in it, success an empty folder, anything else a file (`folder.is_folder`, `package.is_folder`) | `path_kind` returning `file`, `folder` or `missing`, or a `not_directory` read made plain in SPEC's `folder_list` row | Built in v0.11 |
 
 ## v0.7: phase 6, retiring Live
 

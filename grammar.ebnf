@@ -1,4 +1,4 @@
-(* MotL v0.10 grammar: SPEC.md section 4. tools/grammar.py checks that it is LL(1)
+(* MotL v0.11 grammar: SPEC.md section 4. tools/grammar.py checks that it is LL(1)
    and that it matches the copy in SPEC.md. *)
 
 file          = { use_decl } { item } ;
