@@ -3,14 +3,17 @@
 // each name means or the first error,
 // as motlc names prints them.
 use front.report;
+use front.words;
 use config;
 use names.errors;
 use names.listing;
 use names.program;
 use names.steps;
+use types.order;
+use types.shown_types;
 
-// Room for an error's two lines and
-// the values they name.
+// Room for an error's two lines and the
+// values they name.
 public constant message_room: u64 =
   65_536;
 
@@ -101,10 +104,9 @@ public function check_modules
    ended);
 end function
 
-// Spells the names pending, then
-// checks the names, then prints the
-// table or the first error: the exit
-// status.
+// Spells the names pending, then checks
+// the names, then prints the table or
+// the first error: the exit status.
 function run_checks
   takes edit check: program.checker,
   view pending: slice of program.pending_name,
@@ -149,6 +151,10 @@ function checks_after
   print_stop(ended);
   return 3;
  end if
+ if is_types_flag() then
+  return check_all(edit check,
+    edit entries, edit glossary);
+ end if
  let declarations: bool =
    equal(argument_count(), 2);
  let clean: bool =
@@ -167,11 +173,60 @@ function checks_after
  return 0;
 end function
 
+// With `--types`: the name checks, then
+// the type checks, then the table of
+// types written or the first error: the
+// exit status.
+function check_all
+  takes edit check: program.checker,
+  edit entries: table of u8,
+  edit glossary: table of u64
+  returns u64
+ if not(
+   order.check_all(edit check,
+   edit entries, edit glossary)) then
+  errors.print_found(check);
+  return 1;
+ end if
+ shown_types.print_table(edit check);
+ return 0;
+end function
+
+// Whether the first argument is
+// `--types`, of two.
+public function is_types_flag
+  returns bool
+ if not_equal(argument_count(), 2) then
+  return false;
+ end if
+ mutable flag: array 7 of u8 =
+   fill(value: 0);
+ let size: u64 =
+   argument_length(index: 0) otherwise
+  return false;
+ end otherwise
+ if not_equal(size, 7) then
+  return false;
+ end if
+ _ =
+   argument_copy(index: 0,
+   edit buffer: flag) otherwise
+  return false;
+ end otherwise
+ return equal(
+   words.find_word(list: "--types",
+   text: flag, first: 0, last: 7), 0);
+end function
+
 // Prints why reading stopped, as motlc
 // names does: `not a name error: CODE`.
 public function print_stop
   takes view ended: outcome
- print(text: "not a name error: ");
+ if is_types_flag() then
+  print(text: "not a type error: ");
+ else
+  print(text: "not a name error: ");
+ end if
  match ended.stopped
   when config.stop.bad_config then
    print(text: "bad_config");
