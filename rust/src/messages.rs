@@ -1730,12 +1730,6 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
-        key: "slice_position.region_holder",
-        message: r#"A struct can't hold memory taken from a region."#,
-        help: r#"Pass the region's slice to the function as a parameter instead."#,
-        names: false,
-    },
-    Template {
         key: "bad_array_size",
         message: r#"An array's length must be from 1 to 4294967295, and this is `${text}`."#,
         help: r#"Write a positive whole number: `array 16 of u8`."#,
@@ -1846,7 +1840,13 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "handle_used_after_close.slice",
         message: r#"`${name}` was taken from `${region}`, which was released on line ${line}."#,
-        help: r#"A slice's memory goes with its region. Use `${name}` before releasing `${region}`."#,
+        help: r#"A slice's memory goes with its region. Use `${name}` before releasing `${region}`, and never pass both to one call."#,
+        names: false,
+    },
+    Template {
+        key: "handle_used_after_close.holder",
+        message: r#"`${name}` holds memory taken from `${region}`, which was released on line ${line}."#,
+        help: r#"A struct's slices go with their region. Use `${name}` before releasing `${region}`, and never pass both to one call."#,
         names: false,
     },
     Template {

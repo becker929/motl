@@ -1,0 +1,31 @@
+// expect: error handle_used_after_close 18:24
+// A call that takes the region may
+// release it before it uses the slice,
+// so the two never go together.
+function main
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable samples: slice of u8 =
+   region_take(edit memory,
+   count: 8) otherwise
+  exit(code: 2);
+ end otherwise
+ set samples at 0 to 1 otherwise
+  exit(code: 2);
+ end otherwise
+ release_then_use(edit samples,
+   sink memory);
+end function
+
+// Releases the region, then sets a
+// byte of what it held.
+function release_then_use
+  takes edit samples: slice of u8,
+  sink memory: region
+ region_release(sink memory);
+ set samples at 0 to 2 otherwise
+  return;
+ end otherwise
+end function

@@ -1,2 +1,0 @@
-error: slice_position at 21:33: A struct can't hold memory taken from a region.
-  help: Pass the region's slice to the function as a parameter instead.

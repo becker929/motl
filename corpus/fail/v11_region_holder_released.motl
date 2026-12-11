@@ -1,0 +1,26 @@
+// expect: error handle_used_after_close 25:19
+// A struct holding a region's slice
+// goes with the region.
+struct holder
+ text: slice of u8
+ next: u64
+end struct
+
+function main
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable text: slice of u8 =
+   region_take(edit memory,
+   count: 4) otherwise
+  exit(code: 2);
+ end otherwise
+ set text at 0 to 1 otherwise
+  exit(code: 2);
+ end otherwise
+ let now: holder =
+   make holder(text, next: 0);
+ region_release(sink memory);
+ print_u64(value: now.next);
+end function

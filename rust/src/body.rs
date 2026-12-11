@@ -1527,13 +1527,11 @@ impl<'a> Fx<'a> {
     }
 
     /// A slice field's value in a `make` (SPEC.md section 5.4). An `edit`
-    /// field's is a place that can change; a region's slice is neither.
+    /// field's is a place that can change. A region's slice may go in
+    /// either: the handle walk keeps the struct with the region
+    /// (SPEC.md section 11.3).
     fn view_field(&mut self, value: &Expr, t: &Type, edit: bool) {
         let root = view_root(value).and_then(|r| self.visible(r));
-        let region = root.and_then(|i| self.locals.get(i)).is_some_and(|l| l.kind == LocalKind::Var && matches!(l.ty, Type::Slice(_)));
-        if region {
-            self.report("slice_position.region_holder", value.pos, &[]);
-        }
         if edit {
             let place = root.filter(|&i| {
                 self.locals.get(i).is_some_and(|l| matches!(l.kind, LocalKind::Var | LocalKind::Param(Mode::Edit)))

@@ -30,9 +30,11 @@ struct Loop {
 struct Walk<'a> {
     /// Handle variables by name: (owned, type name).
     handles: HashMap<String, (bool, &'static str)>,
-    /// Slices taken from a region, by name: the region's variable
-    /// (SPEC.md section 9.6).
-    slices: HashMap<String, String>,
+    /// Slices taken from a region, by name, and structs holding one:
+    /// the regions' variables (SPEC.md sections 5.4 and 9.6).
+    slices: HashMap<String, Vec<String>>,
+    /// The names in `slices` that are structs.
+    holders: std::collections::HashSet<String>,
     loops: Vec<Loop>,
     _fx: &'a Fx<'a>,
 }
@@ -56,11 +58,30 @@ fn not_closed(h: &Handle, pos: Pos) -> CompileError {
     CompileError::new("handle_not_closed", pos, &[("name", &h.name), ("close", &close_text(&h.name, h.kind))])
 }
 
+/// The path an expression is, if it is one: what a slice argument or
+/// field names.
+fn view_root(e: &Expr) -> Option<&Path> {
+    if let ExprKind::Path(p) = &e.kind {
+        return Some(p);
+    }
+    None
+}
+
 fn same(a: &State, b: &State, upto: usize) -> Option<String> {
     a.iter().zip(b).take(upto).find(|(x, y)| x.consumed.is_some() != y.consumed.is_some()).map(|(x, _)| x.name.clone())
 }
 
 impl Walk<'_> {
+    /// The key for a use of `name` after its region is gone: a slice's,
+    /// or a struct's that holds one.
+    fn slice_key(&self, name: &str) -> &'static str {
+        if self.holders.contains(name) {
+            "handle_used_after_close.holder"
+        } else {
+            "handle_used_after_close.slice"
+        }
+    }
+
     /// The innermost handle named `name`.
     fn find<'s>(state: &'s mut State, name: &str) -> Option<&'s mut Handle> {
         state.iter_mut().rev().find(|h| h.name == name)
@@ -91,6 +112,7 @@ impl Walk<'_> {
             }
             ExprKind::Call { callee, args, .. } => {
                 self.path(callee, state)?;
+                let before = state.clone();
                 for a in args {
                     if let (Mode::Sink | Mode::Edit, ExprKind::Path(p)) = (a.mode, &a.expr.kind) {
                         if p.parts.is_empty() && self.handles.contains_key(&p.root) {
@@ -111,6 +133,24 @@ impl Walk<'_> {
                         }
                     }
                     self.expr(&a.expr, state)?;
+                }
+                // A region given up by this call takes its slices with it,
+                // whichever argument comes first: the callee could release
+                // it, then use them.
+                for a in args {
+                    let Some(root) = view_root(&a.expr) else { continue };
+                    for region in self.slices.get(&root.root).into_iter().flatten() {
+                        let now = state.iter().rev().find(|h| &h.name == region).and_then(|h| h.consumed);
+                        let was = before.iter().rev().find(|h| &h.name == region).and_then(|h| h.consumed);
+                        if let (Some(at), None) = (now, was) {
+                            let line = at.line.to_string();
+                            return Err(CompileError::new(
+                                self.slice_key(&root.root),
+                                root.root_pos,
+                                &[("name", &root.root), ("region", region), ("line", &line)],
+                            ));
+                        }
+                    }
                 }
                 Ok(())
             }
@@ -135,11 +175,11 @@ impl Walk<'_> {
 
     fn path(&self, p: &Path, state: &mut State) -> Result<()> {
         // a slice from a region dies with it
-        if let Some(region) = self.slices.get(&p.root) {
+        for region in self.slices.get(&p.root).into_iter().flatten() {
             if let Some(at) = Self::find(state, region).and_then(|h| h.consumed) {
                 let line = at.line.to_string();
                 return Err(CompileError::new(
-                    "handle_used_after_close.slice",
+                    self.slice_key(&p.root),
                     p.root_pos,
                     &[("name", &p.root), ("region", region), ("line", &line)],
                 ));
@@ -219,7 +259,7 @@ impl Walk<'_> {
                 if let ExprKind::Call { callee, args, .. } = &init.kind {
                     if callee.parts.is_empty() && callee.root == "region_take" {
                         if let Some(ExprKind::Path(region)) = args.first().map(|a| &a.expr.kind) {
-                            self.slices.insert(name.clone(), region.root.clone());
+                            self.slices.insert(name.clone(), vec![region.root.clone()]);
                         }
                     }
                 }
@@ -227,9 +267,29 @@ impl Walk<'_> {
                 // (SPEC.md section 7.3)
                 if let ExprKind::Path(viewed) = &init.kind {
                     if !*mutable {
-                        if let Some(region) = self.slices.get(&viewed.root).cloned() {
-                            self.slices.insert(name.clone(), region);
+                        if let Some(regions) = self.slices.get(&viewed.root).cloned() {
+                            self.slices.insert(name.clone(), regions);
                         }
+                    }
+                }
+                // a struct holding a region's slice is that region's too
+                // (SPEC.md section 5.4)
+                if let ExprKind::Struct { fields, .. } = &init.kind {
+                    let mut regions: Vec<String> = Vec::new();
+                    for (_, _, v) in fields {
+                        let Some(root) = view_root(v) else { continue };
+                        for region in self.slices.get(&root.root).into_iter().flatten() {
+                            if !regions.contains(region) {
+                                regions.push(region.clone());
+                            }
+                        }
+                    }
+                    if regions.is_empty() {
+                        self.slices.remove(name);
+                        self.holders.remove(name);
+                    } else {
+                        self.slices.insert(name.clone(), regions);
+                        self.holders.insert(name.clone());
                     }
                 }
                 if *mutable {
@@ -399,7 +459,7 @@ pub fn walk(fx: &Fx, body: &Block) -> Result<()> {
     if handles.is_empty() {
         return Ok(());
     }
-    let mut w = Walk { handles, slices: HashMap::new(), loops: Vec::new(), _fx: fx };
+    let mut w = Walk { handles, slices: HashMap::new(), holders: std::collections::HashSet::new(), loops: Vec::new(), _fx: fx };
     // Parameters belong to the body's scope: the body's `}` checks them.
     let depth = 0;
     let mut st = state;

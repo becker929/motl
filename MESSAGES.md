@@ -1669,11 +1669,6 @@ H: Name it first: `mutable now: ${struct} = make ${struct}(...);`. Then pass `no
 M: `${type}` holds a slice, so it can't be copied: a `let` or `mutable` of it takes a `make`.
 H: Pass the struct itself to the function that needs it. Or make a new one from the same slices.
 
-[slice_position.region_holder]
-# A field of a make of a struct given a slice taken from a region.
-M: A struct can't hold memory taken from a region.
-H: Pass the region's slice to the function as a parameter instead.
-
 [bad_array_size]
 M: An array's length must be from 1 to 4294967295, and this is `${text}`.
 H: Write a positive whole number: `array 16 of u8`.
@@ -1768,9 +1763,14 @@ M: `${name}` was already closed, on line ${line}.
 H: After `sink ${name}`, the handle is gone. Use it before you close it.
 
 [handle_used_after_close.slice]
-# A slice taken from the region ${region}, used after the region was released on line ${line}.
+# A slice taken from the region ${region}, used after the region was released, or given up with `sink`, on line ${line}. Also when one call takes both.
 M: `${name}` was taken from `${region}`, which was released on line ${line}.
-H: A slice's memory goes with its region. Use `${name}` before releasing `${region}`.
+H: A slice's memory goes with its region. Use `${name}` before releasing `${region}`, and never pass both to one call.
+
+[handle_used_after_close.holder]
+# A struct holding a slice taken from the region ${region}, used after the region was released, or given up with `sink`, on line ${line}. Also when one call takes both.
+M: `${name}` holds memory taken from `${region}`, which was released on line ${line}.
+H: A struct's slices go with their region. Use `${name}` before releasing `${region}`, and never pass both to one call.
 
 [handle_not_closed]
 M: `${name}` is still open here, where it goes out of reach.

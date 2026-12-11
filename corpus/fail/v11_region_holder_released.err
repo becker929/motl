@@ -1,0 +1,2 @@
+error: handle_used_after_close at 25:19: `now` holds memory taken from `memory`, which was released on line 24.
+  help: A struct's slices go with their region. Use `now` before releasing `memory`, and never pass both to one call.
