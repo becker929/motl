@@ -1,0 +1,11 @@
+// expect: error slice_position 9:25
+// Fixed text is bytes only.
+function main
+ print_u64(
+   value: length(values: levels()));
+end function
+
+// Levels.
+function levels returns slice of f32
+ return "";
+end function

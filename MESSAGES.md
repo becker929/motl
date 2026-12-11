@@ -1642,7 +1642,7 @@ H: What was passed into a struct by `edit` is reached only through that struct w
 
 ```
 [slice_position.type]
-M: A slice type can only be the type of a parameter, a struct's field, a `let`, or a `mutable` that takes memory from a region.
+M: A slice type can only be the type of a parameter, a struct's field, a `let`, a `mutable` that takes memory from a region, or `slice of u8` as a function's result.
 H: A slice is part of an array, reached in place. Name one with `let`: `let window: slice of u8 = buffer from 0 until 4;`. Store data in an array, `array 64 of u8`, or take it from a region: `mutable samples: slice of f32 = region_take(edit memory, count: 64) otherwise ...`.
 
 [slice_position.value]
@@ -1653,6 +1653,11 @@ H: Pass it straight to a function, `parse(text: buffer from 0 until count)`, or 
 # region_take anywhere but the value of a mutable declared slice of T. The error is at region_take.
 M: `region_take` gives memory that only a `mutable` declared `slice of T` can hold.
 H: Take it into a variable first: `mutable samples: slice of f32 = region_take(edit memory, count: 64) otherwise ...`. Then pass `samples`.
+
+[slice_position.result]
+# The value of a return in a function that returns slice of u8 is not a string or a constant's bytes.
+M: A function that returns `slice of u8` returns fixed text only: a string, a constant, or what another such function returns.
+H: Return a string, `return "kick";`, or a constant, `return greeting;`, with no handler. Text made while the program runs goes to an `edit` parameter: `takes edit out: slice of u8`.
 
 [slice_position.holder]
 # A struct that holds a slice, ${type}, used as a type anywhere but a parameter, a let or a mutable.

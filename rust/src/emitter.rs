@@ -1594,7 +1594,15 @@ impl<'a> Em<'a> {
                 }
             }
             StatementKind::Return { value, otherwise } => {
-                let v = value.as_ref().map(|v| self.handled_value(s, v, otherwise.as_ref()));
+                let v = match (value, self.result.clone()) {
+                    // fixed text: a string's or a constant's bytes (SPEC.md section 8.1)
+                    (Some(v), Type::Slice(elem)) => {
+                        let (ptr, n) = self.slice_parts(v);
+                        let c = self.slice_cty(&elem, false);
+                        Some(self.temp(&c, &format!("{{ {ptr}, {n} }}")))
+                    }
+                    (v, _) => v.as_ref().map(|v| self.handled_value(s, v, otherwise.as_ref())),
+                };
                 match (self.fails, v) {
                     (false, None) => self.line("return;"),
                     (false, Some(v)) => self.line(&format!("return {v};")),

@@ -2980,6 +2980,9 @@ impl<'a> Fx<'a> {
                 if result == Type::Void {
                     self.report("type_mismatch.return_extra", s.pos, &[]);
                 }
+                if matches!(result, Type::Slice(_)) {
+                    self.report("slice_position.result", v.pos, &[]);
+                }
                 let expected = if result == Type::Void { None } else { Some(&result) };
                 self.index_handled = false;
                 let got = self.expr(v, expected, Ex { handled: true, ..top });
@@ -3001,7 +3004,11 @@ impl<'a> Fx<'a> {
                             && self.visible(&p.root).and_then(|i| self.locals.get(i))
                                 .is_some_and(|l| l.kind != LocalKind::Param(Mode::Edit)));
                         let ex = Ex { handle_ok: result.is_handle() && plain_name, ..top };
-                        self.value(v, &result, Want::Return, ex);
+                        if matches!(result, Type::Slice(_)) {
+                            self.fixed_text(v);
+                        } else {
+                            self.value(v, &result, Want::Return, ex);
+                        }
                         // Returning a handle consumes it, as `sink` does.
                         if let ExprKind::Path(p) = &v.kind {
                             if let (true, Some(i)) = (plain_name, self.visible(&p.root)) {
@@ -3317,6 +3324,33 @@ impl<'a> Fx<'a> {
                 self.expr(v, None, Ex::default());
                 None
             }
+        }
+    }
+
+    /// The value of a `return` in a function that returns `slice of u8`:
+    /// fixed text, a string or a constant's bytes, which never change and
+    /// are never gone (SPEC.md section 8.1).
+    fn fixed_text(&mut self, v: &Expr) {
+        let want = Type::Slice(Rc::new(Type::Int(IntK::U8)));
+        if let ExprKind::Str(_) = v.kind {
+            self.value(v, &want, Want::Return, Ex::default());
+            return;
+        }
+        let got = self.expr(v, Some(&want), Ex { slice_ok: true, ..Ex::default() });
+        // a call that gives a slice gives fixed text: no other call may
+        // (region_take is the value of a `mutable` only)
+        let call = matches!(v.kind, ExprKind::Call { .. }) && matches!(got, Type::Slice(_));
+        let constant = call
+            || matches!(&v.kind, ExprKind::Path(p)
+            if matches!(self.an.path.get(p.id), Some(PathRoot::Const(_)))
+                && p.parts.iter().all(|part| matches!(part, PathPart::Field { .. })));
+        if got.unknown() {
+            return;
+        }
+        if !constant {
+            self.report("slice_position.result", v.pos, &[]);
+        } else if !call && !array_of(&got, &want) {
+            self.mismatch(&got, &want, &Want::Return, v.pos);
         }
     }
 

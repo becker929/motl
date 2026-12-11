@@ -295,7 +295,7 @@ Every type except the handles is a **value type**: assigning or passing it copie
 - A handle type is legal only as the type of a parameter, a function result, or a `mutable`. Inside an array, struct field, optional, queue, table or constant, or as a `let`: `handle_in_value` at the type's name. A handle parameter must be `edit` or `sink`: otherwise `mode_mismatch` at the parameter's name.
 - A struct may not contain itself, directly or through other structs, arrays, optionals or the data of a choice's variants: `recursive_type` at the type of the field that leads into the cycle, in the struct or variant declared first (in module order and source order) among those in the cycle; if it has several such fields, the first.
 - A type name is a built-in type, a struct, choice or number type declared in this module, or `module.name` for a `public` one of a used module. Otherwise `unknown_type`.
-- A function result type may be any type except a slice. `fails E` names a choice type E, the error type.
+- A function result type may be any type except a slice, but for `slice of u8`, fixed text (section 8.1). `fails E` names a choice type E, the error type.
 
 **Choices with data.** A variant may carry data: after its name, `with` and its fields, each `name: type`, separated by `,`:
 
@@ -605,6 +605,7 @@ The compilers take the lexicons from these files when they are built, the way th
 - `let` and `mutable` initializers, `set` values and `return` values must have the declared type (with widening): `type_mismatch` at the expression.
 - `if` and `while` conditions must be `bool`: `type_mismatch` at the condition.
 - `return;` in a function with a result type, or `return expr;` in one without: `type_mismatch` at `return`.
+- **Fixed text.** A function may return `slice of u8` when every `return` gives text that never changes and is never gone: a string, `return "kick";`, a constant of type `array N of u8` or a field of one, `return greeting;`, or a call to another such function. So the word for a value is one function: `function kind_word takes view kind: node_kind returns slice of u8`. Any other value, or a `return` with a handler, is `slice_position.result` at the value. The result is a slice as a `let`'s is: pass it on, name it with `let`, give it to a struct's field that isn't `edit`. No other slice type is a result: `returns slice of f32` is `slice_position.type`. In C it is the slice struct of section 14.2, pointing at the string's or the constant's static bytes.
 - A call on names that aren't a function or a module's function, like `point.east(value: 1)` for a local `point`: `not_callable` at the `(`.
 - A path's first name is resolved as: a local or parameter; else a constant of this module; else a `use` name (then `.item` names an item of that module, which may be followed by `.variant` for a choice); else a choice of this module (then `.variant`). Then each `.field` must name a field of the struct value (`unknown_field`), each `at` must index an array or slice (`not_indexable`), and a choice's `.variant` must exist (`unknown_variant`).
 - A choice value is written `color.red` (or `module.color.red`). A variant that carries data is a value only through `make` (section 8.2): named alone outside a `when`, it is `variant_data` at the variant's name (`variant_data.missing`).

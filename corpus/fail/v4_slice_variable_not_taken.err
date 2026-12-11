@@ -1,2 +1,2 @@
-error: slice_position at 3:18: A slice type can only be the type of a parameter, a struct's field, a `let`, or a `mutable` that takes memory from a region.
+error: slice_position at 3:18: A slice type can only be the type of a parameter, a struct's field, a `let`, a `mutable` that takes memory from a region, or `slice of u8` as a function's result.
   help: A slice is part of an array, reached in place. Name one with `let`: `let window: slice of u8 = buffer from 0 until 4;`. Store data in an array, `array 64 of u8`, or take it from a region: `mutable samples: slice of f32 = region_take(edit memory, count: 64) otherwise ...`.

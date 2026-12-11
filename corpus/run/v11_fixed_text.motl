@@ -1,0 +1,53 @@
+// expect: exit 0
+// A function returns fixed text: a
+// string, a constant's bytes, or what
+// another such function returns.
+choice sound
+ tone
+ noise
+ rest
+end choice
+
+constant greeting: array of u8 =
+  bytes_of(text: "hi\n");
+
+function main
+ print_bytes(
+   bytes: sound_word(
+   kind: sound.noise));
+ let word: slice of u8 =
+   sound_word(kind: sound.tone);
+ print_bytes(bytes: word);
+ print_u64(value: length(values: word));
+ print(text: "\n");
+ print_bytes(bytes: hello());
+ print_bytes(bytes: nothing());
+ print_bytes(
+   bytes: sound_word(kind: sound.rest));
+ print(text: "end\n");
+end function
+
+// The word for a sound, with a line
+// end.
+function sound_word
+  takes view kind: sound
+  returns slice of u8
+ match kind
+  when sound.tone then
+   return "tone\n";
+  when sound.noise then
+   return "noise\n";
+  when sound.rest then
+   return "";
+ end match
+end function
+
+// A constant's bytes.
+function hello returns slice of u8
+ return greeting;
+end function
+
+// What another function returns.
+function nothing returns slice of u8
+ return sound_word(kind: sound.rest);
+end function
