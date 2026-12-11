@@ -367,6 +367,7 @@ pub fn builtin_type(name: &str) -> Option<Type> {
         "input_error" => Type::Enum(7),
         "audio_error" => Type::Enum(8),
         "midi_error" => Type::Enum(9),
+        "path_kind" => Type::Enum(PATH_KIND),
         _ => return None,
     })
 }
@@ -375,7 +376,7 @@ pub fn builtin_type(name: &str) -> Option<Type> {
 pub const BUILTIN_TYPE_NAMES: &[&str] = &[
     "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64", "bool", "str", "file", "file_table", "listener", "connection",
     "region", "audio", "midi", "midi_message", "io_error", "file_error", "net_error", "format_error", "argument_error",
-    "memory_error", "queue_error", "input_error", "audio_error", "midi_error",
+    "memory_error", "queue_error", "input_error", "audio_error", "midi_error", "path_kind",
 ];
 
 /// A built-in struct: its name, its C type in the runtime, and its fields.
@@ -390,7 +391,11 @@ pub const BUILTIN_STRUCTS: &[BuiltinStruct] =
 /// `midi_message`'s index in the struct table (SPEC.md section 9.9).
 pub const MIDI_MESSAGE: usize = 0;
 
-/// The built-in error enums (SPEC.md section 9.4), in enum-table order.
+/// `path_kind`'s index in the enum table (SPEC.md section 9.2).
+pub const PATH_KIND: usize = 10;
+
+/// The built-in choices, in enum-table order: the error choices (SPEC.md
+/// section 9.4), then `path_kind` (section 9.2).
 pub const BUILTIN_ENUMS: &[(&str, &[&str])] = &[
     ("io_error", &["broken_pipe", "no_space", "io", "unexpected"]),
     (
@@ -430,6 +435,7 @@ pub const BUILTIN_ENUMS: &[(&str, &[&str])] = &[
     ("input_error", &["timed_out", "io", "unexpected"]),
     ("audio_error", &["no_device", "bad_format", "bad_block", "disconnected", "cannot_write", "unexpected"]),
     ("midi_error", &["bad_name", "unavailable", "unexpected"]),
+    ("path_kind", &["file", "folder", "missing"]),
 ];
 
 #[cfg(test)]

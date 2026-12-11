@@ -140,14 +140,14 @@ def language():
     failing = [(name, re.search(r' fails ([a-z_]+)', sig).group(1)) for name, sig in signatures if ' fails ' in sig]
     if 'region_take' not in [n for n, _ in failing]:
         failing.append(('region_take', 'memory_error'))
-    text = header('language', 'the names MotL gives: built-ins,\n// types, error choices, and more.', '--language')
+    text = header('language', 'the names MotL gives: built-ins,\n// types, choices, and more.', '--language')
     text += words_constant('The built-in operations and runtime functions.', 'built_in_names',
                            rust_list('builtins_data.rs', 'BUILTIN_NAMES'))
     text += words_constant('The words reserved for later (SPEC.md section 7.1).', 'future_names', future)
     text += words_constant('The built-in types.', 'type_names', rust_list('types.rs', 'BUILTIN_TYPE_NAMES'))
     text += words_constant('The handle types among them.', 'handle_names',
                            ['file', 'file_table', 'listener', 'connection', 'region', 'audio', 'midi'])
-    text += words_constant('The built-in error choices (SPEC.md section 9.4).', 'choice_names',
+    text += words_constant('The built-in choices: the error choices (SPEC.md section 9.4), then path_kind.', 'choice_names',
                            [name for name, _ in choices])
     groups = [re.findall(r'"([a-z_]+)"', v) for _, v in choices]
     text += words_constant("Their variants, one choice's after another.", 'variant_names',

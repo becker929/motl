@@ -275,6 +275,14 @@ uint32_t motl_file_remove(const uint8_t *path, uint64_t path_len);
  * list that doesn't fit is no_room, and buf is left as it was. */
 uint32_t motl_folder_list(const uint8_t *path, uint64_t path_len, uint8_t *buf, uint64_t len, uint64_t *count);
 
+/* SPEC.md section 9.2: what is at path, following links: a folder, a
+ * file (anything else that is there), or nothing. ENOENT and ENOTDIR are
+ * missing; any other failure to look is an error. */
+#define MOTL_PATH_KIND_FILE 0u
+#define MOTL_PATH_KIND_FOLDER 1u
+#define MOTL_PATH_KIND_MISSING 2u
+uint32_t motl_path_kind_of(const uint8_t *path, uint64_t path_len, uint32_t *kind);
+
 /* File tables (SPEC.md section 9.2). capacity is from 1 to 65536
  * (otherwise memory_error no_room). create_file and open_read open a file
  * as motl_file_create and motl_file_open_read do, put it in the next

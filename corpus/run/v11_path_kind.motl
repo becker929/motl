@@ -1,0 +1,42 @@
+// expect: exit 0
+// What is at a path: a file, a folder,
+// or nothing. Each program runs in an
+// empty folder of its own.
+function main
+ mutable output: file =
+   file_create(
+   path: "made.txt") otherwise
+  exit(code: 2);
+ end otherwise
+ file_close(
+   sink handle: output) otherwise
+  exit(code: 2);
+ end otherwise
+ show(path: ".");
+ show(path: "made.txt");
+ show(path: "absent.txt");
+ show(path: "made.txt/below");
+ show(path: "");
+end function
+
+// Prints what is at the path.
+function show
+  takes view path: slice of u8
+ let kind: path_kind =
+   path_kind_of(path) otherwise
+  print(text: "bad_path? ");
+  print_bool(
+    value: equal(failure,
+    file_error.bad_path));
+  print(text: "\n");
+  return;
+ end otherwise
+ match kind
+  when path_kind.file then
+   print(text: "file\n");
+  when path_kind.folder then
+   print(text: "folder\n");
+  when path_kind.missing then
+   print(text: "missing\n");
+ end match
+end function

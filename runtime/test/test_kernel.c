@@ -1,6 +1,6 @@
 /* Tests of the runtime's kernel contracts (SPEC.md sections 9.1, 9.2, 9.3
  * and 9.6) against the real OS: file_open_under, file_size, file_remove,
- * folder_list, conn_close, conn_abort, regions, file tables and read_standard_input.
+ * folder_list, path_kind_of, conn_close, conn_abort, regions, file tables and read_standard_input.
  *
  *     make -C runtime/test kernel
  *
@@ -200,6 +200,36 @@ static void folders(void) {
           "an empty path is bad_path");
     check(motl_folder_list((const uint8_t *)"a\0b", 3, buf, sizeof buf, &count) == IS(MOTL_FILE_BAD_PATH),
           "a zero byte is bad_path");
+
+    /* path_kind_of: what is at a path, links followed. */
+    uint32_t kind = 99;
+#define KIND(path) motl_path_kind_of((const uint8_t *)(path), strlen(path), &kind)
+    snprintf(p, sizeof p, "%s/a.txt", base);
+    check(KIND(p) == 0 && kind == MOTL_PATH_KIND_FILE, "path_kind_of: a regular file is file");
+    snprintf(p, sizeof p, "%s/sub", base);
+    check(KIND(p) == 0 && kind == MOTL_PATH_KIND_FOLDER, "a folder is folder");
+    snprintf(p, sizeof p, "%s/link", base);
+    check(KIND(p) == 0 && kind == MOTL_PATH_KIND_FOLDER, "a link to a folder is folder");
+    snprintf(p, sizeof p, "%s/fifo", base);
+    check(KIND(p) == 0 && kind == MOTL_PATH_KIND_FILE, "a FIFO is file, without blocking");
+    snprintf(p, sizeof p, "%s/missing", base);
+    check(KIND(p) == 0 && kind == MOTL_PATH_KIND_MISSING, "no such name is missing");
+    snprintf(p, sizeof p, "%s/a.txt/below", base);
+    check(KIND(p) == 0 && kind == MOTL_PATH_KIND_MISSING, "a name below a file is missing");
+    snprintf(p, sizeof p, "%s/broken", base), symlink("nowhere", p);
+    check(KIND(p) == 0 && kind == MOTL_PATH_KIND_MISSING, "a link to nothing is missing");
+    snprintf(p, sizeof p, "%s/loop", base), symlink("loop", p);
+    check(KIND(p) == IS(MOTL_FILE_UNEXPECTED), "a link to itself fails, not missing");
+    snprintf(p, sizeof p, "%s/shut", base), mkdir(p, 0755);
+    snprintf(p, sizeof p, "%s/shut/inside", base), put(p, "x");
+    snprintf(p, sizeof p, "%s/shut", base), chmod(p, 0);
+    snprintf(p, sizeof p, "%s/shut/inside", base);
+    if (geteuid() != 0) {
+        check(KIND(p) == IS(MOTL_FILE_PERMISSION_DENIED), "a folder that can't be searched is permission_denied");
+    }
+    snprintf(p, sizeof p, "%s/shut", base), chmod(p, 0755);
+    check(motl_path_kind_of((const uint8_t *)"", 0, &kind) == IS(MOTL_FILE_BAD_PATH), "an empty path is bad_path");
+#undef KIND
 
     char cmd[1200];
     snprintf(cmd, sizeof cmd, "rm -rf '%s'", base);

@@ -286,6 +286,7 @@ The first statement, value or type deeper than level 200 is `nesting_too_deep`, 
 | `audio` | a move-only handle to an audio device (section 9.8) | `motl_audio` |
 | `midi` | a move-only handle to MIDI input (section 9.9) | `motl_midi` |
 | `midi_message` | a built-in struct: `status: u8`, `first: u8`, `second: u8` (section 9.9) | `motl_midi_message` |
+| `path_kind` | a built-in choice: `file`, `folder`, `missing` (section 9.2) | `uint32_t` |
 
 Every type except the handles is a **value type**: assigning or passing it copies it, and no two variables ever share storage. `midi_message` is a struct like one a program declares, except that the language declares it: its fields are read and set as any struct's (section 8.1), and `make midi_message(status: 144, first: 60, second: 100)` builds one (section 8.2).
 
@@ -308,7 +309,7 @@ end choice
 
 A variant's fields follow the rules of a struct's fields: names (`unknown_word`, `duplicate_field`), types (as for a struct field), and `recursive_type`, whose message names the variant as `choice.variant`. A choice holds the data of its variants: copying the choice copies the data. A choice some variant of which carries data is a **choice with data**: it has no equality (section 6) and no conversion (section 5.1). Its value is built with `make` (section 8.2) and its data is read in a `match` (section 8.4). A long list of fields goes in a struct, held in one field.
 
-The built-in error choices (section 9.4) are `io_error`, `file_error`, `net_error`, `format_error`, `argument_error`, `memory_error`, `queue_error`, `input_error`, `audio_error` and `midi_error`.
+The built-in error choices (section 9.4) are `io_error`, `file_error`, `net_error`, `format_error`, `argument_error`, `memory_error`, `queue_error`, `input_error`, `audio_error` and `midi_error`. One more built-in choice is not an error: `path_kind` (`file`, `folder`, `missing`), the result of `path_kind_of` (section 9.2).
 
 ### 5.1 Conversions
 
@@ -492,7 +493,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
 
 - Each module has one namespace for its items (functions, structs, choices, constants) and its `use` names. Two items with the same name: `duplicate_function` at the second if both are functions, otherwise `duplicate_name` at the second.
 - A parameter, local variable or `for` variable may not take a name that is visible where it is declared (section 7.1's next rule), nor the name of an item or `use` name of the module. Otherwise `shadowing` at the second declaration. Sibling blocks may reuse a name: the `then` and `else` blocks of an `if`, two arms of a `match`, or two loops one after the other may each declare `size`. A handler's `failure` is the one exception: it hides the `failure` of a handler around it (section 8.3).
-- The names of the built-in operations and runtime functions, the built-in type names (`i8` … `u64`, `f32`, `f64`, `bool`, `str`, `file`, `file_table`, `listener`, `connection`, `region`, `audio`, `midi`, `midi_message`, `io_error`, `file_error`, `net_error`, `format_error`, `argument_error`, `memory_error`, `queue_error`, `input_error`, `audio_error`, `midi_error`), and the words `loop until repeat foreach switch case select elif elsif elseif` are reserved. The last group is reserved so that habits from other languages get a clear message, and so that MotL can use them later. Declaring anything with a reserved name: `reserved_name`. Struct fields and choice variants are not names in this sense: they may be any identifier, reserved words included, except that two fields of one struct, or two variants of one choice, may not share a name (`duplicate_field`, `duplicate_variant`). They must still be made of words (section 7.5).
+- The names of the built-in operations and runtime functions, the built-in type names (`i8` … `u64`, `f32`, `f64`, `bool`, `str`, `file`, `file_table`, `listener`, `connection`, `region`, `audio`, `midi`, `midi_message`, `io_error`, `file_error`, `net_error`, `format_error`, `argument_error`, `memory_error`, `queue_error`, `input_error`, `audio_error`, `midi_error`, `path_kind`), and the words `loop until repeat foreach switch case select elif elsif elseif` are reserved. The last group is reserved so that habits from other languages get a clear message, and so that MotL can use them later. Declaring anything with a reserved name: `reserved_name`. Struct fields and choice variants are not names in this sense: they may be any identifier, reserved words included, except that two fields of one struct, or two variants of one choice, may not share a name (`duplicate_field`, `duplicate_variant`). They must still be made of words (section 7.5).
 - A local is visible from the statement after its declaration to the end of its block. A `for` variable and a handler's `failure` are visible in their block. Using a name that is not visible: `unknown_name`.
 - Items are visible everywhere in their module, before and after their definition. An item of another module is written `module.item`, where `module` is the last part of a `use` (section 12.2), and must be `public`: otherwise `not_public` at the item's name.
 - Every parameter, local, `for` variable and handler's `failure` must be read at least once. Otherwise `unused_variable` at its declaration. Being assigned does not count as being read, except for an `edit` parameter: assigning it (as a whole or in part) passes a result back to the caller, so it counts as a use. `_ = name;` counts as a read; so does passing it as an argument in any mode.
@@ -731,6 +732,7 @@ The runtime is all the program sees of the OS. Each function below is a built-in
 | `file_close` | `takes sink handle: file fails file_error` |
 | `file_remove` | `takes view path: slice of u8 fails file_error` — removes the file at `path`, by the rules below |
 | `folder_list` | `takes view path: slice of u8, edit buffer: slice of u8 returns u64 fails file_error` — writes the names in the folder `path` to the start of `buffer`, sorted, each followed by a zero byte; returns the count of bytes written |
+| `path_kind_of` | `takes view path: slice of u8 returns path_kind fails file_error` — what is at `path`: a file, a folder, or nothing, by the rules below |
 
 Paths are relative to the current directory or absolute. A path that is empty, longer than 1023 bytes, or contains a zero byte fails with `bad_path`.
 
@@ -743,6 +745,14 @@ Paths are relative to the current directory or absolute. A path that is empty, l
 - The names are sorted by their bytes, as `memcmp` orders them: a name that is the start of another comes first. So `B` comes before `a`, and `a` before `a.txt`.
 - Each name is followed by a zero byte, which no name can hold. The count is every name's bytes plus one each, so an empty folder gives 0.
 - When the names don't fit in `buffer`, it fails with `no_room`, and `buffer` stays as it was. A larger buffer from a region (section 9.6) can try again.
+
+`path_kind_of(path)` says what is at a path, so a program can take a file or a folder, as a compiler takes a file or a package. Its result is `path_kind`, a built-in choice: `file`, `folder`, `missing`, in that order.
+
+- `path` follows the path rules above.
+- A link is followed: a link to a folder is `folder`, a link to nothing is `missing`.
+- `folder` is a directory. `file` is anything else that is there: a regular file, and also a FIFO, socket or device, which reading may treat differently.
+- `missing` when nothing is there: no such name (ENOENT), or a name before the last that isn't a folder (ENOTDIR), so nothing could be.
+- A path that can't be looked at fails: a folder on the way that may not be searched is `permission_denied`, a link that loops or anything else unexpected is `unexpected`, and so on by the table of section 9.4. It never answers `missing` for a path it couldn't look at.
 
 **File tables.** A `file_table` is one handle that holds several open files, so a program can keep as many open as it needs, such as a mix and each of its stems, written a block at a time. It is made with a capacity, opens each file into the next numbered place, from 0, and reads or writes a file by its place's number. Giving it up with `sink` closes every file it holds. `file_table` is a handle (section 7): made once, closed once, never copied. The files in it are not handles of their own.
 
