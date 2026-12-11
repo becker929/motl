@@ -2,8 +2,7 @@
 // for types written in functions and
 // tests, in order: each parameter's
 // type and mode, the result, `fails`
-// and `recurses`, then the types the
-// body's statements write.
+// and `recurses`, then the body.
 use front.lexer;
 use front.nodes;
 use front.words;
@@ -11,9 +10,9 @@ use names.errors;
 use names.program;
 use names.shown;
 use names.typing;
+use body_types;
 use depths;
 use places;
-use statements;
 
 // Step 7 for the module being checked.
 public function check_units
@@ -48,20 +47,25 @@ public function check_unit
  if not(unit) then
   return;
  end if
+ body_types.start_unit(edit check);
  mutable part: nodes.node_id =
    found.first;
  while not_equal(part, nodes.no_node) do
   let here: nodes.node =
     program.node_of(check, place: part);
-  check_part(edit check,
+  check_part(edit check, unit: found,
     found: here) otherwise fail;
+  body_types.header_part(edit check,
+    found: here);
   set part to here.next;
  end while
 end function
 
-// One part of a function or test.
+// One part of the function or test
+// unit.
 function check_part
   takes edit check: program.checker,
+  view unit: nodes.node,
   view found: nodes.node
   fails program.name_error
  match found.kind
@@ -82,8 +86,8 @@ function check_part
    depths.check_depth(edit check,
      found) otherwise fail;
   when nodes.node_kind.block then
-   statements.check_block(edit check,
-     found, loops: 0) otherwise fail;
+   body_types.check_body(edit check,
+     unit, found) otherwise fail;
   else
  end match
 end function

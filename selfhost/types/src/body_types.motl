@@ -4,9 +4,14 @@
 // each function's and test's, one
 // statement at a time, with the locals
 // each block declares in reach until it
-// ends.
+// ends, and the flow of each body: what
+// can't run, a handler that can reach
+// its end, a result never returned.
 use front.nodes;
+use names.errors;
 use names.program;
+use statements;
+use type_text;
 use store;
 use values;
 use written;
@@ -22,6 +27,18 @@ constant bound_depth: u64 = 401;
 // every module.
 public function type_all
   takes edit check: program.checker
+ start_types(edit check);
+ for place in 0 until check.module_count
+   do
+  set check.module to place;
+  type_module(edit check);
+ end for
+end function
+
+// Forgets every value's type and
+// every type but the plain ones.
+public function start_types
+  takes edit check: program.checker
  let size: u64 =
    length(values: check.node_types);
  for place in 0 until size do
@@ -29,11 +46,6 @@ public function type_all
     store.none_here;
  end for
  store.fill_plain(edit check);
- for place in 0 until check.module_count
-   do
-  set check.module to place;
-  type_module(edit check);
- end for
 end function
 
 // The items of the module being
@@ -99,13 +111,7 @@ end function
 function type_unit
   takes edit check: program.checker,
   view place: u64
- set check.typed_count to 0;
- set check.result_type to
-   store.void_type;
- set check.fails_type to
-   store.none_here;
- set check.failure_type to
-   store.none_here;
+ start_unit(edit check);
  let found: nodes.node =
    named_item(check, place);
  mutable child: nodes.node_id =
@@ -117,7 +123,8 @@ function type_unit
     place: child);
   if equal(here.kind,
     nodes.node_kind.block) then
-   type_block(edit check, node: child);
+   type_body(edit check, unit: found,
+     found: here);
    return;
   end if
   header_part(edit check, found: here);
@@ -125,9 +132,35 @@ function type_unit
  end while
 end function
 
+// The body of a program that passes
+// its checks: its values' types.
+function type_body
+  takes edit check: program.checker,
+  view unit: nodes.node,
+  view found: nodes.node
+ check_body(edit check, unit,
+   found) otherwise
+  return;
+ end otherwise
+end function
+
+// Starts a function or a test: no
+// locals, no result, no error choice.
+public function start_unit
+  takes edit check: program.checker
+ set check.typed_count to 0;
+ set check.result_type to
+   store.void_type;
+ set check.fails_type to
+   store.none_here;
+ set check.failure_type to
+   store.none_here;
+ set check.loop_count to 0;
+end function
+
 // A parameter, the result or the error
 // choice.
-function header_part
+public function header_part
   takes edit check: program.checker,
   view found: nodes.node
  match found.kind
@@ -151,77 +184,221 @@ function header_part
  end match
 end function
 
-// The statements of the block at node;
-// its locals are in reach until it
-// ends.
-function type_block
+// The body found of unit: its
+// statements; then, if it can reach
+// its end, missing_return for a
+// function with a result.
+public function check_body
   takes edit check: program.checker,
-  view node: nodes.node_id
+  view unit: nodes.node,
+  view found: nodes.node
+  fails program.name_error
+ let ends: bool =
+   check_statements(edit check,
+   first: found.first) otherwise fail;
+ let result: bool = has_result(check);
+ if or(ends, not(result)) then
+  return;
+ end if
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "fn", place: unit.name);
+ type_text.put_shown(edit check,
+   name: "type",
+   type: check.result_type);
+ errors.stop_at(edit check,
+   key: "missing_return",
+   place: found.close) otherwise fail;
+end function
+
+// Whether the function being checked
+// gives a value of a known type.
+function has_result
+  takes view check: program.checker
+  returns bool
+ let type: u64 = check.result_type;
+ return and(
+   not_equal(type, store.void_type),
+   not_equal(type, store.unknown));
+end function
+
+// The statements from first on: whether
+// the last ends, so the block can't
+// reach its end. A statement after one
+// that ends can never run.
+function check_statements
+  takes edit check: program.checker,
+  view first: nodes.node_id returns bool
+  fails program.name_error
   recurses statement_depth
- let kept: u64 = check.typed_count;
- let found: nodes.node =
-   program.node_of(check, place: node);
+ mutable ends: bool = false;
  mutable statement: nodes.node_id =
-   found.first;
+   first;
  while not_equal(statement,
    nodes.no_node) do
   let here: nodes.node =
     program.node_of(check,
     place: statement);
-  type_statement(edit check,
-    found: here);
+  if ends then
+   errors.clear(edit check);
+   errors.stop_at(edit check,
+     key: "unreachable_code",
+     place: here.start) otherwise fail;
+  end if
+  set ends to check_statement(
+    edit check,
+    found: here) otherwise fail;
   set statement to here.next;
  end while
- set check.typed_count to kept;
+ return ends;
 end function
 
-// One statement, then the blocks it
-// holds.
-function type_statement
+// The statements of the block at node,
+// whose locals are in reach until it
+// ends: whether it ends.
+function check_block
   takes edit check: program.checker,
-  view found: nodes.node
+  view node: nodes.node_id returns bool
+  fails program.name_error
   recurses statement_depth
+ let kept: u64 = check.typed_count;
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ let ends: bool =
+   check_statements(edit check,
+   first: found.first) otherwise
+  set check.typed_count to kept;
+  fail program.name_error.stopped;
+ end otherwise
+ set check.typed_count to kept;
+ return ends;
+end function
+
+// The body of a loop: one loop deeper.
+function check_loop_block
+  takes edit check: program.checker,
+  view node: nodes.node_id
+  fails program.name_error
+  recurses statement_depth
+ set check.loop_count to
+   add(check.loop_count, 1);
+ _ =
+   check_block(edit check,
+   node) otherwise
+  set check.loop_count to
+    subtract(check.loop_count, 1);
+  fail program.name_error.stopped;
+ end otherwise
+ set check.loop_count to
+   subtract(check.loop_count, 1);
+end function
+
+// One statement: what it writes, its
+// values, then the blocks it holds.
+// Whether it ends: no statement after
+// it can run.
+function check_statement
+  takes edit check: program.checker,
+  view found: nodes.node returns bool
+  fails program.name_error
+  recurses statement_depth
+ statements.check_own(edit check, found,
+   loops: check.loop_count);
  match found.kind
   when nodes.node_kind.declaration then
-   type_declaration(edit check, found);
+   check_declaration(edit check,
+     found) otherwise fail;
   when nodes.node_kind.setting then
-   type_setting(edit check, found);
-  when nodes.node_kind.discard,
-    nodes.node_kind.call_statement then
-   handled(edit check,
+   check_setting(edit check,
+     found) otherwise fail;
+  when nodes.node_kind.discard then
+   check_handled(edit check,
      value: found.first,
-     expected: store.none_here);
+     expected: store.none_here) otherwise fail;
+  when nodes.node_kind.call_statement
+    then
+   return check_call_statement(
+     edit check, found) otherwise fail;
   when nodes.node_kind.return_statement
     then
-   type_returned(edit check, found);
+   check_returned(edit check,
+     found) otherwise fail;
+   return true;
   when nodes.node_kind.fail_statement
     then
-   handled(edit check,
+   check_handled(edit check,
      value: found.first,
-     expected: check.fails_type);
+     expected: check.fails_type) otherwise fail;
+   return true;
+  else
+   return check_other(edit check,
+     found) otherwise fail;
+ end match
+ return false;
+end function
+
+// A statement that holds blocks, or
+// one with no value.
+function check_other
+  takes edit check: program.checker,
+  view found: nodes.node returns bool
+  fails program.name_error
+  recurses statement_depth
+ match found.kind
   when nodes.node_kind.if_statement then
-   type_branch(edit check, found);
+   return check_branch(edit check,
+     found) otherwise fail;
   when nodes.node_kind.while_loop then
-   type_condition(edit check, found);
+   check_repeat(edit check,
+     found) otherwise fail;
   when nodes.node_kind.for_loop then
-   type_loop(edit check, found);
+   check_loop(edit check,
+     found) otherwise fail;
   when nodes.node_kind.match_statement
     then
-   type_match(edit check, found);
+   return check_match(edit check,
+     found) otherwise fail;
   when nodes.node_kind.together_block
     then
-   type_block(edit check,
-     node: found.first);
+   check_together(edit check,
+     found) otherwise fail;
   else
+   errors.flush(
+     edit check) otherwise fail;
+   return true;
  end match
+ return false;
+end function
+
+// A call alone: whether it is `exit`,
+// which ends.
+function check_call_statement
+  takes edit check: program.checker,
+  view found: nodes.node returns bool
+  fails program.name_error
+  recurses statement_depth
+ check_handled(edit check,
+   value: found.first,
+   expected: store.none_here) otherwise fail;
+ let call: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ if not_equal(call.next,
+   nodes.no_node) then
+  return false;
+ end if
+ return values.is_call_of(check,
+   owner: check.module, found: call,
+   word: "exit");
 end function
 
 // `let` or `mutable`: the value has the
 // type declared; the local is in reach
 // after the handler.
-function type_declaration
+function check_declaration
   takes edit check: program.checker,
   view found: nodes.node
+  fails program.name_error
   recurses statement_depth
  let type: u64 =
    written.full_type(edit check,
@@ -230,9 +407,9 @@ function type_declaration
  let type_node: nodes.node =
    program.node_of(check,
    place: found.first);
- handled(edit check,
+ check_handled(edit check,
    value: type_node.next,
-   expected: type);
+   expected: type) otherwise fail;
  values.add_local(edit check,
    name: program.whole_token(check,
    place: found.name), type);
@@ -240,9 +417,10 @@ end function
 
 // `set`: the value has the target's
 // type.
-function type_setting
+function check_setting
   takes edit check: program.checker,
   view found: nodes.node
+  fails program.name_error
   recurses statement_depth
  let target: nodes.node =
    program.node_of(check,
@@ -250,16 +428,18 @@ function type_setting
  let type: u64 =
    values.path_value(edit check,
    found: target);
- handled(edit check, value: target.next,
-   expected: type);
+ check_handled(edit check,
+   value: target.next,
+   expected: type) otherwise fail;
 end function
 
 // `return`: a function that gives a
 // slice gives fixed text, a slice of
 // u8.
-function type_returned
+function check_returned
   takes edit check: program.checker,
   view found: nodes.node
+  fails program.name_error
   recurses statement_depth
  mutable expected: u64 =
    check.result_type;
@@ -273,25 +453,35 @@ function type_returned
   set expected to store.slice_of(
     edit check, element: store.u8_type);
  end if
- handled(edit check, value: found.first,
-   expected);
+ if not_equal(found.first,
+   nodes.no_node) then
+ end if
+ check_handled(edit check,
+   value: found.first,
+   expected) otherwise fail;
 end function
 
 // The value at node, if there is one,
 // where expected is expected; then the
 // handler after it, with `failure` the
-// choice the value fails with.
-function handled
+// choice the value fails with. The
+// handler's block must end.
+function check_handled
   takes edit check: program.checker,
   view value: nodes.node_id,
   view expected: u64
+  fails program.name_error
   recurses statement_depth
  if equal(value, nodes.no_node) then
+  errors.flush(
+    edit check) otherwise fail;
   return;
  end if
  _ =
    values.value_of(edit check,
    node: value, expected);
+ errors.flush(
+   edit check) otherwise fail;
  let found: nodes.node =
    program.node_of(check, place: value);
  if equal(found.next,
@@ -304,65 +494,106 @@ function handled
  let kept: u64 = check.failure_type;
  set check.failure_type to values.failure_of(
    edit check, node: value);
- type_block(edit check,
-   node: handler.first);
+ let ends: bool =
+   check_block(edit check,
+   node: handler.first) otherwise
+  set check.failure_type to kept;
+  fail program.name_error.stopped;
+ end otherwise
  set check.failure_type to kept;
+ if ends then
+  return;
+ end if
+ let block: nodes.node =
+   program.node_of(check,
+   place: handler.first);
+ errors.clear(edit check);
+ errors.stop_at(edit check,
+   key: "else_not_ending",
+   place: block.close) otherwise fail;
 end function
 
 // `if`: the condition, the block, then
-// `else_if` or `else`.
-function type_branch
+// `else_if` or `else`: whether every
+// branch ends.
+function check_branch
   takes edit check: program.checker,
-  view found: nodes.node
+  view found: nodes.node returns bool
+  fails program.name_error
   recurses statement_depth
- type_condition(edit check, found);
+ check_condition(edit check,
+   found) otherwise fail;
  let condition: nodes.node =
    program.node_of(check,
    place: found.first);
+ let then_ends: bool =
+   check_block(edit check,
+   node: condition.next) otherwise fail;
  let block: nodes.node =
    program.node_of(check,
    place: condition.next);
  if equal(block.next,
    nodes.no_node) then
-  return;
+  return false;
  end if
  let rest: nodes.node =
    program.node_of(check,
    place: block.next);
+ mutable rest_ends: bool = false;
  if equal(rest.kind,
    nodes.node_kind.if_statement) then
-  type_branch(edit check, found: rest);
-  return;
+  statements.check_own(edit check,
+    found: rest,
+    loops: check.loop_count);
+  set rest_ends to check_branch(
+    edit check,
+    found: rest) otherwise fail;
+ else
+  set rest_ends to check_block(
+    edit check,
+    node: rest.first) otherwise fail;
  end if
- type_block(edit check,
-   node: rest.first);
+ return and(then_ends, rest_ends);
 end function
 
 // The condition of an `if` or a
-// `while`, a bool, and the block after
-// it.
-function type_condition
+// `while`, a bool.
+function check_condition
   takes edit check: program.checker,
   view found: nodes.node
-  recurses statement_depth
+  fails program.name_error
  _ =
    values.value_of(edit check,
    node: found.first,
    expected: store.bool_type);
+ errors.flush(
+   edit check) otherwise fail;
+end function
+
+// `while`: the condition, then the
+// block.
+function check_repeat
+  takes edit check: program.checker,
+  view found: nodes.node
+  fails program.name_error
+  recurses statement_depth
+ check_condition(edit check,
+   found) otherwise fail;
  let condition: nodes.node =
    program.node_of(check,
    place: found.first);
- type_block(edit check,
-   node: condition.next);
+ check_loop_block(edit check,
+   node: condition.next) otherwise fail;
 end function
 
 // `for`: over values, the variable has
 // their element's type; over a range,
 // its bounds' type. It is in reach in
 // the block only.
-function type_loop
+function check_loop
   takes edit check: program.checker,
   view found: nodes.node
+  fails program.name_error
   recurses statement_depth
  let low: nodes.node =
    program.node_of(check,
@@ -382,12 +613,32 @@ function type_loop
   set type to element_type(edit check,
     node: found.first);
  end if
+ errors.flush(
+   edit check) otherwise fail;
  let kept: u64 = check.typed_count;
  values.add_local(edit check,
    name: program.whole_token(check,
    place: found.name), type);
- type_block(edit check, node: block);
+ check_loop_block(edit check,
+   node: block) otherwise
+  set check.typed_count to kept;
+  fail program.name_error.stopped;
+ end otherwise
  set check.typed_count to kept;
+end function
+
+// `together`: each call is a statement
+// of its own.
+function check_together
+  takes edit check: program.checker,
+  view found: nodes.node
+  fails program.name_error
+  recurses statement_depth
+ errors.flush(
+   edit check) otherwise fail;
+ _ =
+   check_block(edit check,
+   node: found.first) otherwise fail;
 end function
 
 // The type of each of the values at
@@ -529,40 +780,59 @@ end function
 
 // `match`: the value; then each arm's
 // values, which have its type, and
-// block.
-function type_match
+// block. Whether every arm ends.
+function check_match
   takes edit check: program.checker,
-  view found: nodes.node
+  view found: nodes.node returns bool
+  fails program.name_error
   recurses statement_depth
  let type: u64 =
    values.value_of(edit check,
    node: found.first,
    expected: store.none_here);
+ errors.flush(
+   edit check) otherwise fail;
  let value: nodes.node =
    program.node_of(check,
    place: found.first);
+ mutable ends: bool = true;
  mutable arm: nodes.node_id =
    value.next;
  while not_equal(arm, nodes.no_node) do
   let here: nodes.node =
     program.node_of(check, place: arm);
-  if equal(here.kind,
-    nodes.node_kind.arm) then
-   type_arm(edit check, found: here,
-     type);
-  else
-   type_block(edit check,
-     node: here.first);
-  end if
+  let arm_ends: bool =
+    check_choice(edit check,
+    found: here, type) otherwise fail;
+  set ends to and(ends, arm_ends);
   set arm to here.next;
  end while
+ return ends;
+end function
+
+// A `when` or the `else` of a match:
+// whether it ends.
+function check_choice
+  takes edit check: program.checker,
+  view found: nodes.node, view type: u64
+  returns bool fails program.name_error
+  recurses statement_depth
+ if equal(found.kind,
+   nodes.node_kind.arm) then
+  return check_arm(edit check, found,
+    type) otherwise fail;
+ end if
+ return check_block(edit check,
+   node: found.first) otherwise fail;
 end function
 
 // A `when`: its values, then the data
-// `as` names, then its block.
-function type_arm
+// `as` names, then its block: whether
+// it ends.
+function check_arm
   takes edit check: program.checker,
   view found: nodes.node, view type: u64
+  returns bool fails program.name_error
   recurses statement_depth
  mutable child: nodes.node_id =
    found.first;
@@ -575,10 +845,12 @@ function type_arm
   set here to program.node_of(check,
     place: child);
  end while
+ errors.flush(
+   edit check) otherwise fail;
  if equal(here.kind,
    nodes.node_kind.block) then
-  type_block(edit check, node: child);
-  return;
+  return check_block(edit check,
+    node: child) otherwise fail;
  end if
  let kept: u64 = check.typed_count;
  values.add_local(edit check,
@@ -586,9 +858,14 @@ function type_arm
    place: here.start),
    type: arm_data(edit check,
    value: found.first, type));
- type_block(edit check,
-   node: here.next);
+ let ends: bool =
+   check_block(edit check,
+   node: here.next) otherwise
+  set check.typed_count to kept;
+  fail program.name_error.stopped;
+ end otherwise
  set check.typed_count to kept;
+ return ends;
 end function
 
 // Whether a child of a `when` is one of

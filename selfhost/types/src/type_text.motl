@@ -177,3 +177,41 @@ public function put_word
   end if
  end for
 end function
+
+// Adds the value name: type's text as
+// messages show it, in backticks but
+// for a literal's kind in words.
+public function put_shown
+  takes edit check: program.checker,
+  view name: slice of u8, view type: u64
+ let in_words: bool =
+   is_kind_word(type);
+ errors.begin_value(edit check, name);
+ if not(in_words) then
+  errors.put_bytes(edit check,
+    bytes: "`");
+ end if
+ put_type(edit check, type);
+ if not(in_words) then
+  errors.put_bytes(edit check,
+    bytes: "`");
+ end if
+ errors.end_value(edit check);
+end function
+
+// Whether type is shown in words: a
+// string, a whole number, a fraction
+// or `fill`.
+function is_kind_word
+  takes view type: u64 returns bool
+ let text: bool =
+   equal(type, store.text_type);
+ let whole: bool =
+   equal(type, store.whole_type);
+ let fraction: bool =
+   equal(type, store.fraction_type);
+ let filled: bool =
+   equal(type, store.filled_type);
+ return or(or(text, whole),
+   or(fraction, filled));
+end function

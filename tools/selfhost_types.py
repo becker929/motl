@@ -56,7 +56,8 @@ SEED = 7
 SLICE = ('bad_array_size', 'bad_array_size.missing', 'slice_position.type', 'slice_position.holder',
          'handle_in_value', 'mode_mismatch.field_edit', 'number_base', 'mode_mismatch.sink_param',
          'mode_mismatch.handle_param', 'type_mismatch.fails_type', 'bad_depth', 'bad_depth.constant',
-         'bad_depth.name', 'bad_depth.type', 'bad_main.parameters', 'bad_main.result', 'bad_main.fails', 'break_outside')
+         'bad_depth.name', 'bad_depth.type', 'bad_main.parameters', 'bad_main.result', 'bad_main.fails', 'break_outside',
+         'unreachable_code', 'else_not_ending', 'missing_return')
 
 
 def templates():
@@ -134,6 +135,10 @@ def type_mutants(path, index, seed, out):
     swap('break', r'^(function [a-z][a-z0-9_]*\n)', lambda m: m.group(1) + ' break;\n')
     swap('edit', r'^ ([a-z][a-z0-9_]*): (u|i|f|bool)', lambda m: ' edit %s: %s' % m.groups())
     swap('field', r'^( (?:edit )?[a-z][a-z0-9_]*): [a-z][a-z0-9_ ]*$', lambda m: m.group(1) + ': file')
+    swap('unreachable', r'^( +)(return|break|continue|fail)\b([^\n]*);\n', lambda m: m.group(0) + m.group(1)
+         + 'print(text: "never");\n')
+    swap('leave', r'^( +)(return|break|continue|fail)\b[^\n]*;\n( +end otherwise)', lambda m: m.group(3))
+    swap('return', r'^ return [^\n]*;\n(end function)', lambda m: m.group(1))
     # beyond it
     swap('argument', r'\b([a-z][a-z0-9_]*): [0-9][0-9_]*\)', lambda m: '%s: true)' % m.group(1))
     swap('label', r'\(([a-z][a-z0-9_]*): ', lambda m: '(')

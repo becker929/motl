@@ -222,7 +222,9 @@ end struct
 //   of them; result_type, fails_type
 //   and failure_type: the function's
 //   result, its error choice, and the
-//   innermost handler's.
+//   innermost handler's; loop_count:
+//   how many loops the statement is
+//   in.
 // - module: the module being checked;
 //   problem: the first error found.
 // A local that holds a slice of
@@ -324,6 +326,7 @@ public struct checker
  result_type: u64
  fails_type: u64
  failure_type: u64
+ loop_count: u64
 end struct
 
 // The module being checked.

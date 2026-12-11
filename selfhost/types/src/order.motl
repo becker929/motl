@@ -19,6 +19,7 @@ use names.program;
 use names.texts;
 use names.spelling;
 use names.uses;
+use body_types;
 use declared;
 use units;
 
@@ -47,6 +48,7 @@ end function
 function run_steps
   takes edit check: program.checker
   fails program.name_error
+ body_types.start_types(edit check);
  for place in 0 until check.module_count
    do
   set check.module to place;
@@ -289,16 +291,31 @@ function is_mine_first
    return is_before_item_names(mine,
      found);
   when step_kind.unit then
-   let late: bool =
-     has_code(key: found.key,
-     list: late_codes);
-   return or(late,
-     is_before(one: mine,
-     other: found));
+   return is_before_late(mine, found);
   else
  end match
  return is_before(one: mine,
    other: found);
+end function
+
+// In step 7: whether the type error
+// mine comes before the name error
+// found. A local never used (step 7.5)
+// comes after every type error but
+// missing_return, which is last.
+function is_before_late
+  takes view mine: program.error,
+  view found: program.error returns bool
+ let late: bool =
+   has_code(key: found.key,
+   list: late_codes);
+ if not(late) then
+  return is_before(one: mine,
+    other: found);
+ end if
+ return not(
+   has_code(key: mine.key,
+   list: "missing_return"));
 end function
 
 // In step 5: whether the type error

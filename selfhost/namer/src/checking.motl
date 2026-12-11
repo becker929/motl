@@ -120,7 +120,7 @@ public function check_modules
    type_count: 0, edit node_types,
    edit local_types, typed_count: 0,
    result_type: 0, fails_type: 0,
-   failure_type: 0);
+   failure_type: 0, loop_count: 0);
  return run_checks(edit check, pending,
    ended);
 end function

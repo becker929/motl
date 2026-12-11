@@ -644,7 +644,7 @@ end function
 
 // Whether found, of module owner, is a
 // call of the built-in named word.
-function is_call_of
+public function is_call_of
   takes view check: program.checker,
   view owner: u64,
   view found: nodes.node,
