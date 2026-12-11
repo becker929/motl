@@ -86,7 +86,9 @@ def ranks():
 
 
 def texts():
-    """selfhost/names/src/texts.motl: the name errors' messages."""
+    """selfhost/names/src/texts.motl: the messages of the name errors
+    and of the type errors (rust/src/typed.rs), which selfhost/types
+    reports through the same errors module."""
     lines = open(os.path.join(ROOT, 'MESSAGES.md'), encoding='utf-8').read().split('\n')
     found, current = [], None
     for line in lines:
@@ -98,13 +100,14 @@ def texts():
             current[1] = line[3:]
         elif current and line.startswith('H: ') and current[2] is None:
             current[2] = line[3:]
-    kept = [e for e in found if e[1] is not None and e[0].split('.')[0] in CODES]
+    codes = CODES + tuple(rust_list('typed.rs', 'TYPE_CODES'))
+    kept = [e for e in found if e[1] is not None and e[0].split('.')[0] in codes]
     parts, starts = [], [0]
     for _, message, help_text in kept:
         for part in (message, help_text):
             parts.append(part)
             starts.append(starts[-1] + len(part.encode('utf-8')))
-    text = header('texts', 'the message and help of every\n// name error, from MESSAGES.md.', '--texts')
+    text = header('texts', 'the message and help of every\n// name error and type error, from\n// MESSAGES.md.', '--texts')
     text += words_constant('Each key.', 'keys', [e[0] for e in kept])
     text += ("// Each key's message, then its help.\n"
              'public constant texts: array of u8 = bytes_of(text: %s);\n\n' % selfhost_front.quoted(''.join(parts)))
