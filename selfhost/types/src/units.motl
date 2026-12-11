@@ -83,7 +83,7 @@ function check_part
      found) otherwise fail;
   when nodes.node_kind.block then
    statements.check_block(edit check,
-     found) otherwise fail;
+     found, loops: 0) otherwise fail;
   else
  end match
 end function

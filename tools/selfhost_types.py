@@ -55,7 +55,7 @@ SEED = 7
 SLICE = ('bad_array_size', 'bad_array_size.missing', 'slice_position.type', 'slice_position.holder',
          'handle_in_value', 'mode_mismatch.field_edit', 'number_base', 'mode_mismatch.sink_param',
          'mode_mismatch.handle_param', 'type_mismatch.fails_type', 'bad_depth', 'bad_depth.constant',
-         'bad_depth.name', 'bad_depth.type', 'bad_main.parameters', 'bad_main.result', 'bad_main.fails')
+         'bad_depth.name', 'bad_depth.type', 'bad_main.parameters', 'bad_main.result', 'bad_main.fails', 'break_outside')
 
 
 def templates():
@@ -130,6 +130,7 @@ def type_mutants(path, index, seed, out):
     swap('main', r'^function main$', lambda m: 'function main takes view count: u64')
     swap('slice', r'\blet ([a-z][a-z0-9_]*): slice of', lambda m: 'mutable %s: slice of' % m.group(1))
     swap('number', r'^((?:public )?number [a-z][a-z0-9_]* is )[a-z0-9]+', lambda m: m.group(1) + 'f32')
+    swap('break', r'^(function [a-z][a-z0-9_]*\n)', lambda m: m.group(1) + ' break;\n')
     swap('edit', r'^ ([a-z][a-z0-9_]*): (u|i|f|bool)', lambda m: ' edit %s: %s' % m.groups())
     swap('field', r'^( (?:edit )?[a-z][a-z0-9_]*): [a-z][a-z0-9_ ]*$', lambda m: m.group(1) + ': file')
     # beyond it

@@ -1,9 +1,10 @@
 // statements: the types a body writes,
 // statement by statement as motlc
 // checks them: a declaration's type and
-// each conversion's, then the blocks
-// inside, each statement's errors
-// before the next one's.
+// each conversion's, `break` outside a
+// loop, then the blocks inside, each
+// statement's errors before the next
+// one's.
 use front.lexer;
 use front.nodes;
 use names.errors;
@@ -18,7 +19,8 @@ constant statement_depth: u64 = 1_001;
 // The statements of a block, in order.
 public function check_block
   takes edit check: program.checker,
-  view found: nodes.node
+  view found: nodes.node,
+  view loops: u64
   fails program.name_error
   recurses statement_depth
  mutable statement: nodes.node_id =
@@ -29,7 +31,7 @@ public function check_block
     program.node_of(check,
     place: statement);
   check_statement(edit check,
-    found: here) otherwise fail;
+    found: here, loops) otherwise fail;
   set statement to here.next;
  end while
 end function
@@ -38,7 +40,8 @@ end function
 // then the blocks inside it.
 function check_statement
   takes edit check: program.checker,
-  view found: nodes.node
+  view found: nodes.node,
+  view loops: u64
   fails program.name_error
   recurses statement_depth
  if equal(found.kind,
@@ -46,10 +49,52 @@ function check_statement
   check_declared(edit check, found);
  end if
  check_inside(edit check, found);
+ check_exit(edit check, found, loops);
  errors.flush(
    edit check) otherwise fail;
- check_blocks(edit check,
-   found) otherwise fail;
+ check_blocks(edit check, found,
+   loops: inner_loops(found,
+   loops)) otherwise fail;
+end function
+
+// `break` and `continue` only inside a
+// loop.
+function check_exit
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view loops: u64
+ if greater(loops, 0) then
+  return;
+ end if
+ let exits: bool =
+   or(
+   equal(found.kind,
+   nodes.node_kind.break_statement),
+   equal(found.kind,
+   nodes.node_kind.continue_statement));
+ if not(exits) then
+  return;
+ end if
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "kw", place: found.start);
+ errors.report(edit check,
+   key: "break_outside",
+   place: found.start);
+end function
+
+// How many loops the blocks of found
+// are in: one more for a loop's body.
+function inner_loops
+  takes view found: nodes.node,
+  view loops: u64 returns u64
+ match found.kind
+  when nodes.node_kind.while_loop,
+    nodes.node_kind.for_loop then
+   return add(loops, 1);
+  else
+ end match
+ return loops;
 end function
 
 // A declaration's type: a `let` of a
@@ -181,7 +226,8 @@ end function
 // after its `else`, in order.
 function check_blocks
   takes edit check: program.checker,
-  view found: nodes.node
+  view found: nodes.node,
+  view loops: u64
   fails program.name_error
   recurses statement_depth
  mutable child: nodes.node_id =
@@ -191,8 +237,8 @@ function check_blocks
   let here: nodes.node =
     program.node_of(check,
     place: child);
-  check_apart(edit check,
-    found: here) otherwise fail;
+  check_apart(edit check, found: here,
+    loops) otherwise fail;
   set child to here.next;
  end while
 end function
@@ -202,18 +248,19 @@ end function
 // another part.
 function check_apart
   takes edit check: program.checker,
-  view found: nodes.node
+  view found: nodes.node,
+  view loops: u64
   fails program.name_error
   recurses statement_depth
  match found.kind
   when nodes.node_kind.block then
-   check_block(edit check,
-     found) otherwise fail;
+   check_block(edit check, found,
+     loops) otherwise fail;
   when nodes.node_kind.if_statement then
-   check_statement(edit check,
-     found) otherwise fail;
+   check_statement(edit check, found,
+     loops) otherwise fail;
   else
-   check_blocks(edit check,
-     found) otherwise fail;
+   check_blocks(edit check, found,
+     loops) otherwise fail;
  end match
 end function
