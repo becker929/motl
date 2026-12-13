@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>MotL v0.2 — Language Design Critique</title>
+<style>
+:root{
+  --bg:#FAF9F6;--card:#FFFFFF;--fg:#141413;--mut:#5C5C58;--line:#E2E2DE;--acc:#C93B17;--code:#F2F0EA;
+  --ok-bg:#ECF7F0;--ok-fg:#1F6E43;
+}
+@media(prefers-color-scheme:dark){
+  :root{--bg:#0E0E0D;--card:#171716;--fg:#F2F1EC;--mut:#9A9A94;--line:#2A2A28;--acc:#FF6B42;--code:#20201E;
+    --ok-bg:#14281D;--ok-fg:#6ED39A;}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:780px;margin:0 auto;padding:max(24px,env(safe-area-inset-top)) 16px 72px}
+@media(min-width:700px){main{padding:48px 28px 96px}}
+header{padding-bottom:18px;border-bottom:1px solid var(--fg);margin-bottom:24px}
+.kicker{font:600 12px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--acc);margin-bottom:8px}
+h1{font:700 clamp(26px,5vw,38px)/1.12 Georgia,serif;letter-spacing:-.02em;margin:0 0 10px}
+.meta{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--mut)}
+.note{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:6px;padding:12px 14px;font-size:14px;color:var(--mut);margin:18px 0 24px}
+nav.toc{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 28px}
+nav.toc a{font:500 13px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;text-decoration:none;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 12px}
+nav.toc a:hover{border-color:var(--acc);color:var(--acc)}
+h2{font:700 22px/1.25 Georgia,serif;margin:34px 0 12px;padding-top:10px;border-top:1px solid var(--line)}
+h3{font:600 17px/1.35 -apple-system,BlinkMacSystemFont,sans-serif;margin:22px 0 8px;color:var(--fg)}
+p{margin:0 0 12px}
+ul,ol{margin:0 0 14px;padding-left:22px}
+li{margin:0 0 8px}
+code{font:14px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code);padding:1px 5px;border-radius:4px}
+pre{background:var(--code);border:1px solid var(--line);border-radius:6px;padding:12px 14px;overflow-x:auto;margin:12px 0 16px}
+pre code{background:none;padding:0;font-size:13.5px;line-height:1.5}
+.ref{font:12px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--mut)}
+.strength{background:var(--ok-bg);color:var(--ok-fg);border-radius:6px;padding:12px 14px;margin:16px 0 22px;font-size:15px}
+.strength strong{color:inherit}
+footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--mut);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.site{font:13px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;display:flex;gap:14px;margin-bottom:14px}
+.site a{color:var(--mut);text-decoration:none}.site a:hover{color:var(--acc)}
+</style>
+</head>
+<body>
+<main>
+  <nav class="site" aria-label="MotL pages"><a href="../">IDE</a><a href="./" aria-current="page" style="color:var(--fg)">Critique</a><a href="../progress/">Progress</a></nav>
+  <header>
+    <div class="kicker">Language Design Review · MotL v0.2</div>
+    <h1>MotL v0.2 Critique: Human Readability &amp; Unambiguity</h1>
+    <div class="meta">Branch: <code>v0.2-layout-free</code> (commit <code>6e5e636</code>) · Repo: <code>Becker929/MOTL</code></div>
+  </header>
+
+  <div class="note">
+    <strong>Scope:</strong> Based on <code>README.md</code> (top half), <code>SPEC.md</code> (§3, §4, §4.1, §6, §7.5, §8, §16), <code>targets/http_server/TUTORIAL.md</code>, <code>corpus/run/</code> examples, and <code>MESSAGES.md</code>. The two external syntax-design docs (options list &amp; 6b rationale) were not present on <code>v0.2-layout-free</code>.
+  </div>
+
+  <nav class="toc" aria-label="Sections">
+    <a href="#strengths">What works</a>
+    <a href="#conflicts">Principle conflicts</a>
+    <a href="#phone">Phone &amp; read-aloud</a>
+    <a href="#awkward">Awkward in practice</a>
+    <a href="#changes">Proposed changes</a>
+    <a href="#drift">Doc drift</a>
+  </nav>
+
+  <section id="strengths">
+    <div class="strength">
+      <strong>What MotL v0.2 gets right:</strong> Local mechanical honesty. A human reader never simulates hidden operator precedence, implicit integer narrowing, silent short-circuiting, hidden mutation (<code>inout</code> / <code>sink</code> appear at both declaration and call), or invisible error control flow (<code>else ... end else</code> is local and must diverge). Moving to layout-free syntax with named closers (<code>end if</code>, <code>end while</code>, <code>end function</code>) and a single canonical stored form solves the Python/YAML problem on phones: indentation is a viewport setting rather than fragile syntax, and scrolling past 30 lines never leaves a bare <code>}</code> whose owner you have to guess.
+    </div>
+  </section>
+
+  <section id="conflicts">
+    <h2>1. Where MotL's Principles Conflict</h2>
+
+    <h3>A. "Every word/mark has one job" vs. overloaded keywords (<code>else</code>, <code>to</code>, <code>:</code>, <code>(</code>, <code>.</code>)</h3>
+    <p>MotL eliminates symbolic operators so nothing has two meanings, then quietly shifts that overloading onto its most frequent words and marks:</p>
+    <ul>
+      <li><strong><code>else</code> has three different meanings and three different closers</strong> <span class="ref">(SPEC.md §4)</span>:
+        <ol>
+          <li>The false branch of <code>if</code> (closed by <code>end if</code>, falls through; <code>else</code> + <code>if</code> fuses into a chain).</li>
+          <li>The default arm of an integer <code>match</code> (closed by <code>end match</code>, indented like <code>when</code>).</li>
+          <li>An error/optional unwrap handler on <code>let</code>, <code>mutable</code>, or a call (closed by <code>end else</code>, <em>must diverge</em>, takes <code>as name</code> on <code>fails</code> but forbids <code>as name</code> on <code>optional</code>).</li>
+        </ol>
+        Aloud or on a small screen, <code>let head_length: u64 = head else</code> <span class="ref">(TUTORIAL.md:628)</span> uses the exact word of normal branching for an early-exit guard with opposite fallthrough rules.
+      </li>
+      <li><strong><code>to</code> has four jobs—two of them actively misleading in English:</strong> <code>set count to 1</code> (target value), <code>convert count to u8</code> (target type), <code>for index in 0 to 10 do</code> (exclusive bound), and <code>hello from 0 to 11</code> (exclusive slice bound). In ordinary spoken English, <em>"from zero to ten"</em> is inclusive; in MotL it is half-open <code>[0, 10)</code>.</li>
+      <li><strong><code>:</code> means both <code>name: type</code> and <code>name: value</code>, and <code>inout</code> flips sides across it:</strong>
+        <ul>
+          <li>Parameter declaration: <code>inout buffer: slice of u8</code> (<code>inout</code> <em>before</em> <code>buffer:</code>)</li>
+          <li>Labeled call: <code>buffer: inout buffer from 0 to 4096</code> (<code>inout</code> <em>after</em> <code>buffer:</code>)</li>
+          <li>Shorthand call: <code>inout peer</code> (<code>inout</code> <em>before</em> <code>peer</code> again)</li>
+        </ul>
+      </li>
+      <li><strong><code>(</code> constructs calls, struct literals, and arrays alike</strong> <span class="ref">(SPEC.md §4, §8.2)</span>: <code>request_line(is_get, path_low, path_high: second_space)</code> <span class="ref">(TUTORIAL.md:309)</span> is syntactically identical to a side-effecting function call.</li>
+      <li><strong><code>.</code> joins four different relationships:</strong> <code>module.type.variant</code>, <code>struct.field</code>, <code>module.function</code>, and float <code>1.5</code>. <code>response.status.bad_request</code> and <code>box.corner.east</code> look identical on the page.</li>
+    </ul>
+
+    <h3>B. "Nothing guessed" vs. unlabeled non-commutative prefix operations</h3>
+    <p>Function calls require parameter labels so readers never guess argument roles; operations forbid labels <span class="ref">(SPEC.md §6)</span>. Infix notation (<code>a - b</code>, <code>a &lt; b</code>, <code>a * b + c</code>) puts the operator <em>between</em> operands to match English word order (<em>"a minus b"</em>, <em>"a is less than b"</em>). Prefix calls sever that cue:</p>
+    <ul>
+      <li><code>subtract(line_end, version_low)</code> <span class="ref">(TUTORIAL.md:294)</span> reads aloud as <em>"subtract line end, version low"</em>—the reverse of English <em>"subtract X from Y"</em>.</li>
+      <li><code>fused_multiply_add(a, b, c)</code> <span class="ref">(SPEC.md §6)</span> forces the reader to memorize whether the addend is argument 1 or argument 3—the exact positional guesswork labels exist to prevent.</li>
+    </ul>
+
+    <h3>C. Mandatory label shorthand vs. "A name says what it is"</h3>
+    <p>In v0.2's stored form, a label <em>must</em> be omitted whenever a bare variable matches the parameter name <span class="ref">(SPEC.md §8.1)</span>. That creates three tensions:</p>
+    <ol>
+      <li><strong>Callers are nudged to name variables after generic parameter names</strong> (<code>values</code>, <code>value</code>, <code>text</code>, <code>out</code>) instead of what they mean in the caller's context: compare <code>length(values)</code> in <code>v1_swap_sort.motl</code> with <code>length(values: needle)</code> in <code>TUTORIAL.md</code>, or <code>print_u64(value)</code> in <code>v1_error_unions.motl</code> with <code>print_i64(value: number)</code> in <code>primes.motl</code>.</li>
+      <li><strong>Slices disqualify shorthand</strong>, so the most verbose calls in real code still stutter anyway: <code>path: path from 0 to path_length</code> and <code>out: inout out from 0 to 256</code> <span class="ref">(TUTORIAL.md:645–655)</span>.</li>
+      <li><strong>Function-wide no-shadowing fights descriptive naming in sibling scopes.</strong> Because disjoint blocks cannot reuse a name <span class="ref">(MESSAGES.md:917–920)</span>, <code>write_status</code> invents four synonyms for the same byte count (<code>ok_length</code>, <code>bad_length</code>, <code>missing_length</code>, <code>method_length</code>), <code>file_size</code> needs <code>open_failure</code> / <code>read_failure</code> / <code>close_failure</code>, and <code>v1_swap_sort.motl</code> rotates through <code>pass</code>, <code>index</code>, <code>place</code> across sequential loops.</li>
+    </ol>
+
+    <h3>D. "One word, one meaning" vs. splitting compounds at <code>_</code></h3>
+    <p>Checking <code>_</code>-split atoms against a global flat lexicon <span class="ref">(SPEC.md §7.5)</span> while forbidding <code>glossary.txt</code> from redefining lexicon words collides with English polysemy:</p>
+    <ul>
+      <li><code>pass</code> is locked in <code>lexicon/core.txt</code> as <em>"one complete run through a loop"</em>, so no package can legitimately define <code>pass</code> for a compiler pass or game pass—yet <code>pass_word</code> passes spelling checks under the wrong definitions. Even <code>core.txt</code> already gives two senses for <code>space</code> and <code>left</code>.</li>
+      <li>Banning 1-character names (<code>x</code>, <code>y</code>) pushed 2D coordinates into compass directions (<code>east</code>, <code>north</code> in <code>README.md</code>), which become misleading for screen coordinates where <code>y</code> grows downward.</li>
+      <li>Without inflection rules, <code>core.txt</code> manually duplicates singular/plural/tense pairs (<code>byte</code>/<code>bytes</code>, <code>size</code>/<code>sizes</code>, <code>write</code>/<code>wrote</code>, <code>copy</code>/<code>copied</code>), making vocabulary boundaries feel arbitrary when a standard inflection is missing.</li>
+    </ul>
+  </section>
+
+  <section id="phone">
+    <h2>2. Phone Readability and Reading Aloud</h2>
+    <ul>
+      <li><strong>Horizontal verbosity on narrow screens:</strong> Replacing operators with words makes operators lexically indistinguishable from nouns (<code>add</code>, <code>less</code>, <code>equal</code>, <code>and</code> look just like <code>head</code>, <code>line</code>, <code>peer</code>) and inflates single statements to 120–150 characters <span class="ref">(TUTORIAL.md:234)</span>, wrapping one line into 3–4 visual rows on a phone.</li>
+      <li><strong>Center-embedding because grouping <code>(...)</code> is banned:</strong> Reserving <code>(</code> strictly for calls <span class="ref">(MESSAGES.md:783–786)</span> produces center-embedded expressions like:
+        <pre><code>print_i64(value: convert convert 200 to u8 to i16);</code></pre>
+        Read aloud—<em>"convert convert two hundred to u8 to i16"</em>—or wrapped mid-expression on a phone, humans cannot easily pair each <code>convert</code> with its <code>to</code>.
+      </li>
+      <li><strong>Visual-spacing inversion in <code>at</code> + <code>.</code>:</strong> In <code>points at index.east</code> <span class="ref">(SPEC.md:178)</span>, whitespace visually binds <code>.east</code> tightly to <code>index</code>, yet the grammar parses it as <code>(points at index).east</code>. Worse, because <code>index = INT | IDENT [ args ]</code> <span class="ref">(grammar.ebnf:46–47)</span>, writing <code>buffer at line.path_low</code> (indexing a slice by a struct field) parses as <code>(buffer at line).path_low</code> and fails by blaming <code>line</code> for not being <code>u64</code>—even though <code>buffer from line.path_low to line.path_high</code> works.</li>
+      <li><strong>Auditory hazards when read aloud:</strong>
+        <ul>
+          <li><strong>Closing-paren stacks:</strong> <code>expect(condition: not(is_some(value: find(...))));</code> <span class="ref">(TUTORIAL.md:205)</span> ends with four unlabelled <code>)</code> tokens in a row; listeners lose nesting depth after two.</li>
+          <li><strong>Spoken homophones:</strong> <code>to</code> vs. <code>two</code> (<em>"set count to two"</em>, <em>"convert two to u8"</em>), <code>for</code> vs. <code>4</code> (<em>"for count in zero to four do"</em>), and <code>slice of</code> (two words) vs. <code>bytes_of</code> (one underscore-joined word).</li>
+          <li><strong>No digit separators in numbers:</strong> Because <code>_</code> is banned inside numbers <span class="ref">(SPEC.md §3)</span>, <code>TUTORIAL.md:773</code> writes <code>5000000000</code>. Counting nine zeros on a phone screen is a classic bug factory.</li>
+        </ul>
+      </li>
+    </ul>
+  </section>
+
+  <section id="awkward">
+    <h2>3. What MotL Makes Awkward in Real Programs</h2>
+    <ol>
+      <li><strong>Eager <code>and</code> / <code>or</code> turns idiomatic bounds guards into runtime traps</strong> <span class="ref">(TUTORIAL.md:142–148)</span>: <code>and(less(index, length(values)), equal(values at index, target))</code> traps at the boundary instead of returning <code>false</code>, fighting universal programmer instinct on pure expressions.</li>
+      <li><strong>Error + handle cleanup combinatorics</strong> <span class="ref">(<code>file_size</code>, TUTORIAL.md:685–699)</span>: Without <code>defer</code> (or scope-exit handle cleanup), every fallible operation while a handle is open must nest another fallible <code>file_close(handle: sink input) else ... end else</code> before failing.</li>
+      <li><strong>Discarding or returning fallible results:</strong> <code>_ = call(...)</code> cannot take <code>else</code> <span class="ref">(SPEC.md:149)</span>, forcing <code>let sent: u64 = ... else ... end else</code> followed by <code>_ = sent;</code> <span class="ref">(TUTORIAL.md:77–80)</span>—and <code>MESSAGES.md</code>'s <code>unused_result</code> help (<code>_ = ${name}(...);</code>) suggests invalid syntax whenever <code>${name}</code> can fail. Disallowing <code>return call(...) else</code> similarly forces boilerplate temporaries in every arm of <code>write_status</code>.</li>
+      <li><strong>Grammar trap on <code>else</code> + <code>if</code>:</strong> Because <code>else</code> followed by <code>if</code> always chains <span class="ref">(SPEC.md:182)</span>, an <code>else</code> block cannot legally begin with a nested <code>if</code>.</li>
+      <li><strong>Byte-slice and string ceremony:</strong> Every constant byte array repeats its byte count at declaration (<code>array 86 of u8</code>) and at every whole-array slice (<code>reply from 0 to 86</code>). Omitting <code>\r</code> while keeping <code>\n</code> and <code>\t</code> forces HTTP strings to spell <code>\r\n</code> as <code>\u{d}\n</code>, and lacking character-byte literals forces raw ASCII numbers like <code>48</code> and <code>57</code> <span class="ref">(v1_error_unions.motl:15)</span>.</li>
+    </ol>
+  </section>
+
+  <section id="changes">
+    <h2>4. What I Would Change (Keeping LL(1), Free Layout, and One Stored Form)</h2>
+    <ol>
+      <li><strong>Split <code>else</code> by job, and make <code>else_if</code> one keyword:</strong> Replace <code>else ... end else</code> on fallible/optional unwraps with <code>otherwise [as failure] ... end otherwise</code>, and allow it on <code>_ = call(...) otherwise ...</code> and <code>return call(...) otherwise ...</code>. Spell chained conditionals <code>else_if</code> (matching <code>not_equal</code>, <code>less_or_equal</code>) so an <code>else</code> block can start with a nested <code>if</code>.</li>
+      <li><strong>Replace exclusive <code>to</code> with <code>until</code>, and let arrays widen to <code>slice of T</code>:</strong> Write <code>for index in 0 until count do</code> and <code>buffer from start until limit</code>, reserving <code>to</code> for <code>set</code> and conversions. Allow passing <code>array N of T</code> directly where <code>slice of T</code> (or <code>inout slice of T</code>) is expected, eliminating <code>reply from 0 to 86</code> and collapsing <code>buffer: inout buffer from 0 to 4096</code> to shorthand <code>inout buffer</code>.</li>
+      <li><strong>Unify <code>inout</code> / <code>sink</code> placement across <code>:</code>:</strong> Write parameter modes <em>after</em> the colon in declarations (<code>takes peer: inout connection, buffer: inout slice of u8</code>) so declarations and labeled calls have identical word order.</li>
+      <li><strong>Fix <code>at</code> indexing and visual binding:</strong> Make indexing unambiguous with field access so <code>buffer at line.path_low</code> works directly instead of misparsing as <code>(buffer at line).path_low</code>.</li>
+      <li><strong>Short-circuiting <code>and</code> / <code>or</code> (or rename eager ones <code>both</code> / <code>either</code>), and label 3-argument operations:</strong> Short-circuiting eliminates bounds-trap landmines; give <code>fused_multiply_add</code> parameter labels (or <code>multiply_add(first, second, addend)</code>).</li>
+      <li><strong>Allow shadowing across <em>closed</em> sibling blocks, canonical <code>_</code> grouping in numbers, and <code>\r</code> in strings:</strong> Keep the ban on shadowing outer live names, parameters, and module items, while permitting sequential loops, <code>when</code> arms, and <code>otherwise as failure</code> handlers to reuse <code>index</code>, <code>written</code>, and <code>failure</code>. Make <code>\r</code> canonical for <code>U+000D</code>, infer <code>N</code> in <code>constant reply: array of u8 = bytes_of(...)</code>, and canonicalize <code>_</code> digit grouping in large integer literals.</li>
+      <li><strong>Mark struct construction with a word</strong> (e.g., <code>make point(east: 1, north: 2)</code>), giving bare <code>name(...)</code> truly one job: calling a function.</li>
+    </ol>
+  </section>
+
+  <section id="drift">
+    <h2>5. Minor Spec / Doc Drift Spotted</h2>
+    <ul>
+      <li><code>MESSAGES.md:172–175</code> still says <em>"Bit operations aren't in MotL yet"</em> though <code>bit_and</code>–<code>bit_not</code> are in <code>SPEC.md §6</code>.</li>
+      <li><code>MESSAGES.md:880–882</code> and <code>1588</code> still reference v0.1 <code>?T</code> and <code>}</code>.</li>
+      <li><code>targets/http_server/TUTORIAL.md:111</code> and <code>725</code> still show <code>[80]u8</code> and <code>choice send_failure { file, net }</code>.</li>
+    </ul>
+  </section>
+
+  <footer>
+    <span>MotL v0.2 design critique · read-only</span>
+    <span><a href="https://anthonys-mac-mini.tail771736.ts.net:8800/" style="color:inherit">Tailnet home</a></span>
+  </footer>
+</main>
+</body>
+</html>

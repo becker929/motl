@@ -70,6 +70,9 @@ body.drawer #scrim { display: block; }
   body.drawer #scrim { display: none; }
   #menuBtn { display: none; }
 }
+.site { display: flex; gap: 14px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.site a { color: var(--muted); text-decoration: none; }
+.site a:hover { color: var(--accent); }
 .fsec { border-bottom: 1px solid var(--line); padding: 8px 0; }
 .fsec h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); padding: 0 12px; display: flex; align-items: center; gap: 6px; min-height: 30px; }
 .factions { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 10px 6px; }
