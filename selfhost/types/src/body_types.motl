@@ -479,15 +479,33 @@ function declared_place
      place: given.start);
   end if
  end if
+ let first: lexer.token =
+   program.token_of(check,
+   place: found.start);
+ let changing: bool =
+   equal(first.word,
+   lexer.keyword.mutable_word);
+ let handle: bool =
+   and(changing,
+   store.is_handle(check, type));
+ if and(handle,
+   not_equal(given.kind,
+   nodes.node_kind.call)) then
+  errors.clear(edit check);
+  errors.report(edit check,
+    key: "handle_copy.source",
+    place: given.start);
+  return results.value_place.owned;
+ end if
+ if handle then
+  return results.value_place.handle_call;
+ end if
  if not(
    store.is_form(check, type,
    form: program.type_form.slice_form))
    then
   return results.value_place.declared;
  end if
- let first: lexer.token =
-   program.token_of(check,
-   place: found.start);
  if not_equal(first.word,
    lexer.keyword.mutable_word) then
   return results.value_place.viewed;
@@ -515,6 +533,18 @@ function check_setting
    found: target);
  results.check_target(edit check,
    node: found.first);
+ if store.is_handle(check, type) then
+  let after: nodes.node =
+    program.node_of(check,
+    place: target.next);
+  errors.clear(edit check);
+  errors.put_token(edit check,
+    name: "name", place: target.start);
+  errors.report(edit check,
+    key: "handle_copy",
+    place: wrap_subtract(after.start,
+    1));
+ end if
  let value: nodes.node =
    program.node_of(check,
    place: target.next);
@@ -1167,8 +1197,7 @@ function check_together
     index_target: false,
     held: results.value_place.other) otherwise fail;
   together_reports(edit check,
-    first: block.first,
-    found: here);
+    first: block.first, found: here);
   errors.flush(
     edit check) otherwise fail;
   set statement to here.next;
@@ -1209,11 +1238,11 @@ function together_reports
    let root: u64 =
      values.argument_root(check,
      argument: here);
-   if not_equal(root, store.none_here)
-     then
+   if not_equal(root,
+     store.none_here) then
     if shared_before(check, first,
-      current: found,
-      argument: here, root) then
+      current: found, argument: here,
+      root) then
      errors.clear(edit check);
      errors.put_run(edit check,
        name: "root",
@@ -1238,7 +1267,8 @@ function together_target
  let callee: nodes.node =
    program.node_of(check,
    place: call.first);
- if or(written.after_word(check,
+ if or(
+   written.after_word(check,
    owner: check.module,
    place: call.start,
    word: lexer.keyword.make_word),
@@ -1251,15 +1281,16 @@ function together_target
    values.negative_literal(check,
    found: call), nodes.no_node);
  if and(not(negative),
-   not(results.is_resolved(check,
+   not(
+   results.is_resolved(check,
    callee))) then
   return;
  end if
  let item: u64 =
    results.called_item(check, callee);
  if and(not(negative),
-   not_equal(item, store.none_here))
-   then
+   not_equal(item,
+   store.none_here)) then
   if result_or_error(check, item) then
    errors.clear(edit check);
    calls.put_name(edit check, callee);
@@ -1287,8 +1318,8 @@ function result_or_error
    named.item_node(check, place: item);
  mutable child: nodes.node_id =
    item_node.first;
- while not_equal(child, nodes.no_node)
-   do
+ while not_equal(child,
+   nodes.no_node) do
   let here: nodes.node =
     named.node_of(check,
     owner: owner.module, place: child);
@@ -1313,13 +1344,14 @@ function shared_before
   view current: nodes.node,
   view argument: nodes.node,
   view root: u64 returns bool
- let root_queue: bool = is_queue_root(check,
-   root);
+ let root_queue: bool =
+   is_queue_root(check, root);
  let mode: lexer.keyword =
    calls.argument_mode(check, argument);
  let copied: bool =
    values.is_copied(check, argument);
- mutable statement: nodes.node_id = first;
+ mutable statement: nodes.node_id =
+   first;
  while not_equal(statement,
    nodes.no_node) do
   let here: nodes.node =
@@ -1356,23 +1388,26 @@ function shared_before
         calls.argument_mode(check,
         argument: earlier);
       let changing: bool =
-        or(not_equal(earlier_mode,
+        or(
+        not_equal(earlier_mode,
         lexer.keyword.view_word),
         not_equal(mode,
         lexer.keyword.view_word));
       let both_edit: bool =
-        and(equal(earlier_mode,
+        and(
+        equal(earlier_mode,
         lexer.keyword.edit_word),
         equal(mode,
         lexer.keyword.edit_word));
-      let queues: bool = and(root_queue,
-        both_edit);
+      let queues: bool =
+        and(root_queue, both_edit);
       let one_copied: bool =
         or(copied,
         values.is_copied(check,
         argument: earlier));
       if and(changing,
-        not(or(queues, one_copied))) then
+        not(
+        or(queues, one_copied))) then
        return true;
       end if
      end if

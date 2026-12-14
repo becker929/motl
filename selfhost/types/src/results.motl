@@ -47,6 +47,8 @@ public choice value_place
  declared
  taken
  sliced
+ owned
+ handle_call
 end choice
 
 // The calls of the value at node, which
@@ -82,6 +84,11 @@ public function check_held
    nodes.node_kind.call) then
   check_call(edit check, node, found,
     top: true, role, handled);
+  if equal(held,
+    value_place.handle_call) then
+   check_handle_source(edit check, node,
+     found);
+  end if
   check_made(edit check, found,
     top_held: or(
     or(equal(held, value_place.viewed),
@@ -96,6 +103,11 @@ public function check_held
     path: found);
   check_slices(edit check, path: found,
     slice_ok);
+  if not_equal(held,
+    value_place.owned) then
+   check_handle_copy(edit check,
+     path: found);
+  end if
  end if
  check_inside(edit check, found);
 end function
@@ -364,12 +376,26 @@ function check_inside
      nodes.node_kind.argument) then
     check_slices(edit check, path: here,
       slice_ok: false);
+    check_handle_copy(edit check,
+      path: here);
    end if
   end if
   if equal(here.kind,
     nodes.node_kind.argument) then
    check_argument(edit check,
      call: found, argument: here);
+   if not(
+     handle_allowed(check, call: found,
+     argument: here)) then
+    let value: nodes.node =
+      program.node_of(check,
+      place: here.first);
+    if equal(value.kind,
+      nodes.node_kind.path) then
+     check_handle_copy(edit check,
+       path: value);
+    end if
+   end if
   end if
   if equal(here.kind,
     nodes.node_kind.call) then
@@ -383,6 +409,101 @@ function check_inside
   check_inside(edit check, found: here);
   set child to here.next;
  end while
+end function
+
+// handle_copy.source: the call that is
+// a `mutable` handle's value gives no
+// handle.
+function check_handle_source
+  takes edit check: program.checker,
+  view node: nodes.node_id,
+  view found: nodes.node
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ mutable type: u64 =
+   values.noted(check, node);
+ if is_resolved(check, callee) then
+  let result: u64 =
+    result_of(edit check, node, callee);
+  if equal(result, store.void_type) then
+   set type to result;
+  end if
+ end if
+ if equal(type, store.none_here) then
+  return;
+ end if
+ if equal(type, store.unknown) then
+  return;
+ end if
+ if store.is_handle(check, type) then
+  return;
+ end if
+ errors.clear(edit check);
+ errors.report(edit check,
+   key: "handle_copy.source",
+   place: found.start);
+end function
+
+// handle_copy: a path that names a
+// handle, where a handle can't be
+// copied (SPEC.md section 7.4).
+function check_handle_copy
+  takes edit check: program.checker,
+  view path: nodes.node
+ let root: u64 =
+   program.whole_token(check,
+   place: path.start);
+ let type: u64 =
+   values.local_type(check, name: root);
+ if equal(type, store.none_here) then
+  return;
+ end if
+ if not(
+   store.is_handle(check, type)) then
+  return;
+ end if
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "name", place: path.start);
+ errors.report(edit check,
+   key: "handle_copy",
+   place: path.start);
+end function
+
+// Whether an argument of call may name
+// a
+// handle: given `edit` or `sink`, or to
+// a call of nothing known.
+function handle_allowed
+  takes view check: program.checker,
+  view call: nodes.node,
+  view argument: nodes.node returns bool
+ if not_equal(
+   calls.argument_mode(check, argument),
+   lexer.keyword.view_word) then
+  return true;
+ end if
+ let callee: nodes.node =
+   program.node_of(check,
+   place: call.first);
+ let made: bool =
+   or(
+   written.after_word(check,
+   owner: check.module,
+   place: call.start,
+   word: lexer.keyword.make_word),
+   values.is_literal_call(check,
+   callee));
+ if made then
+  return false;
+ end if
+ if not_equal(
+   values.negative_literal(check,
+   found: call), nodes.no_node) then
+  return false;
+ end if
+ return not(is_resolved(check, callee));
 end function
 
 // The value of an argument, a path,
@@ -575,6 +696,15 @@ function check_call
      key: "void_value");
   end if
   return;
+ end if
+ let discarded_top: bool =
+   and(top,
+   equal(role, value_role.discarded));
+ if and(discarded_top,
+   store.is_handle(check,
+   type: result)) then
+  report_call(edit check, callee,
+    key: "handle_copy");
  end if
  if not(alone) then
   return;
