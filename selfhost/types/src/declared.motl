@@ -217,6 +217,28 @@ function check_constant
    node: found.last);
  errors.flush(
    edit check) otherwise fail;
+ if is_open_array(type) then
+  let size: u64 =
+    values.inferred_length(check,
+    owner: check.module,
+    node: found.last);
+  if equal(size, 0) then
+   errors.clear(edit check);
+   errors.stop_at(edit check,
+     key: "bad_array_size.not_inferred",
+     place: wrap_add(type.start,
+     1)) otherwise fail;
+  end if
+ end if
+ let spot: nodes.token_id =
+   values.first_computed(check,
+   node: found.last);
+ if not_equal(spot, nodes.no_token) then
+  errors.clear(edit check);
+  errors.stop_at(edit check,
+    key: "not_constant",
+    place: spot) otherwise fail;
+ end if
  errors.clear(edit check);
  let written: u64 =
    values.constant_type(edit check,

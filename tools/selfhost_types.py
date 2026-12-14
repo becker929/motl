@@ -75,7 +75,9 @@ SLICE = ('bad_array_size', 'bad_array_size.missing', 'slice_position.type', 'sli
          'type_mismatch.arm_value', 'type_mismatch.match_value', 'match_else.missing', 'match_else.enum',
          'arm_binding.no_data', 'arm_binding.several', 'arm_binding.not_choice', 'bad_conversion',
          'type_mismatch.index', 'not_indexable', 'type_mismatch.for_values', 'type_mismatch.for_range',
-         'bad_else.not_fallible', 'bad_else.binding_on_optional', 'bad_else.binding_on_index')
+         'bad_else.not_fallible', 'bad_else.binding_on_optional', 'bad_else.binding_on_index',
+         'not_constant', 'bad_array_size.not_inferred', 'variant_data.none', 'variant_data.missing',
+         'make_not_struct')
 
 
 def templates():

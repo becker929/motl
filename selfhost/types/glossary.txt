@@ -114,3 +114,4 @@ halved: from f64 to f32
 cutting: of `truncate`, which cuts a value to fit
 casting: of `bitcast`, which keeps the bits
 indexed: reached by an index, as an element
+computed: found by running code, not written out
