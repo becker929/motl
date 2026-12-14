@@ -246,6 +246,10 @@ function push_parts
     done: false);
   return add(count, 1);
  end if
+ if equal(type, store.message_type) then
+  set out.audio to true;
+  return count;
+ end if
  if not(is_own_struct(check, type)) then
   writing.miss(edit out,
     what: writing.gap.value_gap, spot);
@@ -419,7 +423,9 @@ function define
     where,
     bytes: " *p; uint64_t n; };\n");
  end if
- if equal(kind, struct_key) then
+ if and(equal(kind, struct_key),
+   not_equal(type,
+   store.message_type)) then
   define_struct(edit check, edit out,
     type, spot);
  end if
@@ -795,6 +801,12 @@ function put_struct_name
   edit out: writing.emitter,
   view where: writing.part,
   view type: u64
+ if equal(type, store.message_type) then
+  set out.audio to true;
+  writing.put(edit check, edit out,
+    where, bytes: "motl_midi_message");
+  return;
+ end if
  if is_data(check, type) then
   put_data_name(edit check, edit out,
     where, type);

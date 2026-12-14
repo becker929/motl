@@ -203,6 +203,30 @@ function put_call_value
     first: callee.next);
   return;
  end if
+ if equal(type, store.message_type) then
+  writing.put(edit check, edit out,
+    where, bytes: "{ ");
+  mutable argument: nodes.node_id =
+    callee.next;
+  while not_equal(argument,
+    nodes.no_node) do
+   let here: nodes.node =
+     program.node_of(check,
+     place: argument);
+   put_initial(edit check, edit out,
+     node: here.first,
+     type: store.u8_type);
+   if not_equal(here.next,
+     nodes.no_node) then
+    writing.put(edit check, edit out,
+      where, bytes: ", ");
+   end if
+   set argument to here.next;
+  end while
+  writing.put(edit check, edit out,
+    where, bytes: " }");
+  return;
+ end if
  if not(
    c_types.is_own_struct(check,
    type)) then

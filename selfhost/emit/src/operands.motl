@@ -69,11 +69,11 @@ constant runtime_names: array of u8 =
 // order.
 constant math_names: array of u8 =
   bytes_of(
-  text: "square_root sine cosine tangent hyperbolic_tangent exponential logarithm logarithm_10 floor ceiling round power minimum maximum fused_multiply_add");
+  text: "square_root sine cosine tangent hyperbolic_tangent exponential logarithm logarithm_10 floor ceiling round power minimum maximum fused_multiply_add absolute");
 
 constant math_runtime_names: array of u8 =
   bytes_of(
-  text: "sqrt sin cos tan tanh exp log log10 floor ceil round pow min max fma");
+  text: "sqrt sin cos tan tanh exp log log10 floor ceil round pow min max fma abs");
 
 // The operations C writes itself on
 // floats, and their signs.
@@ -2906,9 +2906,12 @@ function field_of
   view base: operand,
   view found: nodes.node, view spot: u64
   returns operand
- if not(
+ let message: bool =
+   equal(base.type, store.message_type);
+ if and(not(message),
+   not(
    c_types.is_own_struct(check,
-   type: base.type)) then
+   type: base.type))) then
   writing.miss(edit out,
     what: writing.gap.value_gap, spot);
   return nothing();
@@ -2922,8 +2925,13 @@ function field_of
  let first: u64 = text_start(out);
  put_text_operand(edit check, edit out,
    found: base);
- put_text(edit check, edit out,
-   bytes: ".v_");
+ if message then
+  put_text(edit check, edit out,
+    bytes: ".");
+ else
+  put_text(edit check, edit out,
+    bytes: ".v_");
+ end if
  writing.put_run(edit check, edit out,
    where: writing.part.scratch_part,
    run: program.bytes_at(check,
@@ -2952,6 +2960,27 @@ function struct_literal
   return variant_literal(edit check,
     edit out, found, type, spot);
  end if
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ if equal(type, store.message_type) then
+  let values_list: argument_list =
+    argument_values(edit check,
+    edit out, first: callee.next);
+  let message_made: operand =
+    begin_temp(edit check, edit out,
+    type, spot);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "{ ");
+  put_arguments(edit check, edit out,
+    list: values_list);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: " }");
+  end_statement(edit check, edit out);
+  return message_made;
+ end if
  if not(
    c_types.is_own_struct(check,
    type)) then
@@ -2959,9 +2988,6 @@ function struct_literal
     what: writing.gap.value_gap, spot);
   return nothing();
  end if
- let callee: nodes.node =
-   program.node_of(check,
-   place: found.first);
  let start: program.range =
    written.first_field(check, type);
  mutable field: nodes.node_id =
