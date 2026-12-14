@@ -95,10 +95,10 @@ selfhost-types: rust
 selfhost-proofs: rust
 	python3 -I tools/selfhost_proofs.py
 
-# The C emitter written in MotL (selfhost/emit), through motlnames --c,
-# against motlc's C, byte for byte, on every program of corpus/run and
-# corpus/trap and every program package. Built in slices: what a slice
-# can't write yet is counted, not compared.
+# The C emitter written in MotL (selfhost/emit), through motlnames --c
+# and --c-test, against motlc's C, byte for byte: every program of
+# corpus/run and corpus/trap and every program package, and every test
+# file and package's tests.
 selfhost-c: rust
 	python3 -I tools/selfhost_c.py
 

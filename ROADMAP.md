@@ -120,6 +120,8 @@ Decided 9 Dec. Phases 0 to 6 were epoch 1. It asked whether a strict, wordy lang
 
 **Stage 4, 14 Dec.** All 568 `.err` files in the corpus match (`make selfhost-proofs`). The comparison runs `motlnames --check` against a hidden `motlc check` on every program, all 54 packages, and about 10,700 mutated copies. Every input is compared in full, with 0 differences on seeds 1 to 3. The proofs are index proofs, `realtime`, `together`, exclusive access (lends to holder structs included), handle copies, and the handle walk. The walk covers closing, use after close, branches, loops, short circuits, and regions with their slices. Stacked pull requests #66 and #67; Claude's defaults are in DECISIONS.md, "Stage 4 defaults". The reading gate is Anthony's.
 
+**Stage 5, 14 Dec.** `motlnames --c` writes every program's C byte for byte as motlc does (`make selfhost-c`). That covers every program of corpus/run and corpus/trap and every program package. `--c-test` does the same for every test file and every package's tests: 212 of 212 inputs are the same. The emitter is `selfhost/emit`. Draft pull request #68; Claude's defaults are in DECISIONS.md, "Stage 5 defaults".
+
 **Reading is a gate too.** Every stage keeps the phone form: 40 columns, flat code, inner results named with `let`. Each file opens with a comment saying what it does, in plain words. At the end of each stage, Anthony reads a function or two on his phone. If he can't follow one, it is rewritten.
 
 **What waits.** Warping, plug-in instruments, and comparing `effects` with Live's plug-ins. The engine keeps working; epoch 2 changes the language only where the compiler needs it.
