@@ -512,6 +512,8 @@ function check_setting
  let type: u64 =
    values.path_value(edit check,
    found: target);
+ results.check_target(edit check,
+   node: found.first);
  let value: nodes.node =
    program.node_of(check,
    place: target.next);
@@ -1130,6 +1132,14 @@ function check_together
   view found: nodes.node
   fails program.name_error
   recurses statement_depth
+ if results.is_realtime(check,
+   unit: named.item_node(check,
+   place: check.item)) then
+  errors.clear(edit check);
+  errors.report(edit check,
+    key: "not_realtime.together",
+    place: found.start);
+ end if
  errors.flush(
    edit check) otherwise fail;
  _ =

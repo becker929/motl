@@ -13,6 +13,7 @@ use names.typing;
 use body_types;
 use depths;
 use places;
+use results;
 
 // Step 7 for the module being checked.
 public function check_units
@@ -83,6 +84,14 @@ function check_part
    check_error_type(edit check,
      found) otherwise fail;
   when nodes.node_kind.depth_limit then
+   if results.is_realtime(check,
+     unit) then
+    errors.clear(edit check);
+    errors.stop_at(edit check,
+      key: "not_realtime.recurses",
+      place: wrap_subtract(found.start,
+      1)) otherwise fail;
+   end if
    depths.check_depth(edit check,
      found) otherwise fail;
   when nodes.node_kind.block then

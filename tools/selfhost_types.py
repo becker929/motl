@@ -264,6 +264,14 @@ def built_ins():
              '// `|`, its arguments\' labels joined by\n// `,`, `|`, and its signature as\n'
              '// messages write it. From the hidden\n// `motlc built-ins`.\n')
     text += 'public constant built_in_calls: array of u8 = bytes_of(text: %s);\n' % selfhost_front.quoted(calls)
+    text += ('\n// The built-ins a realtime function may\n// call (SPEC.md section 8.6). From\n'
+             '// rust/src/builtins_data.rs REALTIME.\n')
+    text += 'public constant realtime_names: array of u8 = bytes_of(text: %s);\n' % selfhost_front.quoted(
+        ' '.join(selfhost_names.rust_list('builtins_data.rs', 'REALTIME')))
+    text += ('\n// The built-ins of the audio device and\n// MIDI (SPEC.md sections 9.8 and\n'
+             '// 9.9). From AUDIO_RUNTIME.\n')
+    text += 'public constant device_names: array of u8 = bytes_of(text: %s);\n' % selfhost_front.quoted(
+        ' '.join(selfhost_names.rust_list('builtins_data.rs', 'AUDIO_RUNTIME')))
     return selfhost_names.formatted(text)
 
 

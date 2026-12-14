@@ -38,13 +38,11 @@ ROOT = motlkit.ROOT
 MOTLC = selfhost_names.MOTLC
 SEED = 7
 
-# The codes of the proofs, the errors stage 4 adds.
-PROOF_CODES = ('unproven_index', 'not_realtime', 'exclusive_access', 'handle_not_closed',
-               'handle_used_after_close', 'handle_maybe_closed', 'handle_closed_in_loop', 'handle_copy',
-               'together_call')
+PROOF_CODES = selfhost_names.PROOF_CODES
 
 # The proofs built so far, by key, and the type error that waits for them.
-PROOFS = ()
+PROOFS = ('not_realtime', 'not_realtime.function', 'not_realtime.memory', 'not_realtime.device',
+          'not_realtime.recurses', 'not_realtime.together')
 
 
 def is_proof(key):

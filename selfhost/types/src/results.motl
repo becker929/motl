@@ -14,6 +14,7 @@ use names.named;
 use names.program;
 use names.views;
 use names.typing;
+use built_ins;
 use calls;
 use forms;
 use store;
@@ -208,6 +209,16 @@ public function holds_slice
  return views.is_holder(check,
    type: typing.of_item(check,
    place: entry.item));
+end function
+
+// The calls inside the target of a
+// `set`, each nested.
+public function check_target
+  takes edit check: program.checker,
+  view node: nodes.node_id
+ check_inside(edit check,
+   found: program.node_of(check,
+   place: node));
 end function
 
 // variant_data.missing: a path that
@@ -513,6 +524,7 @@ function check_call
  if not(is_resolved(check, callee)) then
   return;
  end if
+ check_realtime(edit check, callee);
  let result: u64 =
    result_of(edit check, node, callee);
  mutable failure_type: u64 =
@@ -578,6 +590,173 @@ function check_call
   report_call(edit check, callee,
     key: "unused_result");
  end if
+end function
+
+// Whether unit, a function or test
+// item, is `realtime`.
+public function is_realtime
+  takes view check: program.checker,
+  view unit: nodes.node returns bool
+ if not_equal(unit.kind,
+   nodes.node_kind.function_item) then
+  return false;
+ end if
+ let name: u64 =
+   program.whole_token(check,
+   place: unit.name);
+ if less(name, 2) then
+  return false;
+ end if
+ let before: lexer.token =
+   program.token_at(check,
+   place: subtract(name, 2));
+ return and(
+   equal(before.kind,
+   lexer.token_kind.keyword),
+   equal(before.word,
+   lexer.keyword.realtime_word));
+end function
+
+// In a realtime function, a call of a
+// function that isn't, or of a
+// built-in a real-time thread can't
+// call (SPEC.md section 8.6).
+function check_realtime
+  takes edit check: program.checker,
+  view callee: nodes.node
+ if not(
+   is_realtime(check,
+   unit: named.item_node(check,
+   place: check.item))) then
+  return;
+ end if
+ let item: u64 =
+   called_item(check, callee);
+ if not_equal(item,
+   store.none_here) then
+  let target: program.item =
+    program.item_at(check, place: item);
+  let target_node: nodes.node =
+    named.node_of(check,
+    owner: target.module,
+    place: target.node);
+  let target_realtime: bool =
+    is_realtime_in(check,
+    owner: target.module,
+    found: target_node);
+  if not(target_realtime) then
+   report_call(edit check, callee,
+     key: "not_realtime.function");
+  end if
+  return;
+ end if
+ let run: program.range =
+   program.bytes_at(check,
+   place: program.whole_token(check,
+   place: callee.start));
+ if listed(check,
+   list: built_ins.realtime_names,
+   run) then
+  return;
+ end if
+ if or(
+   starts_with(check, run,
+   word: "region_"),
+   starts_with(check, run,
+   word: "queue_")) then
+  report_call(edit check, callee,
+    key: "not_realtime.memory");
+ else_if listed(check,
+   list: built_ins.device_names,
+   run) then
+  report_call(edit check, callee,
+    key: "not_realtime.device");
+ else
+  report_call(edit check, callee,
+    key: "not_realtime");
+ end if
+end function
+
+// Whether found, an item of module
+// owner, is a realtime function.
+function is_realtime_in
+  takes view check: program.checker,
+  view owner: u64,
+  view found: nodes.node returns bool
+ let name: u64 =
+   named.token_in(check, owner,
+   place: found.name);
+ if less(name, 2) then
+  return false;
+ end if
+ let before: lexer.token =
+   program.token_at(check,
+   place: subtract(name, 2));
+ return and(
+   equal(before.kind,
+   lexer.token_kind.keyword),
+   equal(before.word,
+   lexer.keyword.realtime_word));
+end function
+
+// Whether the text at run is a word of
+// list.
+function listed
+  takes view check: program.checker,
+  view list: slice of u8,
+  view run: program.range returns bool
+ return not_equal(
+   words.find_word(list,
+   text: check.text, first: run.first,
+   last: run.last), words.missing);
+end function
+
+// Whether the text at run starts with
+// word.
+function starts_with
+  takes view check: program.checker,
+  view run: program.range,
+  view word: slice of u8 returns bool
+ let size: u64 = length(values: word);
+ if less(subtract(run.last, run.first),
+   size) then
+  return false;
+ end if
+ for index in 0 until size do
+  let wanted: u8 = word at index;
+  let found: u8 =
+    check.text at add(run.first,
+    index) otherwise
+   return false;
+  end otherwise
+  if not_equal(wanted, found) then
+   return false;
+  end if
+ end for
+ return true;
+end function
+
+// The function item a resolved callee
+// names, or none_here for a built-in.
+function called_item
+  takes view check: program.checker,
+  view callee: nodes.node returns u64
+ let root: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ if equal(callee.first,
+   nodes.no_node) then
+  return named.own_item(check,
+    name: root);
+ end if
+ let part: nodes.node =
+   program.node_of(check,
+   place: callee.first);
+ return named.item_named(check,
+   owner: named.used_module(check,
+   name: root),
+   name: program.whole_token(check,
+   place: part.start));
 end function
 
 // Whether a callee names a function or
