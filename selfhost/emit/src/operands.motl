@@ -3063,3 +3063,37 @@ public function put_zero
  writing.put(edit check, edit out,
    where, bytes: "{0}");
 end function
+
+// An arm's value as C writes it for
+// type: an integer as `int_c` writes
+// it, a variant's place, else `0`.
+public function put_arm_value
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view node: nodes.node_id,
+  view type: u64
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ if not_equal(
+   store.integer_kind(check, type),
+   store.none_here) then
+  put_operand(edit check, edit out,
+    found: make operand(
+    kind: operand_kind.literal_operand,
+    count: 0,
+    place: convert node to u64, type));
+  return;
+ end if
+ if equal(found.kind,
+   nodes.node_kind.path) then
+  let value: operand =
+    put_value(edit check, edit out,
+    node);
+  put_operand(edit check, edit out,
+    found: value);
+  return;
+ end if
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "0");
+end function
