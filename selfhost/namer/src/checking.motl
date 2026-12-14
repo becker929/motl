@@ -120,7 +120,9 @@ public function check_modules
  end otherwise
  mutable c_out: slice of u8 =
    region_take(edit memory,
-   count: c_room(room)) otherwise
+   count: c_room(
+   size: length(
+   values: read.text))) otherwise
   exit(code: 2);
  end otherwise
  mutable check: program.checker =
@@ -307,14 +309,16 @@ function check_then_emit
    size, 4_096));
 end function
 
-// How much room the C text gets: none
-// unless `--c` asks for it.
-function c_room takes view room: u64
+// How much room the C text gets for a
+// program of size bytes: none unless
+// `--c` asks for it. Its four parts get
+// 16 bytes of C for each byte of MotL.
+function c_room takes view size: u64
   returns u64
  if is_c_flag() then
-  return multiply(room, 192);
+  return multiply(add(size, 4_096), 64);
  end if
- return 3;
+ return 4;
 end function
 
 // Whether the first argument is `--c`,

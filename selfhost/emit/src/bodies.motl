@@ -335,17 +335,15 @@ function put_branches
  let part: nodes.node =
    program.node_of(check,
    place: then_block.next);
- let inner: nodes.node =
-   program.node_of(check,
-   place: part.first);
- if equal(inner.kind,
-   nodes.node_kind.block) then
+ if equal(part.kind,
+   nodes.node_kind.else_part) then
   put_block(edit check, edit out,
-    found: inner);
+    found: program.node_of(check,
+    place: part.first));
  else
   set out.indent to add(out.indent, 1);
   put_statement(edit check, edit out,
-    found: inner);
+    found: part);
   set out.indent to
     subtract(out.indent, 1);
  end if
@@ -401,21 +399,16 @@ function put_count_loop
  let low: nodes.node =
    program.node_of(check,
    place: found.first);
- if equal(low.next, nodes.no_node) then
+ let after: nodes.node =
+   program.node_of(check,
+   place: low.next);
+ if not_equal(after.kind,
+   nodes.node_kind.for_until) then
   put_each_loop(edit check, edit out,
     found, spot);
   return;
  end if
- let bound: nodes.node =
-   program.node_of(check,
-   place: low.next);
- if not_equal(bound.kind,
-   nodes.node_kind.for_until) then
-  writing.miss(edit out,
-    what: writing.gap.statement_gap,
-    spot);
-  return;
- end if
+ let bound: nodes.node = after;
  let type: u64 =
    operands.type_at(check,
    node: found.first);
