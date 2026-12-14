@@ -126,3 +126,13 @@ sliced: that may be a slice
 clash: two arguments that name one variable, where one may change it
 clashes: is in a clash
 copied: taken as a copy before a call starts
+proof: a fact that shows an index is in range
+proofs: facts that show an index is in range
+fact: something known to be true at a place in the code
+facts: things known to be true at a place in the code
+restore: put back as it was
+keeps: holds for later
+proven: shown to be true
+unproven: not shown to be true
+guard: a condition that proves what it guards
+changeable: that can change

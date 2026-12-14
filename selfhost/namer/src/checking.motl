@@ -96,6 +96,16 @@ public function check_modules
    count: room) otherwise
   exit(code: 2);
  end otherwise
+ mutable proofs: slice of u64 =
+   region_take(edit memory,
+   count: multiply(room, 5)) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable kept: slice of u64 =
+   region_take(edit memory,
+   count: multiply(room, 6)) otherwise
+  exit(code: 2);
+ end otherwise
  mutable check: program.checker =
    make program.checker(text: read.text,
    tokens: read.tokens, tree: read.tree,
@@ -122,7 +132,11 @@ public function check_modules
    result_type: 0, fails_type: 0,
    failure_type: 0, loop_count: 0,
    main_wanted: and(is_check_flag(),
-   read.single));
+   read.single), edit proofs,
+   proof_count: 0, edit kept,
+   kept_count: 0,
+   handled_path: program.none_here,
+   index_handled: false);
  return run_checks(edit check, pending,
    ended);
 end function

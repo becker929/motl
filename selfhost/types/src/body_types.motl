@@ -17,6 +17,7 @@ use names.program;
 use statements;
 use type_text;
 use store;
+use proofs;
 use results;
 use values;
 use wants;
@@ -199,6 +200,7 @@ public function check_body
   view unit: nodes.node,
   view found: nodes.node
   fails program.name_error
+ proofs.start(edit check);
  let ends: bool =
    check_statements(edit check,
    first: found.first) otherwise fail;
@@ -237,6 +239,7 @@ function check_statements
   view first: nodes.node_id returns bool
   fails program.name_error
   recurses statement_depth
+ let kept: u64 = proofs.mark(check);
  mutable ends: bool = false;
  mutable statement: nodes.node_id =
    first;
@@ -256,6 +259,8 @@ function check_statements
     found: here) otherwise fail;
   set statement to here.next;
  end while
+ proofs.restore(edit check,
+   place: kept);
  return ends;
 end function
 
@@ -434,9 +439,56 @@ function check_declaration
    role: results.value_role.plain,
    index_target: false,
    held) otherwise fail;
- values.add_local(edit check,
-   name: program.whole_token(check,
-   place: found.name), type);
+ let name: u64 =
+   program.whole_token(check,
+   place: found.name);
+ values.add_local(edit check, name,
+   type);
+ keep_facts(edit check, found, type,
+   name, value: type_node.next);
+end function
+
+// What a `let` keeps for later (SPEC.md
+// section 7.3): a u64 whose value is a
+// bound stands for it in index proofs,
+// and a bool keeps what its condition
+// says, true or false.
+function keep_facts
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view type: u64, view name: u64,
+  view value: nodes.node_id
+ let first: lexer.token =
+   program.token_of(check,
+   place: found.start);
+ if equal(first.word,
+   lexer.keyword.mutable_word) then
+  return;
+ end if
+ let given: nodes.node =
+   program.node_of(check, place: value);
+ if not_equal(given.next,
+   nodes.no_node) then
+  return;
+ end if
+ if equal(type, store.u64_type) then
+  proofs.add_bound(edit check,
+    key: make program.range(
+    first: store.none_here,
+    last: store.none_here), node: value,
+    owner: name,
+    kind: proofs.kept_kind.bound);
+ end if
+ if equal(type, store.bool_type) then
+  proofs.add_facts(edit check,
+    node: value, holds: true,
+    owner: name,
+    kind: proofs.kept_kind.when_true);
+  proofs.add_facts(edit check,
+    node: value, holds: false,
+    owner: name,
+    kind: proofs.kept_kind.when_false);
+ end if
 end function
 
 // Where a declaration holds its value:
@@ -528,9 +580,23 @@ function check_setting
  let target: nodes.node =
    program.node_of(check,
    place: found.first);
+ let given: nodes.node =
+   program.node_of(check,
+   place: target.next);
+ if not_equal(given.next,
+   nodes.no_node) then
+  set check.handled_path to
+    convert target.start to u64;
+  set check.index_handled to false;
+ end if
  let type: u64 =
    values.path_value(edit check,
    found: target);
+ let target_takes: bool =
+   check.index_handled;
+ set check.handled_path to
+   store.none_here;
+ set check.index_handled to false;
  results.check_target(edit check,
    node: found.first);
  if store.is_handle(check, type) then
@@ -555,8 +621,7 @@ function check_setting
    first: target.start,
    last: wrap_subtract(value.start, 2)),
    role: results.value_role.plain,
-   index_target: ends_in_index(check,
-   found: target),
+   index_target: target_takes,
    held: results.value_place.other) otherwise fail;
 end function
 
@@ -813,7 +878,8 @@ function check_handler
   takes edit check: program.checker,
   view value: nodes.node_id,
   view type: u64,
-  view role: results.value_role
+  view role: results.value_role,
+  view index_takes: bool
  let found: nodes.node =
    program.node_of(check, place: value);
  let handler: nodes.node =
@@ -849,7 +915,7 @@ function check_handler
   end if
   return;
  end if
- if ends_in_index(check, found) then
+ if index_takes then
   if used then
    errors.clear(edit check);
    errors.report(edit check,
@@ -877,26 +943,24 @@ function check_handler
  end if
 end function
 
-// Whether a value is a path whose last
-// part is an index, whose handler is
-// the index's until the proofs say it
-// is in range.
-function ends_in_index
-  takes view check: program.checker,
-  view found: nodes.node returns bool
- if not_equal(found.kind,
-   nodes.node_kind.path) then
-  return false;
- end if
- if equal(found.last,
-   nodes.no_node) then
-  return false;
- end if
- let last: nodes.node =
+// bad_else.binding_on_index: the
+// handler of a `set` that takes its
+// target's index uses `failure`, which
+// an index has none of.
+function check_no_failure
+  takes edit check: program.checker,
+  view value: nodes.node
+ let handler: nodes.node =
    program.node_of(check,
-   place: found.last);
- return equal(last.kind,
-   nodes.node_kind.index_part);
+   place: value.next);
+ if equal(handler.name,
+   nodes.no_token) then
+  return;
+ end if
+ errors.clear(edit check);
+ errors.report(edit check,
+   key: "bad_else.binding_on_index",
+   place: handler.name);
 end function
 
 // A value with a handler, of type,
@@ -908,7 +972,8 @@ function handled_mismatch
   takes edit check: program.checker,
   view value: nodes.node_id,
   view type: u64, view expected: u64,
-  view why: wants.want
+  view why: wants.want,
+  view index_takes: bool
  mutable given: u64 = type;
  let fallible: bool =
    not_equal(
@@ -917,7 +982,8 @@ function handled_mismatch
  let maybe: bool =
    store.is_form(check, type,
    form: program.type_form.optional_form);
- if and(not(fallible), maybe) then
+ if and(and(not(fallible), maybe),
+   not(index_takes)) then
   set given to
     store.inner_of(check, type);
  end if
@@ -956,21 +1022,40 @@ function check_handled
    program.node_of(check, place: value);
  let handled: bool =
    not_equal(found.next, nodes.no_node);
+ let value_handled: bool =
+   and(handled, not(index_target));
  let checked: bool =
    not_equal(why.kind,
    wants.want_kind.nothing);
- if or(handled, not(checked)) then
+ mutable held_role: results.value_role =
+   role;
+ if and(handled, index_target) then
+  set held_role to
+    results.value_role.set_index;
+  check_no_failure(edit check,
+    value: found);
+ end if
+ if or(value_handled, not(checked)) then
+  if value_handled then
+   set check.handled_path to
+     convert found.start to u64;
+   set check.index_handled to false;
+  end if
   let type: u64 =
     values.value_of(edit check,
     node: value, expected);
-  if and(handled, checked) then
+  let index_takes: bool =
+    check.index_handled;
+  set check.handled_path to
+    store.none_here;
+  set check.index_handled to false;
+  if and(value_handled, checked) then
    handled_mismatch(edit check, value,
-     type, expected, why);
+     type, expected, why, index_takes);
   end if
-  if and(handled,
-    not(index_target)) then
+  if value_handled then
    check_handler(edit check, value,
-     type, role);
+     type, role, index_takes);
   end if
  else_if is_slice_wanted(check,
    type: expected, why) then
@@ -985,7 +1070,8 @@ function check_handled
     why);
  end if
  results.check_held(edit check,
-   node: value, role, handled, held);
+   node: value, role: held_role,
+   handled: value_handled, held);
  if equal(role,
    results.value_role.together_call)
    then
@@ -1034,34 +1120,60 @@ function check_branch
  let condition: nodes.node =
    program.node_of(check,
    place: found.first);
+ let kept: u64 = proofs.mark(check);
+ add_condition(edit check,
+   node: found.first, holds: true);
  let then_ends: bool =
    check_block(edit check,
    node: condition.next) otherwise fail;
+ proofs.restore(edit check,
+   place: kept);
+ add_condition(edit check,
+   node: found.first, holds: false);
  let block: nodes.node =
    program.node_of(check,
    place: condition.next);
- if equal(block.next,
+ mutable rest_ends: bool = false;
+ if not_equal(block.next,
    nodes.no_node) then
+  let rest: nodes.node =
+    program.node_of(check,
+    place: block.next);
+  if equal(rest.kind,
+    nodes.node_kind.if_statement) then
+   statements.check_own(edit check,
+     found: rest,
+     loops: check.loop_count);
+   set rest_ends to check_branch(
+     edit check,
+     found: rest) otherwise fail;
+  else
+   set rest_ends to check_block(
+     edit check,
+     node: rest.first) otherwise fail;
+  end if
+ end if
+ if and(then_ends, not(rest_ends)) then
   return false;
  end if
- let rest: nodes.node =
-   program.node_of(check,
-   place: block.next);
- mutable rest_ends: bool = false;
- if equal(rest.kind,
-   nodes.node_kind.if_statement) then
-  statements.check_own(edit check,
-    found: rest,
-    loops: check.loop_count);
-  set rest_ends to check_branch(
-    edit check,
-    found: rest) otherwise fail;
- else
-  set rest_ends to check_block(
-    edit check,
-    node: rest.first) otherwise fail;
+ proofs.restore(edit check,
+   place: kept);
+ if and(not(then_ends), rest_ends) then
+  add_condition(edit check,
+    node: found.first, holds: true);
  end if
  return and(then_ends, rest_ends);
+end function
+
+// Puts in force what the condition at
+// node says where it holds, or doesn't.
+function add_condition
+  takes edit check: program.checker,
+  view node: nodes.node_id,
+  view holds: bool
+ proofs.add_facts(edit check, node,
+   holds, owner: store.none_here,
+   kind: proofs.kept_kind.bound);
 end function
 
 // The condition of an `if` or a
@@ -1150,14 +1262,27 @@ function check_loop
  errors.flush(
    edit check) otherwise fail;
  let kept: u64 = check.typed_count;
- values.add_local(edit check,
-   name: program.whole_token(check,
-   place: found.name), type);
+ let name: u64 =
+   program.whole_token(check,
+   place: found.name);
+ values.add_local(edit check, name,
+   type);
+ let proven: u64 = proofs.mark(check);
+ if equal(next.kind,
+   nodes.node_kind.for_until) then
+  proofs.add_bound(edit check,
+    key: make program.range(first: name,
+    last: name), node: next.first,
+    owner: store.none_here,
+    kind: proofs.kept_kind.bound);
+ end if
  check_loop_block(edit check,
    node: block) otherwise
   set check.typed_count to kept;
   fail program.name_error.stopped;
  end otherwise
+ proofs.restore(edit check,
+   place: proven);
  set check.typed_count to kept;
 end function
 

@@ -21,6 +21,7 @@ use type_text;
 use wants;
 use calls;
 use places;
+use proofs;
 use forms;
 use store;
 use written;
@@ -1033,7 +1034,7 @@ public function path_value
   if greater_or_equal(index,
     start.last) then
    set type to part_type(edit check,
-     found: here, type);
+     found: here, type, path: found);
   else_if equal(add(index, 1),
     start.last) then
    if not(
@@ -1462,7 +1463,8 @@ end function
 // of the elements.
 function part_type
   takes edit check: program.checker,
-  view found: nodes.node, view type: u64
+  view found: nodes.node,
+  view type: u64, view path: nodes.node
   returns u64 recurses value_depth
  match found.kind
   when nodes.node_kind.field_part then
@@ -1472,14 +1474,23 @@ function part_type
    return written.field_type(edit check,
      type, name);
   when nodes.node_kind.index_part then
-   index_value(edit check,
+   let typed: bool =
+     index_value(edit check,
      node: found.first);
+   if and(typed,
+     not_equal(type,
+     store.unknown)) then
+    check_index(edit check, found, type,
+      path);
+   end if
    return indexed(edit check, found,
      type);
   when nodes.node_kind.slice_part then
-   index_value(edit check,
+   _ =
+     index_value(edit check,
      node: found.first);
-   index_value(edit check,
+   _ =
+     index_value(edit check,
      node: found.last);
    let element: u64 =
      indexed(edit check, found, type);
@@ -1497,21 +1508,49 @@ function part_type
  return store.unknown;
 end function
 
+// `and(less(index, length(values:
+// V)), ...)` guards its second
+// argument,
+// and `or` its second where the first
+// is false (SPEC.md section 7.3).
+function guard_second
+  takes edit check: program.checker,
+  view found: nodes.node
+ let first: nodes.node_id =
+   argument_value(check, found,
+   place: 0);
+ if is_call_of(check,
+   owner: check.module, found,
+   word: "and") then
+  proofs.add_facts(edit check,
+    node: first, holds: true,
+    owner: store.none_here,
+    kind: proofs.kept_kind.bound);
+ else_if is_call_of(check,
+   owner: check.module, found,
+   word: "or") then
+  proofs.add_facts(edit check,
+    node: first, holds: false,
+    owner: store.none_here,
+    kind: proofs.kept_kind.bound);
+ end if
+end function
+
 // An index or a slice's bound: an
 // unsigned integer, else
 // type_mismatch.index.
 function index_value
   takes edit check: program.checker,
-  view node: nodes.node_id
+  view node: nodes.node_id returns bool
   recurses value_depth
  let type: u64 =
    value_of(edit check, node,
    expected: store.u64_type);
  if equal(type, store.unknown) then
-  return;
+  return false;
  end if
  if store.is_unsigned(check, type) then
-  return;
+  return true;
  end if
  let here: nodes.node =
    program.node_of(check, place: node);
@@ -1521,6 +1560,43 @@ function index_value
  errors.report(edit check,
    key: "type_mismatch.index",
    place: here.start);
+ return false;
+end function
+
+// An index of the part found, in path,
+// into a value of type: proven in
+// range, or the statement's handler
+// takes it, if it is the last part of
+// the path the handler is for; else
+// unproven_index.
+function check_index
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view type: u64, view path: nodes.node
+ let values_first: u64 =
+   program.whole_token(check,
+   place: path.start);
+ let values_last: u64 =
+   subtract(
+   program.whole_token(check,
+   place: found.start), 1);
+ if proofs.is_proven(check,
+   node: found.first, values_first,
+   values_last, type) then
+  return;
+ end if
+ let last: bool =
+   equal(found.next, nodes.no_node);
+ let handled: bool =
+   equal(check.handled_path,
+   convert path.start to u64);
+ if and(last, handled) then
+  set check.index_handled to true;
+  return;
+ end if
+ proofs.report_unproven(edit check,
+   found, node: found.first,
+   values_first, values_last);
 end function
 
 // The element of type, which the part
@@ -2911,10 +2987,16 @@ function fixed_call
   let type: u64 =
     forms.parameter_type(edit check,
     entry, place);
+  let kept: u64 = proofs.mark(check);
+  if equal(place, 1) then
+   guard_second(edit check, found);
+  end if
   argument_checked(edit check, who,
     place, expected: type,
     mode: forms.parameter_mode(entry,
     place));
+  proofs.restore(edit check,
+    place: kept);
  end for
  exclusive(edit check, who,
    given: count);

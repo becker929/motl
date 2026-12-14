@@ -43,7 +43,9 @@ PROOF_CODES = selfhost_names.PROOF_CODES
 # The proofs built so far, by key, and the type error that waits for them.
 PROOFS = ('not_realtime', 'not_realtime.function', 'not_realtime.memory', 'not_realtime.device',
           'not_realtime.recurses', 'not_realtime.together', 'exclusive_access', 'exclusive_access.together',
-          'together_call.result', 'together_call.builtin', 'handle_copy', 'handle_copy.source')
+          'together_call.result', 'together_call.builtin', 'handle_copy', 'handle_copy.source',
+          'unproven_index', 'unproven_index.changeable', 'unproven_index.constant', 'unproven_index.expression',
+          'unhandled_error.set_index')
 
 
 def is_proof(key):

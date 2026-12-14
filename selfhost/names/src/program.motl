@@ -328,6 +328,12 @@ public struct checker
  failure_type: u64
  loop_count: u64
  main_wanted: bool
+ edit proofs: slice of u64
+ proof_count: u64
+ edit kept: slice of u64
+ kept_count: u64
+ handled_path: u64
+ index_handled: bool
 end struct
 
 // The module being checked.

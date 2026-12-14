@@ -66,3 +66,5 @@ ended: how a thing finished
 lexing: reading text into tokens
 divider: a byte that splits a path into parts
 per: for each
+proof: a fact that shows an index is in range
+proofs: facts that show an index is in range

@@ -30,6 +30,7 @@ public choice value_role
  alone
  discarded
  together_call
+ set_index
 end choice
 
 // Where a statement holds its value,
@@ -667,9 +668,21 @@ function check_call
     calls.put_name(edit check, callee);
     type_text.put_shown(edit check,
       name: "type", type: failure_type);
-    errors.report(edit check,
-      key: "unhandled_error",
-      place: callee.start);
+    if equal(role,
+      value_role.set_index) then
+     errors.begin_value(edit check,
+       name: "t");
+     type_text.put_type(edit check,
+       type: result);
+     errors.end_value(edit check);
+     errors.report(edit check,
+       key: "unhandled_error.set_index",
+       place: callee.start);
+    else
+     errors.report(edit check,
+       key: "unhandled_error",
+       place: callee.start);
+    end if
    end if
   else_if void then
    report_call(edit check, callee,
