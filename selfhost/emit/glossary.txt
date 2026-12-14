@@ -115,3 +115,7 @@ binding: a name an arm gives its variant's data
 init: the C value a struct starts with
 matched: the type a match is on
 tagged: with its tag added, as a code
+reaches: leads to, through calls
+caller: the function a call is in
+it: the one sought
+deep: in a cycle of calls, so its depth is counted

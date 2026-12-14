@@ -2068,6 +2068,12 @@ function user_call
   set list.count to add(list.count, 1);
   set argument to here.next;
  end while
+ if not_equal(header.depth,
+   store.none_here) then
+  set list to with_value(list,
+    value: depth_argument(edit check,
+    edit out, item));
+ end if
  if header.has_failure then
   return failing_call(edit check,
     edit out, item, header, list, spot);
@@ -2108,6 +2114,7 @@ end function
 // result, or void_type.
 public struct function_header
  result: u64
+ depth: u64
  has_failure: bool
  failure_type: u64
  modes: array 16 of u64
@@ -2130,6 +2137,7 @@ public function header_of
  mutable header: function_header =
    make function_header(
    result: store.void_type,
+   depth: store.none_here,
    has_failure: false,
    failure_type: store.none_here,
    modes: fill(value: 0),
@@ -2191,9 +2199,8 @@ public function header_of
       edit check, owner: found.module,
       node: here.first);
    when nodes.node_kind.depth_limit then
-    writing.miss(edit out,
-      what: writing.gap.header_gap,
-      spot);
+    set header.depth to
+      depth_value(check, found: here);
    else
   end match
   set child to here.next;
@@ -4073,4 +4080,77 @@ function variant_literal
    made: true);
  end_statement(edit check, edit out);
  return made;
+end function
+
+// The limit `recurses` gives: its
+// number, or the value of the constant
+// it names.
+function depth_value
+  takes view check: program.checker,
+  view found: nodes.node returns u64
+ let token: lexer.token =
+   program.token_of(check,
+   place: found.start);
+ if equal(token.kind,
+   lexer.token_kind.integer) then
+  return lexer.integer_value(
+    text: check.text, found: token);
+ end if
+ let item: u64 =
+   named.own_item(check,
+   name: program.whole_token(check,
+   place: found.start));
+ if equal(item, store.none_here) then
+  return 0;
+ end if
+ let node: nodes.node =
+   named.item_node(check, place: item);
+ let named_item: program.item =
+   program.item_at(check, place: item);
+ let type_node: nodes.node =
+   named.node_of(check,
+   owner: named_item.module,
+   place: node.first);
+ let value: nodes.node =
+   named.node_of(check,
+   owner: named_item.module,
+   place: type_node.next);
+ let value_token: lexer.token =
+   program.token_at(check,
+   place: named.token_in(check,
+   owner: named_item.module,
+   place: value.start));
+ return lexer.integer_value(
+   text: check.text,
+   found: value_token);
+end function
+
+// The depth a call of item passes, if
+// item recurses: `t_0deep` from a
+// function of its cycle, else
+// `UINT32_C(0)`.
+function depth_argument
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view item: u64 returns operand
+ let first: u64 = text_start(out);
+ let same: bool =
+   and(out.deep,
+   or(equal(item, out.current),
+   and(
+   naming.reaches(edit check,
+   caller: out.current,
+   callee_item: item),
+   naming.reaches(edit check,
+   caller: item,
+   callee_item: out.current))));
+ if same then
+  put_text(edit check, edit out,
+    bytes: "t_0deep");
+ else
+  put_text(edit check, edit out,
+    bytes: "UINT32_C(0)");
+ end if
+ return text_from(out, first,
+   type: store.none_here);
 end function

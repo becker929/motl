@@ -47,7 +47,8 @@ public function emit_c
    missing_at: 0, as_numbers: false,
    has_failure: false, result: 0,
    code: 0, code_type: 0, code_data: 0,
-   data_failure: false, audio: false);
+   data_failure: false, current: 0,
+   deep: false, audio: false);
  if not(check.single) then
   writing.miss(edit out,
     what: writing.gap.header_gap,
@@ -397,6 +398,16 @@ function put_prototype
   end if
   set child to here.next;
  end while
+ if not_equal(header.depth,
+   store.none_here) then
+  if greater(count, 0) then
+   writing.put(edit check, edit out,
+     where, bytes: ", ");
+  end if
+  writing.put(edit check, edit out,
+    where, bytes: "uint32_t t_0depth");
+  set count to add(count, 1);
+ end if
  let gives: bool =
    and(header.has_failure,
    not_equal(header.result,
@@ -567,6 +578,13 @@ function put_function
   set out.indent to
     subtract(out.indent, 1);
  end if
+ set out.current to item;
+ set out.deep to not_equal(header.depth,
+   store.none_here);
+ if out.deep then
+  put_depth_entry(edit check, edit out,
+    header, body);
+ end if
  bodies.put_block(edit check, edit out,
    found: body);
  if and(or(gives, header.has_failure),
@@ -646,4 +664,68 @@ function put_constants
      where, bytes: ";\n");
   end if
  end for
+end function
+
+// The entry of a function in a cycle:
+// its depth counted, and an early
+// return when the runtime traps.
+function put_depth_entry
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view header: operands.function_header,
+  view body: nodes.node
+ let where: writing.part =
+   writing.part.body_part;
+ set out.line to writing.line_of(check,
+   place: program.whole_token(check,
+   place: body.start));
+ set out.indent to add(out.indent, 1);
+ writing.begin_line(edit check,
+   edit out);
+ writing.put(edit check, edit out,
+   where,
+   bytes: "uint32_t t_0deep = motl_depth_enter(t_0depth, UINT32_C(");
+ writing.put_number(edit check,
+   edit out, where,
+   value: header.depth);
+ writing.put(edit check, edit out,
+   where, bytes: "));");
+ writing.end_line(edit check, edit out);
+ bodies.put_text_line(edit check,
+   edit out,
+   text: "if (t_0deep == 0) {");
+ set out.indent to add(out.indent, 1);
+ if header.has_failure then
+  bodies.put_text_line(edit check,
+    edit out, text: "return 0;");
+ else
+  if equal(header.result,
+    store.void_type) then
+   bodies.put_text_line(edit check,
+     edit out, text: "return;");
+  else
+   writing.begin_line(edit check,
+     edit out);
+   c_types.put_c_type(edit check,
+     edit out, where,
+     type: header.result, spot: 0);
+   writing.put(edit check, edit out,
+     where, bytes: " t_0none = ");
+   operands.put_zero(edit check,
+     edit out, where,
+     type: header.result);
+   writing.put(edit check, edit out,
+     where, bytes: ";");
+   writing.end_line(edit check,
+     edit out);
+   bodies.put_text_line(edit check,
+     edit out, text: "return t_0none;");
+  end if
+ end if
+ set out.indent to
+   subtract(out.indent, 1);
+ bodies.put_text_line(edit check,
+   edit out, text: "}");
+ set out.indent to
+   subtract(out.indent, 1);
 end function

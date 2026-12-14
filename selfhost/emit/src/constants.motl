@@ -51,8 +51,18 @@ public function put_initial
       where, bytes: "false");
    end if
   when nodes.node_kind.path then
-   put_variant(edit check, edit out,
-     found);
+   if c_types.has_data(check, type) then
+    let named_one: program.range =
+      operands.named_variant(check,
+      found);
+    put_variant_initial(edit check,
+      edit out, item: named_one.first,
+      ordinal: named_one.last,
+      first: nodes.no_node);
+   else
+    put_variant(edit check, edit out,
+      found);
+   end if
   when nodes.node_kind.array_value then
    writing.put(edit check, edit out,
      where, bytes: "{{ ");
@@ -181,6 +191,18 @@ function put_call_value
     where, bytes: " }}");
   return;
  end if
+ if store.is_form(check, type,
+   form: program.type_form.choice_form)
+   then
+  let named_one: program.range =
+    operands.named_variant(check,
+    found: callee);
+  put_variant_initial(edit check,
+    edit out, item: named_one.first,
+    ordinal: named_one.last,
+    first: callee.next);
+  return;
+ end if
  if not(
    c_types.is_own_struct(check,
    type)) then
@@ -221,4 +243,104 @@ function put_call_value
  writing.put(edit check, edit out,
    where, bytes: " }");
  _ = values.noted(check, node);
+end function
+
+// A constant of a choice with data: the
+// tag, then each data variant's struct,
+// the fields given for variant ordinal
+// from first on, `{0}` for the others.
+function put_variant_initial
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view item: u64, view ordinal: u64,
+  view first: nodes.node_id
+  recurses initial_depth
+ let where: writing.part =
+   writing.part.scratch_part;
+ writing.put(edit check, edit out,
+   where, bytes: "{ UINT32_C(");
+ writing.put_number(edit check,
+   edit out, where, value: ordinal);
+ writing.put(edit check, edit out,
+   where, bytes: ")");
+ let found: program.item =
+   program.item_at(check, place: item);
+ let node: nodes.node =
+   named.item_node(check, place: item);
+ mutable count: u64 = 0;
+ mutable variant: nodes.node_id =
+   node.first;
+ while not_equal(variant,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(check,
+    owner: found.module,
+    place: variant);
+  if equal(here.kind,
+    nodes.node_kind.variant) then
+   if not_equal(here.first,
+     nodes.no_node) then
+    let given: bool =
+      and(equal(count, ordinal),
+      not_equal(first, nodes.no_node));
+    if given then
+     writing.put(edit check, edit out,
+       where, bytes: ", { ");
+     put_fields_initial(edit check,
+       edit out, first,
+       type: store.data_type(edit check,
+       item,
+       variant: convert variant to u64));
+     writing.put(edit check, edit out,
+       where, bytes: " }");
+    else
+     writing.put(edit check, edit out,
+       where, bytes: ", {0}");
+    end if
+   end if
+   set count to add(count, 1);
+  end if
+  set variant to here.next;
+ end while
+ writing.put(edit check, edit out,
+   where, bytes: " }");
+end function
+
+// The arguments from first on, each a
+// field of type, between commas.
+function put_fields_initial
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view first: nodes.node_id,
+  view type: u64 recurses initial_depth
+ let where: writing.part =
+   writing.part.scratch_part;
+ let start: program.range =
+   written.first_field(check, type);
+ mutable field: nodes.node_id =
+   truncate start.last to nodes.node_id;
+ mutable argument: nodes.node_id =
+   first;
+ while and(
+   not_equal(argument, nodes.no_node),
+   not_equal(field, nodes.no_node)) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: argument);
+  let declared: nodes.node =
+    named.node_of(check,
+    owner: start.first, place: field);
+  put_initial(edit check, edit out,
+    node: here.first,
+    type: written.full_type(edit check,
+    owner: start.first,
+    node: declared.last));
+  if not_equal(here.next,
+    nodes.no_node) then
+   writing.put(edit check, edit out,
+     where, bytes: ", ");
+  end if
+  set argument to here.next;
+  set field to declared.next;
+ end while
 end function
