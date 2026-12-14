@@ -21,6 +21,12 @@ constant integer_c_names: array of u8 =
   bytes_of(
   text: "int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t");
 
+// The C names of the handles, by their
+// place in language.handle_names.
+constant handle_c_names: array of u8 =
+  bytes_of(
+  text: "motl_file motl_file_table motl_listener motl_conn motl_region motl_audio motl_midi");
+
 // Adds the C type of type to part
 // where: an integer, a float, or bool.
 // Anything else isn't emitted yet.
@@ -42,6 +48,28 @@ public function put_type
     where, bytes: "bool");
   return;
  end if
+ match store.form_of(check, type)
+  when program.type_form.handle then
+   let index: u64 =
+     subtract(type,
+     store.handle_type(kind: 0));
+   if greater_or_equal(index, 5) then
+    set out.audio to true;
+   end if
+   put_word(edit check, edit out, where,
+     list: handle_c_names,
+     place: index);
+   return;
+  when program.type_form.queue_form then
+   writing.put(edit check, edit out,
+     where, bytes: "motl_queue");
+   return;
+  when program.type_form.table_form then
+   writing.put(edit check, edit out,
+     where, bytes: "motl_table");
+   return;
+  else
+ end match
  if equal(type, store.f32_type) then
   writing.put(edit check, edit out,
     where, bytes: "float");

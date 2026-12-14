@@ -105,3 +105,5 @@ renamed: called by another name
 opened: begun and not yet closed
 holds: whether a value is one of an arm's
 default: the arm a match takes when no other does
+which: the one meant
+ordinal: a variant's place among its choice's

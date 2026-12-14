@@ -8,6 +8,7 @@
 use front.lexer;
 use front.nodes;
 use front.words;
+use names.language;
 use names.named;
 use names.program;
 use types.forms;
@@ -547,6 +548,12 @@ public function put_value
      edit out, found, spot);
   when nodes.node_kind.array_value then
    return array_literal(edit check,
+     edit out, found, type, spot);
+  when nodes.node_kind.nothing then
+   return none_value(edit check,
+     edit out, type, spot);
+  when nodes.node_kind.some_value then
+   return some_value(edit check,
      edit out, found, type, spot);
   when nodes.node_kind.conversion then
    return converted(edit check,
@@ -1219,6 +1226,37 @@ function built_in_call
     value: argument.first, type, spot);
  end if
  if word_is(check, place: spot,
+   word: "clock_monotonic_nanoseconds")
+   then
+  let made: operand =
+    begin_temp(edit check, edit out,
+    type: store.u64_type, spot);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "motl_clock_mono_ns()");
+  end_statement(edit check, edit out);
+  return made;
+ end if
+ if word_is(check, place: spot,
+   word: "is_some") then
+  let argument: nodes.node =
+    program.node_of(check,
+    place: callee.next);
+  let held: operand =
+    as_temp(edit check, edit out,
+    type: type_at(check,
+    node: argument.first),
+    value: put_value(edit check,
+    edit out, node: argument.first),
+    spot);
+  return temp_of(edit check, edit out,
+    type: store.bool_type,
+    value: text_after(edit check,
+    edit out, found: held,
+    bytes: ".has",
+    type: store.bool_type), spot);
+ end if
+ if word_is(check, place: spot,
    word: "print_bytes") then
   let argument: nodes.node =
     program.node_of(check,
@@ -1423,6 +1461,24 @@ function put_runtime_call
   edit out: writing.emitter,
   view spot: u64,
   view list: argument_list
+ put_runtime_name(edit check, edit out,
+   spot);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "(");
+ put_arguments(edit check, edit out,
+   list);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ")");
+end function
+
+// `motl_` and the runtime's name of the
+// built-in at whole token spot.
+function put_runtime_name
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view spot: u64
  writing.put(edit check, edit out,
    where: writing.part.body_part,
    bytes: "motl_");
@@ -1462,14 +1518,6 @@ function put_runtime_call
   writing.put_run(edit check, edit out,
     where: writing.part.body_part, run);
  end if
- writing.put(edit check, edit out,
-   where: writing.part.body_part,
-   bytes: "(");
- put_arguments(edit check, edit out,
-   list);
- writing.put(edit check, edit out,
-   where: writing.part.body_part,
-   bytes: ")");
 end function
 
 // `length(values: v)`: a range's
@@ -1926,13 +1974,8 @@ function printing
    node: argument.first);
  writing.begin_line(edit check,
    edit out);
- writing.put(edit check, edit out,
-   where: writing.part.body_part,
-   bytes: "motl_");
- writing.put_run(edit check, edit out,
-   where: writing.part.body_part,
-   run: program.bytes_at(check,
-   place: spot));
+ put_runtime_name(edit check, edit out,
+   spot);
  writing.put(edit check, edit out,
    where: writing.part.body_part,
    bytes: "(");
@@ -2467,6 +2510,120 @@ function converted
   return temp_of(edit check, edit out,
     type, value, spot);
  end if
+ let from_choice: bool =
+   store.is_form(check,
+   type: plain_from,
+   form: program.type_form.choice_form);
+ let to_choice: bool =
+   store.is_form(check, type: plain_to,
+   form: program.type_form.choice_form);
+ if from_choice then
+  if equal(plain_to,
+    store.integer_type(kind: 6)) then
+   return temp_of(edit check, edit out,
+     type, value, spot);
+  end if
+  let made_number: operand =
+    begin_temp(edit check, edit out,
+    type, spot);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "motl_as_u32_");
+  naming.put_suffix(edit check,
+    edit out,
+    where: writing.part.body_part,
+    type: plain_to, spot);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "(");
+  put_operand(edit check, edit out,
+    found: value);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: ")");
+  end_statement(edit check, edit out);
+  return made_number;
+ end if
+ if to_choice then
+  mutable raw: operand = nothing();
+  if equal(plain_from,
+    store.integer_type(kind: 6)) then
+   set raw to temp_of(edit check,
+     edit out,
+     type: store.integer_type(kind: 6),
+     value, spot);
+  else
+   set raw to begin_temp(edit check,
+     edit out,
+     type: store.integer_type(kind: 6),
+     spot);
+   writing.put(edit check, edit out,
+     where: writing.part.body_part,
+     bytes: "motl_as_");
+   naming.put_suffix(edit check,
+     edit out,
+     where: writing.part.body_part,
+     type: plain_from, spot);
+   writing.put(edit check, edit out,
+     where: writing.part.body_part,
+     bytes: "_u32(");
+   put_operand(edit check, edit out,
+     found: value);
+   writing.put(edit check, edit out,
+     where: writing.part.body_part,
+     bytes: ")");
+   end_statement(edit check, edit out);
+  end if
+  let limit: operand =
+    begin_temp(edit check, edit out,
+    type: store.integer_type(kind: 6),
+    spot);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "UINT32_C(");
+  writing.put_number(edit check,
+    edit out,
+    where: writing.part.body_part,
+    value: variant_count(check,
+    type: plain_to));
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: ")");
+  end_statement(edit check, edit out);
+  let fits: operand =
+    begin_temp(edit check, edit out,
+    type: store.bool_type, spot);
+  put_operand(edit check, edit out,
+    found: raw);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: " < ");
+  put_operand(edit check, edit out,
+    found: limit);
+  end_statement(edit check, edit out);
+  writing.begin_line(edit check,
+    edit out);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "if (!");
+  put_operand(edit check, edit out,
+    found: fits);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: ") {");
+  writing.end_line(edit check,
+    edit out);
+  set out.indent to add(out.indent, 1);
+  put_fixed_line(edit check, edit out,
+    text: "motl_trap(MOTL_TRAP_CONVERSION);");
+  set out.indent to
+    subtract(out.indent, 1);
+  put_fixed_line(edit check, edit out,
+    text: "}");
+  return make operand(kind: raw.kind,
+    count: raw.count, place: raw.place,
+    type);
+ end if
  let made: operand =
    begin_temp(edit check, edit out,
    type, spot);
@@ -2825,8 +2982,11 @@ function item_path
   let target: u64 =
     named.used_module(check,
     name: spot);
-  if or(equal(target, store.none_here),
-    equal(part, nodes.no_node)) then
+  if equal(target, store.none_here) then
+   return built_in_variant(edit check,
+     edit out, part, spot);
+  end if
+  if equal(part, nodes.no_node) then
    writing.miss(edit out,
      what: writing.gap.value_gap, spot);
    return nothing();
@@ -3096,4 +3256,158 @@ public function put_arm_value
  writing.put(edit check, edit out,
    where: writing.part.body_part,
    bytes: "0");
+end function
+
+// `none` of an optional type: `{0}`.
+function none_value
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view type: u64, view spot: u64
+  returns operand
+ let made: operand =
+   begin_temp(edit check, edit out,
+   type, spot);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "{0}");
+ end_statement(edit check, edit out);
+ return made;
+end function
+
+// `some v`: `{ true, v }`.
+function some_value
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node,
+  view type: u64, view spot: u64
+  returns operand recurses value_depth
+ let inner: operand =
+   put_value(edit check, edit out,
+   node: found.first);
+ let made: operand =
+   begin_temp(edit check, edit out,
+   type, spot);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "{ true, ");
+ put_operand(edit check, edit out,
+   found: inner);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: " }");
+ end_statement(edit check, edit out);
+ return made;
+end function
+
+// The variant named by part of the
+// built-in choice named at whole token
+// spot, or nothing if there is none.
+function built_in_variant
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view part: nodes.node_id,
+  view spot: u64 returns operand
+ let which_choice: u64 =
+   words_place(check, spot,
+   list: language.choice_names);
+ if or(
+   equal(which_choice, store.none_here),
+   equal(part, nodes.no_node)) then
+  writing.miss(edit out,
+    what: writing.gap.value_gap, spot);
+  return nothing();
+ end if
+ mutable start: u64 = 0;
+ for index in 0 until which_choice do
+  let count: u64 =
+    language.variant_counts at index otherwise
+   break;
+  end otherwise
+  set start to add(start, count);
+ end for
+ let found: nodes.node =
+   program.node_of(check, place: part);
+ let place: u64 =
+   words_place(check,
+   spot: program.whole_token(check,
+   place: found.start),
+   list: language.variant_names);
+ mutable ordinal: u64 = 0;
+ let count: u64 =
+   language.variant_counts at which_choice otherwise
+  return nothing();
+ end otherwise
+ let run: program.range =
+   program.bytes_at(check,
+   place: program.whole_token(check,
+   place: found.start));
+ for index in start until add(start,
+   count) do
+  let first: u64 =
+    words.word_start(
+    list: language.variant_names,
+    place: index);
+  let last: u64 =
+    words.word_end(
+    list: language.variant_names,
+    start: first);
+  if words.same_bytes(
+    list: language.variant_names,
+    start: first, after: last,
+    text: check.text, first: run.first,
+    last: run.last) then
+   set ordinal to
+     subtract(index, start);
+  end if
+ end for
+ _ = place;
+ let first_byte: u64 = text_start(out);
+ put_text(edit check, edit out,
+   bytes: "UINT32_C(");
+ writing.put_number(edit check,
+   edit out,
+   where: writing.part.scratch_part,
+   value: ordinal);
+ put_text(edit check, edit out,
+   bytes: ")");
+ return text_from(out,
+   first: first_byte,
+   type: store.built_in_choice(
+   index: which_choice));
+end function
+
+// How many variants a choice type has.
+function variant_count
+  takes view check: program.checker,
+  view type: u64 returns u64
+ let item: u64 =
+   c_types.item_of(check, type);
+ if equal(item, store.none_here) then
+  let count: u64 =
+    language.variant_counts at store.choice_index(
+    type) otherwise
+   return 0;
+  end otherwise
+  return count;
+ end if
+ let found: program.item =
+   program.item_at(check, place: item);
+ let node: nodes.node =
+   named.item_node(check, place: item);
+ mutable count: u64 = 0;
+ mutable variant: nodes.node_id =
+   node.first;
+ while not_equal(variant,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(check,
+    owner: found.module,
+    place: variant);
+  if equal(here.kind,
+    nodes.node_kind.variant) then
+   set count to add(count, 1);
+  end if
+  set variant to here.next;
+ end while
+ return count;
 end function

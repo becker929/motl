@@ -51,6 +51,7 @@ public struct emitter
  result: u64
  code: u64
  code_type: u64
+ audio: bool
 end struct
 
 // Notes the first thing the emitter
