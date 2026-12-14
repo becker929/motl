@@ -327,6 +327,7 @@ public struct checker
  fails_type: u64
  failure_type: u64
  loop_count: u64
+ main_wanted: bool
 end struct
 
 // The module being checked.

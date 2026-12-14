@@ -120,7 +120,9 @@ public function check_modules
    type_count: 0, edit node_types,
    edit local_types, typed_count: 0,
    result_type: 0, fails_type: 0,
-   failure_type: 0, loop_count: 0);
+   failure_type: 0, loop_count: 0,
+   main_wanted: and(is_check_flag(),
+   read.single));
  return run_checks(edit check, pending,
    ended);
 end function
@@ -176,6 +178,10 @@ function checks_after
   return check_all(edit check,
     edit entries, edit glossary);
  end if
+ if is_check_flag() then
+  return check_all_steps(edit check,
+    edit entries, edit glossary);
+ end if
  let declarations: bool =
    equal(argument_count(), 2);
  let clean: bool =
@@ -213,20 +219,55 @@ function check_all
  return 0;
 end function
 
+// With `--check`: every check, as the
+// hidden `motlc check` makes them:
+// nothing printed if all pass, else the
+// first error, in full. The exit
+// status.
+function check_all_steps
+  takes edit check: program.checker,
+  edit entries: table of u8,
+  edit glossary: table of u64
+  returns u64
+ if not(
+   order.check_all(edit check,
+   edit entries, edit glossary)) then
+  errors.print_found(check);
+  return 1;
+ end if
+ return 0;
+end function
+
 // Whether the first argument is
 // `--types`, of two.
 public function is_types_flag
   returns bool
+ return flag_is(word: "--types");
+end function
+
+// Whether the first argument is
+// `--check`, of two.
+public function is_check_flag
+  returns bool
+ return flag_is(word: "--check");
+end function
+
+// Whether the first argument, of two,
+// is word.
+function flag_is
+  takes view word: slice of u8
+  returns bool
  if not_equal(argument_count(), 2) then
   return false;
  end if
- mutable flag: array 7 of u8 =
+ mutable flag: array 16 of u8 =
    fill(value: 0);
  let size: u64 =
    argument_length(index: 0) otherwise
   return false;
  end otherwise
- if not_equal(size, 7) then
+ if not_equal(size,
+   length(values: word)) then
   return false;
  end if
  _ =
@@ -235,8 +276,9 @@ public function is_types_flag
   return false;
  end otherwise
  return equal(
-   words.find_word(list: "--types",
-   text: flag, first: 0, last: 7), 0);
+   words.find_word(list: word,
+   text: flag, first: 0, last: size),
+   0);
 end function
 
 // Prints why reading stopped, as motlc

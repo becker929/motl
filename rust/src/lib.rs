@@ -179,16 +179,29 @@ pub fn types(input: &str) -> Result<Result<String, String>, CompileError> {
     }
 }
 
+/// A file or a package checked through every step but building, as the
+/// hidden `motlc check` does for tools/selfhost_proofs.py: `Ok(())`, or the
+/// first error. `None` when the file can't be read.
+pub fn check_only(input: &str) -> Option<Result<(), CompileError>> {
+    checked_as(input, false, false).map(|r| r.map(|_| ()))
+}
+
 /// A file or a package checked as `motlc test` checks it, or with
 /// `declarations` only to step 5; `None` when the file can't be read.
 fn checked(input: &str, declarations: bool) -> Option<Result<check::Program, CompileError>> {
+    checked_as(input, declarations, true)
+}
+
+/// As `checked`, and with `testing` false, as a build checks it: a file
+/// needs `main`.
+fn checked_as(input: &str, declarations: bool, testing: bool) -> Option<Result<check::Program, CompileError>> {
     let checked = if std::path::Path::new(input).is_dir() {
         words::reset();
         package::load(input, false).and_then(|(cfg, modules)| {
             if declarations {
                 check::check_declarations(modules, false)
             } else {
-                check::check(modules, false, cfg.program, true)
+                check::check(modules, false, cfg.program, testing)
             }
         })
     } else {
@@ -202,7 +215,7 @@ fn checked(input: &str, declarations: bool) -> Option<Result<check::Program, Com
             if declarations {
                 check::check_declarations(vec![module], true)
             } else {
-                check::check(vec![module], true, true, true)
+                check::check(vec![module], true, true, testing)
             }
         })
     };

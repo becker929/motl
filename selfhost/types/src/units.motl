@@ -249,8 +249,38 @@ function check_main_function
   if is_main(check, found) then
    check_header(edit check,
      found) otherwise fail;
+   return;
   end if
  end for
+ if not(check.main_wanted) then
+  return;
+ end if
+ errors.clear(edit check);
+ errors.stop_at(edit check,
+   key: "missing_main",
+   place: last_token(
+   check)) otherwise fail;
+end function
+
+// The last token of the module being
+// checked: where its text ends.
+function last_token
+  takes view check: program.checker
+  returns nodes.token_id
+ let here: program.module =
+   program.current(check);
+ let after: program.module =
+   program.module_at(check,
+   place: add(check.module, 1));
+ mutable last: u64 =
+   length(values: check.tokens);
+ if less(check.module,
+   subtract(check.module_count, 1)) then
+  set last to after.tokens;
+ end if
+ return truncate subtract(
+   subtract(last, here.tokens),
+   1) to nodes.token_id;
 end function
 
 // Whether found is a function named
