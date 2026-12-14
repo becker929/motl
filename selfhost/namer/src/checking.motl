@@ -316,7 +316,7 @@ end function
 function c_room takes view size: u64
   returns u64
  if is_c_flag() then
-  return multiply(add(size, 4_096), 64);
+  return multiply(add(size, 4_096), 80);
  end if
  return 4;
 end function

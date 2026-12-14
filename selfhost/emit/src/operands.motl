@@ -4468,3 +4468,21 @@ function released
  end_call(edit check, edit out);
  return nothing();
 end function
+
+// An argument of a call in `together`,
+// by the mode and type of the callee's
+// parameter place.
+public function job_argument
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node,
+  view header: function_header,
+  view place: u64 returns operand
+ return argument_of(edit check,
+   edit out, found,
+   later_call: has_call_after(check,
+   first: found.next),
+   mode: mode_at(header, place),
+   parameter_type: type_of_parameter(
+   header, place));
+end function

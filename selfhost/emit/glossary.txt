@@ -127,3 +127,5 @@ stores: puts in a queue or a table
 queued: made as a queue
 releases: gives back, as a queue or a table
 released: given back
+job: the arguments of one call in a together block
+task: a function that runs one call of a together block on its own thread

@@ -15,6 +15,7 @@ public choice part
  top_part
  body_part
  scratch_part
+ task_part
 end choice
 
 // What the emitter can't write yet.
@@ -40,6 +41,8 @@ public struct emitter
  top_size: u64
  body_size: u64
  scratch_size: u64
+ task_size: u64
+ tasks: u64
  type_count: u64
  line: u64
  indent: u64
@@ -82,6 +85,8 @@ public function used
    return out.top_size;
   when part.scratch_part then
    return out.scratch_size;
+  when part.task_part then
+   return out.task_size;
   else
  end match
  return out.body_size;
@@ -98,6 +103,8 @@ public function base_of
    return out.room;
   when part.scratch_part then
    return multiply(out.room, 3);
+  when part.task_part then
+   return multiply(out.room, 4);
   else
  end match
  return multiply(out.room, 2);
@@ -117,6 +124,9 @@ function grow
   when part.scratch_part then
    set out.scratch_size to
      add(out.scratch_size, count);
+  when part.task_part then
+   set out.task_size to
+     add(out.task_size, count);
   else
    set out.body_size to
      add(out.body_size, count);
@@ -265,34 +275,37 @@ end function
 public function begin_line
   takes edit check: program.checker,
   edit out: emitter
- put(edit check, edit out,
-   where: part.body_part,
+ begin_line_in(edit check, edit out,
+   where: part.body_part);
+end function
+
+// Starts a line in part where.
+public function begin_line_in
+  takes edit check: program.checker,
+  edit out: emitter, view where: part
+ put(edit check, edit out, where,
    bytes: "#line ");
- put_number(edit check, edit out,
-   where: part.body_part,
+ put_number(edit check, edit out, where,
    value: out.line);
- put(edit check, edit out,
-   where: part.body_part, bytes: " \"");
+ put(edit check, edit out, where,
+   bytes: " \"");
  for place in 0 until length(
    values: out.line_path) do
   let letter: u8 =
     out.line_path at place;
   if or(equal(letter, '"'),
     equal(letter, '\\')) then
-   put_byte(edit check, edit out,
-     where: part.body_part,
+   put_byte(edit check, edit out, where,
      letter: '\\');
   end if
-  put_byte(edit check, edit out,
-    where: part.body_part, letter);
+  put_byte(edit check, edit out, where,
+    letter);
  end for
- put(edit check, edit out,
-   where: part.body_part,
+ put(edit check, edit out, where,
    bytes: "\"\n");
  for step in 0 until out.indent do
   _ = step;
-  put(edit check, edit out,
-    where: part.body_part,
+  put(edit check, edit out, where,
     bytes: "    ");
  end for
 end function

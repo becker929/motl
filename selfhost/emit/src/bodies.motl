@@ -116,6 +116,10 @@ function put_kind
     then
    put_match(edit check, edit out,
      found, spot);
+  when nodes.node_kind.together_block
+    then
+   put_together(edit check, edit out,
+     found, spot);
   when nodes.node_kind.fail_statement
     then
    put_failure(edit check, edit out,
@@ -1514,4 +1518,431 @@ function arm_test
   set child to here.next;
  end while
  return holds;
+end function
+
+// `together`: each call's arguments in
+// a
+// job struct of its own, a task
+// function
+// that makes the call from it, then the
+// runtime runs every task on a thread
+// of its own and returns when all have,
+// as Rust's `together` writes it.
+function put_together
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node, view spot: u64
+ let line: u64 = out.line;
+ let block: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ mutable jobs: array 16 of u64 =
+   fill(value: 0);
+ mutable held: array 16 of u64 =
+   fill(value: 0);
+ mutable count: u64 = 0;
+ mutable statement: nodes.node_id =
+   block.first;
+ while not_equal(statement,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: statement);
+  set out.line to writing.line_of(check,
+    place: program.whole_token(check,
+    place: here.start));
+  let call: nodes.node =
+    program.node_of(check,
+    place: here.first);
+  let item: u64 =
+    naming.called_item(check,
+    found: call);
+  if equal(item, store.none_here) then
+   writing.miss(edit out,
+     what: writing.gap.statement_gap,
+     spot);
+   return;
+  end if
+  let job: u64 = add(out.tasks, 1);
+  let temp: u64 =
+    put_job(edit check, edit out, call,
+    item, job, spot);
+  set out.tasks to job;
+  set jobs at count to job otherwise
+   writing.miss(edit out,
+     what: writing.gap.statement_gap,
+     spot);
+   return;
+  end otherwise
+  set held at count to temp otherwise
+   return;
+  end otherwise
+  set count to add(count, 1);
+  set statement to here.next;
+ end while
+ set out.line to line;
+ set out.temps to add(out.temps, 1);
+ let list: u64 = out.temps;
+ let where: writing.part =
+   writing.part.body_part;
+ writing.begin_line(edit check,
+   edit out);
+ writing.put(edit check, edit out,
+   where, bytes: "motl_task t_0t");
+ writing.put_number(edit check,
+   edit out, where, value: list);
+ writing.put(edit check, edit out,
+   where, bytes: "[");
+ writing.put_number(edit check,
+   edit out, where, value: count);
+ writing.put(edit check, edit out,
+   where, bytes: "] = { ");
+ for place in 0 until minimum(count,
+   16) do
+  if greater(place, 0) then
+   writing.put(edit check, edit out,
+     where, bytes: ", ");
+  end if
+  let job_number: u64 = jobs at place;
+  let temp_number: u64 = held at place;
+  writing.put(edit check, edit out,
+    where, bytes: "{ t_0task");
+  writing.put_number(edit check,
+    edit out, where, value: job_number);
+  writing.put(edit check, edit out,
+    where, bytes: ", &t_0t");
+  writing.put_number(edit check,
+    edit out, where,
+    value: temp_number);
+  writing.put(edit check, edit out,
+    where, bytes: " }");
+ end for
+ writing.put(edit check, edit out,
+   where, bytes: " };");
+ writing.end_line(edit check, edit out);
+ writing.begin_line(edit check,
+   edit out);
+ writing.put(edit check, edit out,
+   where, bytes: "motl_together(t_0t");
+ writing.put_number(edit check,
+   edit out, where, value: list);
+ writing.put(edit check, edit out,
+   where, bytes: ", UINT64_C(");
+ writing.put_number(edit check,
+   edit out, where, value: count);
+ writing.put(edit check, edit out,
+   where,
+   bytes: "), UINT64_C(1064960));");
+ writing.end_line(edit check, edit out);
+end function
+
+// One call of a `together`: its job
+// struct among the types, its arguments
+// in a temporary of it, and its task
+// function. The temporary's number.
+function put_job
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view call: nodes.node, view item: u64,
+  view job: u64, view spot: u64
+  returns u64
+ let header: operands.function_header =
+   operands.header_of(edit check,
+   edit out, item, spot);
+ let mark: u64 = out.scratch_size;
+ for place in 0 until minimum(
+   header.count, 16) do
+  put_job_field_type(edit check,
+    edit out,
+    where: writing.part.scratch_part,
+    header, place, spot);
+ end for
+ set out.scratch_size to mark;
+ let types: writing.part =
+   writing.part.types_part;
+ writing.put(edit check, edit out,
+   where: types,
+   bytes: "struct t_0job");
+ writing.put_number(edit check,
+   edit out, where: types, value: job);
+ writing.put(edit check, edit out,
+   where: types, bytes: " {");
+ let names_from: nodes.node_id =
+   first_parameter(check, item);
+ mutable parameter: nodes.node_id =
+   names_from;
+ for place in 0 until minimum(
+   header.count, 16) do
+  writing.put(edit check, edit out,
+    where: types, bytes: " ");
+  put_job_field_type(edit check,
+    edit out, where: types, header,
+    place, spot);
+  writing.put(edit check, edit out,
+    where: types, bytes: "v_");
+  put_parameter_name(edit check,
+    edit out, where: types, item,
+    parameter);
+  writing.put(edit check, edit out,
+    where: types, bytes: ";");
+  set parameter to next_parameter(check,
+    item, parameter);
+ end for
+ if equal(header.count, 0) then
+  writing.put(edit check, edit out,
+    where: types,
+    bytes: " uint8_t t_0none;");
+ end if
+ writing.put(edit check, edit out,
+   where: types, bytes: " };\n");
+ let callee: nodes.node =
+   program.node_of(check,
+   place: call.first);
+ mutable list: array 16 of operands.operand =
+   fill(value: operands.nothing());
+ mutable count: u64 = 0;
+ mutable argument: nodes.node_id =
+   callee.next;
+ while not_equal(argument,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: argument);
+  let value: operands.operand =
+    operands.job_argument(edit check,
+    edit out, found: here, header,
+    place: count);
+  set list at count to value otherwise
+   return 0;
+  end otherwise
+  set count to add(count, 1);
+  set argument to here.next;
+ end while
+ set out.temps to add(out.temps, 1);
+ let temp: u64 = out.temps;
+ let body: writing.part =
+   writing.part.body_part;
+ writing.begin_line(edit check,
+   edit out);
+ writing.put(edit check, edit out,
+   where: body, bytes: "struct t_0job");
+ writing.put_number(edit check,
+   edit out, where: body, value: job);
+ writing.put(edit check, edit out,
+   where: body, bytes: " t_0t");
+ writing.put_number(edit check,
+   edit out, where: body, value: temp);
+ writing.put(edit check, edit out,
+   where: body, bytes: " = { ");
+ if equal(count, 0) then
+  writing.put(edit check, edit out,
+    where: body, bytes: "0");
+ end if
+ for place in 0 until minimum(count,
+   16) do
+  if greater(place, 0) then
+   writing.put(edit check, edit out,
+     where: body, bytes: ", ");
+  end if
+  operands.put_operand(edit check,
+    edit out, found: list at place);
+ end for
+ writing.put(edit check, edit out,
+   where: body, bytes: " };");
+ writing.end_line(edit check, edit out);
+ put_task(edit check, edit out, item,
+   job, header);
+ return temp;
+end function
+
+// A job struct's field type for
+// parameter place.
+function put_job_field_type
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view where: writing.part,
+  view header: operands.function_header,
+  view place: u64, view spot: u64
+ let mode: u64 =
+   header.modes at place otherwise
+  return;
+ end otherwise
+ let type: u64 =
+   header.types at place otherwise
+  return;
+ end otherwise
+ let is_slice: bool =
+   store.is_form(check, type,
+   form: program.type_form.slice_form);
+ if and(equal(mode, 1), is_slice) then
+  c_types.put_slice_type(edit check,
+    edit out, where,
+    element: store.element_of(check,
+    type), changing: true, spot);
+  writing.put(edit check, edit out,
+    where, bytes: " ");
+  return;
+ end if
+ c_types.put_c_type(edit check,
+   edit out, where, type, spot);
+ if equal(mode, 1) then
+  writing.put(edit check, edit out,
+    where, bytes: " *");
+ else
+  writing.put(edit check, edit out,
+    where, bytes: " ");
+ end if
+end function
+
+// The first parameter node of function
+// item, or no_node.
+function first_parameter
+  takes view check: program.checker,
+  view item: u64 returns nodes.node_id
+ let node: nodes.node =
+   named.item_node(check, place: item);
+ return next_parameter_from(check, item,
+   from_node: node.first);
+end function
+
+// The parameter after parameter.
+function next_parameter
+  takes view check: program.checker,
+  view item: u64,
+  view parameter: nodes.node_id
+  returns nodes.node_id
+ if equal(parameter, nodes.no_node) then
+  return nodes.no_node;
+ end if
+ let found: program.item =
+   program.item_at(check, place: item);
+ let here: nodes.node =
+   named.node_of(check,
+   owner: found.module,
+   place: parameter);
+ return next_parameter_from(check, item,
+   from_node: here.next);
+end function
+
+// The first parameter node from
+// from_node on.
+function next_parameter_from
+  takes view check: program.checker,
+  view item: u64,
+  view from_node: nodes.node_id
+  returns nodes.node_id
+ let found: program.item =
+   program.item_at(check, place: item);
+ mutable child: nodes.node_id =
+   from_node;
+ while not_equal(child,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(check,
+    owner: found.module, place: child);
+  if equal(here.kind,
+    nodes.node_kind.parameter) then
+   return child;
+  end if
+  set child to here.next;
+ end while
+ return nodes.no_node;
+end function
+
+// The name of parameter node parameter
+// of function item.
+function put_parameter_name
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view where: writing.part,
+  view item: u64,
+  view parameter: nodes.node_id
+ if equal(parameter, nodes.no_node) then
+  return;
+ end if
+ let found: program.item =
+   program.item_at(check, place: item);
+ let here: nodes.node =
+   named.node_of(check,
+   owner: found.module,
+   place: parameter);
+ writing.put_run(edit check, edit out,
+   where,
+   run: program.bytes_at(check,
+   place: named.token_in(check,
+   owner: found.module,
+   place: here.name)));
+end function
+
+// The task function of job: it takes
+// the job struct by a pointer and makes
+// the call.
+function put_task
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view item: u64, view job: u64,
+  view header: operands.function_header
+ let where: writing.part =
+   writing.part.task_part;
+ let indent: u64 = out.indent;
+ set out.indent to 1;
+ writing.put(edit check, edit out,
+   where,
+   bytes: "\nstatic void t_0task");
+ writing.put_number(edit check,
+   edit out, where, value: job);
+ writing.put(edit check, edit out,
+   where, bytes: "(void *t_0p) {\n");
+ writing.begin_line_in(edit check,
+   edit out, where);
+ writing.put(edit check, edit out,
+   where, bytes: "struct t_0job");
+ writing.put_number(edit check,
+   edit out, where, value: job);
+ writing.put(edit check, edit out,
+   where, bytes: " *t_0job = t_0p;\n");
+ let deep: bool =
+   not_equal(header.depth,
+   store.none_here);
+ if and(equal(header.count, 0),
+   not(deep)) then
+  writing.begin_line_in(edit check,
+    edit out, where);
+  writing.put(edit check, edit out,
+    where, bytes: "(void)t_0job;\n");
+ end if
+ writing.begin_line_in(edit check,
+   edit out, where);
+ naming.put_name(edit check, edit out,
+   where, item);
+ writing.put(edit check, edit out,
+   where, bytes: "(");
+ mutable parameter: nodes.node_id =
+   first_parameter(check, item);
+ mutable count: u64 = 0;
+ while not_equal(parameter,
+   nodes.no_node) do
+  if greater(count, 0) then
+   writing.put(edit check, edit out,
+     where, bytes: ", ");
+  end if
+  writing.put(edit check, edit out,
+    where, bytes: "t_0job->v_");
+  put_parameter_name(edit check,
+    edit out, where, item, parameter);
+  set count to add(count, 1);
+  set parameter to next_parameter(check,
+    item, parameter);
+ end while
+ if deep then
+  if greater(count, 0) then
+   writing.put(edit check, edit out,
+     where, bytes: ", ");
+  end if
+  writing.put(edit check, edit out,
+    where, bytes: "UINT32_C(0)");
+ end if
+ writing.put(edit check, edit out,
+   where, bytes: ");\n}\n");
+ set out.indent to indent;
 end function

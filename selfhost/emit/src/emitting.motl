@@ -38,9 +38,10 @@ public function emit_c
  mutable out: writing.emitter =
    make writing.emitter(line_path,
    room: divide_truncate(
-   length(values: check.c_out), 4),
+   length(values: check.c_out), 5),
    types_size: 0, top_size: 0,
    body_size: 0, scratch_size: 0,
+   task_size: 0, tasks: 0,
    type_count: 0, line: 1, indent: 0,
    temps: 0,
    missing: writing.gap.none_missing,
@@ -144,8 +145,15 @@ function print_program
  end if
  writing.print_part(check, out,
    where: writing.part.top_part);
+ for task in 0 until out.tasks do
+  print(text: "static void t_0task");
+  print_u64(value: add(task, 1));
+  print(text: "(void *t_0p);\n");
+ end for
  writing.print_part(check, out,
    where: writing.part.body_part);
+ writing.print_part(check, out,
+   where: writing.part.task_part);
  print(text: "\n");
  print(
    text: "struct t_0job0 { uint8_t t_0none; };\n\nstatic void t_0task0(void *t_0p) {\n    struct t_0job0 *t_0job = t_0p;\n    (void)t_0job;\n    m_main();\n}\n\n");
