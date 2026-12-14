@@ -29,6 +29,7 @@ public choice value_role
  plain
  alone
  discarded
+ together_call
 end choice
 
 // Where a statement holds its value,
@@ -489,7 +490,9 @@ function check_call
   view handled: bool
  let alone: bool =
    and(top,
-   equal(role, value_role.alone));
+   or(equal(role, value_role.alone),
+   equal(role,
+   value_role.together_call)));
  let callee: nodes.node =
    program.node_of(check,
    place: found.first);
@@ -738,7 +741,7 @@ end function
 
 // The function item a resolved callee
 // names, or none_here for a built-in.
-function called_item
+public function called_item
   takes view check: program.checker,
   view callee: nodes.node returns u64
  let root: u64 =

@@ -12,6 +12,8 @@ use front.nodes;
 use front.words;
 use names.language;
 use names.named;
+use names.typing;
+use names.views;
 use names.program;
 use names.shown;
 use names.errors;
@@ -2137,7 +2139,9 @@ function user_call
   end if
   set child to here.next;
  end while
- if not(fits) then
+ if fits then
+  exclusive(edit check, who, given);
+ else
   arguments_untyped(edit check, found,
     count: given, with_text: true);
  end if
@@ -2571,6 +2575,289 @@ function exact_check
    declared: expected, spot);
 end function
 
+// exclusive_access: an argument of
+// who's call whose root an argument
+// before it names too, where one of
+// the two changes it (SPEC.md section
+// 7.2).
+function exclusive
+  takes edit check: program.checker,
+  view who: calls.called,
+  view given: u64
+ if less(given, 2) then
+  return;
+ end if
+ for later in 1 until given do
+  let one: nodes.node =
+    calls.argument_at(check, who,
+    place: later);
+  let root: u64 =
+    argument_root(check, argument: one);
+  if not_equal(root,
+    store.none_here) then
+   if clashes(check, who, later,
+     root) then
+    errors.clear(edit check);
+    errors.put_run(edit check,
+      name: "root",
+      run: program.bytes_at(check,
+      place: root));
+    errors.report(edit check,
+      key: "exclusive_access",
+      place: one.start);
+   end if
+  end if
+ end for
+end function
+
+// Whether an argument before number
+// later names root, and the two clash.
+function clashes
+  takes view check: program.checker,
+  view who: calls.called,
+  view later: u64, view root: u64
+  returns bool
+ let one: nodes.node =
+   calls.argument_at(check, who,
+   place: later);
+ for place in 0 until later do
+  let other: nodes.node =
+    calls.argument_at(check, who,
+    place);
+  let other_root: u64 =
+    argument_root(check,
+    argument: other);
+  if not_equal(other_root,
+    store.none_here) then
+   if program.same_name(check,
+     one: other_root, other: root) then
+    if clash(check, one, other) then
+     return true;
+    end if
+   end if
+  end if
+ end for
+ return false;
+end function
+
+// Whether two arguments with one root
+// clash: one is written with a mode,
+// and neither is copied or a viewed
+// field.
+function clash
+  takes view check: program.checker,
+  view one: nodes.node,
+  view other: nodes.node returns bool
+ let one_viewed: bool =
+   equal(
+   calls.argument_mode(check,
+   argument: one),
+   lexer.keyword.view_word);
+ let other_viewed: bool =
+   equal(
+   calls.argument_mode(check,
+   argument: other),
+   lexer.keyword.view_word);
+ if and(one_viewed, other_viewed) then
+  return false;
+ end if
+ if or(is_copied(check, argument: one),
+   is_copied(check,
+   argument: other)) then
+  return false;
+ end if
+ return not(
+   or(
+   is_viewed_field(check,
+   argument: one),
+   is_viewed_field(check,
+   argument: other)));
+end function
+
+// The whole token of an argument's
+// root, if it is a path whose root is
+// a local; else none_here.
+public function argument_root
+  takes view check: program.checker,
+  view argument: nodes.node returns u64
+ let value: nodes.node =
+   program.node_of(check,
+   place: argument.first);
+ if not_equal(value.kind,
+   nodes.node_kind.path) then
+  return store.none_here;
+ end if
+ let root: u64 =
+   program.whole_token(check,
+   place: value.start);
+ if equal(local_name(check, name: root),
+   store.none_here) then
+  return store.none_here;
+ end if
+ return root;
+end function
+
+// Whether an argument with no mode is a
+// field or an element of a variable,
+// not a slice: it is copied before the
+// call starts.
+public function is_copied
+  takes view check: program.checker,
+  view argument: nodes.node returns bool
+ if not_equal(
+   calls.argument_mode(check, argument),
+   lexer.keyword.view_word) then
+  return false;
+ end if
+ let value: nodes.node =
+   program.node_of(check,
+   place: argument.first);
+ if not_equal(value.kind,
+   nodes.node_kind.path) then
+  return false;
+ end if
+ if equal(value.first,
+   nodes.no_node) then
+  return false;
+ end if
+ mutable part: nodes.node_id =
+   value.first;
+ while not_equal(part, nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check, place: part);
+  if equal(here.kind,
+    nodes.node_kind.slice_part) then
+   return false;
+  end if
+  set part to here.next;
+ end while
+ let type: u64 =
+   noted(check, node: argument.first);
+ if equal(type, store.none_here) then
+  return false;
+ end if
+ if store.is_form(check, type,
+   form: program.type_form.slice_form)
+   then
+  return false;
+ end if
+ return not(holds_slice(check, type));
+end function
+
+// Whether type is a struct that holds a
+// slice.
+function holds_slice
+  takes view check: program.checker,
+  view type: u64 returns bool
+ let entry: program.type_entry =
+   store.entry_of(check, type);
+ if not_equal(entry.form,
+   program.type_form.struct_form) then
+  return false;
+ end if
+ return views.is_holder(check,
+   type: typing.of_item(check,
+   place: entry.item));
+end function
+
+// Whether an argument with no mode is a
+// slice field of a struct that holds
+// slices, or a slice of one, where the
+// field isn't `edit`: no call can
+// change what it views.
+function is_viewed_field
+  takes view check: program.checker,
+  view argument: nodes.node returns bool
+ if not_equal(
+   calls.argument_mode(check, argument),
+   lexer.keyword.view_word) then
+  return false;
+ end if
+ let value: nodes.node =
+   program.node_of(check,
+   place: argument.first);
+ if not_equal(value.kind,
+   nodes.node_kind.path) then
+  return false;
+ end if
+ if equal(value.first,
+   nodes.no_node) then
+  return false;
+ end if
+ let first: nodes.node =
+   program.node_of(check,
+   place: value.first);
+ if not_equal(first.kind,
+   nodes.node_kind.field_part) then
+  return false;
+ end if
+ mutable part: nodes.node_id =
+   first.next;
+ while not_equal(part, nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check, place: part);
+  if not_equal(here.kind,
+    nodes.node_kind.slice_part) then
+   return false;
+  end if
+  set part to here.next;
+ end while
+ let root: u64 =
+   local_type(check,
+   name: program.whole_token(check,
+   place: value.start));
+ if not(
+   holds_slice(check, type: root)) then
+  return false;
+ end if
+ let entry: program.type_entry =
+   store.entry_of(check, type: root);
+ return viewed_slice_field(check,
+   item: entry.item,
+   name: program.whole_token(check,
+   place: first.start));
+end function
+
+// Whether the field of struct item
+// named like whole token name is a
+// slice not marked `edit`.
+function viewed_slice_field
+  takes view check: program.checker,
+  view item: u64, view name: u64
+  returns bool
+ let type: program.value_type =
+   typing.of_item(check, place: item);
+ let field: nodes.node_id =
+   typing.field_named(check, type,
+   name);
+ if equal(field, nodes.no_node) then
+  return false;
+ end if
+ if not(
+   typing.is_slice(check,
+   type: typing.field_type(check, type,
+   field))) then
+  return false;
+ end if
+ let found: nodes.node =
+   named.node_of(check,
+   owner: type.module, place: field);
+ let whole: u64 =
+   named.token_in(check,
+   owner: type.module,
+   place: found.name);
+ let before: lexer.token =
+   program.token_at(check,
+   place: subtract(whole, 1));
+ let marked: bool =
+   and(
+   equal(before.kind,
+   lexer.token_kind.keyword),
+   equal(before.word,
+   lexer.keyword.edit_word));
+ return not(marked);
+end function
+
 // A call of the built-in of entry.
 function built_in_call
   takes edit check: program.checker,
@@ -2629,6 +2916,8 @@ function fixed_call
     mode: forms.parameter_mode(entry,
     place));
  end for
+ exclusive(edit check, who,
+   given: count);
  return forms.fixed_result(edit check,
    entry);
 end function
@@ -3631,6 +3920,7 @@ function swap_call
     phrase: "an array or slice", type);
  end if
  swap_places(edit check, who);
+ exclusive(edit check, who, given: 3);
  return store.void_type;
 end function
 
@@ -3769,6 +4059,7 @@ function take_call
  argument_checked(edit check, who,
    place: 1, expected: store.u64_type,
    mode: lexer.keyword.view_word);
+ exclusive(edit check, who, given: 2);
  if store.is_form(check, type: expected,
    form: program.type_form.slice_form)
    then
@@ -3823,6 +4114,9 @@ function queue_call
   holder_mismatch(edit check, who,
     keyed);
  end if
+ exclusive(edit check, who,
+   given: arguments_of(check,
+   found: who.call));
  return queue_result(edit check, action,
    message);
 end function

@@ -10,6 +10,7 @@
 use front.lexer;
 use front.nodes;
 use arms;
+use calls;
 use names.errors;
 use names.named;
 use names.program;
@@ -955,6 +956,11 @@ function check_handled
  end if
  results.check_held(edit check,
    node: value, role, handled, held);
+ if equal(role,
+   results.value_role.together_call)
+   then
+  return;
+ end if
  errors.flush(
    edit check) otherwise fail;
  if not(handled) then
@@ -1142,9 +1148,252 @@ function check_together
  end if
  errors.flush(
    edit check) otherwise fail;
- _ =
-   check_block(edit check,
-   node: found.first) otherwise fail;
+ let block: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ mutable statement: nodes.node_id =
+   block.first;
+ while not_equal(statement,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: statement);
+  check_handled(edit check,
+    value: here.first,
+    expected: store.none_here,
+    why: wants.plain(
+    kind: wants.want_kind.nothing),
+    role: results.value_role.together_call,
+    index_target: false,
+    held: results.value_place.other) otherwise fail;
+  together_reports(edit check,
+    first: block.first,
+    found: here);
+  errors.flush(
+    edit check) otherwise fail;
+  set statement to here.next;
+ end while
+end function
+
+// What a call of a `together` block
+// may not be: a call of a function
+// that gives a result or fails,
+// together_call.result; of a built-in,
+// together_call.builtin. And its
+// arguments' roots against those of
+// the calls before it, from first:
+// exclusive_access.together where one
+// of two changes a root, unless both
+// take a queue `edit`, or one is
+// copied (SPEC.md section 8.7).
+function together_reports
+  takes edit check: program.checker,
+  view first: nodes.node_id,
+  view found: nodes.node
+ let call: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ if equal(call.kind,
+   nodes.node_kind.call) then
+  together_target(edit check, call);
+  let callee: nodes.node =
+    program.node_of(check,
+    place: call.first);
+  mutable argument: nodes.node_id =
+    callee.next;
+  while not_equal(argument,
+    nodes.no_node) do
+   let here: nodes.node =
+     program.node_of(check,
+     place: argument);
+   let root: u64 =
+     values.argument_root(check,
+     argument: here);
+   if not_equal(root, store.none_here)
+     then
+    if shared_before(check, first,
+      current: found,
+      argument: here, root) then
+     errors.clear(edit check);
+     errors.put_run(edit check,
+       name: "root",
+       run: program.bytes_at(check,
+       place: root));
+     errors.report(edit check,
+       key: "exclusive_access.together",
+       place: here.start);
+    end if
+   end if
+   set argument to here.next;
+  end while
+ end if
+end function
+
+// together_call.result or
+// together_call.builtin for a call in
+// a `together` block.
+function together_target
+  takes edit check: program.checker,
+  view call: nodes.node
+ let callee: nodes.node =
+   program.node_of(check,
+   place: call.first);
+ if or(written.after_word(check,
+   owner: check.module,
+   place: call.start,
+   word: lexer.keyword.make_word),
+   values.is_literal_call(check,
+   callee)) then
+  return;
+ end if
+ let negative: bool =
+   not_equal(
+   values.negative_literal(check,
+   found: call), nodes.no_node);
+ if and(not(negative),
+   not(results.is_resolved(check,
+   callee))) then
+  return;
+ end if
+ let item: u64 =
+   results.called_item(check, callee);
+ if and(not(negative),
+   not_equal(item, store.none_here))
+   then
+  if result_or_error(check, item) then
+   errors.clear(edit check);
+   calls.put_name(edit check, callee);
+   errors.report(edit check,
+     key: "together_call.result",
+     place: callee.start);
+  end if
+  return;
+ end if
+ errors.clear(edit check);
+ calls.put_name(edit check, callee);
+ errors.report(edit check,
+   key: "together_call.builtin",
+   place: callee.start);
+end function
+
+// Whether the function item place gives
+// a result or fails.
+function result_or_error
+  takes view check: program.checker,
+  view item: u64 returns bool
+ let owner: program.item =
+   program.item_at(check, place: item);
+ let item_node: nodes.node =
+   named.item_node(check, place: item);
+ mutable child: nodes.node_id =
+   item_node.first;
+ while not_equal(child, nodes.no_node)
+   do
+  let here: nodes.node =
+    named.node_of(check,
+    owner: owner.module, place: child);
+  match here.kind
+   when nodes.node_kind.result_type,
+     nodes.node_kind.error_type then
+    return true;
+   else
+  end match
+  set child to here.next;
+ end while
+ return false;
+end function
+
+// Whether an argument of a call before
+// the statement current, from
+// the statement first on, has root too,
+// and the two clash.
+function shared_before
+  takes view check: program.checker,
+  view first: nodes.node_id,
+  view current: nodes.node,
+  view argument: nodes.node,
+  view root: u64 returns bool
+ let root_queue: bool = is_queue_root(check,
+   root);
+ let mode: lexer.keyword =
+   calls.argument_mode(check, argument);
+ let copied: bool =
+   values.is_copied(check, argument);
+ mutable statement: nodes.node_id = first;
+ while not_equal(statement,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: statement);
+  if equal(here.first,
+    current.first) then
+   return false;
+  end if
+  let call: nodes.node =
+    program.node_of(check,
+    place: here.first);
+  if equal(call.kind,
+    nodes.node_kind.call) then
+   let callee: nodes.node =
+     program.node_of(check,
+     place: call.first);
+   mutable other: nodes.node_id =
+     callee.next;
+   while not_equal(other,
+     nodes.no_node) do
+    let earlier: nodes.node =
+      program.node_of(check,
+      place: other);
+    let earlier_root: u64 =
+      values.argument_root(check,
+      argument: earlier);
+    if not_equal(earlier_root,
+      store.none_here) then
+     if program.same_name(check,
+       one: earlier_root,
+       other: root) then
+      let earlier_mode: lexer.keyword =
+        calls.argument_mode(check,
+        argument: earlier);
+      let changing: bool =
+        or(not_equal(earlier_mode,
+        lexer.keyword.view_word),
+        not_equal(mode,
+        lexer.keyword.view_word));
+      let both_edit: bool =
+        and(equal(earlier_mode,
+        lexer.keyword.edit_word),
+        equal(mode,
+        lexer.keyword.edit_word));
+      let queues: bool = and(root_queue,
+        both_edit);
+      let one_copied: bool =
+        or(copied,
+        values.is_copied(check,
+        argument: earlier));
+      if and(changing,
+        not(or(queues, one_copied))) then
+       return true;
+      end if
+     end if
+    end if
+    set other to earlier.next;
+   end while
+  end if
+  set statement to here.next;
+ end while
+ return false;
+end function
+
+// Whether the local root names is a
+// queue.
+function is_queue_root
+  takes view check: program.checker,
+  view root: u64 returns bool
+ return store.is_form(check,
+   type: values.local_type(check,
+   name: root),
+   form: program.type_form.queue_form);
 end function
 
 // The type of each of the values at

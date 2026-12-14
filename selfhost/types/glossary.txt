@@ -123,3 +123,6 @@ goal: what a search looks for
 viewed: named as a slice, by a `let`
 taken: of memory a region gives
 sliced: that may be a slice
+clash: two arguments that name one variable, where one may change it
+clashes: is in a clash
+copied: taken as a copy before a call starts
