@@ -44,7 +44,9 @@ public function emit_c
    type_count: 0, line: 1, indent: 0,
    temps: 0,
    missing: writing.gap.none_missing,
-   missing_at: 0, as_numbers: false);
+   missing_at: 0, as_numbers: false,
+   has_failure: false, result: 0,
+   code: 0, code_type: 0);
  if not(check.single) then
   writing.miss(edit out,
     what: writing.gap.header_gap,
@@ -342,11 +344,19 @@ function put_prototype
    edit out, item, spot);
  writing.put(edit check, edit out,
    where, bytes: "static ");
- if equal(header.result,
-   store.void_type) then
+ if header.has_failure then
+  writing.put(edit check, edit out,
+    where, bytes: "uint32_t");
+ end if
+ if and(not(header.has_failure),
+   equal(header.result,
+   store.void_type)) then
   writing.put(edit check, edit out,
     where, bytes: "void");
- else
+ end if
+ if and(not(header.has_failure),
+   not_equal(header.result,
+   store.void_type)) then
   c_types.put_c_type(edit check,
     edit out, where,
     type: header.result, spot);
@@ -381,6 +391,22 @@ function put_prototype
   end if
   set child to here.next;
  end while
+ let gives: bool =
+   and(header.has_failure,
+   not_equal(header.result,
+   store.void_type));
+ if gives then
+  if greater(count, 0) then
+   writing.put(edit check, edit out,
+     where, bytes: ", ");
+  end if
+  c_types.put_c_type(edit check,
+    edit out, where,
+    type: header.result, spot);
+  writing.put(edit check, edit out,
+    where, bytes: " *t_0out");
+  set count to add(count, 1);
+ end if
  if equal(count, 0) then
   writing.put(edit check, edit out,
     where, bytes: "void");
@@ -491,12 +517,25 @@ function put_function
  let body: nodes.node =
    program.node_of(check,
    place: node.last);
- bodies.put_block(edit check, edit out,
-   found: body);
+ set out.has_failure to
+   header.has_failure;
+ set out.result to header.result;
  let gives: bool =
    not_equal(header.result,
    store.void_type);
- if and(gives,
+ if and(header.has_failure, gives) then
+  set out.line to writing.line_of(check,
+    place: program.whole_token(check,
+    place: body.start));
+  set out.indent to add(out.indent, 1);
+  bodies.put_text_line(edit check,
+    edit out, text: "(void)t_0out;");
+  set out.indent to
+    subtract(out.indent, 1);
+ end if
+ bodies.put_block(edit check, edit out,
+   found: body);
+ if and(or(gives, header.has_failure),
    not(
    bodies.ends_in_leaving(check,
    body))) then
@@ -504,9 +543,19 @@ function put_function
     place: program.whole_token(check,
     place: body.close));
   set out.indent to add(out.indent, 1);
-  bodies.put_text_line(edit check,
-    edit out,
-    text: "motl_trap_internal();");
+  let ends: bool =
+    bodies.block_ends(check,
+    block: body);
+  if and(
+    and(header.has_failure, not(gives)),
+    not(ends)) then
+   bodies.put_text_line(edit check,
+     edit out, text: "return 0;");
+  else
+   bodies.put_text_line(edit check,
+     edit out,
+     text: "motl_trap_internal();");
+  end if
   set out.indent to
     subtract(out.indent, 1);
  end if

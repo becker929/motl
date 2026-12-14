@@ -47,6 +47,10 @@ public struct emitter
  missing: gap
  missing_at: u64
  as_numbers: bool
+ has_failure: bool
+ result: u64
+ code: u64
+ code_type: u64
 end struct
 
 // Notes the first thing the emitter

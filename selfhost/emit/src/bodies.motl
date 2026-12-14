@@ -82,16 +82,17 @@ function put_kind
    let call: nodes.node =
      program.node_of(check,
      place: found.first);
-   if not_equal(call.next,
-     nodes.no_node) then
-    writing.miss(edit out,
-      what: writing.gap.statement_gap,
-      spot);
-    return;
-   end if
+   set out.code to 0;
    _ =
      operands.put_value(edit check,
      edit out, node: found.first);
+   if and(
+     not_equal(call.next,
+     nodes.no_node),
+     not_equal(out.code, 0)) then
+    put_code_block(edit check, edit out,
+      handler: call.next);
+   end if
   when nodes.node_kind.discard then
    put_discard(edit check, edit out,
      found, spot);
@@ -107,6 +108,10 @@ function put_kind
   when nodes.node_kind.return_statement
     then
    put_leaving(edit check, edit out,
+     found, spot);
+  when nodes.node_kind.fail_statement
+    then
+   put_failure(edit check, edit out,
      found, spot);
   when nodes.node_kind.break_statement
     then
@@ -142,19 +147,13 @@ function put_declaration
   takes edit check: program.checker,
   edit out: writing.emitter,
   view found: nodes.node, view spot: u64
+  recurses block_depth
  let type_node: nodes.node =
    program.node_of(check,
    place: found.first);
  let value: nodes.node =
    program.node_of(check,
    place: type_node.next);
- if not_equal(value.next,
-   nodes.no_node) then
-  writing.miss(edit out,
-    what: writing.gap.statement_gap,
-    spot);
-  return;
- end if
  let type: u64 =
    written.full_type(edit check,
    owner: check.module,
@@ -168,7 +167,10 @@ function put_declaration
  let changing: bool =
    equal(first.word,
    lexer.keyword.mutable_word);
- if and(is_slice, changing) then
+ let handled: bool =
+   not_equal(value.next, nodes.no_node);
+ if and(is_slice,
+   or(changing, handled)) then
   writing.miss(edit out,
     what: writing.gap.statement_gap,
     spot);
@@ -182,9 +184,9 @@ function put_declaration
     node: type_node.next,
     changing: false);
  else
-  set given to operands.put_value(
-    edit check, edit out,
-    node: type_node.next);
+  set given to handled_value(edit check,
+    edit out, node: type_node.next,
+    handler: value.next);
  end if
  writing.begin_line(edit check,
    edit out);
@@ -226,25 +228,39 @@ function put_setting
   takes edit check: program.checker,
   edit out: writing.emitter,
   view found: nodes.node, view spot: u64
+  recurses block_depth
  let target: nodes.node =
    program.node_of(check,
    place: found.first);
  let value: nodes.node =
    program.node_of(check,
    place: target.next);
- if not_equal(value.next,
-   nodes.no_node) then
-  writing.miss(edit out,
-    what: writing.gap.statement_gap,
-    spot);
-  return;
+ let handled: bool =
+   not_equal(value.next, nodes.no_node);
+ let on_target: bool =
+   and(handled,
+   not(
+   is_handled_value(check,
+   node: target.next)));
+ mutable place: operands.operand =
+   operands.nothing();
+ if on_target then
+  set place to checked_place(edit check,
+    edit out, found: target,
+    handler: value.next, spot);
+ else
+  set place to operands.put_value(
+    edit check, edit out,
+    node: found.first);
  end if
- let place: operands.operand =
-   operands.put_value(edit check,
-   edit out, node: found.first);
+ mutable handler: nodes.node_id =
+   value.next;
+ if on_target then
+  set handler to nodes.no_node;
+ end if
  let given: operands.operand =
-   operands.put_value(edit check,
-   edit out, node: target.next);
+   handled_value(edit check, edit out,
+   node: target.next, handler);
  writing.begin_line(edit check,
    edit out);
  operands.put_operand(edit check,
@@ -264,19 +280,15 @@ function put_discard
   takes edit check: program.checker,
   edit out: writing.emitter,
   view found: nodes.node, view spot: u64
+  recurses block_depth
+ _ = spot;
  let value: nodes.node =
    program.node_of(check,
    place: found.first);
- if not_equal(value.next,
-   nodes.no_node) then
-  writing.miss(edit out,
-    what: writing.gap.statement_gap,
-    spot);
-  return;
- end if
  let given: operands.operand =
-   operands.put_value(edit check,
-   edit out, node: found.first);
+   handled_value(edit check, edit out,
+   node: found.first,
+   handler: value.next);
  if equal(given.kind,
    operands.operand_kind.empty_operand)
    then
@@ -524,8 +536,14 @@ function put_leaving
   takes edit check: program.checker,
   edit out: writing.emitter,
   view found: nodes.node, view spot: u64
+  recurses block_depth
  if equal(found.first,
    nodes.no_node) then
+  if out.has_failure then
+   put_text_line(edit check, edit out,
+     text: "return 0;");
+   return;
+  end if
   put_text_line(edit check, edit out,
     text: "return;");
   return;
@@ -533,23 +551,40 @@ function put_leaving
  let value: nodes.node =
    program.node_of(check,
    place: found.first);
- let handled: bool =
-   or(
-   equal(value.kind,
-   nodes.node_kind.handler),
-   not_equal(value.next,
-   nodes.no_node));
- if handled then
+ if equal(value.kind,
+   nodes.node_kind.handler) then
+  writing.miss(edit out,
+    what: writing.gap.statement_gap,
+    spot);
+  return;
+ end if
+ if store.is_form(check,
+   type: out.result,
+   form: program.type_form.slice_form)
+   then
   writing.miss(edit out,
     what: writing.gap.statement_gap,
     spot);
   return;
  end if
  let given: operands.operand =
-   operands.put_value(edit check,
-   edit out, node: found.first);
+   handled_value(edit check, edit out,
+   node: found.first,
+   handler: value.next);
  writing.begin_line(edit check,
    edit out);
+ if out.has_failure then
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "*t_0out = ");
+  operands.put_operand(edit check,
+    edit out, found: given);
+  operands.end_statement(edit check,
+    edit out);
+  put_text_line(edit check, edit out,
+    text: "return 0;");
+  return;
+ end if
  writing.put(edit check, edit out,
    where: writing.part.body_part,
    bytes: "return ");
@@ -688,4 +723,419 @@ function put_each_loop
  set check.typed_count to kept;
  put_text_line(edit check, edit out,
    text: "}");
+end function
+
+// The value at node, with the handler
+// at handler if it has one: for an
+// index out of range, for `none`, or
+// for a call that failed.
+public function handled_value
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view node: nodes.node_id,
+  view handler: nodes.node_id
+  returns operands.operand
+  recurses block_depth
+ if equal(handler, nodes.no_node) then
+  return operands.put_value(edit check,
+    edit out, node);
+ end if
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ let spot: u64 =
+   program.whole_token(check,
+   place: found.start);
+ let type: u64 =
+   operands.type_at(check, node);
+ let maybe_none: bool =
+   store.is_form(check, type,
+   form: program.type_form.optional_form);
+ if and(ends_in_index(check, found),
+   not(maybe_none)) then
+  return checked_place(edit check,
+    edit out, found, handler, spot);
+ end if
+ if maybe_none then
+  let value: operands.operand =
+    operands.as_temp(edit check,
+    edit out, type,
+    value: operands.put_value(
+    edit check, edit out, node), spot);
+  writing.begin_line(edit check,
+    edit out);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "if (!");
+  operands.put_operand(edit check,
+    edit out, found: value);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: ".has) {");
+  writing.end_line(edit check,
+    edit out);
+  put_handler_block(edit check,
+    edit out, handler);
+  put_text_line(edit check, edit out,
+    text: "}");
+  return operands.text_after(edit check,
+    edit out, found: value,
+    bytes: ".value",
+    type: store.inner_of(check, type));
+ end if
+ set out.code to 0;
+ let value: operands.operand =
+   operands.put_value(edit check,
+   edit out, node);
+ put_code_block(edit check, edit out,
+   handler);
+ return value;
+end function
+
+// `if (code != 0) {`, `failure` if the
+// handler names it, the handler's
+// block, then `}`. The code is the last
+// call's, or `0`.
+function put_code_block
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view handler: nodes.node_id
+  recurses block_depth
+ let code: u64 = out.code;
+ let code_type: u64 = out.code_type;
+ writing.begin_line(edit check,
+   edit out);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "if (");
+ put_code(edit check, edit out, code);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: " != 0) {");
+ writing.end_line(edit check, edit out);
+ let found: nodes.node =
+   program.node_of(check,
+   place: handler);
+ let kept: u64 = check.typed_count;
+ if not_equal(found.name,
+   nodes.no_token) then
+  set out.indent to add(out.indent, 1);
+  writing.begin_line(edit check,
+    edit out);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "uint32_t v_failure = motl_sub_u32(");
+  put_code(edit check, edit out, code);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: ", UINT32_C(1));");
+  writing.end_line(edit check,
+    edit out);
+  set out.indent to
+    subtract(out.indent, 1);
+  values.add_local(edit check,
+    name: program.whole_token(check,
+    place: found.name),
+    type: code_type);
+ end if
+ put_block(edit check, edit out,
+   found: program.node_of(check,
+   place: found.first));
+ set check.typed_count to kept;
+ put_text_line(edit check, edit out,
+   text: "}");
+end function
+
+// Adds a call's code: its temporary, or
+// `0`.
+function put_code
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view code: u64
+ if equal(code, 0) then
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "0");
+  return;
+ end if
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "t_0t");
+ writing.put_number(edit check,
+   edit out,
+   where: writing.part.body_part,
+   value: code);
+end function
+
+// The handler's block, one indent
+// further in, its locals forgotten
+// after.
+function put_handler_block
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view handler: nodes.node_id
+  recurses block_depth
+ let found: nodes.node =
+   program.node_of(check,
+   place: handler);
+ put_block(edit check, edit out,
+   found: program.node_of(check,
+   place: found.first));
+end function
+
+// Whether the path found ends in an
+// index.
+function ends_in_index
+  takes view check: program.checker,
+  view found: nodes.node returns bool
+ if not_equal(found.kind,
+   nodes.node_kind.path) then
+  return false;
+ end if
+ if equal(found.last,
+   nodes.no_node) then
+  return false;
+ end if
+ let last: nodes.node =
+   program.node_of(check,
+   place: found.last);
+ return equal(last.kind,
+   nodes.node_kind.index_part);
+end function
+
+// Whether a handler after the value at
+// node is the value's: a call or a
+// value that may be `none`.
+function is_handled_value
+  takes view check: program.checker,
+  view node: nodes.node_id returns bool
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ if store.is_form(check,
+   type: operands.type_at(check, node),
+   form: program.type_form.optional_form)
+   then
+  return true;
+ end if
+ return equal(found.kind,
+   nodes.node_kind.call);
+end function
+
+// A path whose last index runs the
+// handler when out of range: the index
+// once, `if (!(i < length)) {`, the
+// handler, `}`, then the place.
+function checked_place
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node,
+  view handler: nodes.node_id,
+  view spot: u64
+  returns operands.operand
+  recurses block_depth
+ let base: operands.operand =
+   operands.place_of(edit check,
+   edit out, found, spot,
+   last: found.last);
+ let last: nodes.node =
+   program.node_of(check,
+   place: found.last);
+ let index: operands.operand =
+   operands.temp_of(edit check,
+   edit out, type: store.u64_type,
+   value: operands.put_value(edit check,
+   edit out, node: last.first), spot);
+ let is_array: bool =
+   store.is_form(check, type: base.type,
+   form: program.type_form.array_form);
+ writing.begin_line(edit check,
+   edit out);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "if (!(");
+ operands.put_operand(edit check,
+   edit out, found: index);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: " < ");
+ if is_array then
+  operands.put_operand(edit check,
+    edit out,
+    found: operands.count_of(
+    count: store.size_of(check,
+    type: base.type)));
+ else
+  operands.put_operand(edit check,
+    edit out, found: base);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: ".n");
+ end if
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ")) {");
+ writing.end_line(edit check, edit out);
+ put_handler_block(edit check, edit out,
+   handler);
+ put_text_line(edit check, edit out,
+   text: "}");
+ let first: u64 =
+   operands.text_start(out);
+ operands.put_text_operand(edit check,
+   edit out, found: base);
+ if is_array then
+  operands.put_text(edit check,
+    edit out, bytes: ".e[");
+ else
+  operands.put_text(edit check,
+    edit out, bytes: ".p[");
+ end if
+ operands.put_text_operand(edit check,
+   edit out, found: index);
+ operands.put_text(edit check, edit out,
+   bytes: "]");
+ return operands.text_from(out, first,
+   type: store.element_of(check,
+   type: base.type));
+end function
+
+// `fail value;`: the failure plus one,
+// the code the caller tests.
+function put_failure
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node, view spot: u64
+ let value: operands.operand =
+   operands.put_value(edit check,
+   edit out, node: found.first);
+ if c_types.has_data(check,
+   type: operands.type_at(check,
+   node: found.first)) then
+  writing.miss(edit out,
+    what: writing.gap.statement_gap,
+    spot);
+  return;
+ end if
+ let code: operands.operand =
+   operands.begin_temp_written(
+   edit check, edit out,
+   ctype: "uint32_t",
+   type: store.none_here);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "motl_add_u32(");
+ operands.put_operand(edit check,
+   edit out, found: value);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ", UINT32_C(1))");
+ operands.end_statement(edit check,
+   edit out);
+ writing.begin_line(edit check,
+   edit out);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "return ");
+ operands.put_operand(edit check,
+   edit out, found: code);
+ operands.end_statement(edit check,
+   edit out);
+end function
+
+// Whether a block's last statement
+// always leaves it, as Rust's
+// `block_ends` finds.
+public function block_ends
+  takes view check: program.checker,
+  view block: nodes.node returns bool
+  recurses block_depth
+ if equal(block.last,
+   nodes.no_node) then
+  return false;
+ end if
+ return statement_ends(check,
+   found: program.node_of(check,
+   place: block.last));
+end function
+
+// Whether a statement always leaves.
+function statement_ends
+  takes view check: program.checker,
+  view found: nodes.node returns bool
+  recurses block_depth
+ match found.kind
+  when nodes.node_kind.return_statement,
+    nodes.node_kind.fail_statement,
+    nodes.node_kind.break_statement,
+    nodes.node_kind.continue_statement
+    then
+   return true;
+  when nodes.node_kind.call_statement
+    then
+   let call: nodes.node =
+     program.node_of(check,
+     place: found.first);
+   if not_equal(call.next,
+     nodes.no_node) then
+    return false;
+   end if
+   let callee: nodes.node =
+     program.node_of(check,
+     place: call.first);
+   return and(
+     equal(callee.first, nodes.no_node),
+     operands.word_is(check,
+     place: program.whole_token(check,
+     place: callee.start),
+     word: "exit"));
+  when nodes.node_kind.if_statement then
+   let condition: nodes.node =
+     program.node_of(check,
+     place: found.first);
+   let then_block: nodes.node =
+     program.node_of(check,
+     place: condition.next);
+   if equal(then_block.next,
+     nodes.no_node) then
+    return false;
+   end if
+   if not(
+     block_ends(check,
+     block: then_block)) then
+    return false;
+   end if
+   let part: nodes.node =
+     program.node_of(check,
+     place: then_block.next);
+   if equal(part.kind,
+     nodes.node_kind.else_part) then
+    return block_ends(check,
+      block: program.node_of(check,
+      place: part.first));
+   end if
+   return statement_ends(check,
+     found: part);
+  when nodes.node_kind.match_statement
+    then
+   let value: nodes.node =
+     program.node_of(check,
+     place: found.first);
+   mutable arm: nodes.node_id =
+     value.next;
+   while not_equal(arm,
+     nodes.no_node) do
+    let here: nodes.node =
+      program.node_of(check,
+      place: arm);
+    if not(
+      block_ends(check,
+      block: program.node_of(check,
+      place: here.last))) then
+     return false;
+    end if
+    set arm to here.next;
+   end while
+   return true;
+  else
+ end match
+ return false;
 end function

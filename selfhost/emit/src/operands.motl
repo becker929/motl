@@ -212,6 +212,14 @@ public function put_local_in
   edit out: writing.emitter,
   view where: writing.part,
   view place: u64
+ let token: lexer.token =
+   program.token_at(check, place);
+ if equal(token.kind,
+   lexer.token_kind.keyword) then
+  writing.put(edit check, edit out,
+    where, bytes: "v_failure");
+  return;
+ end if
  writing.put(edit check, edit out,
    where, bytes: "v_");
  writing.put_run(edit check, edit out,
@@ -1738,6 +1746,10 @@ function user_call
   set list.count to add(list.count, 1);
   set argument to here.next;
  end while
+ if header.has_failure then
+  return failing_call(edit check,
+    edit out, item, header, list, spot);
+ end if
  if equal(header.result,
    store.void_type) then
   writing.begin_line(edit check,
@@ -1774,6 +1786,8 @@ end function
 // result, or void_type.
 public struct function_header
  result: u64
+ has_failure: bool
+ failure_type: u64
  modes: array 16 of u64
  types: array 16 of u64
  count: u64
@@ -1794,6 +1808,8 @@ public function header_of
  mutable header: function_header =
    make function_header(
    result: store.void_type,
+   has_failure: false,
+   failure_type: store.none_here,
    modes: fill(value: 0),
    types: fill(value: 0), count: 0);
  let node: nodes.node =
@@ -1847,8 +1863,18 @@ public function header_of
     set header.result to written.full_type(
       edit check, owner: found.module,
       node: here.first);
-   when nodes.node_kind.error_type,
-     nodes.node_kind.depth_limit then
+   when nodes.node_kind.error_type then
+    set header.has_failure to true;
+    set header.failure_type to written.full_type(
+      edit check, owner: found.module,
+      node: here.first);
+    if c_types.has_data(check,
+      type: header.failure_type) then
+     writing.miss(edit out,
+       what: writing.gap.header_gap,
+       spot);
+    end if
+   when nodes.node_kind.depth_limit then
     writing.miss(edit out,
       what: writing.gap.header_gap,
       spot);
@@ -2687,4 +2713,98 @@ public function variant_place
   set variant to here.next;
  end while
  return count;
+end function
+
+// A call of a function with an error
+// choice: its result into a temporary
+// it writes through `&`, and the code
+// it gives, 0 or the failure plus one,
+// into another, kept as out.code.
+function failing_call
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view item: u64,
+  view header: function_header,
+  view list: argument_list,
+  view spot: u64 returns operand
+ mutable result: operand = nothing();
+ let gives: bool =
+   not_equal(header.result,
+   store.void_type);
+ if gives then
+  set result to begin_temp(edit check,
+    edit out, type: header.result,
+    spot);
+  put_zero(edit check, edit out,
+    where: writing.part.body_part,
+    type: header.result);
+  end_statement(edit check, edit out);
+ end if
+ let code: operand =
+   begin_temp_written(edit check,
+   edit out, ctype: "uint32_t",
+   type: store.none_here);
+ naming.put_name(edit check, edit out,
+   where: writing.part.body_part, item);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "(");
+ put_arguments(edit check, edit out,
+   list);
+ if gives then
+  if greater(list.count, 0) then
+   writing.put(edit check, edit out,
+     where: writing.part.body_part,
+     bytes: ", ");
+  end if
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "&");
+  put_operand(edit check, edit out,
+    found: result);
+ end if
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ")");
+ end_statement(edit check, edit out);
+ set out.code to code.count;
+ set out.code_type to
+   header.failure_type;
+ return result;
+end function
+
+// The zero of type, as C starts a
+// value of it: `0`, `0.0`, `false`, or
+// `{0}`.
+public function put_zero
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view where: writing.part,
+  view type: u64
+ let simple: bool =
+   or(
+   not_equal(
+   store.integer_kind(check, type),
+   store.none_here),
+   and(
+   store.is_form(check, type,
+   form: program.type_form.choice_form),
+   not(c_types.has_data(check, type))));
+ if simple then
+  writing.put(edit check, edit out,
+    where, bytes: "0");
+  return;
+ end if
+ if store.is_float(check, type) then
+  writing.put(edit check, edit out,
+    where, bytes: "0.0");
+  return;
+ end if
+ if equal(type, store.bool_type) then
+  writing.put(edit check, edit out,
+    where, bytes: "false");
+  return;
+ end if
+ writing.put(edit check, edit out,
+   where, bytes: "{0}");
 end function
