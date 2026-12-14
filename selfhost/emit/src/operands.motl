@@ -591,9 +591,8 @@ public function place_of
    name: spot);
  if equal(declared,
    store.none_here) then
-  writing.miss(edit out,
-    what: writing.gap.value_gap, spot);
-  return nothing();
+  return item_path(edit check, edit out,
+    found, spot, last);
  end if
  let root_type: u64 =
    values.local_type(check, name: spot);
@@ -2524,4 +2523,168 @@ function struct_literal
    bytes: " }");
  end_statement(edit check, edit out);
  return made;
+end function
+
+// A path whose root is no local: a
+// constant, maybe of a module used, or
+// a variant of a choice with no data,
+// `UINT32_C(place)`.
+function item_path
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node,
+  view spot: u64,
+  view last: nodes.node_id
+  returns operand recurses value_depth
+ mutable item: u64 =
+   named.own_item(check, name: spot);
+ mutable part: nodes.node_id =
+   found.first;
+ if equal(item, store.none_here) then
+  let target: u64 =
+    named.used_module(check,
+    name: spot);
+  if or(equal(target, store.none_here),
+    equal(part, nodes.no_node)) then
+   writing.miss(edit out,
+     what: writing.gap.value_gap, spot);
+   return nothing();
+  end if
+  let first_part: nodes.node =
+    program.node_of(check, place: part);
+  set item to named.item_named(check,
+    owner: target,
+    name: program.whole_token(check,
+    place: first_part.start));
+  set part to first_part.next;
+ end if
+ if equal(item, store.none_here) then
+  writing.miss(edit out,
+    what: writing.gap.value_gap, spot);
+  return nothing();
+ end if
+ let named_item: program.item =
+   program.item_at(check, place: item);
+ if equal(named_item.kind,
+   nodes.node_kind.choice_item) then
+  return variant_value(edit check,
+    edit out, item, part, spot);
+ end if
+ if not_equal(named_item.kind,
+   nodes.node_kind.constant_item) then
+  writing.miss(edit out,
+    what: writing.gap.value_gap, spot);
+  return nothing();
+ end if
+ set check.walk at item to 2 otherwise
+  return nothing();
+ end otherwise
+ let first: u64 = text_start(out);
+ naming.put_name(edit check, edit out,
+   where: writing.part.scratch_part,
+   item);
+ mutable now: operand =
+   text_from(out, first,
+   type: values.constant_type(
+   edit check, item));
+ while not_equal(part, last) do
+  let here: nodes.node =
+    program.node_of(check, place: part);
+  if equal(here.kind,
+    nodes.node_kind.field_part) then
+   set now to field_of(edit check,
+     edit out, base: now, found: here,
+     spot);
+  else
+   if not_equal(here.kind,
+     nodes.node_kind.index_part) then
+    writing.miss(edit out,
+      what: writing.gap.value_gap,
+      spot);
+    return nothing();
+   end if
+   set now to index_of(edit check,
+     edit out, base: now,
+     index: here.first, spot);
+  end if
+  set part to here.next;
+ end while
+ return now;
+end function
+
+// The variant of choice item named by
+// part: `UINT32_C(place)` for a choice
+// with no data.
+function variant_value
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view item: u64,
+  view part: nodes.node_id,
+  view spot: u64 returns operand
+ if equal(part, nodes.no_node) then
+  writing.miss(edit out,
+    what: writing.gap.value_gap, spot);
+  return nothing();
+ end if
+ let found: nodes.node =
+   program.node_of(check, place: part);
+ let place: u64 =
+   variant_place(check, item,
+   name: program.whole_token(check,
+   place: found.start));
+ let type: u64 =
+   store.item_type(edit check,
+   form: program.type_form.choice_form,
+   item, base: 0);
+ if c_types.has_data(check, type) then
+  writing.miss(edit out,
+    what: writing.gap.value_gap, spot);
+  return nothing();
+ end if
+ let first: u64 = text_start(out);
+ put_text(edit check, edit out,
+   bytes: "UINT32_C(");
+ writing.put_number(edit check,
+   edit out,
+   where: writing.part.scratch_part,
+   value: place);
+ put_text(edit check, edit out,
+   bytes: ")");
+ return text_from(out, first, type);
+end function
+
+// The place among choice item's
+// variants of the one named like whole
+// token name.
+public function variant_place
+  takes view check: program.checker,
+  view item: u64, view name: u64
+  returns u64
+ let found: program.item =
+   program.item_at(check, place: item);
+ let node: nodes.node =
+   named.item_node(check, place: item);
+ mutable count: u64 = 0;
+ mutable variant: nodes.node_id =
+   node.first;
+ while not_equal(variant,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(check,
+    owner: found.module,
+    place: variant);
+  if equal(here.kind,
+    nodes.node_kind.variant) then
+   if program.same_name(check,
+     one: named.token_in(check,
+     owner: found.module,
+     place: here.name),
+     other: name) then
+    return count;
+   end if
+   set count to add(count, 1);
+  end if
+  set variant to here.next;
+ end while
+ return count;
 end function

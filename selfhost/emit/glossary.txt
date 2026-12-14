@@ -92,3 +92,5 @@ field: one named value of a struct
 moved: taken from one place to another
 variant: one of a choice's values
 owner: the module a node or token is in
+initial: the value a constant starts with
+shrink: make smaller

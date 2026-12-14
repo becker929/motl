@@ -46,6 +46,7 @@ public struct emitter
  temps: u64
  missing: gap
  missing_at: u64
+ as_numbers: bool
 end struct
 
 // Notes the first thing the emitter
@@ -340,6 +341,14 @@ function put_c_byte
   takes edit check: program.checker,
   edit out: emitter, view where: part,
   view letter: u8
+ if out.as_numbers then
+  put_number(edit check, edit out,
+    where,
+    value: convert letter to u64);
+  put(edit check, edit out, where,
+    bytes: ", ");
+  return;
+ end if
  let printable: bool =
    and(greater_or_equal(letter, 32),
    less_or_equal(letter, 126));
@@ -513,4 +522,62 @@ public function line_of
  let found: lexer.token =
    program.token_at(check, place);
  return found.line;
+end function
+
+// Adds the bytes of the string literal
+// at whole token place as decimal
+// numbers between commas, as a
+// constant's `bytes_of` is written.
+public function put_string_bytes
+  takes edit check: program.checker,
+  edit out: emitter, view where: part,
+  view place: u64
+ let run: program.range =
+   program.bytes_at(check, place);
+ set out.as_numbers to true;
+ let before: u64 = used(out, where);
+ mutable here: u64 = add(run.first, 1);
+ let last: u64 = subtract(run.last, 1);
+ while less(here, last) do
+  let letter: u8 =
+    check.text at here otherwise
+   break;
+  end otherwise
+  set here to add(here, 1);
+  if not_equal(letter, '\\') then
+   put_c_byte(edit check, edit out,
+     where, letter);
+  else
+   let escaped: program.range =
+     put_escape(edit check, edit out,
+     where, place: here);
+   set here to escaped.last;
+  end if
+ end while
+ set out.as_numbers to false;
+ if greater(used(out, where),
+   before) then
+  shrink(edit out, where, count: 2);
+ end if
+end function
+
+// Takes count bytes off the end of
+// part.
+function shrink
+  takes edit out: emitter,
+  view where: part, view count: u64
+ match where
+  when part.types_part then
+   set out.types_size to
+     subtract(out.types_size, count);
+  when part.top_part then
+   set out.top_size to
+     subtract(out.top_size, count);
+  when part.scratch_part then
+   set out.scratch_size to
+     subtract(out.scratch_size, count);
+  else
+   set out.body_size to
+     subtract(out.body_size, count);
+ end match
 end function

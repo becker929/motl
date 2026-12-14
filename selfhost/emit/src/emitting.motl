@@ -16,6 +16,7 @@ use types.values;
 use types.written;
 use bodies;
 use c_types;
+use constants;
 use naming;
 use operands;
 use writing;
@@ -43,7 +44,7 @@ public function emit_c
    type_count: 0, line: 1, indent: 0,
    temps: 0,
    missing: writing.gap.none_missing,
-   missing_at: 0);
+   missing_at: 0, as_numbers: false);
  if not(check.single) then
   writing.miss(edit out,
     what: writing.gap.header_gap,
@@ -74,6 +75,8 @@ public function emit_c
      item);
   end if
  end for
+ set out.scratch_size to 0;
+ put_constants(edit check, edit out);
  if not_equal(out.missing,
    writing.gap.none_missing) then
   print_missing(check, out);
@@ -121,6 +124,13 @@ function print_program
    where: writing.part.types_part);
  if writing.has_text(out,
    where: writing.part.types_part) then
+  print(text: "\n");
+ end if
+ writing.print_part(check, out,
+   where: writing.part.scratch_part);
+ if writing.has_text(out,
+   where: writing.part.scratch_part)
+   then
   print(text: "\n");
  end if
  writing.print_part(check, out,
@@ -503,4 +513,54 @@ function put_function
  writing.put(edit check, edit out,
    where: writing.part.body_part,
    bytes: "}\n");
+end function
+
+// The constants the functions use, in
+// the order they are declared: `static
+// const T name = value;`, into the
+// scratch part.
+function put_constants
+  takes edit check: program.checker,
+  edit out: writing.emitter
+ let where: writing.part =
+   writing.part.scratch_part;
+ for item in 0 until check.item_count do
+  let mark: u64 =
+    check.walk at item otherwise
+   return;
+  end otherwise
+  if equal(mark, 2) then
+   let found: program.item =
+     program.item_at(check,
+     place: item);
+   set check.module to found.module;
+   let spot: u64 =
+     program.whole_token(check,
+     place: found.name);
+   let type: u64 =
+     values.constant_type(edit check,
+     item);
+   writing.put(edit check, edit out,
+     where, bytes: "static const ");
+   c_types.put_c_type(edit check,
+     edit out, where, type, spot);
+   writing.put(edit check, edit out,
+     where, bytes: " ");
+   naming.put_name(edit check, edit out,
+     where, item);
+   writing.put(edit check, edit out,
+     where, bytes: " = ");
+   let node: nodes.node =
+     program.node_of(check,
+     place: found.node);
+   let type_node: nodes.node =
+     program.node_of(check,
+     place: node.first);
+   constants.put_initial(edit check,
+     edit out, node: type_node.next,
+     type);
+   writing.put(edit check, edit out,
+     where, bytes: ";\n");
+  end if
+ end for
 end function
