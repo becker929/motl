@@ -152,6 +152,20 @@ pub fn names(input: &str, declarations: bool) -> Result<Result<String, String>, 
     }
 }
 
+/// Each built-in's argument labels and signature, as messages write
+/// them: one line each, `NAME|KIND|LABEL,LABEL|SIGNATURE`, where KIND
+/// is `operation` for an operation (labels never written) or `call`. The hidden
+/// `motlc built-ins`, which tools/selfhost_types.py --built-ins reads
+/// for selfhost/types.
+pub fn built_in_calls() -> String {
+    let mut out = String::new();
+    for name in builtins::BUILTIN_NAMES {
+        let kind = if builtins::is_operation(name) { "operation" } else { "call" };
+        out.push_str(&format!("{name}|{kind}|{}|{}\n", builtins::labels(name).join(","), builtins::signature(name)));
+    }
+    out
+}
+
 /// `motlc types INPUT`: a file or a package checked as `motlc test`
 /// checks it, and the type of each value in it (`typed.rs`). `Ok` holds the
 /// table, or for a first error that is neither a name error nor a type

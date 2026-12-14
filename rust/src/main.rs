@@ -82,6 +82,12 @@ fn main() -> ExitCode {
             return ExitCode::from(motlc::lsp());
         }
     }
+    if let [first] = args.as_slice() {
+        if first == "built-ins" {
+            print!("{}", motlc::built_in_calls());
+            return ExitCode::SUCCESS;
+        }
+    }
     if let [first, input] = args.as_slice() {
         if first == "tree" {
             return tree(input.clone());

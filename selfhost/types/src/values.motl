@@ -13,6 +13,7 @@ use front.words;
 use names.language;
 use names.named;
 use names.program;
+use calls;
 use forms;
 use store;
 use written;
@@ -1020,6 +1021,15 @@ function user_call
    program.item_at(check, place: item);
  let item_node: nodes.node =
    named.item_node(check, place: item);
+ let given: u64 =
+   arguments_of(check, found);
+ let fits: bool =
+   calls.user_count_fits(edit check,
+   found, item, given);
+ if fits then
+  calls.user_labels(edit check, found,
+    item);
+ end if
  mutable result: u64 = store.void_type;
  mutable place: u64 = 0;
  mutable child: nodes.node_id =
@@ -1035,8 +1045,10 @@ function user_call
      written.full_type(edit check,
      owner: owner.module,
      node: here.first);
-   argument_typed(edit check, found,
-     place, expected: type);
+   if fits then
+    argument_typed(edit check, found,
+      place, expected: type);
+   end if
    set place to add(place, 1);
   else_if equal(here.kind,
     nodes.node_kind.result_type) then
@@ -1046,7 +1058,55 @@ function user_call
   end if
   set child to here.next;
  end while
+ if not(fits) then
+  arguments_untyped(edit check, found,
+    count: given, with_text: true);
+ end if
  return result;
+end function
+
+// Each of a call's count arguments,
+// where nothing is expected, as after
+// wrong_arity; with with_text false, a
+// text argument is left untyped.
+function arguments_untyped
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view count: u64, view with_text: bool
+  recurses value_depth
+ for place in 0 until count do
+  let value: nodes.node_id =
+    argument_value(check, found, place);
+  if equal(value, nodes.no_node) then
+   return;
+  end if
+  let here: nodes.node =
+    program.node_of(check,
+    place: value);
+  let text: bool =
+    equal(here.kind,
+    nodes.node_kind.string);
+  if or(with_text, not(text)) then
+   _ =
+     value_of(edit check, node: value,
+     expected: store.none_here);
+  end if
+ end for
+end function
+
+// Where the entry in
+// built_ins.built_in_calls of the
+// built-in a call names starts.
+function call_start
+  takes view check: program.checker,
+  view found: nodes.node returns u64
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ return calls.call_entry(check,
+   run: program.bytes_at(check,
+   place: program.whole_token(check,
+   place: callee.start)));
 end function
 
 // Argument number place of a call,
@@ -1097,6 +1157,21 @@ function fixed_call
   recurses value_depth
  let count: u64 =
    forms.parameter_count(entry);
+ let start: u64 =
+   call_start(check, found);
+ let given: u64 =
+   arguments_of(check, found);
+ if not(
+   calls.built_in_count_fits(edit check,
+   found, start, wanted: count,
+   given)) then
+  arguments_untyped(edit check, found,
+    count: given, with_text: true);
+  return forms.fixed_result(edit check,
+    entry);
+ end if
+ calls.built_in_labels(edit check,
+   found, start);
  for place in 0 until count do
   let type: u64 =
     forms.parameter_type(edit check,
@@ -1120,6 +1195,26 @@ function shared_call
   returns u64 recurses value_depth
  let count: u64 =
    arguments_of(check, found);
+ let start: u64 =
+   call_start(check, found);
+ if not(
+   calls.built_in_count_fits(edit check,
+   found, start,
+   wanted: forms.arity_of(entry),
+   given: count)) then
+  arguments_untyped(edit check, found,
+    count, with_text: true);
+  match forms.result_of(entry)
+   when 1 then
+    return store.bool_type;
+   when 2 then
+    return store.void_type;
+   else
+  end match
+  return store.unknown;
+ end if
+ calls.built_in_labels(edit check,
+   found, start);
  let hint: u64 =
    hint_of(check, entry, expected);
  let first: u64 =
@@ -1498,6 +1593,21 @@ function special_call
  let index: u64 =
    forms.index_in(list: special_names,
    start: entry);
+ let start: u64 =
+   call_start(check, found);
+ let given: u64 =
+   arguments_of(check, found);
+ if not(
+   calls.built_in_count_fits(edit check,
+   found, start,
+   wanted: calls.label_count(start),
+   given)) then
+  arguments_untyped(edit check, found,
+    count: given, with_text: false);
+  return special_after_count(index);
+ end if
+ calls.built_in_labels(edit check,
+   found, start);
  match index
   when 0 then
    return print_call(edit check, found);
@@ -1519,6 +1629,24 @@ function special_call
  end match
  return queue_call(edit check, found,
    index: subtract(index, 7), expected);
+end function
+
+// What a special built-in gives after
+// wrong_arity, by its place in
+// special_names, as rust/src/body.rs
+// special has it.
+function special_after_count
+  takes view index: u64 returns u64
+ match index
+  when 0, 3 then
+   return store.void_type;
+  when 2 then
+   return store.bool_type;
+  when 1 then
+   return store.u64_type;
+  else
+ end match
+ return store.unknown;
 end function
 
 // The built-ins special_call knows, in

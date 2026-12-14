@@ -75,3 +75,6 @@ keep: hold on to, for later
 where: at the place given, with the type given
 used: of another module, named by a `use` line
 link: a `use` line, which names a module
+signature: how a function is written: its name, parameters, result and error
+bare: alone, with no parts or label
+given: passed in a call, as an argument

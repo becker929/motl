@@ -10,6 +10,7 @@ use names.errors;
 use names.program;
 use names.typing;
 use places;
+use values;
 
 // Step 5 for item place of the module
 // being checked.
@@ -180,15 +181,18 @@ public function check_constants
     program.item_at(check, place);
   if equal(item.kind,
     nodes.node_kind.constant_item) then
-   check_constant(edit check,
+   check_constant(edit check, place,
      node: item.node) otherwise fail;
   end if
  end for
 end function
 
-// One constant's type.
+// One constant's type, then its value,
+// as rust/src/body.rs constants_in
+// checks them.
 function check_constant
   takes edit check: program.checker,
+  view place: u64,
   view node: nodes.node_id
   fails program.name_error
  let found: nodes.node =
@@ -209,6 +213,15 @@ function check_constant
    edit check) otherwise fail;
  places.check_values(edit check,
    node: found.last);
+ errors.flush(
+   edit check) otherwise fail;
+ errors.clear(edit check);
+ let written: u64 =
+   values.constant_type(edit check,
+   item: place);
+ _ =
+   values.value_of(edit check,
+   node: found.last, expected: written);
  errors.flush(
    edit check) otherwise fail;
 end function

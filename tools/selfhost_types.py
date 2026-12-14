@@ -37,6 +37,7 @@ import concurrent.futures
 import os
 import random
 import re
+import subprocess
 import shutil
 import sys
 import tempfile
@@ -57,7 +58,8 @@ SLICE = ('bad_array_size', 'bad_array_size.missing', 'slice_position.type', 'sli
          'handle_in_value', 'mode_mismatch.field_edit', 'number_base', 'mode_mismatch.sink_param',
          'mode_mismatch.handle_param', 'type_mismatch.fails_type', 'bad_depth', 'bad_depth.constant',
          'bad_depth.name', 'bad_depth.type', 'bad_main.parameters', 'bad_main.result', 'bad_main.fails', 'break_outside',
-         'unreachable_code', 'else_not_ending', 'missing_return')
+         'unreachable_code', 'else_not_ending', 'missing_return', 'wrong_arity', 'wrong_label',
+         'wrong_label.missing', 'wrong_label.operation')
 
 
 def templates():
@@ -236,6 +238,12 @@ def built_ins():
              '// `special`. A type is one word.\n')
     text += 'public constant built_in_forms: array of u8 = bytes_of(text: %s);\n' % selfhost_front.quoted(
         ' ; '.join(entries) + ' ;')
+    lines = subprocess.run([MOTLC, 'built-ins'], capture_output=True, text=True, check=True).stdout.split('\n')
+    calls = ''.join(line + ';' for line in lines if line)
+    text += ('\n// One entry a built-in, ended by `;`:\n// its name, `|`, `operation` or `call`,\n'
+             '// `|`, its arguments\' labels joined by\n// `,`, `|`, and its signature as\n'
+             '// messages write it. From the hidden\n// `motlc built-ins`.\n')
+    text += 'public constant built_in_calls: array of u8 = bytes_of(text: %s);\n' % selfhost_front.quoted(calls)
     return selfhost_names.formatted(text)
 
 

@@ -113,6 +113,17 @@ Stage 3 began the type checks in MotL (`selfhost/types`, 10 Dec): part 1, the ty
 | A keyword in a module name | `table` is a keyword, so the module that prints the table of types is `shown_types`; `listing` was taken by names, and two `use` lines can't end in one name | Keep; the help for `bad_module_name` names the keyword | Open |
 | A label for a node named otherwise | `is_type(here)` is `wrong_label` because the parameter is `found`: loops name the node `here`, so every such call writes `found: here` | Keep: the label says which node it is | Open |
 
+### Stage 3 defaults
+
+**Taken 13 Dec 2026.** Anthony asked Claude to finish self-hosting (ROADMAP epoch 2) on its own defaults, recorded here. Each stage lands as its own branch and pull request, stacked on the one before; Anthony merges.
+
+| Decision | Options | Default | Status |
+| --- | --- | --- | --- |
+| Where selfhost/types learns each built-in's labels and signature | Copy them into MotL by hand; generate them from motlc | Generate. A hidden `motlc built-ins` prints `NAME\|KIND\|LABELS\|SIGNATURE` a line, from `rust/src/builtins.rs`; `tools/selfhost_types.py --built-ins` writes it into `built_ins.built_in_calls`. One source, so the two can't drift | Built |
+| How a constant's value is checked | When the table is printed; in step 6 | In step 6, then stop at its first error, as `rust/src/body.rs` `constants_in` does. Before, an error in a constant's value was printed after the table | Built |
+| A queue or table of a type not known | Report `handle_in_value` too; only the unknown type | Only the unknown type, as `rust/src/check.rs` `resolve` does. This was a difference left from part 2, found by `--seed 3` | Built |
+| A type in a signature that didn't resolve | Show `unknown`; show it as written | As written, as `func_signature` does. `shown.put_token_text` adds the tokens to a value begun | Built |
+
 ## v0.7: phase 6, retiring Live
 
 **Taken 9 Dec 2026.** Anthony asked Claude to go on through the plan on its own defaults (ROADMAP.md). Every v0.7 row below is Claude's default. Phase 6 asks for one zpkt track made end to end without Live. A survey of zpkt (9 Dec) ranked what its seven steps still need from Live: audio clips (step I, collage, and step III, arrange), insert effects with groups, buses and sidechain (steps IV and V), warping, a chain on the main (step VI), real instruments, each pad's own processing, more automation targets, larger limits, and resampling.
