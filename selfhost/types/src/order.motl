@@ -21,6 +21,7 @@ use names.spelling;
 use names.uses;
 use body_types;
 use declared;
+use cycles;
 use units;
 
 // Every check of every module: whether
@@ -70,6 +71,8 @@ function run_steps
    edit check) otherwise fail;
  units.check_main(
    edit check) otherwise fail;
+ cycles.check_cycles(
+   edit check) otherwise fail;
 end function
 
 // Steps 5 and 6, names and types, a
@@ -83,6 +86,8 @@ function run_declared
   run_module_items(
     edit check) otherwise fail;
  end for
+ declared.check_holding(
+   edit check) otherwise fail;
  for place in 0 until check.module_count
    do
   set check.module to place;

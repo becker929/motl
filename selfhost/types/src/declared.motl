@@ -8,6 +8,9 @@ use front.lexer;
 use front.nodes;
 use names.errors;
 use names.program;
+use names.named;
+use store;
+use written;
 use names.typing;
 use places;
 use results;
@@ -240,12 +243,13 @@ function check_constant
     place: spot) otherwise fail;
  end if
  errors.clear(edit check);
- let written: u64 =
+ let declared_type: u64 =
    values.constant_type(edit check,
    item: place);
  _ =
    values.wanted_value(edit check,
-   node: found.last, declared: written,
+   node: found.last,
+   declared: declared_type,
    why: wants.at_token(
    kind: wants.want_kind.declaration,
    first: found.name));
@@ -268,4 +272,259 @@ function is_open_array
  end if
  return equal(type.name,
    nodes.no_token);
+end function
+
+// How deep the search for a struct
+// that holds itself goes.
+constant holding_depth: u64 = 401;
+
+// recursive_type: the first field, in
+// the order structs and variants with
+// data are declared, whose type holds
+// its own struct, by value, through
+// arrays, optionals and choices, as
+// rust/src/check.rs recursive_types
+// finds it.
+public function check_holding
+  takes edit check: program.checker
+  fails program.name_error
+ for module in 0 until check.module_count
+   do
+  set check.module to module;
+  let own: program.range =
+    program.own_items(check);
+  for place in own.first until own.last
+    do
+   let item: program.item =
+     program.item_at(check, place);
+   let item_node: nodes.node =
+     program.node_of(check,
+     place: item.node);
+   if equal(item.kind,
+     nodes.node_kind.struct_item) then
+    check_holder(edit check,
+      type: written.item_full(
+      edit check, place),
+      first: item_node.first,
+      name_first: item_node.name,
+      name_last: item_node.name) otherwise fail;
+   else_if equal(item.kind,
+     nodes.node_kind.choice_item) then
+    check_variants_held(edit check,
+      place, item_node) otherwise fail;
+   end if
+  end for
+ end for
+end function
+
+// Each variant with data of the choice
+// item place.
+function check_variants_held
+  takes edit check: program.checker,
+  view place: u64,
+  view item_node: nodes.node
+  fails program.name_error
+ mutable child: nodes.node_id =
+   item_node.first;
+ while not_equal(child,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: child);
+  let with_data: bool =
+    equal(here.kind,
+    nodes.node_kind.variant);
+  if and(with_data,
+    not_equal(here.first,
+    nodes.no_node)) then
+   check_holder(edit check,
+     type: store.data_type(edit check,
+     item: place,
+     variant: convert child to u64),
+     first: here.first,
+     name_first: item_node.name,
+     name_last: here.name) otherwise fail;
+  end if
+  set child to here.next;
+ end while
+end function
+
+// The fields from first on of the
+// struct type, named from token
+// name_first through name_last.
+function check_holder
+  takes edit check: program.checker,
+  view type: u64,
+  view first: nodes.node_id,
+  view name_first: nodes.token_id,
+  view name_last: nodes.token_id
+  fails program.name_error
+ mutable field: nodes.node_id = first;
+ while not_equal(field,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: field);
+  let held: u64 =
+    written.full_type(edit check,
+    owner: check.module,
+    node: here.last);
+  if type_reaches(edit check,
+    type: held, target: type,
+    steps: 200) then
+   let type_node: nodes.node =
+     program.node_of(check,
+     place: here.last);
+   errors.clear(edit check);
+   errors.begin_value(edit check,
+     name: "struct");
+   errors.put_run_bytes(edit check,
+     run: program.bytes_at(check,
+     place: program.whole_token(check,
+     place: name_first)));
+   if not_equal(name_first,
+     name_last) then
+    errors.put_byte(edit check,
+      letter: '.');
+    errors.put_run_bytes(edit check,
+      run: program.bytes_at(check,
+      place: program.whole_token(check,
+      place: name_last)));
+   end if
+   errors.end_value(edit check);
+   errors.put_token(edit check,
+     name: "field", place: here.name);
+   errors.stop_at(edit check,
+     key: "recursive_type",
+     place: type_node.start) otherwise fail;
+  end if
+  set field to here.next;
+ end while
+end function
+
+// Whether a value of type holds a value
+// of the struct type target, by value.
+function type_reaches
+  takes edit check: program.checker,
+  view type: u64, view target: u64,
+  view steps: u64 returns bool
+  recurses holding_depth
+ let entry: program.type_entry =
+   store.entry_of(check, type);
+ match entry.form
+  when program.type_form.struct_form,
+    program.type_form.data then
+   return data_reaches(edit check, type,
+     target, steps);
+  when program.type_form.array_form,
+    program.type_form.optional_form then
+   return type_reaches(edit check,
+     type: store.inner_of(check, type),
+     target, steps);
+  when program.type_form.choice_form
+    then
+   if equal(entry.item,
+     store.none_here) then
+    return false;
+   end if
+   return choice_reaches(edit check,
+     item: entry.item, target, steps);
+  else
+ end match
+ return false;
+end function
+
+// Whether a variant's data of the
+// choice item place holds target.
+function choice_reaches
+  takes edit check: program.checker,
+  view item: u64, view target: u64,
+  view steps: u64 returns bool
+  recurses holding_depth
+ let owner: program.item =
+   program.item_at(check, place: item);
+ let item_node: nodes.node =
+   named.item_node(check, place: item);
+ mutable child: nodes.node_id =
+   item_node.first;
+ while not_equal(child,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(check,
+    owner: owner.module, place: child);
+  let with_data: bool =
+    and(
+    equal(here.kind,
+    nodes.node_kind.variant),
+    not_equal(here.first,
+    nodes.no_node));
+  if with_data then
+   if data_reaches(edit check,
+     type: store.data_type(edit check,
+     item,
+     variant: convert child to u64),
+     target, steps) then
+    return true;
+   end if
+  end if
+  set child to here.next;
+ end while
+ return false;
+end function
+
+// Whether the struct type is target, or
+// one of its fields holds target.
+function data_reaches
+  takes edit check: program.checker,
+  view type: u64, view target: u64,
+  view steps: u64 returns bool
+  recurses holding_depth
+ if equal(type, target) then
+  return true;
+ end if
+ if equal(steps, 0) then
+  return false;
+ end if
+ let entry: program.type_entry =
+   store.entry_of(check, type);
+ if equal(entry.item,
+   store.none_here) then
+  return false;
+ end if
+ let owner: program.item =
+   program.item_at(check,
+   place: entry.item);
+ mutable first: nodes.node_id =
+   nodes.no_node;
+ if equal(entry.form,
+   program.type_form.data) then
+  let variant: nodes.node =
+    named.node_of(check,
+    owner: owner.module,
+    place: truncate entry.size to nodes.node_id);
+  set first to variant.first;
+ else
+  let item_node: nodes.node =
+    named.item_node(check,
+    place: entry.item);
+  set first to item_node.first;
+ end if
+ mutable field: nodes.node_id = first;
+ while not_equal(field,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(check,
+    owner: owner.module, place: field);
+  let held: u64 =
+    written.full_type(edit check,
+    owner: owner.module,
+    node: here.last);
+  if type_reaches(edit check,
+    type: held, target,
+    steps: subtract(steps, 1)) then
+   return true;
+  end if
+  set field to here.next;
+ end while
+ return false;
 end function
