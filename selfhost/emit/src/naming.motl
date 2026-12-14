@@ -83,6 +83,16 @@ public function put_suffix
   view type: u64, view spot: u64
  let kind: u64 =
    store.integer_kind(check, type);
+ if equal(type, store.f32_type) then
+  writing.put(edit check, edit out,
+    where, bytes: "f32");
+  return;
+ end if
+ if equal(type, store.f64_type) then
+  writing.put(edit check, edit out,
+    where, bytes: "f64");
+  return;
+ end if
  if equal(kind, store.none_here) then
   writing.miss(edit out,
     what: writing.gap.value_gap, spot);
@@ -259,4 +269,52 @@ public function bit
   return 1;
  end if
  return 0;
+end function
+
+// Whether the local declared at whole
+// token declared is a slice whose
+// elements can change: an `edit`
+// parameter's, or a `mutable` one's.
+public function is_changing_slice
+  takes view check: program.checker,
+  view declared: u64 returns bool
+ if or(equal(declared, 0),
+   equal(declared,
+   store.none_here)) then
+  return false;
+ end if
+ let type: u64 =
+   values.local_type(check,
+   name: declared);
+ if not(
+   store.is_form(check, type,
+   form: program.type_form.slice_form))
+   then
+  return false;
+ end if
+ let before: lexer.token =
+   program.token_at(check,
+   place: subtract(declared, 1));
+ if not_equal(before.kind,
+   lexer.token_kind.keyword) then
+  return false;
+ end if
+ return or(
+   equal(before.word,
+   lexer.keyword.edit_word),
+   equal(before.word,
+   lexer.keyword.mutable_word));
+end function
+
+// A number type's base, or type.
+public function plain
+  takes view check: program.checker,
+  view type: u64 returns u64
+ if store.is_number_type(check,
+   type) then
+  return store.integer_type(
+    kind: store.integer_kind(check,
+    type));
+ end if
+ return type;
 end function

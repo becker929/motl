@@ -14,6 +14,7 @@ public choice part
  types_part
  top_part
  body_part
+ scratch_part
 end choice
 
 // What the emitter can't write yet.
@@ -38,6 +39,8 @@ public struct emitter
  types_size: u64
  top_size: u64
  body_size: u64
+ scratch_size: u64
+ type_count: u64
  line: u64
  indent: u64
  temps: u64
@@ -59,7 +62,7 @@ public function miss
 end function
 
 // How much of part is used.
-function used
+public function used
   takes view out: emitter,
   view where: part returns u64
  match where
@@ -67,13 +70,15 @@ function used
    return out.types_size;
   when part.top_part then
    return out.top_size;
+  when part.scratch_part then
+   return out.scratch_size;
   else
  end match
  return out.body_size;
 end function
 
 // Where part starts in check.c_out.
-function base_of
+public function base_of
   takes view out: emitter,
   view where: part returns u64
  match where
@@ -81,6 +86,8 @@ function base_of
    return 0;
   when part.top_part then
    return out.room;
+  when part.scratch_part then
+   return multiply(out.room, 3);
   else
  end match
  return multiply(out.room, 2);
@@ -97,6 +104,9 @@ function grow
   when part.top_part then
    set out.top_size to
      add(out.top_size, count);
+  when part.scratch_part then
+   set out.scratch_size to
+     add(out.scratch_size, count);
   else
    set out.body_size to
      add(out.body_size, count);
@@ -171,6 +181,56 @@ public function put_number
   put_byte(edit check, edit out, where,
     letter: digit);
  end while
+end function
+
+// Copies the scratch text from first,
+// count bytes, to part where.
+public function put_scratch
+  takes edit check: program.checker,
+  edit out: emitter, view where: part,
+  view first: u64, view count: u64
+ let base: u64 =
+   base_of(out,
+   where: part.scratch_part);
+ for place in first until add(first,
+   count) do
+  let letter: u8 =
+    check.c_out at add(base,
+    place) otherwise
+   return;
+  end otherwise
+  put_byte(edit check, edit out, where,
+    letter);
+ end for
+end function
+
+// Whether the scratch text from first,
+// count bytes, starts with word.
+public function scratch_starts
+  takes view check: program.checker,
+  view out: emitter, view first: u64,
+  view count: u64,
+  view word: slice of u8 returns bool
+ let size: u64 = length(values: word);
+ if less(count, size) then
+  return false;
+ end if
+ let base: u64 =
+   add(
+   base_of(out,
+   where: part.scratch_part), first);
+ for place in 0 until size do
+  let letter: u8 =
+    check.c_out at add(base,
+    place) otherwise
+   return false;
+  end otherwise
+  if not_equal(letter,
+    word at place) then
+   return false;
+  end if
+ end for
+ return true;
 end function
 
 // Adds the bytes of run of the

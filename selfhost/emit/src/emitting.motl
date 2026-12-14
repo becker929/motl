@@ -15,6 +15,7 @@ use types.store;
 use types.values;
 use types.written;
 use bodies;
+use c_types;
 use naming;
 use operands;
 use writing;
@@ -36,9 +37,10 @@ public function emit_c
  mutable out: writing.emitter =
    make writing.emitter(line_path,
    room: divide_truncate(
-   length(values: check.c_out), 3),
+   length(values: check.c_out), 4),
    types_size: 0, top_size: 0,
-   body_size: 0, line: 1, indent: 0,
+   body_size: 0, scratch_size: 0,
+   type_count: 0, line: 1, indent: 0,
    temps: 0,
    missing: writing.gap.none_missing,
    missing_at: 0);
@@ -335,8 +337,9 @@ function put_prototype
   writing.put(edit check, edit out,
     where, bytes: "void");
  else
-  naming.put_type(edit check, edit out,
-    where, type: header.result, spot);
+  c_types.put_c_type(edit check,
+    edit out, where,
+    type: header.result, spot);
  end if
  writing.put(edit check, edit out,
    where, bytes: " ");
@@ -390,24 +393,29 @@ function put_parameter
    written.full_type(edit check,
    owner: check.module,
    node: found.first);
- if store.is_form(check, type,
-   form: program.type_form.slice_form)
-   then
-  writing.miss(edit out,
-    what: writing.gap.header_gap,
-    spot: name);
- end if
- naming.put_type(edit check, edit out,
-   where, type, spot: name);
  let mode: lexer.token =
    program.token_at(check,
    place: subtract(name, 1));
  let keyword: bool =
    equal(mode.kind,
    lexer.token_kind.keyword);
- if and(keyword,
+ let changes: bool =
+   and(keyword,
    equal(mode.word,
-   lexer.keyword.edit_word)) then
+   lexer.keyword.edit_word));
+ let is_slice: bool =
+   store.is_form(check, type,
+   form: program.type_form.slice_form);
+ if and(changes, is_slice) then
+  c_types.put_slice_type(edit check,
+    edit out, where,
+    element: store.element_of(check,
+    type), changing: true, spot: name);
+ else
+  c_types.put_c_type(edit check,
+    edit out, where, type, spot: name);
+ end if
+ if and(changes, not(is_slice)) then
   writing.put(edit check, edit out,
     where, bytes: " *");
  else

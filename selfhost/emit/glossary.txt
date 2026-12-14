@@ -69,3 +69,18 @@ gives: has a result
 declared: made by a statement or a header
 bit: one or zero
 compared: which comparison a call makes
+each: every one of a list, in turn
+struct: a C or MotL record of fields
+changing: whose elements can change, as an edit slice's
+define: write the C definition of a type
+work: what is still to do
+plain: a number type's base
+range: the elements from one index until another
+fixed: written out, not computed
+written: as it appears in the C
+converted: turned into another type
+numbered: the number in a C type's name
+element: one value of an array or a slice
+changes: can change what it is given, as edit
+ctype: a C type written out, like const uint8_t *
+among: in a list of siblings
