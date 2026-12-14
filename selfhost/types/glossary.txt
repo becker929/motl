@@ -104,3 +104,7 @@ role: where a statement holds its value: alone, after `_ =`, or as any value
 resolved: found to name something that exists
 alone: on its own, as a statement of its own
 discarded: thrown away on purpose, by `_ =`
+earlier: before, in the order written
+twice: two times
+binding: the name `as` gives the data of a variant a `when` matched
+carries: holds, as a variant holds its data

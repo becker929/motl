@@ -8,6 +8,7 @@
 // can't run, a handler that can reach
 // its end, a result never returned.
 use front.nodes;
+use arms;
 use names.errors;
 use names.program;
 use statements;
@@ -961,23 +962,36 @@ function check_match
    node: found.first,
    role: results.value_role.plain,
    handled: false);
- errors.flush(
-   edit check) otherwise fail;
  let value: nodes.node =
    program.node_of(check,
    place: found.first);
+ arms.check_match_value(edit check,
+   value, type);
+ errors.flush(
+   edit check) otherwise fail;
  mutable ends: bool = true;
+ mutable has_rest: bool = false;
  mutable arm: nodes.node_id =
    value.next;
  while not_equal(arm, nodes.no_node) do
   let here: nodes.node =
     program.node_of(check, place: arm);
+  if not_equal(here.kind,
+    nodes.node_kind.arm) then
+   set has_rest to true;
+  end if
   let arm_ends: bool =
     check_choice(edit check,
-    found: here, type) otherwise fail;
+    found: here, type,
+    first: value.next) otherwise fail;
   set ends to and(ends, arm_ends);
   set arm to here.next;
  end while
+ if not(has_rest) then
+  arms.check_all(edit check,
+    first: value.next, type,
+    close: found.close) otherwise fail;
+ end if
  return ends;
 end function
 
@@ -985,14 +999,18 @@ end function
 // whether it ends.
 function check_choice
   takes edit check: program.checker,
-  view found: nodes.node, view type: u64
-  returns bool fails program.name_error
+  view found: nodes.node,
+  view type: u64,
+  view first: nodes.node_id returns bool
+  fails program.name_error
   recurses statement_depth
  if equal(found.kind,
    nodes.node_kind.arm) then
   return check_arm(edit check, found,
-    type) otherwise fail;
+    type, first) otherwise fail;
  end if
+ arms.check_last_arm(edit check, first,
+   rest: found, type) otherwise fail;
  return check_block(edit check,
    node: found.first) otherwise fail;
 end function
@@ -1002,14 +1020,16 @@ end function
 // it ends.
 function check_arm
   takes edit check: program.checker,
-  view found: nodes.node, view type: u64
-  returns bool fails program.name_error
+  view found: nodes.node,
+  view type: u64,
+  view first: nodes.node_id returns bool
+  fails program.name_error
   recurses statement_depth
  mutable child: nodes.node_id =
    found.first;
  mutable here: nodes.node =
    program.node_of(check, place: child);
- while is_value(found: here) do
+ while arms.is_value(found: here) do
   arm_value(edit check, node: child,
     type);
   set child to here.next;
@@ -1018,17 +1038,23 @@ function check_arm
  end while
  errors.flush(
    edit check) otherwise fail;
+ arms.check_twice(edit check, first,
+   found, type) otherwise fail;
  if equal(here.kind,
    nodes.node_kind.block) then
   return check_block(edit check,
     node: child) otherwise fail;
  end if
+ let data: u64 =
+   arm_data(edit check,
+   value: found.first, type);
+ arms.check_binding(edit check, found,
+   name: here, type,
+   data) otherwise fail;
  let kept: u64 = check.typed_count;
  values.add_local(edit check,
    name: program.whole_token(check,
-   place: here.start),
-   type: arm_data(edit check,
-   value: found.first, type));
+   place: here.start), type: data);
  let ends: bool =
    check_block(edit check,
    node: here.next) otherwise
@@ -1037,20 +1063,6 @@ function check_arm
  end otherwise
  set check.typed_count to kept;
  return ends;
-end function
-
-// Whether a child of a `when` is one of
-// its values.
-function is_value
-  takes view found: nodes.node
-  returns bool
- match found.kind
-  when nodes.node_kind.block,
-    nodes.node_kind.arm_name then
-   return false;
-  else
- end match
- return true;
 end function
 
 // A `when` value: a literal of the
@@ -1072,9 +1084,11 @@ function arm_value
    then
   set expected to type;
  end if
- _ =
+ let got: u64 =
    values.value_of(edit check, node,
    expected);
+ arms.check_value(edit check, node,
+   type, got);
 end function
 
 // Whether the value at node is a whole
