@@ -7,9 +7,11 @@
 // ends, and the flow of each body: what
 // can't run, a handler that can reach
 // its end, a result never returned.
+use front.lexer;
 use front.nodes;
 use arms;
 use names.errors;
+use names.named;
 use names.program;
 use statements;
 use type_text;
@@ -321,7 +323,8 @@ function check_statement
      why: wants.plain(
      kind: wants.want_kind.nothing),
      role: results.value_role.discarded,
-     index_target: false) otherwise fail;
+     index_target: false,
+     held: results.value_place.other) otherwise fail;
   when nodes.node_kind.call_statement
     then
    return check_call_statement(
@@ -389,7 +392,8 @@ function check_call_statement
    why: wants.plain(
    kind: wants.want_kind.nothing),
    role: results.value_role.alone,
-   index_target: false) otherwise fail;
+   index_target: false,
+   held: results.value_place.other) otherwise fail;
  let call: nodes.node =
    program.node_of(check,
    place: found.first);
@@ -417,6 +421,9 @@ function check_declaration
  let type_node: nodes.node =
    program.node_of(check,
    place: found.first);
+ let held: results.value_place =
+   declared_place(edit check, found,
+   type, value: type_node.next);
  check_handled(edit check,
    value: type_node.next,
    expected: type,
@@ -424,10 +431,72 @@ function check_declaration
    kind: wants.want_kind.declaration,
    first: found.name),
    role: results.value_role.plain,
-   index_target: false) otherwise fail;
+   index_target: false,
+   held) otherwise fail;
  values.add_local(edit check,
    name: program.whole_token(check,
    place: found.name), type);
+end function
+
+// Where a declaration holds its value:
+// a `let` of a slice views one; a
+// `mutable` of one takes a region's
+// memory from region_take; any other
+// is declared. A struct that holds a
+// slice is made where it is named:
+// slice_position.holder_copy if not.
+function declared_place
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view type: u64,
+  view value: nodes.node_id
+  returns results.value_place
+ let given: nodes.node =
+   program.node_of(check, place: value);
+ if results.holds_slice(check,
+   type) then
+  let made: bool =
+    and(
+    equal(given.kind,
+    nodes.node_kind.call),
+    or(
+    written.after_word(check,
+    owner: check.module,
+    place: given.start,
+    word: lexer.keyword.make_word),
+    values.is_literal_call(check,
+    callee: program.node_of(check,
+    place: given.first))));
+  if not(made) then
+   errors.clear(edit check);
+   errors.begin_value(edit check,
+     name: "type");
+   type_text.put_type(edit check, type);
+   errors.end_value(edit check);
+   errors.report(edit check,
+     key: "slice_position.holder_copy",
+     place: given.start);
+  end if
+ end if
+ if not(
+   store.is_form(check, type,
+   form: program.type_form.slice_form))
+   then
+  return results.value_place.declared;
+ end if
+ let first: lexer.token =
+   program.token_of(check,
+   place: found.start);
+ if not_equal(first.word,
+   lexer.keyword.mutable_word) then
+  return results.value_place.viewed;
+ end if
+ if values.is_call_of(check,
+   owner: check.module, found: given,
+   word: "region_take") then
+  return results.value_place.taken;
+ end if
+ return results.value_place.declared;
 end function
 
 // `set`: the value has the target's
@@ -454,7 +523,8 @@ function check_setting
    last: wrap_subtract(value.start, 2)),
    role: results.value_role.plain,
    index_target: ends_in_index(check,
-   found: target)) otherwise fail;
+   found: target),
+   held: results.value_place.other) otherwise fail;
 end function
 
 // `return`: a value of the result
@@ -502,15 +572,151 @@ function check_returned
  if store.is_form(check, type: expected,
    form: program.type_form.slice_form)
    then
+  let value: nodes.node =
+    program.node_of(check,
+    place: found.first);
+  if equal(value.next,
+    nodes.no_node) then
+   check_fixed_text(edit check,
+     node: found.first) otherwise fail;
+   return;
+  end if
+  errors.clear(edit check);
+  errors.report(edit check,
+    key: "slice_position.result",
+    place: value.start);
   set expected to store.slice_of(
     edit check, element: store.u8_type);
-  set why to wants.plain(
-    kind: wants.want_kind.nothing);
  end if
  check_handled(edit check,
    value: found.first, expected, why,
    role: results.value_role.plain,
-   index_target: false) otherwise fail;
+   index_target: false,
+   held: results.value_place.other) otherwise fail;
+end function
+
+// The value a function that returns a
+// slice returns: fixed text, a string,
+// a constant or a call that gives a
+// slice; else slice_position.result,
+// as rust/src/body.rs fixed_text
+// checks it.
+function check_fixed_text
+  takes edit check: program.checker,
+  view node: nodes.node_id
+  fails program.name_error
+ let bytes: u64 =
+   store.slice_of(edit check,
+   element: store.u8_type);
+ let here: nodes.node =
+   program.node_of(check, place: node);
+ let why: wants.want =
+   wants.plain(
+   kind: wants.want_kind.returned);
+ if equal(here.kind,
+   nodes.node_kind.string) then
+  _ =
+    values.wanted_value(edit check,
+    node, declared: bytes, why);
+  results.check_held(edit check, node,
+    role: results.value_role.plain,
+    handled: false,
+    held: results.value_place.other);
+  errors.flush(
+    edit check) otherwise fail;
+  return;
+ end if
+ let type: u64 =
+   values.value_of(edit check, node,
+   expected: bytes);
+ results.check_held(edit check, node,
+   role: results.value_role.plain,
+   handled: false,
+   held: results.value_place.sliced);
+ if not_equal(type, store.unknown) then
+  let call: bool =
+    and(
+    equal(here.kind,
+    nodes.node_kind.call),
+    store.is_form(check, type,
+    form: program.type_form.slice_form));
+  if not(
+    or(call,
+    is_constant_path(check,
+    found: here))) then
+   errors.clear(edit check);
+   errors.report(edit check,
+     key: "slice_position.result",
+     place: here.start);
+  else_if and(not(call),
+    not(
+    store.array_passes(check, type,
+    wanted: bytes))) then
+   wants.mismatch(edit check,
+     actual: type, declared: bytes, why,
+     spot: here.start);
+  end if
+ end if
+ errors.flush(
+   edit check) otherwise fail;
+end function
+
+// Whether a path names a constant, or a
+// field of one.
+function is_constant_path
+  takes view check: program.checker,
+  view found: nodes.node returns bool
+ if not_equal(found.kind,
+   nodes.node_kind.path) then
+  return false;
+ end if
+ let root: u64 =
+   program.whole_token(check,
+   place: found.start);
+ if not_equal(
+   values.local_type(check, name: root),
+   store.none_here) then
+  return false;
+ end if
+ mutable item: u64 =
+   named.own_item(check, name: root);
+ mutable part: nodes.node_id =
+   found.first;
+ if equal(item, store.none_here) then
+  let target: u64 =
+    named.used_module(check,
+    name: root);
+  if or(equal(target, store.none_here),
+    equal(part, nodes.no_node)) then
+   return false;
+  end if
+  let first: nodes.node =
+    program.node_of(check, place: part);
+  set item to named.item_named(check,
+    owner: target,
+    name: program.whole_token(check,
+    place: first.start));
+  set part to first.next;
+ end if
+ if equal(item, store.none_here) then
+  return false;
+ end if
+ let root_item: program.item =
+   program.item_at(check, place: item);
+ if not_equal(root_item.kind,
+   nodes.node_kind.constant_item) then
+  return false;
+ end if
+ while not_equal(part, nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check, place: part);
+  if not_equal(here.kind,
+    nodes.node_kind.field_part) then
+   return false;
+  end if
+  set part to here.next;
+ end while
+ return true;
 end function
 
 // `fail`: a variant of the function's
@@ -534,7 +740,8 @@ function check_error_statement
     why: wants.plain(
     kind: wants.want_kind.nothing),
     role: results.value_role.plain,
-    index_target: false) otherwise fail;
+    index_target: false,
+    held: results.value_place.other) otherwise fail;
   return;
  end if
  check_handled(edit check,
@@ -543,7 +750,8 @@ function check_error_statement
    why: wants.plain(
    kind: wants.want_kind.error_value),
    role: results.value_role.plain,
-   index_target: false) otherwise fail;
+   index_target: false,
+   held: results.value_place.other) otherwise fail;
 end function
 
 // Whether a declaration's value is
@@ -702,7 +910,8 @@ function check_handled
   view expected: u64,
   view why: wants.want,
   view role: results.value_role,
-  view index_target: bool
+  view index_target: bool,
+  view held: results.value_place
   fails program.name_error
   recurses statement_depth
  if equal(value, nodes.no_node) then
@@ -742,8 +951,8 @@ function check_handled
     node: value, declared: expected,
     why);
  end if
- results.check_results(edit check,
-   node: value, role, handled);
+ results.check_held(edit check,
+   node: value, role, handled, held);
  errors.flush(
    edit check) otherwise fail;
  if not(handled) then
@@ -883,10 +1092,16 @@ function check_loop
   set type to element_type(edit check,
     node: found.first);
  end if
- results.check_results(edit check,
+ mutable over: results.value_place =
+   results.value_place.sliced;
+ if equal(next.kind,
+   nodes.node_kind.for_until) then
+  set over to results.value_place.other;
+ end if
+ results.check_held(edit check,
    node: found.first,
    role: results.value_role.plain,
-   handled: false);
+   handled: false, held: over);
  if equal(next.kind,
    nodes.node_kind.for_until) then
   results.check_results(edit check,

@@ -1484,6 +1484,10 @@ function part_type
    if equal(element, store.unknown) then
     return store.unknown;
    end if
+   if not_equal(found.next,
+     nodes.no_node) then
+    return store.unknown;
+   end if
    return store.slice_of(edit check,
      element);
   else
@@ -2282,6 +2286,19 @@ public function wanted_value
    expected: declared);
  let here: nodes.node =
    program.node_of(check, place: node);
+ let slice_named: bool =
+   and(
+   equal(why.kind,
+   wants.want_kind.declaration),
+   store.is_form(check, type: declared,
+   form: program.type_form.slice_form));
+ if and(
+   ends_in_slice(check, found: here),
+   not(slice_named)) then
+  keep_type(edit check, node,
+    type: store.unknown);
+  return store.unknown;
+ end if
  if equal(here.kind,
    nodes.node_kind.string) then
   let bytes: u64 =
@@ -2333,6 +2350,27 @@ public function slice_value
     spot: here.start);
  end if
  return type;
+end function
+
+// Whether a value is a path whose last
+// part is a slice, which where no slice
+// may be has no type.
+function ends_in_slice
+  takes view check: program.checker,
+  view found: nodes.node returns bool
+ if not_equal(found.kind,
+   nodes.node_kind.path) then
+  return false;
+ end if
+ let last: nodes.node_id =
+   last_part(check, path: found);
+ if equal(last, nodes.no_node) then
+  return false;
+ end if
+ let part: nodes.node =
+   program.node_of(check, place: last);
+ return equal(part.kind,
+   nodes.node_kind.slice_part);
 end function
 
 // Whether a value is a path that
@@ -3697,6 +3735,13 @@ public function other_value
   recurses value_depth
  let type: u64 =
    value_of(edit check, node, expected);
+ if ends_in_slice(check,
+   found: program.node_of(check,
+   place: node)) then
+  keep_type(edit check, node,
+    type: store.unknown);
+  return;
+ end if
  if store.widens(check, type,
    wanted: expected) then
   return;
@@ -4465,7 +4510,7 @@ end function
 // What a `make` names: the type it
 // makes, and the type whose fields it
 // gives.
-function made_types
+public function made_types
   takes edit check: program.checker,
   view callee: nodes.node
   returns program.range

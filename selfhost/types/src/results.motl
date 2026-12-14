@@ -12,6 +12,8 @@ use front.words;
 use names.errors;
 use names.named;
 use names.program;
+use names.views;
+use names.typing;
 use calls;
 use forms;
 use store;
@@ -28,6 +30,23 @@ public choice value_role
  discarded
 end choice
 
+// Where a statement holds its value,
+// for the slices in it: a `let` of a
+// slice, which may name one; another
+// `let` or `mutable`, whose value may
+// be a struct that holds one; a
+// `mutable` of a slice that takes a
+// region's memory; values a `for` goes
+// over, or fixed text returned, which
+// may be a slice; or anywhere else.
+public choice value_place
+ other
+ viewed
+ declared
+ taken
+ sliced
+end choice
+
 // The calls of the value at node, which
 // a statement holds in role; with
 // handled, a handler takes its error.
@@ -36,22 +55,159 @@ public function check_results
   view node: nodes.node_id,
   view role: value_role,
   view handled: bool
+ check_held(edit check, node, role,
+   handled, held: value_place.other);
+end function
+
+// The calls of the value at node, which
+// a statement holds in role at place
+// held, and where its slices are.
+public function check_held
+  takes edit check: program.checker,
+  view node: nodes.node_id,
+  view role: value_role,
+  view handled: bool,
+  view held: value_place
  if equal(node, nodes.no_node) then
   return;
  end if
  let found: nodes.node =
    program.node_of(check, place: node);
+ let slice_ok: bool =
+   or(equal(held, value_place.viewed),
+   equal(held, value_place.sliced));
  if equal(found.kind,
    nodes.node_kind.call) then
   check_call(edit check, node, found,
     top: true, role, handled);
+  check_made(edit check, found,
+    top_held: or(
+    or(equal(held, value_place.viewed),
+    equal(held, value_place.declared)),
+    equal(held, value_place.taken)),
+    taken: equal(held,
+    value_place.taken));
  end if
  if equal(found.kind,
    nodes.node_kind.path) then
   check_variant(edit check,
     path: found);
+  check_slices(edit check, path: found,
+    slice_ok);
  end if
  check_inside(edit check, found);
+end function
+
+// slice_position.value for each slice
+// of a path that isn't its last part,
+// or where no slice may be.
+function check_slices
+  takes edit check: program.checker,
+  view path: nodes.node,
+  view slice_ok: bool
+ mutable part: nodes.node_id =
+   path.first;
+ while not_equal(part, nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check, place: part);
+  if equal(here.kind,
+    nodes.node_kind.slice_part) then
+   let last: bool =
+     equal(here.next, nodes.no_node);
+   if not(and(slice_ok, last)) then
+    let high: nodes.node =
+      program.node_of(check,
+      place: here.last);
+    errors.clear(edit check);
+    errors.report(edit check,
+      key: "slice_position.value",
+      place: wrap_subtract(high.start,
+      1));
+   end if
+  end if
+  set part to here.next;
+ end while
+end function
+
+// A `make` of a struct that holds a
+// slice where none may be made, and
+// region_take where its memory isn't
+// taken: slice_position.make or
+// slice_position.take.
+function check_made
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view top_held: bool, view taken: bool
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let made: bool =
+   written.after_word(check,
+   owner: check.module,
+   place: found.start,
+   word: lexer.keyword.make_word);
+ if or(made,
+   values.is_literal_call(check,
+   callee)) then
+  if top_held then
+   return;
+  end if
+  let types: program.range =
+    values.made_types(edit check,
+    callee);
+  if not(
+    holds_slice(check,
+    type: types.first)) then
+   return;
+  end if
+  errors.clear(edit check);
+  errors.begin_value(edit check,
+    name: "struct");
+  type_text.put_type(edit check,
+    type: types.first);
+  errors.end_value(edit check);
+  errors.report(edit check,
+    key: "slice_position.make",
+    place: callee.start);
+  return;
+ end if
+ if taken then
+  return;
+ end if
+ if not(
+   values.is_call_of(check,
+   owner: check.module, found,
+   word: "region_take")) then
+  return;
+ end if
+ if not_equal(callee.first,
+   nodes.no_node) then
+  return;
+ end if
+ errors.clear(edit check);
+ errors.report(edit check,
+   key: "slice_position.take",
+   place: callee.start);
+end function
+
+// Whether type is a struct that holds a
+// slice.
+public function holds_slice
+  takes view check: program.checker,
+  view type: u64 returns bool
+ let entry: program.type_entry =
+   store.entry_of(check, type);
+ if not_equal(entry.form,
+   program.type_form.struct_form) then
+  return false;
+ end if
+ if equal(entry.item,
+   store.none_here) then
+  return false;
+ end if
+ return views.is_holder(check,
+   type: typing.of_item(check,
+   place: entry.item));
 end function
 
 // variant_data.missing: a path that
@@ -192,6 +348,16 @@ function check_inside
     nodes.node_kind.path) then
    check_variant(edit check,
      path: here);
+   if not_equal(found.kind,
+     nodes.node_kind.argument) then
+    check_slices(edit check, path: here,
+      slice_ok: false);
+   end if
+  end if
+  if equal(here.kind,
+    nodes.node_kind.argument) then
+   check_argument(edit check,
+     call: found, argument: here);
   end if
   if equal(here.kind,
     nodes.node_kind.call) then
@@ -199,10 +365,104 @@ function check_inside
      found: here, top: false,
      role: value_role.plain,
      handled: false);
+   check_made(edit check, found: here,
+     top_held: false, taken: false);
   end if
   check_inside(edit check, found: here);
   set child to here.next;
  end while
+end function
+
+// The value of an argument, a path,
+// whose last part may be a slice: as
+// any argument but `sink`, an
+// operation's given in a wrong count,
+// or one of `make` of no struct; as a
+// field's of a `make`, if the field is
+// a slice. Its parts' values are
+// checked inside it.
+function check_argument
+  takes edit check: program.checker,
+  view call: nodes.node,
+  view argument: nodes.node
+ let value: nodes.node =
+   program.node_of(check,
+   place: argument.first);
+ if not_equal(value.kind,
+   nodes.node_kind.path) then
+  return;
+ end if
+ check_slices(edit check, path: value,
+   slice_ok: slice_allowed(edit check,
+   call, argument));
+end function
+
+// Whether an argument of call may be a
+// slice.
+function slice_allowed
+  takes edit check: program.checker,
+  view call: nodes.node,
+  view argument: nodes.node returns bool
+ let callee: nodes.node =
+   program.node_of(check,
+   place: call.first);
+ let made: bool =
+   written.after_word(check,
+   owner: check.module,
+   place: call.start,
+   word: lexer.keyword.make_word);
+ let literal: bool =
+   values.is_literal_call(check,
+   callee);
+ if or(made, literal) then
+  if not(literal) then
+   return false;
+  end if
+  let types: program.range =
+    values.made_types(edit check,
+    callee);
+  mutable label: nodes.token_id =
+    argument.name;
+  if equal(label, nodes.no_token) then
+   let value: nodes.node =
+     program.node_of(check,
+     place: argument.first);
+   set label to value.start;
+  end if
+  let field: u64 =
+    written.field_type(edit check,
+    type: types.last,
+    name: program.whole_token(check,
+    place: label));
+  return store.is_form(check,
+    type: field,
+    form: program.type_form.slice_form);
+ end if
+ if equal(
+   calls.argument_mode(check, argument),
+   lexer.keyword.sink_word) then
+  return false;
+ end if
+ if not_equal(callee.first,
+   nodes.no_node) then
+  return true;
+ end if
+ let run: program.range =
+   program.bytes_at(check,
+   place: program.whole_token(check,
+   place: callee.start));
+ let entry: u64 =
+   forms.entry_named(check, run);
+ if equal(entry, store.none_here) then
+  return true;
+ end if
+ if not_equal(forms.kind_of(entry),
+   forms.built_in_kind.shared) then
+  return true;
+ end if
+ return equal(
+   values.arguments_of(check,
+   found: call), forms.arity_of(entry));
 end function
 
 // How deep values go here.

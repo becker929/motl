@@ -216,10 +216,6 @@ function check_constant
    top: true, owner: found.name);
  errors.flush(
    edit check) otherwise fail;
- places.check_values(edit check,
-   node: found.last);
- errors.flush(
-   edit check) otherwise fail;
  if is_open_array(type) then
   let size: u64 =
     values.inferred_length(check,
@@ -242,6 +238,10 @@ function check_constant
     key: "not_constant",
     place: spot) otherwise fail;
  end if
+ places.check_values(edit check,
+   node: found.last);
+ errors.flush(
+   edit check) otherwise fail;
  errors.clear(edit check);
  let declared_type: u64 =
    values.constant_type(edit check,

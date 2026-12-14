@@ -116,6 +116,8 @@ Decided 9 Dec. Phases 0 to 6 were epoch 1. It asked whether a strict, wordy lang
 | 5. C | The C emitter | Its C is byte for byte the Rust compiler's, for every corpus program |
 | 6. Fixed point | The compiler compiles itself | Compiling itself twice gives the same output |
 
+**Stage 3, 13 Dec.** Every type error of `motlc types` matches in the comparison (`make selfhost-types`), on the corpus and on mutated copies of it: 95% of inputs are compared in full, with 0 differences on seeds 1 to 3. The rest stop first at a proof (stage 4). One type error waits for the proofs: `unhandled_error.set_index`, since only a proof says whose handler a `set` has. Stacked pull requests #58 to #65; Claude's defaults are in DECISIONS.md, "Stage 3 defaults". The reading gate is Anthony's.
+
 **Reading is a gate too.** Every stage keeps the phone form: 40 columns, flat code, inner results named with `let`. Each file opens with a comment saying what it does, in plain words. At the end of each stage, Anthony reads a function or two on his phone. If he can't follow one, it is rewritten.
 
 **What waits.** Warping, plug-in instruments, and comparing `effects` with Live's plug-ins. The engine keeps working; epoch 2 changes the language only where the compiler needs it.
