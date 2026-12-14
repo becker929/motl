@@ -222,8 +222,14 @@ public function check_main
   if is_main_module(check) then
    check_main_function(
      edit check) otherwise fail;
+   return;
   end if
  end for
+ if check.main_wanted then
+  errors.clear(edit check);
+  errors.stop_in_settings(edit check,
+    key: "missing_main") otherwise fail;
+ end if
 end function
 
 // Whether the module being checked is

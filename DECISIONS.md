@@ -132,6 +132,20 @@ Stage 3 began the type checks in MotL (`selfhost/types`, 10 Dec): part 1, the ty
 | Whose handler it is when a value ends in an index | Wait for the proofs; take the index's until a proof says it is in range | The index's, for now: with no proofs yet, an index is never proven, so a handler after `values at index` handles the index. `bad_else.not_fallible` for a proven index waits for stage 4 | Built |
 | Where the special built-ins check their arguments | One function each, as now; one table-driven check | One function each, as `rust/src/body.rs` `special` and `queue_call` have them, so a difference points at one place. `region_take` and the queue and table calls go through `argument_checked`, as Rust's go through `fixed_args` | Built |
 
+### Stage 4 defaults
+
+**Taken 14 Dec 2026.** These continue the stage 3 defaults: Claude's own choices, recorded so Anthony can read and overturn them.
+
+| Decision | Options | Default | Status |
+| --- | --- | --- | --- |
+| What stage 4's gate compares against | The `.err` files alone; motlc too | Both. A hidden `motlc check INPUT` prints a build's first error, or nothing. `motlnames --check` does the same in MotL. `tools/selfhost_proofs.py` compares the two on every program, package and mutated copy, and counts the `.err` files as the gate | Built |
+| Whether a single file needs `main` | Only for a build; for every check | Only for a build, as `motlc check` does. `motlc types` and `motlnames --types` still take a file without `main`. A package needs `main` when its `motl.toml` says `kind = "program"`. With no main module, the error is at `motl.toml:1:1`, as in Rust | Built |
+| Where the index proofs live | In the checker, as Rust keeps them; rebuilt from the tree for each index | In the checker: a stack of proofs in `check.proofs`, and what each `let` keeps in `check.kept`. A block marks the stack and restores it at its end | Built |
+| How the handle walk keeps its state | A tree of states; one list, copied for each branch | One list in `check.walk`, four numbers a handle. A branch walks a copy at the end of the list, and the branch that wins is copied back. This is how `rust/src/handles.rs` clones its `Vec`, so the two walk in the same order | Built |
+| Where the walk runs | Inside the statement checks; after them | After them, as in Rust: the walk runs once a body's statements pass. So a walk error loses to any name error in the same function, except an unused local, which comes later | Built |
+| Lends to a struct that holds slices | Their own list; a flag on the views list | A `lent` flag on `program.slice_holder`. `exclusive_access.lent` and `.holder` come from the names pass, as `not_assignable.named_slice` does | Built |
+| A parse or package error under `--check` | Print it in full; hand it back as `not a name error: CODE` | Hand it back, as `--types` does. The front packages' own harnesses check those errors in full, so `selfhost_proofs.py` compares only the code | Built |
+
 ## v0.7: phase 6, retiring Live
 
 **Taken 9 Dec 2026.** Anthony asked Claude to go on through the plan on its own defaults (ROADMAP.md). Every v0.7 row below is Claude's default. Phase 6 asks for one zpkt track made end to end without Live. A survey of zpkt (9 Dec) ranked what its seven steps still need from Live: audio clips (step I, collage, and step III, arrange), insert effects with groups, buses and sidechain (steps IV and V), warping, a chain on the main (step VI), real instruments, each pad's own processing, more automation targets, larger limits, and resampling.

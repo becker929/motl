@@ -11,6 +11,7 @@ use front.lexer;
 use front.nodes;
 use arms;
 use calls;
+use handles;
 use names.errors;
 use names.named;
 use names.program;
@@ -204,6 +205,10 @@ public function check_body
  let ends: bool =
    check_statements(edit check,
    first: found.first) otherwise fail;
+ errors.flush(
+   edit check) otherwise fail;
+ handles.walk_body(edit check, unit,
+   body: found) otherwise fail;
  let result: bool = has_result(check);
  if or(ends, not(result)) then
   return;

@@ -45,7 +45,10 @@ PROOFS = ('not_realtime', 'not_realtime.function', 'not_realtime.memory', 'not_r
           'not_realtime.recurses', 'not_realtime.together', 'exclusive_access', 'exclusive_access.together',
           'together_call.result', 'together_call.builtin', 'handle_copy', 'handle_copy.source',
           'unproven_index', 'unproven_index.changeable', 'unproven_index.constant', 'unproven_index.expression',
-          'unhandled_error.set_index', 'exclusive_access.holder', 'exclusive_access.lent')
+          'unhandled_error.set_index', 'exclusive_access.holder', 'exclusive_access.lent',
+          'handle_not_closed', 'handle_used_after_close', 'handle_used_after_close.slice',
+          'handle_used_after_close.holder', 'handle_maybe_closed', 'handle_maybe_closed.short_circuit',
+          'handle_closed_in_loop')
 
 
 def is_proof(key):
@@ -114,6 +117,13 @@ def compare(motlnames, path):
     else:
         found = ('error', 'status %d' % theirs[2])
     mine = check([motlnames, '--check', path])
+    stopped = re.match(rb'not a name error: ([a-z_]+)', mine[0])
+    if mine[2] == 3 and stopped:
+        # A parse or package error, which motlnames leaves to the front
+        # packages' own harnesses: only its code is compared.
+        code = stopped.group(1).decode()
+        same = theirs[2] == 1 and selfhost_names.code_of(theirs[1]) == code
+        return ('stopped', code), None if same else (path, 'code', mine[0], theirs[1])
     return found, selfhost_names.differs(mine, theirs, path)
 
 
@@ -142,8 +152,11 @@ def main(argv):
     motlnames = selfhost_names.build()
     files = [f for f in selfhost_front.programs() if f.endswith('.motl')]
     corpus = [f for f in files if f.startswith(os.path.join(ROOT, 'corpus'))]
+    folders = selfhost_names.packages()
     scratch = tempfile.mkdtemp(prefix='selfhost-proofs-')
     made = []
+    for index, folder in enumerate(folders):
+        made += selfhost_names.package_mutants(folder, index, seed, scratch)
     for index, path in enumerate(corpus):
         made += selfhost_fmt.mutants(path, index, seed, scratch)
         made += selfhost_names.name_mutants(path, index, seed, scratch)
@@ -153,7 +166,7 @@ def main(argv):
     with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as pool:
         pairs = err_files()
         gate = list(pool.map(lambda p: err_matches(motlnames, p), pairs))
-        results = list(pool.map(lambda p: compare(motlnames, p), files + made))
+        results = list(pool.map(lambda p: compare(motlnames, p), files + folders + made))
     seconds = time.perf_counter() - start
     missed = [program for (program, _), ok in zip(pairs, gate) if not ok]
     wrong = [w for _, w in results if w]
@@ -173,11 +186,12 @@ def main(argv):
     beyond = sum(1 for (k, _), _ in results if k == 'beyond')
     total = len(results)
     print('the gate: %d of %d .err files match' % (len(pairs) - len(missed), len(pairs)))
-    print('motlnames --check: %d programs and %d mutated copies: compared in full %d of %d (%d%%); %d stop first'
-          ' at a proof not built yet; %d differ from motlc check (%.1f s)'
-          % (len(files), len(made), total - beyond, total, round(100 * (total - beyond) / max(total, 1)), beyond,
+    print('motlnames --check: %d programs, %d packages and %d mutated copies: compared in full %d of %d (%d%%);'
+          ' %d stop first at a proof not built yet; %d differ from motlc check (%.1f s)'
+          % (len(files), len(folders), len(made), total - beyond, total, round(100 * (total - beyond) / max(total, 1)), beyond,
              len(wrong), seconds))
-    shutil.rmtree(scratch, ignore_errors=True)
+    if not os.environ.get('KEEP'):
+        shutil.rmtree(scratch, ignore_errors=True)
     return 1 if wrong or missed else 0
 
 

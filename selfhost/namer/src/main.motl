@@ -216,7 +216,8 @@ function check_file
  let package_made: program.package =
    make program.package(
    lexicons: all_lexicons, first: true,
-   name: empty, glossary: empty, used);
+   runs: true, name: empty,
+   glossary: empty, used);
  let packages: array 1 of program.package =
    fill(value: package_made);
  let read: program.loaded =

@@ -136,3 +136,19 @@ proven: shown to be true
 unproven: not shown to be true
 guard: a condition that proves what it guards
 changeable: that can change
+walk: go over a body's statements in order, as the handle checks do
+state: the handles in reach and which are closed, at one point of a walk
+differ: be unlike, as two lists of handles that don't agree
+give: hand a value over, as a handle given up by sink
+either: one of two, like and or or
+forget: stop keeping something
+branches: the ways an if or a match can go
+leaving: going out of a function, as by return
+snapshot: a copy kept of how things were at one point
+fresh: newly made, like a copy just taken
+opening: the first part, like a call's name and its parenthesis
+ending: the last part, like what follows a call's arguments
+chosen: picked from several
+closing: whether a use closes a handle
+keyword: a word of the language, which can't name anything
+was: how something stood before

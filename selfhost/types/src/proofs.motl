@@ -669,9 +669,12 @@ function add_one_bound
  end while
  mutable bound_number: u64 =
    store.none_here;
+ let here: program.module =
+   program.current(check);
  let type: u64 =
    got(list: check.node_types,
-   place: convert value to u64);
+   place: add(here.nodes,
+   convert value to u64));
  if store.is_form(check, type,
    form: program.type_form.array_form)
    then

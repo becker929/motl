@@ -106,6 +106,16 @@ public function check_modules
    count: multiply(room, 6)) otherwise
   exit(code: 2);
  end otherwise
+ mutable walk: slice of u64 =
+   region_take(edit memory,
+   count: multiply(room, 8)) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable slice_roots: slice of u64 =
+   region_take(edit memory,
+   count: multiply(room, 3)) otherwise
+  exit(code: 2);
+ end otherwise
  mutable check: program.checker =
    make program.checker(text: read.text,
    tokens: read.tokens, tree: read.tree,
@@ -132,11 +142,13 @@ public function check_modules
    result_type: 0, fails_type: 0,
    failure_type: 0, loop_count: 0,
    main_wanted: and(is_check_flag(),
-   read.single), edit proofs,
+   runs(read)), edit proofs,
    proof_count: 0, edit kept,
    kept_count: 0,
    handled_path: program.none_here,
-   index_handled: false);
+   index_handled: false, edit walk,
+   walk_top: 0, edit slice_roots,
+   root_count: 0);
  return run_checks(edit check, pending,
    ended);
 end function
@@ -250,6 +262,18 @@ function check_all_steps
   return 1;
  end if
  return 0;
+end function
+
+// Whether the package checked is a
+// program, which needs `main`.
+function runs
+  takes view read: program.loaded
+  returns bool
+ let found: program.package =
+   read.packages at 0 otherwise
+  return false;
+ end otherwise
+ return found.runs;
 end function
 
 // Whether the first argument is
