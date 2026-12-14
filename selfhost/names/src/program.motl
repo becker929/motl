@@ -50,6 +50,7 @@ public struct package
  lexicons: array 8 of bool
  first: bool
  runs: bool
+ budget: u64
  name: range
  glossary: range
  used: array 32 of bool

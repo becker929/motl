@@ -126,3 +126,4 @@ lent: given to a struct by edit, so reached only through it
 lends: whether an argument passes its root by edit
 walk: go over a body's statements in order, as the handle checks do
 c: the language C, which MotL compiles to
+budget: the stack a package's motl.toml gives its threads

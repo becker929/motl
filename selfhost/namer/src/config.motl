@@ -33,6 +33,7 @@ public struct settings
  lexicons: array 8 of bool
  uses: array 16 of program.range
  use_count: u64
+ budget: u64
 end struct
 
 // The keys of motl.toml, in order.
@@ -69,8 +70,8 @@ public function read_settings
    stopped: stop.none_stop, runs: true,
    name: run, line: 0,
    lexicons: fill(value: false),
-   uses: fill(value: run),
-   use_count: 0);
+   uses: fill(value: run), use_count: 0,
+   budget: 1_048_576);
  if has_byte(text, run,
    letter: '\t') then
   set found.stopped to
@@ -283,7 +284,10 @@ function read_budget
   edit found: settings
  if not(good_budget(text, value)) then
   set found.stopped to stop.bad_config;
+  return;
  end if
+ set found.budget to
+   budget_of(text, value);
 end function
 
 // `name = "NAME"`: a quoted name.
@@ -956,4 +960,19 @@ function is_word_at
  end if
  return is_word_letter(
    letter: byte_of(text, place));
+end function
+
+// The number a good stack budget is.
+function budget_of
+  takes view text: slice of u8,
+  view value: program.range returns u64
+ mutable total: u64 = 0;
+ for place in value.first until value.last
+   do
+  let letter: u8 = byte_of(text, place);
+  set total to add(multiply(total, 10),
+    convert subtract(letter,
+    '0') to u64);
+ end for
+ return total;
 end function

@@ -301,6 +301,10 @@ public function begin_line_in
   put_byte(edit check, edit out, where,
     letter);
  end for
+ if not(check.single) then
+  put_module_file(edit check, edit out,
+    where);
+ end if
  put(edit check, edit out, where,
    bytes: "\"\n");
  for step in 0 until out.indent do
@@ -602,4 +606,46 @@ function shrink
    set out.body_size to
      subtract(out.body_size, count);
  end match
+end function
+
+// In a package, `/` unless the path
+// given ends with one, then the file of
+// the module being written, from the
+// package's folder.
+function put_module_file
+  takes edit check: program.checker,
+  edit out: emitter, view where: part
+ let size: u64 =
+   length(values: out.line_path);
+ mutable ends_with_separator: bool =
+   false;
+ if greater(size, 0) then
+  let last: u8 =
+    out.line_path at subtract(size,
+    1) otherwise
+   return;
+  end otherwise
+  set ends_with_separator to
+    equal(last, '/');
+ end if
+ if not(ends_with_separator) then
+  put_byte(edit check, edit out, where,
+    letter: '/');
+ end if
+ let here: program.module =
+   program.current(check);
+ for place in here.file.first until here.file.last
+   do
+  let letter: u8 =
+    check.paths at place otherwise
+   return;
+  end otherwise
+  if or(equal(letter, '"'),
+    equal(letter, '\\')) then
+   put_byte(edit check, edit out, where,
+     letter: '\\');
+  end if
+  put_byte(edit check, edit out, where,
+    letter);
+ end for
 end function

@@ -968,8 +968,12 @@ function is_handled_value
    then
   return true;
  end if
- return equal(found.kind,
-   nodes.node_kind.call);
+ if not_equal(found.kind,
+   nodes.node_kind.call) then
+  return false;
+ end if
+ return operands.is_failing_call(check,
+   found);
 end function
 
 // A path whose last index runs the
@@ -1633,8 +1637,12 @@ function put_together
  writing.put_number(edit check,
    edit out, where, value: count);
  writing.put(edit check, edit out,
-   where,
-   bytes: "), UINT64_C(1064960));");
+   where, bytes: "), UINT64_C(");
+ writing.put_number(edit check,
+   edit out, where,
+   value: stack_budget(check));
+ writing.put(edit check, edit out,
+   where, bytes: "));");
  writing.end_line(edit check, edit out);
 end function
 
@@ -1947,4 +1955,16 @@ function put_task
  writing.put(edit check, edit out,
    where, bytes: ");\n}\n");
  set out.indent to indent;
+end function
+
+// The stack each task gets: the first
+// package's budget and the reserve.
+function stack_budget
+  takes view check: program.checker
+  returns u64
+ let first: program.package =
+   check.packages at 0 otherwise
+  return 1_064_960;
+ end otherwise
+ return add(first.budget, 16_384);
 end function

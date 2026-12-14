@@ -48,7 +48,7 @@ end struct
 
 // How many arguments a call may have
 // here.
-constant most_arguments: u64 = 16;
+constant most_arguments: u64 = 64;
 
 // The names of the operations the
 // runtime checks, by their C names
@@ -329,7 +329,11 @@ function put_literal_in
    writing.put(edit check, edit out,
      where, bytes: "-");
   end if
-  for place in token.first until token.last
+  let float_run: program.range =
+    program.bytes_at(check,
+    place: program.whole_token(check,
+    place: digits.start));
+  for place in float_run.first until float_run.last
     do
    let letter: u8 =
      check.text at place otherwise
@@ -349,11 +353,10 @@ function put_literal_in
  mutable value: u64 = 0;
  if equal(token.kind,
    lexer.token_kind.character) then
-  set value to lexer.character_value(
-    text: check.text, found: token);
+  set value to
+    character_of(check, token);
  else
-  set value to lexer.integer_value(
-    text: check.text, found: token);
+  set value to integer_of(check, token);
  end if
  put_integer_in(edit check, edit out,
    where,
@@ -1020,7 +1023,7 @@ end function
 
 // Room for a call's arguments.
 struct argument_list
- values: array 16 of operand
+ values: array 64 of operand
  count: u64
 end struct
 
@@ -1780,14 +1783,16 @@ function is_zero
     return false;
    end if
    return equal(
-     lexer.integer_value(
-     text: check.text, found: token),
-     0);
+     integer_of(check, token), 0);
   when nodes.node_kind.truth then
    return equal(token.word,
      lexer.keyword.false_word);
   when nodes.node_kind.float then
-   for place in token.first until token.last
+   let float_run: program.range =
+     program.bytes_at(check,
+     place: program.whole_token(check,
+     place: found.start));
+   for place in float_run.first until float_run.last
      do
     let letter: u8 =
       check.text at place otherwise
@@ -4157,8 +4162,7 @@ function depth_value
    place: found.start);
  if equal(token.kind,
    lexer.token_kind.integer) then
-  return lexer.integer_value(
-    text: check.text, found: token);
+  return integer_of(check, token);
  end if
  let item: u64 =
    named.own_item(check,
@@ -4184,9 +4188,8 @@ function depth_value
    place: named.token_in(check,
    owner: named_item.module,
    place: value.start));
- return lexer.integer_value(
-   text: check.text,
-   found: value_token);
+ return integer_of(check,
+   token: value_token);
 end function
 
 // The depth a call of item passes, if
@@ -4511,4 +4514,96 @@ public function job_argument
    mode: mode_at(header, place),
    parameter_type: type_of_parameter(
    header, place));
+end function
+
+// The value of a whole number token of
+// the module being written.
+public function integer_of
+  takes view check: program.checker,
+  view token: lexer.token returns u64
+ let here: program.module =
+   program.current(check);
+ return lexer.integer_value(
+   text: check.text from here.text.first until here.text.last,
+   found: token);
+end function
+
+// The value of a character token of the
+// module being written.
+function character_of
+  takes view check: program.checker,
+  view token: lexer.token returns u64
+ let here: program.module =
+   program.current(check);
+ return lexer.character_value(
+   text: check.text from here.text.first until here.text.last,
+   found: token);
+end function
+
+// The built-ins written by name that
+// can fail.
+constant failing_specials: array of u8 =
+  bytes_of(
+  text: "region_take queue_create queue_send table_create table_put");
+
+// Whether the call found can fail: a
+// function with an error choice, or a
+// built-in that fails.
+public function is_failing_call
+  takes view check: program.checker,
+  view found: nodes.node returns bool
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ if values.is_literal_call(check,
+   callee) then
+  return false;
+ end if
+ let item: u64 =
+   naming.called_item(check, found);
+ if not_equal(item,
+   store.none_here) then
+  let named_item: program.item =
+    program.item_at(check, place: item);
+  let node: nodes.node =
+    named.item_node(check, place: item);
+  mutable child: nodes.node_id =
+    node.first;
+  while not_equal(child,
+    nodes.no_node) do
+   let here: nodes.node =
+     named.node_of(check,
+     owner: named_item.module,
+     place: child);
+   if equal(here.kind,
+     nodes.node_kind.error_type) then
+    return true;
+   end if
+   set child to here.next;
+  end while
+  return false;
+ end if
+ let spot: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ if not_equal(
+   words_place(check, spot,
+   list: failing_specials),
+   store.none_here) then
+  return true;
+ end if
+ let entry: u64 =
+   forms.entry_named(check,
+   run: program.bytes_at(check,
+   place: spot));
+ if equal(entry, store.none_here) then
+  return false;
+ end if
+ if not_equal(forms.kind_of(entry),
+   forms.built_in_kind.fixed) then
+  return false;
+ end if
+ return not_equal(
+   forms.fixed_failure(entry),
+   store.none_here);
 end function

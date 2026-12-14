@@ -21,11 +21,24 @@ use naming;
 use operands;
 use writing;
 
-// The stack a file's `main` gets: the
-// budget of a single file, 1 MiB, and
-// the reserve, 16 KiB (SPEC.md section
-// 14.2).
-constant single_stack: u64 = 1_064_960;
+// The stack reserve added to a
+// package's budget, 16 KiB (SPEC.md
+// section 14.2).
+constant stack_reserve: u64 = 16_384;
+
+// The stack `main` and each task gets:
+// the first package's budget and the
+// reserve.
+public function stack_of
+  takes view check: program.checker
+  returns u64
+ let first: program.package =
+   check.packages at 0 otherwise
+  return add(1_048_576, stack_reserve);
+ end otherwise
+ return add(first.budget,
+   stack_reserve);
+end function
 
 // Writes the C program of the checked
 // program, whose one file is named
@@ -50,13 +63,6 @@ public function emit_c
    code: 0, code_type: 0, code_data: 0,
    data_failure: false, current: 0,
    deep: false, audio: false);
- if not(check.single) then
-  writing.miss(edit out,
-    what: writing.gap.header_gap,
-    spot: 0);
-  print_missing(check, out);
-  return 4;
- end if
  let root: u64 = main_item(edit check);
  if equal(root, program.none_here) then
   writing.miss(edit out,
@@ -161,7 +167,7 @@ function print_program
    text: "int main(int argc, char **argv) {\n    motl_start();\n    motl_arguments(argc, argv);\n    struct t_0job0 t_0job = { 0 };\n");
  print(
    text: "    motl_task t_0main[1] = { { t_0task0, &t_0job } };\n    motl_together(t_0main, UINT64_C(1), UINT64_C(");
- print_u64(value: single_stack);
+ print_u64(value: stack_of(check));
  print(
    text: "));\n    return motl_finish();\n}\n");
 end function

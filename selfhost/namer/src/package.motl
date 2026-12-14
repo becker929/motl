@@ -1244,6 +1244,7 @@ function package_of
    return make program.package(
      lexicons: found.settings.lexicons,
      first, runs: found.settings.runs,
+     budget: found.settings.budget,
      name: found.name,
      glossary: found.glossary, used);
   end otherwise
@@ -1251,6 +1252,7 @@ function package_of
    return make program.package(
      lexicons: found.settings.lexicons,
      first, runs: found.settings.runs,
+     budget: found.settings.budget,
      name: found.name,
      glossary: found.glossary, used);
   end otherwise
@@ -1258,6 +1260,7 @@ function package_of
  return make program.package(
    lexicons: found.settings.lexicons,
    first, runs: found.settings.runs,
+   budget: found.settings.budget,
    name: found.name,
    glossary: found.glossary, used);
 end function
