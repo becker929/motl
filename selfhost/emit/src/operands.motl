@@ -8,6 +8,7 @@
 use front.lexer;
 use front.nodes;
 use front.words;
+use names.named;
 use names.program;
 use types.store;
 use types.values;
@@ -613,17 +614,24 @@ public function place_of
  while not_equal(part, last) do
   let here: nodes.node =
     program.node_of(check, place: part);
-  if not_equal(here.kind,
-    nodes.node_kind.index_part) then
-   writing.miss(edit out,
-     what: writing.gap.value_gap,
-     spot: program.whole_token(check,
-     place: here.start));
-   return nothing();
+  if equal(here.kind,
+    nodes.node_kind.field_part) then
+   set now to field_of(edit check,
+     edit out, base: now, found: here,
+     spot);
+  else
+   if not_equal(here.kind,
+     nodes.node_kind.index_part) then
+    writing.miss(edit out,
+      what: writing.gap.value_gap,
+      spot: program.whole_token(check,
+      place: here.start));
+    return nothing();
+   end if
+   set now to index_of(edit check,
+     edit out, base: now,
+     index: here.first, spot);
   end if
-  set now to index_of(edit check,
-    edit out, base: now,
-    index: here.first, spot);
   set part to here.next;
  end while
  return now;
@@ -974,6 +982,14 @@ function put_call
   view node: nodes.node_id
   returns operand fails writing.gap
   recurses value_depth
+ let callee_node: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ if values.is_literal_call(check,
+   callee: callee_node) then
+  return struct_literal(edit check,
+    edit out, found, node);
+ end if
  let item: u64 =
    naming.called_item(check, found);
  if not_equal(item,
@@ -2378,6 +2394,134 @@ function float_operation
   put_operand(edit check, edit out,
     found: other);
  end if
+ end_statement(edit check, edit out);
+ return made;
+end function
+
+// base's field named by part found:
+// `.v_name`, of the field's type.
+function field_of
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view base: operand,
+  view found: nodes.node, view spot: u64
+  returns operand
+ if not(
+   c_types.is_own_struct(check,
+   type: base.type)) then
+  writing.miss(edit out,
+    what: writing.gap.value_gap, spot);
+  return nothing();
+ end if
+ let name: u64 =
+   program.whole_token(check,
+   place: found.start);
+ let field_type: u64 =
+   written.field_type(edit check,
+   type: base.type, name);
+ let first: u64 = text_start(out);
+ put_text_operand(edit check, edit out,
+   found: base);
+ put_text(edit check, edit out,
+   bytes: ".v_");
+ writing.put_run(edit check, edit out,
+   where: writing.part.scratch_part,
+   run: program.bytes_at(check,
+   place: name));
+ return text_from(out, first,
+   type: field_type);
+end function
+
+// `make name(...)` of a struct: each
+// field's value, a slice as the struct
+// a slice field holds, then a
+// temporary made of them.
+function struct_literal
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node,
+  view node: nodes.node_id
+  returns operand recurses value_depth
+ let type: u64 = type_at(check, node);
+ let spot: u64 =
+   program.whole_token(check,
+   place: found.start);
+ if not(
+   c_types.is_own_struct(check,
+   type)) then
+  writing.miss(edit out,
+    what: writing.gap.value_gap, spot);
+  return nothing();
+ end if
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let start: program.range =
+   written.first_field(check, type);
+ mutable field: nodes.node_id =
+   truncate start.last to nodes.node_id;
+ mutable list: argument_list =
+   make argument_list(
+   values: fill(value: nothing()),
+   count: 0);
+ mutable argument: nodes.node_id =
+   callee.next;
+ while not_equal(argument,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: argument);
+  mutable value: operand = nothing();
+  if not_equal(field,
+    nodes.no_node) then
+   let declared: nodes.node =
+     named.node_of(check,
+     owner: start.first, place: field);
+   let field_type: u64 =
+     written.full_type(edit check,
+     owner: start.first,
+     node: declared.last);
+   if store.is_form(check,
+     type: field_type,
+     form: program.type_form.slice_form)
+     then
+    set value to slice_argument(
+      edit check, edit out,
+      node: here.first,
+      changing: c_types.is_edit_field(
+      check, owner: start.first,
+      found: declared));
+   else
+    set value to snapshot(edit check,
+      edit out,
+      value: put_value(edit check,
+      edit out, node: here.first),
+      node: here.first,
+      later_call: has_call_after(check,
+      first: here.next));
+   end if
+   set field to declared.next;
+  end if
+  set list.values at list.count to
+    value otherwise
+   writing.miss(edit out,
+     what: writing.gap.value_gap, spot);
+   return nothing();
+  end otherwise
+  set list.count to add(list.count, 1);
+  set argument to here.next;
+ end while
+ let made: operand =
+   begin_temp(edit check, edit out,
+   type, spot);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "{ ");
+ put_arguments(edit check, edit out,
+   list);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: " }");
  end_statement(edit check, edit out);
  return made;
 end function

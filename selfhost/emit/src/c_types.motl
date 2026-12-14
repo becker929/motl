@@ -9,8 +9,12 @@
 // numbers each: the kind of key, the
 // type it is for, and the numbered in
 // its name.
+use front.lexer;
+use front.nodes;
+use names.named;
 use names.program;
 use types.store;
+use types.written;
 use naming;
 use writing;
 
@@ -29,6 +33,9 @@ constant struct_key: u64 = 3;
 constant changing_key: u64 = 4;
 
 constant choice_key: u64 = 5;
+
+// How deep a type's definitions go.
+constant type_depth: u64 = 101;
 
 // How many numbers an entry takes.
 constant entry_size: u64 = 3;
@@ -137,6 +144,7 @@ public function put_c_type
   edit out: writing.emitter,
   view where: writing.part,
   view type: u64, view spot: u64
+  recurses type_depth
  define_all(edit check, edit out, type,
    spot);
  put_type_name(edit check, edit out,
@@ -150,6 +158,7 @@ function define_all
   takes edit check: program.checker,
   edit out: writing.emitter,
   view type: u64, view spot: u64
+  recurses type_depth
  let base: u64 =
    multiply(check.item_count, 2);
  mutable count: u64 = 0;
@@ -186,15 +195,9 @@ function define_all
     push_work(edit check, base, count,
       type: next, done: true);
     set count to add(count, 1);
-    let inner: u64 =
-      part_of(edit check, edit out,
-      type: next, kind, spot);
-    if not_equal(inner,
-      store.none_here) then
-     push_work(edit check, base, count,
-       type: inner, done: false);
-     set count to add(count, 1);
-    end if
+    set count to push_parts(edit check,
+      edit out, base, count, type: next,
+      kind, spot);
    end if
   end if
  end while
@@ -217,22 +220,143 @@ function push_work
  end otherwise
 end function
 
-// The one type the definition of type
-// names: an array's, a slice's or an
-// optional's. A struct or a choice
-// isn't emitted yet.
-function part_of
+// Puts the types the definition of
+// type names on the work list from
+// count, the first last so it is
+// defined first: an array's, a slice's
+// or an optional's element, a struct's
+// fields. How many are on the list
+// after.
+function push_parts
   takes edit check: program.checker,
   edit out: writing.emitter,
+  view base: u64, view count: u64,
   view type: u64, view kind: u64,
   view spot: u64 returns u64
- if or(equal(kind, struct_key),
-   equal(kind, choice_key)) then
+ if equal(kind, choice_key) then
+  if has_data(check, type) then
+   writing.miss(edit out,
+     what: writing.gap.value_gap, spot);
+  end if
+  return count;
+ end if
+ if not_equal(kind, struct_key) then
+  push_work(edit check, base, count,
+    type: store.inner_of(check, type),
+    done: false);
+  return add(count, 1);
+ end if
+ if not(is_own_struct(check, type)) then
   writing.miss(edit out,
     what: writing.gap.value_gap, spot);
-  return store.none_here;
+  return count;
  end if
- return store.inner_of(check, type);
+ let start: program.range =
+   written.first_field(check, type);
+ mutable field: nodes.node_id =
+   truncate start.last to nodes.node_id;
+ mutable now: u64 = count;
+ while not_equal(field,
+   nodes.no_node) do
+  let found: nodes.node =
+    named.node_of(check,
+    owner: start.first, place: field);
+  push_work(edit check, base,
+    count: now,
+    type: written.full_type(edit check,
+    owner: start.first,
+    node: found.last), done: false);
+  set now to add(now, 1);
+  set field to found.next;
+ end while
+ reverse_work(edit check, base,
+   first: count, last: now);
+ return now;
+end function
+
+// Reverses the work list from first
+// until last.
+function reverse_work
+  takes edit check: program.checker,
+  view base: u64, view first: u64,
+  view last: u64
+ mutable low: u64 = first;
+ mutable high: u64 = last;
+ while greater(high, add(low, 1)) do
+  set high to subtract(high, 1);
+  let one: u64 =
+    add(base, multiply(low, 2));
+  let other: u64 =
+    add(base, multiply(high, 2));
+  let kept: u64 =
+    check.walk at one otherwise
+   return;
+  end otherwise
+  let moved: u64 =
+    check.walk at other otherwise
+   return;
+  end otherwise
+  set check.walk at one to
+    moved otherwise
+   return;
+  end otherwise
+  set check.walk at other to
+    kept otherwise
+   return;
+  end otherwise
+  set low to add(low, 1);
+ end while
+end function
+
+// Whether type is a struct the program
+// declares, not a built-in one or a
+// variant's data.
+public function is_own_struct
+  takes view check: program.checker,
+  view type: u64 returns bool
+ let found: program.type_entry =
+   store.entry_of(check, type);
+ return and(
+   equal(found.form,
+   program.type_form.struct_form),
+   not_equal(found.item,
+   store.none_here));
+end function
+
+// Whether a choice has a variant with
+// data, which makes it a C struct.
+public function has_data
+  takes view check: program.checker,
+  view type: u64 returns bool
+ let found: program.type_entry =
+   store.entry_of(check, type);
+ if equal(found.item,
+   store.none_here) then
+  return false;
+ end if
+ let item: program.item =
+   program.item_at(check,
+   place: found.item);
+ let node: nodes.node =
+   named.item_node(check,
+   place: found.item);
+ mutable variant: nodes.node_id =
+   node.first;
+ while not_equal(variant,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(check,
+    owner: item.module, place: variant);
+  if and(
+    equal(here.kind,
+    nodes.node_kind.variant),
+    not_equal(here.first,
+    nodes.no_node)) then
+   return true;
+  end if
+  set variant to here.next;
+ end while
+ return false;
 end function
 
 // Writes the C definition of type,
@@ -241,7 +365,7 @@ function define
   takes edit check: program.checker,
   edit out: writing.emitter,
   view type: u64, view kind: u64,
-  view spot: u64
+  view spot: u64 recurses type_depth
  let where: writing.part =
    writing.part.types_part;
  let inner: u64 =
@@ -291,9 +415,113 @@ function define
     where,
     bytes: " *p; uint64_t n; };\n");
  end if
+ if equal(kind, struct_key) then
+  define_struct(edit check, edit out,
+    type, spot);
+ end if
  _ =
    add_entry(edit check, edit out, kind,
    key: key_of(check, type, kind));
+end function
+
+// A struct's definition: each field's C
+// type and `v_` name. A slice field
+// passed by `edit` has a slice type of
+// its own, defined first.
+function define_struct
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view type: u64, view spot: u64
+  recurses type_depth
+ let start: program.range =
+   written.first_field(check, type);
+ let mark: u64 = out.scratch_size;
+ mutable field: nodes.node_id =
+   truncate start.last to nodes.node_id;
+ while not_equal(field,
+   nodes.no_node) do
+  let found: nodes.node =
+    named.node_of(check,
+    owner: start.first, place: field);
+  let field_type: u64 =
+    written.full_type(edit check,
+    owner: start.first,
+    node: found.last);
+  if is_edit_field(check,
+    owner: start.first, found) then
+   put_slice_type(edit check, edit out,
+     where: writing.part.scratch_part,
+     element: store.element_of(check,
+     type: field_type), changing: true,
+     spot);
+  end if
+  set field to found.next;
+ end while
+ set out.scratch_size to mark;
+ let where: writing.part =
+   writing.part.types_part;
+ writing.put(edit check, edit out,
+   where, bytes: "struct ");
+ naming.put_name(edit check, edit out,
+   where, item: item_of(check, type));
+ writing.put(edit check, edit out,
+   where, bytes: " {");
+ set field to
+   truncate start.last to nodes.node_id;
+ while not_equal(field,
+   nodes.no_node) do
+  let found: nodes.node =
+    named.node_of(check,
+    owner: start.first, place: field);
+  let field_type: u64 =
+    written.full_type(edit check,
+    owner: start.first,
+    node: found.last);
+  writing.put(edit check, edit out,
+    where, bytes: " ");
+  if is_edit_field(check,
+    owner: start.first, found) then
+   put_slice_type(edit check, edit out,
+     where,
+     element: store.element_of(check,
+     type: field_type), changing: true,
+     spot);
+  else
+   put_type_name(edit check, edit out,
+     where, type: field_type, spot);
+  end if
+  writing.put(edit check, edit out,
+    where, bytes: " v_");
+  writing.put_run(edit check, edit out,
+    where,
+    run: program.bytes_at(check,
+    place: named.token_in(check,
+    owner: start.first,
+    place: found.name)));
+  writing.put(edit check, edit out,
+    where, bytes: ";");
+  set field to found.next;
+ end while
+ writing.put(edit check, edit out,
+   where, bytes: " };\n");
+end function
+
+// Whether field found, of module owner,
+// is a slice passed by `edit`.
+public function is_edit_field
+  takes view check: program.checker,
+  view owner: u64,
+  view found: nodes.node returns bool
+ let first: lexer.token =
+   program.token_at(check,
+   place: subtract(
+   named.token_in(check, owner,
+   place: found.name), 1));
+ return and(
+   equal(first.kind,
+   lexer.token_kind.keyword),
+   equal(first.word,
+   lexer.keyword.edit_word));
 end function
 
 // Adds the C name of type, whose
@@ -307,6 +535,23 @@ function put_type_name
  if equal(kind, store.none_here) then
   naming.put_type(edit check, edit out,
     where, type, spot);
+  return;
+ end if
+ if equal(kind, struct_key) then
+  writing.put(edit check, edit out,
+    where, bytes: "struct ");
+  naming.put_name(edit check, edit out,
+    where, item: item_of(check, type));
+  return;
+ end if
+ if equal(kind, choice_key) then
+  if has_data(check, type) then
+   writing.miss(edit out,
+     what: writing.gap.value_gap, spot);
+   return;
+  end if
+  writing.put(edit check, edit out,
+    where, bytes: "uint32_t");
   return;
  end if
  let numbered: u64 =
@@ -344,6 +589,7 @@ public function put_slice_type
   view where: writing.part,
   view element: u64,
   view changing: bool, view spot: u64
+  recurses type_depth
  if not(changing) then
   put_c_type(edit check, edit out,
     where,
@@ -380,4 +626,13 @@ public function put_slice_type
    where, bytes: "struct t_0m");
  writing.put_number(edit check,
    edit out, where, value: numbered);
+end function
+
+// The item a struct or choice type is.
+public function item_of
+  takes view check: program.checker,
+  view type: u64 returns u64
+ let found: program.type_entry =
+   store.entry_of(check, type);
+ return found.item;
 end function
