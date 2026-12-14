@@ -342,6 +342,7 @@ public struct checker
  walk_top: u64
  edit slice_roots: slice of u64
  root_count: u64
+ edit c_out: slice of u8
 end struct
 
 // The module being checked.

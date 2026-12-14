@@ -1,0 +1,37 @@
+emit: write out the C a program compiles to
+emitter: what writes the C a program compiles to
+emitting: writing out the C a program compiles to
+writing: putting text down, as the C is
+c: the language C, which MotL compiles to
+single: one file alone, not a package
+program: what MotL compiles: its modules and their items
+live: reached from main, so its C is written
+mark: a flag kept for each item
+calls: the calls a body makes
+prototype: a C function's head, written before the functions
+statement: one step of a body
+call: a use of a function with its arguments
+alone: by itself, as a call that is a whole statement
+gap: a part the emitter can't write yet
+miss: note a part the emitter can't write yet
+used: how much is taken
+grow: become bigger
+begin: start
+string: a text written between quotes
+escape: a backslash and what follows it in a string
+hex: base sixteen
+hexadecimal: base sixteen
+indent: how far a line starts in, four spaces a step
+temps: the temporaries made in a function
+own: belonging to the module being checked
+waiting: still to be visited
+fresh: not yet seen
+made: written with make, so a struct's value, not a call
+callee: the function a call names
+named: called by a name
+where: the part of the C text written to
+saved: kept to put back later
+what: which part is missing
+escaped: written with a backslash in a string
+printable: shown as itself in a C string
+special: needing a backslash in a C string

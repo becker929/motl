@@ -9,6 +9,8 @@ use names.errors;
 use names.listing;
 use names.program;
 use names.steps;
+use emit.emitting;
+use types.body_types;
 use types.order;
 use types.shown_types;
 
@@ -116,6 +118,11 @@ public function check_modules
    count: multiply(room, 3)) otherwise
   exit(code: 2);
  end otherwise
+ mutable c_out: slice of u8 =
+   region_take(edit memory,
+   count: c_room(room)) otherwise
+  exit(code: 2);
+ end otherwise
  mutable check: program.checker =
    make program.checker(text: read.text,
    tokens: read.tokens, tree: read.tree,
@@ -141,14 +148,15 @@ public function check_modules
    edit local_types, typed_count: 0,
    result_type: 0, fails_type: 0,
    failure_type: 0, loop_count: 0,
-   main_wanted: and(is_check_flag(),
+   main_wanted: and(
+   or(is_check_flag(), is_c_flag()),
    runs(read)), edit proofs,
    proof_count: 0, edit kept,
    kept_count: 0,
    handled_path: program.none_here,
    index_handled: false, edit walk,
    walk_top: 0, edit slice_roots,
-   root_count: 0);
+   root_count: 0, edit c_out);
  return run_checks(edit check, pending,
    ended);
 end function
@@ -208,6 +216,10 @@ function checks_after
   return check_all_steps(edit check,
     edit entries, edit glossary);
  end if
+ if is_c_flag() then
+  return check_then_emit(edit check,
+    edit entries, edit glossary);
+ end if
  let declarations: bool =
    equal(argument_count(), 2);
  let clean: bool =
@@ -262,6 +274,53 @@ function check_all_steps
   return 1;
  end if
  return 0;
+end function
+
+// With `--c`: every check, then the C
+// program, as motlc writes it, or the
+// first error. The exit status.
+function check_then_emit
+  takes edit check: program.checker,
+  edit entries: table of u8,
+  edit glossary: table of u64
+  returns u64
+ if not(
+   order.check_all(edit check,
+   edit entries, edit glossary)) then
+  errors.print_found(check);
+  return 1;
+ end if
+ body_types.type_all(edit check);
+ mutable path: array 4_096 of u8 =
+   fill(value: 0);
+ let size: u64 =
+   argument_length(index: 1) otherwise
+  return 2;
+ end otherwise
+ _ =
+   argument_copy(index: 1,
+   edit buffer: path) otherwise
+  return 2;
+ end otherwise
+ return emitting.emit_c(edit check,
+   line_path: path from 0 until minimum(
+   size, 4_096));
+end function
+
+// How much room the C text gets: none
+// unless `--c` asks for it.
+function c_room takes view room: u64
+  returns u64
+ if is_c_flag() then
+  return multiply(room, 192);
+ end if
+ return 3;
+end function
+
+// Whether the first argument is `--c`,
+// of two.
+public function is_c_flag returns bool
+ return flag_is(word: "--c");
 end function
 
 // Whether the package checked is a

@@ -1,0 +1,456 @@
+// writing: the C text, as
+// rust/src/emitter.rs builds it. It is
+// written in three parts of
+// check.c_out: the type definitions,
+// the prototypes, and the functions.
+// Each line of a function starts with
+// `#line`, the line of the MotL
+// statement it comes from.
+use front.lexer;
+use names.program;
+
+// A part of the C text.
+public choice part
+ types_part
+ top_part
+ body_part
+end choice
+
+// What the emitter can't write yet.
+public choice gap
+ none_missing
+ header_gap
+ statement_gap
+ call_gap
+ value_gap
+end choice
+
+// The emitter: the path `#line` names,
+// how much room each part has and how
+// much is used, the line and indent of
+// what is written, the temporaries
+// made in this function, and what was
+// missing, with its token, if
+// anything.
+public struct emitter
+ line_path: slice of u8
+ room: u64
+ types_size: u64
+ top_size: u64
+ body_size: u64
+ line: u64
+ indent: u64
+ temps: u64
+ missing: gap
+ missing_at: u64
+end struct
+
+// Notes the first thing the emitter
+// can't write yet, at whole token at.
+public function miss
+  takes edit out: emitter,
+  view what: gap, view spot: u64
+ if not_equal(out.missing,
+   gap.none_missing) then
+  return;
+ end if
+ set out.missing to what;
+ set out.missing_at to spot;
+end function
+
+// How much of part is used.
+function used
+  takes view out: emitter,
+  view where: part returns u64
+ match where
+  when part.types_part then
+   return out.types_size;
+  when part.top_part then
+   return out.top_size;
+  else
+ end match
+ return out.body_size;
+end function
+
+// Where part starts in check.c_out.
+function base_of
+  takes view out: emitter,
+  view where: part returns u64
+ match where
+  when part.types_part then
+   return 0;
+  when part.top_part then
+   return out.room;
+  else
+ end match
+ return multiply(out.room, 2);
+end function
+
+// Notes that part grew by count.
+function grow
+  takes edit out: emitter,
+  view where: part, view count: u64
+ match where
+  when part.types_part then
+   set out.types_size to
+     add(out.types_size, count);
+  when part.top_part then
+   set out.top_size to
+     add(out.top_size, count);
+  else
+   set out.body_size to
+     add(out.body_size, count);
+ end match
+end function
+
+// Adds bytes to part, if they fit.
+public function put
+  takes edit check: program.checker,
+  edit out: emitter, view where: part,
+  view bytes: slice of u8
+ let size: u64 = length(values: bytes);
+ if greater(add(used(out, where), size),
+   out.room) then
+  return;
+ end if
+ let count: u64 =
+   copy_bytes(
+   edit destination: check.c_out,
+   position: add(base_of(out, where),
+   used(out, where)),
+   source: bytes) otherwise
+  return;
+ end otherwise
+ grow(edit out, where, count);
+end function
+
+// Adds one byte to part.
+public function put_byte
+  takes edit check: program.checker,
+  edit out: emitter, view where: part,
+  view letter: u8
+ if not_equal(used(out, where),
+   out.room) then
+  set check.c_out at add(
+    base_of(out, where),
+    used(out,
+    where)) to letter otherwise
+   return;
+  end otherwise
+  grow(edit out, where, count: 1);
+ end if
+end function
+
+// Adds the digits of value to part.
+public function put_number
+  takes edit check: program.checker,
+  edit out: emitter, view where: part,
+  view value: u64
+ mutable digits: array 20 of u8 =
+   fill(value: 0);
+ mutable count: u64 = 0;
+ mutable left: u64 = value;
+ while true do
+  set digits at count to add('0',
+    truncate remainder(left,
+    10) to u8) otherwise
+   return;
+  end otherwise
+  set count to add(count, 1);
+  set left to divide_truncate(left, 10);
+  if equal(left, 0) then
+   break;
+  end if
+ end while
+ while greater(count, 0) do
+  set count to subtract(count, 1);
+  let digit: u8 =
+    digits at count otherwise
+   return;
+  end otherwise
+  put_byte(edit check, edit out, where,
+    letter: digit);
+ end while
+end function
+
+// Adds the bytes of run of the
+// program's text to part.
+public function put_run
+  takes edit check: program.checker,
+  edit out: emitter, view where: part,
+  view run: program.range
+ for place in run.first until run.last
+   do
+  let letter: u8 =
+    check.text at place otherwise
+   return;
+  end otherwise
+  put_byte(edit check, edit out, where,
+    letter);
+ end for
+end function
+
+// Starts a line of a function: its
+// `#line`, then its indent.
+public function begin_line
+  takes edit check: program.checker,
+  edit out: emitter
+ put(edit check, edit out,
+   where: part.body_part,
+   bytes: "#line ");
+ put_number(edit check, edit out,
+   where: part.body_part,
+   value: out.line);
+ put(edit check, edit out,
+   where: part.body_part, bytes: " \"");
+ for place in 0 until length(
+   values: out.line_path) do
+  let letter: u8 =
+    out.line_path at place;
+  if or(equal(letter, '"'),
+    equal(letter, '\\')) then
+   put_byte(edit check, edit out,
+     where: part.body_part,
+     letter: '\\');
+  end if
+  put_byte(edit check, edit out,
+    where: part.body_part, letter);
+ end for
+ put(edit check, edit out,
+   where: part.body_part,
+   bytes: "\"\n");
+ for step in 0 until out.indent do
+  _ = step;
+  put(edit check, edit out,
+    where: part.body_part,
+    bytes: "    ");
+ end for
+end function
+
+// Ends a line of a function.
+public function end_line
+  takes edit check: program.checker,
+  edit out: emitter
+ put_byte(edit check, edit out,
+   where: part.body_part, letter: '\n');
+end function
+
+// Adds the string literal at whole
+// token place as C writes it: printable
+// ASCII as it is but `"`, `\` and `?`,
+// every other byte as three octal
+// digits. How many bytes it holds.
+public function put_string
+  takes edit check: program.checker,
+  edit out: emitter, view where: part,
+  view place: u64 returns u64
+ let run: program.range =
+   program.bytes_at(check, place);
+ put_byte(edit check, edit out, where,
+   letter: '"');
+ mutable count: u64 = 0;
+ mutable here: u64 = add(run.first, 1);
+ let last: u64 = subtract(run.last, 1);
+ while less(here, last) do
+  let letter: u8 =
+    check.text at here otherwise
+   break;
+  end otherwise
+  set here to add(here, 1);
+  if not_equal(letter, '\\') then
+   put_c_byte(edit check, edit out,
+     where, letter);
+   set count to add(count, 1);
+  else
+   let escaped: program.range =
+     put_escape(edit check, edit out,
+     where, place: here);
+   set count to
+     add(count, escaped.first);
+   set here to escaped.last;
+  end if
+ end while
+ put_byte(edit check, edit out, where,
+   letter: '"');
+ return count;
+end function
+
+// One byte of a C string.
+function put_c_byte
+  takes edit check: program.checker,
+  edit out: emitter, view where: part,
+  view letter: u8
+ let printable: bool =
+   and(greater_or_equal(letter, 32),
+   less_or_equal(letter, 126));
+ let special: bool =
+   or(equal(letter, '"'),
+   or(equal(letter, '\\'),
+   equal(letter, '?')));
+ if and(printable, not(special)) then
+  put_byte(edit check, edit out, where,
+    letter);
+  return;
+ end if
+ put_byte(edit check, edit out, where,
+   letter: '\\');
+ put_byte(edit check, edit out, where,
+   letter: add('0',
+   bit_and(shift_right(letter, 6), 7)));
+ put_byte(edit check, edit out, where,
+   letter: add('0',
+   bit_and(shift_right(letter, 3), 7)));
+ put_byte(edit check, edit out, where,
+   letter: add('0',
+   bit_and(letter, 7)));
+end function
+
+// The escape whose letter is at place
+// of the text: its bytes added, how
+// many, and where it ends.
+function put_escape
+  takes edit check: program.checker,
+  edit out: emitter, view where: part,
+  view place: u64 returns program.range
+ let letter: u8 =
+   check.text at place otherwise
+  return make program.range(first: 0,
+    last: add(place, 1));
+ end otherwise
+ let after: u64 = add(place, 1);
+ if equal(letter, 'n') then
+  put_c_byte(edit check, edit out,
+    where, letter: '\n');
+  return make program.range(first: 1,
+    last: after);
+ end if
+ if equal(letter, 't') then
+  put_c_byte(edit check, edit out,
+    where, letter: '\t');
+  return make program.range(first: 1,
+    last: after);
+ end if
+ if equal(letter, 'r') then
+  put_c_byte(edit check, edit out,
+    where, letter: '\r');
+  return make program.range(first: 1,
+    last: after);
+ end if
+ if not_equal(letter, 'u') then
+  put_c_byte(edit check, edit out,
+    where, letter);
+  return make program.range(first: 1,
+    last: after);
+ end if
+ mutable point: u64 = 0;
+ mutable here: u64 = add(place, 2);
+ while true do
+  let digit: u8 =
+    check.text at here otherwise
+   break;
+  end otherwise
+  set here to add(here, 1);
+  if equal(digit, '}') then
+   break;
+  end if
+  set point to add(multiply(point, 16),
+    hex_value(digit));
+ end while
+ return make program.range(
+   first: put_point(edit check,
+   edit out, where, point), last: here);
+end function
+
+// The value of a hexadecimal digit.
+function hex_value takes view digit: u8
+  returns u64
+ if less_or_equal(digit, '9') then
+  return convert subtract(digit,
+    '0') to u64;
+ end if
+ return add(
+   convert subtract(digit, 'a') to u64,
+   10);
+end function
+
+// Code point point in UTF-8: how many
+// bytes.
+function put_point
+  takes edit check: program.checker,
+  edit out: emitter, view where: part,
+  view point: u64 returns u64
+ if less(point, 128) then
+  put_c_byte(edit check, edit out,
+    where,
+    letter: truncate point to u8);
+  return 1;
+ end if
+ if less(point, 2_048) then
+  put_c_byte(edit check, edit out,
+    where,
+    letter: truncate bit_or(192,
+    shift_right(point, 6)) to u8);
+  put_tail(edit check, edit out, where,
+    point, shift: 0);
+  return 2;
+ end if
+ if less(point, 65_536) then
+  put_c_byte(edit check, edit out,
+    where,
+    letter: truncate bit_or(224,
+    shift_right(point, 12)) to u8);
+  put_tail(edit check, edit out, where,
+    point, shift: 6);
+  put_tail(edit check, edit out, where,
+    point, shift: 0);
+  return 3;
+ end if
+ put_c_byte(edit check, edit out, where,
+   letter: truncate bit_or(240,
+   shift_right(point, 18)) to u8);
+ put_tail(edit check, edit out, where,
+   point, shift: 12);
+ put_tail(edit check, edit out, where,
+   point, shift: 6);
+ put_tail(edit check, edit out, where,
+   point, shift: 0);
+ return 4;
+end function
+
+// A UTF-8 byte after the first: six
+// bits of point, from shift.
+function put_tail
+  takes edit check: program.checker,
+  edit out: emitter, view where: part,
+  view point: u64, view shift: u64
+ put_c_byte(edit check, edit out, where,
+   letter: truncate bit_or(128,
+   bit_and(shift_right(point, shift),
+   63)) to u8);
+end function
+
+// Prints part as it is.
+public function print_part
+  takes view check: program.checker,
+  view out: emitter, view where: part
+ let first: u64 = base_of(out, where);
+ print_bytes(
+   bytes: check.c_out from first until add(
+   first, used(out, where)));
+end function
+
+// Whether part holds anything.
+public function has_text
+  takes view out: emitter,
+  view where: part returns bool
+ return greater(used(out, where), 0);
+end function
+
+// The line of whole token place.
+public function line_of
+  takes view check: program.checker,
+  view place: u64 returns u64
+ let found: lexer.token =
+   program.token_at(check, place);
+ return found.line;
+end function
