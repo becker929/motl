@@ -295,7 +295,7 @@ public function put_callee_bytes
 end function
 
 // Adds the value `name`: the callee.
-function put_name
+public function put_name
   takes edit check: program.checker,
   view callee: nodes.node
  errors.begin_value(edit check,

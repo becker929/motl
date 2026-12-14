@@ -100,3 +100,7 @@ what: the thing an error is about, in words
 leading: before the first digit that counts, like the 0 of 07
 unlabeled: written with no label
 listed: with its parts known, one after another
+role: where a statement holds its value: alone, after `_ =`, or as any value
+resolved: found to name something that exists
+alone: on its own, as a statement of its own
+discarded: thrown away on purpose, by `_ =`

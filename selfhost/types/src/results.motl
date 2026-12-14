@@ -1,0 +1,368 @@
+// results: what a call gives, where it
+// stands, as the end of rust/src/
+// body.rs call checks it: an error not
+// handled, a value from a call that
+// gives none, a result thrown away.
+// The value a statement holds is at
+// the top; every call inside it is
+// nested.
+use front.lexer;
+use front.nodes;
+use front.words;
+use names.errors;
+use names.named;
+use names.program;
+use calls;
+use forms;
+use store;
+use type_text;
+use values;
+use written;
+
+// Where a statement holds its value: as
+// any value; alone, as a call
+// statement; or after `_ =`.
+public choice value_role
+ plain
+ alone
+ discarded
+end choice
+
+// The calls of the value at node, which
+// a statement holds in role; with
+// handled, a handler takes its error.
+public function check_results
+  takes edit check: program.checker,
+  view node: nodes.node_id,
+  view role: value_role,
+  view handled: bool
+ if equal(node, nodes.no_node) then
+  return;
+ end if
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ if equal(found.kind,
+   nodes.node_kind.call) then
+  check_call(edit check, node, found,
+    top: true, role, handled);
+ end if
+ check_inside(edit check, found);
+end function
+
+// The calls inside found, each nested.
+function check_inside
+  takes edit check: program.checker,
+  view found: nodes.node
+  recurses result_depth
+ mutable child: nodes.node_id =
+   found.first;
+ while not_equal(child,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: child);
+  if equal(here.kind,
+    nodes.node_kind.call) then
+   check_call(edit check, node: child,
+     found: here, top: false,
+     role: value_role.plain,
+     handled: false);
+  end if
+  check_inside(edit check, found: here);
+  set child to here.next;
+ end while
+end function
+
+// How deep values go here.
+constant result_depth: u64 = 1_601;
+
+// One call found at node: at the top in
+// role, or nested.
+function check_call
+  takes edit check: program.checker,
+  view node: nodes.node_id,
+  view found: nodes.node,
+  view top: bool, view role: value_role,
+  view handled: bool
+ let alone: bool =
+   and(top,
+   equal(role, value_role.alone));
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let made: bool =
+   written.after_word(check,
+   owner: check.module,
+   place: found.start,
+   word: lexer.keyword.make_word);
+ if or(made,
+   values.is_literal_call(check,
+   callee)) then
+  if alone then
+   let type: u64 =
+     values.noted(check, node);
+   if not_equal(type,
+     store.unknown) then
+    report_call(edit check, callee,
+      key: "unused_result");
+   end if
+  end if
+  return;
+ end if
+ if not_equal(
+   values.negative_literal(check,
+   found), nodes.no_node) then
+  if alone then
+   report_call(edit check, callee,
+     key: "unused_result");
+  end if
+  return;
+ end if
+ if not(is_resolved(check, callee)) then
+  return;
+ end if
+ let result: u64 =
+   result_of(edit check, node, callee);
+ mutable failure_type: u64 =
+   values.failure_of(edit check, node);
+ if equal(failure_type,
+   store.unknown) then
+  set failure_type to store.none_here;
+ end if
+ let void: bool =
+   equal(result, store.void_type);
+ if not_equal(failure_type,
+   store.none_here) then
+  if top then
+   if not(handled) then
+    errors.clear(edit check);
+    calls.put_name(edit check, callee);
+    type_text.put_shown(edit check,
+      name: "type", type: failure_type);
+    errors.report(edit check,
+      key: "unhandled_error",
+      place: callee.start);
+   end if
+  else_if void then
+   report_call(edit check, callee,
+     key: "unhandled_error.nested_void");
+  else
+   with_result(edit check, callee,
+     result,
+     key: "unhandled_error.nested");
+  end if
+ end if
+ if void then
+  if alone then
+   values.keep_type(edit check, node,
+     type: store.void_type);
+   return;
+  end if
+  if and(top,
+    equal(role,
+    value_role.discarded)) then
+   report_call(edit check, callee,
+     key: "void_value.discard");
+  else
+   report_call(edit check, callee,
+     key: "void_value");
+  end if
+  return;
+ end if
+ if not(alone) then
+  return;
+ end if
+ if store.is_handle(check,
+   type: result) then
+  with_result(edit check, callee,
+    result,
+    key: "unused_result.handle");
+ else_if not_equal(failure_type,
+   store.none_here) then
+  with_result(edit check, callee,
+    result,
+    key: "unused_result.fallible");
+ else
+  report_call(edit check, callee,
+    key: "unused_result");
+ end if
+end function
+
+// Whether a callee names a function or
+// a built-in.
+function is_resolved
+  takes view check: program.checker,
+  view callee: nodes.node returns bool
+ let root: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ if not_equal(callee.first,
+   nodes.no_node) then
+  let target: u64 =
+    named.used_module(check,
+    name: root);
+  if equal(target, store.none_here) then
+   return false;
+  end if
+  if not_equal(
+    values.local_type(check,
+    name: root), store.none_here) then
+   return false;
+  end if
+  let part: nodes.node =
+    program.node_of(check,
+    place: callee.first);
+  if not_equal(part.next,
+    nodes.no_node) then
+   return false;
+  end if
+  return is_function(check,
+    item: named.item_named(check,
+    owner: target,
+    name: program.whole_token(check,
+    place: part.start)));
+ end if
+ let item: u64 =
+   named.own_item(check, name: root);
+ if not_equal(item,
+   store.none_here) then
+  return is_function(check, item);
+ end if
+ let run: program.range =
+   program.bytes_at(check, place: root);
+ return not_equal(
+   forms.entry_named(check, run),
+   store.none_here);
+end function
+
+// Whether item place is a function.
+function is_function
+  takes view check: program.checker,
+  view item: u64 returns bool
+ if equal(item, store.none_here) then
+  return false;
+ end if
+ let found: program.item =
+   program.item_at(check, place: item);
+ return equal(found.kind,
+   nodes.node_kind.function_item);
+end function
+
+// What a resolved call gives: a
+// function's result type, else the
+// type kept for the call.
+function result_of
+  takes edit check: program.checker,
+  view node: nodes.node_id,
+  view callee: nodes.node returns u64
+ let root: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ mutable item: u64 =
+   named.own_item(check, name: root);
+ if not_equal(callee.first,
+   nodes.no_node) then
+  let target: u64 =
+    named.used_module(check,
+    name: root);
+  let part: nodes.node =
+    program.node_of(check,
+    place: callee.first);
+  set item to named.item_named(check,
+    owner: target,
+    name: program.whole_token(check,
+    place: part.start));
+ end if
+ if equal(item, store.none_here) then
+  let run: program.range =
+    program.bytes_at(check,
+    place: root);
+  if built_in_void(edit check, run) then
+   return store.void_type;
+  end if
+  let type: u64 =
+    values.noted(check, node);
+  if equal(type, store.none_here) then
+   return store.unknown;
+  end if
+  return type;
+ end if
+ let owner: program.item =
+   program.item_at(check, place: item);
+ let item_node: nodes.node =
+   named.item_node(check, place: item);
+ mutable child: nodes.node_id =
+   item_node.first;
+ while not_equal(child,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(check,
+    owner: owner.module, place: child);
+  if equal(here.kind,
+    nodes.node_kind.result_type) then
+   return written.full_type(edit check,
+     owner: owner.module,
+     node: here.first);
+  end if
+  set child to here.next;
+ end while
+ return store.void_type;
+end function
+
+// Whether the built-in named at run
+// gives nothing.
+function built_in_void
+  takes edit check: program.checker,
+  view run: program.range returns bool
+ let entry: u64 =
+   forms.entry_named(check, run);
+ match forms.kind_of(entry)
+  when forms.built_in_kind.shared then
+   return equal(forms.result_of(entry),
+     2);
+  when forms.built_in_kind.fixed then
+   return equal(
+     forms.fixed_result(edit check,
+     entry), store.void_type);
+  else
+ end match
+ return not_equal(
+   forms.index_in(list: void_names,
+   start: entry), words.missing);
+end function
+
+// The special built-ins that give
+// nothing.
+constant void_names: array of u8 =
+  bytes_of(
+  text: "print swap_elements queue_send queue_release table_put table_release");
+
+// key, with the value `name`: the
+// callee, at the callee.
+function report_call
+  takes edit check: program.checker,
+  view callee: nodes.node,
+  view key: slice of u8
+ errors.clear(edit check);
+ calls.put_name(edit check, callee);
+ errors.report(edit check, key,
+   place: callee.start);
+end function
+
+// key, with `name` and `t`, the result
+// bare, at the callee.
+function with_result
+  takes edit check: program.checker,
+  view callee: nodes.node,
+  view result: u64,
+  view key: slice of u8
+ errors.clear(edit check);
+ calls.put_name(edit check, callee);
+ errors.begin_value(edit check,
+   name: "t");
+ type_text.put_type(edit check,
+   type: result);
+ errors.end_value(edit check);
+ errors.report(edit check, key,
+   place: callee.start);
+end function

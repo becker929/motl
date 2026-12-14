@@ -1297,10 +1297,38 @@ function call_value
   view found: nodes.node,
   view expected: u64 returns u64
   recurses value_depth
+ let type: u64 =
+   call_type(edit check, found,
+   expected);
+ if equal(type, store.void_type) then
+  return store.unknown;
+ end if
+ return type;
+end function
+
+// What a call gives: void for a call
+// that gives nothing, which is no value
+// anywhere but alone, as a statement.
+function call_type
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view expected: u64 returns u64
+  recurses value_depth
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
  if written.after_word(check,
    owner: check.module,
    place: found.start,
    word: lexer.keyword.make_word) then
+  return made_value(edit check, found);
+ end if
+ if is_literal_call(check, callee) then
+  errors.clear(edit check);
+  calls.put_name(edit check, callee);
+  errors.report(edit check,
+    key: "struct_needs_make",
+    place: callee.start);
   return made_value(edit check, found);
  end if
  let literal: nodes.node_id =
@@ -1318,9 +1346,6 @@ function call_value
     type);
   return type;
  end if
- let callee: nodes.node =
-   program.node_of(check,
-   place: found.first);
  let root: u64 =
    program.whole_token(check,
    place: callee.start);
@@ -1344,6 +1369,104 @@ function call_value
    forms.entry_named(check, run);
  return built_in_call(edit check, found,
    entry, expected);
+end function
+
+// Whether a call without `make` is a
+// struct value: its callee names a
+// struct or a choice, a built-in type,
+// `module.struct` or `choice.variant`,
+// or `module.choice.variant`, as
+// rust/src/check.rs finds them.
+public function is_literal_call
+  takes view check: program.checker,
+  view callee: nodes.node returns bool
+ let root: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ if equal(callee.first,
+   nodes.no_node) then
+  let item: u64 =
+    named.own_item(check, name: root);
+  if not_equal(item,
+    store.none_here) then
+   return is_made_item(check, item,
+     choice_wanted: false);
+  end if
+  let run: program.range =
+    program.bytes_at(check,
+    place: root);
+  if program.text_is(check, run,
+    word: "str") then
+   return false;
+  end if
+  return not_equal(
+    words.find_word(
+    list: language.type_names,
+    text: check.text, first: run.first,
+    last: run.last), words.missing);
+ end if
+ let part: nodes.node =
+   program.node_of(check,
+   place: callee.first);
+ if not_equal(part.kind,
+   nodes.node_kind.field_part) then
+  return false;
+ end if
+ let target: u64 =
+   named.used_module(check, name: root);
+ let name: u64 =
+   program.whole_token(check,
+   place: part.start);
+ if equal(part.next, nodes.no_node) then
+  if not_equal(target,
+    store.none_here) then
+   if is_made_item(check,
+     item: named.item_named(check,
+     owner: target, name),
+     choice_wanted: false) then
+    return true;
+   end if
+  end if
+  return is_made_item(check,
+    item: named.own_item(check,
+    name: root), choice_wanted: true);
+ end if
+ let second: nodes.node =
+   program.node_of(check,
+   place: part.next);
+ let two: bool =
+   and(
+   equal(second.kind,
+   nodes.node_kind.field_part),
+   equal(second.next, nodes.no_node));
+ if or(not(two),
+   equal(target, store.none_here)) then
+  return false;
+ end if
+ return is_made_item(check,
+   item: named.item_named(check,
+   owner: target, name),
+   choice_wanted: true);
+end function
+
+// Whether item place is a choice, or
+// unless choice_wanted, a struct.
+function is_made_item
+  takes view check: program.checker,
+  view item: u64,
+  view choice_wanted: bool returns bool
+ if equal(item, store.none_here) then
+  return false;
+ end if
+ let found: program.item =
+   program.item_at(check, place: item);
+ if equal(found.kind,
+   nodes.node_kind.choice_item) then
+  return true;
+ end if
+ return and(not(choice_wanted),
+   equal(found.kind,
+   nodes.node_kind.struct_item));
 end function
 
 // The function of another module a
@@ -3877,6 +4000,9 @@ function made_types
  mutable part: nodes.node_id =
    callee.first;
  if equal(item, store.none_here) then
+  if equal(part, nodes.no_node) then
+   return both(type: store.unknown);
+  end if
   let target: u64 =
     named.used_module(check,
     name: root);

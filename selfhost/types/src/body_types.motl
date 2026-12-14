@@ -13,6 +13,7 @@ use names.program;
 use statements;
 use type_text;
 use store;
+use results;
 use values;
 use wants;
 use written;
@@ -317,7 +318,8 @@ function check_statement
      value: found.first,
      expected: store.none_here,
      why: wants.plain(
-     kind: wants.want_kind.nothing)) otherwise fail;
+     kind: wants.want_kind.nothing),
+     role: results.value_role.discarded) otherwise fail;
   when nodes.node_kind.call_statement
     then
    return check_call_statement(
@@ -383,7 +385,8 @@ function check_call_statement
    value: found.first,
    expected: store.none_here,
    why: wants.plain(
-   kind: wants.want_kind.nothing)) otherwise fail;
+   kind: wants.want_kind.nothing),
+   role: results.value_role.alone) otherwise fail;
  let call: nodes.node =
    program.node_of(check,
    place: found.first);
@@ -416,7 +419,8 @@ function check_declaration
    expected: type,
    why: wants.at_token(
    kind: wants.want_kind.declaration,
-   first: found.name)) otherwise fail;
+   first: found.name),
+   role: results.value_role.plain) otherwise fail;
  values.add_local(edit check,
    name: program.whole_token(check,
    place: found.name), type);
@@ -443,8 +447,8 @@ function check_setting
    why: make wants.want(
    kind: wants.want_kind.assignment,
    first: target.start,
-   last: wrap_subtract(value.start,
-   2))) otherwise fail;
+   last: wrap_subtract(value.start, 2)),
+   role: results.value_role.plain) otherwise fail;
 end function
 
 // `return`: a value of the result
@@ -498,8 +502,8 @@ function check_returned
     kind: wants.want_kind.nothing);
  end if
  check_handled(edit check,
-   value: found.first, expected,
-   why) otherwise fail;
+   value: found.first, expected, why,
+   role: results.value_role.plain) otherwise fail;
 end function
 
 // `fail`: a variant of the function's
@@ -521,14 +525,16 @@ function check_error_statement
     value: found.first,
     expected: store.none_here,
     why: wants.plain(
-    kind: wants.want_kind.nothing)) otherwise fail;
+    kind: wants.want_kind.nothing),
+    role: results.value_role.plain) otherwise fail;
   return;
  end if
  check_handled(edit check,
    value: found.first,
    expected: check.fails_type,
    why: wants.plain(
-   kind: wants.want_kind.error_value)) otherwise fail;
+   kind: wants.want_kind.error_value),
+   role: results.value_role.plain) otherwise fail;
 end function
 
 // Whether a declaration's value is
@@ -588,7 +594,8 @@ function check_handled
   takes edit check: program.checker,
   view value: nodes.node_id,
   view expected: u64,
-  view why: wants.want
+  view why: wants.want,
+  view role: results.value_role
   fails program.name_error
   recurses statement_depth
  if equal(value, nodes.no_node) then
@@ -623,6 +630,8 @@ function check_handled
     node: value, declared: expected,
     why);
  end if
+ results.check_results(edit check,
+   node: value, role, handled);
  errors.flush(
    edit check) otherwise fail;
  if not(handled) then
@@ -709,6 +718,10 @@ function check_condition
    why: wants.at_token(
    kind: wants.want_kind.condition,
    first: found.start));
+ results.check_results(edit check,
+   node: found.first,
+   role: results.value_role.plain,
+   handled: false);
  errors.flush(
    edit check) otherwise fail;
 end function
@@ -755,6 +768,17 @@ function check_loop
  else
   set type to element_type(edit check,
     node: found.first);
+ end if
+ results.check_results(edit check,
+   node: found.first,
+   role: results.value_role.plain,
+   handled: false);
+ if equal(next.kind,
+   nodes.node_kind.for_until) then
+  results.check_results(edit check,
+    node: next.first,
+    role: results.value_role.plain,
+    handled: false);
  end if
  errors.flush(
    edit check) otherwise fail;
@@ -933,6 +957,10 @@ function check_match
    values.value_of(edit check,
    node: found.first,
    expected: store.none_here);
+ results.check_results(edit check,
+   node: found.first,
+   role: results.value_role.plain,
+   handled: false);
  errors.flush(
    edit check) otherwise fail;
  let value: nodes.node =

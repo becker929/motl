@@ -10,6 +10,7 @@ use names.errors;
 use names.program;
 use names.typing;
 use places;
+use results;
 use values;
 use wants;
 
@@ -226,6 +227,10 @@ function check_constant
    why: wants.at_token(
    kind: wants.want_kind.declaration,
    first: found.name));
+ results.check_results(edit check,
+   node: found.last,
+   role: results.value_role.plain,
+   handled: false);
  errors.flush(
    edit check) otherwise fail;
 end function

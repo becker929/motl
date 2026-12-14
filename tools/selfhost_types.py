@@ -69,7 +69,9 @@ SLICE = ('bad_array_size', 'bad_array_size.missing', 'slice_position.type', 'sli
          'type_mismatch.number', 'type_mismatch.int_for_float', 'type_mismatch.float_for_int',
          'literal_range', 'type_mismatch.string', 'array_length', 'no_type_context', 'wrong_label.field',
          'mode_mismatch.field', 'mode_mismatch.field_missing', 'not_a_place.field', 'field_order',
-         'missing_field')
+         'missing_field', 'unhandled_error', 'unhandled_error.nested', 'unhandled_error.nested_void',
+         'void_value', 'void_value.discard', 'unused_result', 'unused_result.fallible',
+         'unused_result.handle', 'struct_needs_make')
 
 
 def templates():
