@@ -272,7 +272,7 @@ end function
 
 // Adds the callee's path as the call
 // writes it, joined by `.`.
-function put_callee_bytes
+public function put_callee_bytes
   takes edit check: program.checker,
   view callee: nodes.node
  errors.put_run_bytes(edit check,
@@ -919,6 +919,14 @@ public function parameter_mode
   set child to here.next;
  end while
  return lexer.keyword.view_word;
+end function
+
+// Adds the value name: a mode's word.
+public function put_mode_word
+  takes edit check: program.checker,
+  view name: slice of u8,
+  view mode: lexer.keyword
+ put_mode(edit check, name, mode);
 end function
 
 // Adds the value name: a mode's word.

@@ -4,6 +4,7 @@
 // of a struct or of a variant's data.
 use front.lexer;
 use front.nodes;
+use front.words;
 use names.named;
 use names.program;
 use names.typing;
@@ -126,7 +127,6 @@ function named_full
   takes edit check: program.checker,
   view owner: u64,
   view found: nodes.node returns u64
-  recurses type_depth
  let item: u64 =
    typing.type_item(check, owner,
    found);
@@ -154,7 +154,6 @@ end function
 public function item_full
   takes edit check: program.checker,
   view place: u64 returns u64
-  recurses type_depth
  let found: program.item =
    program.item_at(check, place);
  match found.kind
@@ -169,7 +168,7 @@ public function item_full
   else
  end match
  let base: u64 =
-   base_kind(edit check, found);
+   base_kind(check, found);
  return store.item_type(edit check,
    form: program.type_form.number_form,
    item: place, base);
@@ -178,19 +177,28 @@ end function
 // The kind of integer the number type
 // found is made on.
 function base_kind
-  takes edit check: program.checker,
+  takes view check: program.checker,
   view found: program.item returns u64
-  recurses type_depth
  let item_node: nodes.node =
    named.node_of(check,
    owner: found.module,
    place: found.node);
- let base: u64 =
-   full_type(edit check,
+ let whole: u64 =
+   named.token_in(check,
    owner: found.module,
-   node: item_node.last);
- return store.integer_kind(check,
-   type: base);
+   place: item_node.close);
+ let run: program.range =
+   program.bytes_at(check,
+   place: whole);
+ let kind: u64 =
+   words.find_word(
+   list: store.integer_names,
+   text: check.text, first: run.first,
+   last: run.last);
+ if equal(kind, words.missing) then
+  return store.none_here;
+ end if
+ return kind;
 end function
 
 // The module and first field node of

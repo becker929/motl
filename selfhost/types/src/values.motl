@@ -13,9 +13,12 @@ use front.words;
 use names.language;
 use names.named;
 use names.program;
+use names.shown;
 use names.errors;
 use type_text;
+use wants;
 use calls;
+use places;
 use forms;
 use store;
 use written;
@@ -139,17 +142,33 @@ function value_inside
    program.node_of(check, place: node);
  match found.kind
   when nodes.node_kind.integer then
-   return whole_value(check, found,
-     expected);
+   return literal_value(edit check,
+     found, outer: found,
+     negative: false, expected);
   when nodes.node_kind.float then
-   return fraction_type_where(check,
-     expected);
+   return literal_value(edit check,
+     found, outer: found,
+     negative: false, expected);
   when nodes.node_kind.string then
-   return text_type_where(edit check,
+   let type: u64 =
+     text_type_where(edit check,
      expected);
+   if equal(type, store.unknown) then
+    errors.clear(edit check);
+    errors.report(edit check,
+      key: "type_mismatch.string",
+      place: found.start);
+   end if
+   return type;
   when nodes.node_kind.truth then
    return store.bool_type;
   when nodes.node_kind.nothing then
+   if equal(expected,
+     store.none_here) then
+    no_context(edit check,
+      what: "`none`",
+      place: found.start);
+   end if
    return none_type_where(check,
      expected);
   when nodes.node_kind.some_value then
@@ -174,6 +193,339 @@ function value_inside
   else
  end match
  return store.unknown;
+end function
+
+// no_type_context: the type of what
+// isn't known at place.
+function no_context
+  takes edit check: program.checker,
+  view what: slice of u8,
+  view place: nodes.token_id
+ errors.clear(edit check);
+ errors.put_value(edit check,
+   name: "what", value: what);
+ errors.report(edit check,
+   key: "no_type_context", place);
+end function
+
+// A literal found, negative if it is
+// the value of `negate`, whose call is
+// outer: its type where expected is
+// expected, as rust/src/body.rs int_lit
+// and float_lit find it.
+function literal_value
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view outer: nodes.node,
+  view negative: bool,
+  view expected: u64 returns u64
+ let integer: bool =
+   equal(found.kind,
+   nodes.node_kind.integer);
+ if integer then
+  let first: lexer.token =
+    program.token_of(check,
+    place: found.start);
+  if equal(first.kind,
+    lexer.token_kind.character) then
+   return store.u8_type;
+  end if
+  if store.is_float(check,
+    type: expected) then
+   errors.clear(edit check);
+   put_literal(edit check, outer,
+     negative);
+   errors.begin_value(edit check,
+     name: "float");
+   put_literal_text(edit check, outer,
+     negative);
+   if negative then
+    errors.put_bytes(edit check,
+      bytes: ".0)");
+   else
+    errors.put_bytes(edit check,
+      bytes: ".0");
+   end if
+   errors.end_value(edit check);
+   put_expected(edit check, expected);
+   errors.report(edit check,
+     key: "type_mismatch.int_for_float",
+     place: outer.start);
+   return store.unknown;
+  end if
+  let type: u64 =
+    whole_type_where(check, expected);
+  if store.is_integer(check, type) then
+   integer_range(edit check, found,
+     outer, negative, type);
+  end if
+  return type;
+ end if
+ if store.is_integer(check,
+   type: expected) then
+  errors.clear(edit check);
+  put_literal(edit check, outer,
+    negative);
+  put_expected(edit check, expected);
+  errors.report(edit check,
+    key: "type_mismatch.float_for_int",
+    place: outer.start);
+  return store.unknown;
+ end if
+ let type: u64 =
+   fraction_type_where(check, expected);
+ if store.is_float(check, type) then
+  float_range(edit check, found, outer,
+    negative, type);
+ end if
+ return type;
+end function
+
+// Adds `expected` and `expected_bare`.
+function put_expected
+  takes edit check: program.checker,
+  view expected: u64
+ type_text.put_shown(edit check,
+   name: "expected", type: expected);
+ errors.begin_value(edit check,
+   name: "expected_bare");
+ type_text.put_type(edit check,
+   type: expected);
+ errors.end_value(edit check);
+end function
+
+// Adds the value `text`: the literal as
+// written, `negate(...)` around it if
+// negative.
+function put_literal
+  takes edit check: program.checker,
+  view outer: nodes.node,
+  view negative: bool
+ errors.begin_value(edit check,
+   name: "text");
+ put_literal_text(edit check, outer,
+   negative);
+ if negative then
+  errors.put_byte(edit check,
+    letter: ')');
+ end if
+ errors.end_value(edit check);
+end function
+
+// Adds the literal's text, without the
+// `)` of `negate(...)`.
+function put_literal_text
+  takes edit check: program.checker,
+  view outer: nodes.node,
+  view negative: bool
+ if negative then
+  errors.put_bytes(edit check,
+    bytes: "negate(");
+  let callee: nodes.node =
+    program.node_of(check,
+    place: outer.first);
+  let argument: nodes.node =
+    program.node_of(check,
+    place: callee.next);
+  let value: nodes.node =
+    program.node_of(check,
+    place: argument.first);
+  put_token_bytes(edit check,
+    place: value.start);
+  return;
+ end if
+ put_token_bytes(edit check,
+   place: outer.start);
+end function
+
+// Adds the bytes of token place.
+function put_token_bytes
+  takes edit check: program.checker,
+  view place: nodes.token_id
+ errors.put_run_bytes(edit check,
+   run: program.bytes_at(check,
+   place: program.whole_token(check,
+   place)));
+end function
+
+// literal_range for an integer literal
+// out of type's range.
+function integer_range
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view outer: nodes.node,
+  view negative: bool, view type: u64
+ let value: u64 =
+   places.value_of(check,
+   place: found.start);
+ let bits: u64 =
+   store.bits_of(check, type);
+ let signed: bool =
+   store.is_signed(check, type);
+ mutable fits: bool = true;
+ if negative then
+  if signed then
+   set fits to less_or_equal(value,
+     shift_left(1, subtract(bits, 1)));
+  else
+   set fits to equal(value, 0);
+  end if
+ else_if signed then
+  set fits to less(value,
+    shift_left(1, subtract(bits, 1)));
+ else_if less(bits, 64) then
+  set fits to
+    less(value, shift_left(1, bits));
+ end if
+ if fits then
+  return;
+ end if
+ errors.clear(edit check);
+ put_literal(edit check, outer,
+   negative);
+ type_text.put_shown(edit check,
+   name: "type", type);
+ errors.begin_value(edit check,
+   name: "range");
+ if signed then
+  errors.put_byte(edit check,
+    letter: '-');
+  errors.put_digits(edit check,
+    value: shift_left(1,
+    subtract(bits, 1)));
+  errors.put_bytes(edit check,
+    bytes: " to ");
+  errors.put_digits(edit check,
+    value: subtract(
+    shift_left(1, subtract(bits, 1)),
+    1));
+ else
+  errors.put_bytes(edit check,
+    bytes: "0 to ");
+  if less(bits, 64) then
+   errors.put_digits(edit check,
+     value: subtract(
+     shift_left(1, bits), 1));
+  else
+   errors.put_bytes(edit check,
+     bytes: "18446744073709551615");
+  end if
+ end if
+ errors.end_value(edit check);
+ errors.report(edit check,
+   key: "literal_range",
+   place: outer.start);
+end function
+
+// literal_range for a float literal too
+// big for type: at least halfway from
+// its largest value to the next power
+// of two, where it rounds to infinity.
+function float_range
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view outer: nodes.node,
+  view negative: bool, view type: u64
+ mutable big: bool = false;
+ if equal(type, store.f32_type) then
+  set big to reaches(check,
+    place: found.start,
+    limit: float_limit_32);
+ else
+  set big to reaches(check,
+    place: found.start,
+    limit: float_limit_64);
+ end if
+ if not(big) then
+  return;
+ end if
+ errors.clear(edit check);
+ put_literal(edit check, outer,
+   negative);
+ type_text.put_shown(edit check,
+   name: "type", type);
+ if equal(type, store.f32_type) then
+  errors.put_value(edit check,
+    name: "range",
+    value: "finite values up to about 3.4e38");
+ else
+  errors.put_value(edit check,
+    name: "range",
+    value: "finite values up to about 1.8e308");
+ end if
+ errors.report(edit check,
+   key: "literal_range",
+   place: outer.start);
+end function
+
+// Halfway from f32's largest value to
+// 2 to the 128.
+constant float_limit_32: array of u8 =
+  bytes_of(
+  text: "340282356779733661637539395458142568448");
+
+// Halfway from f64's largest value to
+// 2 to the 1024.
+constant float_limit_64: array of u8 =
+  bytes_of(
+  text: "179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497792");
+
+// Whether the float literal at place is
+// at least limit, a whole number in
+// digits.
+function reaches
+  takes view check: program.checker,
+  view place: nodes.token_id,
+  view limit: slice of u8 returns bool
+ let run: program.range =
+   program.bytes_at(check,
+   place: program.whole_token(check,
+   place));
+ mutable start: u64 = run.first;
+ mutable point: u64 = run.last;
+ mutable size: u64 = 0;
+ for index in run.first until run.last
+   do
+  let letter: u8 =
+    check.text at index otherwise
+   return false;
+  end otherwise
+  if equal(letter, '.') then
+   set point to index;
+   break;
+  end if
+  let leading: bool =
+    and(equal(size, 0),
+    equal(letter, '0'));
+  if leading then
+   set start to add(index, 1);
+  else_if not_equal(letter, '_') then
+   set size to add(size, 1);
+  end if
+ end for
+ let wanted: u64 =
+   length(values: limit);
+ if not_equal(size, wanted) then
+  return greater(size, wanted);
+ end if
+ mutable spot: u64 = 0;
+ for index in start until point do
+  let letter: u8 =
+    check.text at index otherwise
+   return false;
+  end otherwise
+  if not_equal(letter, '_') then
+   let digit: u8 =
+     limit at spot otherwise
+    return false;
+   end otherwise
+   if not_equal(letter, digit) then
+    return greater(letter, digit);
+   end if
+   set spot to add(spot, 1);
+  end if
+ end for
+ return true;
 end function
 
 // A whole number: a character is a u8
@@ -284,8 +636,7 @@ function some_value
  if store.is_form(check, type: expected,
    form: program.type_form.optional_form)
    then
-  _ =
-    value_of(edit check,
+  other_value(edit check,
     node: found.first,
     expected: store.inner_of(check,
     type: expected));
@@ -295,11 +646,32 @@ function some_value
    value_of(edit check,
    node: found.first,
    expected: store.none_here);
+ if equal(inner, store.unknown) then
+  return store.unknown;
+ end if
  if optional_fits(check,
    type: inner) then
   return store.optional_of(edit check,
     inner);
  end if
+ let value: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ errors.clear(edit check);
+ errors.put_value(edit check, name: "i",
+   value: "1");
+ errors.put_value(edit check,
+   name: "name", value: "some");
+ errors.put_value(edit check,
+   name: "expected", value: "a value");
+ type_text.put_shown(edit check,
+   name: "actual", type: inner);
+ errors.put_value(edit check,
+   name: "signature",
+   value: "`some(value)`");
+ errors.report(edit check,
+   key: "type_mismatch.argument",
+   place: value.start);
  return store.unknown;
 end function
 
@@ -347,9 +719,14 @@ function array_value
    found.first;
  while not_equal(child,
    nodes.no_node) do
-  let type: u64 =
-    value_of(edit check, node: child,
-    expected: element);
+  mutable type: u64 = store.unknown;
+  if wanted then
+   other_value(edit check, node: child,
+     expected: element);
+  else
+   set type to value_of(edit check,
+     node: child, expected: element);
+  end if
   if equal(count, 0) then
    set first to type;
   end if
@@ -360,7 +737,34 @@ function array_value
   set child to here.next;
  end while
  if wanted then
+  let size: u64 =
+    store.size_of(check,
+    type: expected);
+  if not_equal(size, count) then
+   errors.clear(edit check);
+   errors.begin_value(edit check,
+     name: "n");
+   errors.put_digits(edit check,
+     value: count);
+   errors.end_value(edit check);
+   errors.begin_value(edit check,
+     name: "m");
+   errors.put_digits(edit check,
+     value: size);
+   errors.end_value(edit check);
+   type_text.put_shown(edit check,
+     name: "type", type: expected);
+   errors.report(edit check,
+     key: "array_length",
+     place: found.start);
+  end if
   return expected;
+ end if
+ if equal(expected,
+   store.none_here) then
+  no_context(edit check,
+    what: "an array",
+    place: found.start);
  end if
  return array_other(edit check,
    expected, count, first);
@@ -903,8 +1307,16 @@ function call_value
    negative_literal(check, found);
  if not_equal(literal,
    nodes.no_node) then
-  return negative_value(edit check,
-    inner: literal, expected);
+  let inner: nodes.node =
+    program.node_of(check,
+    place: literal);
+  let type: u64 =
+    literal_value(edit check,
+    found: inner, outer: found,
+    negative: true, expected);
+  keep_type(edit check, node: literal,
+    type);
+  return type;
  end if
  let callee: nodes.node =
    program.node_of(check,
@@ -1017,27 +1429,6 @@ function has_mode
  return or(is_edit,
    equal(first.word,
    lexer.keyword.sink_word));
-end function
-
-// `negate(N)` of a literal at node
-// inner: a literal itself, the type
-// expected; N has that type too.
-function negative_value
-  takes edit check: program.checker,
-  view inner: nodes.node_id,
-  view expected: u64 returns u64
- let found: nodes.node =
-   program.node_of(check, place: inner);
- mutable type: u64 =
-   whole_type_where(check, expected);
- if equal(found.kind,
-   nodes.node_kind.float) then
-  set type to fraction_type_where(check,
-    expected);
- end if
- keep_type(edit check, node: inner,
-   type);
- return type;
 end function
 
 // The value of argument number place of
@@ -1268,6 +1659,74 @@ function argument_checked
     declared: expected,
     spot: value.start);
  end if
+end function
+
+// The value at node where declared is
+// wanted as why, as rust/src/body.rs
+// value checks it: of a type that
+// widens to declared, or a string where
+// a slice of u8 is wanted.
+public function wanted_value
+  takes edit check: program.checker,
+  view node: nodes.node_id,
+  view declared: u64,
+  view why: wants.want returns u64
+ let type: u64 =
+   value_of(edit check, node,
+   expected: declared);
+ let here: nodes.node =
+   program.node_of(check, place: node);
+ if equal(here.kind,
+   nodes.node_kind.string) then
+  let bytes: u64 =
+    store.slice_of(edit check,
+    element: store.u8_type);
+  if equal(declared, bytes) then
+   return type;
+  end if
+ end if
+ if not(
+   store.widens(check, type,
+   wanted: declared)) then
+  wants.mismatch(edit check,
+    actual: type, declared, why,
+    spot: here.start);
+ end if
+ return type;
+end function
+
+// The value at node, a slice's, where
+// declared is wanted as why: a whole
+// array may be named as a slice of its
+// elements.
+public function slice_value
+  takes edit check: program.checker,
+  view node: nodes.node_id,
+  view declared: u64,
+  view why: wants.want returns u64
+ let here: nodes.node =
+   program.node_of(check, place: node);
+ if not(
+   is_whole_path(check,
+   value: here)) then
+  return wanted_value(edit check, node,
+    declared, why);
+ end if
+ let type: u64 =
+   value_of(edit check, node,
+   expected: declared);
+ let fits: bool =
+   or(
+   store.widens(check, type,
+   wanted: declared),
+   store.array_passes(check, type,
+   wanted: declared));
+ if not(fits) then
+  wants.mismatch(edit check,
+    actual: type, declared, why,
+    spot: here.start);
+ end if
+ return type;
 end function
 
 // Whether a value is a path that
@@ -1878,10 +2337,10 @@ function texts_mismatch
      not_equal(shared, store.none_here),
      not_equal(shared, store.unknown));
    let later: bool = greater(place, 0);
-   let shown: bool =
+   let as_type: bool =
      and(later,
      or(known, not(first_too)));
-   if shown then
+   if as_type then
     type_text.put_shown(edit check,
       name: "expected", type: shared);
    else
@@ -2638,10 +3097,11 @@ public function other_value
  end if
  let here: nodes.node =
    program.node_of(check, place: node);
- _ =
-   calls.number_mismatch(edit check,
+ wants.mismatch(edit check,
    actual: type, declared: expected,
-   other: true, place: here.start);
+   why: wants.plain(
+   kind: wants.want_kind.other),
+   spot: here.start);
 end function
 
 // `region_take(...)`: an `edit` region
@@ -2855,8 +3315,11 @@ end function
 
 // `make NAME(...)`: a struct, or a
 // variant's data, whose fields have
-// the types written for them. It is
-// the struct's type, or the choice's.
+// the types written for them, each
+// given once, in order. It is the
+// struct's type, or the choice's, as
+// rust/src/body.rs struct_lit checks
+// it.
 function made_value
   takes edit check: program.checker,
   view found: nodes.node returns u64
@@ -2866,6 +3329,9 @@ function made_value
    place: found.first);
  let made: program.range =
    made_types(edit check, callee);
+ unlabeled_fields(edit check, callee);
+ let fields: program.range =
+   field_nodes(check, type: made.last);
  mutable argument: nodes.node_id =
    callee.next;
  while not_equal(argument,
@@ -2874,35 +3340,520 @@ function made_value
     program.node_of(check,
     place: argument);
   field_value(edit check,
-    argument: here, fields: made.last);
+    argument: here, type: made.last,
+    fields);
   set argument to here.next;
  end while
+ if not_equal(fields.last,
+   convert nodes.no_node to u64) then
+  fields_order(edit check, callee,
+    fields, type: made.last);
+  fields_missing(edit check, found,
+    callee, fields, type: made.last);
+ end if
  return made.first;
 end function
 
-// One field's value in a `make`.
+// wrong_label.field for each field
+// given with no label whose value isn't
+// a variable named like a field.
+function unlabeled_fields
+  takes edit check: program.checker,
+  view callee: nodes.node
+ mutable argument: nodes.node_id =
+   callee.next;
+ while not_equal(argument,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: argument);
+  if equal(here.name,
+    nodes.no_token) then
+   let value: nodes.node =
+     program.node_of(check,
+     place: here.first);
+   let bare: bool =
+     and(
+     equal(value.kind,
+     nodes.node_kind.path),
+     equal(value.first, nodes.no_node));
+   if not(bare) then
+    errors.clear(edit check);
+    errors.begin_value(edit check,
+      name: "struct");
+    calls.put_callee_bytes(edit check,
+      callee);
+    errors.end_value(edit check);
+    errors.report(edit check,
+      key: "wrong_label.field",
+      place: value.start);
+   end if
+  end if
+  set argument to here.next;
+ end while
+end function
+
+// The fields of a made type: the
+// module they are in, and the first
+// field's node, or no_node if it has
+// none known.
+function field_nodes
+  takes view check: program.checker,
+  view type: u64 returns program.range
+ let entry: program.type_entry =
+   store.entry_of(check, type);
+ let empty: program.range =
+   make program.range(first: 0,
+   last: convert nodes.no_node to u64);
+ if equal(entry.item,
+   store.none_here) then
+  return empty;
+ end if
+ let owner: program.item =
+   program.item_at(check,
+   place: entry.item);
+ let item_node: nodes.node =
+   named.item_node(check,
+   place: entry.item);
+ match entry.form
+  when program.type_form.struct_form
+    then
+   return make program.range(
+     first: owner.module,
+     last: convert item_node.first to u64);
+  when program.type_form.data then
+   let variant: nodes.node =
+     named.node_of(check,
+     owner: owner.module,
+     place: truncate entry.size to nodes.node_id);
+   return make program.range(
+     first: owner.module,
+     last: convert variant.first to u64);
+  else
+ end match
+ return empty;
+end function
+
+// The place of the field named like
+// whole token name among fields, or
+// none_here.
+function field_index
+  takes view check: program.checker,
+  view fields: program.range,
+  view name: u64 returns u64
+ mutable index: u64 = 0;
+ mutable field: nodes.node_id =
+   truncate fields.last to nodes.node_id;
+ while not_equal(field,
+   nodes.no_node) do
+  let found: nodes.node =
+    named.node_of(check,
+    owner: fields.first, place: field);
+  let whole: u64 =
+    named.token_in(check,
+    owner: fields.first,
+    place: found.name);
+  if program.same_name(check, one: name,
+    other: whole) then
+   return index;
+  end if
+  set index to add(index, 1);
+  set field to found.next;
+ end while
+ return store.none_here;
+end function
+
+// The field at index among fields.
+function field_at
+  takes view check: program.checker,
+  view fields: program.range,
+  view index: u64 returns nodes.node
+ mutable field: nodes.node_id =
+   truncate fields.last to nodes.node_id;
+ mutable count: u64 = 0;
+ while less(count, index) do
+  let found: nodes.node =
+    named.node_of(check,
+    owner: fields.first, place: field);
+  set field to found.next;
+  set count to add(count, 1);
+ end while
+ return named.node_of(check,
+   owner: fields.first, place: field);
+end function
+
+// Whether the field found among fields
+// is marked `edit`.
+function is_edit_field
+  takes view check: program.checker,
+  view fields: program.range,
+  view found: nodes.node returns bool
+ let whole: u64 =
+   named.token_in(check,
+   owner: fields.first,
+   place: found.name);
+ let before: lexer.token =
+   program.token_at(check,
+   place: subtract(whole, 1));
+ return and(
+   equal(before.kind,
+   lexer.token_kind.keyword),
+   equal(before.word,
+   lexer.keyword.edit_word));
+end function
+
+// The whole token naming the field an
+// argument of a `make` gives: its
+// label, or its value, a variable named
+// like the field; none_here if neither.
+function field_name
+  takes view check: program.checker,
+  view argument: nodes.node returns u64
+ if not_equal(argument.name,
+   nodes.no_token) then
+  return program.whole_token(check,
+    place: argument.name);
+ end if
+ let value: nodes.node =
+   program.node_of(check,
+   place: argument.first);
+ let bare: bool =
+   and(
+   equal(value.kind,
+   nodes.node_kind.path),
+   equal(value.first, nodes.no_node));
+ if not(bare) then
+  return store.none_here;
+ end if
+ return program.whole_token(check,
+   place: value.start);
+end function
+
+// Where an argument of a `make` names
+// its field: its label, or its value.
+function field_spot
+  takes view check: program.checker,
+  view argument: nodes.node
+  returns nodes.token_id
+ if not_equal(argument.name,
+   nodes.no_token) then
+  return argument.name;
+ end if
+ let value: nodes.node =
+   program.node_of(check,
+   place: argument.first);
+ return value.start;
+end function
+
+// Adds the value `fields`: the field
+// names in order.
+function put_fields
+  takes edit check: program.checker,
+  view fields: program.range
+ shown.put_names(edit check,
+   name: "fields", owner: fields.first,
+   first: truncate fields.last to nodes.node_id);
+end function
+
+// One field's value in a `make`: its
+// mode, then its value, as a field's.
 function field_value
   takes edit check: program.checker,
   view argument: nodes.node,
-  view fields: u64 recurses value_depth
- mutable label: nodes.token_id =
-   argument.name;
- if equal(label, nodes.no_token) then
-  let value: nodes.node =
-    program.node_of(check,
-    place: argument.first);
-  set label to value.start;
- end if
+  view type: u64,
+  view fields: program.range
+  recurses value_depth
  let name: u64 =
-   program.whole_token(check,
-   place: label);
- let type: u64 =
-   written.field_type(edit check,
-   type: fields, name);
- _ =
-   value_of(edit check,
+   field_name(check, argument);
+ mutable index: u64 = store.none_here;
+ if and(
+   not_equal(name, store.none_here),
+   not_equal(fields.last,
+   convert nodes.no_node to u64)) then
+  set index to
+    field_index(check, fields, name);
+ end if
+ let listed: bool =
+   not_equal(fields.last,
+   convert nodes.no_node to u64);
+ let known: bool =
+   not_equal(name, store.none_here);
+ if and(known, not(listed)) then
+  other_value(edit check,
+    node: argument.first,
+    expected: written.field_type(
+    edit check, type, name));
+  return;
+ end if
+ if equal(index, store.none_here) then
+  _ =
+    value_of(edit check,
+    node: argument.first,
+    expected: store.none_here);
+  return;
+ end if
+ let field: nodes.node =
+   field_at(check, fields, index);
+ let edit_field: bool =
+   is_edit_field(check, fields,
+   found: field);
+ let mode: lexer.keyword =
+   calls.argument_mode(check, argument);
+ let value: nodes.node =
+   program.node_of(check,
+   place: argument.first);
+ if and(edit_field,
+   not_equal(mode,
+   lexer.keyword.edit_word)) then
+  errors.clear(edit check);
+  put_made(edit check, type);
+  errors.put_token(edit check,
+    name: "field",
+    place: field_spot(check, argument));
+  errors.report(edit check,
+    key: "mode_mismatch.field_missing",
+    place: value.start);
+ else_if and(not(edit_field),
+   not_equal(mode,
+   lexer.keyword.view_word)) then
+  errors.clear(edit check);
+  put_made(edit check, type);
+  calls.put_mode_word(edit check,
+    name: "mode", mode);
+  errors.report(edit check,
+    key: "mode_mismatch.field",
+    place: argument.start);
+ end if
+ let wanted: u64 =
+   written.field_type(edit check, type,
+   name);
+ if store.is_form(check, type: wanted,
+   form: program.type_form.slice_form)
+   then
+  slice_field(edit check,
+    node: argument.first, value, wanted,
+    edit_field);
+  return;
+ end if
+ other_value(edit check,
    node: argument.first,
-   expected: type);
+   expected: wanted);
+end function
+
+// Adds the value `struct`: the type a
+// `make` gives fields of, bare.
+function put_made
+  takes edit check: program.checker,
+  view type: u64
+ errors.begin_value(edit check,
+   name: "struct");
+ type_text.put_type(edit check, type);
+ errors.end_value(edit check);
+end function
+
+// A slice field's value: an `edit`
+// field's is a place that can change,
+// as rust/src/body.rs view_field checks
+// it.
+function slice_field
+  takes edit check: program.checker,
+  view node: nodes.node_id,
+  view value: nodes.node,
+  view wanted: u64,
+  view edit_field: bool
+  recurses value_depth
+ if edit_field then
+  mutable place: bool = false;
+  if equal(value.kind,
+    nodes.node_kind.path) then
+   let root: lexer.keyword =
+     root_word(check, path: value);
+   set place to or(
+     equal(root,
+     lexer.keyword.mutable_word),
+     equal(root,
+     lexer.keyword.edit_word));
+  end if
+  if not(place) then
+   errors.clear(edit check);
+   errors.report(edit check,
+     key: "not_a_place.field",
+     place: value.start);
+  end if
+ end if
+ if equal(value.kind,
+   nodes.node_kind.string) then
+  other_value(edit check, node,
+    expected: wanted);
+  return;
+ end if
+ let type: u64 =
+   value_of(edit check, node,
+   expected: wanted);
+ mutable fits: bool =
+   store.array_passes(check, type,
+   wanted);
+ if edit_field then
+  set fits to
+    or(fits, equal(type, wanted));
+ else
+  set fits to or(fits,
+    store.widens(check, type, wanted));
+ end if
+ if or(fits,
+   equal(type, store.unknown)) then
+  return;
+ end if
+ wants.mismatch(edit check,
+   actual: type, declared: wanted,
+   why: wants.plain(
+   kind: wants.want_kind.other),
+   spot: value.start);
+end function
+
+// field_order: the first field given
+// before one declared before it.
+function fields_order
+  takes edit check: program.checker,
+  view callee: nodes.node,
+  view fields: program.range,
+  view type: u64
+ mutable argument: nodes.node_id =
+   callee.next;
+ while not_equal(argument,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: argument);
+  let index: u64 =
+    given_index(check, argument: here,
+    fields);
+  if not_equal(index,
+    store.none_here) then
+   if given_later(check,
+     first: here.next, fields,
+     index) then
+    errors.clear(edit check);
+    errors.put_token(edit check,
+      name: "field",
+      place: field_spot(check,
+      argument: here));
+    put_fields(edit check, fields);
+    _ = type;
+    errors.report(edit check,
+      key: "field_order",
+      place: field_spot(check,
+      argument: here));
+    return;
+   end if
+  end if
+  set argument to here.next;
+ end while
+end function
+
+// The place among fields of the field
+// an argument names, or none_here.
+function given_index
+  takes view check: program.checker,
+  view argument: nodes.node,
+  view fields: program.range returns u64
+ let name: u64 =
+   field_name(check, argument);
+ if equal(name, store.none_here) then
+  return store.none_here;
+ end if
+ return field_index(check, fields,
+   name);
+end function
+
+// Whether an argument from first on
+// names a field before index.
+function given_later
+  takes view check: program.checker,
+  view first: nodes.node_id,
+  view fields: program.range,
+  view index: u64 returns bool
+ mutable argument: nodes.node_id =
+   first;
+ while not_equal(argument,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: argument);
+  let other: u64 =
+    given_index(check, argument: here,
+    fields);
+  if not_equal(other,
+    store.none_here) then
+   if less(other, index) then
+    return true;
+   end if
+  end if
+  set argument to here.next;
+ end while
+ return false;
+end function
+
+// missing_field: the first field no
+// argument gives, at the `)`.
+function fields_missing
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view callee: nodes.node,
+  view fields: program.range,
+  view type: u64
+ mutable index: u64 = 0;
+ mutable field: nodes.node_id =
+   truncate fields.last to nodes.node_id;
+ while not_equal(field,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(check,
+    owner: fields.first, place: field);
+  if not(
+    is_given(check, callee, fields,
+    index)) then
+   errors.clear(edit check);
+   put_made(edit check, type);
+   errors.put_run(edit check,
+     name: "field",
+     run: program.bytes_at(check,
+     place: named.token_in(check,
+     owner: fields.first,
+     place: here.name)));
+   put_fields(edit check, fields);
+   errors.report(edit check,
+     key: "missing_field",
+     place: found.close);
+   return;
+  end if
+  set index to add(index, 1);
+  set field to here.next;
+ end while
+end function
+
+// Whether an argument of callee's call
+// gives the field at index.
+function is_given
+  takes view check: program.checker,
+  view callee: nodes.node,
+  view fields: program.range,
+  view index: u64 returns bool
+ mutable argument: nodes.node_id =
+   callee.next;
+ while not_equal(argument,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: argument);
+  if equal(
+    given_index(check, argument: here,
+    fields), index) then
+   return true;
+  end if
+  set argument to here.next;
+ end while
+ return false;
 end function
 
 // What a `make` names: the type it

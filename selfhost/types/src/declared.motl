@@ -11,6 +11,7 @@ use names.program;
 use names.typing;
 use places;
 use values;
+use wants;
 
 // Step 5 for item place of the module
 // being checked.
@@ -220,8 +221,11 @@ function check_constant
    values.constant_type(edit check,
    item: place);
  _ =
-   values.value_of(edit check,
-   node: found.last, expected: written);
+   values.wanted_value(edit check,
+   node: found.last, declared: written,
+   why: wants.at_token(
+   kind: wants.want_kind.declaration,
+   first: found.name));
  errors.flush(
    edit check) otherwise fail;
 end function

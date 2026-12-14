@@ -330,6 +330,15 @@ public function built_in_choice
  return add(first_choice, index);
 end function
 
+// The length of the array type.
+public function size_of
+  takes view check: program.checker,
+  view type: u64 returns u64
+ let found: program.type_entry =
+   entry_of(check, type);
+ return found.size;
+end function
+
 // The place in language.choice_names of
 // the built-in choice type.
 public function choice_index

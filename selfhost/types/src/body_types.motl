@@ -14,6 +14,7 @@ use statements;
 use type_text;
 use store;
 use values;
+use wants;
 use written;
 
 // How deep statements go, in calls of
@@ -314,7 +315,9 @@ function check_statement
   when nodes.node_kind.discard then
    check_handled(edit check,
      value: found.first,
-     expected: store.none_here) otherwise fail;
+     expected: store.none_here,
+     why: wants.plain(
+     kind: wants.want_kind.nothing)) otherwise fail;
   when nodes.node_kind.call_statement
     then
    return check_call_statement(
@@ -326,9 +329,8 @@ function check_statement
    return true;
   when nodes.node_kind.fail_statement
     then
-   check_handled(edit check,
-     value: found.first,
-     expected: check.fails_type) otherwise fail;
+   check_error_statement(edit check,
+     found) otherwise fail;
    return true;
   else
    return check_other(edit check,
@@ -379,7 +381,9 @@ function check_call_statement
   recurses statement_depth
  check_handled(edit check,
    value: found.first,
-   expected: store.none_here) otherwise fail;
+   expected: store.none_here,
+   why: wants.plain(
+   kind: wants.want_kind.nothing)) otherwise fail;
  let call: nodes.node =
    program.node_of(check,
    place: found.first);
@@ -409,7 +413,10 @@ function check_declaration
    place: found.first);
  check_handled(edit check,
    value: type_node.next,
-   expected: type) otherwise fail;
+   expected: type,
+   why: wants.at_token(
+   kind: wants.want_kind.declaration,
+   first: found.name)) otherwise fail;
  values.add_local(edit check,
    name: program.whole_token(check,
    place: found.name), type);
@@ -428,37 +435,148 @@ function check_setting
  let type: u64 =
    values.path_value(edit check,
    found: target);
+ let value: nodes.node =
+   program.node_of(check,
+   place: target.next);
  check_handled(edit check,
-   value: target.next,
-   expected: type) otherwise fail;
+   value: target.next, expected: type,
+   why: make wants.want(
+   kind: wants.want_kind.assignment,
+   first: target.start,
+   last: wrap_subtract(value.start,
+   2))) otherwise fail;
 end function
 
-// `return`: a function that gives a
-// slice gives fixed text, a slice of
-// u8.
+// `return`: a value of the result
+// type, or none if there is none, as
+// rust/src/body.rs checks it. A
+// function that gives a slice gives
+// fixed text, which places checks.
 function check_returned
   takes edit check: program.checker,
   view found: nodes.node
   fails program.name_error
   recurses statement_depth
- mutable expected: u64 =
-   check.result_type;
- if equal(expected,
-   store.void_type) then
+ let result: u64 = check.result_type;
+ let void: bool =
+   equal(result, store.void_type);
+ if equal(found.first,
+   nodes.no_node) then
+  if not(void) then
+   errors.clear(edit check);
+   wants.put_unit(edit check);
+   type_text.put_shown(edit check,
+     name: "type", type: result);
+   errors.report(edit check,
+     key: "type_mismatch.return_missing",
+     place: found.start);
+  end if
+  errors.flush(
+    edit check) otherwise fail;
+  return;
+ end if
+ mutable expected: u64 = result;
+ mutable why: wants.want =
+   wants.plain(
+   kind: wants.want_kind.returned);
+ if void then
+  errors.clear(edit check);
+  wants.put_unit(edit check);
+  errors.report(edit check,
+    key: "type_mismatch.return_extra",
+    place: found.start);
   set expected to store.none_here;
+  set why to wants.plain(
+    kind: wants.want_kind.nothing);
  end if
  if store.is_form(check, type: expected,
    form: program.type_form.slice_form)
    then
   set expected to store.slice_of(
     edit check, element: store.u8_type);
+  set why to wants.plain(
+    kind: wants.want_kind.nothing);
  end if
- if not_equal(found.first,
-   nodes.no_node) then
+ check_handled(edit check,
+   value: found.first, expected,
+   why) otherwise fail;
+end function
+
+// `fail`: a variant of the function's
+// error choice; with none,
+// type_mismatch.fail_outside.
+function check_error_statement
+  takes edit check: program.checker,
+  view found: nodes.node
+  fails program.name_error
+  recurses statement_depth
+ if equal(check.fails_type,
+   store.none_here) then
+  errors.clear(edit check);
+  wants.put_unit(edit check);
+  errors.report(edit check,
+    key: "type_mismatch.fail_outside",
+    place: found.start);
+  check_handled(edit check,
+    value: found.first,
+    expected: store.none_here,
+    why: wants.plain(
+    kind: wants.want_kind.nothing)) otherwise fail;
+  return;
  end if
  check_handled(edit check,
    value: found.first,
-   expected) otherwise fail;
+   expected: check.fails_type,
+   why: wants.plain(
+   kind: wants.want_kind.error_value)) otherwise fail;
+end function
+
+// Whether a declaration's value is
+// wanted as a slice, which a whole
+// array may be named as.
+function is_slice_wanted
+  takes view check: program.checker,
+  view type: u64, view why: wants.want
+  returns bool
+ if not_equal(why.kind,
+   wants.want_kind.declaration) then
+  return false;
+ end if
+ return store.is_form(check, type,
+   form: program.type_form.slice_form);
+end function
+
+// A value with a handler, of type,
+// where expected is wanted as why: an
+// optional's value, else the value
+// itself, as rust/src/body.rs handled
+// checks it.
+function handled_mismatch
+  takes edit check: program.checker,
+  view value: nodes.node_id,
+  view type: u64, view expected: u64,
+  view why: wants.want
+ mutable given: u64 = type;
+ let fallible: bool =
+   not_equal(
+   values.failure_of(edit check,
+   node: value), store.none_here);
+ let maybe: bool =
+   store.is_form(check, type,
+   form: program.type_form.optional_form);
+ if and(not(fallible), maybe) then
+  set given to
+    store.inner_of(check, type);
+ end if
+ if store.widens(check, type: given,
+   wanted: expected) then
+  return;
+ end if
+ let found: nodes.node =
+   program.node_of(check, place: value);
+ wants.mismatch(edit check,
+   actual: given, declared: expected,
+   why, spot: found.start);
 end function
 
 // The value at node, if there is one,
@@ -469,7 +587,8 @@ end function
 function check_handled
   takes edit check: program.checker,
   view value: nodes.node_id,
-  view expected: u64
+  view expected: u64,
+  view why: wants.want
   fails program.name_error
   recurses statement_depth
  if equal(value, nodes.no_node) then
@@ -477,15 +596,36 @@ function check_handled
     edit check) otherwise fail;
   return;
  end if
- _ =
-   values.value_of(edit check,
-   node: value, expected);
- errors.flush(
-   edit check) otherwise fail;
  let found: nodes.node =
    program.node_of(check, place: value);
- if equal(found.next,
-   nodes.no_node) then
+ let handled: bool =
+   not_equal(found.next, nodes.no_node);
+ let checked: bool =
+   not_equal(why.kind,
+   wants.want_kind.nothing);
+ if or(handled, not(checked)) then
+  let type: u64 =
+    values.value_of(edit check,
+    node: value, expected);
+  if and(handled, checked) then
+   handled_mismatch(edit check, value,
+     type, expected, why);
+  end if
+ else_if is_slice_wanted(check,
+   type: expected, why) then
+  _ =
+    values.slice_value(edit check,
+    node: value, declared: expected,
+    why);
+ else
+  _ =
+    values.wanted_value(edit check,
+    node: value, declared: expected,
+    why);
+ end if
+ errors.flush(
+   edit check) otherwise fail;
+ if not(handled) then
   return;
  end if
  let handler: nodes.node =
@@ -563,9 +703,12 @@ function check_condition
   view found: nodes.node
   fails program.name_error
  _ =
-   values.value_of(edit check,
+   values.wanted_value(edit check,
    node: found.first,
-   expected: store.bool_type);
+   declared: store.bool_type,
+   why: wants.at_token(
+   kind: wants.want_kind.condition,
+   first: found.start));
  errors.flush(
    edit check) otherwise fail;
 end function

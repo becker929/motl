@@ -90,3 +90,13 @@ compound: made of parts: an array, a struct, an optional, or a choice with data
 phrase: a few words that say what is wanted, like "a number"
 known: found by the checks, not unknown
 sequence: an array or a slice: values one after another
+joined: written with no space between
+assignment: a `set` statement, which gives a variable a new value
+why: what a value is wanted as, which says the error when it is of another type
+fallible: may fail, with an error to handle
+reaches: is at least as big as
+limit: the largest a value may be
+what: the thing an error is about, in words
+leading: before the first digit that counts, like the 0 of 07
+unlabeled: written with no label
+listed: with its parts known, one after another
