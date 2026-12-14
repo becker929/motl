@@ -84,3 +84,5 @@ element: one value of an array or a slice
 changes: can change what it is given, as edit
 ctype: a C type written out, like const uint8_t *
 among: in a list of siblings
+math: the functions of numbers, like sine and square root
+operation: a built-in that computes a value, like add

@@ -60,6 +60,26 @@ constant runtime_names: array of u8 =
   bytes_of(
   text: "add sub mul neg div_trunc div_floor rem mod wrap_add wrap_sub wrap_mul bit_and bit_or bit_xor bit_not shl shr min max abs");
 
+// The math the runtime does on floats,
+// and its names there, in the same
+// order.
+constant math_names: array of u8 =
+  bytes_of(
+  text: "square_root sine cosine tangent hyperbolic_tangent exponential logarithm logarithm_10 floor ceiling round power minimum maximum fused_multiply_add");
+
+constant math_runtime_names: array of u8 =
+  bytes_of(
+  text: "sqrt sin cos tan tanh exp log log10 floor ceil round pow min max fma");
+
+// The operations C writes itself on
+// floats, and their signs.
+constant float_names: array of u8 =
+  bytes_of(
+  text: "add subtract multiply divide negate");
+
+constant float_signs: array of u8 =
+  bytes_of(text: "+ - * / -");
+
 // The comparisons, and their C
 // operators in the same order.
 constant comparison_names: array of u8 =
@@ -291,6 +311,29 @@ function put_literal_in
  let token: lexer.token =
    program.token_of(check,
    place: digits.start);
+ if equal(digits.kind,
+   nodes.node_kind.float) then
+  if negative then
+   writing.put(edit check, edit out,
+     where, bytes: "-");
+  end if
+  for place in token.first until token.last
+    do
+   let letter: u8 =
+     check.text at place otherwise
+    break;
+   end otherwise
+   if not_equal(letter, '_') then
+    writing.put_byte(edit check,
+      edit out, where, letter);
+   end if
+  end for
+  if equal(type, store.f32_type) then
+   writing.put(edit check, edit out,
+     where, bytes: "f");
+  end if
+  return;
+ end if
  mutable value: u64 = 0;
  if equal(token.kind,
    lexer.token_kind.character) then
@@ -450,8 +493,11 @@ function is_negative_literal
    lexer.token_kind.keyword) then
   return false;
  end if
- return equal(value.kind,
-   nodes.node_kind.integer);
+ return or(
+   equal(value.kind,
+   nodes.node_kind.integer),
+   equal(value.kind,
+   nodes.node_kind.float));
 end function
 
 // The value at node: the lines it
@@ -468,7 +514,8 @@ public function put_value
    place: found.start);
  let type: u64 = type_at(check, node);
  match found.kind
-  when nodes.node_kind.integer then
+  when nodes.node_kind.integer,
+    nodes.node_kind.float then
    return make operand(
      kind: operand_kind.literal_operand,
      count: 0,
@@ -1031,6 +1078,26 @@ function built_in_call
   fail writing.gap.call_gap;
  end if
  let type: u64 = type_at(check, node);
+ if store.is_float(check, type) then
+  let math: u64 =
+    words_place(check, spot,
+    list: math_names);
+  if not_equal(math,
+    store.none_here) then
+   return math_call(edit check,
+     edit out, callee, type, math,
+     spot);
+  end if
+  let sign: u64 =
+    words_place(check, spot,
+    list: float_names);
+  if not_equal(sign,
+    store.none_here) then
+   return float_operation(edit check,
+     edit out, callee, type, sign,
+     spot);
+  end if
+ end if
  let checked: u64 =
    words_place(check, spot,
    list: checked_names);
@@ -1560,10 +1627,16 @@ function printing
    word_is(check, place: spot,
    word: "print_u64")),
    or(
+   or(
    word_is(check, place: spot,
    word: "print_bool"),
    word_is(check, place: spot,
-   word: "exit")));
+   word: "exit")),
+   or(
+   word_is(check, place: spot,
+   word: "print_f32"),
+   word_is(check, place: spot,
+   word: "print_f64"))));
  if not(simple) then
   fail writing.gap.call_gap;
  end if
@@ -2215,4 +2288,96 @@ function has_call_among
   set value to here.next;
  end while
  return false;
+end function
+
+// Math on floats: the runtime's
+// `motl_sqrt_f64(...)` and the rest.
+function math_call
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view callee: nodes.node,
+  view type: u64, view math: u64,
+  view spot: u64 returns operand
+  recurses value_depth
+ let list: argument_list =
+   argument_values(edit check, edit out,
+   first: callee.next);
+ let made: operand =
+   begin_temp(edit check, edit out,
+   type, spot);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "motl_");
+ naming.put_word(edit check, edit out,
+   where: writing.part.body_part,
+   list: math_runtime_names,
+   place: math);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "_");
+ naming.put_suffix(edit check, edit out,
+   where: writing.part.body_part, type,
+   spot);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "(");
+ put_arguments(edit check, edit out,
+   list);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ")");
+ end_statement(edit check, edit out);
+ return made;
+end function
+
+// `add`, `subtract`, `multiply`,
+// `divide` or `negate` of floats, which
+// C writes itself: each operand a
+// temporary.
+function float_operation
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view callee: nodes.node,
+  view type: u64, view sign: u64,
+  view spot: u64 returns operand
+  recurses value_depth
+ let list: argument_list =
+   argument_values(edit check, edit out,
+   first: callee.next);
+ let one: operand =
+   as_temp(edit check, edit out, type,
+   value: list.values at 0, spot);
+ let negates: bool = equal(sign, 4);
+ mutable other: operand = one;
+ if not(negates) then
+  set other to as_temp(edit check,
+    edit out, type,
+    value: list.values at 1, spot);
+ end if
+ let made: operand =
+   begin_temp(edit check, edit out,
+   type, spot);
+ if negates then
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "-");
+  put_operand(edit check, edit out,
+    found: one);
+ else
+  put_operand(edit check, edit out,
+    found: one);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: " ");
+  naming.put_word(edit check, edit out,
+    where: writing.part.body_part,
+    list: float_signs, place: sign);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: " ");
+  put_operand(edit check, edit out,
+    found: other);
+ end if
+ end_statement(edit check, edit out);
+ return made;
 end function
