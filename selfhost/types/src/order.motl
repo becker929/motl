@@ -310,6 +310,9 @@ function is_before_late
  let late: bool =
    has_code(key: found.key,
    list: late_codes);
+ if is_handler_use(mine, found) then
+  return true;
+ end if
  if not(late) then
   return is_before(one: mine,
     other: found);
@@ -317,6 +320,22 @@ function is_before_late
  return not(
    has_code(key: mine.key,
    list: "missing_return"));
+end function
+
+// Whether mine is bad_else at the use
+// of `failure` that found, a name
+// error, is at: motlc stops the
+// statement at its handler, before it
+// reads the handler's block.
+function is_handler_use
+  takes view mine: program.error,
+  view found: program.error returns bool
+ let same: bool =
+   and(equal(mine.line, found.line),
+   equal(mine.column, found.column));
+ return and(same,
+   has_code(key: mine.key,
+   list: "bad_else"));
 end function
 
 // In step 5: whether the type error

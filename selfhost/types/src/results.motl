@@ -190,7 +190,7 @@ end function
 
 // Whether a callee names a function or
 // a built-in.
-function is_resolved
+public function is_resolved
   takes view check: program.checker,
   view callee: nodes.node returns bool
  let root: u64 =

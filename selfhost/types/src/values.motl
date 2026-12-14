@@ -175,13 +175,17 @@ function value_inside
    return some_value(edit check, found,
      expected);
   when nodes.node_kind.conversion then
-   _ =
+   let target: u64 =
+     written.full_type(edit check,
+     owner: check.module,
+     node: found.last);
+   let source: u64 =
      value_of(edit check,
      node: found.first,
      expected: store.none_here);
-   return written.full_type(edit check,
-     owner: check.module,
-     node: found.last);
+   check_conversion(edit check, found,
+     source, target);
+   return target;
   when nodes.node_kind.array_value then
    return array_value(edit check, found,
      expected);
@@ -193,6 +197,219 @@ function value_inside
   else
  end match
  return store.unknown;
+end function
+
+// bad_conversion: `convert`, `truncate`
+// or `bitcast` found, source one type
+// to
+// another it doesn't go to, as
+// rust/src/body.rs conversion_allowed
+// has it.
+function check_conversion
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view source: u64, view target: u64
+ if or(equal(source, store.unknown),
+   equal(target, store.unknown)) then
+  return;
+ end if
+ let word: lexer.token =
+   program.token_of(check,
+   place: found.start);
+ let fits: bool =
+   conversion_fits(check,
+   kind: word.word, source, target);
+ let data: bool =
+   or(has_data(check, type: source),
+   has_data(check, type: target));
+ if and(fits, not(data)) then
+  return;
+ end if
+ errors.clear(edit check);
+ errors.put_run(edit check, name: "kw",
+   run: program.bytes_at(check,
+   place: program.whole_token(check,
+   place: found.start)));
+ type_text.put_shown(edit check,
+   name: "from", type: source);
+ type_text.put_shown(edit check,
+   name: "to", type: target);
+ errors.begin_value(edit check,
+   name: "conversion_help");
+ put_conversion_help(edit check,
+   kind: word.word, source, target);
+ errors.end_value(edit check);
+ errors.report(edit check,
+   key: "bad_conversion",
+   place: found.start);
+end function
+
+// Whether a choice type.
+function is_choice
+  takes view check: program.checker,
+  view type: u64 returns bool
+ return store.is_form(check, type,
+   form: program.type_form.choice_form);
+end function
+
+// Whether a conversion of kind, by its
+// keyword, goes from one type to
+// another.
+function conversion_fits
+  takes view check: program.checker,
+  view kind: lexer.keyword,
+  view source: u64, view target: u64
+  returns bool
+ if equal(source, target) then
+  return false;
+ end if
+ let source_integer: bool =
+   store.is_integer(check,
+   type: source);
+ let to_integer: bool =
+   store.is_integer(check,
+   type: target);
+ let source_float: bool =
+   store.is_float(check, type: source);
+ let to_float: bool =
+   store.is_float(check, type: target);
+ let numbers: bool =
+   and(or(source_integer, source_float),
+   or(to_integer, to_float));
+ let source_bits: u64 =
+   store.bits_of(check, type: source);
+ let to_bits: u64 =
+   store.bits_of(check, type: target);
+ match kind
+  when lexer.keyword.truncate_word then
+   let narrower: bool =
+     and(
+     and(source_integer, to_integer),
+     less(to_bits, source_bits));
+   let to_whole: bool =
+     and(source_float, to_integer);
+   let to_fraction: bool =
+     and(source_integer, to_float);
+   let halved: bool =
+     and(equal(source, store.f64_type),
+     equal(target, store.f32_type));
+   return or(or(narrower, to_whole),
+     or(to_fraction, halved));
+  when lexer.keyword.bitcast_word then
+   return and(
+     and(numbers,
+     not(and(source_float, to_float))),
+     equal(source_bits, to_bits));
+  else
+ end match
+ if numbers then
+  return true;
+ end if
+ if and(is_choice(check, type: source),
+   to_integer) then
+  return true;
+ end if
+ return and(source_integer,
+   is_choice(check, type: target));
+end function
+
+// Whether type is a bool, an array, a
+// slice, a struct, an optional, a
+// handle or a queue: no number.
+function is_no_number
+  takes view check: program.checker,
+  view type: u64 returns bool
+ match store.form_of(check, type)
+  when program.type_form.truth,
+    program.type_form.array_form,
+    program.type_form.slice_form,
+    program.type_form.struct_form,
+    program.type_form.optional_form,
+    program.type_form.handle,
+    program.type_form.queue_form then
+   return true;
+  else
+ end match
+ return false;
+end function
+
+// The help of bad_conversion, as
+// rust/src/body.rs conversion_help
+// writes it.
+function put_conversion_help
+  takes edit check: program.checker,
+  view kind: lexer.keyword,
+  view source: u64, view target: u64
+ let source_bits: u64 =
+   store.bits_of(check, type: source);
+ let to_bits: u64 =
+   store.bits_of(check, type: target);
+ let integers: bool =
+   and(
+   store.is_integer(check,
+   type: source),
+   store.is_integer(check,
+   type: target));
+ let numbers: bool =
+   and(
+   store.is_number(check, type: source),
+   store.is_number(check,
+   type: target));
+ let cutting: bool =
+   equal(kind,
+   lexer.keyword.truncate_word);
+ let casting: bool =
+   equal(kind,
+   lexer.keyword.bitcast_word);
+ let choices: bool =
+   or(is_choice(check, type: source),
+   is_choice(check, type: target));
+ let widened: bool =
+   and(equal(source, store.f32_type),
+   equal(target, store.f64_type));
+ if equal(source, target) then
+  errors.put_bytes(edit check,
+    bytes: "It is already ");
+  if not(
+    type_text.shown_in_words(
+    type: target)) then
+   errors.put_byte(edit check,
+     letter: '`');
+  end if
+  type_text.put_type(edit check,
+    type: target);
+  if not(
+    type_text.shown_in_words(
+    type: target)) then
+   errors.put_byte(edit check,
+     letter: '`');
+  end if
+  errors.put_bytes(edit check,
+    bytes: ". Remove the conversion.");
+ else_if and(and(cutting, integers),
+   greater_or_equal(to_bits,
+   source_bits)) then
+  errors.put_bytes(edit check,
+    bytes: "Use `convert`, which converts any value that fits.");
+ else_if and(and(casting, numbers),
+   not_equal(source_bits, to_bits)) then
+  errors.put_bytes(edit check,
+    bytes: "Bit casts keep the bits, so both types must have the same width.");
+ else_if or(
+   and(or(cutting, casting), choices),
+   and(cutting, widened)) then
+  errors.put_bytes(edit check,
+    bytes: "Use `convert`.");
+ else_if or(
+   is_no_number(check, type: source),
+   is_no_number(check,
+   type: target)) then
+  errors.put_bytes(edit check,
+    bytes: "Only numbers and choices convert.");
+ else
+  errors.put_bytes(edit check,
+    bytes: "See the conversion table: `convert` for exact, `truncate` for rounding or cutting.");
+ end if
 end function
 
 // no_type_context: the type of what
@@ -1253,26 +1470,74 @@ function part_type
    return written.field_type(edit check,
      type, name);
   when nodes.node_kind.index_part then
-   _ =
-     value_of(edit check,
-     node: found.first,
-     expected: store.u64_type);
-   return element_or_unknown(check,
+   index_value(edit check,
+     node: found.first);
+   return indexed(edit check, found,
      type);
   when nodes.node_kind.slice_part then
-   _ =
-     value_of(edit check,
-     node: found.first,
-     expected: store.u64_type);
-   _ =
-     value_of(edit check,
-     node: found.last,
-     expected: store.u64_type);
+   index_value(edit check,
+     node: found.first);
+   index_value(edit check,
+     node: found.last);
+   let element: u64 =
+     indexed(edit check, found, type);
+   if equal(element, store.unknown) then
+    return store.unknown;
+   end if
    return store.slice_of(edit check,
-     element: element_or_unknown(check,
-     type));
+     element);
   else
  end match
+ return store.unknown;
+end function
+
+// An index or a slice's bound: an
+// unsigned integer, else
+// type_mismatch.index.
+function index_value
+  takes edit check: program.checker,
+  view node: nodes.node_id
+  recurses value_depth
+ let type: u64 =
+   value_of(edit check, node,
+   expected: store.u64_type);
+ if equal(type, store.unknown) then
+  return;
+ end if
+ if store.is_unsigned(check, type) then
+  return;
+ end if
+ let here: nodes.node =
+   program.node_of(check, place: node);
+ errors.clear(edit check);
+ type_text.put_shown(edit check,
+   name: "actual", type);
+ errors.report(edit check,
+   key: "type_mismatch.index",
+   place: here.start);
+end function
+
+// The element of type, which the part
+// found indexes: else not_indexable.
+function indexed
+  takes edit check: program.checker,
+  view found: nodes.node, view type: u64
+  returns u64
+ if equal(type, store.unknown) then
+  return store.unknown;
+ end if
+ let element: u64 =
+   store.element_of(check, type);
+ if not_equal(element,
+   store.none_here) then
+  return element;
+ end if
+ errors.clear(edit check);
+ type_text.put_shown(edit check,
+   name: "actual", type);
+ errors.report(edit check,
+   key: "not_indexable",
+   place: found.start);
  return store.unknown;
 end function
 

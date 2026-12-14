@@ -108,3 +108,9 @@ earlier: before, in the order written
 twice: two times
 binding: the name `as` gives the data of a variant a `when` matched
 carries: holds, as a variant holds its data
+help: the line under an error that says what to do
+narrower: with fewer bits
+halved: from f64 to f32
+cutting: of `truncate`, which cuts a value to fit
+casting: of `bitcast`, which keeps the bits
+indexed: reached by an index, as an element

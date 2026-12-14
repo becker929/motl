@@ -199,6 +199,13 @@ public function put_shown
  errors.end_value(edit check);
 end function
 
+// Whether type is shown in words, with
+// no backticks.
+public function shown_in_words
+  takes view type: u64 returns bool
+ return is_kind_word(type);
+end function
+
 // Whether type is shown in words: a
 // string, a whole number, a fraction
 // or `fill`.

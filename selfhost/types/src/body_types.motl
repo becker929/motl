@@ -320,7 +320,8 @@ function check_statement
      expected: store.none_here,
      why: wants.plain(
      kind: wants.want_kind.nothing),
-     role: results.value_role.discarded) otherwise fail;
+     role: results.value_role.discarded,
+     index_target: false) otherwise fail;
   when nodes.node_kind.call_statement
     then
    return check_call_statement(
@@ -387,7 +388,8 @@ function check_call_statement
    expected: store.none_here,
    why: wants.plain(
    kind: wants.want_kind.nothing),
-   role: results.value_role.alone) otherwise fail;
+   role: results.value_role.alone,
+   index_target: false) otherwise fail;
  let call: nodes.node =
    program.node_of(check,
    place: found.first);
@@ -421,7 +423,8 @@ function check_declaration
    why: wants.at_token(
    kind: wants.want_kind.declaration,
    first: found.name),
-   role: results.value_role.plain) otherwise fail;
+   role: results.value_role.plain,
+   index_target: false) otherwise fail;
  values.add_local(edit check,
    name: program.whole_token(check,
    place: found.name), type);
@@ -449,7 +452,9 @@ function check_setting
    kind: wants.want_kind.assignment,
    first: target.start,
    last: wrap_subtract(value.start, 2)),
-   role: results.value_role.plain) otherwise fail;
+   role: results.value_role.plain,
+   index_target: ends_in_index(check,
+   found: target)) otherwise fail;
 end function
 
 // `return`: a value of the result
@@ -504,7 +509,8 @@ function check_returned
  end if
  check_handled(edit check,
    value: found.first, expected, why,
-   role: results.value_role.plain) otherwise fail;
+   role: results.value_role.plain,
+   index_target: false) otherwise fail;
 end function
 
 // `fail`: a variant of the function's
@@ -527,7 +533,8 @@ function check_error_statement
     expected: store.none_here,
     why: wants.plain(
     kind: wants.want_kind.nothing),
-    role: results.value_role.plain) otherwise fail;
+    role: results.value_role.plain,
+    index_target: false) otherwise fail;
   return;
  end if
  check_handled(edit check,
@@ -535,7 +542,8 @@ function check_error_statement
    expected: check.fails_type,
    why: wants.plain(
    kind: wants.want_kind.error_value),
-   role: results.value_role.plain) otherwise fail;
+   role: results.value_role.plain,
+   index_target: false) otherwise fail;
 end function
 
 // Whether a declaration's value is
@@ -551,6 +559,103 @@ function is_slice_wanted
  end if
  return store.is_form(check, type,
    form: program.type_form.slice_form);
+end function
+
+// What a handler handles, as
+// rust/src/body.rs handled has it: an
+// error, the index of a path's last
+// part, or an optional's `none`. A
+// value with none of these is
+// bad_else.not_fallible, and `failure`
+// means nothing but for an error.
+function check_handler
+  takes edit check: program.checker,
+  view value: nodes.node_id,
+  view type: u64,
+  view role: results.value_role
+ let found: nodes.node =
+   program.node_of(check, place: value);
+ let handler: nodes.node =
+   program.node_of(check,
+   place: found.next);
+ if not_equal(
+   values.failure_of(edit check,
+   node: value), store.none_here) then
+  return;
+ end if
+ let used: bool =
+   not_equal(handler.name,
+   nodes.no_token);
+ if equal(role,
+   results.value_role.alone) then
+  let callee: nodes.node =
+    program.node_of(check,
+    place: found.first);
+  let literal: bool =
+    and(
+    values.is_literal_call(check,
+    callee),
+    not_equal(type, store.unknown));
+  let known: bool =
+    or(
+    results.is_resolved(check, callee),
+    literal);
+  if known then
+   errors.clear(edit check);
+   errors.report(edit check,
+     key: "bad_else.not_fallible",
+     place: handler.start);
+  end if
+  return;
+ end if
+ if ends_in_index(check, found) then
+  if used then
+   errors.clear(edit check);
+   errors.report(edit check,
+     key: "bad_else.binding_on_index",
+     place: handler.name);
+  end if
+  return;
+ end if
+ if store.is_form(check, type,
+   form: program.type_form.optional_form)
+   then
+  if used then
+   errors.clear(edit check);
+   errors.report(edit check,
+     key: "bad_else.binding_on_optional",
+     place: handler.name);
+  end if
+  return;
+ end if
+ if not_equal(type, store.unknown) then
+  errors.clear(edit check);
+  errors.report(edit check,
+    key: "bad_else.not_fallible",
+    place: handler.start);
+ end if
+end function
+
+// Whether a value is a path whose last
+// part is an index, whose handler is
+// the index's until the proofs say it
+// is in range.
+function ends_in_index
+  takes view check: program.checker,
+  view found: nodes.node returns bool
+ if not_equal(found.kind,
+   nodes.node_kind.path) then
+  return false;
+ end if
+ if equal(found.last,
+   nodes.no_node) then
+  return false;
+ end if
+ let last: nodes.node =
+   program.node_of(check,
+   place: found.last);
+ return equal(last.kind,
+   nodes.node_kind.index_part);
 end function
 
 // A value with a handler, of type,
@@ -596,7 +701,8 @@ function check_handled
   view value: nodes.node_id,
   view expected: u64,
   view why: wants.want,
-  view role: results.value_role
+  view role: results.value_role,
+  view index_target: bool
   fails program.name_error
   recurses statement_depth
  if equal(value, nodes.no_node) then
@@ -618,6 +724,11 @@ function check_handled
   if and(handled, checked) then
    handled_mismatch(edit check, value,
      type, expected, why);
+  end if
+  if and(handled,
+    not(index_target)) then
+   check_handler(edit check, value,
+     type, role);
   end if
  else_if is_slice_wanted(check,
    type: expected, why) then
@@ -766,6 +877,8 @@ function check_loop
   set type to range_type(edit check,
     low: found.first, high: next.first);
   set block to next.next;
+  check_range(edit check,
+    low: found.first, high: next.first);
  else
   set type to element_type(edit check,
     node: found.first);
@@ -810,7 +923,8 @@ function check_together
 end function
 
 // The type of each of the values at
-// node: their element's.
+// node: their element's; else
+// type_mismatch.for_values.
 function element_type
   takes edit check: program.checker,
   view node: nodes.node_id returns u64
@@ -820,9 +934,71 @@ function element_type
  let element: u64 =
    store.element_of(check, type);
  if equal(element, store.none_here) then
+  if not_equal(type, store.unknown) then
+   let here: nodes.node =
+     program.node_of(check,
+     place: node);
+   errors.clear(edit check);
+   type_text.put_shown(edit check,
+     name: "actual", type);
+   errors.report(edit check,
+     key: "type_mismatch.for_values",
+     place: here.start);
+  end if
   return store.unknown;
  end if
  return element;
+end function
+
+// type_mismatch.for_range: a bound that
+// isn't an integer, or isn't of the
+// low bound's type.
+function check_range
+  takes edit check: program.checker,
+  view low: nodes.node_id,
+  view high: nodes.node_id
+ let low_type: u64 =
+   kept_type(check, node: low);
+ let high_type: u64 =
+   kept_type(check, node: high);
+ if equal(low_type, store.unknown) then
+  return;
+ end if
+ mutable spot: nodes.node_id = low;
+ mutable actual: u64 = low_type;
+ if store.is_integer(check,
+   type: low_type) then
+  if equal(high_type,
+    store.unknown) then
+   return;
+  end if
+  if equal(high_type, low_type) then
+   return;
+  end if
+  set spot to high;
+  set actual to high_type;
+ end if
+ let here: nodes.node =
+   program.node_of(check, place: spot);
+ errors.clear(edit check);
+ type_text.put_shown(edit check,
+   name: "actual", type: actual);
+ errors.report(edit check,
+   key: "type_mismatch.for_range",
+   place: here.start);
+end function
+
+// The type kept for the value at node,
+// or unknown.
+function kept_type
+  takes view check: program.checker,
+  view node: nodes.node_id returns u64
+ let type: u64 =
+   values.noted(check, node);
+ if equal(type, store.none_here) then
+  return store.unknown;
+ end if
+ return type;
 end function
 
 // The type of a range's variable: the
