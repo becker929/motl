@@ -249,7 +249,9 @@ function put_setting
  let handled: bool =
    not_equal(value.next, nodes.no_node);
  let on_target: bool =
+   and(
    and(handled,
+   ends_in_index(check, found: target)),
    not(
    is_handled_value(check,
    node: target.next)));
