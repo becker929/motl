@@ -122,6 +122,8 @@ Decided 9 Dec. Phases 0 to 6 were epoch 1. It asked whether a strict, wordy lang
 
 **Stage 5, 14 Dec.** `motlnames --c` writes every program's C byte for byte as motlc does (`make selfhost-c`). That covers every program of corpus/run and corpus/trap and every program package. `--c-test` does the same for every test file and every package's tests: 212 of 212 inputs are the same. The emitter is `selfhost/emit`. Draft pull request #68; Claude's defaults are in DECISIONS.md, "Stage 5 defaults".
 
+**Stage 6, 14 Dec.** The fixed point is reached (`make selfhost-fixed-point`). `motlnames`, built from Rust's C, writes the C of its own package, 5.4 MB. That C, built by clang as tools/motl.py builds any program, gives a second `motlnames`. The second writes the same C for itself, byte for byte, and the same as Rust's. Both generations write the same C for every program of corpus/run. Pull request #69. Epoch 2's stages are done; what is left is Anthony's reading gate, and the switch from the Rust compiler to the MotL one.
+
 **Reading is a gate too.** Every stage keeps the phone form: 40 columns, flat code, inner results named with `let`. Each file opens with a comment saying what it does, in plain words. At the end of each stage, Anthony reads a function or two on his phone. If he can't follow one, it is rewritten.
 
 **What waits.** Warping, plug-in instruments, and comparing `effects` with Live's plug-ins. The engine keeps working; epoch 2 changes the language only where the compiler needs it.
