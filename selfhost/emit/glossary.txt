@@ -98,3 +98,7 @@ handler: the otherwise block after a value that may fail
 failing: that can fail
 on: about, or at
 arm: one when of a match, with its block
+can: is able to
+stop: end with an error
+longer: with one more
+renamed: called by another name

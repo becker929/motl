@@ -10,11 +10,13 @@ use front.nodes;
 use front.words;
 use names.named;
 use names.program;
+use types.forms;
 use types.store;
 use types.values;
 use types.written;
 use c_types;
 use naming;
+use runtime;
 use writing;
 
 // What an operand is.
@@ -1216,8 +1218,258 @@ function built_in_call
   return filled(edit check, edit out,
     value: argument.first, type, spot);
  end if
- return printing(edit check, edit out,
-   callee, spot) otherwise fail;
+ if word_is(check, place: spot,
+   word: "print_bytes") then
+  let argument: nodes.node =
+    program.node_of(check,
+    place: callee.next);
+  let parts: slice_parts =
+    parts_of(edit check, edit out,
+    node: argument.first);
+  writing.begin_line(edit check,
+    edit out);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "motl_print_bytes(");
+  put_operand(edit check, edit out,
+    found: parts.pointer);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: ", ");
+  put_operand(edit check, edit out,
+    found: parts.count);
+  end_call(edit check, edit out);
+  return nothing();
+ end if
+ if is_special(check, spot) then
+  return printing(edit check, edit out,
+    callee, spot) otherwise fail;
+ end if
+ return runtime_call(edit check,
+   edit out, callee, type,
+   spot) otherwise fail;
+end function
+
+// The built-ins written by name, not
+// through runtime_call.
+constant special_names: array of u8 =
+  bytes_of(
+  text: "and or equal not_equal less less_or_equal greater greater_or_equal not expect_equal expect print print_i64 print_u64 print_bool print_f32 print_f64 exit sleep_milliseconds connection_abort clock_monotonic_nanoseconds print_bytes bytes_of length is_some fill swap_elements region_take queue_create queue_send queue_receive queue_release midi_receive table_create table_put table_find table_release");
+
+// Whether the built-in at whole token
+// spot is written by name.
+function is_special
+  takes view check: program.checker,
+  view spot: u64 returns bool
+ return not_equal(
+   words_place(check, spot,
+   list: special_names),
+   store.none_here);
+end function
+
+// A built-in the runtime has a function
+// for: each argument by its parameter,
+// a slice as its pointer and length,
+// then the call, as Rust's
+// `runtime_call` makes it.
+function runtime_call
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view callee: nodes.node,
+  view type: u64, view spot: u64
+  returns operand fails writing.gap
+  recurses value_depth
+ let entry: u64 =
+   forms.entry_named(check,
+   run: program.bytes_at(check,
+   place: spot));
+ if equal(entry, store.none_here) then
+  fail writing.gap.call_gap;
+ end if
+ if not_equal(forms.kind_of(entry),
+   forms.built_in_kind.fixed) then
+  fail writing.gap.call_gap;
+ end if
+ mutable list: argument_list =
+   make argument_list(
+   values: fill(value: nothing()),
+   count: 0);
+ mutable place: u64 = 0;
+ mutable argument: nodes.node_id =
+   callee.next;
+ while not_equal(argument,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: argument);
+  let parameter_type: u64 =
+    forms.parameter_type(edit check,
+    entry, place);
+  let mode: lexer.keyword =
+    forms.parameter_mode(entry, place);
+  if store.is_form(check,
+    type: parameter_type,
+    form: program.type_form.slice_form)
+    then
+   let parts: slice_parts =
+     parts_of(edit check, edit out,
+     node: here.first);
+   set list to with_value(list,
+     value: parts.pointer);
+   set list to with_value(list,
+     value: parts.count);
+  else
+   if equal(mode,
+     lexer.keyword.edit_word) then
+    set list to with_value(list,
+      value: text_before(edit check,
+      edit out, bytes: "&",
+      found: put_value(edit check,
+      edit out, node: here.first)));
+   else
+    set list to with_value(list,
+      value: snapshot(edit check,
+      edit out,
+      value: put_value(edit check,
+      edit out, node: here.first),
+      node: here.first,
+      later_call: has_call_after(check,
+      first: here.next)));
+   end if
+  end if
+  set place to add(place, 1);
+  set argument to here.next;
+ end while
+ let failing: u64 =
+   forms.fixed_failure(entry);
+ let can_stop: bool =
+   not_equal(failing, store.none_here);
+ mutable result: u64 = type;
+ if can_stop then
+  set result to forms.fixed_result(
+    edit check, entry);
+ end if
+ if greater(list.count,
+   most_arguments) then
+  fail writing.gap.call_gap;
+ end if
+ if can_stop then
+  mutable value: operand = nothing();
+  let gives: bool =
+    not_equal(result, store.void_type);
+  if gives then
+   set value to begin_temp(edit check,
+     edit out, type: result, spot);
+   put_zero(edit check, edit out,
+     where: writing.part.body_part,
+     type: result);
+   end_statement(edit check, edit out);
+   set list to with_value(list,
+     value: text_before(edit check,
+     edit out, bytes: "&",
+     found: value));
+  end if
+  let code: operand =
+    begin_temp_written(edit check,
+    edit out, ctype: "uint32_t",
+    type: store.none_here);
+  put_runtime_call(edit check, edit out,
+    spot, list);
+  end_statement(edit check, edit out);
+  set out.code to code.count;
+  set out.code_type to store.built_in_choice(
+    index: failing);
+  return value;
+ end if
+ if equal(result, store.void_type) then
+  writing.begin_line(edit check,
+    edit out);
+  put_runtime_call(edit check, edit out,
+    spot, list);
+  end_statement(edit check, edit out);
+  return nothing();
+ end if
+ let made: operand =
+   begin_temp(edit check, edit out,
+   type: result, spot);
+ put_runtime_call(edit check, edit out,
+   spot, list);
+ end_statement(edit check, edit out);
+ return made;
+end function
+
+// list with value added, if it fits.
+function with_value
+  takes view list: argument_list,
+  view value: operand
+  returns argument_list
+ mutable longer: argument_list = list;
+ set longer.values at longer.count to
+   value otherwise
+  set longer.count to
+    add(longer.count, 1);
+  return longer;
+ end otherwise
+ set longer.count to
+   add(longer.count, 1);
+ return longer;
+end function
+
+// `motl_NAME(arguments)`, NAME the
+// runtime's name of the built-in at
+// whole token spot.
+function put_runtime_call
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view spot: u64,
+  view list: argument_list
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "motl_");
+ let run: program.range =
+   program.bytes_at(check, place: spot);
+ mutable index: u64 = 0;
+ mutable renamed: bool = false;
+ while true do
+  let first: u64 =
+    words.word_start(
+    list: runtime.c_names,
+    place: index);
+  if greater_or_equal(first,
+    length(
+    values: runtime.c_names)) then
+   break;
+  end if
+  let last: u64 =
+    words.word_end(
+    list: runtime.c_names,
+    start: first);
+  if words.same_bytes(
+    list: runtime.c_names, start: first,
+    after: last, text: check.text,
+    first: run.first,
+    last: run.last) then
+   naming.put_word(edit check, edit out,
+     where: writing.part.body_part,
+     list: runtime.c_names,
+     place: add(index, 1));
+   set renamed to true;
+   break;
+  end if
+  set index to add(index, 2);
+ end while
+ if not(renamed) then
+  writing.put_run(edit check, edit out,
+    where: writing.part.body_part, run);
+ end if
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "(");
+ put_arguments(edit check, edit out,
+   list);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ")");
 end function
 
 // `length(values: v)`: a range's
@@ -1656,10 +1908,13 @@ function printing
    word_is(check, place: spot,
    word: "exit")),
    or(
+   or(
    word_is(check, place: spot,
    word: "print_f32"),
    word_is(check, place: spot,
-   word: "print_f64"))));
+   word: "print_f64")),
+   word_is(check, place: spot,
+   word: "sleep_milliseconds"))));
  if not(simple) then
   fail writing.gap.call_gap;
  end if
