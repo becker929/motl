@@ -1226,6 +1226,30 @@ function built_in_call
     value: argument.first, type, spot);
  end if
  if word_is(check, place: spot,
+   word: "region_take") then
+  return taken_slice(edit check,
+    edit out, callee, type, spot);
+ end if
+ if word_is(check, place: spot,
+   word: "swap_elements") then
+  swapped(edit check, edit out, callee,
+    spot);
+  return nothing();
+ end if
+ if word_is(check, place: spot,
+   word: "bytes_of") then
+  return bytes_value(edit check,
+    edit out, callee, type, spot);
+ end if
+ if or(
+   word_is(check, place: spot,
+   word: "expect"),
+   word_is(check, place: spot,
+   word: "expect_equal")) then
+  return expecting(edit check, edit out,
+    callee, spot);
+ end if
+ if word_is(check, place: spot,
    word: "clock_monotonic_nanoseconds")
    then
   let made: operand =
@@ -3410,4 +3434,410 @@ function variant_count
   set variant to here.next;
  end while
  return count;
+end function
+
+// `region_take(edit memory, count: n)`
+// for a slice of element: untyped
+// memory
+// the size of n elements, which C turns
+// into the slice's pointer.
+function taken_slice
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view callee: nodes.node,
+  view type: u64, view spot: u64
+  returns operand recurses value_depth
+ let memory_argument: nodes.node =
+   program.node_of(check,
+   place: callee.next);
+ let count_argument: nodes.node =
+   program.node_of(check,
+   place: memory_argument.next);
+ let element: u64 =
+   store.element_of(check, type);
+ let memory: operand =
+   text_before(edit check, edit out,
+   bytes: "&",
+   found: put_value(edit check,
+   edit out,
+   node: memory_argument.first));
+ let count: operand =
+   temp_of(edit check, edit out,
+   type: store.u64_type,
+   value: put_value(edit check,
+   edit out,
+   node: count_argument.first), spot);
+ let raw: operand =
+   begin_temp_written(edit check,
+   edit out, ctype: "void *",
+   type: store.none_here);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "0");
+ end_statement(edit check, edit out);
+ let code: operand =
+   begin_temp_written(edit check,
+   edit out, ctype: "uint32_t",
+   type: store.none_here);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "motl_region_take(");
+ put_operand(edit check, edit out,
+   found: memory);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ", ");
+ put_operand(edit check, edit out,
+   found: count);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ", sizeof(");
+ c_types.put_c_type(edit check,
+   edit out,
+   where: writing.part.body_part,
+   type: element, spot);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "), &");
+ put_operand(edit check, edit out,
+   found: raw);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ")");
+ end_statement(edit check, edit out);
+ let made: operand =
+   begin_temp_slice(edit check,
+   edit out, element, changing: true,
+   spot);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "{ ");
+ put_operand(edit check, edit out,
+   found: raw);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ", ");
+ put_operand(edit check, edit out,
+   found: count);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: " }");
+ end_statement(edit check, edit out);
+ set out.code to code.count;
+ set out.code_type to
+   store.built_in_choice(index: 5);
+ return made;
+end function
+
+// `swap_elements(edit values, first,
+// second)`: both indexes checked, then
+// the two elements traded through a
+// temporary.
+function swapped
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view callee: nodes.node,
+  view spot: u64 recurses value_depth
+ let target_argument: nodes.node =
+   program.node_of(check,
+   place: callee.next);
+ let first_argument: nodes.node =
+   program.node_of(check,
+   place: target_argument.next);
+ let second_argument: nodes.node =
+   program.node_of(check,
+   place: first_argument.next);
+ let target: nodes.node =
+   program.node_of(check,
+   place: target_argument.first);
+ let target_type: u64 =
+   type_at(check,
+   node: target_argument.first);
+ let element: u64 =
+   store.element_of(check,
+   type: target_type);
+ mutable base: operand = nothing();
+ mutable is_array: bool = false;
+ mutable ranged: bool = false;
+ if equal(target.kind,
+   nodes.node_kind.path) then
+  if not_equal(target.last,
+    nodes.no_node) then
+   let last: nodes.node =
+     program.node_of(check,
+     place: target.last);
+   set ranged to equal(last.kind,
+     nodes.node_kind.slice_part);
+  end if
+ end if
+ if ranged then
+  set base to slice_argument(edit check,
+    edit out,
+    node: target_argument.first,
+    changing: true);
+ else
+  set base to put_value(edit check,
+    edit out,
+    node: target_argument.first);
+  set is_array to store.is_form(check,
+    type: target_type,
+    form: program.type_form.array_form);
+ end if
+ let first: operand =
+   snapshot(edit check, edit out,
+   value: put_value(edit check,
+   edit out,
+   node: first_argument.first),
+   node: first_argument.first,
+   later_call: has_call(check,
+   node: second_argument.first));
+ let second: operand =
+   put_value(edit check, edit out,
+   node: second_argument.first);
+ let one: operand =
+   checked_index(edit check, edit out,
+   index: first, base, is_array,
+   size: store.size_of(check,
+   type: target_type), spot);
+ let other: operand =
+   checked_index(edit check, edit out,
+   index: second, base, is_array,
+   size: store.size_of(check,
+   type: target_type), spot);
+ let kept: operand =
+   begin_temp(edit check, edit out,
+   type: element, spot);
+ put_element(edit check, edit out, base,
+   is_array, index: one);
+ end_statement(edit check, edit out);
+ writing.begin_line(edit check,
+   edit out);
+ put_element(edit check, edit out, base,
+   is_array, index: one);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: " = ");
+ put_element(edit check, edit out, base,
+   is_array, index: other);
+ end_statement(edit check, edit out);
+ writing.begin_line(edit check,
+   edit out);
+ put_element(edit check, edit out, base,
+   is_array, index: other);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: " = ");
+ put_operand(edit check, edit out,
+   found: kept);
+ end_statement(edit check, edit out);
+end function
+
+// `motl_check_index(index, length)`
+// into a temporary.
+function checked_index
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view index: operand,
+  view base: operand,
+  view is_array: bool, view size: u64,
+  view spot: u64 returns operand
+ let made: operand =
+   begin_temp(edit check, edit out,
+   type: store.u64_type, spot);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "motl_check_index(");
+ put_operand(edit check, edit out,
+   found: index);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ", ");
+ if is_array then
+  put_operand(edit check, edit out,
+    found: count_of(count: size));
+ else
+  put_operand(edit check, edit out,
+    found: base);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: ".n");
+ end if
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ")");
+ end_statement(edit check, edit out);
+ return made;
+end function
+
+// `base.e[index]` or `base.p[index]`.
+function put_element
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view base: operand,
+  view is_array: bool,
+  view index: operand
+ put_operand(edit check, edit out,
+   found: base);
+ if is_array then
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: ".e[");
+ else
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: ".p[");
+ end if
+ put_operand(edit check, edit out,
+   found: index);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "]");
+end function
+
+// `bytes_of(text: "...")`: an array of
+// the string's bytes.
+function bytes_value
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view callee: nodes.node,
+  view type: u64, view spot: u64
+  returns operand
+ let argument: nodes.node =
+   program.node_of(check,
+   place: callee.next);
+ let text: nodes.node =
+   program.node_of(check,
+   place: argument.first);
+ let made: operand =
+   begin_temp(edit check, edit out,
+   type, spot);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "{{ ");
+ writing.put_string_bytes(edit check,
+   edit out,
+   where: writing.part.body_part,
+   place: program.whole_token(check,
+   place: text.start));
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: " }}");
+ end_statement(edit check, edit out);
+ return made;
+end function
+
+// `expect(condition: c)` and
+// `expect_equal(a, expected: b)`: the
+// check, with where it is.
+function expecting
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view callee: nodes.node,
+  view spot: u64 returns operand
+  recurses value_depth
+ if word_is(check, place: spot,
+   word: "expect") then
+  let argument: nodes.node =
+    program.node_of(check,
+    place: callee.next);
+  let value: operand =
+    put_value(edit check, edit out,
+    node: argument.first);
+  writing.begin_line(edit check,
+    edit out);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "motl_expect(");
+  put_operand(edit check, edit out,
+    found: value);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: ", ");
+  put_location(edit check, edit out,
+    spot);
+  end_call(edit check, edit out);
+  return nothing();
+ end if
+ let first_argument: nodes.node =
+   program.node_of(check,
+   place: callee.next);
+ let operand_type: u64 =
+   type_at(check,
+   node: first_argument.first);
+ let list: argument_list =
+   argument_values(edit check, edit out,
+   first: callee.next);
+ writing.begin_line(edit check,
+   edit out);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "motl_expect_eq_");
+ if equal(operand_type,
+   store.bool_type) then
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "bool");
+ else
+  if store.is_signed(check,
+    type: operand_type) then
+   writing.put(edit check, edit out,
+     where: writing.part.body_part,
+     bytes: "i64");
+  else
+   writing.put(edit check, edit out,
+     where: writing.part.body_part,
+     bytes: "u64");
+  end if
+ end if
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "(");
+ put_arguments(edit check, edit out,
+   list);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ", ");
+ put_location(edit check, edit out,
+   spot);
+ end_call(edit check, edit out);
+ return nothing();
+end function
+
+// Where whole token spot is, as a C
+// string: `"LINE:COLUMN"`.
+function put_location
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view spot: u64
+ let token: lexer.token =
+   program.token_at(check, place: spot);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "\"");
+ writing.put_number(edit check,
+   edit out,
+   where: writing.part.body_part,
+   value: token.line);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ":");
+ writing.put_number(edit check,
+   edit out,
+   where: writing.part.body_part,
+   value: token.column);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "\"");
+end function
+
+// Starts a temporary that is a slice of
+// element whose elements can't change.
+public function begin_temp_fixed_slice
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view element: u64, view spot: u64
+  returns operand
+ return begin_temp_slice(edit check,
+   edit out, element, changing: false,
+   spot);
 end function

@@ -173,8 +173,8 @@ function put_declaration
    lexer.keyword.mutable_word);
  let handled: bool =
    not_equal(value.next, nodes.no_node);
- if and(is_slice,
-   or(changing, handled)) then
+ if and(and(is_slice, not(changing)),
+   handled) then
   writing.miss(edit out,
     what: writing.gap.statement_gap,
     spot);
@@ -182,7 +182,7 @@ function put_declaration
  end if
  mutable given: operands.operand =
    operands.nothing();
- if is_slice then
+ if and(is_slice, not(changing)) then
   set given to operands.slice_argument(
     edit check, edit out,
     node: type_node.next,
@@ -199,7 +199,7 @@ function put_declaration
     edit out,
     where: writing.part.body_part,
     element: store.element_of(check,
-    type), changing: false, spot);
+    type), changing, spot);
  else
   c_types.put_c_type(edit check,
     edit out,
@@ -562,19 +562,39 @@ function put_leaving
     spot);
   return;
  end if
+ mutable given: operands.operand =
+   operands.nothing();
  if store.is_form(check,
    type: out.result,
    form: program.type_form.slice_form)
    then
-  writing.miss(edit out,
-    what: writing.gap.statement_gap,
-    spot);
-  return;
+  let parts: operands.slice_parts =
+    operands.parts_of(edit check,
+    edit out, node: found.first);
+  set given to operands.begin_temp_fixed_slice(
+    edit check, edit out,
+    element: store.element_of(check,
+    type: out.result), spot);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "{ ");
+  operands.put_operand(edit check,
+    edit out, found: parts.pointer);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: ", ");
+  operands.put_operand(edit check,
+    edit out, found: parts.count);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: " }");
+  operands.end_statement(edit check,
+    edit out);
+ else
+  set given to handled_value(edit check,
+    edit out, node: found.first,
+    handler: value.next);
  end if
- let given: operands.operand =
-   handled_value(edit check, edit out,
-   node: found.first,
-   handler: value.next);
  writing.begin_line(edit check,
    edit out);
  if out.has_failure then

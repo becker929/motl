@@ -107,3 +107,7 @@ holds: whether a value is one of an arm's
 default: the arm a match takes when no other does
 which: the one meant
 ordinal: a variant's place among its choice's
+taken: given out from a region
+swapped: traded places
+expecting: checking what a test expects
+ranged: written as a range of indexes
