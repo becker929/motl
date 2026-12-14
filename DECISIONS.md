@@ -123,6 +123,9 @@ Stage 3 began the type checks in MotL (`selfhost/types`, 10 Dec): part 1, the ty
 | How a constant's value is checked | When the table is printed; in step 6 | In step 6, then stop at its first error, as `rust/src/body.rs` `constants_in` does. Before, an error in a constant's value was printed after the table | Built |
 | A queue or table of a type not known | Report `handle_in_value` too; only the unknown type | Only the unknown type, as `rust/src/check.rs` `resolve` does. This was a difference left from part 2, found by `--seed 3` | Built |
 | A type in a signature that didn't resolve | Show `unknown`; show it as written | As written, as `func_signature` does. `shown.put_token_text` adds the tokens to a value begun | Built |
+| What kind of local an argument's root is | Keep each local's kind beside its type; read it from the token before the local's name | Read it: the token before a name is `let`, `mutable`, `for` or a parameter's mode, so `local_types` stays a list of pairs. Used for `not_a_place.edit` and `.sink` | Built |
+| `exclusive_access` | Check it with the argument checks in stage 3; with the proofs in stage 4 | Stage 4. `rust/src/typed.rs` counts it with the proofs, so `motlc types` doesn't print it. The MotL for it is written and waits for stage 4 | Decided |
+| Where the special built-ins check their arguments | One function each, as now; one table-driven check | One function each, as `rust/src/body.rs` `special` and `queue_call` have them, so a difference points at one place. `region_take` and the queue and table calls go through `argument_checked`, as Rust's go through `fixed_args` | Built |
 
 ## v0.7: phase 6, retiring Live
 

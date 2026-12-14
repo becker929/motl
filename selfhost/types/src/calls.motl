@@ -4,12 +4,14 @@
 // fixed_args, shared and check_labels:
 // how many arguments it gives, then the
 // label of each, left to right.
+use front.lexer;
 use front.nodes;
 use names.errors;
 use names.named;
 use names.program;
 use names.shown;
 use built_ins;
+use forms;
 use store;
 use type_text;
 use written;
@@ -781,4 +783,444 @@ function built_in_label_fits
    place: label_place(check,
    argument: given));
  return false;
+end function
+
+// A call and what it calls: a function
+// item, or a built-in by its entry in
+// built_ins.built_in_calls and in
+// built_ins.built_in_forms. What it
+// doesn't call is none_here.
+public struct called
+ call: nodes.node
+ item: u64
+ entry: u64
+ form: u64
+end struct
+
+// Adds the value name: count in digits.
+function put_count_digits
+  takes edit check: program.checker,
+  view name: slice of u8,
+  view count: u64
+ errors.begin_value(edit check, name);
+ errors.put_digits(edit check,
+   value: count);
+ errors.end_value(edit check);
+end function
+
+// Adds the value `signature` of what
+// who calls.
+public function put_called_signature
+  takes edit check: program.checker,
+  view who: called
+ if not_equal(who.item,
+   program.none_here) then
+  put_user_signature(edit check,
+    callee: callee_of(check,
+    found: who.call), item: who.item);
+  return;
+ end if
+ put_built_in_signature(edit check,
+   start: who.entry);
+end function
+
+// Adds the value `name`: the callee of
+// who as written.
+public function put_called_name
+  takes edit check: program.checker,
+  view who: called
+ put_name(edit check,
+   callee: callee_of(check,
+   found: who.call));
+end function
+
+// Argument number place of who's call.
+public function argument_at
+  takes view check: program.checker,
+  view who: called, view place: u64
+  returns nodes.node
+ let callee: nodes.node =
+   callee_of(check, found: who.call);
+ mutable argument: nodes.node_id =
+   callee.next;
+ mutable count: u64 = 0;
+ while less(count, place) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: argument);
+  set argument to here.next;
+  set count to add(count, 1);
+ end while
+ return program.node_of(check,
+   place: argument);
+end function
+
+// The mode an argument is written in:
+// `edit`, `sink`, or with none, `view`.
+public function argument_mode
+  takes view check: program.checker,
+  view argument: nodes.node
+  returns lexer.keyword
+ let mode: lexer.token =
+   program.token_of(check,
+   place: argument.start);
+ if not_equal(mode.kind,
+   lexer.token_kind.keyword) then
+  return lexer.keyword.view_word;
+ end if
+ match mode.word
+  when lexer.keyword.edit_word,
+    lexer.keyword.sink_word then
+   return mode.word;
+  else
+ end match
+ return lexer.keyword.view_word;
+end function
+
+// The mode of parameter number place of
+// what who calls.
+public function parameter_mode
+  takes view check: program.checker,
+  view who: called, view place: u64
+  returns lexer.keyword
+ if equal(who.item,
+   program.none_here) then
+  return forms.parameter_mode(
+    entry: who.form, place);
+ end if
+ let owner: program.item =
+   program.item_at(check,
+   place: who.item);
+ let item_node: nodes.node =
+   named.item_node(check,
+   place: who.item);
+ mutable count: u64 = 0;
+ mutable child: nodes.node_id =
+   item_node.first;
+ while not_equal(child,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(check,
+    owner: owner.module, place: child);
+  if equal(here.kind,
+    nodes.node_kind.parameter) then
+   if equal(count, place) then
+    let name: u64 =
+      named.token_in(check,
+      owner: owner.module,
+      place: here.name);
+    let mode: lexer.token =
+      program.token_at(check,
+      place: subtract(name, 1));
+    return mode.word;
+   end if
+   set count to add(count, 1);
+  end if
+  set child to here.next;
+ end while
+ return lexer.keyword.view_word;
+end function
+
+// Adds the value name: a mode's word.
+function put_mode
+  takes edit check: program.checker,
+  view name: slice of u8,
+  view mode: lexer.keyword
+ errors.begin_value(edit check, name);
+ match mode
+  when lexer.keyword.edit_word then
+   errors.put_bytes(edit check,
+     bytes: "edit");
+  when lexer.keyword.sink_word then
+   errors.put_bytes(edit check,
+     bytes: "sink");
+  else
+   errors.put_bytes(edit check,
+     bytes: "view");
+ end match
+ errors.end_value(edit check);
+end function
+
+// Whether argument number place of
+// who's call is written in the mode
+// wanted; if not, reports it at the
+// argument, as rust/src/body.rs
+// mode_check does.
+public function check_mode
+  takes edit check: program.checker,
+  view who: called, view place: u64,
+  view wanted: lexer.keyword
+ let argument: nodes.node =
+   argument_at(check, who, place);
+ let mode: lexer.keyword =
+   argument_mode(check, argument);
+ if equal(mode, wanted) then
+  return;
+ end if
+ errors.clear(edit check);
+ put_count_digits(edit check, name: "i",
+   count: add(place, 1));
+ put_called_name(edit check, who);
+ if equal(mode,
+   lexer.keyword.view_word) then
+  put_mode(edit check, name: "mode",
+    mode: wanted);
+  errors.report(edit check,
+    key: "mode_mismatch.missing",
+    place: argument.start);
+  return;
+ end if
+ put_mode(edit check, name: "mode",
+   mode);
+ if equal(wanted,
+   lexer.keyword.view_word) then
+  errors.report(edit check,
+    key: "mode_mismatch.extra",
+    place: argument.start);
+  return;
+ end if
+ put_mode(edit check,
+   name: "param_mode", mode: wanted);
+ errors.report(edit check,
+   key: "mode_mismatch.wrong",
+   place: argument.start);
+end function
+
+// Each argument of who's call written
+// in a mode, which an operation never
+// takes, as no_modes checks them.
+public function no_modes
+  takes edit check: program.checker,
+  view who: called, view count: u64
+ for place in 0 until count do
+  check_mode(edit check, who, place,
+    wanted: lexer.keyword.view_word);
+ end for
+end function
+
+// Adds `expected`, `actual` and
+// `expected_bare` and reports key, as
+// for type_mismatch.number.
+function report_numbers
+  takes edit check: program.checker,
+  view key: slice of u8,
+  view actual: u64, view declared: u64,
+  view place: nodes.token_id
+ type_text.put_shown(edit check,
+   name: "expected", type: declared);
+ type_text.put_shown(edit check,
+   name: "actual", type: actual);
+ errors.begin_value(edit check,
+   name: "expected_bare");
+ type_text.put_type(edit check,
+   type: declared);
+ errors.end_value(edit check);
+ errors.report(edit check, key, place);
+end function
+
+// type_mismatch.number or .widening, if
+// a value of actual given where
+// declared is wanted is one of those,
+// as rust/src/body.rs mismatch has it;
+// other is true where the want is a
+// field, an element or `some`.
+public function number_mismatch
+  takes edit check: program.checker,
+  view actual: u64, view declared: u64,
+  view other: bool,
+  view place: nodes.token_id
+  returns bool
+ errors.clear(edit check);
+ let integers: bool =
+   and(
+   store.is_integer(check,
+   type: actual),
+   store.is_integer(check,
+   type: declared));
+ let declared_number: bool =
+   or(
+   store.is_number_type(check,
+   type: actual),
+   store.is_number_type(check,
+   type: declared));
+ if and(integers, declared_number) then
+  report_numbers(edit check,
+    key: "type_mismatch.number", actual,
+    declared, place);
+  return true;
+ end if
+ let numbers: bool =
+   and(
+   store.is_number(check, type: actual),
+   store.is_number(check,
+   type: declared));
+ if or(numbers, other) then
+  report_numbers(edit check,
+    key: "type_mismatch.widening",
+    actual, declared, place);
+  return true;
+ end if
+ return false;
+end function
+
+// A value of actual given as argument
+// number place of who's call, where
+// declared is wanted and actual doesn't
+// widen to it.
+public function argument_mismatch
+  takes edit check: program.checker,
+  view who: called, view place: u64,
+  view actual: u64, view declared: u64,
+  view spot: nodes.token_id
+ if number_mismatch(edit check, actual,
+   declared, other: false,
+   place: spot) then
+  return;
+ end if
+ exact_mismatch(edit check, who, place,
+   actual, declared, spot);
+end function
+
+// type_mismatch.argument: argument
+// number place of who's call is of
+// actual, not declared.
+public function exact_mismatch
+  takes edit check: program.checker,
+  view who: called, view place: u64,
+  view actual: u64, view declared: u64,
+  view spot: nodes.token_id
+ errors.clear(edit check);
+ put_count_digits(edit check, name: "i",
+   count: add(place, 1));
+ put_called_name(edit check, who);
+ type_text.put_shown(edit check,
+   name: "expected", type: declared);
+ type_text.put_shown(edit check,
+   name: "actual", type: actual);
+ put_called_signature(edit check, who);
+ errors.report(edit check,
+   key: "type_mismatch.argument",
+   place: spot);
+end function
+
+// type_mismatch.string_argument: a
+// string given as argument number place
+// of who's call, where declared is
+// wanted and isn't a slice of u8.
+public function text_mismatch
+  takes edit check: program.checker,
+  view who: called, view place: u64,
+  view declared: u64,
+  view spot: nodes.token_id
+ errors.clear(edit check);
+ put_count_digits(edit check, name: "i",
+   count: add(place, 1));
+ put_called_name(edit check, who);
+ if not_equal(declared,
+   store.unknown) then
+  type_text.put_shown(edit check,
+    name: "expected", type: declared);
+ else
+  errors.begin_value(edit check,
+    name: "expected");
+  errors.put_byte(edit check,
+    letter: '`');
+  put_parameter_text(edit check, who,
+    place);
+  errors.put_byte(edit check,
+    letter: '`');
+  errors.end_value(edit check);
+ end if
+ errors.report(edit check,
+   key: "type_mismatch.string_argument",
+   place: spot);
+end function
+
+// Adds the type of parameter number
+// place of the function who calls, as
+// written.
+function put_parameter_text
+  takes edit check: program.checker,
+  view who: called, view place: u64
+ if equal(who.item,
+   program.none_here) then
+  return;
+ end if
+ let owner: program.item =
+   program.item_at(check,
+   place: who.item);
+ let item_node: nodes.node =
+   named.item_node(check,
+   place: who.item);
+ mutable count: u64 = 0;
+ mutable child: nodes.node_id =
+   item_node.first;
+ while not_equal(child,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(check,
+    owner: owner.module, place: child);
+  if equal(here.kind,
+    nodes.node_kind.parameter) then
+   if equal(count, place) then
+    let found: nodes.node =
+      named.node_of(check,
+      owner: owner.module,
+      place: here.first);
+    shown.put_token_text(edit check,
+      owner: owner.module,
+      first: found.start,
+      last: shown.type_end(check,
+      owner: owner.module,
+      node: here.first));
+    return;
+   end if
+   set count to add(count, 1);
+  end if
+  set child to here.next;
+ end while
+end function
+
+// Adds the value `i`: argument number
+// place counted from 1.
+public function put_index
+  takes edit check: program.checker,
+  view place: u64
+ put_count_digits(edit check, name: "i",
+   count: add(place, 1));
+end function
+
+// type_mismatch.string_argument, with
+// `expected` added already.
+public function report_text
+  takes edit check: program.checker,
+  view who: called, view place: u64,
+  view spot: nodes.token_id
+ put_index(edit check, place);
+ put_called_name(edit check, who);
+ errors.report(edit check,
+   key: "type_mismatch.string_argument",
+   place: spot);
+end function
+
+// type_mismatch.argument for an
+// operation: argument number place
+// must be of its group, in words.
+public function group_argument
+  takes edit check: program.checker,
+  view who: called, view place: u64,
+  view phrase: slice of u8,
+  view actual: u64,
+  view spot: nodes.token_id
+ errors.clear(edit check);
+ put_index(edit check, place);
+ put_called_name(edit check, who);
+ errors.put_value(edit check,
+   name: "expected", value: phrase);
+ type_text.put_shown(edit check,
+   name: "actual", type: actual);
+ put_called_signature(edit check, who);
+ errors.report(edit check,
+   key: "type_mismatch.argument",
+   place: spot);
 end function

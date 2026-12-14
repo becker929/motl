@@ -78,3 +78,15 @@ link: a `use` line, which names a module
 signature: how a function is written: its name, parameters, result and error
 bare: alone, with no parts or label
 given: passed in a call, as an argument
+mismatch: a value of a type where another is wanted
+spot: the token an error points at
+exact: the same type, with no widening
+sink: the mode of a value a function takes away
+who: the call being checked, and what it calls
+actual: the type a value has, not the one wanted
+owned: held by the caller, so it may be taken away
+marked: written with a mode, like `edit`
+compound: made of parts: an array, a struct, an optional, or a choice with data
+phrase: a few words that say what is wanted, like "a number"
+known: found by the checks, not unknown
+sequence: an array or a slice: values one after another

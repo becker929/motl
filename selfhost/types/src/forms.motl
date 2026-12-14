@@ -4,6 +4,7 @@
 // is known by where its name starts in
 // that text; its words follow, each
 // after one space, until `;`.
+use front.lexer;
 use front.words;
 use names.language;
 use names.program;
@@ -231,6 +232,29 @@ public function parameter_type
    start: word_after(start: entry,
    count));
 end function
+
+// The mode of parameter number place
+// of the fixed built-in of entry.
+public function parameter_mode
+  takes view entry: u64, view place: u64
+  returns lexer.keyword
+ let count: u64 =
+   add(4, multiply(place, 2));
+ let start: u64 =
+   word_after(start: entry, count);
+ match index_in(list: mode_names, start)
+  when 1 then
+   return lexer.keyword.edit_word;
+  when 2 then
+   return lexer.keyword.sink_word;
+  else
+ end match
+ return lexer.keyword.view_word;
+end function
+
+// The modes, as entries write them.
+constant mode_names: array of u8 =
+  bytes_of(text: "view edit sink");
 
 // The type the word at start names.
 function type_at

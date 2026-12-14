@@ -330,6 +330,13 @@ public function built_in_choice
  return add(first_choice, index);
 end function
 
+// The place in language.choice_names of
+// the built-in choice type.
+public function choice_index
+  takes view type: u64 returns u64
+ return subtract(type, first_choice);
+end function
+
 // Whether type is an integer: a plain
 // one or a number type.
 public function is_integer
