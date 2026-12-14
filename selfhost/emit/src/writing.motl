@@ -649,3 +649,42 @@ function put_module_file
     letter);
  end for
 end function
+
+// One byte of a C string, escaped as
+// C needs.
+public function put_c_letter
+  takes edit check: program.checker,
+  edit out: emitter, view where: part,
+  view letter: u8
+ put_c_byte(edit check, edit out, where,
+   letter);
+end function
+
+// The bytes of the string literal at
+// whole token place, as a C string
+// writes them, without the quotes.
+public function put_string_inside
+  takes edit check: program.checker,
+  edit out: emitter, view where: part,
+  view place: u64
+ let run: program.range =
+   program.bytes_at(check, place);
+ mutable here: u64 = add(run.first, 1);
+ let last: u64 = subtract(run.last, 1);
+ while less(here, last) do
+  let letter: u8 =
+    check.text at here otherwise
+   break;
+  end otherwise
+  set here to add(here, 1);
+  if not_equal(letter, '\\') then
+   put_c_byte(edit check, edit out,
+     where, letter);
+  else
+   let escaped: program.range =
+     put_escape(edit check, edit out,
+     where, place: here);
+   set here to escaped.last;
+  end if
+ end while
+end function

@@ -32,25 +32,34 @@ MOTLC = selfhost_names.MOTLC
 
 
 def inputs():
-    """The programs: corpus/run and corpus/trap, then program packages,
-    as paths relative to the root, as motlc's `#line` names them."""
+    """What is compared, each a path relative to the root, as motlc's
+    `#line` names it, and whether it is built as tests: every program of
+    corpus/run and corpus/trap and every program package as a program;
+    every file of corpus/test and every package as tests."""
     found = []
     for top in ('corpus/run', 'corpus/trap'):
         for name in sorted(os.listdir(os.path.join(ROOT, top))):
             if name.endswith('.motl'):
-                found.append(top + '/' + name)
+                found.append((top + '/' + name, False))
+    for name in sorted(os.listdir(os.path.join(ROOT, 'corpus', 'test'))):
+        if name.endswith('.motl'):
+            found.append(('corpus/test/' + name, True))
     for folder in selfhost_names.packages():
         toml = open(os.path.join(folder, 'motl.toml'), encoding='utf-8').read()
+        path = os.path.relpath(folder, ROOT)
         if 'kind = "program"' in toml:
-            found.append(os.path.relpath(folder, ROOT))
+            found.append((path, False))
+        found.append((path, True))
     return found
 
 
-def motlc_c(path, scratch):
+def motlc_c(path, testing, scratch):
     """motlc's C for path, or None if motlc refuses it."""
-    out = os.path.join(scratch, path.replace('/', '_') + '.c')
+    out = os.path.join(scratch, path.replace('/', '_') + ('.test' if testing else '') + '.c')
     args = [MOTLC, path, '-o', out]
-    if os.path.isdir(os.path.join(ROOT, path)):
+    if testing:
+        args = [MOTLC, 'test', path, '-o', out]
+    elif os.path.isdir(os.path.join(ROOT, path)):
         args = [MOTLC, 'build', path, '-o', out]
     done = subprocess.run(args, capture_output=True, cwd=ROOT)
     if done.returncode != 0:
@@ -58,13 +67,20 @@ def motlc_c(path, scratch):
     return open(out, 'rb').read()
 
 
-def compare(motlnames, path, scratch):
+def compare(motlnames, item, scratch):
     """('same', None), ('gap', PART), ('refused', None) when motlc makes no
     C, or ('differs', LINE): the first line that differs."""
-    want = motlc_c(path, scratch)
+    path, testing = item
+    if testing:
+        path_shown = path + ' (tests)'
+    else:
+        path_shown = path
+    want = motlc_c(path, testing, scratch)
     if want is None:
-        return path, ('refused', None)
-    done = subprocess.run([motlnames, '--c', path], capture_output=True, cwd=ROOT)
+        return path_shown, ('refused', None)
+    flag = '--c-test' if testing else '--c'
+    done = subprocess.run([motlnames, flag, path], capture_output=True, cwd=ROOT)
+    path = path_shown
     if done.returncode == 4:
         found = re.match(rb'not emitted yet: ([a-z]+)', done.stdout)
         return path, ('gap', found.group(1).decode() if found else '?')
@@ -121,7 +137,7 @@ def main(argv):
                 print('  %-10s %s' % (detail, path))
     gaps = sum(v for k, v in counts.items() if k.startswith('gap'))
     parts = ', '.join('%s %d' % (k[4:], v) for k, v in sorted(counts.items()) if k.startswith('gap'))
-    print('motlnames --c: %d programs: %d the same byte for byte, %d stop at a part not emitted yet (%s),'
+    print('motlnames --c and --c-test: %d inputs: %d the same byte for byte, %d stop at a part not emitted yet (%s),'
           ' %d differ, %d refused by motlc (%.1f s)'
           % (len(results), counts.get('same', 0), gaps, parts or 'none', len(wrong), counts.get('refused', 0),
              seconds))

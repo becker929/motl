@@ -3940,6 +3940,24 @@ function put_location
  writing.put(edit check, edit out,
    where: writing.part.body_part,
    bytes: "\"");
+ if not(check.single) then
+  let here: program.module =
+    program.current(check);
+  for place in here.file.first until here.file.last
+    do
+   let letter: u8 =
+     check.paths at place otherwise
+    break;
+   end otherwise
+   writing.put_c_letter(edit check,
+     edit out,
+     where: writing.part.body_part,
+     letter);
+  end for
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: ":");
+ end if
  writing.put_number(edit check,
    edit out,
    where: writing.part.body_part,

@@ -218,7 +218,8 @@ function checks_after
   return check_all_steps(edit check,
     edit entries, edit glossary);
  end if
- if is_c_flag() then
+ if or(is_c_flag(),
+   is_c_test_flag()) then
   return check_then_emit(edit check,
     edit entries, edit glossary);
  end if
@@ -306,7 +307,8 @@ function check_then_emit
  end otherwise
  return emitting.emit_c(edit check,
    line_path: path from 0 until minimum(
-   size, 4_096));
+   size, 4_096),
+   testing: is_c_test_flag());
 end function
 
 // How much room the C text gets for a
@@ -315,10 +317,19 @@ end function
 // 16 bytes of C for each byte of MotL.
 function c_room takes view size: u64
   returns u64
- if is_c_flag() then
+ if or(is_c_flag(),
+   is_c_test_flag()) then
   return multiply(add(size, 4_096), 80);
  end if
  return 4;
+end function
+
+// Whether the first argument is
+// `--c-test`, of two: the C of the
+// tests, as `motlc test` writes it.
+public function is_c_test_flag
+  returns bool
+ return flag_is(word: "--c-test");
 end function
 
 // Whether the first argument is `--c`,
