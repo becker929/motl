@@ -7,6 +7,7 @@
 // its statement.
 use front.lexer;
 use front.nodes;
+use names.named;
 use names.program;
 use types.store;
 use types.values;
@@ -83,6 +84,8 @@ function put_kind
      program.node_of(check,
      place: found.first);
    set out.code to 0;
+   set out.code_data to 0;
+   set out.code_data to 0;
    _ =
      operands.put_value(edit check,
      edit out, node: found.first);
@@ -807,6 +810,7 @@ public function handled_value
     type: store.inner_of(check, type));
  end if
  set out.code to 0;
+ set out.code_data to 0;
  let value: operands.operand =
    operands.put_value(edit check,
    edit out, node);
@@ -826,6 +830,7 @@ function put_code_block
   recurses block_depth
  let code: u64 = out.code;
  let code_type: u64 = out.code_type;
+ let code_data: u64 = out.code_data;
  writing.begin_line(edit check,
    edit out);
  writing.put(edit check, edit out,
@@ -845,13 +850,30 @@ function put_code_block
   set out.indent to add(out.indent, 1);
   writing.begin_line(edit check,
     edit out);
-  writing.put(edit check, edit out,
-    where: writing.part.body_part,
-    bytes: "uint32_t v_failure = motl_sub_u32(");
-  put_code(edit check, edit out, code);
-  writing.put(edit check, edit out,
-    where: writing.part.body_part,
-    bytes: ", UINT32_C(1));");
+  if not_equal(code_data, 0) then
+   c_types.put_c_type(edit check,
+     edit out,
+     where: writing.part.body_part,
+     type: code_type,
+     spot: program.whole_token(check,
+     place: found.start));
+   writing.put(edit check, edit out,
+     where: writing.part.body_part,
+     bytes: " v_failure = ");
+   put_code(edit check, edit out,
+     code: code_data);
+   writing.put(edit check, edit out,
+     where: writing.part.body_part,
+     bytes: ";");
+  else
+   writing.put(edit check, edit out,
+     where: writing.part.body_part,
+     bytes: "uint32_t v_failure = motl_sub_u32(");
+   put_code(edit check, edit out, code);
+   writing.put(edit check, edit out,
+     where: writing.part.body_part,
+     bytes: ", UINT32_C(1));");
+  end if
   writing.end_line(edit check,
     edit out);
   set out.indent to
@@ -1033,12 +1055,48 @@ function put_failure
  let value: operands.operand =
    operands.put_value(edit check,
    edit out, node: found.first);
+ let failure_type: u64 =
+   operands.type_at(check,
+   node: found.first);
  if c_types.has_data(check,
-   type: operands.type_at(check,
-   node: found.first)) then
-  writing.miss(edit out,
-    what: writing.gap.statement_gap,
+   type: failure_type) then
+  let held: operands.operand =
+    operands.as_temp(edit check,
+    edit out, type: failure_type, value,
     spot);
+  writing.begin_line(edit check,
+    edit out);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "*t_0fail = ");
+  operands.put_operand(edit check,
+    edit out, found: held);
+  operands.end_statement(edit check,
+    edit out);
+  let tagged: operands.operand =
+    operands.begin_temp_written(
+    edit check, edit out,
+    ctype: "uint32_t",
+    type: store.none_here);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "motl_add_u32(");
+  operands.put_operand(edit check,
+    edit out, found: held);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: ".tag, UINT32_C(1))");
+  operands.end_statement(edit check,
+    edit out);
+  writing.begin_line(edit check,
+    edit out);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "return ");
+  operands.put_operand(edit check,
+    edit out, found: tagged);
+  operands.end_statement(edit check,
+    edit out);
   return;
  end if
  let code: operands.operand =
@@ -1179,12 +1237,8 @@ function put_match
  let type: u64 =
    operands.type_at(check,
    node: found.first);
- if c_types.has_data(check, type) then
-  writing.miss(edit out,
-    what: writing.gap.statement_gap,
-    spot);
-  return;
- end if
+ let with_data: bool =
+   c_types.has_data(check, type);
  let value: operands.operand =
    operands.as_temp(edit check,
    edit out, type,
@@ -1202,6 +1256,16 @@ function put_match
  let is_choice: bool =
    store.is_form(check, type,
    form: program.type_form.choice_form);
+ mutable tag: operands.operand = value;
+ mutable tag_type: u64 = type;
+ if with_data then
+  set tag to operands.text_after(
+    edit check, edit out, found: value,
+    bytes: ".tag",
+    type: store.integer_type(kind: 6));
+  set tag_type to
+    store.integer_type(kind: 6);
+ end if
  let first_node: nodes.node =
    program.node_of(check,
    place: found.first);
@@ -1240,13 +1304,15 @@ function put_match
     put_text_line(edit check, edit out,
       text: "{");
     put_arm_block(edit check, edit out,
-      found: here, spot);
+      found: here, value, spot);
     put_text_line(edit check, edit out,
       text: "}");
    else
     let holds: operands.operand =
       arm_test(edit check, edit out,
-      found: here, value, type, spot);
+      found: here, value: tag,
+      type: tag_type, matched: type,
+      spot);
     writing.begin_line(edit check,
       edit out);
     writing.put(edit check, edit out,
@@ -1260,7 +1326,7 @@ function put_match
     writing.end_line(edit check,
       edit out);
     put_arm_block(edit check, edit out,
-      found: here, spot);
+      found: here, value, spot);
     put_text_line(edit check, edit out,
       text: "} else {");
     set out.indent to
@@ -1279,13 +1345,16 @@ function put_match
  end while
 end function
 
-// An arm's block; an arm that names its
-// variant's data isn't emitted yet.
+// An arm's block: first, if the arm
+// names its variant's data, that data
+// as a local of the arm.
 function put_arm_block
   takes edit check: program.checker,
   edit out: writing.emitter,
-  view found: nodes.node, view spot: u64
-  recurses block_depth
+  view found: nodes.node,
+  view value: operands.operand,
+  view spot: u64 recurses block_depth
+ let kept: u64 = check.typed_count;
  mutable child: nodes.node_id =
    found.first;
  while not_equal(child,
@@ -1295,8 +1364,8 @@ function put_arm_block
     place: child);
   if equal(here.kind,
     nodes.node_kind.arm_name) then
-   writing.miss(edit out,
-     what: writing.gap.statement_gap,
+   put_arm_binding(edit check, edit out,
+     arm: found, binding: here, value,
      spot);
   end if
   set child to here.next;
@@ -1304,6 +1373,79 @@ function put_arm_block
  put_block(edit check, edit out,
    found: program.node_of(check,
    place: found.last));
+ set check.typed_count to kept;
+end function
+
+// `T v_name = value.d_variant;`: the
+// data of the variant the arm's first
+// value names.
+function put_arm_binding
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view arm: nodes.node,
+  view binding: nodes.node,
+  view value: operands.operand,
+  view spot: u64
+ let named_one: program.range =
+   operands.named_variant(check,
+   found: program.node_of(check,
+   place: arm.first));
+ if equal(named_one.first,
+   store.none_here) then
+  writing.miss(edit out,
+    what: writing.gap.statement_gap,
+    spot);
+  return;
+ end if
+ let variant: nodes.node_id =
+   operands.variant_node(check,
+   item: named_one.first,
+   place: named_one.last);
+ let data: u64 =
+   store.data_type(edit check,
+   item: named_one.first,
+   variant: convert variant to u64);
+ let owner: program.item =
+   program.item_at(check,
+   place: named_one.first);
+ let variant_found: nodes.node =
+   named.node_of(check,
+   owner: owner.module, place: variant);
+ let name: u64 =
+   program.whole_token(check,
+   place: binding.start);
+ set out.indent to add(out.indent, 1);
+ writing.begin_line(edit check,
+   edit out);
+ c_types.put_c_type(edit check,
+   edit out,
+   where: writing.part.body_part,
+   type: data, spot);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: " ");
+ operands.put_local(edit check,
+   edit out, place: name);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: " = ");
+ operands.put_operand(edit check,
+   edit out, found: value);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ".d_");
+ writing.put_run(edit check, edit out,
+   where: writing.part.body_part,
+   run: program.bytes_at(check,
+   place: named.token_in(check,
+   owner: owner.module,
+   place: variant_found.name)));
+ operands.end_statement(edit check,
+   edit out);
+ set out.indent to
+   subtract(out.indent, 1);
+ values.add_local(edit check, name,
+   type: data);
 end function
 
 // Whether an arm's values hold the
@@ -1314,7 +1456,8 @@ function arm_test
   edit out: writing.emitter,
   view found: nodes.node,
   view value: operands.operand,
-  view type: u64, view spot: u64
+  view type: u64, view matched: u64,
+  view spot: u64
   returns operands.operand
  mutable holds: operands.operand =
    operands.nothing();
@@ -1331,7 +1474,8 @@ function arm_test
      operands.begin_temp(edit check,
      edit out, type, spot);
    operands.put_arm_value(edit check,
-     edit out, node: child, type);
+     edit out, node: child,
+     type: matched);
    operands.end_statement(edit check,
      edit out);
    let one: operands.operand =

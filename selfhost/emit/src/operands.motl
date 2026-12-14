@@ -2190,12 +2190,6 @@ public function header_of
     set header.failure_type to written.full_type(
       edit check, owner: found.module,
       node: here.first);
-    if c_types.has_data(check,
-      type: header.failure_type) then
-     writing.miss(edit out,
-       what: writing.gap.header_gap,
-       spot);
-    end if
    when nodes.node_kind.depth_limit then
     writing.miss(edit out,
       what: writing.gap.header_gap,
@@ -2907,6 +2901,12 @@ function struct_literal
  let spot: u64 =
    program.whole_token(check,
    place: found.start);
+ if store.is_form(check, type,
+   form: program.type_form.choice_form)
+   then
+  return variant_literal(edit check,
+    edit out, found, type, spot);
+ end if
  if not(
    c_types.is_own_struct(check,
    type)) then
@@ -3102,9 +3102,16 @@ function variant_value
    form: program.type_form.choice_form,
    item, base: 0);
  if c_types.has_data(check, type) then
-  writing.miss(edit out,
-    what: writing.gap.value_gap, spot);
-  return nothing();
+  let made: operand =
+    begin_temp(edit check, edit out,
+    type, spot);
+  put_variant_init(edit check, edit out,
+    item, ordinal: place,
+    list: make argument_list(
+    values: fill(value: nothing()),
+    count: 0), made: false);
+  end_statement(edit check, edit out);
+  return made;
  end if
  let first: u64 = text_start(out);
  put_text(edit check, edit out,
@@ -3179,6 +3186,19 @@ function failing_call
     type: header.result);
   end_statement(edit check, edit out);
  end if
+ mutable data: operand = nothing();
+ let with_data: bool =
+   c_types.has_data(check,
+   type: header.failure_type);
+ if with_data then
+  set data to begin_temp(edit check,
+    edit out, type: header.failure_type,
+    spot);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "{0}");
+  end_statement(edit check, edit out);
+ end if
  let code: operand =
    begin_temp_written(edit check,
    edit out, ctype: "uint32_t",
@@ -3202,10 +3222,24 @@ function failing_call
   put_operand(edit check, edit out,
     found: result);
  end if
+ if with_data then
+  if or(gives,
+    greater(list.count, 0)) then
+   writing.put(edit check, edit out,
+     where: writing.part.body_part,
+     bytes: ", ");
+  end if
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "&");
+  put_operand(edit check, edit out,
+    found: data);
+ end if
  writing.put(edit check, edit out,
    where: writing.part.body_part,
    bytes: ")");
  end_statement(edit check, edit out);
+ set out.code_data to data.count;
  set out.code to code.count;
  set out.code_type to
    header.failure_type;
@@ -3266,6 +3300,21 @@ public function put_arm_value
     kind: operand_kind.literal_operand,
     count: 0,
     place: convert node to u64, type));
+  return;
+ end if
+ if c_types.has_data(check, type) then
+  let named_one: program.range =
+    named_variant(check, found);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "UINT32_C(");
+  writing.put_number(edit check,
+    edit out,
+    where: writing.part.body_part,
+    value: named_one.last);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: ")");
   return;
  end if
  if equal(found.kind,
@@ -3524,6 +3573,7 @@ function taken_slice
    bytes: " }");
  end_statement(edit check, edit out);
  set out.code to code.count;
+ set out.code_data to 0;
  set out.code_type to
    store.built_in_choice(index: 5);
  return made;
@@ -3840,4 +3890,187 @@ public function begin_temp_fixed_slice
  return begin_temp_slice(edit check,
    edit out, element, changing: false,
    spot);
+end function
+
+// A choice with data's C value: its tag
+// `UINT32_C(ordinal)`, then each data
+// variant's struct, the list's values
+// for the variant ordinal if made is
+// true, `{0}` for the others.
+function put_variant_init
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view item: u64, view ordinal: u64,
+  view list: argument_list,
+  view made: bool
+ let where: writing.part =
+   writing.part.body_part;
+ writing.put(edit check, edit out,
+   where, bytes: "{ UINT32_C(");
+ writing.put_number(edit check,
+   edit out, where, value: ordinal);
+ writing.put(edit check, edit out,
+   where, bytes: ")");
+ let found: program.item =
+   program.item_at(check, place: item);
+ let node: nodes.node =
+   named.item_node(check, place: item);
+ mutable count: u64 = 0;
+ mutable variant: nodes.node_id =
+   node.first;
+ while not_equal(variant,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(check,
+    owner: found.module,
+    place: variant);
+  if equal(here.kind,
+    nodes.node_kind.variant) then
+   if not_equal(here.first,
+     nodes.no_node) then
+    if and(made,
+      equal(count, ordinal)) then
+     writing.put(edit check, edit out,
+       where, bytes: ", { ");
+     put_arguments(edit check, edit out,
+       list);
+     writing.put(edit check, edit out,
+       where, bytes: " }");
+    else
+     writing.put(edit check, edit out,
+       where, bytes: ", {0}");
+    end if
+   end if
+   set count to add(count, 1);
+  end if
+  set variant to here.next;
+ end while
+ writing.put(edit check, edit out,
+   where, bytes: " }");
+end function
+
+// The choice item and the variant node
+// a
+// path names, from its root: an own
+// choice or one of a module used. The
+// range holds the item, then the
+// variant's place; the item is
+// none_here if it names none.
+public function named_variant
+  takes view check: program.checker,
+  view found: nodes.node
+  returns program.range
+ let none_found: program.range =
+   make program.range(
+   first: store.none_here, last: 0);
+ if not_equal(found.kind,
+   nodes.node_kind.path) then
+  return none_found;
+ end if
+ let spot: u64 =
+   program.whole_token(check,
+   place: found.start);
+ mutable item: u64 =
+   named.own_item(check, name: spot);
+ mutable part: nodes.node_id =
+   found.first;
+ if and(equal(item, store.none_here),
+   not_equal(part, nodes.no_node)) then
+  let target: u64 =
+    named.used_module(check,
+    name: spot);
+  if equal(target, store.none_here) then
+   return none_found;
+  end if
+  let first_part: nodes.node =
+    program.node_of(check, place: part);
+  set item to named.item_named(check,
+    owner: target,
+    name: program.whole_token(check,
+    place: first_part.start));
+  set part to first_part.next;
+ end if
+ if or(equal(item, store.none_here),
+   equal(part, nodes.no_node)) then
+  return none_found;
+ end if
+ let named_item: program.item =
+   program.item_at(check, place: item);
+ if not_equal(named_item.kind,
+   nodes.node_kind.choice_item) then
+  return none_found;
+ end if
+ let variant_part: nodes.node =
+   program.node_of(check, place: part);
+ return make program.range(first: item,
+   last: variant_place(check, item,
+   name: program.whole_token(check,
+   place: variant_part.start)));
+end function
+
+// The variant node at place among
+// choice
+// item's variants, in its module.
+public function variant_node
+  takes view check: program.checker,
+  view item: u64, view place: u64
+  returns nodes.node_id
+ let found: program.item =
+   program.item_at(check, place: item);
+ let node: nodes.node =
+   named.item_node(check, place: item);
+ mutable count: u64 = 0;
+ mutable variant: nodes.node_id =
+   node.first;
+ while not_equal(variant,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(check,
+    owner: found.module,
+    place: variant);
+  if equal(here.kind,
+    nodes.node_kind.variant) then
+   if equal(count, place) then
+    return variant;
+   end if
+   set count to add(count, 1);
+  end if
+  set variant to here.next;
+ end while
+ return nodes.no_node;
+end function
+
+// `make choice.variant(...)`: the
+// data's
+// values, then a temporary of the
+// choice, tagged.
+function variant_literal
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node,
+  view type: u64, view spot: u64
+  returns operand recurses value_depth
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let named_one: program.range =
+   named_variant(check, found: callee);
+ if equal(named_one.first,
+   store.none_here) then
+  writing.miss(edit out,
+    what: writing.gap.value_gap, spot);
+  return nothing();
+ end if
+ let list: argument_list =
+   argument_values(edit check, edit out,
+   first: callee.next);
+ let made: operand =
+   begin_temp(edit check, edit out,
+   type, spot);
+ put_variant_init(edit check, edit out,
+   item: named_one.first,
+   ordinal: named_one.last, list,
+   made: true);
+ end_statement(edit check, edit out);
+ return made;
 end function

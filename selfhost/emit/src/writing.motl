@@ -51,6 +51,8 @@ public struct emitter
  result: u64
  code: u64
  code_type: u64
+ code_data: u64
+ data_failure: bool
  audio: bool
 end struct
 

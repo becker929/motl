@@ -111,3 +111,7 @@ taken: given out from a region
 swapped: traded places
 expecting: checking what a test expects
 ranged: written as a range of indexes
+binding: a name an arm gives its variant's data
+init: the C value a struct starts with
+matched: the type a match is on
+tagged: with its tag added, as a code

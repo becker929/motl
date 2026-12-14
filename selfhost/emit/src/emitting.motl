@@ -46,7 +46,8 @@ public function emit_c
    missing: writing.gap.none_missing,
    missing_at: 0, as_numbers: false,
    has_failure: false, result: 0,
-   code: 0, code_type: 0, audio: false);
+   code: 0, code_type: 0, code_data: 0,
+   data_failure: false, audio: false);
  if not(check.single) then
   writing.miss(edit out,
     what: writing.gap.header_gap,
@@ -412,6 +413,20 @@ function put_prototype
     where, bytes: " *t_0out");
   set count to add(count, 1);
  end if
+ if and(header.has_failure,
+   c_types.has_data(check,
+   type: header.failure_type)) then
+  if greater(count, 0) then
+   writing.put(edit check, edit out,
+     where, bytes: ", ");
+  end if
+  c_types.put_c_type(edit check,
+    edit out, where,
+    type: header.failure_type, spot);
+  writing.put(edit check, edit out,
+    where, bytes: " *t_0fail");
+  set count to add(count, 1);
+ end if
  if equal(count, 0) then
   writing.put(edit check, edit out,
     where, bytes: "void");
@@ -535,6 +550,20 @@ function put_function
   set out.indent to add(out.indent, 1);
   bodies.put_text_line(edit check,
     edit out, text: "(void)t_0out;");
+  set out.indent to
+    subtract(out.indent, 1);
+ end if
+ set out.data_failure to and(
+   header.has_failure,
+   c_types.has_data(check,
+   type: header.failure_type));
+ if out.data_failure then
+  set out.line to writing.line_of(check,
+    place: program.whole_token(check,
+    place: body.start));
+  set out.indent to add(out.indent, 1);
+  bodies.put_text_line(edit check,
+    edit out, text: "(void)t_0fail;");
   set out.indent to
     subtract(out.indent, 1);
  end if
