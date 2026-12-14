@@ -122,3 +122,5 @@ typed: having a type of its own
 proof: a fact that shows an index is in range
 proofs: facts that show an index is in range
 handled: taken care of by a handler
+lent: given to a struct by edit, so reached only through it
+lends: whether an argument passes its root by edit

@@ -45,7 +45,7 @@ PROOFS = ('not_realtime', 'not_realtime.function', 'not_realtime.memory', 'not_r
           'not_realtime.recurses', 'not_realtime.together', 'exclusive_access', 'exclusive_access.together',
           'together_call.result', 'together_call.builtin', 'handle_copy', 'handle_copy.source',
           'unproven_index', 'unproven_index.changeable', 'unproven_index.constant', 'unproven_index.expression',
-          'unhandled_error.set_index')
+          'unhandled_error.set_index', 'exclusive_access.holder', 'exclusive_access.lent')
 
 
 def is_proof(key):

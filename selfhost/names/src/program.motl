@@ -233,10 +233,13 @@ end struct
 // struct made with it passed by `view`
 // (SPEC.md sections 5.4 and 7.3). While
 // the holder is in reach, the root
-// can't change.
+// can't change. Lent: passed into the
+// struct by `edit`, so the root can't
+// be named at all.
 public struct slice_holder
  holder: u64
  root: u64
+ lent: bool
 end struct
 
 // What a type is made of, for the type
