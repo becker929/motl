@@ -54,8 +54,8 @@ function key_kind
    return optional_key;
   when program.type_form.slice_form then
    return slice_key;
-  when program.type_form.struct_form
-    then
+  when program.type_form.struct_form,
+    program.type_form.data then
    return struct_key;
   when program.type_form.choice_form
     then
@@ -235,8 +235,8 @@ function push_parts
   view spot: u64 returns u64
  if equal(kind, choice_key) then
   if has_data(check, type) then
-   writing.miss(edit out,
-     what: writing.gap.value_gap, spot);
+   return push_data_parts(edit check,
+     base, count, type);
   end if
   return count;
  end if
@@ -316,6 +316,10 @@ public function is_own_struct
   view type: u64 returns bool
  let found: program.type_entry =
    store.entry_of(check, type);
+ if equal(found.form,
+   program.type_form.data) then
+  return true;
+ end if
  return and(
    equal(found.form,
    program.type_form.struct_form),
@@ -419,6 +423,12 @@ function define
   define_struct(edit check, edit out,
     type, spot);
  end if
+ if equal(kind, choice_key) then
+  if has_data(check, type) then
+   define_choice(edit check, edit out,
+     type, spot);
+  end if
+ end if
  _ =
    add_entry(edit check, edit out, kind,
    key: key_of(check, type, kind));
@@ -460,10 +470,8 @@ function define_struct
  set out.scratch_size to mark;
  let where: writing.part =
    writing.part.types_part;
- writing.put(edit check, edit out,
-   where, bytes: "struct ");
- naming.put_name(edit check, edit out,
-   where, item: item_of(check, type));
+ put_struct_name(edit check, edit out,
+   where, type);
  writing.put(edit check, edit out,
    where, bytes: " {");
  set field to
@@ -538,16 +546,16 @@ function put_type_name
   return;
  end if
  if equal(kind, struct_key) then
-  writing.put(edit check, edit out,
-    where, bytes: "struct ");
-  naming.put_name(edit check, edit out,
-    where, item: item_of(check, type));
+  put_struct_name(edit check, edit out,
+    where, type);
   return;
  end if
  if equal(kind, choice_key) then
   if has_data(check, type) then
-   writing.miss(edit out,
-     what: writing.gap.value_gap, spot);
+   writing.put(edit check, edit out,
+     where, bytes: "struct ");
+   naming.put_name(edit check, edit out,
+     where, item: item_of(check, type));
    return;
   end if
   writing.put(edit check, edit out,
@@ -635,4 +643,165 @@ public function item_of
  let found: program.type_entry =
    store.entry_of(check, type);
  return found.item;
+end function
+
+// Whether type is a variant's data: a
+// struct of its own.
+public function is_data
+  takes view check: program.checker,
+  view type: u64 returns bool
+ return equal(
+   store.form_of(check, type),
+   program.type_form.data);
+end function
+
+// The data type of each variant of
+// choice type that has data, in order,
+// each passed to visit through the work
+// list: how many there are on it after.
+function push_data_parts
+  takes edit check: program.checker,
+  view base: u64, view count: u64,
+  view type: u64 returns u64
+ let item: u64 = item_of(check, type);
+ let found: program.item =
+   program.item_at(check, place: item);
+ let node: nodes.node =
+   named.item_node(check, place: item);
+ mutable now: u64 = count;
+ mutable variant: nodes.node_id =
+   node.first;
+ while not_equal(variant,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(check,
+    owner: found.module,
+    place: variant);
+  let with_data: bool =
+    and(
+    equal(here.kind,
+    nodes.node_kind.variant),
+    not_equal(here.first,
+    nodes.no_node));
+  if with_data then
+   push_work(edit check, base,
+     count: now,
+     type: store.data_type(edit check,
+     item,
+     variant: convert variant to u64),
+     done: false);
+   set now to add(now, 1);
+  end if
+  set variant to here.next;
+ end while
+ reverse_work(edit check, base,
+   first: count, last: now);
+ return now;
+end function
+
+// A choice with data: its tag, then
+// each variant's data as `d_variant`.
+function define_choice
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view type: u64, view spot: u64
+ let where: writing.part =
+   writing.part.types_part;
+ let item: u64 = item_of(check, type);
+ let found: program.item =
+   program.item_at(check, place: item);
+ let node: nodes.node =
+   named.item_node(check, place: item);
+ writing.put(edit check, edit out,
+   where, bytes: "struct ");
+ naming.put_name(edit check, edit out,
+   where, item);
+ writing.put(edit check, edit out,
+   where, bytes: " { uint32_t tag;");
+ mutable variant: nodes.node_id =
+   node.first;
+ while not_equal(variant,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(check,
+    owner: found.module,
+    place: variant);
+  let with_data: bool =
+    and(
+    equal(here.kind,
+    nodes.node_kind.variant),
+    not_equal(here.first,
+    nodes.no_node));
+  if with_data then
+   writing.put(edit check, edit out,
+     where, bytes: " ");
+   put_type_name(edit check, edit out,
+     where,
+     type: store.data_type(edit check,
+     item,
+     variant: convert variant to u64),
+     spot);
+   writing.put(edit check, edit out,
+     where, bytes: " d_");
+   writing.put_run(edit check, edit out,
+     where,
+     run: program.bytes_at(check,
+     place: named.token_in(check,
+     owner: found.module,
+     place: here.name)));
+   writing.put(edit check, edit out,
+     where, bytes: ";");
+  end if
+  set variant to here.next;
+ end while
+ writing.put(edit check, edit out,
+   where, bytes: " };\n");
+end function
+
+// The C name of a variant's data:
+// `struct m_choice_0variant`.
+function put_data_name
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view where: writing.part,
+  view type: u64
+ let found: program.type_entry =
+   store.entry_of(check, type);
+ let owner: program.item =
+   program.item_at(check,
+   place: found.item);
+ let variant: nodes.node =
+   named.node_of(check,
+   owner: owner.module,
+   place: truncate found.size to nodes.node_id);
+ writing.put(edit check, edit out,
+   where, bytes: "struct ");
+ naming.put_name(edit check, edit out,
+   where, item: found.item);
+ writing.put(edit check, edit out,
+   where, bytes: "_0");
+ writing.put_run(edit check, edit out,
+   where,
+   run: program.bytes_at(check,
+   place: named.token_in(check,
+   owner: owner.module,
+   place: variant.name)));
+end function
+
+// The C name of a struct or of a
+// variant's data.
+function put_struct_name
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view where: writing.part,
+  view type: u64
+ if is_data(check, type) then
+  put_data_name(edit check, edit out,
+    where, type);
+  return;
+ end if
+ writing.put(edit check, edit out,
+   where, bytes: "struct ");
+ naming.put_name(edit check, edit out,
+   where, item: item_of(check, type));
 end function
