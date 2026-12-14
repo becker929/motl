@@ -119,3 +119,11 @@ reaches: leads to, through calls
 caller: the function a call is in
 it: the one sought
 deep: in a cycle of calls, so its depth is counted
+created: made new, as a queue or a table
+stored: put in a queue or a table
+fetched: taken out of a queue or a table
+fetches: takes out of a queue or a table
+stores: puts in a queue or a table
+queued: made as a queue
+releases: gives back, as a queue or a table
+released: given back

@@ -1225,6 +1225,44 @@ function built_in_call
   return filled(edit check, edit out,
     value: argument.first, type, spot);
  end if
+ let queued: bool =
+   word_is(check, place: spot,
+   word: "queue_create");
+ if or(queued,
+   word_is(check, place: spot,
+   word: "table_create")) then
+  return created(edit check, edit out,
+    callee, type, spot,
+    is_queue: queued);
+ end if
+ let stores: bool =
+   word_is(check, place: spot,
+   word: "queue_send");
+ if or(stores,
+   word_is(check, place: spot,
+   word: "table_put")) then
+  return stored(edit check, edit out,
+    callee, spot, is_queue: stores);
+ end if
+ let fetches: bool =
+   word_is(check, place: spot,
+   word: "queue_receive");
+ if or(fetches,
+   word_is(check, place: spot,
+   word: "table_find")) then
+  return fetched(edit check, edit out,
+    callee, type, spot,
+    is_queue: fetches);
+ end if
+ let releases: bool =
+   word_is(check, place: spot,
+   word: "queue_release");
+ if or(releases,
+   word_is(check, place: spot,
+   word: "table_release")) then
+  return released(edit check, edit out,
+    callee, is_queue: releases);
+ end if
  if word_is(check, place: spot,
    word: "region_take") then
   return taken_slice(edit check,
@@ -4153,4 +4191,280 @@ function depth_argument
  end if
  return text_from(out, first,
    type: store.none_here);
+end function
+
+// `queue_create` and `table_create`:
+// the
+// capacity, then the runtime's create
+// with the size of what each holds,
+// into a temporary handle.
+function created
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view callee: nodes.node,
+  view type: u64, view spot: u64,
+  view is_queue: bool returns operand
+  recurses value_depth
+ let argument: nodes.node =
+   program.node_of(check,
+   place: callee.next);
+ let capacity: operand =
+   temp_of(edit check, edit out,
+   type: store.u64_type,
+   value: put_value(edit check,
+   edit out, node: argument.first),
+   spot);
+ let made: operand =
+   begin_temp(edit check, edit out,
+   type, spot);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "{0}");
+ end_statement(edit check, edit out);
+ let code: operand =
+   begin_temp_written(edit check,
+   edit out, ctype: "uint32_t",
+   type: store.none_here);
+ if is_queue then
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "motl_queue_create(");
+ else
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "motl_table_create(");
+ end if
+ put_operand(edit check, edit out,
+   found: capacity);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ", sizeof(");
+ c_types.put_c_type(edit check,
+   edit out,
+   where: writing.part.body_part,
+   type: store.inner_of(check, type),
+   spot);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "), &");
+ put_operand(edit check, edit out,
+   found: made);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ")");
+ end_statement(edit check, edit out);
+ set out.code to code.count;
+ set out.code_data to 0;
+ set out.code_type to
+   store.built_in_choice(index: 5);
+ return made;
+end function
+
+// `queue_send` and `table_put`: the
+// value held in a temporary of what the
+// queue or table holds, then the
+// runtime's call with its address.
+function stored
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view callee: nodes.node,
+  view spot: u64, view is_queue: bool
+  returns operand recurses value_depth
+ let holder_argument: nodes.node =
+   program.node_of(check,
+   place: callee.next);
+ let holder_type: u64 =
+   type_at(check,
+   node: holder_argument.first);
+ let holder: operand =
+   text_before(edit check, edit out,
+   bytes: "&",
+   found: put_value(edit check,
+   edit out,
+   node: holder_argument.first));
+ let second: nodes.node =
+   program.node_of(check,
+   place: holder_argument.next);
+ mutable value_node: nodes.node_id =
+   second.first;
+ mutable parts: slice_parts =
+   make slice_parts(pointer: nothing(),
+   count: nothing());
+ if not(is_queue) then
+  set parts to parts_of(edit check,
+    edit out, node: second.first);
+  let third: nodes.node =
+    program.node_of(check,
+    place: second.next);
+  set value_node to third.first;
+ end if
+ let given: operand =
+   put_value(edit check, edit out,
+   node: value_node);
+ let held: operand =
+   temp_of(edit check, edit out,
+   type: store.inner_of(check,
+   type: holder_type), value: given,
+   spot);
+ let code: operand =
+   begin_temp_written(edit check,
+   edit out, ctype: "uint32_t",
+   type: store.none_here);
+ if is_queue then
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "motl_queue_send(");
+ else
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "motl_table_put(");
+ end if
+ put_operand(edit check, edit out,
+   found: holder);
+ if not(is_queue) then
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: ", ");
+  put_operand(edit check, edit out,
+    found: parts.pointer);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: ", ");
+  put_operand(edit check, edit out,
+    found: parts.count);
+ end if
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ", &");
+ put_operand(edit check, edit out,
+   found: held);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ")");
+ end_statement(edit check, edit out);
+ set out.code to code.count;
+ set out.code_data to 0;
+ if is_queue then
+  set out.code_type to
+    store.built_in_choice(index: 6);
+ else
+  set out.code_type to
+    store.built_in_choice(index: 5);
+ end if
+ return nothing();
+end function
+
+// `queue_receive` and `table_find`: an
+// optional whose value the runtime
+// writes, and whose `has` says if it
+// did.
+function fetched
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view callee: nodes.node,
+  view type: u64, view spot: u64,
+  view is_queue: bool returns operand
+  recurses value_depth
+ let holder_argument: nodes.node =
+   program.node_of(check,
+   place: callee.next);
+ let holder: operand =
+   text_before(edit check, edit out,
+   bytes: "&",
+   found: put_value(edit check,
+   edit out,
+   node: holder_argument.first));
+ mutable parts: slice_parts =
+   make slice_parts(pointer: nothing(),
+   count: nothing());
+ if not(is_queue) then
+  let second: nodes.node =
+    program.node_of(check,
+    place: holder_argument.next);
+  set parts to parts_of(edit check,
+    edit out, node: second.first);
+ end if
+ let made: operand =
+   begin_temp(edit check, edit out,
+   type, spot);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "{0}");
+ end_statement(edit check, edit out);
+ let got: operand =
+   begin_temp(edit check, edit out,
+   type: store.bool_type, spot);
+ if is_queue then
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "motl_queue_receive(");
+ else
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "motl_table_find(");
+ end if
+ put_operand(edit check, edit out,
+   found: holder);
+ if not(is_queue) then
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: ", ");
+  put_operand(edit check, edit out,
+    found: parts.pointer);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: ", ");
+  put_operand(edit check, edit out,
+    found: parts.count);
+ end if
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ", &");
+ put_operand(edit check, edit out,
+   found: made);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ".value)");
+ end_statement(edit check, edit out);
+ writing.begin_line(edit check,
+   edit out);
+ put_operand(edit check, edit out,
+   found: made);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ".has = ");
+ put_operand(edit check, edit out,
+   found: got);
+ end_statement(edit check, edit out);
+ return made;
+end function
+
+// `queue_release` and `table_release`.
+function released
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view callee: nodes.node,
+  view is_queue: bool returns operand
+  recurses value_depth
+ let argument: nodes.node =
+   program.node_of(check,
+   place: callee.next);
+ let value: operand =
+   put_value(edit check, edit out,
+   node: argument.first);
+ writing.begin_line(edit check,
+   edit out);
+ if is_queue then
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "motl_queue_release(");
+ else
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "motl_table_release(");
+ end if
+ put_operand(edit check, edit out,
+   found: value);
+ end_call(edit check, edit out);
+ return nothing();
 end function
