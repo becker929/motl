@@ -1,0 +1,559 @@
+// bodies: the C for a block of
+// statements, as rust/src/emitter.rs
+// `statement` writes each: a local, a
+// `set`, a call alone, `if`, `while`,
+// `for`, `return`, `break` and
+// `continue`. Each line has the line of
+// its statement.
+use front.nodes;
+use names.program;
+use types.store;
+use types.values;
+use types.written;
+use naming;
+use operands;
+use writing;
+
+// How deep blocks go.
+constant block_depth: u64 = 1_001;
+
+// The statements of a block, one indent
+// further in. Its locals are forgotten
+// after it.
+public function put_block
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node
+  recurses block_depth
+ let kept: u64 = check.typed_count;
+ set out.indent to add(out.indent, 1);
+ mutable statement: nodes.node_id =
+   found.first;
+ while not_equal(statement,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: statement);
+  put_statement(edit check, edit out,
+    found: here);
+  set statement to here.next;
+ end while
+ set out.indent to
+   subtract(out.indent, 1);
+ set check.typed_count to kept;
+end function
+
+// One statement, on its own line.
+function put_statement
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node
+  recurses block_depth
+ let saved: u64 = out.line;
+ let spot: u64 =
+   program.whole_token(check,
+   place: found.start);
+ set out.line to
+   writing.line_of(check, place: spot);
+ put_kind(edit check, edit out, found,
+   spot);
+ set out.line to saved;
+end function
+
+// A statement by its kind.
+function put_kind
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node, view spot: u64
+  recurses block_depth
+ match found.kind
+  when nodes.node_kind.declaration then
+   put_declaration(edit check, edit out,
+     found, spot);
+  when nodes.node_kind.setting then
+   put_setting(edit check, edit out,
+     found, spot);
+  when nodes.node_kind.call_statement
+    then
+   let call: nodes.node =
+     program.node_of(check,
+     place: found.first);
+   if not_equal(call.next,
+     nodes.no_node) then
+    writing.miss(edit out,
+      what: writing.gap.statement_gap,
+      spot);
+    return;
+   end if
+   _ =
+     operands.put_value(edit check,
+     edit out, node: found.first);
+  when nodes.node_kind.discard then
+   put_discard(edit check, edit out,
+     found, spot);
+  when nodes.node_kind.if_statement then
+   put_branches(edit check, edit out,
+     found, spot);
+  when nodes.node_kind.while_loop then
+   put_repeat(edit check, edit out,
+     found, spot);
+  when nodes.node_kind.for_loop then
+   put_count_loop(edit check, edit out,
+     found, spot);
+  when nodes.node_kind.return_statement
+    then
+   put_leaving(edit check, edit out,
+     found, spot);
+  when nodes.node_kind.break_statement
+    then
+   put_text_line(edit check, edit out,
+     text: "break;");
+  when nodes.node_kind.continue_statement
+    then
+   put_text_line(edit check, edit out,
+     text: "continue;");
+  else
+   writing.miss(edit out,
+     what: writing.gap.statement_gap,
+     spot);
+ end match
+end function
+
+// A line of fixed text.
+public function put_text_line
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view text: slice of u8
+ writing.begin_line(edit check,
+   edit out);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: text);
+ writing.end_line(edit check, edit out);
+end function
+
+// `let` or `mutable` of a scalar, with
+// no handler: `T v_name = value;`.
+function put_declaration
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node, view spot: u64
+ let type_node: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let value: nodes.node =
+   program.node_of(check,
+   place: type_node.next);
+ if not_equal(value.next,
+   nodes.no_node) then
+  writing.miss(edit out,
+    what: writing.gap.statement_gap,
+    spot);
+  return;
+ end if
+ let type: u64 =
+   written.full_type(edit check,
+   owner: check.module,
+   node: found.first);
+ let given: operands.operand =
+   operands.put_value(edit check,
+   edit out, node: type_node.next);
+ writing.begin_line(edit check,
+   edit out);
+ naming.put_type(edit check, edit out,
+   where: writing.part.body_part, type,
+   spot);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: " ");
+ let name: u64 =
+   program.whole_token(check,
+   place: found.name);
+ operands.put_local(edit check,
+   edit out, place: name);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: " = ");
+ operands.put_operand(edit check,
+   edit out, found: given);
+ operands.end_statement(edit check,
+   edit out);
+ values.add_local(edit check, name,
+   type);
+end function
+
+// `set` of a local alone, with no
+// handler: the target first, then the
+// value.
+function put_setting
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node, view spot: u64
+ let target: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let value: nodes.node =
+   program.node_of(check,
+   place: target.next);
+ let alone: bool =
+   and(
+   equal(target.first, nodes.no_node),
+   equal(value.next, nodes.no_node));
+ if not(alone) then
+  writing.miss(edit out,
+    what: writing.gap.statement_gap,
+    spot);
+  return;
+ end if
+ let place: operands.operand =
+   operands.put_value(edit check,
+   edit out, node: found.first);
+ let given: operands.operand =
+   operands.put_value(edit check,
+   edit out, node: target.next);
+ writing.begin_line(edit check,
+   edit out);
+ operands.put_operand(edit check,
+   edit out, found: place);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: " = ");
+ operands.put_operand(edit check,
+   edit out, found: given);
+ operands.end_statement(edit check,
+   edit out);
+end function
+
+// `_ = value;` with no handler:
+// `(void)value;` if it has one.
+function put_discard
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node, view spot: u64
+ let value: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ if not_equal(value.next,
+   nodes.no_node) then
+  writing.miss(edit out,
+    what: writing.gap.statement_gap,
+    spot);
+  return;
+ end if
+ let given: operands.operand =
+   operands.put_value(edit check,
+   edit out, node: found.first);
+ if equal(given.kind,
+   operands.operand_kind.empty_operand)
+   then
+  return;
+ end if
+ writing.begin_line(edit check,
+   edit out);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "(void)");
+ operands.put_operand(edit check,
+   edit out, found: given);
+ operands.end_statement(edit check,
+   edit out);
+end function
+
+// `if`: `if (c) {`, the block, then
+// `} else {` and the rest, each at the
+// line of the `if`.
+function put_branches
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node, view spot: u64
+  recurses block_depth
+ _ = spot;
+ let condition: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let truth: operands.operand =
+   operands.put_value(edit check,
+   edit out, node: found.first);
+ writing.begin_line(edit check,
+   edit out);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "if (");
+ operands.put_operand(edit check,
+   edit out, found: truth);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ") {");
+ writing.end_line(edit check, edit out);
+ let then_block: nodes.node =
+   program.node_of(check,
+   place: condition.next);
+ put_block(edit check, edit out,
+   found: then_block);
+ if equal(then_block.next,
+   nodes.no_node) then
+  put_text_line(edit check, edit out,
+    text: "}");
+  return;
+ end if
+ put_text_line(edit check, edit out,
+   text: "} else {");
+ let part: nodes.node =
+   program.node_of(check,
+   place: then_block.next);
+ let inner: nodes.node =
+   program.node_of(check,
+   place: part.first);
+ if equal(inner.kind,
+   nodes.node_kind.block) then
+  put_block(edit check, edit out,
+    found: inner);
+ else
+  set out.indent to add(out.indent, 1);
+  put_statement(edit check, edit out,
+    found: inner);
+  set out.indent to
+    subtract(out.indent, 1);
+ end if
+ put_text_line(edit check, edit out,
+   text: "}");
+end function
+
+// `while`: a loop that tests its
+// condition first.
+function put_repeat
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node, view spot: u64
+  recurses block_depth
+ _ = spot;
+ let condition: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ put_text_line(edit check, edit out,
+   text: "while (1) {");
+ set out.indent to add(out.indent, 1);
+ let truth: operands.operand =
+   operands.put_value(edit check,
+   edit out, node: found.first);
+ writing.begin_line(edit check,
+   edit out);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "if (!");
+ operands.put_operand(edit check,
+   edit out, found: truth);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ") break;");
+ writing.end_line(edit check, edit out);
+ set out.indent to
+   subtract(out.indent, 1);
+ put_block(edit check, edit out,
+   found: program.node_of(check,
+   place: condition.next));
+ put_text_line(edit check, edit out,
+   text: "}");
+end function
+
+// `for name in low until high`: the
+// bounds once, then a loop over a
+// temporary.
+function put_count_loop
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node, view spot: u64
+  recurses block_depth
+ let low: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ if equal(low.next, nodes.no_node) then
+  writing.miss(edit out,
+    what: writing.gap.statement_gap,
+    spot);
+  return;
+ end if
+ let bound: nodes.node =
+   program.node_of(check,
+   place: low.next);
+ if not_equal(bound.kind,
+   nodes.node_kind.for_until) then
+  writing.miss(edit out,
+    what: writing.gap.statement_gap,
+    spot);
+  return;
+ end if
+ let type: u64 =
+   operands.type_at(check,
+   node: found.first);
+ let low_value: operands.operand =
+   operands.snapshot(edit check,
+   edit out,
+   value: operands.put_value(edit check,
+   edit out, node: found.first),
+   node: found.first,
+   later_call: operands.has_call(check,
+   node: bound.first));
+ let high_value: operands.operand =
+   operands.put_value(edit check,
+   edit out, node: bound.first);
+ let next: operands.operand =
+   operands.temp_of(edit check,
+   edit out, type, value: low_value,
+   spot);
+ let limit: operands.operand =
+   operands.temp_of(edit check,
+   edit out, type, value: high_value,
+   spot);
+ put_text_line(edit check, edit out,
+   text: "while (1) {");
+ set out.indent to add(out.indent, 1);
+ let more: operands.operand =
+   operands.begin_temp(edit check,
+   edit out, type: store.bool_type,
+   spot);
+ operands.put_operand(edit check,
+   edit out, found: next);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: " < ");
+ operands.put_operand(edit check,
+   edit out, found: limit);
+ operands.end_statement(edit check,
+   edit out);
+ writing.begin_line(edit check,
+   edit out);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "if (!");
+ operands.put_operand(edit check,
+   edit out, found: more);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ") break;");
+ writing.end_line(edit check, edit out);
+ let name: u64 =
+   program.whole_token(check,
+   place: found.name);
+ writing.begin_line(edit check,
+   edit out);
+ naming.put_type(edit check, edit out,
+   where: writing.part.body_part, type,
+   spot);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: " ");
+ operands.put_local(edit check,
+   edit out, place: name);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: " = ");
+ operands.put_operand(edit check,
+   edit out, found: next);
+ operands.end_statement(edit check,
+   edit out);
+ writing.begin_line(edit check,
+   edit out);
+ operands.put_operand(edit check,
+   edit out, found: next);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: " = motl_add_");
+ naming.put_suffix(edit check, edit out,
+   where: writing.part.body_part, type,
+   spot);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "(");
+ operands.put_operand(edit check,
+   edit out, found: next);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ", ");
+ operands.put_integer(edit check,
+   edit out,
+   kind: store.integer_kind(check,
+   type), negative: false, value: 1);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ");");
+ writing.end_line(edit check, edit out);
+ set out.indent to
+   subtract(out.indent, 1);
+ let kept: u64 = check.typed_count;
+ values.add_local(edit check, name,
+   type);
+ put_block(edit check, edit out,
+   found: program.node_of(check,
+   place: found.last));
+ set check.typed_count to kept;
+ put_text_line(edit check, edit out,
+   text: "}");
+end function
+
+// `return`, with a value or none, in a
+// function with no error choice.
+function put_leaving
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node, view spot: u64
+ if equal(found.first,
+   nodes.no_node) then
+  put_text_line(edit check, edit out,
+    text: "return;");
+  return;
+ end if
+ let value: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let handled: bool =
+   or(
+   equal(value.kind,
+   nodes.node_kind.handler),
+   not_equal(value.next,
+   nodes.no_node));
+ if handled then
+  writing.miss(edit out,
+    what: writing.gap.statement_gap,
+    spot);
+  return;
+ end if
+ let given: operands.operand =
+   operands.put_value(edit check,
+   edit out, node: found.first);
+ writing.begin_line(edit check,
+   edit out);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "return ");
+ operands.put_operand(edit check,
+   edit out, found: given);
+ operands.end_statement(edit check,
+   edit out);
+end function
+
+// Whether a body's last statement is
+// `return` or `fail`.
+public function ends_in_leaving
+  takes view check: program.checker,
+  view body: nodes.node returns bool
+ if equal(body.last, nodes.no_node) then
+  return false;
+ end if
+ let last: nodes.node =
+   program.node_of(check,
+   place: body.last);
+ return or(
+   equal(last.kind,
+   nodes.node_kind.return_statement),
+   equal(last.kind,
+   nodes.node_kind.fail_statement));
+end function
+
+// The type of a value found at node, as
+// the types found it.
+public function value_type
+  takes view check: program.checker,
+  view node: nodes.node_id returns u64
+ return operands.type_at(check, node);
+end function

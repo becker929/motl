@@ -1,0 +1,1174 @@
+// operands: the C for a value, as
+// rust/src/emitter.rs `expr` writes it.
+// The lines a value needs are written
+// first; what is left is an operand: a
+// temporary, a local, a literal or
+// nothing, which the line that uses it
+// writes in its place.
+use front.lexer;
+use front.nodes;
+use front.words;
+use names.program;
+use types.store;
+use types.values;
+use types.written;
+use naming;
+use writing;
+
+// What an operand is.
+public choice operand_kind
+ empty_operand
+ temp_operand
+ local_operand
+ pointer_operand
+ address_operand
+ literal_operand
+ truth_operand
+end choice
+
+// An operand: its kind; a temporary's
+// number, or a truth's 1 or 0; the
+// whole token that names a local, or
+// the node of a literal; and its type.
+public struct operand
+ kind: operand_kind
+ count: u64
+ place: u64
+ type: u64
+end struct
+
+// How many arguments a call may have
+// here.
+constant most_arguments: u64 = 16;
+
+// The names of the operations the
+// runtime checks, by their C names
+// after `motl_`: the same unless
+// listed in runtime_names.
+constant checked_names: array of u8 =
+  bytes_of(
+  text: "add subtract multiply negate divide_truncate divide_floor remainder modulo wrap_add wrap_subtract wrap_multiply bit_and bit_or bit_exclusive_or bit_not shift_left shift_right minimum maximum absolute");
+
+// Their names in the runtime, in the
+// same order.
+constant runtime_names: array of u8 =
+  bytes_of(
+  text: "add sub mul neg div_trunc div_floor rem mod wrap_add wrap_sub wrap_mul bit_and bit_or bit_xor bit_not shl shr min max abs");
+
+// The comparisons, and their C
+// operators in the same order.
+constant comparison_names: array of u8 =
+  bytes_of(
+  text: "equal not_equal less less_or_equal greater greater_or_equal");
+
+constant comparison_signs: array of u8 =
+  bytes_of(text: "== != < <= > >=");
+
+// An operand of no value.
+public function nothing returns operand
+ return make operand(
+   kind: operand_kind.empty_operand,
+   count: 0, place: 0,
+   type: store.void_type);
+end function
+
+// The type the types found for the
+// value at node.
+public function type_at
+  takes view check: program.checker,
+  view node: nodes.node_id returns u64
+ return values.noted(check, node);
+end function
+
+// Adds operand found to the functions.
+public function put_operand
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: operand
+ let where: writing.part =
+   writing.part.body_part;
+ match found.kind
+  when operand_kind.temp_operand then
+   writing.put(edit check, edit out,
+     where, bytes: "t_0t");
+   writing.put_number(edit check,
+     edit out, where,
+     value: found.count);
+  when operand_kind.local_operand then
+   put_local(edit check, edit out,
+     place: found.place);
+  when operand_kind.pointer_operand then
+   writing.put(edit check, edit out,
+     where, bytes: "(*");
+   put_local(edit check, edit out,
+     place: found.place);
+   writing.put(edit check, edit out,
+     where, bytes: ")");
+  when operand_kind.address_operand then
+   writing.put(edit check, edit out,
+     where, bytes: "&");
+   if equal(found.count, 1) then
+    writing.put(edit check, edit out,
+      where, bytes: "(*");
+   end if
+   put_local(edit check, edit out,
+     place: found.place);
+   if equal(found.count, 1) then
+    writing.put(edit check, edit out,
+      where, bytes: ")");
+   end if
+  when operand_kind.literal_operand then
+   put_literal(edit check, edit out,
+     node: truncate found.place to nodes.node_id,
+     type: found.type);
+  when operand_kind.truth_operand then
+   if equal(found.count, 1) then
+    writing.put(edit check, edit out,
+      where, bytes: "true");
+   else
+    writing.put(edit check, edit out,
+      where, bytes: "false");
+   end if
+  else
+ end match
+end function
+
+// Adds `v_` and the name at whole token
+// place.
+public function put_local
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view place: u64
+ let where: writing.part =
+   writing.part.body_part;
+ writing.put(edit check, edit out,
+   where, bytes: "v_");
+ writing.put_run(edit check, edit out,
+   where,
+   run: program.bytes_at(check, place));
+end function
+
+// Starts a line that makes a new
+// temporary of type: its C type, name
+// and `=`. The temporary.
+public function begin_temp
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view type: u64, view spot: u64
+  returns operand
+ let where: writing.part =
+   writing.part.body_part;
+ set out.temps to add(out.temps, 1);
+ writing.begin_line(edit check,
+   edit out);
+ naming.put_type(edit check, edit out,
+   where, type, spot);
+ writing.put(edit check, edit out,
+   where, bytes: " t_0t");
+ writing.put_number(edit check,
+   edit out, where, value: out.temps);
+ writing.put(edit check, edit out,
+   where, bytes: " = ");
+ return make operand(
+   kind: operand_kind.temp_operand,
+   count: out.temps, place: 0, type);
+end function
+
+// Ends a line with `;`.
+public function end_statement
+  takes edit check: program.checker,
+  edit out: writing.emitter
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ";");
+ writing.end_line(edit check, edit out);
+end function
+
+// A temporary holding value, of type.
+public function temp_of
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view type: u64, view value: operand,
+  view spot: u64 returns operand
+ let made: operand =
+   begin_temp(edit check, edit out,
+   type, spot);
+ put_operand(edit check, edit out,
+   found: value);
+ end_statement(edit check, edit out);
+ return made;
+end function
+
+// value as a temporary: as it is if it
+// is one, else copied into one.
+public function as_temp
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view type: u64, view value: operand,
+  view spot: u64 returns operand
+ if equal(value.kind,
+   operand_kind.temp_operand) then
+  return value;
+ end if
+ return temp_of(edit check, edit out,
+   type, value, spot);
+end function
+
+// Adds a literal of type: an integer
+// as C writes one of its kind.
+function put_literal
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view node: nodes.node_id,
+  view type: u64
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ mutable negative: bool = false;
+ mutable digits: nodes.node = found;
+ if equal(found.kind,
+   nodes.node_kind.call) then
+  set negative to true;
+  let callee: nodes.node =
+    program.node_of(check,
+    place: found.first);
+  let argument: nodes.node =
+    program.node_of(check,
+    place: callee.next);
+  set digits to program.node_of(check,
+    place: argument.first);
+ end if
+ let token: lexer.token =
+   program.token_of(check,
+   place: digits.start);
+ mutable value: u64 = 0;
+ if equal(token.kind,
+   lexer.token_kind.character) then
+  set value to lexer.character_value(
+    text: check.text, found: token);
+ else
+  set value to lexer.integer_value(
+    text: check.text, found: token);
+ end if
+ put_integer(edit check, edit out,
+   kind: store.integer_kind(check,
+   type), negative, value);
+end function
+
+// An integer as C writes one of kind,
+// by place in store.integer_names, as
+// rust/src/emitter.rs `int_c` does.
+public function put_integer
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view kind: u64, view negative: bool,
+  view value: u64
+ let where: writing.part =
+   writing.part.body_part;
+ if equal(kind, 7) then
+  writing.put(edit check, edit out,
+    where, bytes: "UINT64_C(");
+  writing.put_number(edit check,
+    edit out, where, value);
+  writing.put(edit check, edit out,
+    where, bytes: ")");
+  return;
+ end if
+ if equal(kind, 6) then
+  writing.put(edit check, edit out,
+    where, bytes: "UINT32_C(");
+  writing.put_number(edit check,
+    edit out, where, value);
+  writing.put(edit check, edit out,
+    where, bytes: ")");
+  return;
+ end if
+ let wide: bool =
+   or(equal(kind, 3), equal(kind, 2));
+ if not(wide) then
+  if and(and(negative, equal(kind, 1)),
+    equal(value, 32_768)) then
+   writing.put(edit check, edit out,
+     where, bytes: "(-32767 - 1)");
+   return;
+  end if
+  if negative then
+   writing.put(edit check, edit out,
+     where, bytes: "-");
+  end if
+  writing.put_number(edit check,
+    edit out, where, value);
+  return;
+ end if
+ mutable smallest: u64 =
+   9_223_372_036_854_775_808;
+ if equal(kind, 2) then
+  set smallest to 2_147_483_648;
+ end if
+ if and(negative,
+   equal(value, smallest)) then
+  writing.put(edit check, edit out,
+    where, bytes: "(-");
+  put_macro(edit check, edit out, kind,
+    value: subtract(value, 1));
+  writing.put(edit check, edit out,
+    where, bytes: " - ");
+  put_macro(edit check, edit out, kind,
+    value: 1);
+  writing.put(edit check, edit out,
+    where, bytes: ")");
+  return;
+ end if
+ if and(negative,
+   not_equal(value, 0)) then
+  writing.put(edit check, edit out,
+    where, bytes: "(-");
+  put_macro(edit check, edit out, kind,
+    value);
+  writing.put(edit check, edit out,
+    where, bytes: ")");
+  return;
+ end if
+ put_macro(edit check, edit out, kind,
+   value);
+end function
+
+// `INT64_C(value)` or `INT32_C(value)`.
+function put_macro
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view kind: u64, view value: u64
+ let where: writing.part =
+   writing.part.body_part;
+ if equal(kind, 3) then
+  writing.put(edit check, edit out,
+    where, bytes: "INT64_C(");
+ else
+  writing.put(edit check, edit out,
+    where, bytes: "INT32_C(");
+ end if
+ writing.put_number(edit check,
+   edit out, where, value);
+ writing.put(edit check, edit out,
+   where, bytes: ")");
+end function
+
+// Whether the word at whole token place
+// is word.
+public function word_is
+  takes view check: program.checker,
+  view place: u64,
+  view word: slice of u8 returns bool
+ return program.text_is(check,
+   run: program.bytes_at(check, place),
+   word);
+end function
+
+// Whether the call found is `negate` of
+// a whole count: a literal.
+function is_negative_literal
+  takes view check: program.checker,
+  view found: nodes.node returns bool
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ if not_equal(callee.first,
+   nodes.no_node) then
+  return false;
+ end if
+ if not(
+   word_is(check,
+   place: program.whole_token(check,
+   place: callee.start),
+   word: "negate")) then
+  return false;
+ end if
+ if equal(callee.next,
+   nodes.no_node) then
+  return false;
+ end if
+ let argument: nodes.node =
+   program.node_of(check,
+   place: callee.next);
+ let value: nodes.node =
+   program.node_of(check,
+   place: argument.first);
+ let keyword: lexer.token =
+   program.token_of(check,
+   place: argument.start);
+ if equal(keyword.kind,
+   lexer.token_kind.keyword) then
+  return false;
+ end if
+ return equal(value.kind,
+   nodes.node_kind.integer);
+end function
+
+// The value at node: the lines it
+// needs, then its operand.
+public function put_value
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view node: nodes.node_id
+  returns operand recurses value_depth
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ let spot: u64 =
+   program.whole_token(check,
+   place: found.start);
+ let type: u64 = type_at(check, node);
+ match found.kind
+  when nodes.node_kind.integer then
+   return make operand(
+     kind: operand_kind.literal_operand,
+     count: 0,
+     place: convert node to u64, type);
+  when nodes.node_kind.truth then
+   let token: lexer.token =
+     program.token_of(check,
+     place: found.start);
+   let truth: bool =
+     equal(token.word,
+     lexer.keyword.true_word);
+   return make operand(
+     kind: operand_kind.truth_operand,
+     count: naming.bit(value: truth),
+     place: 0, type: store.bool_type);
+  when nodes.node_kind.path then
+   return path_value(edit check,
+     edit out, found, spot);
+  when nodes.node_kind.call then
+   if is_negative_literal(check,
+     found) then
+    return make operand(
+      kind: operand_kind.literal_operand,
+      count: 0,
+      place: convert node to u64, type);
+   end if
+   return put_call(edit check, edit out,
+     found, node) otherwise
+    writing.miss(edit out,
+      what: writing.gap.call_gap, spot);
+    return nothing();
+   end otherwise
+  else
+ end match
+ writing.miss(edit out,
+   what: writing.gap.value_gap, spot);
+ return nothing();
+end function
+
+// How deep a value goes.
+constant value_depth: u64 = 1_001;
+
+// A path: for now, a local alone.
+function path_value
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node, view spot: u64
+  returns operand
+ if not_equal(found.first,
+   nodes.no_node) then
+  writing.miss(edit out,
+    what: writing.gap.value_gap, spot);
+  return nothing();
+ end if
+ let declared: u64 =
+   naming.local_named(check,
+   name: spot);
+ if equal(declared,
+   store.none_here) then
+  writing.miss(edit out,
+    what: writing.gap.value_gap, spot);
+  return nothing();
+ end if
+ let type: u64 =
+   values.local_type(check, name: spot);
+ if naming.is_pointer(check,
+   declared) then
+  return make operand(
+    kind: operand_kind.pointer_operand,
+    count: 0, place: spot, type);
+ end if
+ return make operand(
+   kind: operand_kind.local_operand,
+   count: 0, place: spot, type);
+end function
+
+// A call: a user function's, or a
+// built-in's. Fails if it isn't
+// emitted yet.
+function put_call
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node,
+  view node: nodes.node_id
+  returns operand fails writing.gap
+  recurses value_depth
+ let item: u64 =
+   naming.called_item(check, found);
+ if not_equal(item,
+   store.none_here) then
+  return user_call(edit check, edit out,
+    found, item);
+ end if
+ return built_in_call(edit check,
+   edit out, found,
+   node) otherwise fail;
+end function
+
+// Room for a call's arguments.
+struct argument_list
+ values: array 16 of operand
+ count: u64
+end struct
+
+// The arguments of a call from first
+// on, each a value, as `arg_values`
+// makes them; at most most_arguments.
+function argument_values
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view first: nodes.node_id
+  returns argument_list
+  recurses value_depth
+ mutable found: argument_list =
+   make argument_list(
+   values: fill(value: nothing()),
+   count: 0);
+ mutable argument: nodes.node_id =
+   first;
+ while not_equal(argument,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: argument);
+  let value: operand =
+    put_value(edit check, edit out,
+    node: here.first);
+  set found.values at found.count to
+    value otherwise
+   writing.miss(edit out,
+     what: writing.gap.call_gap,
+     spot: program.whole_token(check,
+     place: here.start));
+   return found;
+  end otherwise
+  set found.count to
+    add(found.count, 1);
+  set argument to here.next;
+ end while
+ return found;
+end function
+
+// Adds operands from the list, between
+// commas.
+function put_arguments
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view list: argument_list
+ for place in 0 until minimum(
+   list.count, most_arguments) do
+  if greater(place, 0) then
+   writing.put(edit check, edit out,
+     where: writing.part.body_part,
+     bytes: ", ");
+  end if
+  let value: operand =
+    list.values at place otherwise
+   return;
+  end otherwise
+  put_operand(edit check, edit out,
+    found: value);
+ end for
+end function
+
+// A built-in: an operation on integers,
+// a comparison, `and`, `or`, `not`, or
+// one that prints or exits. Fails if it
+// isn't emitted yet.
+function built_in_call
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node,
+  view node: nodes.node_id
+  returns operand fails writing.gap
+  recurses value_depth
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let spot: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ if not_equal(callee.first,
+   nodes.no_node) then
+  fail writing.gap.call_gap;
+ end if
+ let type: u64 = type_at(check, node);
+ let checked: u64 =
+   words_place(check, spot,
+   list: checked_names);
+ if not_equal(checked,
+   store.none_here) then
+  let operand_type: u64 = type;
+  if equal(
+    store.integer_kind(check,
+    type: operand_type),
+    store.none_here) then
+   fail writing.gap.call_gap;
+  end if
+  let list: argument_list =
+    argument_values(edit check,
+    edit out, first: callee.next);
+  let made: operand =
+    begin_temp(edit check, edit out,
+    type, spot);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "motl_");
+  naming.put_word(edit check, edit out,
+    where: writing.part.body_part,
+    list: runtime_names,
+    place: checked);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "_");
+  naming.put_suffix(edit check,
+    edit out,
+    where: writing.part.body_part,
+    type: operand_type, spot);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "(");
+  put_arguments(edit check, edit out,
+    list);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: ")");
+  end_statement(edit check, edit out);
+  return made;
+ end if
+ let compared: u64 =
+   words_place(check, spot,
+   list: comparison_names);
+ if not_equal(compared,
+   store.none_here) then
+  return comparison(edit check,
+    edit out, callee, compared,
+    spot) otherwise fail;
+ end if
+ if or(
+   word_is(check, place: spot,
+   word: "and"),
+   word_is(check, place: spot,
+   word: "or")) then
+  return either(edit check, edit out,
+    callee, spot);
+ end if
+ if word_is(check, place: spot,
+   word: "not") then
+  let argument: nodes.node =
+    program.node_of(check,
+    place: callee.next);
+  let value: operand =
+    as_temp(edit check, edit out,
+    type: store.bool_type,
+    value: put_value(edit check,
+    edit out, node: argument.first),
+    spot);
+  let made: operand =
+    begin_temp(edit check, edit out,
+    type: store.bool_type, spot);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "!");
+  put_operand(edit check, edit out,
+    found: value);
+  end_statement(edit check, edit out);
+  return made;
+ end if
+ return printing(edit check, edit out,
+   callee, spot) otherwise fail;
+end function
+
+// The place of the word at whole token
+// spot in list, or none_here.
+function words_place
+  takes view check: program.checker,
+  view spot: u64, view list: slice of u8
+  returns u64
+ let run: program.range =
+   program.bytes_at(check, place: spot);
+ let index: u64 =
+   words.find_word(list,
+   text: check.text, first: run.first,
+   last: run.last);
+ if equal(index, words.missing) then
+  return store.none_here;
+ end if
+ return index;
+end function
+
+// A comparison: each side a temporary,
+// then a bool temporary of the two.
+function comparison
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view callee: nodes.node,
+  view compared: u64, view spot: u64
+  returns operand fails writing.gap
+  recurses value_depth
+ let first_argument: nodes.node =
+   program.node_of(check,
+   place: callee.next);
+ let operand_type: u64 =
+   type_at(check,
+   node: first_argument.first);
+ let list: argument_list =
+   argument_values(edit check, edit out,
+   first: callee.next);
+ let left: operand = list.values at 0;
+ let right: operand = list.values at 1;
+ let one: operand =
+   as_temp(edit check, edit out,
+   type: operand_type, value: left,
+   spot);
+ let other: operand =
+   as_temp(edit check, edit out,
+   type: operand_type, value: right,
+   spot);
+ let made: operand =
+   begin_temp(edit check, edit out,
+   type: store.bool_type, spot);
+ put_operand(edit check, edit out,
+   found: one);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: " ");
+ naming.put_word(edit check, edit out,
+   where: writing.part.body_part,
+   list: comparison_signs,
+   place: compared);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: " ");
+ put_operand(edit check, edit out,
+   found: other);
+ end_statement(edit check, edit out);
+ return made;
+end function
+
+// `and` or `or`: the second argument
+// runs only when it decides the result.
+function either
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view callee: nodes.node,
+  view spot: u64 returns operand
+  recurses value_depth
+ let first_argument: nodes.node =
+   program.node_of(check,
+   place: callee.next);
+ let second_argument: nodes.node =
+   program.node_of(check,
+   place: first_argument.next);
+ let left: operand =
+   put_value(edit check, edit out,
+   node: first_argument.first);
+ let result: operand =
+   temp_of(edit check, edit out,
+   type: store.bool_type, value: left,
+   spot);
+ writing.begin_line(edit check,
+   edit out);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "if (");
+ if word_is(check, place: spot,
+   word: "or") then
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "!");
+ end if
+ put_operand(edit check, edit out,
+   found: result);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ") {");
+ writing.end_line(edit check, edit out);
+ set out.indent to add(out.indent, 1);
+ let right: operand =
+   put_value(edit check, edit out,
+   node: second_argument.first);
+ writing.begin_line(edit check,
+   edit out);
+ put_operand(edit check, edit out,
+   found: result);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: " = ");
+ put_operand(edit check, edit out,
+   found: right);
+ end_statement(edit check, edit out);
+ set out.indent to
+   subtract(out.indent, 1);
+ writing.begin_line(edit check,
+   edit out);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "}");
+ writing.end_line(edit check, edit out);
+ return result;
+end function
+
+// `print` of a string, and the
+// built-ins
+// that print a number or a bool or
+// exit.
+function printing
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view callee: nodes.node,
+  view spot: u64 returns operand
+  fails writing.gap recurses value_depth
+ if word_is(check, place: spot,
+   word: "print") then
+  let argument: nodes.node =
+    program.node_of(check,
+    place: callee.next);
+  let value: nodes.node =
+    program.node_of(check,
+    place: argument.first);
+  if not_equal(value.kind,
+    nodes.node_kind.string) then
+   fail writing.gap.call_gap;
+  end if
+  writing.begin_line(edit check,
+    edit out);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "motl_print(");
+  let count: u64 =
+    writing.put_string(edit check,
+    edit out,
+    where: writing.part.body_part,
+    place: program.whole_token(check,
+    place: value.start));
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: ", ");
+  writing.put_number(edit check,
+    edit out,
+    where: writing.part.body_part,
+    value: count);
+  end_call(edit check, edit out);
+  return nothing();
+ end if
+ let simple: bool =
+   or(
+   or(
+   word_is(check, place: spot,
+   word: "print_i64"),
+   word_is(check, place: spot,
+   word: "print_u64")),
+   or(
+   word_is(check, place: spot,
+   word: "print_bool"),
+   word_is(check, place: spot,
+   word: "exit")));
+ if not(simple) then
+  fail writing.gap.call_gap;
+ end if
+ let argument: nodes.node =
+   program.node_of(check,
+   place: callee.next);
+ let value: operand =
+   put_value(edit check, edit out,
+   node: argument.first);
+ writing.begin_line(edit check,
+   edit out);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "motl_");
+ writing.put_run(edit check, edit out,
+   where: writing.part.body_part,
+   run: program.bytes_at(check,
+   place: spot));
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "(");
+ put_operand(edit check, edit out,
+   found: value);
+ end_call(edit check, edit out);
+ return nothing();
+end function
+
+// Ends a call alone: `);`.
+function end_call
+  takes edit check: program.checker,
+  edit out: writing.emitter
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ");");
+ writing.end_line(edit check, edit out);
+end function
+
+// A call of function item: each
+// argument by its parameter's mode,
+// then the call, alone if it gives
+// nothing, else into a temporary.
+function user_call
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node, view item: u64
+  returns operand recurses value_depth
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let spot: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ let header: function_header =
+   header_of(edit check, edit out, item,
+   spot);
+ mutable list: argument_list =
+   make argument_list(
+   values: fill(value: nothing()),
+   count: 0);
+ mutable argument: nodes.node_id =
+   callee.next;
+ while not_equal(argument,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: argument);
+  let value: operand =
+    argument_of(edit check, edit out,
+    found: here,
+    later_call: has_call_after(check,
+    first: here.next));
+  set list.values at list.count to
+    value otherwise
+   writing.miss(edit out,
+     what: writing.gap.call_gap, spot);
+   return nothing();
+  end otherwise
+  set list.count to add(list.count, 1);
+  set argument to here.next;
+ end while
+ if equal(header.result,
+   store.void_type) then
+  writing.begin_line(edit check,
+    edit out);
+  naming.put_name(edit check, edit out,
+    where: writing.part.body_part,
+    item);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "(");
+  put_arguments(edit check, edit out,
+    list);
+  end_call(edit check, edit out);
+  return nothing();
+ end if
+ let made: operand =
+   begin_temp(edit check, edit out,
+   type: header.result, spot);
+ naming.put_name(edit check, edit out,
+   where: writing.part.body_part, item);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "(");
+ put_arguments(edit check, edit out,
+   list);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ")");
+ end_statement(edit check, edit out);
+ return made;
+end function
+
+// What a function's header says: its
+// result, or void_type.
+public struct function_header
+ result: u64
+end struct
+
+// The header of function item: its
+// result. One with an error choice or
+// `recurses` isn't emitted yet.
+public function header_of
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view item: u64, view spot: u64
+  returns function_header
+ let found: program.item =
+   program.item_at(check, place: item);
+ let module: u64 = check.module;
+ set check.module to found.module;
+ mutable result: u64 = store.void_type;
+ let node: nodes.node =
+   program.node_of(check,
+   place: found.node);
+ mutable child: nodes.node_id =
+   node.first;
+ while not_equal(child,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: child);
+  match here.kind
+   when nodes.node_kind.result_type then
+    set result to written.full_type(
+      edit check, owner: found.module,
+      node: here.first);
+   when nodes.node_kind.error_type,
+     nodes.node_kind.depth_limit then
+    writing.miss(edit out,
+      what: writing.gap.header_gap,
+      spot);
+   else
+  end match
+  set child to here.next;
+ end while
+ set check.module to module;
+ return make function_header(result);
+end function
+
+// An argument: by `edit`, the address
+// of its local; else its value.
+function argument_of
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node,
+  view later_call: bool returns operand
+  recurses value_depth
+ let mode: lexer.token =
+   program.token_of(check,
+   place: found.start);
+ let value: operand =
+   put_value(edit check, edit out,
+   node: found.first);
+ let keyword: bool =
+   equal(mode.kind,
+   lexer.token_kind.keyword);
+ if and(keyword,
+   equal(mode.word,
+   lexer.keyword.edit_word)) then
+  if equal(value.kind,
+    operand_kind.local_operand) then
+   return make operand(
+     kind: operand_kind.address_operand,
+     count: 0, place: value.place,
+     type: value.type);
+  end if
+  if equal(value.kind,
+    operand_kind.pointer_operand) then
+   return make operand(
+     kind: operand_kind.address_operand,
+     count: 1, place: value.place,
+     type: value.type);
+  end if
+  writing.miss(edit out,
+    what: writing.gap.call_gap,
+    spot: program.whole_token(check,
+    place: found.start));
+ end if
+ if and(keyword,
+   equal(mode.word,
+   lexer.keyword.sink_word)) then
+  writing.miss(edit out,
+    what: writing.gap.call_gap,
+    spot: program.whole_token(check,
+    place: found.start));
+ end if
+ return snapshot(edit check, edit out,
+   value, node: found.first,
+   later_call);
+end function
+
+// A value named by a path, copied into
+// a temporary when a later argument
+// makes a call, which could change it.
+public function snapshot
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view value: operand,
+  view node: nodes.node_id,
+  view later_call: bool returns operand
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ if and(later_call,
+   equal(found.kind,
+   nodes.node_kind.path)) then
+  return temp_of(edit check, edit out,
+    type: type_at(check, node), value,
+    spot: program.whole_token(check,
+    place: found.start));
+ end if
+ return value;
+end function
+
+// Whether an argument from first on
+// holds a call that isn't a literal.
+function has_call_after
+  takes view check: program.checker,
+  view first: nodes.node_id returns bool
+ mutable argument: nodes.node_id =
+   first;
+ while not_equal(argument,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: argument);
+  if has_call(check,
+    node: here.first) then
+   return true;
+  end if
+  set argument to here.next;
+ end while
+ return false;
+end function
+
+// Whether the value at node, or one in
+// it, is a call that isn't a literal.
+public function has_call
+  takes view check: program.checker,
+  view node: nodes.node_id returns bool
+  recurses value_depth
+ if equal(node, nodes.no_node) then
+  return false;
+ end if
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ if equal(found.kind,
+   nodes.node_kind.call) then
+  let before: lexer.token =
+    program.token_of(check,
+    place: wrap_subtract(found.start,
+    1));
+  let made: bool =
+    and(
+    equal(before.kind,
+    lexer.token_kind.keyword),
+    equal(before.word,
+    lexer.keyword.make_word));
+  let literal: bool =
+    is_negative_literal(check, found);
+  if not(or(made, literal)) then
+   return true;
+  end if
+ end if
+ mutable child: nodes.node_id =
+   found.first;
+ while not_equal(child,
+   nodes.no_node) do
+  if has_call(check, node: child) then
+   return true;
+  end if
+  let here: nodes.node =
+    program.node_of(check,
+    place: child);
+  set child to here.next;
+ end while
+ return false;
+end function

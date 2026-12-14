@@ -1,0 +1,262 @@
+// naming: what the C calls things, as
+// rust/src/emitter.rs names them: a
+// function by its module's prefix and
+// its name, a local `v_` and its name,
+// and each scalar type by its C type.
+// A local is found among
+// check.local_types, which the emitter
+// fills again as it goes.
+use front.lexer;
+use front.nodes;
+use front.words;
+use names.named;
+use names.program;
+use types.store;
+use types.values;
+use writing;
+
+// The C names of the integer types, by
+// their place in store.integer_names.
+constant integer_c_names: array of u8 =
+  bytes_of(
+  text: "int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t");
+
+// Adds the C type of type to part
+// where: an integer, a float, or bool.
+// Anything else isn't emitted yet.
+public function put_type
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view where: writing.part,
+  view type: u64, view spot: u64
+ let kind: u64 =
+   store.integer_kind(check, type);
+ if not_equal(kind,
+   store.none_here) then
+  put_word(edit check, edit out, where,
+    list: integer_c_names, place: kind);
+  return;
+ end if
+ if equal(type, store.bool_type) then
+  writing.put(edit check, edit out,
+    where, bytes: "bool");
+  return;
+ end if
+ if equal(type, store.f32_type) then
+  writing.put(edit check, edit out,
+    where, bytes: "float");
+  return;
+ end if
+ if equal(type, store.f64_type) then
+  writing.put(edit check, edit out,
+    where, bytes: "double");
+  return;
+ end if
+ writing.miss(edit out,
+   what: writing.gap.value_gap, spot);
+end function
+
+// Adds word place of list, whose words
+// are between spaces.
+public function put_word
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view where: writing.part,
+  view list: slice of u8,
+  view place: u64
+ let first: u64 =
+   words.word_start(list, place);
+ let last: u64 =
+   words.word_end(list, start: first);
+ writing.put(edit check, edit out,
+   where,
+   bytes: list from first until last);
+end function
+
+// Adds the suffix of the runtime's
+// calls for integer type: `i64`, `u8`
+// and so on.
+public function put_suffix
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view where: writing.part,
+  view type: u64, view spot: u64
+ let kind: u64 =
+   store.integer_kind(check, type);
+ if equal(kind, store.none_here) then
+  writing.miss(edit out,
+    what: writing.gap.value_gap, spot);
+  return;
+ end if
+ put_word(edit check, edit out, where,
+   list: store.integer_names,
+   place: kind);
+end function
+
+// The whole token that declares the
+// innermost local named like whole
+// token name, or none_here.
+public function local_named
+  takes view check: program.checker,
+  view name: u64 returns u64
+ mutable count: u64 = check.typed_count;
+ while greater(count, 0) do
+  set count to subtract(count, 1);
+  let other: u64 =
+    check.local_types at multiply(count,
+    2) otherwise
+   return store.none_here;
+  end otherwise
+  if program.same_name(check, one: name,
+    other) then
+   return other;
+  end if
+ end while
+ return store.none_here;
+end function
+
+// Whether the local declared at whole
+// token declared is an `edit`
+// parameter, reached through a pointer
+// in C.
+public function is_pointer
+  takes view check: program.checker,
+  view declared: u64 returns bool
+ if equal(declared, 0) then
+  return false;
+ end if
+ let before: lexer.token =
+   program.token_at(check,
+   place: subtract(declared, 1));
+ let keyword: bool =
+   equal(before.kind,
+   lexer.token_kind.keyword);
+ if not(
+   and(keyword,
+   equal(before.word,
+   lexer.keyword.edit_word))) then
+  return false;
+ end if
+ let type: u64 =
+   values.local_type(check,
+   name: declared);
+ return not(
+   store.is_form(check, type,
+   form: program.type_form.slice_form));
+end function
+
+// The function item a call names, or
+// none_here: a built-in, a `make`, or
+// a function of a module used.
+public function called_item
+  takes view check: program.checker,
+  view found: nodes.node returns u64
+ let before: lexer.token =
+   program.token_of(check,
+   place: wrap_subtract(found.start,
+   1));
+ let made: bool =
+   and(
+   equal(before.kind,
+   lexer.token_kind.keyword),
+   equal(before.word,
+   lexer.keyword.make_word));
+ if made then
+  return program.none_here;
+ end if
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let root: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ mutable item: u64 = program.none_here;
+ if equal(callee.first,
+   nodes.no_node) then
+  set item to
+    named.own_item(check, name: root);
+ end if
+ if not_equal(callee.first,
+   nodes.no_node) then
+  let part: nodes.node =
+    program.node_of(check,
+    place: callee.first);
+  let target: u64 =
+    named.used_module(check,
+    name: root);
+  if and(
+    equal(part.next, nodes.no_node),
+    not_equal(target,
+    program.none_here)) then
+   set item to named.item_named(check,
+     owner: target,
+     name: program.whole_token(check,
+     place: part.start));
+  end if
+ end if
+ if equal(item, program.none_here) then
+  return program.none_here;
+ end if
+ let named_item: program.item =
+   program.item_at(check, place: item);
+ if not_equal(named_item.kind,
+   nodes.node_kind.function_item) then
+  return program.none_here;
+ end if
+ return item;
+end function
+
+// Adds the C name of function item:
+// its module's prefix, then its name.
+public function put_name
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view where: writing.part,
+  view item: u64
+ let found: program.item =
+   program.item_at(check, place: item);
+ let module: u64 = check.module;
+ set check.module to found.module;
+ let here: program.module =
+   program.current(check);
+ writing.put(edit check, edit out,
+   where, bytes: "m_");
+ let index: u64 =
+   words.find_word(list: "main",
+   text: check.paths,
+   first: here.path.first,
+   last: here.path.last);
+ if not_equal(index, 0) then
+  for place in here.path.first until here.path.last
+    do
+   let letter: u8 =
+     check.paths at place otherwise
+    break;
+   end otherwise
+   if equal(letter, '.') then
+    writing.put(edit check, edit out,
+      where, bytes: "__");
+   else
+    writing.put_byte(edit check,
+      edit out, where, letter);
+   end if
+  end for
+  writing.put(edit check, edit out,
+    where, bytes: "__");
+ end if
+ writing.put_run(edit check, edit out,
+   where,
+   run: program.bytes_at(check,
+   place: program.whole_token(check,
+   place: found.name)));
+ set check.module to module;
+end function
+
+// One for true, zero for false.
+public function bit
+  takes view value: bool returns u64
+ if value then
+  return 1;
+ end if
+ return 0;
+end function

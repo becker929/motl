@@ -11,6 +11,12 @@ use front.nodes;
 use front.words;
 use names.named;
 use names.program;
+use types.store;
+use types.values;
+use types.written;
+use bodies;
+use naming;
+use operands;
 use writing;
 
 // The stack a file's `main` gets: the
@@ -40,6 +46,8 @@ public function emit_c
   writing.miss(edit out,
     what: writing.gap.header_gap,
     spot: 0);
+  print_missing(check, out);
+  return 4;
  end if
  let root: u64 = main_item(edit check);
  if equal(root, program.none_here) then
@@ -282,7 +290,8 @@ function calls_in
    if equal(here.kind,
      nodes.node_kind.call) then
     let item: u64 =
-      called_item(check, found: here);
+      naming.called_item(check,
+      found: here);
     let fresh: bool =
       and(
       not_equal(item,
@@ -301,117 +310,10 @@ function calls_in
  return items;
 end function
 
-// The function item a call names, or
-// none_here: a built-in, a `make`, or
-// a function of a module used.
-public function called_item
-  takes view check: program.checker,
-  view found: nodes.node returns u64
- let before: lexer.token =
-   program.token_of(check,
-   place: wrap_subtract(found.start,
-   1));
- let made: bool =
-   and(
-   equal(before.kind,
-   lexer.token_kind.keyword),
-   equal(before.word,
-   lexer.keyword.make_word));
- if made then
-  return program.none_here;
- end if
- let callee: nodes.node =
-   program.node_of(check,
-   place: found.first);
- let root: u64 =
-   program.whole_token(check,
-   place: callee.start);
- mutable item: u64 = program.none_here;
- if equal(callee.first,
-   nodes.no_node) then
-  set item to
-    named.own_item(check, name: root);
- end if
- if not_equal(callee.first,
-   nodes.no_node) then
-  let part: nodes.node =
-    program.node_of(check,
-    place: callee.first);
-  let target: u64 =
-    named.used_module(check,
-    name: root);
-  if and(
-    equal(part.next, nodes.no_node),
-    not_equal(target,
-    program.none_here)) then
-   set item to named.item_named(check,
-     owner: target,
-     name: program.whole_token(check,
-     place: part.start));
-  end if
- end if
- if equal(item, program.none_here) then
-  return program.none_here;
- end if
- let named_item: program.item =
-   program.item_at(check, place: item);
- if not_equal(named_item.kind,
-   nodes.node_kind.function_item) then
-  return program.none_here;
- end if
- return item;
-end function
-
-// Adds the C name of function item:
-// its module's prefix, then its name.
-public function put_name
-  takes edit check: program.checker,
-  edit out: writing.emitter,
-  view where: writing.part,
-  view item: u64
- let found: program.item =
-   program.item_at(check, place: item);
- let module: u64 = check.module;
- set check.module to found.module;
- let here: program.module =
-   program.current(check);
- writing.put(edit check, edit out,
-   where, bytes: "m_");
- let index: u64 =
-   words.find_word(list: "main",
-   text: check.paths,
-   first: here.path.first,
-   last: here.path.last);
- if not_equal(index, 0) then
-  for place in here.path.first until here.path.last
-    do
-   let letter: u8 =
-     check.paths at place otherwise
-    break;
-   end otherwise
-   if equal(letter, '.') then
-    writing.put(edit check, edit out,
-      where, bytes: "__");
-   else
-    writing.put_byte(edit check,
-      edit out, where, letter);
-   end if
-  end for
-  writing.put(edit check, edit out,
-    where, bytes: "__");
- end if
- writing.put_run(edit check, edit out,
-   where,
-   run: program.bytes_at(check,
-   place: program.whole_token(check,
-   place: found.name)));
- set check.module to module;
-end function
-
 // Adds the prototype of function item
-// to part where: for now, a function
-// with no parameters, result or error
-// choice.
+// to part where: its result's C type,
+// its C name, and each parameter, a
+// pointer for one given by `edit`.
 function put_prototype
   takes edit check: program.checker,
   edit out: writing.emitter,
@@ -420,29 +322,110 @@ function put_prototype
  let found: program.item =
    program.item_at(check, place: item);
  set check.module to found.module;
+ let spot: u64 =
+   program.whole_token(check,
+   place: found.name);
+ let header: operands.function_header =
+   operands.header_of(edit check,
+   edit out, item, spot);
+ writing.put(edit check, edit out,
+   where, bytes: "static ");
+ if equal(header.result,
+   store.void_type) then
+  writing.put(edit check, edit out,
+    where, bytes: "void");
+ else
+  naming.put_type(edit check, edit out,
+    where, type: header.result, spot);
+ end if
+ writing.put(edit check, edit out,
+   where, bytes: " ");
+ naming.put_name(edit check, edit out,
+   where, item);
+ writing.put(edit check, edit out,
+   where, bytes: "(");
+ set check.module to found.module;
  let node: nodes.node =
    program.node_of(check,
    place: found.node);
- let first: nodes.node =
-   program.node_of(check,
-   place: node.first);
- if not_equal(first.kind,
-   nodes.node_kind.block) then
-  writing.miss(edit out,
-    what: writing.gap.header_gap,
-    spot: program.whole_token(check,
-    place: found.name));
+ mutable count: u64 = 0;
+ mutable child: nodes.node_id =
+   node.first;
+ while not_equal(child,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: child);
+  if equal(here.kind,
+    nodes.node_kind.parameter) then
+   if greater(count, 0) then
+    writing.put(edit check, edit out,
+      where, bytes: ", ");
+   end if
+   put_parameter(edit check, edit out,
+     where, found: here);
+   set count to add(count, 1);
+  end if
+  set child to here.next;
+ end while
+ if equal(count, 0) then
+  writing.put(edit check, edit out,
+    where, bytes: "void");
  end if
  writing.put(edit check, edit out,
-   where, bytes: "static void ");
- put_name(edit check, edit out, where,
-   item);
+   where, bytes: ")");
+end function
+
+// A parameter: its C type, a pointer
+// for `edit`, and its name.
+function put_parameter
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view where: writing.part,
+  view found: nodes.node
+ let name: u64 =
+   program.whole_token(check,
+   place: found.name);
+ let type: u64 =
+   written.full_type(edit check,
+   owner: check.module,
+   node: found.first);
+ if store.is_form(check, type,
+   form: program.type_form.slice_form)
+   then
+  writing.miss(edit out,
+    what: writing.gap.header_gap,
+    spot: name);
+ end if
+ naming.put_type(edit check, edit out,
+   where, type, spot: name);
+ let mode: lexer.token =
+   program.token_at(check,
+   place: subtract(name, 1));
+ let keyword: bool =
+   equal(mode.kind,
+   lexer.token_kind.keyword);
+ if and(keyword,
+   equal(mode.word,
+   lexer.keyword.edit_word)) then
+  writing.put(edit check, edit out,
+    where, bytes: " *");
+ else
+  writing.put(edit check, edit out,
+    where, bytes: " ");
+ end if
  writing.put(edit check, edit out,
-   where, bytes: "(void)");
+   where, bytes: "v_");
+ writing.put_run(edit check, edit out,
+   where,
+   run: program.bytes_at(check,
+   place: name));
 end function
 
 // Adds function item, its prototype and
-// its body, to the functions.
+// its body, to the functions. A body
+// that gives a value and can reach its
+// end traps there.
 function put_function
   takes edit check: program.checker,
   edit out: writing.emitter,
@@ -459,154 +442,57 @@ function put_function
    program.item_at(check, place: item);
  set check.module to found.module;
  set out.temps to 0;
+ set check.typed_count to 0;
+ let spot: u64 =
+   program.whole_token(check,
+   place: found.name);
+ let header: operands.function_header =
+   operands.header_of(edit check,
+   edit out, item, spot);
  let node: nodes.node =
    program.node_of(check,
    place: found.node);
- let body: nodes.node =
-   program.node_of(check,
-   place: node.last);
- put_block(edit check, edit out,
-   found: body);
- writing.put(edit check, edit out,
-   where: writing.part.body_part,
-   bytes: "}\n");
-end function
-
-// The statements of a block, one indent
-// further in.
-function put_block
-  takes edit check: program.checker,
-  edit out: writing.emitter,
-  view found: nodes.node
- set out.indent to add(out.indent, 1);
- mutable statement: nodes.node_id =
-   found.first;
- while not_equal(statement,
+ mutable child: nodes.node_id =
+   node.first;
+ while not_equal(child,
    nodes.no_node) do
   let here: nodes.node =
     program.node_of(check,
-    place: statement);
-  let saved: u64 = out.line;
+    place: child);
+  if equal(here.kind,
+    nodes.node_kind.parameter) then
+   values.add_local(edit check,
+     name: program.whole_token(check,
+     place: here.name),
+     type: written.full_type(edit check,
+     owner: check.module,
+     node: here.first));
+  end if
+  set child to here.next;
+ end while
+ let body: nodes.node =
+   program.node_of(check,
+   place: node.last);
+ bodies.put_block(edit check, edit out,
+   found: body);
+ let gives: bool =
+   not_equal(header.result,
+   store.void_type);
+ if and(gives,
+   not(
+   bodies.ends_in_leaving(check,
+   body))) then
   set out.line to writing.line_of(check,
     place: program.whole_token(check,
-    place: here.start));
-  put_statement(edit check, edit out,
-    found: here);
-  set out.line to saved;
-  set statement to here.next;
- end while
- set out.indent to
-   subtract(out.indent, 1);
-end function
-
-// One statement: for now, a call alone
-// with no handler.
-function put_statement
-  takes edit check: program.checker,
-  edit out: writing.emitter,
-  view found: nodes.node
- let spot: u64 =
-   program.whole_token(check,
-   place: found.start);
- if not_equal(found.kind,
-   nodes.node_kind.call_statement) then
-  writing.miss(edit out,
-    what: writing.gap.statement_gap,
-    spot);
-  return;
+    place: body.close));
+  set out.indent to add(out.indent, 1);
+  bodies.put_text_line(edit check,
+    edit out,
+    text: "motl_trap_internal();");
+  set out.indent to
+    subtract(out.indent, 1);
  end if
- let call: nodes.node =
-   program.node_of(check,
-   place: found.first);
- if not_equal(call.next,
-   nodes.no_node) then
-  writing.miss(edit out,
-    what: writing.gap.statement_gap,
-    spot);
-  return;
- end if
- put_call_alone(edit check, edit out,
-   found: call);
-end function
-
-// A call alone: `print` of a string, or
-// a function with no arguments that
-// gives nothing.
-function put_call_alone
-  takes edit check: program.checker,
-  edit out: writing.emitter,
-  view found: nodes.node
- let callee: nodes.node =
-   program.node_of(check,
-   place: found.first);
- let spot: u64 =
-   program.whole_token(check,
-   place: callee.start);
- let item: u64 =
-   called_item(check, found);
- if not_equal(item,
-   program.none_here) then
-  if not_equal(callee.next,
-    nodes.no_node) then
-   writing.miss(edit out,
-     what: writing.gap.call_gap, spot);
-   return;
-  end if
-  writing.begin_line(edit check,
-    edit out);
-  put_name(edit check, edit out,
-    where: writing.part.body_part,
-    item);
-  writing.put(edit check, edit out,
-    where: writing.part.body_part,
-    bytes: "();");
-  writing.end_line(edit check,
-    edit out);
-  return;
- end if
- let is_print: bool =
-   and(
-   equal(callee.first, nodes.no_node),
-   program.text_is(check,
-   run: program.bytes_at(check,
-   place: spot), word: "print"));
- if not(is_print) then
-  writing.miss(edit out,
-    what: writing.gap.call_gap, spot);
-  return;
- end if
- let argument: nodes.node =
-   program.node_of(check,
-   place: callee.next);
- let value: nodes.node =
-   program.node_of(check,
-   place: argument.first);
- if not_equal(value.kind,
-   nodes.node_kind.string) then
-  writing.miss(edit out,
-    what: writing.gap.value_gap, spot);
-  return;
- end if
- writing.begin_line(edit check,
-   edit out);
  writing.put(edit check, edit out,
    where: writing.part.body_part,
-   bytes: "motl_print(");
- let count: u64 =
-   writing.put_string(edit check,
-   edit out,
-   where: writing.part.body_part,
-   place: program.whole_token(check,
-   place: value.start));
- writing.put(edit check, edit out,
-   where: writing.part.body_part,
-   bytes: ", ");
- writing.put_number(edit check,
-   edit out,
-   where: writing.part.body_part,
-   value: count);
- writing.put(edit check, edit out,
-   where: writing.part.body_part,
-   bytes: ");");
- writing.end_line(edit check, edit out);
+   bytes: "}\n");
 end function

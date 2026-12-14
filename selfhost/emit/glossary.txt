@@ -35,3 +35,37 @@ what: which part is missing
 escaped: written with a backslash in a string
 printable: shown as itself in a C string
 special: needing a backslash in a C string
+bodies: the blocks of statements of functions
+naming: what the C calls things
+declaration: a statement that makes a local
+setting: a set statement
+discard: a statement that throws a value away
+parameter: a value a function takes
+suffix: the end of a runtime call's name, naming its type
+local: a variable of a function
+pointer: a C address, for a value given by edit
+checked: done by the runtime, which traps on overflow
+runtime: the C library MotL programs run with
+comparison: a test of two values, like less
+temp: a temporary, short for it in the C
+literal: a value written as itself, like 3
+macro: a C name for a constant, like INT64_C
+built: made in, as a built-in
+either: one of two, like and or or
+printing: writing to standard output
+user: written by the program, not built in
+snapshot: a copy kept of how a value was
+truth: a value true or false
+given: passed in
+leaving: going out of a function, as by return
+branches: the ways an if can go
+operands: the values an operation works on
+operand: a value an operation works on
+bound: the end a loop counts up to
+handled: with a handler after it
+mode: how a value is passed: view, edit or sink
+keyword: a word of the language, which can't name anything
+gives: has a result
+declared: made by a statement or a header
+bit: one or zero
+compared: which comparison a call makes
