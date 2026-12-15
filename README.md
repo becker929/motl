@@ -1,4 +1,6 @@
-# MotL v0.11
+# MotL v0.12
+
+v0.12 finishes epoch 2's self-hosting stages. The compiler written in MotL checks types and proofs as the Rust one does, and writes the same C, byte for byte. It compiles itself to a fixed point (ROADMAP.md, stages 3 to 6). What is new is the MotL code under `selfhost/` and its harnesses; the language itself is unchanged from v0.11.
 
 MotL is a language with no ambiguous words: every symbol has one meaning and every program has one behavior. Every name a program declares is made of words from a lexicon, and each word in the lexicon has one meaning. It compiles to a narrow, checked subset of C99. This repo holds:
 - the compiler, written in Rust (the C and OCaml prototypes were frozen at v0.2 and live in git history)
@@ -87,7 +89,7 @@ python3 -I targets/check.py http_server workspace/http_server   # check a target
 | `SPEC.md` | the language: grammar, stored form, types, rules, check order, error codes, runtime API, packages, tests, the emitted-C contract, the driver |
 | `grammar.ebnf` | the grammar alone, as data, which `tools/grammar.py` checks is LL(1) and the same as SPEC.md's |
 | `MESSAGES.md` | the exact text of every error and its help line; the compiler prints it byte for byte |
-| `DECISIONS.md` | the design decisions of v0.3 to v0.11, each with its options and what was decided |
+| `DECISIONS.md` | the design decisions of v0.3 to v0.12, each with its options and what was decided |
 | `ROADMAP.md` | the plan from v0.3 to a ZPKT audio engine: one Rust compiler, a ladder of audio targets, then self-hosting |
 | `rust/` | the compiler; it reads `.motl` and writes C99. `rust/README.md` says how it never panics, and how it is fuzzed |
 | `rust-toolchain.toml` | the Rust toolchain the Rust compiler is built with |
