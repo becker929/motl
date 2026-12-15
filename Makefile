@@ -199,12 +199,16 @@ audio-device: audio
 profile-test: rust
 	python3 -I tools/test_profile.py
 
-# The IDE runs in tmux session motl-ide on 127.0.0.1:8850. It checks and
-# formats in the browser with build/motlc.wasm, or on the server without it.
+# The IDE runs on 127.0.0.1:8850 under the LaunchAgent me.anthonybecker.motl-ide
+# (~/Library/LaunchAgents), or, on a Mac without it, in tmux session motl-ide.
+# It checks and formats in the browser with build/motlc.wasm, or on the server
+# without it. `make play` restarts it so it runs the code checked out now.
+IDE_AGENT = gui/$(shell id -u)/me.anthonybecker.motl-ide
 play: all
 	-$(MAKE) --no-print-directory wasm
-	tmux has-session -t motl-ide 2>/dev/null || tmux new-session -d -s motl-ide ./ide/serve.sh
+	launchctl kickstart -k $(IDE_AGENT) 2>/dev/null || tmux has-session -t motl-ide 2>/dev/null || tmux new-session -d -s motl-ide ./ide/serve.sh
 	@echo "http://127.0.0.1:8850/"
 
+# Under the LaunchAgent: launchctl bootout $(IDE_AGENT)
 stop:
 	tmux kill-session -t motl-ide

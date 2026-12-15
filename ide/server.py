@@ -21,6 +21,10 @@ Endpoints (JSON):
     POST /api/job {kind}                  start a repo job (make all, make test ...)
     GET  /api/job?id=N                    its output so far
 
+Two more pages share the server, linked from the IDE's file drawer:
+    /critique/             the v0.2 design critique, ide/pages/critique/
+    /progress/             epoch progress, ide/progress.py (and data.json)
+
 The page checks and formats code itself, with build/motlc.wasm (`make wasm`;
 rust/README.md, "WebAssembly"), served at /motlc.wasm. /api/check and
 /api/format do the same work here, for a browser that can't run it.
@@ -44,8 +48,10 @@ import urllib.parse
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
+sys.path.insert(0, HERE)
 import motl  # noqa: E402
 import motlkit  # noqa: E402
+import progress  # noqa: E402
 
 ROOTS = {'workspace': os.path.join(ROOT, 'workspace'), 'motl': ROOT}
 HIDDEN = {'.git', '.build', '_build', 'target', 'build', '__pycache__', '.DS_Store', 'workspace', 'node_modules'}
@@ -60,7 +66,10 @@ STATIC = {'/': ('index.html', 'text/html; charset=utf-8'),
           '/highlight.js': ('highlight.js', 'text/javascript; charset=utf-8'),
           '/wasi.js': ('wasi.js', 'text/javascript; charset=utf-8'),
           '/motlc.js': ('motlc.js', 'text/javascript; charset=utf-8'),
-          '/ide.css': ('ide.css', 'text/css; charset=utf-8')}
+          '/ide.css': ('ide.css', 'text/css; charset=utf-8'),
+          '/critique/': ('pages/critique/index.html', 'text/html; charset=utf-8')}
+# Pages without their trailing slash, so relative links in them work.
+SLASH = {'/critique', '/progress'}
 # The compiler for the page, as `make wasm` builds it, and the same program
 # built for this Mac, for /api/check.
 WASM = os.path.join(ROOT, 'build', 'motlc.wasm')
@@ -633,12 +642,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def dispatch(self, method):
-        if method == 'GET' and urllib.parse.urlparse(self.path).path == '/motlc.wasm':
+        path = urllib.parse.urlparse(self.path).path
+        if method == 'GET' and path == '/motlc.wasm':
             return self.send_wasm()
-        if method == 'GET' and urllib.parse.urlparse(self.path).path in STATIC:
-            name, kind = STATIC[urllib.parse.urlparse(self.path).path]
+        if method == 'GET' and path in STATIC:
+            name, kind = STATIC[path]
             with open(os.path.join(HERE, name), 'rb') as f:
                 return self.send(200, f.read(), kind)
+        if method == 'GET' and path in SLASH:
+            self.send_response(301)
+            self.send_header('Location', path + '/')
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return
+        if method == 'GET' and path == '/progress/':
+            return self.send(200, progress.page().encode('utf-8'), 'text/html; charset=utf-8')
+        if method == 'GET' and path == '/progress/data.json':
+            return self.send(200, progress.data())
         if not self.path.startswith('/api/'):
             return self.send(404, {'error': 'not found'})
         try:
