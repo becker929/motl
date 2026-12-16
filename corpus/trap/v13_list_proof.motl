@@ -1,0 +1,26 @@
+// expect: trap bounds
+// An index proved by `list_length` is
+// still checked when it is used: the
+// list was shortened after the proof.
+function main
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable numbers: list of u64 =
+   list_create(edit memory);
+ for place in 0 until 4 do
+  list_add(edit items: numbers,
+    value: place) otherwise
+   exit(code: 3);
+  end otherwise
+ end for
+ for place in 0 until list_length(
+   items: numbers) do
+  print_u64(value: numbers at place);
+  print(text: "\n");
+  list_shorten(edit items: numbers,
+    length: 2);
+ end for
+ region_release(sink memory);
+end function

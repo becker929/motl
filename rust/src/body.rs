@@ -126,6 +126,9 @@ pub struct Fx<'a> {
     /// The initializer of a `mutable` declared `slice of T` is being
     /// checked: `region_take` may give its slice here.
     taking: bool,
+    /// Whether the `mutable` being declared is a list made by
+    /// `list_create` (SPEC.md section 9.11).
+    listing: bool,
     loops: usize,
     /// What makes an index proven here (SPEC.md section 7.3), innermost last.
     proofs: Vec<Proof>,
@@ -285,6 +288,7 @@ fn range_text(t: &Type) -> String {
         | Type::Handle(_)
         | Type::Queue(_)
         | Type::Table(_)
+        | Type::List(_)
         | Type::Void
         | Type::Str
         | Type::IntLit
@@ -434,6 +438,7 @@ impl<'a> Fx<'a> {
             declared: Vec::new(),
             declaring: None,
             taking: false,
+            listing: false,
             loops: 0,
             proofs: Vec::new(),
             bounds: HashMap::new(),
@@ -555,7 +560,7 @@ impl<'a> Fx<'a> {
         let mut seen: Vec<(usize, bool)> = Vec::new();
         for ((_, _, value), (mode, _)) in fields.iter().zip(modes) {
             let Some(root) = view_root(value).and_then(|r| self.visible(r)) else { continue };
-            let slice = self.an.ty.get(value.id).is_some_and(|t| matches!(t, Type::Slice(_) | Type::Array(..)));
+            let slice = self.an.ty.get(value.id).is_some_and(|t| matches!(t, Type::Slice(_) | Type::Array(..) | Type::List(_)));
             let edit = *mode == Mode::Edit;
             if !slice && !edit {
                 continue;
@@ -581,11 +586,24 @@ impl<'a> Fx<'a> {
         let Some(s) = self.p.structs.get(*id).filter(|s| s.holder) else { return };
         let Some(PathPart::Field { name, pos }) = path.parts.first() else { return };
         let Some(k) = s.fields.iter().position(|f| &f.0 == name) else { return };
-        if !matches!(s.fields.get(k).map(|f| &f.1), Some(Type::Slice(_))) {
+        let list = matches!(s.fields.get(k).map(|f| &f.1), Some(Type::List(_)));
+        if !list && !matches!(s.fields.get(k).map(|f| &f.1), Some(Type::Slice(_))) {
             return;
         }
         let edit = s.edit.get(k).copied().unwrap_or(false);
         let whole = path.parts.len() == 1;
+        if list {
+            // a list field is never set whole, and changes only when `edit`
+            // (SPEC.md sections 5.4 and 9.11)
+            if set && whole {
+                let shown = format!("{}.{name}", path.root);
+                self.report("not_assignable.list", *pos, &[("name", &shown)]);
+            } else if !edit {
+                let shown = self.bare(t);
+                self.report("not_assignable.list_field", *pos, &[("field", name), ("struct", &shown)]);
+            }
+            return;
+        }
         let key = if set && whole {
             "not_assignable.slice_field"
         } else if !edit {
@@ -771,6 +789,7 @@ impl<'a> Fx<'a> {
             | Type::Handle(_)
             | Type::Queue(_)
             | Type::Table(_)
+            | Type::List(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -829,7 +848,7 @@ impl<'a> Fx<'a> {
                     let t = self.expr(inner, None, nested);
                     match t {
                         Type::Unknown => Type::Unknown,
-                        Type::Optional(_) | Type::Slice(_) | Type::Void | Type::Str | Type::Handle(_) | Type::Queue(_) | Type::Table(_) => {
+                        Type::Optional(_) | Type::Slice(_) | Type::Void | Type::Str | Type::Handle(_) | Type::Queue(_) | Type::Table(_) | Type::List(_) => {
                             let shown = self.show(&t);
                             self.report("type_mismatch.argument", inner.pos, &[
                                 ("i", "1"), ("name", "some"), ("expected", "a value"), ("actual", &shown),
@@ -1034,6 +1053,7 @@ impl<'a> Fx<'a> {
                     | Type::Handle(_)
                     | Type::Queue(_)
                     | Type::Table(_)
+                    | Type::List(_)
                     | Type::Void
                     | Type::Str
                     | Type::IntLit
@@ -1087,7 +1107,7 @@ impl<'a> Fx<'a> {
                         }
                     }
                     match &t {
-                        Type::Array(_, e) | Type::Slice(e) => (**e).clone(),
+                        Type::Array(_, e) | Type::Slice(e) | Type::List(e) => (**e).clone(),
                         Type::Unknown => Type::Unknown,
                         other @ (Type::Int(_) | Type::Number(..)
                         | Type::F32
@@ -1120,7 +1140,7 @@ impl<'a> Fx<'a> {
                     self.index_expr(hi);
                     match &t {
                         _ if misplaced => Type::Unknown,
-                        Type::Array(_, e) | Type::Slice(e) => Type::Slice(e.clone()),
+                        Type::Array(_, e) | Type::Slice(e) | Type::List(e) => Type::Slice(e.clone()),
                         Type::Unknown => Type::Unknown,
                         other @ (Type::Int(_) | Type::Number(..)
                         | Type::F32
@@ -1209,7 +1229,7 @@ impl<'a> Fx<'a> {
             CallTarget::Builtin => {
                 let root = callee.root.as_str();
                 if !crate::builtins_data::REALTIME.contains(&root) {
-                    let key = if root.starts_with("region_") || root.starts_with("queue_") {
+                    let key = if root.starts_with("region_") || root.starts_with("queue_") || root.starts_with("list_") {
                         "not_realtime.memory"
                     } else if crate::builtins_data::AUDIO_RUNTIME.contains(&root) {
                         // opening or closing the audio device or MIDI
@@ -1295,7 +1315,8 @@ impl<'a> Fx<'a> {
     /// section 7.3).
     fn length_of(&self, e: &Expr) -> Option<(String, Option<u64>)> {
         let ExprKind::Call { callee, args, .. } = &e.kind else { return None };
-        if callee.root != "length" || !callee.parts.is_empty() {
+        // `list_length(items: L)` is a bound of L too (SPEC.md section 9.11)
+        if !matches!(callee.root.as_str(), "length" | "list_length") || !callee.parts.is_empty() {
             return None;
         }
         let [values] = args.as_slice() else { return None };
@@ -1442,6 +1463,10 @@ impl<'a> Fx<'a> {
             LocalKind::Param(Mode::Edit) if path.parts.is_empty() && matches!(local.ty, Type::Slice(_)) => {
                 Some("not_assignable.slice_parameter")
             }
+            // a list changes through its built-ins and its elements (SPEC.md section 9.11)
+            LocalKind::Var | LocalKind::Param(Mode::Edit) if path.parts.is_empty() && matches!(local.ty, Type::List(_)) => {
+                Some("not_assignable.list")
+            }
             LocalKind::Var | LocalKind::Param(Mode::Edit) => None,
             LocalKind::Let if matches!(local.ty, Type::Slice(_)) => Some("not_assignable.let_slice"),
             LocalKind::Let => Some("not_assignable.let"),
@@ -1527,7 +1552,7 @@ impl<'a> Fx<'a> {
                     } else if !edit && *mode != Mode::View {
                         self.report("mode_mismatch.field", *mode_pos, &[("struct", &sname), ("mode", mode.word())]);
                     }
-                    if matches!(t, Type::Slice(_)) {
+                    if matches!(t, Type::Slice(_) | Type::List(_)) {
                         self.view_field(value, t, edit);
                     } else {
                         self.value(value, t, Want::Other, Ex::default());
@@ -1654,6 +1679,35 @@ impl<'a> Fx<'a> {
 
     /// Whether `t` is a struct that holds a slice (SPEC.md
     /// section 5.4).
+    /// Whether `t` is a list, or a struct with an `edit` list field: what
+    /// a call given it `edit` may add to.
+    fn grows(&self, t: &Type) -> bool {
+        match t {
+            Type::List(_) => true,
+            Type::Struct(id) => self.p.structs.get(*id).is_some_and(|s| {
+                s.fields.iter().zip(&s.edit).any(|(f, &edit)| edit && matches!(f.1, Type::List(_)))
+            }),
+            Type::Int(_) | Type::Number(..)
+            | Type::F32
+            | Type::F64
+            | Type::Bool
+            | Type::Array(..)
+            | Type::Slice(_)
+            | Type::Optional(_)
+            | Type::Enum(_)
+            | Type::Handle(_)
+            | Type::Queue(_)
+            | Type::Table(_)
+            | Type::Void
+            | Type::Str
+            | Type::IntLit
+            | Type::FloatLit
+            | Type::NoneLit
+            | Type::FillLit
+            | Type::Unknown => false,
+        }
+    }
+
     fn holds_slice(&self, t: &Type) -> bool {
         matches!(t, Type::Struct(id) if self.p.structs.get(*id).is_some_and(|s| s.holder))
     }
@@ -1673,6 +1727,7 @@ impl<'a> Fx<'a> {
             | Type::Handle(_)
             | Type::Queue(_)
             | Type::Table(_)
+            | Type::List(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -1870,6 +1925,7 @@ impl<'a> Fx<'a> {
                         | Type::Handle(_)
                         | Type::Queue(_)
                         | Type::Table(_)
+                        | Type::List(_)
                         | Type::Void
                         | Type::Str
                         | Type::IntLit
@@ -1898,6 +1954,9 @@ impl<'a> Fx<'a> {
                     | Special::TableFind
                     | Special::TableRelease),
                 )) => self.queue_call(callee, s, args, expected),
+                Some(Builtin::Special(
+                    s @ (Special::ListCreate | Special::ListAdd | Special::ListLength | Special::ListShorten),
+                )) => self.list_call(callee, s, args, expected),
                 Some(Builtin::Special(s)) => (self.special(e, &callee.root, s, args, expected), None),
             },
         };
@@ -2151,8 +2210,83 @@ impl<'a> Fx<'a> {
             | Special::BytesOf
             | Special::IsSome
             | Special::SwapElems
-            | Special::RegionTake => (Type::Void, None),
+            | Special::RegionTake
+            | Special::ListCreate
+            | Special::ListAdd
+            | Special::ListLength
+            | Special::ListShorten => (Type::Void, None),
         }
+    }
+
+    /// The list built-ins (SPEC.md section 9.11): their result and error
+    /// choice. `list of T` takes T from the list the call is given, or for
+    /// `list_create`, from the `mutable` it initializes.
+    fn list_call(&mut self, callee: &Path, s: Special, args: &[Arg], expected: Option<&Type>) -> (Type, Option<usize>) {
+        let name = callee.text.as_str();
+        let sig = signature(&callee.root);
+        let labels = crate::builtins::labels(&callee.root);
+        let memory_error = if let Some(Type::Enum(e)) = builtin_type("memory_error") { Some(e) } else { None };
+        if s == Special::ListCreate {
+            let params = [(Mode::Edit, Type::Handle(HandleK::Region))];
+            self.fixed_args(name, callee.root_pos, &params, args, &sig, &[], &labels);
+            let result = match expected {
+                Some(t @ Type::List(_)) if self.listing => t.clone(),
+                Some(Type::Unknown) if self.listing => Type::Unknown,
+                _ => {
+                    self.report("slice_position.list_create", callee.root_pos, &[]);
+                    Type::Unknown
+                }
+            };
+            return (result, None);
+        }
+        let list = args.first().map_or(Type::Unknown, |a| self.list_of(&a.expr));
+        let value = if let Type::List(t) = &list { (**t).clone() } else { Type::Unknown };
+        let mode = if s == Special::ListLength { Mode::View } else { Mode::Edit };
+        let mut params = vec![(mode, list.clone())];
+        if s == Special::ListAdd {
+            params.push((Mode::View, value));
+        } else if s == Special::ListShorten {
+            params.push((Mode::View, U64));
+        }
+        self.fixed_args(name, callee.root_pos, &params, args, &sig, &[], &labels);
+        if list.unknown() && args.len() == params.len() {
+            if let Some(first) = args.first() {
+                let t = self.an.ty.get(first.expr.id).cloned().unwrap_or(Type::Unknown);
+                if !t.unknown() && !matches!(t, Type::List(_)) {
+                    let actual = self.show(&t);
+                    self.report(
+                        "type_mismatch.argument",
+                        first.expr.pos,
+                        &[("i", "1"), ("name", name), ("expected", "a list"), ("actual", &actual), ("signature", &sig)],
+                    );
+                }
+            }
+        }
+        if s == Special::ListAdd {
+            (Type::Void, memory_error)
+        } else if s == Special::ListLength {
+            (U64, None)
+        } else {
+            (Type::Void, None)
+        }
+    }
+
+    /// The type of a list argument, when it is a list variable or
+    /// parameter, or a list field of a struct one (SPEC.md section 9.11);
+    /// otherwise unknown, and the argument is checked against no type.
+    fn list_of(&self, e: &Expr) -> Type {
+        let ExprKind::Path(p) = &e.kind else { return Type::Unknown };
+        let Some(mut t) = self.visible(&p.root).and_then(|i| self.locals.get(i)).map(|l| l.ty.clone()) else {
+            return Type::Unknown;
+        };
+        for part in &p.parts {
+            let (PathPart::Field { name, .. }, Type::Struct(id)) = (part, &t) else { return Type::Unknown };
+            let Some(field) = self.p.structs.get(*id).and_then(|s| s.fields.iter().find(|f| &f.0 == name)) else {
+                return Type::Unknown;
+            };
+            t = field.1.clone();
+        }
+        if matches!(t, Type::List(_)) { t } else { Type::Unknown }
     }
 
     /// The local an argument's path starts with, if it is a path.
@@ -2180,7 +2314,7 @@ impl<'a> Fx<'a> {
     fn copied_part(&self, arg: &Arg) -> bool {
         let ExprKind::Path(p) = &arg.expr.kind else { return false };
         let parts = !p.parts.is_empty() && p.parts.iter().all(|part| !matches!(part, PathPart::Slice { .. }));
-        let lent = self.an.ty.get(arg.expr.id).is_none_or(|t| matches!(t, Type::Slice(_) | Type::Array(..)) || self.holds_slice(t));
+        let lent = self.an.ty.get(arg.expr.id).is_none_or(|t| matches!(t, Type::Slice(_) | Type::Array(..) | Type::List(_)) || self.holds_slice(t));
         arg.mode == Mode::View && parts && !lent
     }
 
@@ -2198,7 +2332,7 @@ impl<'a> Fx<'a> {
         let Type::Struct(id) = local.ty else { return false };
         let Some(info) = self.p.structs.get(id) else { return false };
         let Some(k) = info.fields.iter().position(|f| &f.0 == name) else { return false };
-        info.holder && matches!(info.fields.get(k), Some((_, Type::Slice(_)))) && !info.edit.get(k).copied().unwrap_or(true)
+        info.holder && matches!(info.fields.get(k), Some((_, Type::Slice(_) | Type::List(_)))) && !info.edit.get(k).copied().unwrap_or(true)
     }
 
     fn exclusive(&mut self, args: &[Arg]) {
@@ -2490,7 +2624,11 @@ impl<'a> Fx<'a> {
                 | Special::TableCreate
                 | Special::TablePut
                 | Special::TableFind
-                | Special::TableRelease => Type::Unknown,
+                | Special::TableRelease
+                | Special::ListCreate
+                | Special::ListAdd
+                | Special::ListLength
+                | Special::ListShorten => Type::Unknown,
             };
         }
         self.check_labels(args, &crate::builtins::labels(name), &sig, name);
@@ -2527,7 +2665,11 @@ impl<'a> Fx<'a> {
                 | Special::TableCreate
                 | Special::TablePut
                 | Special::TableFind
-                | Special::TableRelease => Type::Unknown,
+                | Special::TableRelease
+                | Special::ListCreate
+                | Special::ListAdd
+                | Special::ListLength
+                | Special::ListShorten => Type::Unknown,
                     };
                 }
             }
@@ -2552,7 +2694,11 @@ impl<'a> Fx<'a> {
             | Special::TableCreate
             | Special::TablePut
             | Special::TableFind
-            | Special::TableRelease => {
+            | Special::TableRelease
+            | Special::ListCreate
+            | Special::ListAdd
+            | Special::ListLength
+            | Special::ListShorten => {
                 self.bug(pos);
                 Type::Unknown
             }
@@ -2807,7 +2953,14 @@ impl<'a> Fx<'a> {
                     TypePlace::Let
                 };
                 let t = self.type_of(ty, place, name);
+                // `mutable names: list of u64 = list_create(edit memory);`
+                // (SPEC.md section 9.11); a list is never copied.
+                let listing = *mutable && matches!(t, Type::List(_)) && is_list_create(init);
+                if *mutable && matches!(t, Type::List(_)) && !listing {
+                    self.report("slice_position.list_copy", init.pos, &[]);
+                }
                 self.taking = taking;
+                self.listing = listing;
                 self.an.decl.insert(s.id, t.clone());
                 self.declaring = Some(name.clone());
                 let handle_var = *mutable && t.is_handle();
@@ -2847,6 +3000,7 @@ impl<'a> Fx<'a> {
                 }
                 self.declaring = None;
                 self.taking = false;
+                self.listing = false;
                 // A view is made where it is named (SPEC.md section 5.4).
                 let made = matches!(init.kind, ExprKind::Struct { .. });
                 if self.holds_slice(&t) && !made {
@@ -3162,6 +3316,10 @@ impl<'a> Fx<'a> {
             let mut mine = Vec::new();
             for arg in args {
                 let Some(root) = self.arg_root(arg) else { continue };
+                // two threads never take from one region (SPEC.md section 9.11)
+                if arg.mode == Mode::Edit && self.an.ty.get(arg.expr.id).is_some_and(|t| self.grows(t)) {
+                    self.report("together_call.list", arg.pos, &[("name", &root)]);
+                }
                 let queue = self.visible(&root).and_then(|i| self.locals.get(i)).is_some_and(|l| matches!(l.ty, Type::Queue(_)));
                 // a field copied before the threads start is no one's
                 let copied = self.copied_part(arg);
@@ -3320,6 +3478,7 @@ impl<'a> Fx<'a> {
             | Type::Handle(_)
             | Type::Queue(_)
             | Type::Table(_)
+            | Type::List(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -3388,6 +3547,7 @@ impl<'a> Fx<'a> {
             | Type::Handle(_)
             | Type::Queue(_)
             | Type::Table(_)
+            | Type::List(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -3467,6 +3627,7 @@ impl<'a> Fx<'a> {
                 | Type::Handle(_)
                 | Type::Queue(_)
                 | Type::Table(_)
+                | Type::List(_)
                 | Type::Void
                 | Type::Str
                 | Type::IntLit
@@ -3681,6 +3842,7 @@ fn constants_in(p: &mut Program, an: &mut Annot, m: usize) -> Result<Vec<(usize,
                 | TypeExprKind::Optional(_)
                 | TypeExprKind::Queue(_)
                 | TypeExprKind::Table(_)
+                | TypeExprKind::List(_)
                 | TypeExprKind::Named { .. } => fx.type_of(&c.ty, TypePlace::Value, &c.name),
             };
             fx.flush()?;
@@ -3749,6 +3911,10 @@ fn check_function_in(
 
 /// SPEC.md section 8.1: an argument that is just a variable's name.
 /// Whether `e` is a call of `region_take`.
+fn is_list_create(e: &Expr) -> bool {
+    matches!(&e.kind, ExprKind::Call { callee, .. } if callee.parts.is_empty() && callee.root == "list_create")
+}
+
 fn is_region_take(e: &Expr) -> bool {
     matches!(&e.kind, ExprKind::Call { callee, .. } if callee.parts.is_empty() && callee.root == "region_take")
 }

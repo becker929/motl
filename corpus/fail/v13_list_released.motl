@@ -1,0 +1,13 @@
+// expect: error handle_used_after_close 12:30
+// A list goes with its region.
+function main
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable numbers: list of u64 =
+   list_create(edit memory);
+ region_release(sink memory);
+ print_u64(
+   value: list_length(items: numbers));
+end function

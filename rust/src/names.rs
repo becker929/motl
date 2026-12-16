@@ -177,7 +177,7 @@ pub fn declarations(p: &Program) -> String {
 fn type_rows(p: &Program, m: usize, te: &TypeExpr, rows: &mut Vec<(Pos, String)>) {
     let (module, name) = match &te.kind {
         TypeExprKind::Array { elem, .. } => return type_rows(p, m, elem, rows),
-        TypeExprKind::Slice(e) | TypeExprKind::Optional(e) | TypeExprKind::Queue(e) | TypeExprKind::Table(e) => {
+        TypeExprKind::Slice(e) | TypeExprKind::Optional(e) | TypeExprKind::Queue(e) | TypeExprKind::Table(e) | TypeExprKind::List(e) => {
             return type_rows(p, m, e, rows);
         }
         TypeExprKind::Named { module, name, .. } => (module, name),

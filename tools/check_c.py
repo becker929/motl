@@ -51,8 +51,8 @@ TOKEN = re.compile(r'''
 
 
 # The runtime functions that take an element's size, and which argument it
-# is, counting from 0 (SPEC.md sections 9.6, 9.7 and 15.2).
-SIZE_ARGUMENT = {'motl_region_take': 2, 'motl_queue_create': 1, 'motl_table_create': 1}
+# is, counting from 0 (SPEC.md sections 9.6, 9.7, 14.2 and 15.2).
+SIZE_ARGUMENT = {'motl_region_take': 2, 'motl_queue_create': 1, 'motl_table_create': 1, 'motl_list_add': 5}
 
 
 def element_size(toks, i):

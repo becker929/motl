@@ -1,0 +1,5 @@
+// expect: error handle_in_value 4:30
+// A list never holds handles.
+function main
+  takes view values: list of region
+end function

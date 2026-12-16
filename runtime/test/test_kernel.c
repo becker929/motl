@@ -425,6 +425,32 @@ static void regions(void) {
     check(motl_region_create(most + 1, &r) == IS(MOTL_MEMORY_NO_MEMORY), "more than 2^40 bytes is no_memory");
 }
 
+/* Lists (SPEC.md section 9.11): room for 8, then twice as many each time
+ * the list is full, the values copied along; no_room changes nothing. */
+static void lists(void) {
+    motl_region r;
+    uint64_t *p = NULL, n = 0, room = 0, value, i, same = 1;
+    void *out = NULL, *before;
+    check(motl_region_create(64, &r) == 0, "region_create for a list");
+    for (value = 0; value < 20; value++) {
+        check(motl_list_add(&r, p, &n, &room, &value, sizeof value, &out) == 0, "list_add");
+        p = out;
+    }
+    check(n == 20 && room == 32, "20 values take room for 8, 16, then 32");
+    for (i = 0; i < n; i++) same &= p[i] == i;
+    check(same == 1, "  the values are copied when they move");
+    check(r.total == 64 + 128 + 256, "  each piece is taken from the region");
+    before = p;
+    r.total = ((uint64_t)1 << 40) - 8;
+    n = room;
+    value = 99;
+    check(motl_list_add(&r, p, &n, &room, &value, sizeof value, &out) == IS(MOTL_MEMORY_NO_ROOM),
+          "a piece the region can't give is no_room");
+    check(out == before && n == 32 && room == 32, "  and the list is as it was");
+    check(motl_list_shorten(3, n) == 3, "list_shorten keeps the first values");
+    motl_region_release(r);
+}
+
 /* File tables (SPEC.md section 9.2): places in order, a full table opens
  * nothing, a failed open takes no place, close closes every file. */
 static void file_tables(void) {
@@ -528,6 +554,7 @@ int main(void) {
     folders();
     sockets();
     regions();
+    lists();
     file_tables();
     standard_input();
     printf("%s\n", failures ? "FAIL" : "all passed");

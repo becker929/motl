@@ -403,6 +403,35 @@ void motl_region_release(motl_region memory) {
     }
 }
 
+/* lists */
+
+uint32_t motl_list_add(motl_region *memory, void *p, uint64_t *n, uint64_t *room, const void *value, uint64_t size,
+                       void **out) {
+    uint8_t *values = p;
+    void *moved = NULL;
+    uint64_t more;
+    uint32_t code;
+    *out = p;
+    if (*n >= *room) {
+        if (*room > UINT64_MAX / 2) return MOTL_MEMORY_NO_ROOM + 1;
+        more = *room == 0 ? 8 : *room * 2;
+        code = motl_region_take(memory, more, size, &moved);
+        if (code != 0) return code;
+        if (*n > 0 && size > 0) memcpy(moved, p, (size_t)(*n * size));
+        values = moved;
+        *room = more;
+        *out = moved;
+    }
+    if (size > 0) memcpy(values + *n * size, value, (size_t)size);
+    *n += 1;
+    return 0;
+}
+
+uint64_t motl_list_shorten(uint64_t length, uint64_t n) {
+    if (length > n) motl_trap(MOTL_TRAP_BOUNDS);
+    return length;
+}
+
 /* tables */
 
 /* Each slot is `stride` bytes: the key's hash, its length, a pointer to its

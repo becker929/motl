@@ -85,6 +85,7 @@ pub fn call<'p>(
                 | Value::Choice(..)
                 | Value::Array(_)
                 | Value::Slice(..)
+                | Value::List(..)
                 | Value::Struct(..)
                 | Value::Handle(_)
                 | Value::Void => return Err(bug(pos)),
@@ -102,6 +103,32 @@ pub fn call<'p>(
             Value::Void
         }
         "region_take" => return region_take(m, f, e, args),
+        "list_create" => {
+            let [memory] = args else { return Err(bug(pos)) };
+            let ExprKind::Path(path) = &memory.expr.kind else { return Err(bug(pos)) };
+            let place = m.place(f, path, path.parts.len())?;
+            let h = m.get(f, &place, pos)?.handle().ok_or_else(|| bug(pos))?;
+            Value::List(Rc::new(Vec::new()), 0, h)
+        }
+        "list_add" => return list_add(m, f, args, pos),
+        "list_length" => {
+            let [items] = args else { return Err(bug(pos)) };
+            let ExprKind::Path(path) = &items.expr.kind else { return Err(bug(pos)) };
+            let place = m.place(f, path, path.parts.len())?;
+            Value::Int(m.length(f, &place, pos)? as i128)
+        }
+        "list_shorten" => {
+            let [items, length] = args else { return Err(bug(pos)) };
+            let ExprKind::Path(path) = &items.expr.kind else { return Err(bug(pos)) };
+            let place = m.place(f, path, path.parts.len())?;
+            let length = m.expr(f, &length.expr)?.int().ok_or_else(|| bug(pos))?;
+            let Value::List(all, ..) = place_mut(m.p, f, &place, pos)? else { return Err(bug(pos)) };
+            match usize::try_from(length) {
+                Ok(keep) if keep <= all.len() => Rc::make_mut(all).truncate(keep),
+                Ok(_) | Err(_) => return Err(trap("bounds")),
+            }
+            Value::Void
+        }
         "queue_create" => return queue_create(m, f, e, args),
         "queue_send" | "queue_receive" | "queue_release" => return queue_use(m, f, e, name, args),
         "table_create" => return table_create(m, f, e, args),
@@ -215,29 +242,64 @@ fn region_take<'p>(m: &mut Machine<'p>, f: &mut Frame<'p>, e: &'p Expr, args: &'
             m.location(pos, Some(f.module))
         )));
     };
-    let Region { size, used, first, total } = *region(m, h, pos)?;
     let no_room = Ok(Err(Value::Choice(system::MEMORY_NO_ROOM, None)));
-    // As motl_region_take: the bytes, then the start in the newest block,
-    // aligned to 16, or a new block.
-    let Some(bytes) = count.checked_mul(layout.size) else { return no_room };
+    let Some(grown) = taken(*region(m, h, pos)?, count, layout.size) else { return no_room };
+    let n = m.room_for(count, layout.weight, pos)?;
+    let values = if n == 0 { Vec::new() } else { vec![m.layouts.zero(m.p, &elem, pos)?; n] };
+    *region(m, h, pos)? = grown;
+    Ok(Ok(Value::Slice(Rc::new(values), 0, n)))
+}
+
+/// A region after `count` values of `size` bytes are taken from it, as
+/// motl_region_take takes them: the bytes, then the start in the newest
+/// block, aligned to 16, or a new block. `None` is `no_room`.
+fn taken(r: Region, count: u64, size: u64) -> Option<Region> {
+    let Region { size: block, used, first, total } = r;
+    let bytes = count.checked_mul(size)?;
     let start = used.div_ceil(16).saturating_mul(16);
-    let grown = if bytes == 0 {
-        None
-    } else if size > 0 && start <= size && bytes <= size - start {
-        Some(Region { size, used: start + bytes, first, total })
+    if bytes == 0 {
+        Some(r)
+    } else if block > 0 && start <= block && bytes <= block - start {
+        Some(Region { size: block, used: start + bytes, first, total })
     } else {
         let grow = bytes.max(first);
         if grow > MOST_REGION_BYTES - total {
-            return no_room;
+            return None;
         }
         Some(Region { size: grow, used: bytes, first, total: total + grow })
-    };
-    let n = m.room_for(count, layout.weight, pos)?;
-    let values = if n == 0 { Vec::new() } else { vec![m.layouts.zero(m.p, &elem, pos)?; n] };
-    if let Some(grown) = grown {
+    }
+}
+
+/// `list_add(edit items, value)`: when the list is full, it takes room for
+/// twice as many values from its region (8 for an empty list), as
+/// motl_list_add does, and fails with `no_room`, changing nothing, when
+/// the region can't give it (SPEC.md section 9.11).
+fn list_add<'p>(m: &mut Machine<'p>, f: &mut Frame<'p>, args: &'p [Arg], pos: Pos) -> Eval<Result<Value, Value>> {
+    let [items, value] = args else { return Err(bug(pos)) };
+    let ExprKind::Path(path) = &items.expr.kind else { return Err(bug(pos)) };
+    let Type::List(elem) = m.ty(&items.expr)? else { return Err(bug(pos)) };
+    let place = m.place(f, path, path.parts.len())?;
+    let v = m.expr(f, &value.expr)?;
+    let Value::List(all, room, h) = m.get(f, &place, pos)? else { return Err(bug(pos)) };
+    let (count, room, h) = (all.len() as u64, *room, *h);
+    let mut more = room;
+    if count >= room {
+        let Some(layout) = m.layouts.layout(m.p, &elem, pos)? else {
+            return Err(Stop::Unsupported(format!(
+                "the value type of the list_add at {} is too large for C to lay out",
+                m.location(pos, Some(f.module))
+            )));
+        };
+        more = if room == 0 { 8 } else { room.saturating_mul(2) };
+        let grown = if room > u64::MAX / 2 { None } else { taken(*region(m, h, pos)?, more, layout.size) };
+        let Some(grown) = grown else { return Ok(Err(Value::Choice(system::MEMORY_NO_ROOM, None))) };
         *region(m, h, pos)? = grown;
     }
-    Ok(Ok(Value::Slice(Rc::new(values), 0, n)))
+    m.room_for(count + 1, v.weight(), pos)?;
+    let Value::List(all, room, _) = place_mut(m.p, f, &place, pos)? else { return Err(bug(pos)) };
+    Rc::make_mut(all).push(v);
+    *room = more;
+    Ok(Ok(Value::Void))
 }
 
 /// The most files a file table may hold (SPEC.md section 9.2).

@@ -50,6 +50,8 @@ not_assignable.named_slice: `${name}` can't change while `${slice}`, a slice of 
 not_assignable.holder_root: `${name}` can't change while `${holder}`, made on line ${line} with `${name}` passed into it by `view`, is visible.
 not_assignable.slice_field: `${field}` is a slice field of `${struct}`, so it can't be set to another slice.
 not_assignable.holder_field: `${field}` is a slice field of `${struct}` without `edit`, so its elements can't change through it.
+not_assignable.list: `${name}` is a list, so it can't be set to another list.
+not_assignable.list_field: `${field}` is a list field of `${struct}` without `edit`, so the list can't change through it.
 not_assignable.arm_binding: `${name}` is the data of the variant this `when` matched, so it can't change.
 wrong_arity: `${name}` takes ${args_n}, but this call gives ${args_m}.
 wrong_label: Expected the label `${expected}` here, found `${label}`.
@@ -109,7 +111,7 @@ mode_mismatch.extra: Argument ${i} of `${name}` is read-only, so it can't be pas
 mode_mismatch.wrong: Argument ${i} of `${name}` is `${param_mode}`, not `${mode}`.
 mode_mismatch.field: A field of `${struct}` takes a value, not `${mode}`.
 mode_mismatch.field_missing: The field `${field}` of `${struct}` is `edit`, so the `make` must say so.
-mode_mismatch.field_edit: Only a slice field can be `edit`, and `${field}` is not a slice.
+mode_mismatch.field_edit: Only a slice or list field can be `edit`, and `${field}` is neither.
 mode_mismatch.sink_param: Only handles can be `sink` parameters, and ${type} is not a handle.
 mode_mismatch.handle_param: The handle parameter `${name}` must be `edit` or `sink`.
 not_a_place.edit: An `edit` argument must be a variable you can change, and this is not.
@@ -123,9 +125,12 @@ slice_position.type: A slice type can only be the type of a parameter, a struct'
 slice_position.value: A slice can only be made as an argument of a call, a slice field of a `make`, or the value of a `let` declared `slice of T`.
 slice_position.take: `region_take` gives memory that only a `mutable` declared `slice of T` can hold.
 slice_position.result: A function that returns `slice of u8` returns fixed text only: a string, a constant, or what another such function returns.
-slice_position.holder: `${type}` holds a slice, so it can only be the type of a parameter, a `let` or a `mutable`.
-slice_position.make: `${struct}` holds a slice, so it can only be made as the value of a `let` or `mutable`.
-slice_position.holder_copy: `${type}` holds a slice, so it can't be copied: a `let` or `mutable` of it takes a `make`.
+slice_position.holder: `${type}` holds a slice or a list, so it can only be the type of a parameter, a `let` or a `mutable`.
+slice_position.make: `${struct}` holds a slice or a list, so it can only be made as the value of a `let` or `mutable`.
+slice_position.holder_copy: `${type}` holds a slice or a list, so it can't be copied: a `let` or `mutable` of it takes a `make`.
+slice_position.list: A list type can only be the type of a parameter, a struct's field, or a `mutable` that holds `list_create`.
+slice_position.list_create: `list_create` gives a list that only a `mutable` declared `list of T` can hold.
+slice_position.list_copy: A `mutable` declared as a list takes `list_create(...)`, so a list is never copied.
 bad_array_size: An array's length must be from 1 to 4294967295, and this is `${text}`.
 bad_array_size.missing: This array type has no length.
 bad_array_size.not_inferred: This constant's length can't be read from its value.
@@ -154,6 +159,7 @@ handle_copy: `${name}` is a handle, so it can't be copied.
 handle_copy.source: A handle variable can only be set by the call that opens it.
 handle_used_after_close: `${name}` was already closed, on line ${line}.
 handle_used_after_close.slice: `${name}` was taken from `${region}`, which was released on line ${line}.
+handle_used_after_close.list: `${name}` is a list of `${region}`, which was released on line ${line}.
 handle_used_after_close.holder: `${name}` holds memory taken from `${region}`, which was released on line ${line}.
 handle_not_closed: `${name}` is still open here, where it goes out of reach.
 handle_maybe_closed: `${name}` is closed on one branch but not the other.
@@ -185,6 +191,7 @@ not_realtime.memory: `${name}` can't be called in a realtime function: taking or
 not_realtime.device: `${name}` can't be called in a realtime function: opening or closing a device can wait for the system.
 not_realtime.together: A realtime function can't start threads: starting a thread can wait for the system.
 together_call.builtin: `${name}` is a built-in, and a `together` block runs only functions you write.
+together_call.list: `${name}` can grow, so it can't go `edit` to a call in a `together` block.
 together_call.result: `${name}` returns a value or can fail, so it can't run in a `together` block.
 not_realtime.function: `${name}` isn't declared `realtime`, so a realtime function can't call it.
 recursion.self: `${fn}` calls itself, but doesn't say how deep it may go.

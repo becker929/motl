@@ -1,0 +1,19 @@
+// expect: error type_mismatch 11:15
+// A list is passed to a slice parameter
+// as a slice of it.
+function main
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable numbers: list of u64 =
+   list_create(edit memory);
+ show(values: numbers);
+ region_release(sink memory);
+end function
+
+// Shows the length.
+function show
+  takes view values: slice of u64
+ print_u64(value: length(values));
+end function

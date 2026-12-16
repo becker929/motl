@@ -1,0 +1,15 @@
+// expect: error type_mismatch 11:11
+// A list adds values of its type.
+function main
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable numbers: list of u64 =
+   list_create(edit memory);
+ list_add(edit items: numbers,
+   value: true) otherwise
+  exit(code: 3);
+ end otherwise
+ region_release(sink memory);
+end function

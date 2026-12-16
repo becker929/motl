@@ -1,0 +1,23 @@
+// expect: error exclusive_access 10:28
+// A list given `edit` goes alone.
+function main
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable numbers: list of u64 =
+   list_create(edit memory);
+ both(edit numbers, other: numbers);
+ region_release(sink memory);
+end function
+
+// Adds one.
+function both
+  takes edit numbers: list of u64,
+  view other: list of u64
+ _ = other;
+ list_add(edit items: numbers,
+   value: 1) otherwise
+  return;
+ end otherwise
+end function

@@ -50,6 +50,8 @@ not_assignable.named_slice: A named slice keeps what it held when it was named. 
 not_assignable.holder_root: `${name}` was passed into `${holder}` by `view`, and a struct can never outlive what was passed into it by `view` or `edit`. Change `${name}` after the block that holds `${holder}` ends. Or pass it into an `edit` field.
 not_assignable.slice_field: Make a new `${struct}` in a block of its own. Or, for an `edit` field, set its elements: `set ${name}.${field} at index to value;`.
 not_assignable.holder_field: Declare the field `edit ${field}: ...` and give it with `edit` in the `make`.
+not_assignable.list: A list changes through its built-ins: `list_add(edit items: ${name}, value: value) otherwise ...`, `list_shorten(edit items: ${name}, length: 0);`, or `set ${name} at index to value;`.
+not_assignable.list_field: Declare the field `edit ${field}: list of ...` and give it with `edit` in the `make`.
 not_assignable.arm_binding: Copy the field you need into a variable first: `mutable value: f64 = ${name}.field;`.
 wrong_arity: It is written ${signature}.
 wrong_label: Each argument is labeled with its parameter's name, in order: ${signature}.
@@ -109,7 +111,7 @@ mode_mismatch.extra: Remove `${mode}`.
 mode_mismatch.wrong: Write `${param_mode}` instead.
 mode_mismatch.field: Remove `${mode}`. A struct value copies the values it is given.
 mode_mismatch.field_missing: Write `edit ${field}: name`. Then the reader sees that the struct can change what `name` holds.
-mode_mismatch.field_edit: Remove `edit`. A field that isn't a slice changes when the struct does.
+mode_mismatch.field_edit: Remove `edit`. A field that isn't a slice or a list changes when the struct does.
 mode_mismatch.sink_param: Values are copied when passed. Use `edit` to change the caller's value.
 mode_mismatch.handle_param: Use `edit ${name}: ${t}` to use the handle, or `sink ${name}: ${t}` to take it over and close it.
 not_a_place.edit: Pass a `mutable`, an `edit` parameter, or part of one: `edit buffer`, `edit point.east`, `edit buffer from 0 until 16`.
@@ -126,6 +128,9 @@ slice_position.result: Return a string, `return "kick";`, or a constant, `return
 slice_position.holder: A struct can never outlive what was passed into it by `view` or `edit`. Pass it to a function, or keep the values in a struct without slices.
 slice_position.make: Name it first: `mutable now: ${struct} = make ${struct}(...);`. Then pass `now`.
 slice_position.holder_copy: Pass the struct itself to the function that needs it. Or make a new one from the same slices.
+slice_position.list: A list lives in a region and is never copied. Make one, `mutable names: list of u64 = list_create(edit memory);`, and pass it on: `takes edit names: list of u64`.
+slice_position.list_create: Make it into a variable first: `mutable names: list of u64 = list_create(edit memory);`. Then pass `names`.
+slice_position.list_copy: Make a new list, `mutable names: list of u64 = list_create(edit memory);`, and pass the old one where it is needed: `takes view names: list of u64`.
 bad_array_size: Write a positive whole number: `array 16 of u8`.
 bad_array_size.missing: Write its length: `array 16 of u8`. Only a constant may leave it out, and then its value gives it.
 bad_array_size.not_inferred: Leave the length out only when the value is `array(...)` or `bytes_of(text: "...")`. Otherwise write it: `array 16 of u8`.
@@ -154,6 +159,7 @@ handle_copy: A handle is used only as `edit ${name}` and closed with `sink ${nam
 handle_copy.source: Open it in the declaration: `mutable document: file = file_open_read(path: name) otherwise ...`.
 handle_used_after_close: After `sink ${name}`, the handle is gone. Use it before you close it.
 handle_used_after_close.slice: A slice's memory goes with its region. Use `${name}` before releasing `${region}`, and never pass both to one call.
+handle_used_after_close.list: A list's memory goes with its region. Use `${name}` before releasing `${region}`, and never pass both to one call.
 handle_used_after_close.holder: A struct's slices go with their region. Use `${name}` before releasing `${region}`, and never pass both to one call.
 handle_not_closed: Close every handle on every path: ${close}. Even when leaving early on an error.
 handle_maybe_closed: After an `if` or `match`, each handle must be either open or closed on every path. Close it in both branches, or after them.
@@ -185,6 +191,7 @@ not_realtime.memory: Take all the memory the real-time work needs before it star
 not_realtime.device: Open the device before the real-time work and close it after, outside the realtime function. Pass it in as a parameter: `realtime function play takes edit device: audio, edit input: midi`.
 not_realtime.together: Start the threads outside the realtime function, then call it from one of them: a function that runs on its own thread may call a realtime function.
 together_call.builtin: Each call in a `together` block runs a function of yours on its own thread. Put the work in a function with no result and no `fails`, and call that function in the block.
+together_call.list: A list grows by taking memory from its region, and two threads must never take from one region at once. Add to the list before or after the block; a thread may read it without `edit`.
 together_call.result: A thread has nowhere to give a result or a failure. Call a function with no `returns` and no `fails`, and have it send what it finds through a queue: `queue_send(edit messages: results, message: total) otherwise ... end otherwise`.
 not_realtime.function: If it does only what a realtime function may, declare it `realtime function ${name}`. Then the compiler checks its body too.
 recursion.self: Add `recurses` and a limit to its header, after `takes`, `returns` and `fails`: `recurses 200`. A call deeper than the limit stops the program, so its stack use is still known.

@@ -66,6 +66,7 @@ fn type_key(t: &Type) -> Option<(u8, Type)> {
         Type::Slice(e) => Some((2, (**e).clone())),
         Type::Struct(_) => Some((3, t.clone())),
         Type::Enum(_) => Some((5, t.clone())),
+        Type::List(e) => Some((6, (**e).clone())),
         Type::Int(_) | Type::Number(..)
         | Type::F32
         | Type::F64
@@ -231,7 +232,7 @@ impl<'a> Em<'a> {
     /// The types a type's C definition names.
     fn parts(&mut self, t: &Type) -> Vec<Type> {
         match t {
-            Type::Array(_, e) | Type::Optional(e) | Type::Slice(e) => vec![(**e).clone()],
+            Type::Array(_, e) | Type::Optional(e) | Type::Slice(e) | Type::List(e) => vec![(**e).clone()],
             Type::Struct(id) => {
                 let p = self.p;
                 self.entry(&p.structs, *id).map_or_else(Vec::new, |s| s.fields.iter().map(|f| f.1.clone()).collect())
@@ -278,6 +279,13 @@ impl<'a> Em<'a> {
                 let _ = writeln!(self.types, "{name} {{ const {elem} *p; uint64_t n; }};");
                 name
             }
+            Type::List(e) => {
+                // its values, its length, its room and its region (SPEC.md section 14.2)
+                let elem = self.name_of(e);
+                let name = format!("struct t_0l{}", self.type_names.len() + 1);
+                let _ = writeln!(self.types, "{name} {{ {elem} *p; uint64_t n; uint64_t room; motl_region *memory; }};");
+                name
+            }
             Type::Struct(id) => {
                 let p = self.p;
                 let Some(s) = self.entry(&p.structs, *id) else { return };
@@ -300,9 +308,13 @@ impl<'a> Em<'a> {
                     let edit = s.edit.get(k).copied().unwrap_or(false);
                     let c = match (ft, edit) {
                         (Type::Slice(e), true) => self.slice_cty(e, true),
+                        // a list field is a pointer to the list (SPEC.md section 14.2)
+                        (Type::List(_), true) => format!("{} *", self.name_of(ft)),
+                        (Type::List(_), false) => format!("const {} *", self.name_of(ft)),
                         (_, _) => self.name_of(ft),
                     };
-                    fields.push(format!("{c} v_{f};"));
+                    let sep = if c.ends_with('*') { "" } else { " " };
+                    fields.push(format!("{c}{sep}v_{f};"));
                 }
                 let _ = writeln!(self.types, "{name} {{ {} }};", fields.join(" "));
                 name
@@ -360,7 +372,7 @@ impl<'a> Em<'a> {
             }
             Type::Queue(_) => "motl_queue".to_string(),
             Type::Table(_) => "motl_table".to_string(),
-            Type::Array(..) | Type::Optional(_) | Type::Slice(_) | Type::Struct(_) | Type::Enum(_) => {
+            Type::Array(..) | Type::Optional(_) | Type::Slice(_) | Type::Struct(_) | Type::Enum(_) | Type::List(_) => {
                 match type_key(t).and_then(|key| self.type_names.get(&key)) {
                     Some(name) => name.clone(),
                     None => {
@@ -403,6 +415,7 @@ impl<'a> Em<'a> {
             | Type::Handle(_)
             | Type::Queue(_)
             | Type::Table(_)
+            | Type::List(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -450,6 +463,7 @@ impl<'a> Em<'a> {
             | Type::Handle(_)
             | Type::Queue(_)
             | Type::Table(_)
+            | Type::List(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -529,6 +543,8 @@ impl<'a> Em<'a> {
             let edit = s.edit.get(k).copied().unwrap_or(false);
             let v = if matches!(s.fields.get(k).map(|f| &f.1), Some(Type::Slice(_))) {
                 self.slice_arg(e, edit)
+            } else if matches!(s.fields.get(k).map(|f| &f.1), Some(Type::List(_))) {
+                format!("&{}", self.expr(e))
             } else {
                 let v = self.expr(e);
                 self.snapshot(v, e, exprs.iter().skip(k + 1).any(|x| contains_call(x)))
@@ -708,6 +724,7 @@ impl<'a> Em<'a> {
             | Type::Handle(_)
             | Type::Queue(_)
             | Type::Table(_)
+            | Type::List(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -719,6 +736,10 @@ impl<'a> Em<'a> {
         // A built-in struct's fields are the runtime's, named as in MotL.
         let builtin = matches!(t, Type::Struct(id) if self.p.structs.get(*id).is_some_and(|s| s.module.is_none()));
         let prefix = if builtin { "" } else { "v_" };
+        // a list field points to the list (SPEC.md section 14.2)
+        if let Some(ft @ Type::List(_)) = ft {
+            return (format!("(*{text}.{prefix}{name})"), ft);
+        }
         (format!("{text}.{prefix}{name}"), ft.unwrap_or(Type::Unknown))
     }
 
@@ -726,7 +747,7 @@ impl<'a> Em<'a> {
     fn extent(&self, text: &str, t: &Type) -> (String, Type, &'static str) {
         match t {
             Type::Array(n, e) => (format!("UINT64_C({n})"), (**e).clone(), "e"),
-            Type::Slice(e) => (format!("{text}.n"), (**e).clone(), "p"),
+            Type::Slice(e) | Type::List(e) => (format!("{text}.n"), (**e).clone(), "p"),
             Type::Int(_) | Type::Number(..)
             | Type::F32
             | Type::F64
@@ -784,6 +805,7 @@ impl<'a> Em<'a> {
             | Type::Handle(_)
             | Type::Queue(_)
             | Type::Table(_)
+            | Type::List(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -871,6 +893,8 @@ impl<'a> Em<'a> {
 
     fn arg(&mut self, arg: &Arg, mode: Mode, pty: &Type, later_call: bool) -> String {
         match (mode, pty) {
+            // the list itself, in place (SPEC.md section 9.11)
+            (_, Type::List(_)) => format!("&{}", self.expr(&arg.expr)),
             (Mode::View, Type::Slice(_)) => self.slice_arg(&arg.expr, false),
             (Mode::Edit, Type::Slice(_)) => self.slice_arg(&arg.expr, true),
             (Mode::Edit, _) => format!("&{}", self.expr(&arg.expr)),
@@ -1014,6 +1038,7 @@ impl<'a> Em<'a> {
                     | Type::Handle(_)
                     | Type::Queue(_)
                     | Type::Table(_)
+                    | Type::List(_)
                     | Type::Void
                     | Type::Str
                     | Type::IntLit
@@ -1113,6 +1138,7 @@ impl<'a> Em<'a> {
                     | Type::Handle(_)
                     | Type::Queue(_)
                     | Type::Table(_)
+                    | Type::List(_)
                     | Type::Void
                     | Type::Str
                     | Type::IntLit
@@ -1138,6 +1164,29 @@ impl<'a> Em<'a> {
                 none
             }
             "region_take" => self.region_take(args, t),
+            "list_create" => {
+                // empty, with no memory yet (SPEC.md section 9.11)
+                let Some(memory) = self.first(args) else { return none };
+                let memory = self.expr(memory);
+                let c = self.cty(t);
+                (self.temp(&c, &format!("{{ 0, UINT64_C(0), UINT64_C(0), &{memory} }}")), None)
+            }
+            "list_add" => self.list_add(args),
+            "list_length" => {
+                let Some(items) = self.first(args) else { return none };
+                let v = self.expr(items);
+                (self.temp("uint64_t", &format!("{v}.n")), None)
+            }
+            "list_shorten" => {
+                let (Some(items), Some(length)) = (args.first(), args.get(1)) else {
+                    self.bug();
+                    return none;
+                };
+                let v = self.expr(&items.expr);
+                let length = self.expr(&length.expr);
+                self.line(&format!("{v}.n = motl_list_shorten({length}, {v}.n);"));
+                none
+            }
             "queue_create" => self.queue_create(args, t),
             "queue_send" => self.queue_send(args),
             "queue_receive" => self.queue_receive(args, t),
@@ -1238,6 +1287,32 @@ impl<'a> Em<'a> {
         let cs = self.slice_cty(&elem, true);
         let out = self.temp(&cs, &format!("{{ {raw}, {count} }}"));
         (out, Some(code))
+    }
+
+    /// `list_add(edit items, value)`: the value is held in a temporary of
+    /// the list's type first, which also widens it; the runtime copies it
+    /// in, moving the values to a new piece of the region when the list is
+    /// full, and gives back where they are now (SPEC.md section 9.11).
+    fn list_add(&mut self, args: &[Arg]) -> (String, Option<String>) {
+        let (Some(items), Some(value)) = (args.first(), args.get(1)) else {
+            self.bug();
+            return (String::new(), None);
+        };
+        let Type::List(vt) = self.ty_of(&items.expr) else {
+            self.bug();
+            return (String::new(), None);
+        };
+        let list = self.expr(&items.expr);
+        let v = self.expr(&value.expr);
+        let cv = self.cty(&vt);
+        let held = self.temp(&cv, &v);
+        let moved = self.temp("void *", "0");
+        let code = self.temp(
+            "uint32_t",
+            &format!("motl_list_add({list}.memory, {list}.p, &{list}.n, &{list}.room, &{held}, sizeof({cv}), &{moved})"),
+        );
+        self.line(&format!("{list}.p = {moved};"));
+        (String::new(), Some(code))
     }
 
     /// `queue_create(capacity: n)` for a `queue of T`: the runtime gets the
@@ -1764,6 +1839,7 @@ impl<'a> Em<'a> {
                     | Type::Handle(_)
                     | Type::Queue(_)
                     | Type::Table(_)
+                    | Type::List(_)
                     | Type::Void
                     | Type::Str
                     | Type::IntLit
@@ -1893,6 +1969,7 @@ impl<'a> Em<'a> {
         for (mode, name, t) in &info.params {
             let c = match (mode, t) {
                 (Mode::Edit, Type::Slice(e)) => self.slice_cty(e, true),
+                (Mode::View, Type::List(_)) => format!("const {} *", self.cty(t)),
                 (Mode::Edit, _) => format!("{} *", self.cty(t)),
                 (Mode::View | Mode::Sink, _) => self.cty(t),
             };
@@ -1928,7 +2005,7 @@ impl<'a> Em<'a> {
         self.fail_of.clear();
         self.locals.clear();
         for (mode, name, t) in &info.params {
-            let ptr = *mode == Mode::Edit && !matches!(t, Type::Slice(_));
+            let ptr = (*mode == Mode::Edit && !matches!(t, Type::Slice(_))) || matches!(t, Type::List(_));
             let mutable_slice = *mode == Mode::Edit && matches!(t, Type::Slice(_));
             self.locals.insert(name.clone(), LocalE { ty: t.clone(), ptr, mutable_slice });
         }

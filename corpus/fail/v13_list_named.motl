@@ -1,0 +1,24 @@
+// expect: error not_assignable 17:23
+// A list is fixed while a slice of it
+// is named.
+function main
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable numbers: list of u64 =
+   list_create(edit memory);
+ list_add(edit items: numbers,
+   value: 1) otherwise
+  exit(code: 3);
+ end otherwise
+ let window: slice of u64 =
+   numbers from 0 until 1;
+ list_add(edit items: numbers,
+   value: 2) otherwise
+  exit(code: 3);
+ end otherwise
+ print_u64(
+   value: length(values: window));
+ region_release(sink memory);
+end function

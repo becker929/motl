@@ -1,0 +1,94 @@
+// expect: exit 0
+// Structs hold lists: an `edit` field
+// lends its list to the struct, which
+// adds to it; a field without `edit`
+// only reads its list.
+struct point
+ across: i64
+ down: i64
+end struct
+
+struct record
+ edit points: list of point
+ scores: list of u64
+ next: u64
+end struct
+
+function main
+ mutable memory: region =
+   region_create(bytes: 256) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable points: list of point =
+   list_create(edit memory);
+ mutable scores: list of u64 =
+   list_create(edit memory);
+ list_add(edit items: scores,
+   value: 5) otherwise
+  exit(code: 3);
+ end otherwise
+ list_add(edit items: scores,
+   value: 9) otherwise
+  exit(code: 3);
+ end otherwise
+ if true then
+  mutable now: record =
+    make record(edit points, scores,
+    next: 0);
+  for place in 0 until 10 do
+   _ = place;
+   step(edit now);
+  end for
+  show(now);
+ end if
+ set down of points at 0 to 77 otherwise
+  exit(code: 4);
+ end otherwise
+ let first: point =
+   points at 0 otherwise
+  exit(code: 4);
+ end otherwise
+ print_i64(value: first.down);
+ print(text: "\n");
+ print_u64(
+   value: list_length(items: points));
+ print(text: "\n");
+ region_release(sink memory);
+end function
+
+// Adds a point made from the next
+// score.
+function step takes edit now: record
+ let count: u64 =
+   list_length(items: now.scores);
+ let place: u64 =
+   remainder(now.next, count);
+ let score: u64 =
+   now.scores at place otherwise
+  trap(reason: "no score");
+ end otherwise
+ let across: i64 = convert score to i64;
+ let down: i64 =
+   convert now.next to i64;
+ list_add(edit items: now.points,
+   value: make point(across,
+   down)) otherwise
+  trap(reason: "no room");
+ end otherwise
+ set now.next to add(now.next, 1);
+end function
+
+// Prints every point of the record.
+function show takes view now: record
+ for place in 0 until list_length(
+   items: now.points) do
+  let across: i64 =
+    across of now.points at place;
+  print_i64(value: across);
+  print(text: ",");
+  print_i64(
+    value: down of now.points at place);
+  print(text: " ");
+ end for
+ print(text: "\n");
+end function

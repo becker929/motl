@@ -1,0 +1,5 @@
+// expect: error slice_position 4:30
+// A list never holds lists.
+function main
+  takes view values: list of list of u8
+end function

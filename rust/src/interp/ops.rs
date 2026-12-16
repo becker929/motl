@@ -180,6 +180,7 @@ pub fn shared(name: &str, t: &Type, args: &[Value]) -> Op<Value> {
         | Type::Handle(_)
         | Type::Queue(_)
         | Type::Table(_)
+        | Type::List(_)
         | Type::Void
         | Type::Str
         | Type::IntLit

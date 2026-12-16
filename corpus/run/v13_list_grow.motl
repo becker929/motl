@@ -1,0 +1,42 @@
+// expect: exit 0
+// A list grows past its first room of
+// 8 values, then is read by index,
+// shortened and added to again.
+function main
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable numbers: list of u64 =
+   list_create(edit memory);
+ print_u64(
+   value: list_length(items: numbers));
+ print(text: "\n");
+ for place in 0 until 20 do
+  list_add(edit items: numbers,
+    value: multiply(place,
+    place)) otherwise
+   exit(code: 3);
+  end otherwise
+ end for
+ let count: u64 =
+   list_length(items: numbers);
+ for place in 0 until count do
+  print_u64(value: numbers at place);
+  print(text: " ");
+ end for
+ print(text: "\n");
+ list_shorten(edit items: numbers,
+   length: 3);
+ list_add(edit items: numbers,
+   value: 7) otherwise
+  exit(code: 3);
+ end otherwise
+ for place in 0 until list_length(
+   items: numbers) do
+  print_u64(value: numbers at place);
+  print(text: " ");
+ end for
+ print(text: "\n");
+ region_release(sink memory);
+end function

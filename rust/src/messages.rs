@@ -542,6 +542,12 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "syntax.list_of",
+        message: r#"Expected `of` after `list`, found ${found}."#,
+        help: r#"A list type names the type of its values: `list of u64`."#,
+        names: false,
+    },
+    Template {
         key: "syntax.type_after_dot",
         message: r#"Expected a type name after `.`, found ${found}."#,
         help: r#"A type from another module is written `module.name`, like `http.request`."#,
@@ -940,7 +946,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "view_outside_header.field",
         message: r#"A struct's field takes no `view`."#,
-        help: r#"Write the field `name: type`. A field isn't a parameter: only a slice field its struct changes says a mode, `edit`."#,
+        help: r#"Write the field `name: type`. A field isn't a parameter: only a slice or list field its struct changes says a mode, `edit`."#,
         names: false,
     },
     Template {
@@ -1304,6 +1310,18 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "not_assignable.list",
+        message: r#"`${name}` is a list, so it can't be set to another list."#,
+        help: r#"A list changes through its built-ins: `list_add(edit items: ${name}, value: value) otherwise ...`, `list_shorten(edit items: ${name}, length: 0);`, or `set ${name} at index to value;`."#,
+        names: false,
+    },
+    Template {
+        key: "not_assignable.list_field",
+        message: r#"`${field}` is a list field of `${struct}` without `edit`, so the list can't change through it."#,
+        help: r#"Declare the field `edit ${field}: list of ...` and give it with `edit` in the `make`."#,
+        names: false,
+    },
+    Template {
         key: "not_assignable.arm_binding",
         message: r#"`${name}` is the data of the variant this `when` matched, so it can't change."#,
         help: r#"Copy the field you need into a variable first: `mutable value: f64 = ${name}.field;`."#,
@@ -1659,8 +1677,8 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "mode_mismatch.field_edit",
-        message: r#"Only a slice field can be `edit`, and `${field}` is not a slice."#,
-        help: r#"Remove `edit`. A field that isn't a slice changes when the struct does."#,
+        message: r#"Only a slice or list field can be `edit`, and `${field}` is neither."#,
+        help: r#"Remove `edit`. A field that isn't a slice or a list changes when the struct does."#,
         names: false,
     },
     Template {
@@ -1743,20 +1761,38 @@ pub const TEMPLATES: &[Template] = &[
     },
     Template {
         key: "slice_position.holder",
-        message: r#"`${type}` holds a slice, so it can only be the type of a parameter, a `let` or a `mutable`."#,
+        message: r#"`${type}` holds a slice or a list, so it can only be the type of a parameter, a `let` or a `mutable`."#,
         help: r#"A struct can never outlive what was passed into it by `view` or `edit`. Pass it to a function, or keep the values in a struct without slices."#,
         names: false,
     },
     Template {
         key: "slice_position.make",
-        message: r#"`${struct}` holds a slice, so it can only be made as the value of a `let` or `mutable`."#,
+        message: r#"`${struct}` holds a slice or a list, so it can only be made as the value of a `let` or `mutable`."#,
         help: r#"Name it first: `mutable now: ${struct} = make ${struct}(...);`. Then pass `now`."#,
         names: false,
     },
     Template {
         key: "slice_position.holder_copy",
-        message: r#"`${type}` holds a slice, so it can't be copied: a `let` or `mutable` of it takes a `make`."#,
+        message: r#"`${type}` holds a slice or a list, so it can't be copied: a `let` or `mutable` of it takes a `make`."#,
         help: r#"Pass the struct itself to the function that needs it. Or make a new one from the same slices."#,
+        names: false,
+    },
+    Template {
+        key: "slice_position.list",
+        message: r#"A list type can only be the type of a parameter, a struct's field, or a `mutable` that holds `list_create`."#,
+        help: r#"A list lives in a region and is never copied. Make one, `mutable names: list of u64 = list_create(edit memory);`, and pass it on: `takes edit names: list of u64`."#,
+        names: false,
+    },
+    Template {
+        key: "slice_position.list_create",
+        message: r#"`list_create` gives a list that only a `mutable` declared `list of T` can hold."#,
+        help: r#"Make it into a variable first: `mutable names: list of u64 = list_create(edit memory);`. Then pass `names`."#,
+        names: false,
+    },
+    Template {
+        key: "slice_position.list_copy",
+        message: r#"A `mutable` declared as a list takes `list_create(...)`, so a list is never copied."#,
+        help: r#"Make a new list, `mutable names: list of u64 = list_create(edit memory);`, and pass the old one where it is needed: `takes view names: list of u64`."#,
         names: false,
     },
     Template {
@@ -1925,6 +1961,12 @@ pub const TEMPLATES: &[Template] = &[
         key: "handle_used_after_close.slice",
         message: r#"`${name}` was taken from `${region}`, which was released on line ${line}."#,
         help: r#"A slice's memory goes with its region. Use `${name}` before releasing `${region}`, and never pass both to one call."#,
+        names: false,
+    },
+    Template {
+        key: "handle_used_after_close.list",
+        message: r#"`${name}` is a list of `${region}`, which was released on line ${line}."#,
+        help: r#"A list's memory goes with its region. Use `${name}` before releasing `${region}`, and never pass both to one call."#,
         names: false,
     },
     Template {
@@ -2291,6 +2333,12 @@ pub const TEMPLATES: &[Template] = &[
         key: "together_call.builtin",
         message: r#"`${name}` is a built-in, and a `together` block runs only functions you write."#,
         help: r#"Each call in a `together` block runs a function of yours on its own thread. Put the work in a function with no result and no `fails`, and call that function in the block."#,
+        names: false,
+    },
+    Template {
+        key: "together_call.list",
+        message: r#"`${name}` can grow, so it can't go `edit` to a call in a `together` block."#,
+        help: r#"A list grows by taking memory from its region, and two threads must never take from one region at once. Add to the list before or after the block; a thread may read it without `edit`."#,
         names: false,
     },
     Template {

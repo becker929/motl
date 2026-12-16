@@ -1,0 +1,10 @@
+// expect: error slice_position 5:11
+// A list is never a result.
+function pick
+  takes edit numbers: list of u64
+  returns list of u64
+ return numbers;
+end function
+
+function main
+end function

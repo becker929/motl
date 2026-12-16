@@ -1,0 +1,2 @@
+error: together_call at 12:11: `numbers` can grow, so it can't go `edit` to a call in a `together` block.
+  help: A list grows by taking memory from its region, and two threads must never take from one region at once. Add to the list before or after the block; a thread may read it without `edit`.

@@ -124,6 +124,7 @@ impl Printer {
             TypeExprKind::Optional(inner) => self.node(&["optional", &pos], |p| p.ty(inner)),
             TypeExprKind::Queue(inner) => self.node(&["queue", &pos], |p| p.ty(inner)),
             TypeExprKind::Table(inner) => self.node(&["table", &pos], |p| p.ty(inner)),
+            TypeExprKind::List(inner) => self.node(&["list", &pos], |p| p.ty(inner)),
             TypeExprKind::Named { module, name, name_pos } => match module {
                 Some((module, _)) => self.line(&["name", &pos, &format!("{module}.{name}"), &at(*name_pos)]),
                 None => self.line(&["name", &pos, name]),

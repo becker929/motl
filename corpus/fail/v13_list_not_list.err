@@ -1,0 +1,2 @@
+error: type_mismatch at 6:23: Argument 1 of `list_add` must be a list, but this is `array 4 of u64`.
+  help: It is written `list_add takes edit items: list of T, view value: T fails memory_error`.

@@ -18,7 +18,7 @@ constant_decl = "constant" IDENT ":" type "=" expr ";" ;
 test_decl     = "test" STRING { statement } "end" "test" ;
 
 type          = "array" [ INT ] "of" type | "slice" "of" type | "optional" type | "queue" "of" type | "table" "of" type
-              | IDENT [ "." IDENT ] ;
+              | "list" "of" type | IDENT [ "." IDENT ] ;
 
 statement     = fail_stmt | fail_free ;
 let_stmt      = "let" IDENT ":" type "=" expr ( ";" | handler ) ;

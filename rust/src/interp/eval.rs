@@ -108,6 +108,7 @@ pub struct Queue {
 /// it: its newest block's size and how much of that is taken, the first
 /// block's size, and every block's together. The memory itself is made
 /// only when it is taken, as the values of the slice.
+#[derive(Clone, Copy)]
 pub struct Region {
     pub size: u64,
     pub used: u64,
@@ -181,6 +182,10 @@ pub enum Pending<'p> {
 pub enum Shape {
     Array,
     Slice(usize, usize),
+    /// A list, with its room and its region (SPEC.md section 9.11).
+    List(u64, usize),
+    /// The value itself: a list lent whole to an `edit` field.
+    Whole,
 }
 
 /// An `edit` place lent to a call, to be given back when it returns.
@@ -564,6 +569,15 @@ impl<'p> Machine<'p> {
         for ((name, _, value), (mode, _)) in fields.iter().zip(modes) {
             let k = names.iter().position(|(n, _)| n == name).ok_or_else(|| bug(value.pos))?;
             let slice = matches!(names.get(k).map(|n| &n.1), Some(Type::Slice(_)));
+            let list = matches!(names.get(k).map(|n| &n.1), Some(Type::List(_)));
+            if let (ExprKind::Path(path), true, Mode::Edit) = (&value.kind, list, *mode) {
+                // an `edit` list field holds the list itself until the view's block ends
+                let place = self.place(f, path, path.parts.len())?;
+                let v = self.take(f, &place, value.pos)?;
+                loans.push((k, place, Shape::Whole));
+                *values.get_mut(k).ok_or_else(|| bug(value.pos))? = v;
+                continue;
+            }
             let path = if let (ExprKind::Path(path), true) = (&value.kind, slice) { Some(path) } else { None };
             let v = match (path, *mode == Mode::Edit) {
                 (Some(path), true) => {
@@ -639,6 +653,7 @@ impl<'p> Machine<'p> {
                 | Value::Choice(..)
                 | Value::Array(_)
                 | Value::Slice(..)
+                | Value::List(..)
                 | Value::Struct(..)
                 | Value::Handle(_)
                 | Value::Void => Err(bug(init.pos)),
@@ -1074,6 +1089,7 @@ fn into_view(v: Value, lo: usize, hi: usize) -> Option<(Value, Shape)> {
         Value::Slice(all, start, end) => {
             Some((Value::Slice(all, start.checked_add(lo)?, start.checked_add(hi)?), Shape::Slice(start, end)))
         }
+        Value::List(all, room, memory) => Some((Value::Slice(all, lo, hi), Shape::List(room, memory))),
         Value::Int(_)
         | Value::F32(_)
         | Value::F64(_)
@@ -1088,10 +1104,15 @@ fn into_view(v: Value, lo: usize, hi: usize) -> Option<(Value, Shape)> {
 
 /// The array or slice a view was made from, with the view's elements.
 fn from_view(v: Value, shape: Shape) -> Option<Value> {
+    if let Shape::Whole = shape {
+        return Some(v);
+    }
     let Value::Slice(all, _, _) = v else { return None };
     match shape {
         Shape::Array => Some(Value::Array(all)),
         Shape::Slice(start, end) => Some(Value::Slice(all, start, end)),
+        Shape::List(room, memory) => Some(Value::List(all, room, memory)),
+        Shape::Whole => None,
     }
 }
 

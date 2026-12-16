@@ -222,6 +222,8 @@ pub enum TypeExprKind {
     Queue(Box<TypeExpr>),
     /// `table of T` (SPEC.md section 9.10)
     Table(Box<TypeExpr>),
+    /// `list of T` (SPEC.md section 9.11)
+    List(Box<TypeExpr>),
     Named { module: Option<(String, Pos)>, name: String, name_pos: Pos },
 }
 

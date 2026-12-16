@@ -86,6 +86,7 @@ syntax.array_of: Write the length, then `of` and the element type: `array 16 of 
 syntax.slice_of: A slice type names its element type: `slice of u8`.
 syntax.queue_of: A queue type names the type of its messages: `queue of u64`.
 syntax.table_of: A table type names the type of its values, which are found by byte keys: `table of u32`.
+syntax.list_of: A list type names the type of its values: `list of u64`.
 syntax.type_after_dot: A type from another module is written `module.name`, like `http.request`.
 syntax.struct_name: A struct lists one field per line and closes with `end struct`: `struct point`, then `east: i64`, then `end struct`.
 syntax.field_first: Each field is on its own line, written `name: type`. A struct has at least one field.
@@ -152,7 +153,7 @@ syntax.argument: An argument is a value, or a parameter's name and a value: `add
 syntax.mode_value: Write `${kw}` before the variable you pass: `fill_buffer(${kw} buffer: bytes);`.
 syntax.mode_after_label: Write `${kw} ${label}: value`. The mode comes first, as in a parameter: `${kw} ${label}: buffer`.
 view_outside_header: Pass the value with no mode: it goes to a `view` parameter. A call writes only `edit` and `sink`, the modes that can change the caller's variable.
-view_outside_header.field: Write the field `name: type`. A field isn't a parameter: only a slice field its struct changes says a mode, `edit`.
+view_outside_header.field: Write the field `name: type`. A field isn't a parameter: only a slice or list field its struct changes says a mode, `edit`.
 syntax.call_after: Separate arguments with commas and close the call with `)`.
 syntax.convert_to: Write the value, then the type: `${kw} count to u8`.
 syntax.array_paren: An array value lists its elements in parentheses: `array(1, 2, 3)`.

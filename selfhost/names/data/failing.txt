@@ -1,4 +1,5 @@
 copy_bytes: format_error
+list_add: memory_error
 write_standard_output: io_error
 read_standard_input: input_error
 file_open_read: file_error

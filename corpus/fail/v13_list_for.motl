@@ -1,0 +1,14 @@
+// expect: error type_mismatch 10:15
+// A list is walked by index.
+function main
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable numbers: list of u64 =
+   list_create(edit memory);
+ for value in numbers do
+  print_u64(value);
+ end for
+ region_release(sink memory);
+end function

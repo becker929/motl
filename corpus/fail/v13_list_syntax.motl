@@ -1,0 +1,4 @@
+// expect: error syntax_error 3:39
+// A list type says `of`.
+function main takes view values: list u8
+end function

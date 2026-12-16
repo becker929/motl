@@ -1,0 +1,20 @@
+// expect: trap bounds
+// A list can't be shortened to more
+// values than it holds.
+function main
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable numbers: list of u8 =
+   list_create(edit memory);
+ list_add(edit items: numbers,
+   value: 1) otherwise
+  exit(code: 3);
+ end otherwise
+ print(text: "one\n");
+ list_shorten(edit items: numbers,
+   length: 2);
+ print(text: "two\n");
+ region_release(sink memory);
+end function
