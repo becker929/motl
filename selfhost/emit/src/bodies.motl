@@ -797,9 +797,19 @@ public function handled_value
    place: found.start);
  let type: u64 =
    operands.type_at(edit check, node);
+ // A call that fails has its handler,
+ // whatever it returns; else an
+ // optional's handler is for `none`.
+ let failing: bool =
+   and(
+   equal(found.kind,
+   nodes.node_kind.call),
+   operands.is_failing_call(edit check,
+   found));
  let maybe_none: bool =
+   and(not(failing),
    store.is_form(edit check, type,
-   form: program.type_form.optional_form);
+   form: program.type_form.optional_form));
  if and(
    ends_in_index(edit check, found),
    not(maybe_none)) then

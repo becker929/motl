@@ -1,0 +1,39 @@
+// expect: exit 0
+// A call that can fail and returns an
+// optional: its handler is the call's,
+// and the optional is kept whole
+// (SPEC.md section 8.3).
+choice problem
+ too_big
+end choice
+
+function half takes view value: u64
+  returns optional u64 fails problem
+ if greater(value, 100) then
+  fail problem.too_big;
+ end if
+ if equal(remainder(value, 2), 1) then
+  return none;
+ end if
+ return some divide_truncate(value, 2);
+end function
+
+function show takes view value: u64
+ let found: optional u64 =
+   half(value) otherwise
+  print(text: "too big\n");
+  return;
+ end otherwise
+ let whole: u64 = found otherwise
+  print(text: "odd\n");
+  return;
+ end otherwise
+ print_u64(value: whole);
+ print(text: "\n");
+end function
+
+function main
+ show(value: 8);
+ show(value: 7);
+ show(value: 200);
+end function
