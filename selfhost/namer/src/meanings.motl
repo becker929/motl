@@ -1,0 +1,534 @@
+// meanings: the synonyms of a glossary,
+// and its clashes with the glossaries
+// read before it (SPEC.md section
+// 12.3), as rust/src/package.rs finds
+// them. motlc names says only the code,
+// so these say only whether one is
+// there.
+use front.words;
+use config;
+use names.lexicon;
+use names.program;
+
+// A word of a glossary and what it
+// means, on one line, in text.
+struct entry
+ word: program.range
+ meaning: program.range
+end struct
+
+// The entry on line, which is one.
+function entry_of
+  takes view text: slice of u8,
+  view line: config.line_at
+  returns entry
+ let word: program.range =
+   config.glossary_word(text, line);
+ let meaning: program.range =
+   make program.range(
+   first: add(word.last, 2),
+   last: line.last);
+ return make entry(word, meaning);
+end function
+
+// The line before the first of run.
+function before_first
+  takes view run: program.range
+  returns config.line_at
+ return make config.line_at(
+   first: run.first, last: run.first,
+   count: 0);
+end function
+
+// Whether line is an entry for word.
+function is_entry_for
+  takes view text: slice of u8,
+  view line: config.line_at,
+  view word: program.range returns bool
+ if not(
+   config.is_setting(text, line)) then
+  return false;
+ end if
+ let other: program.range =
+   config.glossary_word(text, line);
+ return config.same_run(text,
+   one: other, another: word);
+end function
+
+// Whether the glossary at run has a
+// synonym: a meaning that is one word
+// of the package, or the same text as
+// another word's meaning, in it or in a
+// lexicon the package uses.
+public function has_synonym
+  takes view text: slice of u8,
+  view run: program.range,
+  view found: config.settings
+  returns bool
+ mutable here: config.line_at =
+   before_first(run);
+ while less(here.last, run.last) do
+  set here to config.next_line(text,
+    run, after: here);
+  if is_synonym(text, run, found,
+    line: here) then
+   return true;
+  end if
+ end while
+ return false;
+end function
+
+// Whether line of the glossary at run
+// is
+// an entry that is a synonym. An entry
+// for a plural of a listed word isn't
+// checked.
+function is_synonym
+  takes view text: slice of u8,
+  view run: program.range,
+  view found: config.settings,
+  view line: config.line_at returns bool
+ if not(
+   config.is_setting(text, line)) then
+  return false;
+ end if
+ let one: entry = entry_of(text, line);
+ if is_plural(text, run, found,
+   part: one.word) then
+  return false;
+ end if
+ let single: bool =
+   is_one_word(text, part: one.meaning);
+ let known: bool =
+   is_word(text, run, found,
+   part: one.meaning);
+ if and(single, known) then
+  return true;
+ end if
+ if same_in_glossary(text, run, found,
+   one) then
+  return true;
+ end if
+ return same_in_lexicon(text, found,
+   one);
+end function
+
+// Whether part is one word: a lowercase
+// letter, then lowercase letters and
+// digits.
+function is_one_word
+  takes view text: slice of u8,
+  view part: program.range returns bool
+ if equal(part.first, part.last) then
+  return false;
+ end if
+ let first_letter: u8 =
+   config.byte_of(text,
+   place: part.first);
+ if not(
+   config.is_lower(
+   letter: first_letter)) then
+  return false;
+ end if
+ for place in part.first until part.last
+   do
+  let letter: u8 =
+    config.byte_of(text, place);
+  let good: bool =
+    or(config.is_lower(letter),
+    config.is_digit(letter));
+  if not(good) then
+   return false;
+  end if
+ end for
+ return true;
+end function
+
+// Whether part is a word of the
+// package: listed, or the plural of a
+// listed word.
+function is_word
+  takes view text: slice of u8,
+  view run: program.range,
+  view found: config.settings,
+  view part: program.range returns bool
+ if is_listed(text, run, found,
+   part) then
+  return true;
+ end if
+ return is_plural(text, run, found,
+   part);
+end function
+
+// Whether part is a listed word and
+// `s`,
+// the word two letters or more.
+function is_plural
+  takes view text: slice of u8,
+  view run: program.range,
+  view found: config.settings,
+  view part: program.range returns bool
+ let size: u64 =
+   subtract(part.last, part.first);
+ if less(size, 3) then
+  return false;
+ end if
+ let stem_last: u64 =
+   subtract(part.last, 1);
+ if not(
+   config.byte_is(text,
+   place: stem_last, letter: 's')) then
+  return false;
+ end if
+ let stem: program.range =
+   make program.range(first: part.first,
+   last: stem_last);
+ return is_listed(text, run, found,
+   part: stem);
+end function
+
+// Whether part is listed in a lexicon
+// the package uses, core too, or in its
+// glossary, at run.
+function is_listed
+  takes view text: slice of u8,
+  view run: program.range,
+  view found: config.settings,
+  view part: program.range returns bool
+ let index: u64 =
+   words.find_word(list: lexicon.words,
+   text, first: part.first,
+   last: part.last);
+ let listed: bool =
+   not_equal(index, words.missing);
+ if and(listed,
+   is_used(found, index)) then
+  return true;
+ end if
+ return in_glossary(text, run,
+   word: part);
+end function
+
+// Whether the lexicon of word number
+// index is used by the package: core,
+// or a lexicon it lists.
+function is_used
+  takes view found: config.settings,
+  view index: u64 returns bool
+ let owner: u8 =
+   lexicon.lexicon_of at index otherwise
+  return false;
+ end otherwise
+ if equal(owner, 0) then
+  return true;
+ end if
+ let place: u64 = convert owner to u64;
+ let used: bool =
+   found.lexicons at place otherwise
+  return false;
+ end otherwise
+ return used;
+end function
+
+// Whether the glossary at run defines
+// word.
+function in_glossary
+  takes view text: slice of u8,
+  view run: program.range,
+  view word: program.range returns bool
+ mutable here: config.line_at =
+   before_first(run);
+ while less(here.last, run.last) do
+  set here to config.next_line(text,
+    run, after: here);
+  if is_entry_for(text, line: here,
+    word) then
+   return true;
+  end if
+ end while
+ return false;
+end function
+
+// Whether another word of the glossary
+// at run has one's meaning.
+function same_in_glossary
+  takes view text: slice of u8,
+  view run: program.range,
+  view found: config.settings,
+  view one: entry returns bool
+ mutable here: config.line_at =
+   before_first(run);
+ while less(here.last, run.last) do
+  set here to config.next_line(text,
+    run, after: here);
+  if is_other_same(text, run, found,
+    one, line: here) then
+   return true;
+  end if
+ end while
+ return false;
+end function
+
+// Whether line is an entry for another
+// word with one's meaning, not for a
+// plural of a listed word.
+function is_other_same
+  takes view text: slice of u8,
+  view run: program.range,
+  view found: config.settings,
+  view one: entry,
+  view line: config.line_at returns bool
+ if not(
+   config.is_setting(text, line)) then
+  return false;
+ end if
+ let other: entry =
+   entry_of(text, line);
+ if config.same_run(text, one: one.word,
+   another: other.word) then
+  return false;
+ end if
+ if is_plural(text, run, found,
+   part: other.word) then
+  return false;
+ end if
+ return config.same_run(text,
+   one: one.meaning,
+   another: other.meaning);
+end function
+
+// Whether another word of a lexicon the
+// package uses has one's meaning.
+function same_in_lexicon
+  takes view text: slice of u8,
+  view found: config.settings,
+  view one: entry returns bool
+ let size: u64 =
+   length(values: lexicon.meanings);
+ mutable start: u64 = 0;
+ mutable line: u64 = 0;
+ while less(start, size) do
+  let after: u64 = line_end(start);
+  let same: bool =
+    words.same_bytes(
+    list: lexicon.meanings, start,
+    after, text,
+    first: one.meaning.first,
+    last: one.meaning.last);
+  if and(same,
+    is_other_word(text, found, one,
+    line)) then
+   return true;
+  end if
+  set start to add(after, 1);
+  set line to add(line, 1);
+ end while
+ return false;
+end function
+
+// Where the line of lexicon.meanings at
+// start ends: at its line break.
+function line_end takes view start: u64
+  returns u64
+ let size: u64 =
+   length(values: lexicon.meanings);
+ mutable after: u64 = start;
+ while less(after, size) do
+  let letter: u8 =
+    lexicon.meanings at after otherwise
+   return size;
+  end otherwise
+  if equal(letter, '\n') then
+   return after;
+  end if
+  set after to add(after, 1);
+ end while
+ return size;
+end function
+
+// Whether line of lexicon.meanings is
+// the meaning of a word other than
+// one's, in a lexicon the package uses,
+// and not of a plural of a word of the
+// lexicons.
+function is_other_word
+  takes view text: slice of u8,
+  view found: config.settings,
+  view one: entry, view line: u64
+  returns bool
+ let place: u16 =
+   lexicon.meaning_words at line otherwise
+  return false;
+ end otherwise
+ let index: u64 = convert place to u64;
+ if not(is_used(found, index)) then
+  return false;
+ end if
+ let start: u64 =
+   words.word_start(list: lexicon.words,
+   place: index);
+ let after: u64 =
+   words.word_end(list: lexicon.words,
+   start);
+ let same: bool =
+   words.same_bytes(list: lexicon.words,
+   start, after, text,
+   first: one.word.first,
+   last: one.word.last);
+ if same then
+  return false;
+ end if
+ return not(
+   is_lexicon_plural(start, after));
+end function
+
+// Whether the word of lexicon.words
+// from
+// start until after is a word of it and
+// `s`, the word two letters or more.
+function is_lexicon_plural
+  takes view start: u64, view after: u64
+  returns bool
+ if less(subtract(after, start), 3) then
+  return false;
+ end if
+ let stem_last: u64 =
+   subtract(after, 1);
+ let letter: u8 =
+   lexicon.words at stem_last otherwise
+  return false;
+ end otherwise
+ if not_equal(letter, 's') then
+  return false;
+ end if
+ let index: u64 =
+   words.find_word(list: lexicon.words,
+   text: lexicon.words, first: start,
+   last: stem_last);
+ return not_equal(index, words.missing);
+end function
+
+// Whether a word of the glossary at run
+// has other meanings in the glossary at
+// other: a word clash.
+public function clashes
+  takes view text: slice of u8,
+  view run: program.range,
+  view other: program.range returns bool
+ mutable here: config.line_at =
+   before_first(run);
+ while less(here.last, run.last) do
+  set here to config.next_line(text,
+    run, after: here);
+  if word_clashes(text, run, other,
+    line: here) then
+   return true;
+  end if
+ end while
+ return false;
+end function
+
+// Whether line is an entry whose word
+// is in the glossary at other too, with
+// other meanings than in the glossary
+// at run.
+function word_clashes
+  takes view text: slice of u8,
+  view run: program.range,
+  view other: program.range,
+  view line: config.line_at returns bool
+ if not(
+   config.is_setting(text, line)) then
+  return false;
+ end if
+ let word: program.range =
+   config.glossary_word(text, line);
+ if not(
+   in_glossary(text, run: other,
+   word)) then
+  return false;
+ end if
+ let here_found: bool =
+   all_meanings_in(text, run,
+   into: other, word);
+ let other_found: bool =
+   all_meanings_in(text, run: other,
+   into: run, word);
+ return not(
+   and(here_found, other_found));
+end function
+
+// Whether every meaning word has in the
+// glossary at run is one it has in the
+// glossary at into.
+function all_meanings_in
+  takes view text: slice of u8,
+  view run: program.range,
+  view into: program.range,
+  view word: program.range returns bool
+ mutable here: config.line_at =
+   before_first(run);
+ while less(here.last, run.last) do
+  set here to config.next_line(text,
+    run, after: here);
+  if is_missing(text, into, line: here,
+    word) then
+   return false;
+  end if
+ end while
+ return true;
+end function
+
+// Whether line is an entry for word
+// whose meaning the glossary at into
+// doesn't give it.
+function is_missing
+  takes view text: slice of u8,
+  view into: program.range,
+  view line: config.line_at,
+  view word: program.range returns bool
+ if not(
+   is_entry_for(text, line, word)) then
+  return false;
+ end if
+ let one: entry = entry_of(text, line);
+ return not(
+   has_entry(text, run: into, one));
+end function
+
+// Whether the glossary at run has one's
+// word with one's meaning.
+function has_entry
+  takes view text: slice of u8,
+  view run: program.range,
+  view one: entry returns bool
+ mutable here: config.line_at =
+   before_first(run);
+ while less(here.last, run.last) do
+  set here to config.next_line(text,
+    run, after: here);
+  if is_same_entry(text, one,
+    line: here) then
+   return true;
+  end if
+ end while
+ return false;
+end function
+
+// Whether line is an entry with one's
+// word and one's meaning.
+function is_same_entry
+  takes view text: slice of u8,
+  view one: entry,
+  view line: config.line_at returns bool
+ if not(
+   is_entry_for(text, line,
+   word: one.word)) then
+  return false;
+ end if
+ let other: entry =
+   entry_of(text, line);
+ return config.same_run(text,
+   one: one.meaning,
+   another: other.meaning);
+end function

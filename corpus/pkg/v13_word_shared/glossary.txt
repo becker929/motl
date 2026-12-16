@@ -1,0 +1,5 @@
+# The same meanings as the library's,
+# in another order: one meaning in the
+# program.
+gizmo: a tool that counts
+gizmo: a small device

@@ -1,0 +1,10 @@
+// A library whose glossary word gizmo
+// has two meanings.
+public function gizmo_count returns u64
+ return 3;
+end function
+
+test "a gizmo counts three"
+ expect_equal(got: gizmo_count(),
+   expected: 3);
+end test

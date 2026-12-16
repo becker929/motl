@@ -1,0 +1,3 @@
+# Two words with one meaning.
+gizmo: a small device
+widget: a small device

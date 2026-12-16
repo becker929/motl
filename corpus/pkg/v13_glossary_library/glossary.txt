@@ -1,0 +1,5 @@
+# Words this library shares with the
+# programs that use it (SPEC.md section
+# 12.3): each must mean the same there.
+gizmo: a small device
+gizmo: a tool that counts

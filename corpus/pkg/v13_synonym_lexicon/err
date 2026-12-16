@@ -1,0 +1,2 @@
+error: synonym at glossary.txt:3:8: `gizmo` means the same as `item` in the lexicon `core`: "one thing in a collection".
+  help: Use `item` in names instead of `gizmo`, and take this line out. If they differ, say how in the definition.

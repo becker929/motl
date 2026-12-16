@@ -17,6 +17,8 @@ public choice stop
  bad_config
  bad_whitespace
  bad_module_name
+ synonym
+ word_clash
  problem
 end choice
 
@@ -47,7 +49,7 @@ constant required_keys: u64 = 4;
 // One line of a file: where it starts
 // and ends in text, and how many
 // lines it ends.
-struct line_at
+public struct line_at
  first: u64
  last: u64
  count: u64
@@ -103,7 +105,7 @@ end function
 // The line after the one before, in
 // run: its first byte and the one past
 // its last, before its line break.
-function next_line
+public function next_line
   takes view text: slice of u8,
   view run: program.range,
   view after: line_at returns line_at
@@ -152,7 +154,7 @@ end function
 
 // Whether a line says something: it is
 // neither empty nor a comment.
-function is_setting
+public function is_setting
   takes view text: slice of u8,
   view line: line_at returns bool
  if equal(line.first, line.last) then
@@ -833,7 +835,7 @@ end function
 // The word a glossary line defines, or
 // an empty run if the line isn't
 // `word: meaning`.
-function glossary_word
+public function glossary_word
   takes view text: slice of u8,
   view line: line_at
   returns program.range

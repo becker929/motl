@@ -1,0 +1,7 @@
+// A name made of a plural that the
+// glossary lists.
+function main
+ let gizmos: u64 = 2;
+ print_u64(value: gizmos);
+ print(text: "\n");
+end function

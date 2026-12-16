@@ -1,0 +1,4 @@
+# A plural of a listed word, with the
+# word's meaning: it isn't checked.
+gizmo: a small device
+gizmos: a small device

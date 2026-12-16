@@ -32,7 +32,9 @@ line; in a body, a local misspelled, declared twice, never read, never
 set or no longer declared, and a field or variant misspelled; in a
 package, a `use` line unknown, unused, twice or making a cycle, an item
 made non-public or removed, a module named with a keyword, the package's
-name misspelled, and a module's body broken as above.
+name misspelled, and a module's body broken as above; and a glossary
+changed to hold a synonym, a word that clashes with a used package's, or
+one shared with the same meanings.
 """
 import concurrent.futures
 import os
@@ -181,8 +183,17 @@ def lexicon_text():
     text += words_constant('The lexicons: core first.', 'lexicon_names', names)
     text += words_constant('Every word, in byte order.', 'words', ordered)
     text += ('// The lexicon of each word, by its place in lexicon_names.\n'
-             'public constant lexicon_of: array of u8 = array(%s);\n'
+             'public constant lexicon_of: array of u8 = array(%s);\n\n'
              % ', '.join(str(names.index(words[w][0])) for w in ordered))
+    meanings = lexicon.meanings()
+    joined = ''.join(d + '\n' for _, _, _, d in meanings)
+    text += ('// What each word means: a line for each\n// meaning, by word, for the synonyms\n'
+             '// of glossaries (SPEC.md section 12.3).\n'
+             'public constant meanings: array of u8 = bytes_of(text: %s);\n\n'
+             % selfhost_front.quoted(joined).replace('\\u{a}', '\\n'))
+    text += ('// The word of each line of meanings, by\n// its place in words.\n'
+             'public constant meaning_words: array of u16 = array(%s);\n'
+             % ', '.join(str(ordered.index(w)) for w, _, _, _ in meanings))
     return formatted(text)
 
 
@@ -388,6 +399,67 @@ def package_mutants(path, index, seed, out):
     return made
 
 
+GLOSSARY_ENTRY = re.compile(r'^([a-z][a-z0-9]*): (.+)$', re.M)
+
+
+def glossary_mutants(path, index, seed, out):
+    """Copies of the package at path, in out, with its glossary changed
+    (SPEC.md section 12.3): a meaning made a word of core, another
+    entry's meaning or a core word's meaning; an entry added for a plural
+    with its word's meaning; and, in selfhost, a word of a used package
+    added with another meaning or with the same ones. A package that uses
+    others is copied with the folder it is in."""
+    gloss = os.path.join(path, 'glossary.txt')
+    if not os.path.isfile(gloss):
+        return []
+    with open(gloss, encoding='utf-8') as f:
+        text = f.read()
+    entries = GLOSSARY_ENTRY.findall(text)
+    if not entries:
+        return []
+    with open(os.path.join(path, 'motl.toml'), encoding='utf-8') as f:
+        toml = f.read()
+    uses = re.findall(r'"(\.\./[a-z0-9_/]+)"', toml)
+    rng = random.Random('glossary %d %d' % (seed, index))
+    core = [(w, d) for w, name, _, d in lexicon.meanings() if name == 'core']
+    made = []
+
+    def keep(kind, new):
+        copy = os.path.join(out, '%04d-glossary-%s' % (index, kind))
+        if uses:
+            shutil.copytree(os.path.dirname(path), copy)
+            target = os.path.join(copy, os.path.basename(path))
+        else:
+            shutil.copytree(path, copy)
+            target = copy
+        with open(os.path.join(target, 'glossary.txt'), 'w', encoding='utf-8', newline='') as f:
+            f.write(new)
+        made.append(target)
+
+    def with_meaning(word, meaning):
+        return re.sub(r'^%s: .*$' % word, lambda _: '%s: %s' % (word, meaning), text, count=1, flags=re.M)
+    word, _ = rng.choice(entries)
+    keep('word', with_meaning(word, rng.choice(core)[0]))
+    other = rng.choice(entries)
+    keep('same', with_meaning(word, other[1]))
+    keep('lexicon', with_meaning(word, rng.choice(core)[1]))
+    plural, meaning = rng.choice(entries)
+    keep('plural', text + '%ss: %s\n' % (plural, meaning))
+    for folder in uses:
+        used = os.path.join(path, folder, 'glossary.txt')
+        if not os.path.isfile(used):
+            continue
+        with open(used, encoding='utf-8') as f:
+            theirs = GLOSSARY_ENTRY.findall(f.read())
+        if theirs:
+            shared, _ = rng.choice(theirs)
+            same = ''.join('%s: %s\n' % e for e in theirs if e[0] == shared)
+            keep('clash', text + '%s: %s\n' % (shared, 'a meaning of its own here'))
+            keep('shared', text + same)
+            break
+    return made
+
+
 def run(args):
     done = subprocess.run(args, capture_output=True)
     return done.stdout, done.stderr, done.returncode
@@ -449,6 +521,7 @@ def main(argv):
     folders = packages()
     for index, path in enumerate(folders):
         made += package_mutants(path, index, seed, scratch)
+        made += glossary_mutants(path, index, seed, scratch)
     files += folders
     start = time.perf_counter()
     with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as pool:

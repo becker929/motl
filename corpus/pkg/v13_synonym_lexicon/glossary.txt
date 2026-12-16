@@ -1,0 +1,3 @@
+# A word that means what a core word
+# means: item.
+gizmo: one thing in a collection
