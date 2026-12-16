@@ -711,7 +711,8 @@ function index_of
    where: writing.part.body_part,
    bytes: ")");
  end_statement(edit check, edit out);
- let first: u64 = text_start(out);
+ let first: u64 =
+   text_start(edit check);
  put_text_operand(edit check, edit out,
    found: base);
  if is_array then
@@ -725,7 +726,7 @@ function index_of
    found: checked);
  put_text(edit check, edit out,
    bytes: "]");
- return text_from(out, first,
+ return text_from(edit check, first,
    type: element);
 end function
 
@@ -837,7 +838,7 @@ function range_parts
    node: low_node.next);
  mutable high: operand = high_value;
  if not(
-   starts_plain(edit check, out,
+   starts_plain(edit check,
    found: high_value)) then
   set high to temp_of(edit check,
     edit out, type: store.u64_type,
@@ -896,7 +897,8 @@ function range_parts
    where: writing.part.body_part,
    bytes: ")");
  end_statement(edit check, edit out);
- let first: u64 = text_start(out);
+ let first: u64 =
+   text_start(edit check);
  put_text_operand(edit check, edit out,
    found: base);
  if is_array then
@@ -909,7 +911,7 @@ function range_parts
  put_text_operand(edit check, edit out,
    found: start);
  return make slice_parts(
-   pointer: text_from(out, first,
+   pointer: text_from(edit check, first,
    type: store.none_here), count);
 end function
 
@@ -2504,11 +2506,12 @@ public function text_before
   edit out: writing.emitter,
   view bytes: slice of u8,
   view found: operand returns operand
- let first: u64 = text_start(out);
+ let first: u64 =
+   text_start(edit check);
  put_text(edit check, edit out, bytes);
  put_text_operand(edit check, edit out,
    found);
- return text_from(out, first,
+ return text_from(edit check, first,
    type: found.type);
 end function
 
@@ -2607,22 +2610,22 @@ end function
 // Where a text operand begun now
 // starts.
 public function text_start
-  takes view out: writing.emitter
+  takes edit check: program.checker
   returns u64
- return writing.used(out,
+ return writing.used(edit check,
    where: writing.part.scratch_part);
 end function
 
 // The text from first to the end of the
 // scratch part, of type.
 public function text_from
-  takes view out: writing.emitter,
+  takes edit check: program.checker,
   view first: u64, view type: u64
   returns operand
  return make operand(
    kind: operand_kind.text_operand,
    count: subtract(
-   writing.used(out,
+   writing.used(edit check,
    where: writing.part.scratch_part),
    first), place: first, type);
 end function
@@ -2656,11 +2659,13 @@ public function text_after
   view found: operand,
   view bytes: slice of u8,
   view type: u64 returns operand
- let first: u64 = text_start(out);
+ let first: u64 =
+   text_start(edit check);
  put_text_operand(edit check, edit out,
    found);
  put_text(edit check, edit out, bytes);
- return text_from(out, first, type);
+ return text_from(edit check, first,
+   type);
 end function
 
 // A count, written `UINT64_C(count)`.
@@ -2678,7 +2683,6 @@ end function
 // count.
 public function starts_plain
   takes edit check: program.checker,
-  view out: writing.emitter,
   view found: operand returns bool
  match found.kind
   when operand_kind.temp_operand,
@@ -2686,8 +2690,7 @@ public function starts_plain
    return true;
   when operand_kind.text_operand then
    return writing.scratch_starts(
-     edit check, out,
-     first: found.place,
+     edit check, first: found.place,
      count: found.count, word: "t_0t");
   when operand_kind.literal_operand then
    return equal(
@@ -3175,7 +3178,8 @@ function field_of
    store.is_form(edit check,
    type: field_type,
    form: program.type_form.list_form);
- let first: u64 = text_start(out);
+ let first: u64 =
+   text_start(edit check);
  if listed then
   put_text(edit check, edit out,
     bytes: "(*");
@@ -3197,7 +3201,7 @@ function field_of
   put_text(edit check, edit out,
     bytes: ")");
  end if
- return text_from(out, first,
+ return text_from(edit check, first,
    type: field_type);
 end function
 
@@ -3383,12 +3387,13 @@ function item_path
  set check.walk at item to 2 otherwise
   return nothing();
  end otherwise
- let first: u64 = text_start(out);
+ let first: u64 =
+   text_start(edit check);
  naming.put_name(edit check, edit out,
    where: writing.part.scratch_part,
    item);
  mutable now: operand =
-   text_from(out, first,
+   text_from(edit check, first,
    type: values.constant_type(
    edit check, item));
  while not_equal(part, last) do
@@ -3454,7 +3459,8 @@ function variant_value
   end_statement(edit check, edit out);
   return made;
  end if
- let first: u64 = text_start(out);
+ let first: u64 =
+   text_start(edit check);
  put_text(edit check, edit out,
    bytes: "UINT32_C(");
  writing.put_number(edit check,
@@ -3463,7 +3469,8 @@ function variant_value
    value: place);
  put_text(edit check, edit out,
    bytes: ")");
- return text_from(out, first, type);
+ return text_from(edit check, first,
+   type);
 end function
 
 // The place among choice item's
@@ -3783,7 +3790,8 @@ function built_in_variant
   end if
  end for
  _ = place;
- let first_byte: u64 = text_start(out);
+ let first_byte: u64 =
+   text_start(edit check);
  put_text(edit check, edit out,
    bytes: "UINT32_C(");
  writing.put_number(edit check,
@@ -3792,7 +3800,7 @@ function built_in_variant
    value: ordinal);
  put_text(edit check, edit out,
    bytes: ")");
- return text_from(out,
+ return text_from(edit check,
    first: first_byte,
    type: store.built_in_choice(
    index: which_choice));
@@ -4683,7 +4691,8 @@ function depth_argument
   takes edit check: program.checker,
   edit out: writing.emitter,
   view item: u64 returns operand
- let first: u64 = text_start(out);
+ let first: u64 =
+   text_start(edit check);
  let same: bool =
    and(out.deep,
    or(equal(item, out.current),
@@ -4701,7 +4710,7 @@ function depth_argument
   put_text(edit check, edit out,
     bytes: "UINT32_C(0)");
  end if
- return text_from(out, first,
+ return text_from(edit check, first,
    type: store.none_here);
 end function
 

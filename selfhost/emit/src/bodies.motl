@@ -59,7 +59,8 @@ function put_statement
   recurses block_depth
  let saved: u64 = out.line;
  let scratch_saved: u64 =
-   out.scratch_size;
+   writing.used(edit check,
+   where: writing.part.scratch_part);
  let spot: u64 =
    program.whole_token(edit check,
    place: found.start);
@@ -68,7 +69,9 @@ function put_statement
  put_kind(edit check, edit out, found,
    spot);
  set out.line to saved;
- set out.scratch_size to scratch_saved;
+ writing.cut_to(edit check,
+   where: writing.part.scratch_part,
+   size: scratch_saved);
 end function
 
 // A statement by its kind.
@@ -1131,7 +1134,7 @@ function checked_place
  put_text_line(edit check, edit out,
    text: "}");
  let first: u64 =
-   operands.text_start(out);
+   operands.text_start(edit check);
  operands.put_text_operand(edit check,
    edit out, found: base);
  if is_array then
@@ -1146,7 +1149,7 @@ function checked_place
  operands.put_text(edit check, edit out,
    bytes: "]");
  let element: operands.operand =
-   operands.text_from(out, first,
+   operands.text_from(edit check, first,
    type: store.part_of(edit check,
    type: base.type));
  return operands.fields_of(edit check,
@@ -1772,7 +1775,8 @@ function put_job
    operands.header_of(edit check,
    edit out, item, spot);
  let scratch_saved: u64 =
-   out.scratch_size;
+   writing.used(edit check,
+   where: writing.part.scratch_part);
  for place in 0 until minimum(
    header.count, 16) do
   put_job_field_type(edit check,
@@ -1780,7 +1784,9 @@ function put_job
     where: writing.part.scratch_part,
     header, place, spot);
  end for
- set out.scratch_size to scratch_saved;
+ writing.cut_to(edit check,
+   where: writing.part.scratch_part,
+   size: scratch_saved);
  let types: writing.part =
    writing.part.types_part;
  writing.put(edit check, edit out,

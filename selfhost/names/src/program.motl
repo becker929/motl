@@ -389,7 +389,11 @@ public struct checker
  walk_top: u64
  edit slice_roots: slice of u64
  root_count: u64
- edit c_out: slice of u8
+ edit type_text: list of u8
+ edit top_text: list of u8
+ edit body_text: list of u8
+ edit scratch_text: list of u8
+ edit task_text: list of u8
  edit arguments: slice of u64
  argument_top: u64
 end struct

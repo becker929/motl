@@ -502,7 +502,9 @@ function define_struct
  let start: program.range =
    written.first_field(edit check,
    type);
- let mark: u64 = out.scratch_size;
+ let mark: u64 =
+   writing.used(edit check,
+   where: writing.part.scratch_part);
  mutable field: nodes.node_id =
    truncate start.last to nodes.node_id;
  while not_equal(field,
@@ -530,7 +532,9 @@ function define_struct
   end if
   set field to found.next;
  end while
- set out.scratch_size to mark;
+ writing.cut_to(edit check,
+   where: writing.part.scratch_part,
+   size: mark);
  let where: writing.part =
    writing.part.types_part;
  put_struct_name(edit check, edit out,
