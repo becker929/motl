@@ -1711,8 +1711,7 @@ function runtime_call
     entries);
   end_statement(edit output, edit out);
   set out.code to code.count;
-  set out.code_type to store.built_in_choice(
-    index: failing);
+  set out.code_type to failing;
   return value;
  end if
  if equal(result, store.void_type) then
