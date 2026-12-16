@@ -31,11 +31,10 @@ constant module_room: u64 = 2_049;
 constant package_room: u64 = 32;
 
 // How far lexing and parsing went: the
-// tokens and nodes used, and why they
-// stopped, if they did.
+// tokens used, and why they stopped,
+// if they did.
 struct parsing
  tokens: u64
- nodes: u64
  ended: checking.outcome
 end struct
 
@@ -49,7 +48,7 @@ end struct
 struct parse_room
  text: slice of u8
  edit tokens: slice of lexer.token
- edit tree: slice of nodes.node
+ edit tree: list of nodes.node
  edit points: slice of u32
  edit work: slice of u32
  edit comments: slice of lexer.comment
@@ -285,12 +284,8 @@ function parse_all
    count: room) otherwise
   exit(code: 2);
  end otherwise
- mutable tree: slice of nodes.node =
-   region_take(edit memory,
-   count: tree_room(room,
-   count)) otherwise
-  exit(code: 2);
- end otherwise
+ mutable tree: list of nodes.node =
+   list_create(edit memory);
  let found: sizes =
    sizes_of(modules, count);
  let done: parsing =
@@ -333,10 +328,13 @@ function parse_all
    edit text: data_text, size: 0);
  data.read_calls(source,
    edit done: read_data, edit path);
+ let nodes_made: u64 =
+   list_length(items: tree);
  let read: program.loaded =
    make program.loaded(text,
    tokens: tokens from 0 until done.tokens,
-   tree, paths, packages, modules,
+   tree: tree from 0 until nodes_made,
+   paths, packages, modules,
    module_count: count, single: false,
    data: read_data.found from 0 until read_data.count,
    data_text: read_data.text from 0 until read_data.size);
@@ -363,7 +361,7 @@ function parse_modules
   takes edit memory: region,
   view text: slice of u8,
   edit tokens: slice of lexer.token,
-  edit tree: slice of nodes.node,
+  edit tree: list of nodes.node,
   edit modules: slice of program.module,
   view found: sizes,
   view ended: checking.outcome
@@ -385,7 +383,7 @@ function parse_modules
    edit tree, edit points, edit work,
    edit comments, edit modules,
    done: make parsing(tokens: 0,
-   nodes: 0, ended));
+   ended));
  for place in 0 until found.count do
   if not_equal(room.done.ended.stopped,
     config.stop.none_stop) then
@@ -404,9 +402,10 @@ function parse_modules
 end function
 
 // Lexes and parses module place, whose
-// text is source: its first token and
-// node are where room.done says, and
-// room.done moves past them.
+// text is source: its first token is
+// where room.done says, and room.done
+// moves past its tokens; its nodes go
+// on the end of room.tree.
 function parse_module
   takes edit room: parse_room,
   view source: slice of u8,
@@ -441,10 +440,8 @@ function parse_module
    edit points: room.points from 0 until point_end,
    edit work: room.work from 0 until work_end);
  let count: u64 = lexed.tokens;
- let node_first: u64 = room.done.nodes;
- let node_end: u64 =
-   add(node_first,
-   nodes.tree_size(count));
+ let node_first: u64 =
+   list_length(items: room.tree);
  let lexing: problem.problem =
    parser.lexing_problem(text: source,
    tokens: room.tokens from first until token_end,
@@ -454,8 +451,8 @@ function parse_module
  let parsed: reader.outcome =
    parser.parse(text: source,
    edit tokens: room.tokens from first until token_end,
-   edit tree: room.tree from node_first until node_end,
-   count, stopped: lexing);
+   edit tree: room.tree, count,
+   stopped: lexing);
  if parsed.failed then
   stop_at(edit done: room.done,
     found: parsed.problem);
@@ -470,7 +467,6 @@ function parse_module
  end otherwise
  set room.done.tokens to
    add(first, count);
- set room.done.nodes to node_end;
 end function
 
 // Parsing stops at a problem found.
@@ -480,17 +476,6 @@ function stop_at
  set done.ended to make checking.outcome(
    stopped: config.stop.problem,
    problem: found.key);
-end function
-
-// Room for the tree of room tokens in
-// count modules.
-function tree_room
-  takes view room: u64, view count: u64
-  returns u64
- let per_module: u64 =
-   multiply(add(count, 1), 16);
- return add(multiply(room, 4),
-   per_module);
 end function
 
 // Room for the work of lexing size

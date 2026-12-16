@@ -39,12 +39,16 @@ end choice
 // the innermost first uses `failure`.
 // last_line is the token that began
 // the last line, and lines how many
-// lines there are so far. nodes is how
-// many nodes the tree holds.
+// lines there are so far. The tree is
+// a list that may hold other files'
+// nodes first: this file's start at
+// base, and a node's place counts
+// from there.
 public struct reader
  text: slice of u8
  edit tokens: slice of lexer.token
- edit tree: slice of nodes.node
+ edit tree: list of nodes.node
+ base: u64
  next: nodes.token_id
  count: nodes.token_id
  level: u64
@@ -52,7 +56,6 @@ public struct reader
  used: nodes.token_id
  last_line: nodes.token_id
  lines: u64
- nodes: nodes.node_id
  problem: problem.problem
  lexing: problem.problem
 end struct
@@ -323,13 +326,50 @@ public function begin_at
   view kind: nodes.node_kind,
   view start: nodes.token_id
   returns nodes.node_id
- let place: nodes.node_id = now.nodes;
+ let made: u64 =
+   list_length(items: now.tree);
+ let place: nodes.node_id =
+   truncate subtract(made,
+   now.base) to nodes.node_id;
  let fresh: nodes.node =
    nodes.empty_node(kind, start);
- nodes.put_node(edit tree: now.tree,
-   place, changed: fresh);
- set now.nodes to add(now.nodes, 1);
+ list_add(edit items: now.tree,
+   value: fresh) otherwise
+  trap(
+    reason: "no memory for the tree");
+ end otherwise
  return place;
+end function
+
+// The node at place, or a file node
+// with no children past the end.
+public function node_at
+  takes edit now: reader,
+  view place: nodes.node_id
+  returns nodes.node
+ let whole: u64 =
+   add(now.base, convert place to u64);
+ let found: nodes.node =
+   now.tree at whole otherwise
+  return nodes.empty_node(
+    kind: nodes.node_kind.file,
+    start: nodes.no_token);
+ end otherwise
+ return found;
+end function
+
+// Puts changed at place.
+public function put_node
+  takes edit now: reader,
+  view place: nodes.node_id,
+  view changed: nodes.node
+ let whole: u64 =
+   add(now.base, convert place to u64);
+ set now.tree at whole to
+   changed otherwise
+  trap(
+    reason: "the tree has no such node");
+ end otherwise
 end function
 
 // Sets the name of the node at place:
@@ -338,7 +378,9 @@ public function name_node
   takes edit now: reader,
   view place: nodes.node_id,
   view name: nodes.token_id
- set name of now.tree at place to
+ let whole: u64 =
+   add(now.base, convert place to u64);
+ set name of now.tree at whole to
    name otherwise
   trap(
     reason: "the tree has no such node");
@@ -351,7 +393,9 @@ public function close_node
   takes edit now: reader,
   view place: nodes.node_id,
   view close: nodes.token_id
- set close of now.tree at place to
+ let whole: u64 =
+   add(now.base, convert place to u64);
+ set close of now.tree at whole to
    close otherwise
   trap(
     reason: "the tree has no such node");
@@ -373,12 +417,30 @@ public function spelled
  return not_equal(index, words.missing);
 end function
 
-// Adds child to parent's children, in
-// the tree.
+// Makes child the last child of
+// parent, in the tree. No node does
+// nothing.
 public function attach
   takes edit now: reader,
   view parent: nodes.node_id,
   view child: nodes.node_id
- nodes.attach(edit tree: now.tree,
-   parent, child);
+ if equal(child, nodes.no_node) then
+  return;
+ end if
+ mutable above: nodes.node =
+   node_at(edit now, place: parent);
+ if equal(above.first,
+   nodes.no_node) then
+  set above.first to child;
+ else
+  mutable before: nodes.node =
+    node_at(edit now,
+    place: above.last);
+  set before.next to child;
+  put_node(edit now, place: above.last,
+    changed: before);
+ end if
+ set above.last to child;
+ put_node(edit now, place: parent,
+   changed: above);
 end function

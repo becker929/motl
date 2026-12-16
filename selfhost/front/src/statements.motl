@@ -651,10 +651,10 @@ function passes_on
   takes edit now: reader.reader,
   view block: nodes.node_id returns bool
  let whole: nodes.node =
-   nodes.node_at(tree: now.tree,
+   reader.node_at(edit now,
    place: block);
  let statement: nodes.node =
-   nodes.node_at(tree: now.tree,
+   reader.node_at(edit now,
    place: whole.first);
  let alone: bool =
    equal(whole.first, whole.last);
@@ -665,7 +665,7 @@ function passes_on
   return false;
  end if
  let value: nodes.node =
-   nodes.node_at(tree: now.tree,
+   reader.node_at(edit now,
    place: statement.first);
  let root: lexer.token =
    reader.token_at(edit now,
@@ -871,8 +871,7 @@ function call_head
    values.read_path(edit now,
    names_only: true) otherwise fail;
  set now.problem.name to problem.one_token(
-   place: last_name(tree: now.tree,
-   path));
+   place: last_name(edit now, path));
  if reader.next_is_sign(edit now,
    sign: lexer.mark.equals) then
   fail reader.refuse(edit now,
@@ -890,17 +889,18 @@ end function
 
 // The last name of a path of names.
 function last_name
-  takes view tree: slice of nodes.node,
+  takes edit now: reader.reader,
   view path: nodes.node_id
   returns nodes.token_id
  let whole: nodes.node =
-   nodes.node_at(tree, place: path);
+   reader.node_at(edit now,
+   place: path);
  if equal(whole.last,
    nodes.no_node) then
   return whole.start;
  end if
  let part: nodes.node =
-   nodes.node_at(tree,
+   reader.node_at(edit now,
    place: whole.last);
  return part.start;
 end function

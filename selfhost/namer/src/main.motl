@@ -163,12 +163,8 @@ function parse_file
    edit comments, edit points,
    edit work);
  let count: u64 = lexed.tokens;
- mutable tree: slice of nodes.node =
-   region_take(edit memory,
-   count: nodes.tree_size(
-   count)) otherwise
-  exit(code: 2);
- end otherwise
+ mutable tree: list of nodes.node =
+   list_create(edit memory);
  let stopped: problem.problem =
    parser.lexing_problem(text, tokens,
    count, edit points, edit work);
@@ -180,9 +176,11 @@ function parse_file
     tokens: tokens from 0 until count,
     found: parsed.problem, edit out);
  end if
+ let nodes_made: u64 =
+   list_length(items: tree);
  return check_file(edit memory, text,
    tokens: tokens from 0 until count,
-   tree);
+   tree: tree from 0 until nodes_made);
 end function
 
 // Checks the names of one file, the

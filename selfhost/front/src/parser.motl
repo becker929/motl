@@ -19,25 +19,27 @@ use types;
 use values;
 
 // Parses the count tokens of text into
-// tree. lexing is what is wrong where
+// nodes added to tree, after those it
+// holds. lexing is what is wrong where
 // the lexer stopped, if it did.
 public function parse
   takes view text: slice of u8,
   edit tokens: slice of lexer.token,
-  edit tree: slice of nodes.node,
+  edit tree: list of nodes.node,
   view count: u64,
   view stopped: problem.problem
   returns reader.outcome
  let many: nodes.token_id =
    convert count to nodes.token_id;
+ let base: u64 =
+   list_length(items: tree);
  mutable now: reader.reader =
    make reader.reader(text, edit tokens,
-   edit tree, next: 0, count: many,
-   level: 0, handlers: 0,
+   edit tree, base, next: 0,
+   count: many, level: 0, handlers: 0,
    used: nodes.no_token,
    last_line: nodes.no_token, lines: 0,
-   nodes: 0, problem: stopped,
-   lexing: stopped);
+   problem: stopped, lexing: stopped);
  read_file(edit now) otherwise
   return make reader.outcome(
     problem: now.problem, failed: true);

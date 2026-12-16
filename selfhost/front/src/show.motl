@@ -13,35 +13,37 @@ public struct waiting
  depth: u64
 end struct
 
-// Prints the tree of text. waiting is
-// room for one entry a node.
+// Prints the tree of text. stack holds
+// the nodes still to print.
 public function show_tree
   takes view text: slice of u8,
   view tokens: slice of lexer.token,
   view tree: slice of nodes.node,
-  edit stack: slice of waiting
+  edit stack: list of waiting
  let whole: nodes.node =
    nodes.node_at(tree, place: 0);
- mutable count: u64 = 0;
- push(edit stack, edit count,
-   place: whole.first, depth: 0);
- while greater(count, 0) do
-  set count to subtract(count, 1);
+ push(edit stack, place: whole.first,
+   depth: 0);
+ while greater(
+   list_length(items: stack), 0) do
+  let top: u64 =
+    subtract(list_length(items: stack),
+    1);
   let next: waiting =
-    stack at count otherwise
+    stack at top otherwise
    trap(
      reason: "the stack has no such place");
   end otherwise
+  list_shorten(edit items: stack,
+    length: top);
   let shown: nodes.node =
     nodes.node_at(tree,
     place: next.place);
   show_node(text, tokens, shown,
     depth: next.depth);
-  push(edit stack, edit count,
-    place: shown.next,
+  push(edit stack, place: shown.next,
     depth: next.depth);
-  push(edit stack, edit count,
-    place: shown.first,
+  push(edit stack, place: shown.first,
     depth: add(next.depth, 1));
  end while
 end function
@@ -49,19 +51,18 @@ end function
 // Puts place on the stack, unless it is
 // no node.
 function push
-  takes edit stack: slice of waiting,
-  edit count: u64,
+  takes edit stack: list of waiting,
   view place: nodes.node_id,
   view depth: u64
  if equal(place, nodes.no_node) then
   return;
  end if
- set stack at count to
-   make waiting(place, depth) otherwise
+ list_add(edit items: stack,
+   value: make waiting(place,
+   depth)) otherwise
   trap(
-    reason: "the stack of nodes is full");
+    reason: "no memory for the stack of nodes");
  end otherwise
- set count to add(count, 1);
 end function
 
 // One node's line.
