@@ -94,6 +94,10 @@ public function check_modules
    list_create(edit memory);
  mutable call_stack: list of u64 =
    list_create(edit memory);
+ mutable handles: list of program.handle_entry =
+   list_create(edit memory);
+ mutable roots: list of program.region_root =
+   list_create(edit memory);
  mutable walk: slice of u64 =
    region_take(edit memory,
    count: multiply(room, 8)) otherwise
@@ -158,9 +162,9 @@ public function check_modules
    index_handled: false,
    edit call_numbers, edit call_starts,
    edit calls, edit call_flags,
-   edit call_stack, edit walk,
-   walk_top: 0, edit slice_roots,
-   root_count: 0, edit type_text,
+   edit call_stack, edit handles,
+   edit roots, edit walk,
+   edit slice_roots, edit type_text,
    edit top_text, edit body_text,
    edit scratch_text, edit task_text,
    edit arguments, argument_top: 0);

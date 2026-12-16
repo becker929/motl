@@ -376,6 +376,55 @@ public struct typed_local
  type: u64
 end struct
 
+// What kind of handle a handle is: the
+// built-in ones, in the order of
+// language.handle_names, then a queue
+// and a table.
+public choice handle_kind
+ file_handle
+ file_table_handle
+ listener_handle
+ connection_handle
+ region_handle
+ audio_handle
+ midi_handle
+ queue_handle
+ table_handle
+end choice
+
+// A handle in reach in the handle walk
+// (SPEC.md section 11.3): the whole
+// token that names it, whether it is
+// owned, its kind, and the token where
+// it was closed, if it was.
+public struct handle_entry
+ name: u64
+ owned: bool
+ kind: handle_kind
+ closed: optional u64
+end struct
+
+// What a root's name is: a slice taken
+// from its region, a struct that holds
+// one, or a list (SPEC.md section
+// 9.11).
+public choice root_kind
+ slice_root
+ holder_root
+ list_root
+end choice
+
+// A region a local's value comes from,
+// for the handle walk: the whole token
+// that names the local, unless it is
+// forgotten; the region's; and what
+// the local is.
+public struct region_root
+ name: optional u64
+ region: u64
+ kind: root_kind
+end struct
+
 public struct checker
  text: slice of u8
  tokens: slice of lexer.token
@@ -419,10 +468,10 @@ public struct checker
  edit calls: list of u64
  edit call_flags: list of bool
  edit call_stack: list of u64
+ edit handles: list of handle_entry
+ edit roots: list of region_root
  edit walk: slice of u64
- walk_top: u64
  edit slice_roots: slice of u64
- root_count: u64
  edit type_text: list of u8
  edit top_text: list of u8
  edit body_text: list of u8
