@@ -54,7 +54,7 @@ end function
 
 // Byte place of the candidate's source.
 function letter
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view owner: candidate, view place: u64
   returns u8
  match owner.source
@@ -105,7 +105,7 @@ public function consider
   let same: bool =
     equal(edits, best.edits);
   let earlier: bool =
-    before(check, one: other,
+    before(edit check, one: other,
     other: best.best);
   if and(same, not(earlier)) then
    return;
@@ -118,7 +118,7 @@ end function
 // Whether one's bytes come before
 // other's.
 function before
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view one: candidate,
   view other: candidate returns bool
  let left: u64 =
@@ -128,10 +128,10 @@ function before
  for index in 0 until minimum(left,
    right) do
   let letter_one: u8 =
-    letter(check, owner: one,
+    letter(edit check, owner: one,
     place: add(one.first, index));
   let letter_other: u8 =
-    letter(check, owner: other,
+    letter(edit check, owner: other,
     place: add(other.first, index));
   if not_equal(letter_one,
     letter_other) then
@@ -159,7 +159,7 @@ function distance
  end for
  for row in one.first until one.last do
   let letter_one: u8 =
-    letter(check, owner: one,
+    letter(edit check, owner: one,
     place: row);
   next_row(edit check, other,
     letter_one,
@@ -193,7 +193,7 @@ function next_row
  for index in 0 until subtract(
    other.last, other.first) do
   let letter_other: u8 =
-    letter(check, owner: other,
+    letter(edit check, owner: other,
     place: add(other.first, index));
   let above: u64 =
     check.distances at add(index,
@@ -232,7 +232,8 @@ public function put_best
  for place in found.first until found.last
    do
   let byte: u8 =
-    letter(check, owner: found, place);
+    letter(edit check, owner: found,
+    place);
   errors.put_byte(edit check,
     letter: byte);
  end for

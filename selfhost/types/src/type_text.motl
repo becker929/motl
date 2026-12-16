@@ -11,15 +11,20 @@ use names.program;
 use names.shown;
 use store;
 
-// How deep a type's tree goes.
-constant type_depth: u64 = 2_048;
+// How deep a type's tree goes, in
+// calls: at most one for each
+// level of nesting the parser allows
+// (front's reader.most_level, 200),
+// and a level more. Measured on the
+// corpus/run/v13_nesting_* programs.
+constant type_depth: u64 = 201;
 
 // Adds type's text to the values.
 public function put_type
   takes edit check: program.checker,
   view type: u64 recurses type_depth
  let found: program.type_entry =
-   store.entry_of(check, type);
+   store.entry_of(edit check, type);
  match found.form
   when program.type_form.array_form then
    errors.put_bytes(edit check,
@@ -145,18 +150,18 @@ function put_data
  errors.put_byte(edit check,
    letter: '.');
  let item: program.item =
-   program.item_at(check,
+   program.item_at(edit check,
    place: found.item);
  let variant: nodes.node =
-   named.node_of(check,
+   named.node_of(edit check,
    owner: item.module,
    place: truncate found.size to nodes.node_id);
  let whole: u64 =
-   named.token_in(check,
+   named.token_in(edit check,
    owner: item.module,
    place: variant.name);
  let run: program.range =
-   program.bytes_at(check,
+   program.bytes_at(edit check,
    place: whole);
  errors.put_run_bytes(edit check, run);
 end function

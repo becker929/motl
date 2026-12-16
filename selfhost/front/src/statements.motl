@@ -22,8 +22,13 @@ use types;
 use values;
 
 // How deep the statement rules call
-// one another: 1,601 calls, above.
-constant statement_depth: u64 = 1_601;
+// one another, in calls: at most eight
+// for each
+// level of nesting the parser allows
+// (front's reader.most_level, 200),
+// and a level more. Measured on the
+// corpus/run/v13_nesting_* programs.
+constant statement_depth: u64 = 1_608;
 
 // Which words end a block besides
 // `end`.
@@ -58,7 +63,8 @@ public function read_block
    kind: nodes.node_kind.block,
    start: begun.open);
  while not(
-   block_ends(now, ends: begun.ends)) do
+   block_ends(edit now,
+   ends: begun.ends)) do
   check_inside(edit now,
     opener: begun.opener) otherwise fail;
   let statement: nodes.node_id =
@@ -75,10 +81,10 @@ end function
 // Whether the next token ends a block:
 // `end`, or a word of ends.
 function block_ends
-  takes view now: reader.reader,
+  takes edit now: reader.reader,
   view ends: stops returns bool
  let found: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  if reader.is_word(found,
    word: lexer.keyword.end_word) then
   return true;
@@ -104,7 +110,7 @@ function check_inside
   view opener: nodes.token_id
   fails reader.parse_error
  let found: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  set now.problem.opener to opener;
  if equal(found.kind,
    lexer.token_kind.file_end) then
@@ -145,7 +151,8 @@ public function read_end
  let ending: nodes.token_id =
    reader.take(edit now);
  let opened: lexer.token =
-   reader.token_at(now, place: opener);
+   reader.token_at(edit now,
+   place: opener);
  set now.problem.opener to opener;
  _ =
    reader.expect_word(edit now,
@@ -186,7 +193,7 @@ function statement_inside
   fails reader.parse_error
   recurses statement_depth
  let found: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  if reader.is_name(found) then
   return name_statement(edit now,
     depth) otherwise fail;
@@ -276,7 +283,7 @@ function leaving
   fails reader.parse_error
   recurses statement_depth
  let found: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  if reader.is_word(found,
    word: lexer.keyword.return_word) then
   return return_statement(edit now,
@@ -374,12 +381,12 @@ function declaration_end
   returns nodes.node_id
   fails reader.parse_error
   recurses statement_depth
- if reader.next_is_sign(now,
+ if reader.next_is_sign(edit now,
    sign: lexer.mark.semicolon) then
   reader.advance(edit now);
   return nodes.no_node;
  end if
- if reader.next_is(now,
+ if reader.next_is(edit now,
    word: lexer.keyword.otherwise_word)
    then
   return read_handler(edit now,
@@ -403,7 +410,8 @@ function set_statement
    kind: nodes.node_kind.setting);
  reader.advance(edit now);
  let first: nodes.token_id = now.next;
- if not(reader.next_is_name(now)) then
+ if not(
+   reader.next_is_name(edit now)) then
   fail reader.refuse(edit now,
     key: "syntax.set_target");
  end if
@@ -413,7 +421,7 @@ function set_statement
  reader.attach(edit now,
    parent: statement, child: target);
  if not(
-   reader.next_is(now,
+   reader.next_is(edit now,
    word: lexer.keyword.to_word)) then
   set now.problem.name to make problem.span(
     first, last: now.next);
@@ -457,7 +465,7 @@ function return_statement
    reader.begin(edit now,
    kind: nodes.node_kind.return_statement);
  reader.advance(edit now);
- if reader.next_is_sign(now,
+ if reader.next_is_sign(edit now,
    sign: lexer.mark.semicolon) then
   reader.advance(edit now);
   return statement;
@@ -482,7 +490,7 @@ function value_and_end
    around) otherwise fail;
  reader.attach(edit now,
    parent: statement, child: value);
- if reader.next_is(now,
+ if reader.next_is(edit now,
    word: lexer.keyword.otherwise_word)
    then
   let handler: nodes.node_id =
@@ -531,9 +539,9 @@ function read_handler
  let word: nodes.token_id =
    reader.take(edit now);
  let found: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  let after: lexer.token =
-   reader.peek_after(now);
+   reader.peek_after(edit now);
  let failing: bool =
    reader.is_word(found,
    word: lexer.keyword.fail_word);
@@ -620,7 +628,7 @@ function store_short
  let two_lines: bool =
    equal(now.lines, add(lines, 2));
  let short: bool =
-   passes_on(now, block);
+   passes_on(edit now, block);
  if not(and(two_lines, short)) then
   return;
  end if
@@ -640,7 +648,7 @@ end function
 // Whether block's one statement is
 // `fail failure;`.
 function passes_on
-  takes view now: reader.reader,
+  takes edit now: reader.reader,
   view block: nodes.node_id returns bool
  let whole: nodes.node =
    nodes.node_at(tree: now.tree,
@@ -660,7 +668,7 @@ function passes_on
    nodes.node_at(tree: now.tree,
    place: statement.first);
  let root: lexer.token =
-   reader.token_at(now,
+   reader.token_at(edit now,
    place: value.start);
  let bare: bool =
    and(
@@ -678,7 +686,7 @@ function unstart
   takes edit now: reader.reader,
   view place: nodes.token_id
  mutable found: lexer.token =
-   reader.token_at(now, place);
+   reader.token_at(edit now, place);
  set found.starts to false;
  set now.tokens at place to
    found otherwise
@@ -692,7 +700,7 @@ function mark_dropped
   takes edit now: reader.reader,
   view place: nodes.token_id
  mutable found: lexer.token =
-   reader.token_at(now, place);
+   reader.token_at(edit now, place);
  set found.dropped to true;
  set now.tokens at place to
    found otherwise
@@ -717,13 +725,13 @@ function name_statement
    depth) otherwise fail;
  reader.attach(edit now,
    parent: statement, child: call);
- if reader.next_is_sign(now,
+ if reader.next_is_sign(edit now,
    sign: lexer.mark.semicolon) then
   reader.advance(edit now);
   return statement;
  end if
  if not(
-   reader.next_is(now,
+   reader.next_is(edit now,
    word: lexer.keyword.otherwise_word))
    then
   values.name_callee(edit now, call);
@@ -770,20 +778,22 @@ function foreign_statement
  set now.problem.name to
    problem.one_token(place: name);
  foreign_word(edit now) otherwise fail;
- if path_follows(now) then
+ if path_follows(edit now) then
   return;
  end if
- if reader.spelled(now, place: name,
+ if reader.spelled(edit now,
+   place: name,
    list: constant_words) then
   fail reader.refuse(edit now,
     key: "syntax.foreign_const");
  end if
- if reader.spelled(now, place: name,
-   list: type_words) then
+ if reader.spelled(edit now,
+   place: name, list: type_words) then
   fail reader.refuse(edit now,
     key: "syntax.foreign_type");
  end if
- if reader.spelled(now, place: name,
+ if reader.spelled(edit now,
+   place: name,
    list: language.built_in_names) then
   fail reader.refuse_at(edit now,
     found: add(name, 1),
@@ -798,22 +808,23 @@ function foreign_word
   takes edit now: reader.reader
   fails reader.parse_error
  let name: nodes.token_id = now.next;
- if reader.spelled(now, place: name,
-   list: old_words) then
+ if reader.spelled(edit now,
+   place: name, list: old_words) then
   fail reader.refuse(edit now,
     key: "syntax.old_keyword");
  end if
- if reader.spelled(now, place: name,
-   list: loop_words) then
+ if reader.spelled(edit now,
+   place: name, list: loop_words) then
   fail reader.refuse(edit now,
     key: "syntax.foreign_loop");
  end if
- if reader.spelled(now, place: name,
-   list: switch_words) then
+ if reader.spelled(edit now,
+   place: name, list: switch_words) then
   fail reader.refuse(edit now,
     key: "syntax.foreign_switch");
  end if
- if reader.spelled(now, place: name,
+ if reader.spelled(edit now,
+   place: name,
    list: else_if_words) then
   fail reader.refuse(edit now,
     key: "syntax.foreign_elif");
@@ -823,10 +834,10 @@ end function
 // Whether a path goes on after the
 // name: `(`, `=`, `.` or `at`.
 function path_follows
-  takes view now: reader.reader
+  takes edit now: reader.reader
   returns bool
  let after: lexer.token =
-   reader.peek_after(now);
+   reader.peek_after(edit now);
  let open: bool =
    reader.is_sign(found: after,
    sign: lexer.mark.open);
@@ -856,13 +867,13 @@ function call_head
  set now.problem.name to problem.one_token(
    place: last_name(tree: now.tree,
    path));
- if reader.next_is_sign(now,
+ if reader.next_is_sign(edit now,
    sign: lexer.mark.equals) then
   fail reader.refuse(edit now,
     key: "syntax.old_assign");
  end if
  if not(
-   reader.next_is_sign(now,
+   reader.next_is_sign(edit now,
    sign: lexer.mark.open)) then
   fail reader.refuse(edit now,
     key: "syntax.after_name");
@@ -907,7 +918,8 @@ function together_statement
    kind: nodes.node_kind.block,
    start: word);
  mutable calls: u64 = 0;
- while not(together_ends(now, calls)) do
+ while not(
+   together_ends(edit now, calls)) do
   set now.problem.opener to word;
   let call: nodes.node_id =
     together_call(edit now,
@@ -929,10 +941,10 @@ end function
 // Whether `end` closes the together
 // block: only after a call.
 function together_ends
-  takes view now: reader.reader,
+  takes edit now: reader.reader,
   view calls: u64 returns bool
  let ends: bool =
-   reader.next_is(now,
+   reader.next_is(edit now,
    word: lexer.keyword.end_word);
  return and(ends, greater(calls, 0));
 end function
@@ -944,7 +956,7 @@ function together_call
   view depth: u64 returns nodes.node_id
   fails reader.parse_error
  let found: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  if equal(found.kind,
    lexer.token_kind.file_end) then
   fail reader.refuse(edit now,
@@ -965,7 +977,7 @@ function together_call
  reader.attach(edit now,
    parent: statement, child: call);
  if not(
-   reader.next_is_sign(now,
+   reader.next_is_sign(edit now,
    sign: lexer.mark.semicolon)) then
   values.name_callee(edit now, call);
   fail reader.refuse(edit now,
@@ -1048,7 +1060,7 @@ function else_rest
   fails reader.parse_error
   recurses statement_depth
  let found: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  if reader.is_word(found,
    word: lexer.keyword.else_if_word)
    then
@@ -1096,7 +1108,7 @@ function loop_statement
   fails reader.parse_error
   recurses statement_depth
  let found: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  mutable kind: nodes.node_kind =
    nodes.node_kind.while_loop;
  if reader.is_word(found,
@@ -1170,7 +1182,7 @@ function for_head
  reader.attach(edit now,
    parent: statement, child: low);
  if not(
-   reader.next_is(now,
+   reader.next_is(edit now,
    word: lexer.keyword.do_word)) then
   let high: nodes.node_id =
     for_until(edit now,
@@ -1228,12 +1240,12 @@ function match_statement
  reader.attach(edit now,
    parent: statement, child: value);
  if not(
-   reader.next_is(now,
+   reader.next_is(edit now,
    word: lexer.keyword.when_word)) then
   fail reader.refuse(edit now,
     key: "syntax.match_open");
  end if
- while reader.next_is(now,
+ while reader.next_is(edit now,
    word: lexer.keyword.when_word) do
   let arm: nodes.node_id =
     read_arm(edit now, depth,
@@ -1241,7 +1253,7 @@ function match_statement
   reader.attach(edit now,
     parent: statement, child: arm);
  end while
- if reader.next_is(now,
+ if reader.next_is(edit now,
    word: lexer.keyword.else_word) then
   let other: nodes.node_id =
     else_arm(edit now, depth,
@@ -1301,7 +1313,7 @@ function arm_values
   reader.attach(edit now, parent: arm,
     child: value);
   let found: lexer.token =
-    reader.peek(now);
+    reader.peek(edit now);
   if reader.is_word(found,
     word: lexer.keyword.then_word) then
    return;
@@ -1337,7 +1349,7 @@ function arm_name
    reader.expect_name(edit now,
    key: "syntax.arm_as") otherwise fail;
  if not(
-   reader.next_is(now,
+   reader.next_is(edit now,
    word: lexer.keyword.then_word)) then
   fail reader.refuse(edit now,
     key: "syntax.arm_after_as");

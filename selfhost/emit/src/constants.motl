@@ -15,8 +15,14 @@ use c_types;
 use operands;
 use writing;
 
-// How deep a constant's value goes.
-constant initial_depth: u64 = 201;
+// How deep a constant's value goes,
+// in calls of the functions below: at
+// most two for each
+// level of nesting the parser allows
+// (front's reader.most_level, 200),
+// and a level more. Measured on the
+// corpus/run/v13_nesting_* programs.
+constant initial_depth: u64 = 402;
 
 // Adds the value at node of a constant
 // of type to the scratch part.
@@ -28,7 +34,8 @@ public function put_initial
  let where: writing.part =
    writing.part.scratch_part;
  let found: nodes.node =
-   program.node_of(check, place: node);
+   program.node_of(edit check,
+   place: node);
  match found.kind
   when nodes.node_kind.integer,
     nodes.node_kind.float then
@@ -40,7 +47,7 @@ public function put_initial
      place: convert node to u64, type));
   when nodes.node_kind.truth then
    let token: lexer.token =
-     program.token_of(check,
+     program.token_of(edit check,
      place: found.start);
    if equal(token.word,
      lexer.keyword.true_word) then
@@ -51,9 +58,10 @@ public function put_initial
       where, bytes: "false");
    end if
   when nodes.node_kind.path then
-   if c_types.has_data(check, type) then
+   if c_types.has_data(edit check,
+     type) then
     let named_one: program.range =
-      operands.named_variant(check,
+      operands.named_variant(edit check,
       found);
     put_variant_initial(edit check,
       edit out, item: named_one.first,
@@ -67,13 +75,13 @@ public function put_initial
    writing.put(edit check, edit out,
      where, bytes: "{{ ");
    let element: u64 =
-     store.element_of(check, type);
+     store.element_of(edit check, type);
    mutable value: nodes.node_id =
      found.first;
    while not_equal(value,
      nodes.no_node) do
     let here: nodes.node =
-      program.node_of(check,
+      program.node_of(edit check,
       place: value);
     put_initial(edit check, edit out,
       node: value, type: element);
@@ -104,10 +112,11 @@ function put_variant
  let where: writing.part =
    writing.part.scratch_part;
  let spot: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: found.start);
  let item: u64 =
-   named.own_item(check, name: spot);
+   named.own_item(edit check,
+   name: spot);
  let is_choice: bool =
    and(not_equal(item, store.none_here),
    not_equal(found.first,
@@ -118,7 +127,8 @@ function put_variant
   return;
  end if
  let named_item: program.item =
-   program.item_at(check, place: item);
+   program.item_at(edit check,
+   place: item);
  if not_equal(named_item.kind,
    nodes.node_kind.choice_item) then
   writing.put(edit check, edit out,
@@ -126,15 +136,15 @@ function put_variant
   return;
  end if
  let part: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  writing.put(edit check, edit out,
    where, bytes: "UINT32_C(");
  writing.put_number(edit check,
    edit out, where,
-   value: operands.variant_place(check,
-   item,
-   name: program.whole_token(check,
+   value: operands.variant_place(
+   edit check, item,
+   name: program.whole_token(edit check,
    place: part.start)));
  writing.put(edit check, edit out,
    where, bytes: ")");
@@ -152,13 +162,13 @@ function put_call_value
  let where: writing.part =
    writing.part.scratch_part;
  let callee: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  let spot: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: callee.start);
- if operands.word_is(check, place: spot,
-   word: "negate") then
+ if operands.word_is(edit check,
+   place: spot, word: "negate") then
   operands.put_operand_in(edit check,
     edit out, where,
     found: make operands.operand(
@@ -167,13 +177,13 @@ function put_call_value
     place: convert node to u64, type));
   return;
  end if
- if operands.word_is(check, place: spot,
-   word: "bytes_of") then
+ if operands.word_is(edit check,
+   place: spot, word: "bytes_of") then
   let argument: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: callee.next);
   let text: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: argument.first);
   if not_equal(text.kind,
     nodes.node_kind.string) then
@@ -185,17 +195,17 @@ function put_call_value
     where, bytes: "{{ ");
   writing.put_string_bytes(edit check,
     edit out, where,
-    place: program.whole_token(check,
-    place: text.start));
+    place: program.whole_token(
+    edit check, place: text.start));
   writing.put(edit check, edit out,
     where, bytes: " }}");
   return;
  end if
- if store.is_form(check, type,
+ if store.is_form(edit check, type,
    form: program.type_form.choice_form)
    then
   let named_one: program.range =
-    operands.named_variant(check,
+    operands.named_variant(edit check,
     found: callee);
   put_variant_initial(edit check,
     edit out, item: named_one.first,
@@ -211,7 +221,7 @@ function put_call_value
   while not_equal(argument,
     nodes.no_node) do
    let here: nodes.node =
-     program.node_of(check,
+     program.node_of(edit check,
      place: argument);
    put_initial(edit check, edit out,
      node: here.first,
@@ -228,14 +238,15 @@ function put_call_value
   return;
  end if
  if not(
-   c_types.is_own_struct(check,
+   c_types.is_own_struct(edit check,
    type)) then
   writing.miss(edit out,
     what: writing.gap.value_gap, spot);
   return;
  end if
  let start: program.range =
-   written.first_field(check, type);
+   written.first_field(edit check,
+   type);
  mutable field: nodes.node_id =
    truncate start.last to nodes.node_id;
  mutable argument: nodes.node_id =
@@ -246,10 +257,10 @@ function put_call_value
    not_equal(argument, nodes.no_node),
    not_equal(field, nodes.no_node)) do
   let here: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: argument);
   let declared: nodes.node =
-    named.node_of(check,
+    named.node_of(edit check,
     owner: start.first, place: field);
   put_initial(edit check, edit out,
     node: here.first,
@@ -266,7 +277,7 @@ function put_call_value
  end while
  writing.put(edit check, edit out,
    where, bytes: " }");
- _ = values.noted(check, node);
+ _ = values.noted(edit check, node);
 end function
 
 // A constant of a choice with data: the
@@ -288,16 +299,18 @@ function put_variant_initial
  writing.put(edit check, edit out,
    where, bytes: ")");
  let found: program.item =
-   program.item_at(check, place: item);
+   program.item_at(edit check,
+   place: item);
  let node: nodes.node =
-   named.item_node(check, place: item);
+   named.item_node(edit check,
+   place: item);
  mutable count: u64 = 0;
  mutable variant: nodes.node_id =
    node.first;
  while not_equal(variant,
    nodes.no_node) do
   let here: nodes.node =
-    named.node_of(check,
+    named.node_of(edit check,
     owner: found.module,
     place: variant);
   if equal(here.kind,
@@ -340,7 +353,8 @@ function put_fields_initial
  let where: writing.part =
    writing.part.scratch_part;
  let start: program.range =
-   written.first_field(check, type);
+   written.first_field(edit check,
+   type);
  mutable field: nodes.node_id =
    truncate start.last to nodes.node_id;
  mutable argument: nodes.node_id =
@@ -349,10 +363,10 @@ function put_fields_initial
    not_equal(argument, nodes.no_node),
    not_equal(field, nodes.no_node)) do
   let here: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: argument);
   let declared: nodes.node =
-    named.node_of(check,
+    named.node_of(edit check,
     owner: start.first, place: field);
   put_initial(edit check, edit out,
     node: here.first,

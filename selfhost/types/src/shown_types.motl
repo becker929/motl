@@ -13,9 +13,13 @@ use body_types;
 use type_text;
 use values;
 
-// How deep the tree goes: as deep as
-// the parser lets it.
-constant tree_depth: u64 = 2_048;
+// How deep the tree goes, in calls: at
+// most three for each
+// level of nesting the parser allows
+// (front's reader.most_level, 200),
+// and a level more. Measured on the
+// corpus/run/v13_nesting_* programs.
+constant tree_depth: u64 = 603;
 
 // Prints the table of every module.
 public function print_table
@@ -32,17 +36,17 @@ end function
 function print_module
   takes edit check: program.checker
  let here: program.module =
-   program.current(check);
+   program.current(edit check);
  print(text: "module ");
  print_bytes(
    bytes: check.paths from here.path.first until here.path.last);
  print(text: "\n");
  let own: program.range =
-   program.own_items(check);
+   program.own_items(edit check);
  for place in own.first until own.last
    do
   let item: program.item =
-    program.item_at(check, place);
+    program.item_at(edit check, place);
   print_under(edit check,
     node: item.node);
  end for
@@ -54,13 +58,14 @@ function print_under
   view node: nodes.node_id
   recurses tree_depth
  let found: nodes.node =
-   program.node_of(check, place: node);
+   program.node_of(edit check,
+   place: node);
  mutable child: nodes.node_id =
    found.first;
  while not_equal(child,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: child);
   if is_type(found: here) then
    print_type(edit check, node: child);
@@ -80,7 +85,7 @@ function print_value
   view node: nodes.node_id,
   view found: nodes.node
  let type: u64 =
-   values.noted(check, node);
+   values.noted(edit check, node);
  if equal(type, program.none_here) then
   return;
  end if
@@ -99,7 +104,7 @@ function put_place
   takes edit check: program.checker,
   view found: nodes.node
  let first: lexer.token =
-   program.token_of(check,
+   program.token_of(edit check,
    place: found.start);
  errors.clear(edit check);
  errors.put_digits(edit check,
@@ -137,7 +142,8 @@ function print_type
   takes edit check: program.checker,
   view node: nodes.node_id
  let found: nodes.node =
-   program.node_of(check, place: node);
+   program.node_of(edit check,
+   place: node);
  put_place(edit check, found);
  mutable shown_node: nodes.node_id =
    node;

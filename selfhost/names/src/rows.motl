@@ -17,39 +17,40 @@ use program;
 // name at token place of the whole
 // program.
 function print_name
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view place: u64
  let found: lexer.token =
-   program.token_at(check, place);
+   program.token_at(edit check, place);
  print_u64(value: found.line);
  print(text: ":");
  print_u64(value: found.column);
  print(text: " ");
- if locals.is_failure(check, place) then
+ if locals.is_failure(edit check,
+   place) then
   print(text: "failure ");
   return;
  end if
- print_run(check, place);
+ print_run(edit check, place);
  print(text: " ");
 end function
 
 // The name at token place of the whole
 // program.
 function print_run
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view place: u64
  let run: program.range =
-   program.bytes_at(check, place);
+   program.bytes_at(edit check, place);
  print_bytes(
    bytes: check.text from run.first until run.last);
 end function
 
 // The path of module owner.
 public function print_path
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view owner: u64
  let here: program.module =
-   program.module_at(check,
+   program.module_at(edit check,
    place: owner);
  print_bytes(
    bytes: check.paths from here.path.first until here.path.last);
@@ -57,32 +58,33 @@ end function
 
 // `MODULE.NAME` of item place.
 function print_item
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view place: u64
  let found: program.item =
-   program.item_at(check, place);
- print_path(check, owner: found.module);
+   program.item_at(edit check, place);
+ print_path(edit check,
+   owner: found.module);
  print(text: ".");
  let whole: u64 =
-   named.token_in(check,
+   named.token_in(edit check,
    owner: found.module,
    place: found.name);
- print_run(check, place: whole);
+ print_run(edit check, place: whole);
 end function
 
 // A local: where it is declared, and
 // its kind.
 public function print_local
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view name: u64, view place: u64
  if not(check.printing) then
   return;
  end if
- print_name(check, place: name);
+ print_name(edit check, place: name);
  let found: program.local =
-   locals.local_at(check, place);
+   locals.local_at(edit check, place);
  let declared: lexer.token =
-   program.token_at(check,
+   program.token_at(edit check,
    place: found.name);
  print(text: "local ");
  print_u64(value: declared.line);
@@ -97,38 +99,38 @@ end function
 
 // A constant, item place.
 public function print_constant
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view name: u64, view place: u64
  if not(check.printing) then
   return;
  end if
- print_name(check, place: name);
+ print_name(edit check, place: name);
  print(text: "constant ");
- print_item(check, place);
+ print_item(edit check, place);
  print(text: "\n");
 end function
 
 // A function, item place.
 public function print_function
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view name: u64, view place: u64
  if not(check.printing) then
   return;
  end if
- print_name(check, place: name);
+ print_name(edit check, place: name);
  print(text: "function ");
- print_item(check, place);
+ print_item(edit check, place);
  print(text: "\n");
 end function
 
 // A built-in.
 public function print_built_in
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view name: u64
  if not(check.printing) then
   return;
  end if
- print_name(check, place: name);
+ print_name(edit check, place: name);
  print(text: "built-in\n");
 end function
 
@@ -136,30 +138,30 @@ end function
 // at token variant of the whole
 // program.
 public function print_variant
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view name: u64, view place: u64,
   view variant: u64
  if not(check.printing) then
   return;
  end if
- print_name(check, place: name);
+ print_name(edit check, place: name);
  print(text: "variant ");
- print_item(check, place);
+ print_item(edit check, place);
  print(text: ".");
- print_run(check, place: variant);
+ print_run(edit check, place: variant);
  print(text: "\n");
 end function
 
 // A variant of built-in choice number
 // index, named at token variant.
 public function print_built_in_variant
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view name: u64, view index: u64,
   view variant: u64
  if not(check.printing) then
   return;
  end if
- print_name(check, place: name);
+ print_name(edit check, place: name);
  print(text: "variant ");
  let first: u64 =
    words.word_start(
@@ -172,6 +174,6 @@ public function print_built_in_variant
  print_bytes(
    bytes: language.choice_names from first until last);
  print(text: ".");
- print_run(check, place: variant);
+ print_run(edit check, place: variant);
  print(text: "\n");
 end function

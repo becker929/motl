@@ -10,8 +10,13 @@ use names.program;
 use places;
 
 // How deep values nest under a
-// statement.
-constant statement_depth: u64 = 1_001;
+// statement, in calls: at most two for
+// each
+// level of nesting the parser allows
+// (front's reader.most_level, 200),
+// and a level more. Measured on the
+// corpus/run/v13_nesting_* programs.
+constant statement_depth: u64 = 402;
 
 // What one statement writes itself, not
 // in a block inside it: a declaration's
@@ -62,10 +67,10 @@ function check_declared
   takes edit check: program.checker,
   view found: nodes.node
  let type: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  let changing: bool =
-   is_mutable(check, found);
+   is_mutable(edit check, found);
  mutable place: places.type_place =
    places.type_place.fixed;
  if changing then
@@ -78,7 +83,7 @@ function check_declared
    set place to
      places.type_place.parameter;
   end if
-  if is_taking(check,
+  if is_taking(edit check,
     value: type.next) then
    set place to
      places.type_place.parameter;
@@ -92,10 +97,10 @@ end function
 // Whether the declaration found is a
 // `mutable`.
 function is_mutable
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view found: nodes.node returns bool
  let first: lexer.token =
-   program.token_of(check,
+   program.token_of(edit check,
    place: found.start);
  return equal(first.word,
    lexer.keyword.mutable_word);
@@ -104,25 +109,26 @@ end function
 // Whether the value at node calls
 // `region_take`.
 function is_taking
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view value: nodes.node_id returns bool
  let found: nodes.node =
-   program.node_of(check, place: value);
+   program.node_of(edit check,
+   place: value);
  if not_equal(found.kind,
    nodes.node_kind.call) then
   return false;
  end if
  let callee: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  if not_equal(callee.first,
    nodes.no_node) then
   return false;
  end if
  let whole: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: callee.start);
- return program.name_is(check,
+ return program.name_is(edit check,
    place: whole, word: "region_take");
 end function
 
@@ -138,7 +144,7 @@ function check_inside
  while not_equal(child,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: child);
   if not(is_apart(found: here)) then
    check_conversion(edit check,

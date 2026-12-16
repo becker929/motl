@@ -35,19 +35,20 @@ public function unknown_value
   view place: nodes.token_id,
   view assign: bool
  let whole: u64 =
-   program.whole_token(check, place);
+   program.whole_token(edit check,
+   place);
  errors.clear(edit check);
  errors.put_token(edit check,
    name: "name", place);
  if not(assign) then
-  if is_function(check,
+  if is_function(edit check,
     name: whole) then
    errors.report(edit check,
      key: "unknown_name.function_as_value",
      place);
    return;
   end if
-  if is_declaring(check,
+  if is_declaring(edit check,
     name: whole) then
    errors.report(edit check,
      key: "unknown_name.own_declaration",
@@ -67,13 +68,13 @@ end function
 // whole program is the local whose
 // declaration is being checked.
 function is_declaring
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view name: u64 returns bool
  if equal(check.declaring,
    program.none_here) then
   return false;
  end if
- return program.same_name(check,
+ return program.same_name(edit check,
    one: name, other: check.declaring);
 end function
 
@@ -86,14 +87,17 @@ function declared_help
   view place: nodes.token_id
   returns bool
  let whole: u64 =
-   program.whole_token(check, place);
+   program.whole_token(edit check,
+   place);
  let first: declared =
-   first_declared(check, name: whole);
+   first_declared(edit check,
+   name: whole);
  if not(first.found) then
   return false;
  end if
  let line: u64 =
-   line_of(check, place: first.name);
+   line_of(edit check,
+   place: first.name);
  if greater(first.name, whole) then
   errors.put_number(edit check,
     name: "line", value: line);
@@ -116,10 +120,10 @@ end function
 // The line of token place of the whole
 // program.
 public function line_of
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view place: u64 returns u64
  let found: lexer.token =
-   program.token_at(check, place);
+   program.token_at(edit check, place);
  return found.line;
 end function
 
@@ -130,9 +134,10 @@ function suggest_local
   view place: nodes.token_id,
   view assign: bool
  let whole: u64 =
-   program.whole_token(check, place);
+   program.whole_token(edit check,
+   place);
  let run: program.range =
-   program.bytes_at(check,
+   program.bytes_at(edit check,
    place: whole);
  mutable best: closest.closest =
    closest.nothing_close();
@@ -143,10 +148,10 @@ function suggest_local
    return;
   end otherwise
   let found: program.local =
-    locals.local_at(check,
+    locals.local_at(edit check,
     place: local);
   let name: program.range =
-    program.bytes_at(check,
+    program.bytes_at(edit check,
     place: found.name);
   closest.consider(edit check,
     edit best, run,
@@ -174,18 +179,19 @@ end function
 // built-in, or one of the module being
 // checked.
 public function is_function
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view name: u64 returns bool
- if is_built_in(check, name) then
+ if is_built_in(edit check, name) then
   return true;
  end if
  let item: u64 =
-   named.own_item(check, name);
+   named.own_item(edit check, name);
  if equal(item, program.none_here) then
   return false;
  end if
  let found: program.item =
-   program.item_at(check, place: item);
+   program.item_at(edit check,
+   place: item);
  return equal(found.kind,
    nodes.node_kind.function_item);
 end function
@@ -193,10 +199,11 @@ end function
 // Whether the name at token name of the
 // whole program is a built-in's.
 public function is_built_in
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view name: u64 returns bool
  let run: program.range =
-   program.bytes_at(check, place: name);
+   program.bytes_at(edit check,
+   place: name);
  let index: u64 =
    words.find_word(
    list: language.built_in_names,
@@ -210,10 +217,10 @@ end function
 // named like token name, in the
 // function being checked.
 public function first_declared
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view name: u64 returns declared
  let span: program.range =
-   item_nodes(check);
+   item_nodes(edit check);
  mutable first: declared =
    make declared(found: false, name: 0,
    close: 0);
@@ -222,16 +229,17 @@ public function first_declared
   let node: nodes.node_id =
     truncate place to nodes.node_id;
   let found: nodes.node =
-    program.node_of(check, place: node);
+    program.node_of(edit check,
+    place: node);
   let whole: u64 =
-    program.whole_token(check,
+    program.whole_token(edit check,
     place: found.name);
-  if is_first(check, found, name, whole,
-    first) then
+  if is_first(edit check, found, name,
+    whole, first) then
    set first to make declared(
      found: true, name: whole,
-     close: block_close(check, span,
-     found));
+     close: block_close(edit check,
+     span, found));
   end if
  end for
  return first;
@@ -240,7 +248,7 @@ end function
 // Whether node found declares name at
 // whole, before the first found so far.
 function is_first
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view found: nodes.node,
   view name: u64, view whole: u64,
   view first: declared returns bool
@@ -248,8 +256,8 @@ function is_first
   return false;
  end if
  if not(
-   program.same_name(check, one: name,
-   other: whole)) then
+   program.same_name(edit check,
+   one: name, other: whole)) then
   return false;
  end if
  return or(not(first.found),
@@ -275,17 +283,18 @@ end function
 // being checked: from its own until the
 // next item's.
 function item_nodes
-  takes view check: program.checker
+  takes edit check: program.checker
   returns program.range
  let found: program.item =
-   program.item_at(check,
+   program.item_at(edit check,
    place: check.item);
  let next: program.item =
-   program.item_at(check,
+   program.item_at(edit check,
    place: add(check.item, 1));
  let first: u64 =
    convert found.node to u64;
- mutable last: u64 = tree_end(check);
+ mutable last: u64 =
+   tree_end(edit check);
  let more: bool =
    less(add(check.item, 1),
    check.item_count);
@@ -300,12 +309,12 @@ end function
 // How many nodes the module being
 // checked has.
 function tree_end
-  takes view check: program.checker
+  takes edit check: program.checker
   returns u64
  let here: program.module =
-   program.current(check);
+   program.current(edit check);
  let next: program.module =
-   program.module_at(check,
+   program.module_at(edit check,
    place: add(check.module, 1));
  if less(add(check.module, 1),
    check.module_count) then
@@ -321,7 +330,7 @@ end function
 // block holding declaration found: none
 // for a parameter.
 function block_close
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view span: program.range,
   view found: nodes.node returns u64
  if equal(found.kind,
@@ -338,7 +347,8 @@ function block_close
   let node: nodes.node_id =
     truncate place to nodes.node_id;
   let block: nodes.node =
-    program.node_of(check, place: node);
+    program.node_of(edit check,
+    place: node);
   let inner: bool =
     less(block.close, best.close);
   if and(holds(block, found),
@@ -346,7 +356,7 @@ function block_close
    set best to block;
   end if
  end for
- return program.whole_token(check,
+ return program.whole_token(edit check,
    place: best.close);
 end function
 
@@ -374,14 +384,17 @@ public function unknown_call
   takes edit check: program.checker,
   view place: nodes.token_id
  let whole: u64 =
-   program.whole_token(check, place);
+   program.whole_token(edit check,
+   place);
  errors.clear(edit check);
  errors.put_token(edit check,
    name: "name", place);
  let first: declared =
-   first_declared(check, name: whole);
+   first_declared(edit check,
+   name: whole);
  let local: u64 =
-   locals.visible(check, name: whole);
+   locals.visible(edit check,
+   name: whole);
  if or(first.found,
    not_equal(local,
    program.none_here)) then
@@ -415,9 +428,10 @@ function alias_help
   view place: nodes.token_id
   returns bool
  let whole: u64 =
-   program.whole_token(check, place);
+   program.whole_token(edit check,
+   place);
  let run: program.range =
-   program.bytes_at(check,
+   program.bytes_at(edit check,
    place: whole);
  let index: u64 =
    words.find_word(
@@ -451,9 +465,10 @@ function closest_function
   view place: nodes.token_id
   returns closest.closest
  let whole: u64 =
-   program.whole_token(check, place);
+   program.whole_token(edit check,
+   place);
  let run: program.range =
-   program.bytes_at(check,
+   program.bytes_at(edit check,
    place: whole);
  mutable best: closest.closest =
    closest.nothing_close();
@@ -491,17 +506,17 @@ public function consider_items
   view owner: u64,
   view kind: nodes.node_kind
  let own: program.range =
-   named.items_of(check, owner);
+   named.items_of(edit check, owner);
  for place in own.first until own.last
    do
   let item: program.item =
-    program.item_at(check, place);
+    program.item_at(edit check, place);
   if wanted(item, kind) then
    let whole: u64 =
-     named.token_in(check, owner,
+     named.token_in(edit check, owner,
      place: item.name);
    let name: program.range =
-     program.bytes_at(check,
+     program.bytes_at(edit check,
      place: whole);
    closest.consider(edit check,
      edit best, run,
@@ -535,10 +550,10 @@ public function not_in_module
   view part: nodes.token_id,
   view target: u64
  let whole: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: part);
  let run: program.range =
-   program.bytes_at(check,
+   program.bytes_at(edit check,
    place: whole);
  errors.clear(edit check);
  errors.put_token(edit check,

@@ -24,9 +24,9 @@ public function check_item_at
   view place: u64
   fails program.name_error
  let item: program.item =
-   program.item_at(check, place);
+   program.item_at(edit check, place);
  let found: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: item.node);
  check_item(edit check,
    found) otherwise fail;
@@ -64,7 +64,7 @@ function check_variants
  while not_equal(variant,
    nodes.no_node) do
   let found: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: variant);
   let place: places.type_place =
     places.type_place.value;
@@ -87,7 +87,7 @@ function check_fields
  while not_equal(field,
    nodes.no_node) do
   let found: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: field);
   places.check_type(edit check,
     node: found.last, place, top: true,
@@ -109,11 +109,12 @@ function check_mark
  let mark: nodes.token_id =
    wrap_subtract(found.name, 1);
  if not(
-   is_edit(check, place: mark)) then
+   is_edit(edit check,
+   place: mark)) then
   return;
  end if
  let type: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.last);
  if equal(type.kind,
    nodes.node_kind.slice_type) then
@@ -130,11 +131,11 @@ end function
 // Whether token place of the module
 // being checked is `edit`.
 public function is_edit
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view place: nodes.token_id
   returns bool
  let found: lexer.token =
-   program.token_of(check, place);
+   program.token_of(edit check, place);
  if not_equal(found.kind,
    lexer.token_kind.keyword) then
   return false;
@@ -155,7 +156,7 @@ function check_base
   takes edit check: program.checker,
   view found: nodes.node
   fails program.name_error
- if typing.names_one(check,
+ if typing.names_one(edit check,
    owner: check.module,
    place: found.close,
    list: integer_names) then
@@ -179,11 +180,11 @@ public function check_constants
   takes edit check: program.checker
   fails program.name_error
  let own: program.range =
-   program.own_items(check);
+   program.own_items(edit check);
  for place in own.first until own.last
    do
   let item: program.item =
-    program.item_at(check, place);
+    program.item_at(edit check, place);
   if equal(item.kind,
     nodes.node_kind.constant_item) then
    check_constant(edit check, place,
@@ -201,9 +202,10 @@ function check_constant
   view node: nodes.node_id
   fails program.name_error
  let found: nodes.node =
-   program.node_of(check, place: node);
+   program.node_of(edit check,
+   place: node);
  let type: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  mutable checked: nodes.node_id =
    found.first;
@@ -218,7 +220,7 @@ function check_constant
    edit check) otherwise fail;
  if is_open_array(type) then
   let size: u64 =
-    values.inferred_length(check,
+    values.inferred_length(edit check,
     owner: check.module,
     node: found.last);
   if equal(size, 0) then
@@ -230,7 +232,7 @@ function check_constant
   end if
  end if
  let spot: nodes.token_id =
-   values.first_computed(check,
+   values.first_computed(edit check,
    node: found.last);
  if not_equal(spot, nodes.no_token) then
   errors.clear(edit check);
@@ -274,9 +276,22 @@ function is_open_array
    nodes.no_token);
 end function
 
-// How deep the search for a struct
-// that holds itself goes.
-constant holding_depth: u64 = 401;
+// How many calls the search for a
+// struct that holds itself may make,
+// one inside another. Each struct,
+// choice, array or optional it goes
+// through is one; past this many it
+// stops and finds nothing. It doesn't
+// follow the nesting of the source: a
+// chain of structs and choices can be
+// as long as a program likes, so the
+// search is cut off rather than given
+// the chain's length.
+constant holding_steps: u64 = 1_000;
+
+// How deep that search goes, in calls:
+// holding_steps, and the first call.
+constant holding_depth: u64 = 1_001;
 
 // recursive_type: the first field, in
 // the order structs and variants with
@@ -292,13 +307,13 @@ public function check_holding
    do
   set check.module to module;
   let own: program.range =
-    program.own_items(check);
+    program.own_items(edit check);
   for place in own.first until own.last
     do
    let item: program.item =
-     program.item_at(check, place);
+     program.item_at(edit check, place);
    let item_node: nodes.node =
-     program.node_of(check,
+     program.node_of(edit check,
      place: item.node);
    if equal(item.kind,
      nodes.node_kind.struct_item) then
@@ -329,7 +344,7 @@ function check_variants_held
  while not_equal(child,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: child);
   let with_data: bool =
     equal(here.kind,
@@ -363,7 +378,7 @@ function check_holder
  while not_equal(field,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: field);
   let held: u64 =
     written.full_type(edit check,
@@ -371,25 +386,25 @@ function check_holder
     node: here.last);
   if type_reaches(edit check,
     type: held, target: type,
-    steps: 200) then
+    steps: holding_steps) then
    let type_node: nodes.node =
-     program.node_of(check,
+     program.node_of(edit check,
      place: here.last);
    errors.clear(edit check);
    errors.begin_value(edit check,
      name: "struct");
    errors.put_run_bytes(edit check,
-     run: program.bytes_at(check,
-     place: program.whole_token(check,
-     place: name_first)));
+     run: program.bytes_at(edit check,
+     place: program.whole_token(
+     edit check, place: name_first)));
    if not_equal(name_first,
      name_last) then
     errors.put_byte(edit check,
       letter: '.');
     errors.put_run_bytes(edit check,
-      run: program.bytes_at(check,
-      place: program.whole_token(check,
-      place: name_last)));
+      run: program.bytes_at(edit check,
+      place: program.whole_token(
+      edit check, place: name_last)));
    end if
    errors.end_value(edit check);
    errors.put_token(edit check,
@@ -409,18 +424,22 @@ function type_reaches
   view type: u64, view target: u64,
   view steps: u64 returns bool
   recurses holding_depth
+ if equal(steps, 0) then
+  return false;
+ end if
+ let left: u64 = subtract(steps, 1);
  let entry: program.type_entry =
-   store.entry_of(check, type);
+   store.entry_of(edit check, type);
  match entry.form
   when program.type_form.struct_form,
     program.type_form.data then
    return data_reaches(edit check, type,
-     target, steps);
+     target, steps: left);
   when program.type_form.array_form,
     program.type_form.optional_form then
    return type_reaches(edit check,
-     type: store.inner_of(check, type),
-     target, steps);
+     type: store.inner_of(edit check,
+     type), target, steps: left);
   when program.type_form.choice_form
     then
    if equal(entry.item,
@@ -428,7 +447,8 @@ function type_reaches
     return false;
    end if
    return choice_reaches(edit check,
-     item: entry.item, target, steps);
+     item: entry.item, target,
+     steps: left);
   else
  end match
  return false;
@@ -441,16 +461,22 @@ function choice_reaches
   view item: u64, view target: u64,
   view steps: u64 returns bool
   recurses holding_depth
+ if equal(steps, 0) then
+  return false;
+ end if
+ let left: u64 = subtract(steps, 1);
  let owner: program.item =
-   program.item_at(check, place: item);
+   program.item_at(edit check,
+   place: item);
  let item_node: nodes.node =
-   named.item_node(check, place: item);
+   named.item_node(edit check,
+   place: item);
  mutable child: nodes.node_id =
    item_node.first;
  while not_equal(child,
    nodes.no_node) do
   let here: nodes.node =
-    named.node_of(check,
+    named.node_of(edit check,
     owner: owner.module, place: child);
   let with_data: bool =
     and(
@@ -463,7 +489,7 @@ function choice_reaches
      type: store.data_type(edit check,
      item,
      variant: convert child to u64),
-     target, steps) then
+     target, steps: left) then
     return true;
    end if
   end if
@@ -486,26 +512,26 @@ function data_reaches
   return false;
  end if
  let entry: program.type_entry =
-   store.entry_of(check, type);
+   store.entry_of(edit check, type);
  if equal(entry.item,
    store.none_here) then
   return false;
  end if
  let owner: program.item =
-   program.item_at(check,
+   program.item_at(edit check,
    place: entry.item);
  mutable first: nodes.node_id =
    nodes.no_node;
  if equal(entry.form,
    program.type_form.data) then
   let variant: nodes.node =
-    named.node_of(check,
+    named.node_of(edit check,
     owner: owner.module,
     place: truncate entry.size to nodes.node_id);
   set first to variant.first;
  else
   let item_node: nodes.node =
-    named.item_node(check,
+    named.item_node(edit check,
     place: entry.item);
   set first to item_node.first;
  end if
@@ -513,7 +539,7 @@ function data_reaches
  while not_equal(field,
    nodes.no_node) do
   let here: nodes.node =
-    named.node_of(check,
+    named.node_of(edit check,
     owner: owner.module, place: field);
   let held: u64 =
     written.full_type(edit check,

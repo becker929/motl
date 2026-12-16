@@ -21,8 +21,13 @@ use types;
 use words;
 
 // How deep the value rules call one
-// another: 1,201 calls, above.
-constant value_depth: u64 = 1_201;
+// another, in calls: at most six for
+// each
+// level of nesting the parser allows
+// (front's reader.most_level, 200),
+// and a level more. Measured on the
+// corpus/run/v13_nesting_* programs.
+constant value_depth: u64 = 1_206;
 
 // What holds a value, for the error
 // when
@@ -65,7 +70,7 @@ function value_inside
   fails reader.parse_error
   recurses value_depth
  let found: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  if found.overflow then
   fail reader.refuse(edit now,
     key: "literal_overflow");
@@ -114,7 +119,7 @@ function no_value
   view around: context
   returns reader.parse_error
  let paren: bool =
-   reader.next_is_sign(now,
+   reader.next_is_sign(edit now,
    sign: lexer.mark.open);
  match around
   when context.after_mode as mode then
@@ -156,7 +161,7 @@ function keyword_value
   fails reader.parse_error
   recurses value_depth
  let found: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  let word: lexer.keyword = found.word;
  if is_truth(word) then
   return literal(edit now,
@@ -244,7 +249,8 @@ function make_value
   recurses value_depth
  reader.advance(edit now);
  let start: nodes.token_id = now.next;
- if not(reader.next_is_name(now)) then
+ if not(
+   reader.next_is_name(edit now)) then
   fail reader.refuse(edit now,
     key: "syntax.make_name");
  end if
@@ -252,7 +258,7 @@ function make_value
    read_path(edit now,
    names_only: true) otherwise fail;
  if not(
-   reader.next_is_sign(now,
+   reader.next_is_sign(edit now,
    sign: lexer.mark.open)) then
   set now.problem.name to make problem.span(
     first: start, last: now.next);
@@ -330,7 +336,7 @@ function array_value
   reader.attach(edit now, parent: value,
     child: element);
   let found: lexer.token =
-    reader.peek(now);
+    reader.peek(edit now);
   if reader.is_sign(found,
     sign: lexer.mark.close) then
    reader.advance(edit now);
@@ -359,7 +365,7 @@ function name_value
    read_path(edit now,
    names_only: false) otherwise fail;
  let opens: bool =
-   reader.next_is_sign(now,
+   reader.next_is_sign(edit now,
    sign: lexer.mark.open);
  if and(opens,
    only_names(tree: now.tree,
@@ -419,7 +425,7 @@ public function read_path
     child: more);
  end while
  let sliced: bool =
-   reader.next_is(now,
+   reader.next_is(edit now,
    word: lexer.keyword.from_word);
  if and(sliced, not(names_only)) then
   let bounds: nodes.node_id =
@@ -438,7 +444,7 @@ function path_part
   returns nodes.node_id
   fails reader.parse_error
   recurses value_depth
- if reader.next_is_sign(now,
+ if reader.next_is_sign(edit now,
    sign: lexer.mark.dot) then
   reader.advance(edit now);
   let part: nodes.node_id =
@@ -450,7 +456,7 @@ function path_part
   return part;
  end if
  let indexed: bool =
-   reader.next_is(now,
+   reader.next_is(edit now,
    word: lexer.keyword.at_word);
  if or(not(indexed), names_only) then
   return nodes.no_node;
@@ -478,7 +484,7 @@ function slice_part
    read_value(edit now,
    around: context.plain) otherwise fail;
  if not(
-   reader.next_is(now,
+   reader.next_is(edit now,
    word: lexer.keyword.until_word)) then
   fail reader.refuse(edit now,
     key: "syntax.slice_to");
@@ -521,7 +527,7 @@ function index_inside
   fails reader.parse_error
   recurses value_depth
  let found: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  if equal(found.kind,
    lexer.token_kind.integer) then
   return value_inside(edit now,
@@ -535,7 +541,7 @@ function index_inside
    read_path(edit now,
    names_only: true) otherwise fail;
  if not(
-   reader.next_is_sign(now,
+   reader.next_is_sign(edit now,
    sign: lexer.mark.open)) then
   return path;
  end if
@@ -564,7 +570,7 @@ public function call_rest
    name: open);
  reader.attach(edit now, parent: call,
    child: callee);
- if reader.next_is_sign(now,
+ if reader.next_is_sign(edit now,
    sign: lexer.mark.close) then
   close_call(edit now, call);
   return call;
@@ -576,7 +582,7 @@ public function call_rest
   reader.attach(edit now, parent: call,
     child: argument);
   let found: lexer.token =
-    reader.peek(now);
+    reader.peek(edit now);
   if reader.is_sign(found,
     sign: lexer.mark.close) then
    close_call(edit now, call);
@@ -628,7 +634,7 @@ function read_argument
   returns nodes.node_id
   fails reader.parse_error
   recurses value_depth
- if reader.next_is(now,
+ if reader.next_is(edit now,
    word: lexer.keyword.view_word) then
   fail reader.refuse(edit now,
     key: "view_outside_header");
@@ -670,7 +676,7 @@ function mode_of
   takes edit now: reader.reader
   returns nodes.token_id
  let found: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  let changes: bool =
    reader.is_word(found,
    word: lexer.keyword.edit_word);
@@ -692,9 +698,9 @@ function label_of
   returns nodes.token_id
   fails reader.parse_error
  let found: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  let after: lexer.token =
-   reader.peek_after(now);
+   reader.peek_after(edit now);
  let labeled: bool =
    and(reader.is_name(found),
    reader.is_sign(found: after,
@@ -710,13 +716,13 @@ function label_of
  let label: nodes.token_id =
    reader.take(edit now);
  reader.advance(edit now);
- if reader.next_is(now,
+ if reader.next_is(edit now,
    word: lexer.keyword.view_word) then
   fail reader.refuse(edit now,
     key: "view_outside_header");
  end if
  let next: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  let changes: bool =
    reader.is_word(found: next,
    word: lexer.keyword.edit_word);
@@ -788,11 +794,11 @@ function drop_label
    equal(callee.first, nodes.no_node);
  let operation: bool =
    and(alone,
-   reader.spelled(now,
+   reader.spelled(edit now,
    place: callee.start,
    list: language.operation_names));
  if or(operation,
-   same_name(now, value,
+   same_name(edit now, value,
    label: given.name)) then
   drop(edit now, place: given.name);
   drop(edit now,
@@ -803,7 +809,7 @@ end function
 // Whether value is a path of one name,
 // written as the label is.
 function same_name
-  takes view now: reader.reader,
+  takes edit now: reader.reader,
   view value: nodes.node,
   view label: nodes.token_id
   returns bool
@@ -816,10 +822,11 @@ function same_name
   return false;
  end if
  let root: lexer.token =
-   reader.token_at(now,
+   reader.token_at(edit now,
    place: value.start);
  let written: lexer.token =
-   reader.token_at(now, place: label);
+   reader.token_at(edit now,
+   place: label);
  if not(
    reader.is_name(found: root)) then
   return false;
@@ -836,7 +843,7 @@ function drop
   takes edit now: reader.reader,
   view place: nodes.token_id
  mutable found: lexer.token =
-   reader.token_at(now, place);
+   reader.token_at(edit now, place);
  set found.dropped to true;
  set now.tokens at place to
    found otherwise

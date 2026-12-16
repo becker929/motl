@@ -31,7 +31,11 @@ constant proof_size: u64 = 5;
 constant kept_size: u64 = 6;
 
 // How deep a condition or a bound
-// goes.
+// goes, in calls: at most one for each
+// level of nesting the parser allows
+// (front's reader.most_level, 200),
+// and a level more. Measured on the
+// corpus/run/v13_nesting_* programs.
 constant fact_depth: u64 = 201;
 
 // What a `let` keeps: what its value
@@ -45,7 +49,7 @@ end choice
 
 // Where the proofs in force end now.
 public function mark
-  takes view check: program.checker
+  takes edit check: program.checker
   returns u64
  return check.proof_count;
 end function
@@ -220,7 +224,7 @@ end function
 // Whether the local named at whole
 // token owner keeps anything of kind.
 function keeps
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view owner: u64, view kind: kept_kind
   returns bool
  let tag: u64 =
@@ -242,7 +246,7 @@ end function
 // local named like whole token name, or
 // none_here.
 public function local_named
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view name: u64 returns u64
  mutable count: u64 = check.typed_count;
  while greater(count, 0) do
@@ -250,8 +254,8 @@ public function local_named
   let other: u64 =
     got(list: check.local_types,
     place: multiply(count, 2));
-  if program.same_name(check, one: name,
-    other) then
+  if program.same_name(edit check,
+    one: name, other) then
    return other;
   end if
  end while
@@ -263,13 +267,13 @@ end function
 // `let`, `mutable`, `for`, a mode, or
 // `as`; function_word if none.
 public function local_word
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view local: u64 returns lexer.keyword
  if equal(local, 0) then
   return lexer.keyword.function_word;
  end if
  let before: lexer.token =
-   program.token_at(check,
+   program.token_at(edit check,
    place: subtract(local, 1));
  if not_equal(before.kind,
    lexer.token_kind.keyword) then
@@ -283,13 +287,14 @@ end function
 // or `module.constant`; then how many
 // of its parts the root takes.
 function constant_parts
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view path: nodes.node returns u64
  let root: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: path.start);
  mutable item: u64 =
-   named.own_item(check, name: root);
+   named.own_item(edit check,
+   name: root);
  mutable taken: u64 = 0;
  if equal(item, store.none_here) then
   if equal(path.first,
@@ -297,25 +302,26 @@ function constant_parts
    return store.none_here;
   end if
   let target: u64 =
-    named.used_module(check,
+    named.used_module(edit check,
     name: root);
   if equal(target, store.none_here) then
    return store.none_here;
   end if
   let part: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: path.first);
-  set item to named.item_named(check,
-    owner: target,
-    name: program.whole_token(check,
-    place: part.start));
+  set item to named.item_named(
+    edit check, owner: target,
+    name: program.whole_token(
+    edit check, place: part.start));
   set taken to 1;
  end if
  if equal(item, store.none_here) then
   return store.none_here;
  end if
  let found: program.item =
-   program.item_at(check, place: item);
+   program.item_at(edit check,
+   place: item);
  if not_equal(found.kind,
    nodes.node_kind.constant_item) then
   return store.none_here;
@@ -326,13 +332,14 @@ end function
 // Whether every part of a path is a
 // field.
 function all_fields
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view path: nodes.node returns bool
  mutable part: nodes.node_id =
    path.first;
  while not_equal(part, nodes.no_node) do
   let here: nodes.node =
-    program.node_of(check, place: part);
+    program.node_of(edit check,
+    place: part);
   if not_equal(here.kind,
     nodes.node_kind.field_part) then
    return false;
@@ -345,20 +352,21 @@ end function
 // Whether a path names a constant, or a
 // field of one.
 public function is_constant_path
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view path: nodes.node returns bool
  if not_equal(
-   local_named(check,
-   name: program.whole_token(check,
+   local_named(edit check,
+   name: program.whole_token(edit check,
    place: path.start)),
    store.none_here) then
   return false;
  end if
- if equal(constant_parts(check, path),
+ if equal(
+   constant_parts(edit check, path),
    store.none_here) then
   return false;
  end if
- return all_fields(check, path);
+ return all_fields(edit check, path);
 end function
 
 // The tokens a proof knows an index by,
@@ -369,7 +377,7 @@ end function
 // constant, or a field of one. Else
 // first is none_here.
 public function fixed_key
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view found: nodes.node
   returns program.range
  let no_key: program.range =
@@ -381,17 +389,17 @@ public function fixed_key
   return no_key;
  end if
  let root: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: found.start);
  let local: u64 =
-   local_named(check, name: root);
+   local_named(edit check, name: root);
  if not_equal(local,
    store.none_here) then
   if not_equal(found.first,
     nodes.no_node) then
    return no_key;
   end if
-  match local_word(check, local)
+  match local_word(edit check, local)
    when lexer.keyword.let_word,
      lexer.keyword.for_word,
      lexer.keyword.view_word then
@@ -402,18 +410,19 @@ public function fixed_key
   return no_key;
  end if
  if not(
-   is_constant_path(check,
+   is_constant_path(edit check,
    path: found)) then
   return no_key;
  end if
  return make program.range(first: root,
-   last: program.whole_token(check,
-   place: last_token(check, found)));
+   last: program.whole_token(edit check,
+   place: last_token(edit check,
+   found)));
 end function
 
 // The last token of a value.
 public function last_token
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view found: nodes.node
   returns nodes.token_id
   recurses fact_depth
@@ -428,18 +437,18 @@ public function last_token
     return found.start;
    end if
    let part: nodes.node =
-     program.node_of(check,
+     program.node_of(edit check,
      place: found.last);
    if equal(part.kind,
      nodes.node_kind.field_part) then
     return part.start;
    end if
-   return last_token(check,
-     found: program.node_of(check,
+   return last_token(edit check,
+     found: program.node_of(edit check,
      place: part.last));
   when nodes.node_kind.conversion then
    let type_node: nodes.node =
-     program.node_of(check,
+     program.node_of(edit check,
      place: found.last);
    if equal(type_node.close,
      nodes.no_token) then
@@ -455,7 +464,7 @@ end function
 // named word, with no parts, and no
 // local named so.
 function is_built_in
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view found: nodes.node,
   view word: slice of u8 returns bool
  if not_equal(found.kind,
@@ -463,33 +472,33 @@ function is_built_in
   return false;
  end if
  let callee: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  if not_equal(callee.first,
    nodes.no_node) then
   return false;
  end if
  let root: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: callee.start);
  if not(
-   program.name_is(check, place: root,
-   word)) then
+   program.name_is(edit check,
+   place: root, word)) then
   return false;
  end if
  return equal(
-   local_named(check, name: root),
+   local_named(edit check, name: root),
    store.none_here);
 end function
 
 // The value of argument place of a
 // call, or no_node.
 function argument_value
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view found: nodes.node,
   view place: u64 returns nodes.node_id
  let callee: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  mutable argument: nodes.node_id =
    callee.next;
@@ -497,7 +506,7 @@ function argument_value
  while not_equal(argument,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: argument);
   if equal(count, place) then
    return here.first;
@@ -510,10 +519,10 @@ end function
 
 // How many arguments a call gives.
 function arguments_given
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view found: nodes.node returns u64
  let callee: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  mutable argument: nodes.node_id =
    callee.next;
@@ -521,7 +530,7 @@ function arguments_given
  while not_equal(argument,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: argument);
   set count to add(count, 1);
   set argument to here.next;
@@ -532,11 +541,11 @@ end function
 // Whether argument place of a call is
 // written with a mode.
 function has_mode
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view found: nodes.node,
   view place: u64 returns bool
  let callee: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  mutable argument: nodes.node_id =
    callee.next;
@@ -544,11 +553,11 @@ function has_mode
  while not_equal(argument,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: argument);
   if equal(count, place) then
    let value: nodes.node =
-     program.node_of(check,
+     program.node_of(edit check,
      place: here.first);
    return not_equal(here.start,
      value.start);
@@ -576,17 +585,19 @@ public function add_bound
   return;
  end if
  let found: nodes.node =
-   program.node_of(check, place: node);
- if is_built_in(check, found,
+   program.node_of(edit check,
+   place: node);
+ if is_built_in(edit check, found,
    word: "minimum") then
   let count: u64 =
-    arguments_given(check, found);
+    arguments_given(edit check, found);
   for place in 0 until count do
    if not(
-     has_mode(check, found, place)) then
+     has_mode(edit check, found,
+     place)) then
     add_bound(edit check, key,
-      node: argument_value(check, found,
-      place), owner, kind);
+      node: argument_value(edit check,
+      found, place), owner, kind);
    end if
   end for
   return;
@@ -597,12 +608,12 @@ public function add_bound
    equal(found.first,
    nodes.no_node)) then
   let local: u64 =
-    local_named(check,
-    name: program.whole_token(check,
-    place: found.start));
+    local_named(edit check,
+    name: program.whole_token(
+    edit check, place: found.start));
   if not_equal(local,
     store.none_here) then
-   if keeps(check, owner: local,
+   if keeps(edit check, owner: local,
      kind: kept_kind.bound) then
     copy_kept(edit check, owner: local,
       kind: kept_kind.bound,
@@ -633,25 +644,26 @@ function add_one_bound
     index_last: key.last,
     values_first: store.none_here,
     values_last: store.none_here,
-    bound_number: literal_value(check,
-    found));
+    bound_number: literal_value(
+    edit check, found));
   return;
  end if
  if not(
-   is_built_in(check, found,
+   is_built_in(edit check, found,
    word: "length")) then
   return;
  end if
  if not_equal(
-   arguments_given(check, found),
+   arguments_given(edit check, found),
    1) then
   return;
  end if
  let value: nodes.node_id =
-   argument_value(check, found,
+   argument_value(edit check, found,
    place: 0);
  let path: nodes.node =
-   program.node_of(check, place: value);
+   program.node_of(edit check,
+   place: value);
  if not_equal(path.kind,
    nodes.node_kind.path) then
   return;
@@ -660,7 +672,8 @@ function add_one_bound
    path.first;
  while not_equal(part, nodes.no_node) do
   let here: nodes.node =
-    program.node_of(check, place: part);
+    program.node_of(edit check,
+    place: part);
   if equal(here.kind,
     nodes.node_kind.slice_part) then
    return;
@@ -670,25 +683,25 @@ function add_one_bound
  mutable bound_number: u64 =
    store.none_here;
  let here: program.module =
-   program.current(check);
+   program.current(edit check);
  let type: u64 =
    got(list: check.node_types,
    place: add(here.nodes,
    convert value to u64));
- if store.is_form(check, type,
+ if store.is_form(edit check, type,
    form: program.type_form.array_form)
    then
   set bound_number to
-    store.size_of(check, type);
+    store.size_of(edit check, type);
  end if
  add_proof(edit check, owner, kind,
    index_first: key.first,
    index_last: key.last,
    values_first: program.whole_token(
-   check, place: path.start),
+   edit check, place: path.start),
    values_last: program.whole_token(
-   check,
-   place: last_token(check,
+   edit check,
+   place: last_token(edit check,
    found: path)), bound_number);
 end function
 
@@ -696,16 +709,16 @@ end function
 // gives: a character's byte, else its
 // digits.
 function literal_value
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view found: nodes.node returns u64
  let first: lexer.token =
-   program.token_of(check,
+   program.token_of(edit check,
    place: found.start);
  if equal(first.kind,
    lexer.token_kind.character) then
   return store.none_here;
  end if
- return digits_value(check,
+ return digits_value(edit check,
    place: found.start);
 end function
 
@@ -713,12 +726,12 @@ end function
 // place: decimal, or after `0x`, `0o`
 // or `0b`, with `_` between groups.
 function digits_value
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view place: nodes.token_id returns u64
  let run: program.range =
-   program.bytes_at(check,
-   place: program.whole_token(check,
-   place));
+   program.bytes_at(edit check,
+   place: program.whole_token(
+   edit check, place));
  mutable base: u64 = 10;
  mutable first: u64 = run.first;
  if greater(
@@ -783,7 +796,8 @@ public function add_facts
   return;
  end if
  let found: nodes.node =
-   program.node_of(check, place: node);
+   program.node_of(edit check,
+   place: node);
  if equal(found.kind,
    nodes.node_kind.path) then
   if not_equal(found.first,
@@ -791,9 +805,9 @@ public function add_facts
    return;
   end if
   let local: u64 =
-    local_named(check,
-    name: program.whole_token(check,
-    place: found.start));
+    local_named(edit check,
+    name: program.whole_token(
+    edit check, place: found.start));
   if equal(local, store.none_here) then
    return;
   end if
@@ -813,31 +827,35 @@ public function add_facts
  let both: bool =
    or(
    and(holds,
-   is_built_in(check, found,
+   is_built_in(edit check, found,
    word: "and")),
    and(not(holds),
-   is_built_in(check, found,
+   is_built_in(edit check, found,
    word: "or")));
  if and(both,
-   equal(arguments_given(check, found),
+   equal(
+   arguments_given(edit check, found),
    2)) then
   add_facts(edit check,
-    node: argument_value(check, found,
-    place: 0), holds, owner, kind);
+    node: argument_value(edit check,
+    found, place: 0), holds, owner,
+    kind);
   add_facts(edit check,
-    node: argument_value(check, found,
-    place: 1), holds, owner, kind);
+    node: argument_value(edit check,
+    found, place: 1), holds, owner,
+    kind);
   return;
  end if
  if and(
-   is_built_in(check, found,
+   is_built_in(edit check, found,
    word: "not"),
-   equal(arguments_given(check, found),
+   equal(
+   arguments_given(edit check, found),
    1)) then
   add_facts(edit check,
-    node: argument_value(check, found,
-    place: 0), holds: not(holds), owner,
-    kind);
+    node: argument_value(edit check,
+    found, place: 0), holds: not(holds),
+    owner, kind);
   return;
  end if
  if holds then
@@ -854,35 +872,35 @@ function add_guard
   view found: nodes.node,
   view owner: u64, view kind: kept_kind
  if not(
-   is_built_in(check, found,
+   is_built_in(edit check, found,
    word: "less")) then
   return;
  end if
  if not_equal(
-   arguments_given(check, found),
+   arguments_given(edit check, found),
    2) then
   return;
  end if
  let index: nodes.node =
-   program.node_of(check,
-   place: argument_value(check, found,
-   place: 0));
+   program.node_of(edit check,
+   place: argument_value(edit check,
+   found, place: 0));
  let key: program.range =
-   fixed_key(check, found: index);
+   fixed_key(edit check, found: index);
  if equal(key.first,
    store.none_here) then
   return;
  end if
  add_bound(edit check, key,
-   node: argument_value(check, found,
-   place: 1), owner, kind);
+   node: argument_value(edit check,
+   found, place: 1), owner, kind);
 end function
 
 // Whether the tokens from one_first to
 // one_last are written as those from
 // other_first to other_last.
 function same_tokens
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view one_first: u64,
   view one_last: u64,
   view other_first: u64,
@@ -902,13 +920,13 @@ function same_tokens
  end if
  for index in 0 until add(size, 1) do
   let one: program.range =
-    program.bytes_at(check,
+    program.bytes_at(edit check,
     place: add(one_first, index));
   let other: program.range =
-    program.bytes_at(check,
+    program.bytes_at(edit check,
     place: add(other_first, index));
   if not(
-    program.same_text(check, one,
+    program.same_text(edit check, one,
     other)) then
    return false;
   end if
@@ -923,19 +941,20 @@ end function
 // than an array's length, or a proof in
 // force.
 public function is_proven
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view node: nodes.node_id,
   view values_first: u64,
   view values_last: u64, view type: u64
   returns bool
  let index: nodes.node =
-   program.node_of(check, place: node);
+   program.node_of(edit check,
+   place: node);
  mutable size: u64 = store.none_here;
- if store.is_form(check, type,
+ if store.is_form(edit check, type,
    form: program.type_form.array_form)
    then
   set size to
-    store.size_of(check, type);
+    store.size_of(edit check, type);
  end if
  if equal(index.kind,
    nodes.node_kind.integer) then
@@ -943,18 +962,18 @@ public function is_proven
    return false;
   end if
   let first: lexer.token =
-    program.token_of(check,
+    program.token_of(edit check,
     place: index.start);
   if equal(first.kind,
     lexer.token_kind.character) then
    return false;
   end if
   return less(
-    digits_value(check,
+    digits_value(edit check,
     place: index.start), size);
  end if
  let key: program.range =
-   fixed_key(check, found: index);
+   fixed_key(edit check, found: index);
  if equal(key.first,
    store.none_here) then
   return false;
@@ -963,14 +982,14 @@ public function is_proven
    do
   let at_place: u64 =
     multiply(entry, proof_size);
-  if same_tokens(check,
+  if same_tokens(edit check,
     one_first: key.first,
     one_last: key.last,
     other_first: got(list: check.proofs,
     place: at_place),
     other_last: got(list: check.proofs,
     place: add(at_place, 1))) then
-   if same_tokens(check,
+   if same_tokens(edit check,
      one_first: values_first,
      one_last: values_last,
      other_first: got(
@@ -1012,7 +1031,8 @@ public function report_unproven
   view values_first: u64,
   view values_last: u64
  let index: nodes.node =
-   program.node_of(check, place: node);
+   program.node_of(edit check,
+   place: node);
  let bare: bool =
    and(
    equal(index.kind,
@@ -1021,13 +1041,13 @@ public function report_unproven
  mutable changeable: bool = false;
  if bare then
   let local: u64 =
-    local_named(check,
-    name: program.whole_token(check,
-    place: index.start));
+    local_named(edit check,
+    name: program.whole_token(
+    edit check, place: index.start));
   if not_equal(local,
     store.none_here) then
    let word: lexer.keyword =
-     local_word(check, local);
+     local_word(edit check, local);
    set changeable to or(
      equal(word,
      lexer.keyword.mutable_word),
@@ -1039,11 +1059,11 @@ public function report_unproven
  if equal(index.kind,
    nodes.node_kind.path) then
   set of_constant to is_constant_path(
-    check, path: index);
+    edit check, path: index);
  end if
  errors.clear(edit check);
  let here: program.module =
-   program.current(check);
+   program.current(edit check);
  wants.put_source(edit check,
    name: "values",
    first: truncate subtract(
@@ -1053,7 +1073,7 @@ public function report_unproven
    here.tokens) to nodes.token_id);
  wants.put_source(edit check,
    name: "index", first: index.start,
-   last: last_token(check,
+   last: last_token(edit check,
    found: index));
  if of_constant then
   errors.report(edit check,

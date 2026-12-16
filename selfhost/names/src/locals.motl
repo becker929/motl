@@ -32,7 +32,7 @@ public function add_local
   view type: program.value_type
   returns u64
  let whole: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: name);
  let made: program.local =
    make program.local(name: whole, kind,
@@ -69,7 +69,7 @@ end function
 // The local at place, or one named by
 // no token.
 public function local_at
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view place: u64 returns program.local
  let found: program.local =
    check.locals at place otherwise
@@ -96,10 +96,10 @@ end function
 // of `otherwise fail;`, which stands
 // for it.
 public function is_failure
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view place: u64 returns bool
  let found: lexer.token =
-   program.token_at(check, place);
+   program.token_at(edit check, place);
  if not_equal(found.kind,
    lexer.token_kind.keyword) then
   return false;
@@ -116,10 +116,10 @@ end function
 // name of the whole program, the
 // innermost first, or none_here.
 public function visible
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view name: u64 returns u64
  let error_name: bool =
-   is_failure(check, place: name);
+   is_failure(edit check, place: name);
  mutable place: u64 = check.reach_count;
  while greater(place, 0) do
   set place to subtract(place, 1);
@@ -127,8 +127,8 @@ public function visible
     check.reach at place otherwise
    return program.none_here;
   end otherwise
-  if same_local_name(check, index, name,
-    error_name) then
+  if same_local_name(edit check, index,
+    name, error_name) then
    return index;
   end if
  end while
@@ -139,18 +139,18 @@ end function
 // token name: `failure`, error_name,
 // is the name of a handler's error.
 function same_local_name
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view index: u64, view name: u64,
   view error_name: bool returns bool
  let found: program.local =
-   local_at(check, place: index);
+   local_at(edit check, place: index);
  let is_error: bool =
    equal(found.kind,
    program.local_kind.error_value);
  if or(error_name, is_error) then
   return and(error_name, is_error);
  end if
- return program.same_name(check,
+ return program.same_name(edit check,
    one: name, other: found.name);
 end function
 
@@ -159,7 +159,7 @@ public function mark_read
   takes edit check: program.checker,
   view place: u64
  mutable found: program.local =
-   local_at(check, place);
+   local_at(edit check, place);
  set found.read to true;
  set check.locals at place to
    found otherwise
@@ -172,7 +172,7 @@ public function mark_changed
   takes edit check: program.checker,
   view place: u64
  mutable found: program.local =
-   local_at(check, place);
+   local_at(edit check, place);
  set found.changed to true;
  set check.locals at place to
    found otherwise
@@ -184,7 +184,7 @@ end function
 // keeps it, to put the reach back when
 // it ends.
 public function mark
-  takes view check: program.checker
+  takes edit check: program.checker
   returns u64
  return check.reach_count;
 end function

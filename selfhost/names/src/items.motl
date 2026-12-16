@@ -18,16 +18,16 @@ use spelling;
 public function list_items
   takes edit check: program.checker
  let here: program.module =
-   program.current(check);
+   program.current(edit check);
  let root: nodes.node =
-   program.node_in(check, owner: here,
-   place: 0);
+   program.node_in(edit check,
+   first: here.nodes, place: 0);
  mutable child: nodes.node_id =
    root.first;
  while not_equal(child,
    nodes.no_node) do
   let found: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: child);
   if not_equal(found.kind,
     nodes.node_kind.use_line) then
@@ -44,7 +44,7 @@ function add_item
   view node: nodes.node_id,
   view found: nodes.node
  let first: lexer.token =
-   program.token_of(check,
+   program.token_of(edit check,
    place: found.start);
  let visible: bool =
    equal(first.word,
@@ -69,11 +69,11 @@ public function check_items
   takes edit check: program.checker
   fails program.name_error
  let own: program.range =
-   program.own_items(check);
+   program.own_items(edit check);
  for place in own.first until own.last
    do
   let found: program.item =
-    program.item_at(check, place);
+    program.item_at(edit check, place);
   if not_equal(found.kind,
     nodes.node_kind.test_item) then
    check_item(edit check, found,
@@ -101,12 +101,13 @@ function check_item
  errors.flush(
    edit check) otherwise fail;
  let first: u64 =
-   earlier_item(check, place);
+   earlier_item(edit check, place);
  if equal(first, program.none_here) then
   return;
  end if
  let before: program.item =
-   program.item_at(check, place: first);
+   program.item_at(edit check,
+   place: first);
  report_duplicate(edit check, found,
    before);
  errors.flush(
@@ -116,28 +117,28 @@ end function
 // The first item before place with the
 // same name, or none_here.
 function earlier_item
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view place: u64 returns u64
  let own: program.range =
-   program.own_items(check);
+   program.own_items(edit check);
  let found: program.item =
-   program.item_at(check, place);
+   program.item_at(edit check, place);
  let name: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: found.name);
  for other in own.first until place do
   let before: program.item =
-    program.item_at(check,
+    program.item_at(edit check,
     place: other);
   let named: u64 =
-    program.whole_token(check,
+    program.whole_token(edit check,
     place: before.name);
   let is_test: bool =
     equal(before.kind,
     nodes.node_kind.test_item);
   if and(not(is_test),
-    program.same_name(check, one: name,
-    other: named)) then
+    program.same_name(edit check,
+    one: name, other: named)) then
    return other;
   end if
  end for
@@ -151,7 +152,7 @@ function report_duplicate
   view found: program.item,
   view before: program.item
  let first: lexer.token =
-   program.token_of(check,
+   program.token_of(edit check,
    place: before.name);
  errors.clear(edit check);
  errors.put_token(edit check,
@@ -207,13 +208,13 @@ function check_reserved
   view found: program.item
   fails program.name_error
  let whole: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: found.name);
  let run: program.range =
-   program.bytes_at(check,
+   program.bytes_at(edit check,
    place: whole);
  let key: reserved_kind =
-   reserved_of(check, run);
+   reserved_of(edit check, run);
  if equal(key,
    reserved_kind.none_reserved) then
   return;
@@ -240,18 +241,18 @@ end choice
 
 // Why the name at run is reserved.
 public function reserved_of
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view run: program.range
   returns reserved_kind
- if listed(check, run,
+ if listed(edit check, run,
    list: language.type_names) then
   return reserved_kind.type_name;
  end if
- if listed(check, run,
+ if listed(edit check, run,
    list: language.future_names) then
   return reserved_kind.future_name;
  end if
- if listed(check, run,
+ if listed(edit check, run,
    list: language.built_in_names) then
   return reserved_kind.built_in_name;
  end if
@@ -284,7 +285,7 @@ end function
 // Whether the name at run is a word of
 // list.
 public function listed
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view run: program.range,
   view list: slice of u8 returns bool
  let index: u64 =
@@ -302,29 +303,29 @@ function check_test
   view place: u64
   fails program.name_error
  let found: program.item =
-   program.item_at(check, place);
+   program.item_at(edit check, place);
  if not_equal(found.kind,
    nodes.node_kind.test_item) then
   return;
  end if
  let own: program.range =
-   program.own_items(check);
+   program.own_items(edit check);
  let name: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: found.name);
  for other in own.first until place do
   let before: program.item =
-    program.item_at(check,
+    program.item_at(edit check,
     place: other);
   let named: u64 =
-    program.whole_token(check,
+    program.whole_token(edit check,
     place: before.name);
   let is_test: bool =
     equal(before.kind,
     nodes.node_kind.test_item);
   if and(is_test,
-    program.same_name(check, one: name,
-    other: named)) then
+    program.same_name(edit check,
+    one: name, other: named)) then
    report_test(edit check, found,
      before);
    errors.flush(
@@ -340,13 +341,13 @@ function report_test
   view found: program.item,
   view before: program.item
  let first: lexer.token =
-   program.token_of(check,
+   program.token_of(edit check,
    place: before.name);
  let whole: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: found.name);
  let run: program.range =
-   program.bytes_at(check,
+   program.bytes_at(edit check,
    place: whole);
  let inside: program.range =
    make program.range(

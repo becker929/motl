@@ -42,7 +42,7 @@ constant plain_names: array of u8 =
 // The entry of the built-in named like
 // the text at run, or none_here.
 public function entry_named
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view run: program.range returns u64
  mutable start: u64 = 0;
  let size: u64 =

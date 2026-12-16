@@ -103,7 +103,7 @@ function run_module_items
   takes edit check: program.checker
   fails program.name_error
  let own: program.range =
-   program.own_items(check);
+   program.own_items(edit check);
  for place in own.first until own.last
    do
   run_both(edit check,
@@ -129,10 +129,10 @@ function run_module_units
   takes edit check: program.checker
   fails program.name_error
  let own: program.range =
-   program.own_items(check);
+   program.own_items(edit check);
  for place in own.first until own.last
    do
-  if is_unit(check, place) then
+  if is_unit(edit check, place) then
    run_both(edit check,
      step: step_kind.unit,
      place) otherwise fail;
@@ -143,10 +143,10 @@ end function
 // Whether item place is a function or a
 // test.
 function is_unit
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view place: u64 returns bool
  let item: program.item =
-   program.item_at(check, place);
+   program.item_at(edit check, place);
  let is_function: bool =
    equal(item.kind,
    nodes.node_kind.function_item);
@@ -193,7 +193,7 @@ function settle
    names_pass(edit check, step, place);
  if not(names_clean) then
   if not(
-    is_mine_first(check, mine,
+    is_mine_first(edit check, mine,
     step)) then
    fail program.name_error.stopped;
   end if
@@ -218,9 +218,9 @@ function run_types
   else
    set check.item to place;
    let item: program.item =
-     program.item_at(check, place);
+     program.item_at(edit check, place);
    let found: nodes.node =
-     program.node_of(check,
+     program.node_of(edit check,
      place: item.node);
    units.check_unit(edit check,
      found) otherwise fail;
@@ -293,7 +293,7 @@ constant walk_codes: array of u8 =
 // comes after every type error. Else
 // the earlier place first.
 function is_mine_first
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view mine: program.error,
   view step: step_kind returns bool
  let found: program.error =

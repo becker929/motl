@@ -84,14 +84,14 @@ function read_file
  let whole: nodes.node_id =
    reader.begin(edit now,
    kind: nodes.node_kind.file);
- while reader.next_is(now,
+ while reader.next_is(edit now,
    word: lexer.keyword.use_word) do
   let line: nodes.node_id =
     use_line(edit now) otherwise fail;
   reader.attach(edit now, parent: whole,
     child: line);
  end while
- while not(at_end(now)) do
+ while not(at_end(edit now)) do
   mark_item(edit now);
   let item: nodes.node_id =
     read_item(edit now) otherwise fail;
@@ -102,10 +102,10 @@ end function
 
 // Whether the next token ends the file.
 function at_end
-  takes view now: reader.reader
+  takes edit now: reader.reader
   returns bool
  let found: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  return equal(found.kind,
    lexer.token_kind.file_end);
 end function
@@ -115,7 +115,7 @@ end function
 function mark_item
   takes edit now: reader.reader
  mutable found: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  set found.item to true;
  set now.tokens at now.next to
    found otherwise
@@ -142,7 +142,7 @@ function use_line
   reader.close_node(edit now,
     place: line, close: name);
   let found: lexer.token =
-    reader.peek(now);
+    reader.peek(edit now);
   if reader.is_sign(found,
     sign: lexer.mark.semicolon) then
    reader.advance(edit now);
@@ -168,7 +168,7 @@ function read_item
   fails reader.parse_error
  let start: nodes.token_id = now.next;
  let found: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  if reader.is_word(found,
    word: lexer.keyword.public_word) then
   reader.starter(edit now,
@@ -219,7 +219,7 @@ function public_item
   returns nodes.node_id
   fails reader.parse_error
  let found: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  let word: lexer.keyword = found.word;
  if not(starts_item(found)) then
   fail reader.refuse(edit now,
@@ -229,7 +229,7 @@ function public_item
    lexer.keyword.realtime_word) then
   reader.advance(edit now);
   if not(
-    reader.next_is(now,
+    reader.next_is(edit now,
     word: lexer.keyword.function_word))
     then
    fail reader.refuse(edit now,
@@ -253,7 +253,7 @@ function data_item
   returns nodes.node_id
   fails reader.parse_error
  let found: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  let word: lexer.keyword = found.word;
  if equal(word,
    lexer.keyword.struct_word) then
@@ -296,21 +296,22 @@ function no_item
  let place: nodes.token_id = now.next;
  set now.problem.name to
    problem.one_token(place);
- if reader.next_is(now,
+ if reader.next_is(edit now,
    word: lexer.keyword.use_word) then
   return reader.refuse(edit now,
     key: "syntax.program_use_late");
  end if
- if not(reader.next_is_name(now)) then
+ if not(
+   reader.next_is_name(edit now)) then
   return reader.refuse(edit now,
     key: "syntax.program");
  end if
- if reader.spelled(now, place,
+ if reader.spelled(edit now, place,
    list: old_words) then
   return reader.refuse(edit now,
     key: "syntax.old_keyword");
  end if
- if reader.spelled(now, place,
+ if reader.spelled(edit now, place,
    list: foreign_words) then
   return reader.refuse(edit now,
     key: "syntax.program_foreign");
@@ -340,7 +341,7 @@ function function_item
    key: "syntax.fn_name") otherwise fail;
  reader.name_node(edit now, place: item,
    name);
- if reader.next_is_sign(now,
+ if reader.next_is_sign(edit now,
    sign: lexer.mark.open) then
   set now.problem.name to
     problem.one_token(place: name);
@@ -371,13 +372,13 @@ function header
   takes edit now: reader.reader,
   view item: nodes.node_id
   fails reader.parse_error
- if reader.next_is(now,
+ if reader.next_is(edit now,
    word: lexer.keyword.takes_word) then
   reader.advance(edit now);
   parameters(edit now,
     item) otherwise fail;
  end if
- if reader.next_is(now,
+ if reader.next_is(edit now,
    word: lexer.keyword.returns_word)
    then
   let result: nodes.node_id =
@@ -386,7 +387,7 @@ function header
   reader.attach(edit now, parent: item,
     child: result);
  end if
- if reader.next_is(now,
+ if reader.next_is(edit now,
    word: lexer.keyword.fails_word) then
   let error: nodes.node_id =
     word_and_type(edit now,
@@ -394,7 +395,7 @@ function header
   reader.attach(edit now, parent: item,
     child: error);
  end if
- if reader.next_is(now,
+ if reader.next_is(edit now,
    word: lexer.keyword.recurses_word)
    then
   let limit: nodes.node_id =
@@ -430,7 +431,7 @@ function depth_limit
   fails reader.parse_error
  reader.advance(edit now);
  let found: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  let named: bool =
    reader.is_name(found);
  let digits: bool =
@@ -477,7 +478,7 @@ function parameters
   reader.attach(edit now, parent: item,
     child: parameter);
   if not(
-    reader.next_is_sign(now,
+    reader.next_is_sign(edit now,
     sign: lexer.mark.comma)) then
    return;
   end if
@@ -495,7 +496,7 @@ function parameter_name
   returns nodes.token_id
   fails reader.parse_error
  let found: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  let looks: bool =
    reader.is_word(found,
    word: lexer.keyword.view_word);
@@ -507,7 +508,7 @@ function parameter_name
    word: lexer.keyword.sink_word);
  let given: bool = or(changes, moves);
  if not(or(looks, given)) then
-  if reader.next_is_name(now) then
+  if reader.next_is_name(edit now) then
    set now.problem.name to
      problem.one_token(place: now.next);
    fail reader.refuse(edit now,
@@ -563,16 +564,16 @@ function struct_item
  mutable place: listed =
    listed.first_field;
  while true do
-  if reader.next_is(now,
+  if reader.next_is(edit now,
     word: lexer.keyword.view_word) then
    fail reader.refuse(edit now,
      key: "view_outside_header.field");
   end if
   let marked: bool =
-    reader.next_is(now,
+    reader.next_is(edit now,
     word: lexer.keyword.edit_word);
   let named: bool =
-    reader.next_is_name(now);
+    reader.next_is_name(edit now);
   if or(marked, named) then
    reader.starter(edit now,
      depth: 1) otherwise fail;
@@ -585,7 +586,7 @@ function struct_item
     place) otherwise fail;
   reader.attach(edit now, parent: item,
     child: field);
-  if reader.next_is(now,
+  if reader.next_is(edit now,
     word: lexer.keyword.end_word) then
    break;
   end if
@@ -651,7 +652,7 @@ function choice_item
     place) otherwise fail;
   reader.attach(edit now, parent: item,
     child: variant);
-  if reader.next_is(now,
+  if reader.next_is(edit now,
     word: lexer.keyword.end_word) then
    break;
   end if
@@ -672,7 +673,7 @@ function read_variant
   view place: listed
   returns nodes.node_id
   fails reader.parse_error
- if reader.next_is_name(now) then
+ if reader.next_is_name(edit now) then
   reader.starter(edit now,
     depth: 1) otherwise fail;
  end if
@@ -688,7 +689,7 @@ function read_variant
  reader.name_node(edit now,
    place: variant, name);
  if not(
-   reader.next_is(now,
+   reader.next_is(edit now,
    word: lexer.keyword.with_word)) then
   return variant;
  end if
@@ -702,7 +703,7 @@ function read_variant
   reader.attach(edit now,
     parent: variant, child: field);
   if not(
-    reader.next_is_sign(now,
+    reader.next_is_sign(edit now,
     sign: lexer.mark.comma)) then
    return variant;
   end if
@@ -801,7 +802,7 @@ function test_item
  let word: nodes.token_id =
    reader.take(edit now);
  let found: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  if not_equal(found.kind,
    lexer.token_kind.text) then
   fail reader.refuse(edit now,
@@ -848,7 +849,7 @@ function expect_listed
   view place: listed
   returns nodes.token_id
   fails reader.parse_error
- if reader.next_is_name(now) then
+ if reader.next_is_name(edit now) then
   return reader.take(edit now);
  end if
  fail no_name(edit now, place);

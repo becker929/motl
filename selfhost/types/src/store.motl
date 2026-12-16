@@ -173,7 +173,7 @@ function type_of_entry
  for place in plain_count until check.type_count
    do
   let found: program.type_entry =
-    entry_of(check, type: place);
+    entry_of(edit check, type: place);
   if same_entry(one: found,
     other: made) then
    return place;
@@ -208,7 +208,7 @@ end function
 // The entry of type: unknown's past the
 // list.
 public function entry_of
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64
   returns program.type_entry
  let found: program.type_entry =
@@ -223,11 +223,11 @@ end function
 
 // The form of type.
 public function form_of
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64
   returns program.type_form
  let found: program.type_entry =
-   entry_of(check, type);
+   entry_of(edit check, type);
  return found.form;
 end function
 
@@ -332,10 +332,10 @@ end function
 
 // The length of the array type.
 public function size_of
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64 returns u64
  let found: program.type_entry =
-   entry_of(check, type);
+   entry_of(edit check, type);
  return found.size;
 end function
 
@@ -349,10 +349,10 @@ end function
 // Whether type is an integer: a plain
 // one or a number type.
 public function is_integer
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64 returns bool
  let form: program.type_form =
-   form_of(check, type);
+   form_of(edit check, type);
  let plain: bool =
    equal(form,
    program.type_form.integer);
@@ -363,59 +363,60 @@ end function
 
 // Whether type is a number type.
 public function is_number_type
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64 returns bool
- return equal(form_of(check, type),
+ return equal(form_of(edit check, type),
    program.type_form.number_form);
 end function
 
 // Whether type is f32 or f64.
 public function is_float
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64 returns bool
- return equal(form_of(check, type),
+ return equal(form_of(edit check, type),
    program.type_form.float);
 end function
 
 // Whether type is a number: an integer
 // or a float.
 public function is_number
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64 returns bool
- if is_integer(check, type) then
+ if is_integer(edit check, type) then
   return true;
  end if
- return is_float(check, type);
+ return is_float(edit check, type);
 end function
 
 // The place of an integer type's kind
 // in integer_names: i8 is 0 and u64
 // is 7. none_here for any other type.
 public function integer_kind
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64 returns u64
- if not(is_integer(check, type)) then
+ if not(
+   is_integer(edit check, type)) then
   return none_here;
  end if
  let found: program.type_entry =
-   entry_of(check, type);
+   entry_of(edit check, type);
  return found.size;
 end function
 
 // Whether type is a signed integer.
 public function is_signed
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64 returns bool
- return less(integer_kind(check, type),
-   4);
+ return less(
+   integer_kind(edit check, type), 4);
 end function
 
 // Whether type is an unsigned integer.
 public function is_unsigned
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64 returns bool
  let kind: u64 =
-   integer_kind(check, type);
+   integer_kind(edit check, type);
  return and(greater_or_equal(kind, 4),
    less(kind, 8));
 end function
@@ -423,14 +424,15 @@ end function
 // How many bits a number type has: 0
 // for any other type.
 public function bits_of
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64 returns u64
  let found: program.type_entry =
-   entry_of(check, type);
- if is_float(check, type) then
+   entry_of(edit check, type);
+ if is_float(edit check, type) then
   return found.size;
  end if
- if not(is_integer(check, type)) then
+ if not(
+   is_integer(edit check, type)) then
   return 0;
  end if
  let place: u64 =
@@ -443,7 +445,7 @@ end function
 // type, an integer that widens without
 // loss, f32 for f64, or unknown.
 public function widens
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64, view wanted: u64
   returns bool
  if equal(type, wanted) then
@@ -458,16 +460,16 @@ public function widens
   return true;
  end if
  let one: program.type_form =
-   form_of(check, type);
+   form_of(edit check, type);
  let other: program.type_form =
-   form_of(check, type: wanted);
+   form_of(edit check, type: wanted);
  let plain: bool =
    equal(one,
    program.type_form.integer);
  if and(plain,
    equal(other,
    program.type_form.integer)) then
-  return kind_widens(check, type,
+  return kind_widens(edit check, type,
     wanted);
  end if
  return false;
@@ -476,30 +478,30 @@ end function
 // Whether the plain integer type type
 // widens to wanted without loss.
 function kind_widens
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64, view wanted: u64
   returns bool
  let from_signed: bool =
-   is_signed(check, type);
+   is_signed(edit check, type);
  let to_signed: bool =
-   is_signed(check, type: wanted);
+   is_signed(edit check, type: wanted);
  if and(from_signed,
    not(to_signed)) then
   return false;
  end if
  let from_bits: u64 =
-   bits_of(check, type);
+   bits_of(edit check, type);
  return greater(
-   bits_of(check, type: wanted),
+   bits_of(edit check, type: wanted),
    from_bits);
 end function
 
 // Whether type is a handle: a built-in
 // one, a queue or a table.
 public function is_handle
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64 returns bool
- match form_of(check, type)
+ match form_of(edit check, type)
   when program.type_form.handle,
     program.type_form.queue_form,
     program.type_form.table_form then
@@ -512,13 +514,13 @@ end function
 // The element of an array or a slice,
 // or none_here.
 public function element_of
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64 returns u64
- match form_of(check, type)
+ match form_of(edit check, type)
   when program.type_form.array_form,
     program.type_form.slice_form then
    let found: program.type_entry =
-     entry_of(check, type);
+     entry_of(edit check, type);
    return found.inner;
   else
  end match
@@ -529,52 +531,53 @@ end function
 // a slice's element, or what an
 // optional, a queue or a table holds.
 public function inner_of
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64 returns u64
  let found: program.type_entry =
-   entry_of(check, type);
+   entry_of(edit check, type);
  return found.inner;
 end function
 
 // Whether type has form.
 public function is_form
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64,
   view form: program.type_form
   returns bool
- return equal(form_of(check, type),
+ return equal(form_of(edit check, type),
    form);
 end function
 
 // Whether type is an array of the
 // element of the slice type wanted.
 public function array_passes
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64, view wanted: u64
   returns bool
  if not(
-   is_form(check, type,
+   is_form(edit check, type,
    form: program.type_form.array_form))
    then
   return false;
  end if
  if not(
-   is_form(check, type: wanted,
+   is_form(edit check, type: wanted,
    form: program.type_form.slice_form))
    then
   return false;
  end if
- return equal(inner_of(check, type),
-   inner_of(check, type: wanted));
+ return equal(
+   inner_of(edit check, type),
+   inner_of(edit check, type: wanted));
 end function
 
 // The built-in handle named like the
 // text from first until last of
 // check.text, or none_here.
 public function handle_named
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view run: program.range returns u64
- return named_in(check,
+ return named_in(edit check,
    list: language.handle_names, run,
    first: first_handle);
 end function
@@ -583,12 +586,12 @@ end function
 // counted from first, is the text at
 // run, or none_here.
 public function named_in
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view list: slice of u8,
   view run: program.range,
   view first: u64 returns u64
  let place: u64 =
-   find_in(check, list, run);
+   find_in(edit check, list, run);
  if equal(place, none_here) then
   return none_here;
  end if
@@ -598,7 +601,7 @@ end function
 // The place of the text at run in
 // list, or none_here.
 function find_in
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view list: slice of u8,
   view run: program.range returns u64
  mutable index: u64 = 0;
@@ -607,7 +610,7 @@ function find_in
  while less(start, size) do
   let after: u64 =
     word_end(list, start);
-  if same_word(check, list, start,
+  if same_word(edit check, list, start,
     after, run) then
    return index;
   end if
@@ -639,7 +642,7 @@ end function
 // Whether the word of list from start
 // until after is the text at run.
 function same_word
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view list: slice of u8,
   view start: u64, view after: u64,
   view run: program.range returns bool
@@ -670,30 +673,32 @@ end function
 // bool, a handle, midi_message or a
 // built-in choice; none_here if none.
 public function built_in_named
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view run: program.range returns u64
  let integer: u64 =
-   named_in(check, list: integer_names,
-   run, first: first_integer);
+   named_in(edit check,
+   list: integer_names, run,
+   first: first_integer);
  if not_equal(integer, none_here) then
   return integer;
  end if
  let other: u64 =
-   named_in(check, list: other_names,
-   run, first: f32_type);
+   named_in(edit check,
+   list: other_names, run,
+   first: f32_type);
  if not_equal(other, none_here) then
   return other;
  end if
  let handle: u64 =
-   handle_named(check, run);
+   handle_named(edit check, run);
  if not_equal(handle, none_here) then
   return handle;
  end if
- if program.text_is(check, run,
+ if program.text_is(edit check, run,
    word: "midi_message") then
   return message_type;
  end if
- return named_in(check,
+ return named_in(edit check,
    list: language.choice_names, run,
    first: first_choice);
 end function
