@@ -4,13 +4,21 @@
     python3 -I tools/book.py 02         # chapters whose file name contains 02
 
 A ```motl block that declares `function main` is a whole program. The
-reference interpreter (`motlc run`) runs it. If an ```output block follows
+reference interpreter (`motlc run`) runs it; one with a `together` block
+is compiled to C and run, since the interpreter has no threads. If an ```output block follows
 it, the run must print exactly that: standard output for a program that
 ends well; for one that doesn't, what it printed before it stopped, then
 the two error lines or the trap line it wrote to standard error. Every
 other ```motl block is a piece of a program, and only has to be in the
 stored form. `motlc fmt --markdown --check` checks
 the stored form of every block.
+
+A block whose fence names a path after its kind, ```toml motl.toml or
+```motl src/main.motl, is a file of a package. A package starts at its
+motl.toml block; each later file block adds a file, or replaces the file
+it names. An ```output block right after a file block runs the package as
+it stands (`motlc run PACKAGE`), and ```output test runs its tests
+(`motlc run --test PACKAGE`). Every .motl file must be in the stored form.
 
 Exit status 0 only if every example passes.
 """
@@ -23,29 +31,67 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BOOK = os.path.join(ROOT, 'book')
 MOTLC = os.path.join(ROOT, 'rust', 'target', 'release', 'motlc')
-FENCE = re.compile(r'^```(\w*)\n(.*?)^```\n', re.M | re.S)
+FENCE = re.compile(r'^```(\w*)(?: +(\S+))?\n(.*?)^```\n', re.M | re.S)
 
 
 def blocks(text):
-    """[(kind, body, line)] for each fenced block of text."""
+    """[(kind, path, body, line)] for each fenced block of text."""
     found = []
     for m in FENCE.finditer(text):
         line = text.count('\n', 0, m.start()) + 1
-        found.append((m.group(1), m.group(2), line))
+        found.append((m.group(1), m.group(2), m.group(3), line))
     return found
 
 
+def shown(done):
+    """What a run shows: stdout, then stderr if it doesn't end well."""
+    if done.returncode == 0:
+        return done.stdout
+    return done.stdout + done.stderr
+
+
 def run(program):
-    """What the program shows: stdout, then stderr if it doesn't end well."""
+    """What a one-file program shows. The interpreter runs no threads, so a
+    program with a `together` block is compiled to C and run (tools/motl.py)."""
     with tempfile.TemporaryDirectory() as scratch:
         path = os.path.join(scratch, 'main.motl')
         with open(path, 'w') as f:
             f.write(program)
-        done = subprocess.run([MOTLC, 'run', path], capture_output=True,
-                              text=True, timeout=60)
-    if done.returncode == 0:
-        return done.stdout
-    return done.stdout + done.stderr
+        command = [MOTLC, 'run', path]
+        if re.search(r'^ *together$', program, re.M):
+            command = [sys.executable, '-I', os.path.join(ROOT, 'tools', 'motl.py'),
+                       'run', path]
+        return shown(subprocess.run(command, capture_output=True, text=True,
+                                    timeout=120))
+
+
+def write_package(files, folder):
+    for name, body in files.items():
+        path = os.path.join(folder, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w') as f:
+            f.write(body)
+
+
+def run_package(files, test):
+    """What a package shows, run or tested."""
+    with tempfile.TemporaryDirectory() as scratch:
+        folder = os.path.join(scratch, 'package')
+        write_package(files, folder)
+        command = [MOTLC, 'run'] + (['--test'] if test else []) + [folder]
+        return shown(subprocess.run(command, capture_output=True, text=True,
+                                    timeout=60, cwd=folder))
+
+
+def stored(body):
+    """'' if a package's .motl file is in the stored form, else the problem."""
+    with tempfile.TemporaryDirectory() as scratch:
+        path = os.path.join(scratch, 'file.motl')
+        with open(path, 'w') as f:
+            f.write(body)
+        done = subprocess.run([MOTLC, 'fmt', '--check', path],
+                              capture_output=True, text=True)
+    return '' if done.returncode == 0 else (done.stdout + done.stderr).strip()
 
 
 def check(path):
@@ -57,19 +103,37 @@ def check(path):
     if fmt.returncode != 0:
         problems.append('%s: %s' % (name, (fmt.stdout + fmt.stderr).strip()))
     found = blocks(open(path).read())
-    for index, (kind, body, line) in enumerate(found):
+    package = None
+    for index, (kind, where, body, line) in enumerate(found):
+        after = found[index + 1] if index + 1 < len(found) else None
+        if where is not None and kind != 'output':
+            if where == 'motl.toml':
+                package = {}
+            if package is None:
+                problems.append('%s:%d: `%s` comes before its motl.toml block'
+                                % (name, line, where))
+                continue
+            package[where] = body
+            if where.endswith('.motl') and stored(body):
+                problems.append('%s:%d: `%s` is not in the stored form'
+                                % (name, line, where))
+            if after is not None and after[0] == 'output':
+                got = run_package(package, after[1] == 'test')
+                if got != after[2]:
+                    problems.append('%s:%d: the output block says\n%s\nbut the package shows\n%s'
+                                    % (name, after[3], after[2], got))
+            continue
         if kind != 'motl' or not re.search(r'^function main$', body, re.M):
             continue
-        shown = run(body)
-        after = found[index + 1] if index + 1 < len(found) else None
+        got = run(body)
         if after is None or after[0] != 'output':
-            if shown.startswith('error:') or '\ntrap:' in '\n' + shown:
+            if got.startswith('error:') or '\ntrap:' in '\n' + got:
                 problems.append('%s:%d: the program fails, and no output block says so:\n%s'
-                                % (name, line, shown))
+                                % (name, line, got))
             continue
-        if shown != after[1]:
+        if got != after[2]:
             problems.append('%s:%d: the output block says\n%s\nbut the program shows\n%s'
-                            % (name, line, after[1], shown))
+                            % (name, line, after[2], got))
     return problems
 
 
@@ -81,8 +145,10 @@ def main(args):
     for chapter in chapters:
         path = os.path.join(BOOK, chapter)
         text = open(path).read()
-        programs += sum(1 for k, b, _ in blocks(text)
-                        if k == 'motl' and re.search(r'^function main$', b, re.M))
+        found = blocks(text)
+        programs += sum(1 for k, w, b, _ in found if k == 'motl' and w is None
+                        and re.search(r'^function main$', b, re.M))
+        programs += sum(1 for k, w, b, _ in found if w == 'motl.toml')
         problems += check(path)
     for problem in problems:
         print(problem)
