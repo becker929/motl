@@ -552,12 +552,12 @@ end struct
 // the tree.
 public struct type_part
  edit type_list: list of type_entry
- edit node_types: slice of u64
+ edit node_types: slice of optional u64
  edit index_handlers: slice of bool
  edit local_types: list of typed_local
  result_type: u64
- fails_type: u64
- failure_type: u64
+ fails_type: optional u64
+ failure_type: optional u64
  loop_count: u64
  constant_value: bool
  edit holding: list of u64

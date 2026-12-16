@@ -73,7 +73,7 @@ public function check_modules
    list_create(edit memory);
  let tree_size: u64 =
    length(values: read.tree);
- mutable node_types: slice of u64 =
+ mutable node_types: slice of optional u64 =
    region_take(edit memory,
    count: tree_size) otherwise
   exit(code: 2);
@@ -174,7 +174,7 @@ public function check_modules
    edit type_list, edit node_types,
    edit index_handlers,
    edit local_types, result_type: 0,
-   fails_type: 0, failure_type: 0,
+   fails_type: none, failure_type: none,
    loop_count: 0, constant_value: false,
    edit holding, edit holding_seen);
  mutable proven: program.proof_part =

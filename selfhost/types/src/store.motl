@@ -202,6 +202,17 @@ function same_entry
    other: other.item);
 end function
 
+// type, or unknown where there is
+// none: the type nothing is known of.
+public function or_unknown
+  takes view type: optional u64
+  returns u64
+ let found: u64 = type otherwise
+  return unknown;
+ end otherwise
+ return found;
+end function
+
 // Whether two types are the same item,
 // or both no item.
 function same_item

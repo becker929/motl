@@ -659,12 +659,14 @@ function add_one_bound
  end if
  let here: program.module =
    program.current(source);
- let type: u64 =
+ let kept: optional u64 =
    types.node_types at add(here.nodes,
    convert value to u64) otherwise
   trap(
     reason: "the node types have no such node");
  end otherwise
+ let type: u64 =
+   store.or_unknown(type: kept);
  mutable bound: optional u64 = none;
  if store.is_form(types, type,
    form: program.type_form.array_form)

@@ -79,7 +79,7 @@ public function type_at
   takes view source: program.source_part,
   view types: program.type_part,
   view node: nodes.node_id returns u64
- return values.noted(source, types,
+ return values.noted_type(source, types,
    node);
 end function
 

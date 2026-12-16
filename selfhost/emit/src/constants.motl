@@ -10,7 +10,6 @@ use names.named;
 use names.program;
 use types.data_files;
 use types.store;
-use types.values;
 use types.written;
 use c_types;
 use operands;
@@ -333,7 +332,6 @@ function put_call_value
  end while
  writing.put(edit output, edit out,
    where, bytes: " }");
- _ = values.noted(source, types, node);
 end function
 
 // A constant of a choice with data: the

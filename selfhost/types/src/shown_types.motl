@@ -104,10 +104,10 @@ function print_value
   view node: nodes.node_id,
   view found: nodes.node
  let type: u64 =
-   values.noted(source, types, node);
- if equal(type, program.none_here) then
+   values.noted(source, types,
+   node) otherwise
   return;
- end if
+ end otherwise
  put_place(source, edit error, found);
  errors.put_bytes(edit error,
    bytes: "= ");

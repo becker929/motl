@@ -93,8 +93,8 @@ public function key_of
   return empty;
  end if
  if not_equal(
-   values.noted(source, types, node),
-   type) then
+   values.noted_type(source, types,
+   node), type) then
   return empty;
  end if
  let name: u64 =
