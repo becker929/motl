@@ -46,8 +46,9 @@ end struct
 // name in paths, its glossary's lines
 // in text, and the packages it uses, a
 // flag each; its folder from the first
-// package's, in paths, and the folders
-// its `data` lists, in text.
+// package's, in paths, and the list of
+// folders its `data` gives, `[...]` in
+// text (namer.config reads it).
 public struct package
  lexicons: array 8 of bool
  first: bool
@@ -57,7 +58,7 @@ public struct package
  glossary: range
  used: array 32 of bool
  folder: range
- data: array 16 of range
+ data: range
  data_count: u64
 end struct
 
@@ -495,6 +496,15 @@ public struct operand
  type: u64
 end struct
 
+// One call of a `together` block the
+// emitter has written: its job's
+// number and the temporary that holds
+// its arguments.
+public struct together_call
+ job: u64
+ temp: u64
+end struct
+
 public struct checker
  text: slice of u8
  tokens: slice of lexer.token
@@ -554,6 +564,7 @@ public struct checker
  edit scratch_text: list of u8
  edit task_text: list of u8
  edit arguments: list of operand
+ edit together_calls: list of together_call
 end struct
 
 // The module being checked.

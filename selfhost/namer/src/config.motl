@@ -27,17 +27,20 @@ end choice
 // text and where it is, the lexicons it
 // uses, a flag each, the folders it
 // uses, and the folders of data files
-// it may read, in text.
+// it may read. Each list of folders is
+// its run in text, `[...]`, and how
+// many entries it has, read with
+// entry_of: a list may be any length.
 public struct settings
  stopped: stop
  runs: bool
  name: program.range
  line: u64
  lexicons: array 8 of bool
- uses: array 16 of program.range
+ uses: program.range
  use_count: u64
  budget: u64
- data: array 16 of program.range
+ data: program.range
  data_count: u64
 end struct
 
@@ -76,9 +79,8 @@ public function read_settings
    stopped: stop.none_stop, runs: true,
    name: run, line: 0,
    lexicons: fill(value: false),
-   uses: fill(value: run), use_count: 0,
-   budget: 1_048_576,
-   data: fill(value: run),
+   uses: run, use_count: 0,
+   budget: 1_048_576, data: run,
    data_count: 0);
  if has_byte(text, run,
    letter: '\t') then
@@ -503,6 +505,41 @@ struct entry_at
  good: bool
 end struct
 
+// The run of entry place of the list
+// of folders at value in text, `[...]`,
+// one read well before; an empty run
+// past its last.
+public function entry_of
+  takes view text: slice of u8,
+  view value: program.range,
+  view place: u64 returns program.range
+ let empty: program.range =
+   make program.range(first: 0,
+   last: 0);
+ if less(value.last,
+   add(value.first, 2)) then
+  return empty;
+ end if
+ mutable start: u64 =
+   add(value.first, 1);
+ mutable done: bool =
+   equal(start,
+   subtract(value.last, 1));
+ mutable count: u64 = 0;
+ while not(done) do
+  let entry: entry_at =
+    entry_from(text, value, start,
+    folders: true);
+  if equal(count, place) then
+   return entry.run;
+  end if
+  set count to add(count, 1);
+  set start to entry.next;
+  set done to entry.last;
+ end while
+ return empty;
+end function
+
 // The entry of a list that starts at
 // start: `"..."`, then `]` or `, `.
 // For folders its bytes are letters,
@@ -682,6 +719,7 @@ function read_uses
   set found.stopped to stop.bad_config;
   return;
  end if
+ set found.uses to value;
  mutable start: u64 =
    add(value.first, 1);
  mutable done: bool =
@@ -718,18 +756,13 @@ function add_use
  end if
  for place in 0 until found.use_count do
   let other: program.range =
-    found.uses at place otherwise
-   return false;
-  end otherwise
+    entry_of(text, value: found.uses,
+    place);
   if same_run(text, one: other,
     another: entry.run) then
    return false;
   end if
  end for
- set found.uses at found.use_count to
-   entry.run otherwise
-  return false;
- end otherwise
  set found.use_count to
    add(found.use_count, 1);
  return true;
@@ -744,6 +777,7 @@ function read_data
   set found.stopped to stop.bad_config;
   return;
  end if
+ set found.data to value;
  mutable start: u64 =
    add(value.first, 1);
  mutable done: bool =
@@ -782,18 +816,13 @@ function add_data
  for place in 0 until found.data_count
    do
   let other: program.range =
-    found.data at place otherwise
-   return false;
-  end otherwise
+    entry_of(text, value: found.data,
+    place);
   if same_run(text, one: other,
     another: entry.run) then
    return false;
   end if
  end for
- set found.data at found.data_count to
-   entry.run otherwise
-  return false;
- end otherwise
  set found.data_count to
    add(found.data_count, 1);
  return true;

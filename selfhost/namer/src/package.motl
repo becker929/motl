@@ -293,9 +293,8 @@ function check_data
  for place in 0 until found.data_count
    do
   let folder_run: program.range =
-    found.data at place otherwise
-   fail config.stop.bad_config;
-  end otherwise
+    config.entry_of(text: now.text,
+    value: found.data, place);
   let first: u64 = now.path_size;
   if greater(relative.last,
     relative.first) then
@@ -888,10 +887,8 @@ function load_uses
  for place in 0 until here.settings.use_count
    do
   let written: program.range =
-    here.settings.uses at place otherwise
-   trap(
-     reason: "the uses have no such place");
-  end otherwise
+    config.entry_of(text: now.text,
+    value: here.settings.uses, place);
   let relative: program.range =
     tidy(edit now, base: here.relative,
     written);

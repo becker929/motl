@@ -47,3 +47,4 @@ owned: held by the caller, so it may be taken away
 operand: a value an operation works on
 temp: a temporary, short for it in the C
 pointer: a C address, for a value given by edit
+job: the arguments of one call in a together block

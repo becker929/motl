@@ -1666,11 +1666,9 @@ function put_together
  let block: nodes.node =
    program.node_of(edit check,
    place: found.first);
- mutable jobs: array 16 of u64 =
-   fill(value: 0);
- mutable held: array 16 of u64 =
-   fill(value: 0);
- mutable count: u64 = 0;
+ let first: u64 =
+   list_length(
+   items: check.together_calls);
  mutable statement: nodes.node_id =
    block.first;
  while not_equal(statement,
@@ -1699,22 +1697,22 @@ function put_together
     put_job(edit check, edit out, call,
     item, job, spot);
   set out.tasks to job;
-  set jobs at count to job otherwise
-   writing.miss(edit out,
-     what: writing.gap.statement_gap,
-     spot);
-   return;
+  let made: program.together_call =
+    make program.together_call(job,
+    temp);
+  list_add(
+    edit items: check.together_calls,
+    value: made) otherwise
+   trap(
+     reason: "no memory for the jobs");
   end otherwise
-  set held at count to temp otherwise
-   writing.miss(edit out,
-     what: writing.gap.statement_gap,
-     spot);
-   return;
-  end otherwise
-  set count to add(count, 1);
   set statement to here.next;
  end while
  set out.line to line;
+ let count: u64 =
+   subtract(
+   list_length(
+   items: check.together_calls), first);
  set out.temps to add(out.temps, 1);
  let entries: u64 = out.temps;
  let where: writing.part =
@@ -1731,14 +1729,19 @@ function put_together
    edit out, where, value: count);
  writing.put(edit check, edit out,
    where, bytes: "] = { ");
- for place in 0 until minimum(count,
-   16) do
+ for place in 0 until count do
   if greater(place, 0) then
    writing.put(edit check, edit out,
      where, bytes: ", ");
   end if
-  let job_number: u64 = jobs at place;
-  let temp_number: u64 = held at place;
+  let made: program.together_call =
+    check.together_calls at add(first,
+    place) otherwise
+   trap(
+     reason: "the jobs have no such place");
+  end otherwise
+  let job_number: u64 = made.job;
+  let temp_number: u64 = made.temp;
   writing.put(edit check, edit out,
     where, bytes: "{ t_0task");
   writing.put_number(edit check,
@@ -1772,6 +1775,9 @@ function put_together
  writing.put(edit check, edit out,
    where, bytes: "));");
  writing.end_line(edit check, edit out);
+ list_shorten(
+   edit items: check.together_calls,
+   length: first);
 end function
 
 // One call of a `together`: its job
@@ -1785,13 +1791,11 @@ function put_job
   view job: u64, view spot: u64
   returns u64
  let header: operands.function_header =
-   operands.header_of(edit check,
-   edit out, item, spot);
+   operands.header_of(edit check, item);
  let scratch_saved: u64 =
    writing.used(edit check,
    where: writing.part.scratch_part);
- for place in 0 until minimum(
-   header.count, 16) do
+ for place in 0 until header.count do
   put_job_field_type(edit check,
     edit out,
     where: writing.part.scratch_part,
@@ -1813,8 +1817,7 @@ function put_job
    first_parameter(edit check, item);
  mutable parameter: nodes.node_id =
    names_from;
- for place in 0 until minimum(
-   header.count, 16) do
+ for place in 0 until header.count do
   writing.put(edit check, edit out,
     where: types, bytes: " ");
   put_job_field_type(edit check,
@@ -1840,9 +1843,8 @@ function put_job
  let callee: nodes.node =
    program.node_of(edit check,
    place: call.first);
- mutable entries: array 16 of program.operand =
-   fill(value: operands.nothing());
- mutable count: u64 = 0;
+ mutable entries: operands.argument_list =
+   operands.begin_arguments(edit check);
  mutable argument: nodes.node_id =
    callee.next;
  while not_equal(argument,
@@ -1853,14 +1855,13 @@ function put_job
   let value: program.operand =
     operands.job_argument(edit check,
     edit out, found: here, header,
-    place: count);
-  set entries at count to
-    value otherwise
-   return 0;
-  end otherwise
-  set count to add(count, 1);
+    place: entries.count);
+  set entries to operands.with_value(
+    edit check, edit out, entries,
+    value, spot);
   set argument to here.next;
  end while
+ let count: u64 = entries.count;
  set out.temps to add(out.temps, 1);
  let temp: u64 = out.temps;
  let body: writing.part =
@@ -1881,14 +1882,15 @@ function put_job
   writing.put(edit check, edit out,
     where: body, bytes: "0");
  end if
- for place in 0 until minimum(count,
-   16) do
+ for place in 0 until count do
   if greater(place, 0) then
    writing.put(edit check, edit out,
      where: body, bytes: ", ");
   end if
   operands.put_operand(edit check,
-    edit out, found: entries at place);
+    edit out,
+    found: operands.argument_at(
+    edit check, entries, place));
  end for
  writing.put(edit check, edit out,
    where: body, bytes: " };");
@@ -1907,15 +1909,11 @@ function put_job_field_type
   view header: operands.function_header,
   view place: u64, view spot: u64
  let mode: u64 =
-   header.modes at place otherwise
-  trap(
-    reason: "the header has no such parameter");
- end otherwise
+   operands.mode_at(edit check, header,
+   place);
  let type: u64 =
-   header.types at place otherwise
-  trap(
-    reason: "the header has no such parameter");
- end otherwise
+   operands.type_of_parameter(
+   edit check, header, place);
  let is_slice: bool =
    store.is_form(edit check, type,
    form: program.type_form.slice_form);

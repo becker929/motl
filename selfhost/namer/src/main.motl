@@ -214,8 +214,7 @@ function check_file
    lexicons: all_lexicons, first: true,
    runs: true, budget: 1_048_576,
    name: empty, glossary: empty, used,
-   folder: empty,
-   data: fill(value: empty),
+   folder: empty, data: empty,
    data_count: 0);
  let packages: array 1 of program.package =
    fill(value: package_made);

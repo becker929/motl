@@ -1039,14 +1039,14 @@ end function
 // with once its operand is made: the
 // next operand of the list goes over
 // them.
-struct argument_list
+public struct argument_list
  first: u64
  count: u64
 end struct
 
 // A list with no arguments yet, past
 // every list begun.
-function begin_arguments
+public function begin_arguments
   takes edit check: program.checker
   returns argument_list
  let first: u64 =
@@ -1059,7 +1059,7 @@ end function
 // operand, over whatever lists are
 // past it; with the gap call_gap at
 // spot if the lists below it are gone.
-function with_value
+public function with_value
   takes edit check: program.checker,
   edit out: writing.emitter,
   view entries: argument_list,
@@ -1088,7 +1088,7 @@ function with_value
 end function
 
 // The operand at place in list.
-function argument_at
+public function argument_at
   takes edit check: program.checker,
   view entries: argument_list,
   view place: u64
@@ -2199,8 +2199,7 @@ function user_call
    program.whole_token(edit check,
    place: callee.start);
  let header: function_header =
-   header_of(edit check, edit out, item,
-   spot);
+   header_of(edit check, item);
  mutable entries: argument_list =
    begin_arguments(edit check);
  mutable argument: nodes.node_id =
@@ -2211,11 +2210,11 @@ function user_call
     program.node_of(edit check,
     place: argument);
   let mode: u64 =
-    mode_at(header,
+    mode_at(edit check, header,
     place: entries.count);
   let parameter_type: u64 =
-    type_of_parameter(header,
-    place: entries.count);
+    type_of_parameter(edit check,
+    header, place: entries.count);
   let value: program.operand =
     argument_of(edit check, edit out,
     found: here,
@@ -2273,14 +2272,17 @@ function user_call
 end function
 
 // What a function's header says: its
-// result, or void_type.
+// result, or void_type, and how many
+// parameters it has. Each parameter's
+// mode and type are read from item's
+// tree when needed, so a function may
+// have any number.
 public struct function_header
+ item: u64
  result: u64
  depth: u64
  has_failure: bool
  failure_type: u64
- modes: array 16 of u64
- types: array 16 of u64
  count: u64
 end struct
 
@@ -2289,22 +2291,19 @@ end struct
 // `recurses` isn't emitted yet.
 public function header_of
   takes edit check: program.checker,
-  edit out: writing.emitter,
-  view item: u64, view spot: u64
-  returns function_header
+  view item: u64 returns function_header
  let found: program.item =
    program.item_at(edit check,
    place: item);
  let module: u64 = check.module;
  set check.module to found.module;
  mutable header: function_header =
-   make function_header(
+   make function_header(item,
    result: store.void_type,
    depth: store.none_here,
    has_failure: false,
    failure_type: store.none_here,
-   modes: fill(value: 0),
-   types: fill(value: 0), count: 0);
+   count: 0);
  let node: nodes.node =
    program.node_of(edit check,
    place: found.node);
@@ -2317,39 +2316,6 @@ public function header_of
     place: child);
   match here.kind
    when nodes.node_kind.parameter then
-    let mode: lexer.token =
-      program.token_of(edit check,
-      place: wrap_subtract(here.name,
-      1));
-    mutable kind: u64 = 0;
-    if equal(mode.kind,
-      lexer.token_kind.keyword) then
-     if equal(mode.word,
-       lexer.keyword.edit_word) then
-      set kind to 1;
-     end if
-     if equal(mode.word,
-       lexer.keyword.sink_word) then
-      set kind to 2;
-     end if
-    end if
-    set header.modes at header.count to
-      kind otherwise
-     writing.miss(edit out,
-       what: writing.gap.header_gap,
-       spot);
-     set check.module to module;
-     return header;
-    end otherwise
-    set header.types at header.count to written.full_type(
-      edit check, owner: found.module,
-      node: here.first) otherwise
-     writing.miss(edit out,
-       what: writing.gap.header_gap,
-       spot);
-     set check.module to module;
-     return header;
-    end otherwise
     set header.count to
       add(header.count, 1);
    when nodes.node_kind.result_type then
@@ -2910,26 +2876,90 @@ end function
 
 // The mode of parameter place: 0 for
 // `view`, 1 for `edit`, 2 for `sink`.
-function mode_at
-  takes view header: function_header,
+public function mode_at
+  takes edit check: program.checker,
+  view header: function_header,
   view place: u64 returns u64
- let found: u64 =
-   header.modes at place otherwise
+ let found: program.item =
+   program.item_at(edit check,
+   place: header.item);
+ let here: nodes.node =
+   parameter_node(edit check, header,
+   place) otherwise
   return 0;
  end otherwise
- return found;
+ let name: u64 =
+   named.token_in(edit check,
+   owner: found.module,
+   place: here.name);
+ let mode: lexer.token =
+   program.token_at(edit check,
+   place: wrap_subtract(name, 1));
+ if not_equal(mode.kind,
+   lexer.token_kind.keyword) then
+  return 0;
+ end if
+ if equal(mode.word,
+   lexer.keyword.edit_word) then
+  return 1;
+ end if
+ if equal(mode.word,
+   lexer.keyword.sink_word) then
+  return 2;
+ end if
+ return 0;
 end function
 
 // The type of parameter place, or
 // none_here.
-function type_of_parameter
-  takes view header: function_header,
+public function type_of_parameter
+  takes edit check: program.checker,
+  view header: function_header,
   view place: u64 returns u64
- let found: u64 =
-   header.types at place otherwise
+ let found: program.item =
+   program.item_at(edit check,
+   place: header.item);
+ let here: nodes.node =
+   parameter_node(edit check, header,
+   place) otherwise
   return store.none_here;
  end otherwise
- return found;
+ return written.full_type(edit check,
+   owner: found.module,
+   node: here.first);
+end function
+
+// The node of parameter place of the
+// function header is of, if it has one.
+function parameter_node
+  takes edit check: program.checker,
+  view header: function_header,
+  view place: u64
+  returns optional nodes.node
+ let found: program.item =
+   program.item_at(edit check,
+   place: header.item);
+ let node: nodes.node =
+   named.item_node(edit check,
+   place: header.item);
+ mutable count: u64 = 0;
+ mutable child: nodes.node_id =
+   node.first;
+ while not_equal(child,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(edit check,
+    owner: found.module, place: child);
+  if equal(here.kind,
+    nodes.node_kind.parameter) then
+   if equal(count, place) then
+    return some here;
+   end if
+   set count to add(count, 1);
+  end if
+  set child to here.next;
+ end while
+ return none;
 end function
 
 // Whether a value from first on, each
@@ -4941,9 +4971,10 @@ public function job_argument
    edit out, found,
    later_call: has_call_after(
    edit check, first: found.next),
-   mode: mode_at(header, place),
+   mode: mode_at(edit check, header,
+   place),
    parameter_type: type_of_parameter(
-   header, place));
+   edit check, header, place));
 end function
 
 // The value of a whole number token of

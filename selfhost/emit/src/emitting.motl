@@ -468,8 +468,7 @@ function put_prototype
    program.whole_token(edit check,
    place: found.name);
  let header: operands.function_header =
-   operands.header_of(edit check,
-   edit out, item, spot);
+   operands.header_of(edit check, item);
  writing.put(edit check, edit out,
    where, bytes: "static ");
  if header.has_failure then
@@ -655,12 +654,8 @@ function put_function
    length: 0);
  values.typed_back_to(edit check,
    kept: 0);
- let spot: u64 =
-   program.whole_token(edit check,
-   place: found.name);
  let header: operands.function_header =
-   operands.header_of(edit check,
-   edit out, item, spot);
+   operands.header_of(edit check, item);
  let node: nodes.node =
    program.node_of(edit check,
    place: found.node);

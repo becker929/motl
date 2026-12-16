@@ -120,6 +120,8 @@ public function check_modules
  // and length, or a result's place.
  mutable arguments: list of program.operand =
    list_create(edit memory);
+ mutable together_calls: list of program.together_call =
+   list_create(edit memory);
  // The C text, for `--c`: its five
  // parts (emit.writing), each a list
  // that grows as it is written.
@@ -171,7 +173,7 @@ public function check_modules
    edit type_work, edit type_text,
    edit top_text, edit body_text,
    edit scratch_text, edit task_text,
-   edit arguments);
+   edit arguments, edit together_calls);
  return run_checks(edit check, pending,
    ended);
 end function

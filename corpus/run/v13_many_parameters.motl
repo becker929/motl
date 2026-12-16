@@ -1,0 +1,112 @@
+// expect: exit 0
+// A function with more than 16
+// parameters, and a together block
+// with more than 16 calls: the C
+// emitted for each has no fixed cap.
+// The sum of its parameters.
+function sum_all
+  takes view first: u64,
+  view second: u64, view third: u64,
+  view fourth: u64, view fifth: u64,
+  view six: u64, view seven: u64,
+  view left: u64, view right: u64,
+  view tenth: u64, view top: u64,
+  view bottom: u64, view low: u64,
+  view high: u64, view start: u64,
+  view middle: u64, view last: u64,
+  view next: u64 returns u64
+ mutable total: u64 = 0;
+ set total to add(total, first);
+ set total to add(total, second);
+ set total to add(total, third);
+ set total to add(total, fourth);
+ set total to add(total, fifth);
+ set total to add(total, six);
+ set total to add(total, seven);
+ set total to add(total, left);
+ set total to add(total, right);
+ set total to add(total, tenth);
+ set total to add(total, top);
+ set total to add(total, bottom);
+ set total to add(total, low);
+ set total to add(total, high);
+ set total to add(total, start);
+ set total to add(total, middle);
+ set total to add(total, last);
+ set total to add(total, next);
+ return total;
+end function
+
+// Sets kept to value times 2.
+function double
+  takes edit kept: u64, view value: u64
+ set kept to multiply(value, 2);
+end function
+
+function main
+ let total: u64 =
+   sum_all(first: 1, second: 2,
+   third: 3, fourth: 4, fifth: 5,
+   six: 6, seven: 7, left: 8, right: 9,
+   tenth: 10, top: 11, bottom: 12,
+   low: 13, high: 14, start: 15,
+   middle: 16, last: 17, next: 18);
+ print_u64(value: total);
+ print(text: "\n");
+ mutable first: u64 = 0;
+ mutable second: u64 = 0;
+ mutable third: u64 = 0;
+ mutable fourth: u64 = 0;
+ mutable fifth: u64 = 0;
+ mutable six: u64 = 0;
+ mutable seven: u64 = 0;
+ mutable left: u64 = 0;
+ mutable right: u64 = 0;
+ mutable tenth: u64 = 0;
+ mutable top: u64 = 0;
+ mutable bottom: u64 = 0;
+ mutable low: u64 = 0;
+ mutable high: u64 = 0;
+ mutable start: u64 = 0;
+ mutable middle: u64 = 0;
+ mutable last: u64 = 0;
+ together
+  double(edit kept: first, value: 1);
+  double(edit kept: second, value: 2);
+  double(edit kept: third, value: 3);
+  double(edit kept: fourth, value: 4);
+  double(edit kept: fifth, value: 5);
+  double(edit kept: six, value: 6);
+  double(edit kept: seven, value: 7);
+  double(edit kept: left, value: 8);
+  double(edit kept: right, value: 9);
+  double(edit kept: tenth, value: 10);
+  double(edit kept: top, value: 11);
+  double(edit kept: bottom, value: 12);
+  double(edit kept: low, value: 13);
+  double(edit kept: high, value: 14);
+  double(edit kept: start, value: 15);
+  double(edit kept: middle, value: 16);
+  double(edit kept: last, value: 17);
+ end together
+ mutable sum: u64 = 0;
+ set sum to add(sum, first);
+ set sum to add(sum, second);
+ set sum to add(sum, third);
+ set sum to add(sum, fourth);
+ set sum to add(sum, fifth);
+ set sum to add(sum, six);
+ set sum to add(sum, seven);
+ set sum to add(sum, left);
+ set sum to add(sum, right);
+ set sum to add(sum, tenth);
+ set sum to add(sum, top);
+ set sum to add(sum, bottom);
+ set sum to add(sum, low);
+ set sum to add(sum, high);
+ set sum to add(sum, start);
+ set sum to add(sum, middle);
+ set sum to add(sum, last);
+ print_u64(value: sum);
+ print(text: "\n");
+end function
