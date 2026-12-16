@@ -595,7 +595,7 @@ function breaks_before
   return false;
  end if
  return lexer.word_in(word: found.word,
-   list: before_words);
+   entries: before_words);
 end function
 
 constant header_words: array of u8 =
@@ -610,7 +610,7 @@ function starts_header
   return false;
  end if
  return lexer.word_in(word: found.word,
-   list: header_words);
+   entries: header_words);
 end function
 
 // A break after `=` or a set's `to`: it

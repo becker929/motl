@@ -661,12 +661,12 @@ function variant_text
   end for
   let start: u64 =
     words.word_start(
-    list: language.variant_names,
+    entries: language.variant_names,
     place: add(first, place));
   return make program.range(
     first: start,
     last: words.word_end(
-    list: language.variant_names,
+    entries: language.variant_names,
     start));
  end if
  let owner: program.item =
@@ -716,15 +716,16 @@ function variant_is
  if equal(entry.item,
    store.none_here) then
   return words.same_bytes(
-    list: language.variant_names,
+    entries: language.variant_names,
     start: run.first, after: run.last,
     text: check.text,
     first: written.first,
     last: written.last);
  end if
  return words.same_bytes(
-   list: check.text, start: run.first,
-   after: run.last, text: check.text,
+   entries: check.text,
+   start: run.first, after: run.last,
+   text: check.text,
    first: written.first,
    last: written.last);
 end function

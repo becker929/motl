@@ -1,0 +1,2 @@
+error: not_assignable at 18:28: `values` is a list field of `holder` without `edit`, so the list can't change through it.
+  help: Declare the field `edit values: list of ...` and give it with `edit` in the `make`.

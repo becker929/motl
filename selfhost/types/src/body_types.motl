@@ -577,6 +577,12 @@ function declared_place
  if handle then
   return results.value_place.handle_call;
  end if
+ if store.is_form(edit check, type,
+   form: program.type_form.list_form)
+   then
+  return list_place(edit check, given,
+    changing);
+ end if
  if not(
    store.is_form(edit check, type,
    form: program.type_form.slice_form))
@@ -592,6 +598,32 @@ function declared_place
    word: "region_take") then
   return results.value_place.taken;
  end if
+ return results.value_place.declared;
+end function
+
+// Where a list's declaration holds its
+// value: a `mutable` of one takes
+// list_create, and anything else is a
+// copy, slice_position.list_copy
+// (SPEC.md section 9.11).
+function list_place
+  takes edit check: program.checker,
+  view given: nodes.node,
+  view changing: bool
+  returns results.value_place
+ if not(changing) then
+  return results.value_place.declared;
+ end if
+ if values.is_call_of(edit check,
+   owner: check.module, found: given,
+   word: "list_create") then
+  return results.value_place.listed;
+ end if
+ errors.clear(edit check);
+ errors.report(edit check,
+   key: "slice_position.list_copy",
+   place: program.value_start(
+   edit check, found: given));
  return results.value_place.declared;
 end function
 
@@ -1459,6 +1491,8 @@ function together_reports
      argument: here);
    if not_equal(root,
      store.none_here) then
+    together_list(edit check,
+      argument: here, root);
     if shared_before(edit check, first,
       current: found, argument: here,
       root) then
@@ -1475,6 +1509,36 @@ function together_reports
    set argument to here.next;
   end while
  end if
+end function
+
+// together_call.list: a value that may
+// grow, passed `edit` to a thread, as
+// two threads must never take from one
+// region (SPEC.md section 9.11).
+function together_list
+  takes edit check: program.checker,
+  view argument: nodes.node,
+  view root: u64
+ if not_equal(
+   calls.argument_mode(edit check,
+   argument),
+   lexer.keyword.edit_word) then
+  return;
+ end if
+ if not(
+   written.can_add(edit check,
+   type: values.noted(edit check,
+   node: argument.first))) then
+  return;
+ end if
+ errors.clear(edit check);
+ errors.put_run(edit check,
+   name: "name",
+   run: program.bytes_at(edit check,
+   place: root));
+ errors.report(edit check,
+   key: "together_call.list",
+   place: argument.start);
 end function
 
 // together_call.result or

@@ -95,6 +95,13 @@ pub enum Special {
     TablePut,
     TableFind,
     TableRelease,
+    /// The list built-ins (SPEC.md section 9.11): their value type comes
+    /// from the list's type, or for `list_create`, from the `mutable` it
+    /// initializes.
+    ListCreate,
+    ListAdd,
+    ListLength,
+    ListShorten,
 }
 
 pub enum Builtin {
@@ -158,6 +165,10 @@ pub fn builtin(name: &str) -> Option<Builtin> {
         "table_put" => Some(Builtin::Special(Special::TablePut)),
         "table_find" => Some(Builtin::Special(Special::TableFind)),
         "table_release" => Some(Builtin::Special(Special::TableRelease)),
+        "list_create" => Some(Builtin::Special(Special::ListCreate)),
+        "list_add" => Some(Builtin::Special(Special::ListAdd)),
+        "list_length" => Some(Builtin::Special(Special::ListLength)),
+        "list_shorten" => Some(Builtin::Special(Special::ListShorten)),
         _ => crate::builtins_data::fixed(name).map(Builtin::Fixed),
     }
 }
@@ -229,7 +240,7 @@ pub fn is_leaving_call(call: &crate::ast::Expr) -> bool {
 pub fn special_arity(s: Special) -> usize {
     match s {
         Special::SwapElems | Special::TablePut => 3,
-        Special::RegionTake | Special::QueueSend | Special::TableFind => 2,
+        Special::RegionTake | Special::QueueSend | Special::TableFind | Special::ListAdd | Special::ListShorten => 2,
         Special::Print
         | Special::Trap
         | Special::Len
@@ -240,7 +251,9 @@ pub fn special_arity(s: Special) -> usize {
         | Special::QueueReceive
         | Special::QueueRelease
         | Special::TableCreate
-        | Special::TableRelease => 1,
+        | Special::TableRelease
+        | Special::ListCreate
+        | Special::ListLength => 1,
     }
 }
 

@@ -846,7 +846,7 @@ function starts_value
   when lexer.token_kind.keyword then
    return lexer.word_in(
      word: found.word,
-     list: value_words);
+     entries: value_words);
   when lexer.token_kind.mark,
     lexer.token_kind.file_end,
     lexer.token_kind.broken then
@@ -889,7 +889,7 @@ function drop_label
    and(alone,
    reader.spelled(edit now,
    place: callee.start,
-   list: language.operation_names));
+   entries: language.operation_names));
  if or(operation,
    same_name(edit now, value,
    label: given.name)) then
@@ -924,9 +924,10 @@ function same_name
    reader.is_name(found: root)) then
   return false;
  end if
- return words.same_bytes(list: now.text,
-   start: root.first, after: root.last,
-   text: now.text, first: written.first,
+ return words.same_bytes(
+   entries: now.text, start: root.first,
+   after: root.last, text: now.text,
+   first: written.first,
    last: written.last);
 end function
 

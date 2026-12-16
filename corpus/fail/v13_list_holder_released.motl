@@ -1,0 +1,21 @@
+// expect: error handle_used_after_close 20:11
+// A struct that holds a list goes with
+// the list's region.
+struct holder
+ values: list of u64
+end struct
+
+function main
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable numbers: list of u64 =
+   list_create(edit memory);
+ let now: holder =
+   make holder(values: numbers);
+ region_release(sink memory);
+ print_u64(
+   value: list_length(
+   items: now.values));
+end function

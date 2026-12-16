@@ -1,0 +1,2 @@
+error: type_mismatch at 11:11: Argument 2 of `list_add` must be `u64`, but this is `bool`.
+  help: It is written `list_add takes edit items: list of T, view value: T fails memory_error`.

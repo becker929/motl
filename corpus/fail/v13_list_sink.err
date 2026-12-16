@@ -1,0 +1,2 @@
+error: mode_mismatch at 4:14: Only handles can be `sink` parameters, and `list of u64` is not a handle.
+  help: Values are copied when passed. Use `edit` to change the caller's value.

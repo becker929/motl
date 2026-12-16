@@ -165,11 +165,11 @@ public function print_built_in_variant
  print(text: "variant ");
  let first: u64 =
    words.word_start(
-   list: language.choice_names,
+   entries: language.choice_names,
    place: index);
  let last: u64 =
    words.word_end(
-   list: language.choice_names,
+   entries: language.choice_names,
    start: first);
  print_bytes(
    bytes: language.choice_names from first until last);

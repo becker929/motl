@@ -1,0 +1,17 @@
+// expect: error slice_position 9:15
+// list_create makes a list only in a
+// `mutable` of its type.
+function main
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  exit(code: 2);
+ end otherwise
+ show(values: list_create(edit memory));
+ region_release(sink memory);
+end function
+
+// Shows nothing.
+function show
+  takes view values: list of u8
+ _ = values;
+end function

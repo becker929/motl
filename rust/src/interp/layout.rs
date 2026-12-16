@@ -65,7 +65,7 @@ fn parts(p: &Program, t: &Type, pos: Pos) -> Eval<Vec<Type>> {
         Type::Array(_, e) | Type::Optional(e) => vec![(**e).clone()],
         Type::Struct(id) => p.structs.at(*id)?.fields.iter().map(|(_, ft)| ft.clone()).collect(),
         Type::Enum(id) => p.enums.at(*id)?.data.iter().flatten().map(|&sid| Type::Struct(sid)).collect(),
-        Type::Int(_) | Type::Number(..) | Type::F32 | Type::F64 | Type::Bool | Type::Slice(_) | Type::Handle(_) | Type::Queue(_) | Type::Table(_) => Vec::new(),
+        Type::Int(_) | Type::Number(..) | Type::F32 | Type::F64 | Type::Bool | Type::Slice(_) | Type::Handle(_) | Type::Queue(_) | Type::Table(_) | Type::List(_) => Vec::new(),
         Type::Void | Type::Str | Type::IntLit | Type::FloatLit | Type::NoneLit | Type::FillLit | Type::Unknown => {
             return Err(bug(pos))
         }
@@ -89,6 +89,7 @@ fn zero_parts(p: &Program, t: &Type, pos: Pos) -> Eval<Vec<Type>> {
         | Type::Handle(_)
         | Type::Queue(_)
         | Type::Table(_)
+        | Type::List(_)
         | Type::Void
         | Type::Str
         | Type::IntLit
@@ -137,6 +138,8 @@ impl Layouts {
             Type::Bool => Some(scalar(1)),
             // `struct { const T *p; uint64_t n; }`
             Type::Slice(_) => Some(Layout { size: 16, align: 8, weight: 1 }),
+            // a pointer to the list's struct (SPEC.md section 14.2)
+            Type::List(_) => Some(Layout { size: 8, align: 8, weight: 1 }),
             Type::Handle(HandleK::File | HandleK::Listener | HandleK::Conn) => Some(scalar(4)),
             // `struct { motl_file *files; uint64_t count, capacity; }`
             Type::Handle(HandleK::FileTable) => Some(Layout { size: 24, align: 8, weight: 1 }),
@@ -224,6 +227,7 @@ impl Layouts {
                 | Type::Handle(_)
                 | Type::Queue(_)
                 | Type::Table(_)
+                | Type::List(_)
                 | Type::Void
                 | Type::Str
                 | Type::IntLit

@@ -27,6 +27,9 @@ pub enum Value {
     Array(Rc<Vec<Value>>),
     /// A slice: the elements from `lo` up to `hi` of an array.
     Slice(Rc<Vec<Value>>, usize, usize),
+    /// A list (SPEC.md section 9.11): its values, its room, and the handle
+    /// of the region it takes memory from.
+    List(Rc<Vec<Value>>, u64, usize),
     /// A struct: its index in the program's struct table, and its fields
     /// in declaration order.
     Struct(usize, Rc<Vec<Value>>),
@@ -48,6 +51,7 @@ impl Value {
             | Value::Choice(..)
             | Value::Array(_)
             | Value::Slice(..)
+            | Value::List(..)
             | Value::Struct(..)
             | Value::Optional(_)
             | Value::Handle(_)
@@ -64,6 +68,7 @@ impl Value {
             | Value::Choice(..)
             | Value::Array(_)
             | Value::Slice(..)
+            | Value::List(..)
             | Value::Struct(..)
             | Value::Optional(_)
             | Value::Handle(_)
@@ -80,6 +85,7 @@ impl Value {
             | Value::Bool(_)
             | Value::Array(_)
             | Value::Slice(..)
+            | Value::List(..)
             | Value::Struct(..)
             | Value::Optional(_)
             | Value::Handle(_)
@@ -97,6 +103,7 @@ impl Value {
             | Value::Choice(..)
             | Value::Array(_)
             | Value::Slice(..)
+            | Value::List(..)
             | Value::Struct(..)
             | Value::Optional(_)
             | Value::Void => None,
@@ -113,6 +120,7 @@ impl Value {
             | Value::Choice(..)
             | Value::Array(_)
             | Value::Slice(..)
+            | Value::List(..)
             | Value::Struct(..)
             | Value::Optional(_)
             | Value::Handle(_)
@@ -130,6 +138,7 @@ impl Value {
             | Value::Choice(..)
             | Value::Array(_)
             | Value::Slice(..)
+            | Value::List(..)
             | Value::Struct(..)
             | Value::Optional(_)
             | Value::Handle(_)
@@ -140,7 +149,7 @@ impl Value {
     /// The elements of an array or slice.
     pub fn elems(&self) -> Option<&[Value]> {
         match self {
-            Value::Array(all) => Some(all.as_slice()),
+            Value::Array(all) | Value::List(all, ..) => Some(all.as_slice()),
             Value::Slice(all, lo, hi) => all.get(*lo..*hi),
             Value::Int(_)
             | Value::F32(_)
@@ -158,7 +167,7 @@ impl Value {
     /// first if another value shares it.
     pub fn elems_mut(&mut self) -> Option<&mut [Value]> {
         match self {
-            Value::Array(all) => Some(Rc::make_mut(all).as_mut_slice()),
+            Value::Array(all) | Value::List(all, ..) => Some(Rc::make_mut(all).as_mut_slice()),
             Value::Slice(all, lo, hi) => Rc::make_mut(all).get_mut(*lo..*hi),
             Value::Int(_)
             | Value::F32(_)
@@ -196,7 +205,7 @@ impl Value {
     /// its elements. The caller checked the range against the length.
     pub fn view(&self, lo: usize, hi: usize) -> Option<Value> {
         match self {
-            Value::Array(all) => Some(Value::Slice(Rc::clone(all), lo, hi)),
+            Value::Array(all) | Value::List(all, ..) => Some(Value::Slice(Rc::clone(all), lo, hi)),
             Value::Slice(all, start, _) => {
                 Some(Value::Slice(Rc::clone(all), start.checked_add(lo)?, start.checked_add(hi)?))
             }
@@ -219,7 +228,7 @@ impl Value {
     /// An array's elements all have its type, so its first stands for all.
     pub fn weight(&self) -> u64 {
         match self {
-            Value::Array(all) | Value::Slice(all, ..) => {
+            Value::Array(all) | Value::Slice(all, ..) | Value::List(all, ..) => {
                 let each = all.first().map_or(1, Value::weight);
                 each.saturating_mul(all.len() as u64)
             }

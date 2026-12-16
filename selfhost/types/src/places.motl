@@ -62,6 +62,9 @@ public function check_type
   when nodes.node_kind.slice_type then
    check_slice(edit check, found, place,
      top);
+  when nodes.node_kind.list_type then
+   check_list(edit check, found, place,
+     top);
   when nodes.node_kind.queue_type,
     nodes.node_kind.table_type then
    // A queue or table of a type not
@@ -128,6 +131,28 @@ function check_slice
  errors.clear(edit check);
  errors.report(edit check,
    key: "slice_position.type",
+   place: found.start);
+end function
+
+// A list: only a whole parameter's,
+// field's or `mutable`'s type (SPEC.md
+// section 9.11).
+function check_list
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view place: type_place, view top: bool
+ if top then
+  match place
+   when type_place.parameter,
+     type_place.field,
+     type_place.changing then
+    return;
+   else
+  end match
+ end if
+ errors.clear(edit check);
+ errors.report(edit check,
+   key: "slice_position.list",
    place: found.start);
 end function
 

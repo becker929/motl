@@ -190,7 +190,7 @@ function check_unused
 end function
 
 // A local is read; a `mutable` that
-// isn't a slice also changes.
+// isn't a slice or a list also changes.
 function check_local
   takes edit check: program.checker,
   view found: program.local
@@ -214,8 +214,11 @@ function check_local
    found.changed) then
   return;
  end if
- if typing.is_slice(edit check,
-   type: found.type) then
+ if or(
+   typing.is_slice(edit check,
+   type: found.type),
+   typing.is_list(edit check,
+   type: found.type)) then
   return;
  end if
  values.put_type_of(edit check,

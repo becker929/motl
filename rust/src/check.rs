@@ -405,6 +405,7 @@ impl Program {
             Type::Handle(h) => h.name().to_string(),
             Type::Queue(e) => format!("queue of {}", self.show_bare(e, m)),
             Type::Table(e) => format!("table of {}", self.show_bare(e, m)),
+            Type::List(e) => format!("list of {}", self.show_bare(e, m)),
             Type::Void => "void".to_string(),
             Type::Str => "a string".to_string(),
             Type::IntLit => "a whole number".to_string(),
@@ -432,6 +433,7 @@ impl Program {
             | Type::Handle(_)
             | Type::Queue(_)
             | Type::Table(_)
+            | Type::List(_)
             | Type::Void
             | Type::NoneLit
             | Type::Unknown => format!("`{}`", self.show_bare(t, m)),
@@ -546,6 +548,18 @@ impl Program {
                     return Type::Unknown;
                 }
                 Type::Optional(std::rc::Rc::new(e))
+            }
+            TypeExprKind::List(elem) => {
+                // a parameter, a struct's field, or a `mutable` that holds
+                // `list_create` (SPEC.md sections 5 and 9.11)
+                if !(top && matches!(place, TypePlace::Param | TypePlace::Field | TypePlace::Var)) {
+                    errs.push(CompileError::new("slice_position.list", te.pos, &[]));
+                }
+                let e = self.resolve(elem, m, place, false, owner, errs);
+                if e.unknown() {
+                    return Type::Unknown;
+                }
+                Type::List(std::rc::Rc::new(e))
             }
             TypeExprKind::Queue(inner) | TypeExprKind::Table(inner) => {
                 // a handle, held where any handle may be (SPEC.md section 5)
@@ -1179,7 +1193,7 @@ fn item_names(p: &mut Program, m: usize) -> Result<()> {
                 p.struct_of.insert((m, i), p.structs.len());
                 let public = s.public;
                 let edit = s.edit.iter().map(Option::is_some).collect();
-                let holder = s.fields.iter().any(|f| matches!(f.2.kind, TypeExprKind::Slice(_)));
+                let holder = s.fields.iter().any(|f| matches!(f.2.kind, TypeExprKind::Slice(_) | TypeExprKind::List(_)));
                 let name = s.name.clone();
                 p.structs.push(StructInfo { module: Some(m), name, public, fields: Vec::new(), edit, holder, item: i, variant: None });
             }
@@ -1256,9 +1270,10 @@ fn declarations(p: &mut Program, m: usize) -> Result<()> {
                     let t = p.resolve_type(te, m, TypePlace::Field, name, &mut errs);
                     errs.flush()?;
                     // `edit` marks a slice whose elements may change
-                    // through the struct (SPEC.md section 5.4).
+                    // through the struct, or a list that may (SPEC.md
+                    // section 5.4).
                     if let Some(at) = mark {
-                        if !matches!(t, Type::Slice(_)) && !t.unknown() {
+                        if !matches!(t, Type::Slice(_) | Type::List(_)) && !t.unknown() {
                             return err("mode_mismatch.field_edit", *at, &[("field", name)]);
                         }
                     }
@@ -1327,6 +1342,7 @@ fn contained_structs(enums: &[EnumInfo], t: &Type, out: &mut Vec<usize>) {
         | Type::Handle(_)
         | Type::Queue(_)
         | Type::Table(_)
+        | Type::List(_)
         | Type::Void
         | Type::Str
         | Type::IntLit

@@ -40,7 +40,8 @@ public function put_type
  if not_equal(kind,
    store.none_here) then
   put_word(edit check, edit out, where,
-    list: integer_c_names, place: kind);
+    entries: integer_c_names,
+    place: kind);
   return;
  end if
  if equal(type, store.bool_type) then
@@ -57,7 +58,7 @@ public function put_type
     set out.audio to true;
    end if
    put_word(edit check, edit out, where,
-     list: handle_c_names,
+     entries: handle_c_names,
      place: index);
    return;
   when program.type_form.queue_form then
@@ -90,15 +91,16 @@ public function put_word
   takes edit check: program.checker,
   edit out: writing.emitter,
   view where: writing.part,
-  view list: slice of u8,
+  view entries: slice of u8,
   view place: u64
  let first: u64 =
-   words.word_start(list, place);
+   words.word_start(entries, place);
  let last: u64 =
-   words.word_end(list, start: first);
+   words.word_end(entries,
+   start: first);
  writing.put(edit check, edit out,
    where,
-   bytes: list from first until last);
+   bytes: entries from first until last);
 end function
 
 // Adds the suffix of the runtime's
@@ -127,7 +129,7 @@ public function put_suffix
   return;
  end if
  put_word(edit check, edit out, where,
-   list: store.integer_names,
+   entries: store.integer_names,
    place: kind);
 end function
 
@@ -155,8 +157,8 @@ end function
 
 // Whether the local declared at whole
 // token declared is an `edit`
-// parameter, reached through a pointer
-// in C.
+// parameter, or a list parameter,
+// reached through a pointer in C.
 public function is_pointer
   takes edit check: program.checker,
   view declared: u64 returns bool
@@ -169,15 +171,21 @@ public function is_pointer
  let keyword: bool =
    equal(before.kind,
    lexer.token_kind.keyword);
- if not(
-   and(keyword,
-   equal(before.word,
-   lexer.keyword.edit_word))) then
+ if not(keyword) then
   return false;
  end if
  let type: u64 =
    values.local_type(edit check,
    name: declared);
+ if equal(before.word,
+   lexer.keyword.view_word) then
+  return store.is_form(edit check, type,
+    form: program.type_form.list_form);
+ end if
+ if not_equal(before.word,
+   lexer.keyword.edit_word) then
+  return false;
+ end if
  return not(
    store.is_form(edit check, type,
    form: program.type_form.slice_form));
@@ -262,7 +270,7 @@ public function put_name
  writing.put(edit check, edit out,
    where, bytes: "m_");
  let index: u64 =
-   words.find_word(list: "main",
+   words.find_word(entries: "main",
    text: check.paths,
    first: here.path.first,
    last: here.path.last);

@@ -77,11 +77,11 @@ function put_choice
   view index: u64
  let first: u64 =
    words.word_start(
-   list: language.choice_names,
+   entries: language.choice_names,
    place: index);
  let last: u64 =
    words.word_end(
-   list: language.choice_names,
+   entries: language.choice_names,
    start: first);
  errors.put_bytes(edit check,
    bytes: language.choice_names from first until last);
@@ -104,7 +104,8 @@ function put_written
   when nodes.node_kind.optional_type,
     nodes.node_kind.slice_type,
     nodes.node_kind.queue_type,
-    nodes.node_kind.table_type then
+    nodes.node_kind.table_type,
+    nodes.node_kind.list_type then
    errors.put_bytes(edit check,
      bytes: program.type_word(
      kind: found.kind));
@@ -462,7 +463,7 @@ end function
 public function put_words
   takes edit check: program.checker,
   view name: slice of u8,
-  view list: slice of u8,
+  view entries: slice of u8,
   view first: u64, view last: u64
  errors.begin_value(edit check, name);
  for place in first until last do
@@ -471,13 +472,13 @@ public function put_words
      last);
   end if
   let start: u64 =
-    words.word_start(list, place);
+    words.word_start(entries, place);
   let after: u64 =
-    words.word_end(list, start);
+    words.word_end(entries, start);
   errors.put_bytes(edit check,
     bytes: "`");
   errors.put_bytes(edit check,
-    bytes: list from start until after);
+    bytes: entries from start until after);
   errors.put_bytes(edit check,
     bytes: "`");
  end for

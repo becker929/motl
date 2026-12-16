@@ -47,6 +47,9 @@ public function put_type
   when program.type_form.table_form then
    errors.put_bytes(edit check,
      bytes: "table of ");
+  when program.type_form.list_form then
+   errors.put_bytes(edit check,
+     bytes: "list of ");
   else
    put_plain(edit check, found);
    return;
@@ -63,7 +66,7 @@ function put_plain
  match found.form
   when program.type_form.integer then
    put_word(edit check,
-     list: store.integer_names,
+     entries: store.integer_names,
      place: found.size);
   when program.type_form.float then
    errors.put_byte(edit check,
@@ -72,7 +75,7 @@ function put_plain
      value: found.size);
   when program.type_form.handle then
    put_word(edit check,
-     list: language.handle_names,
+     entries: language.handle_names,
      place: found.size);
   when program.type_form.struct_form,
     program.type_form.choice_form,
@@ -137,7 +140,7 @@ function put_named
   return;
  end if
  put_word(edit check,
-   list: language.choice_names,
+   entries: language.choice_names,
    place: found.size);
 end function
 
@@ -170,14 +173,15 @@ end function
 // Adds word number place of list.
 public function put_word
   takes edit check: program.checker,
-  view list: slice of u8,
+  view entries: slice of u8,
   view place: u64
  let first: u64 =
-   words.word_start(list, place);
+   words.word_start(entries, place);
  let last: u64 =
-   words.word_end(list, start: first);
+   words.word_end(entries,
+   start: first);
  errors.put_bytes(edit check,
-   bytes: list from first until last);
+   bytes: entries from first until last);
 end function
 
 // Adds the value name: type's text as

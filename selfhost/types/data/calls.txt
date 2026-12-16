@@ -58,6 +58,10 @@ swap_elements: call|values,first,second|`swap_elements takes edit values: array,
 copy_bytes: call|destination,position,source|`copy_bytes takes edit destination: slice of u8, view position: u64, view source: slice of u8 returns u64 fails format_error`
 bytes_of: call|text|`bytes_of takes view text: string`
 fill: call|value|`fill takes value`
+list_create: call|memory|`list_create takes edit memory: region returns list of T`
+list_add: call|items,value|`list_add takes edit items: list of T, view value: T fails memory_error`
+list_length: call|items|`list_length takes view items: list of T returns u64`
+list_shorten: call|items,length|`list_shorten takes edit items: list of T, view length: u64`
 write_standard_output: call|bytes|`write_standard_output takes view bytes: slice of u8 returns u64 fails io_error`
 read_standard_input: call|buffer,timeout_milliseconds|`read_standard_input takes edit buffer: slice of u8, view timeout_milliseconds: u32 returns u64 fails input_error`
 print_error: call|text|`print_error takes view text: slice of u8`

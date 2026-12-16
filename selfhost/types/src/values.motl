@@ -1132,15 +1132,15 @@ function is_variant
    count) do
   let start: u64 =
     words.word_start(
-    list: language.variant_names,
+    entries: language.variant_names,
     place);
   let after: u64 =
     words.word_end(
-    list: language.variant_names,
+    entries: language.variant_names,
     start);
   if words.same_bytes(
-    list: language.variant_names, start,
-    after, text: check.text,
+    entries: language.variant_names,
+    start, after, text: check.text,
     first: run.first,
     last: run.last) then
    return true;
@@ -1189,7 +1189,7 @@ function root_type
    place: root);
  let owner_choice: u64 =
    words.find_word(
-   list: language.choice_names,
+   entries: language.choice_names,
    text: check.text, first: run.first,
    last: run.last);
  if equal(owner_choice,
@@ -1718,7 +1718,7 @@ function indexed
   return store.unknown;
  end if
  let element: u64 =
-   store.element_of(edit check, type);
+   store.part_of(edit check, type);
  if not_equal(element,
    store.none_here) then
   return element;
@@ -1875,7 +1875,7 @@ public function is_literal_call
   end if
   return not_equal(
     words.find_word(
-    list: language.type_names,
+    entries: language.type_names,
     text: check.text, first: run.first,
     last: run.last), words.missing);
  end if
@@ -2123,7 +2123,7 @@ function is_constant_variant
     place: root);
   return not_equal(
     words.find_word(
-    list: language.choice_names,
+    entries: language.choice_names,
     text: check.text, first: run.first,
     last: run.last), words.missing);
  end if
@@ -3976,7 +3976,8 @@ function special_call
   view entry: u64, view expected: u64
   returns u64 recurses value_depth
  let index: u64 =
-   forms.index_in(list: special_names,
+   forms.index_in(
+   entries: special_names,
    start: entry);
  let start: u64 =
    call_start(edit check, found);
@@ -4029,6 +4030,10 @@ function special_call
      expected);
   when 15 then
    return trap_call(edit check, who);
+  when 16, 17, 18, 19 then
+   return list_call(edit check, who,
+     index: subtract(index, 16),
+     expected);
   else
  end match
  return queue_call(edit check, who,
@@ -4042,11 +4047,11 @@ end function
 function special_after_count
   takes view index: u64 returns u64
  match index
-  when 0, 3, 15 then
+  when 0, 3, 15, 17, 19 then
    return store.void_type;
   when 2 then
    return store.bool_type;
-  when 1 then
+  when 1, 18 then
    return store.u64_type;
   else
  end match
@@ -4055,10 +4060,10 @@ end function
 
 // The built-ins special_call knows, in
 // its order: then the queue's and the
-// table's, then trap.
+// table's, then trap, then the list's.
 constant special_names: array of u8 =
   bytes_of(
-  text: "print length is_some swap_elements bytes_of fill region_take queue_create queue_send queue_receive queue_release table_create table_put table_find table_release trap");
+  text: "print length is_some swap_elements bytes_of fill region_take queue_create queue_send queue_receive queue_release table_create table_put table_find table_release trap list_create list_add list_length list_shorten");
 
 // Whether an argument of length,
 // is_some, swap_elements or fill, by
@@ -4470,6 +4475,122 @@ function take_call
    form: program.type_form.slice_form)
    then
   return expected;
+ end if
+ return store.unknown;
+end function
+
+// The list's built-ins, index 0 to 3:
+// list_create, an `edit` region, gives
+// the list expected; list_add,
+// list_length and list_shorten take a
+// list and a value or a length, as
+// rust/src/body.rs list_call checks
+// them (SPEC.md section 9.11).
+function list_call
+  takes edit check: program.checker,
+  view who: calls.called,
+  view index: u64, view expected: u64
+  returns u64 recurses value_depth
+ if equal(index, 0) then
+  argument_checked(edit check, who,
+    place: 0,
+    expected: store.region_type,
+    mode: lexer.keyword.edit_word);
+  exclusive(edit check, who, given: 1);
+  if store.is_form(edit check,
+    type: expected,
+    form: program.type_form.list_form)
+    then
+   return expected;
+  end if
+  return store.unknown;
+ end if
+ let items: u64 =
+   held_list(edit check,
+   found: who.call);
+ mutable mode: lexer.keyword =
+   lexer.keyword.edit_word;
+ if equal(index, 2) then
+  set mode to lexer.keyword.view_word;
+ end if
+ argument_checked(edit check, who,
+   place: 0, expected: items, mode);
+ if equal(index, 1) then
+  argument_checked(edit check, who,
+    place: 1,
+    expected: store.inner_of(edit check,
+    type: items),
+    mode: lexer.keyword.view_word);
+ end if
+ if equal(index, 3) then
+  argument_checked(edit check, who,
+    place: 1, expected: store.u64_type,
+    mode: lexer.keyword.view_word);
+ end if
+ exclusive(edit check, who,
+   given: arguments_of(edit check,
+   found: who.call));
+ if equal(items, store.unknown) then
+  let type: u64 =
+    argument_type(edit check,
+    found: who.call, place: 0);
+  if not(
+    store.is_form(edit check, type,
+    form: program.type_form.list_form))
+    then
+   first_mismatch(edit check, who,
+     phrase: "a list", type);
+  end if
+ end if
+ if equal(index, 2) then
+  return store.u64_type;
+ end if
+ return store.void_type;
+end function
+
+// The list a call's first argument is,
+// if it is a local of one, or a list
+// field of a struct one; else unknown.
+function held_list
+  takes edit check: program.checker,
+  view found: nodes.node returns u64
+ let value: nodes.node_id =
+   argument_value(edit check, found,
+   place: 0);
+ let here: nodes.node =
+   program.node_of(edit check,
+   place: value);
+ if not_equal(here.kind,
+   nodes.node_kind.path) then
+  return store.unknown;
+ end if
+ mutable type: u64 =
+   local_type(edit check,
+   name: program.whole_token(edit check,
+   place: here.start));
+ if equal(type, store.none_here) then
+  return store.unknown;
+ end if
+ mutable part: nodes.node_id =
+   here.first;
+ while not_equal(part, nodes.no_node) do
+  let one: nodes.node =
+    program.node_of(edit check,
+    place: part);
+  if not_equal(one.kind,
+    nodes.node_kind.field_part) then
+   return store.unknown;
+  end if
+  set type to written.field_type(
+    edit check, type,
+    name: program.whole_token(
+    edit check, place: one.start));
+  set part to one.next;
+ end while
+ if store.is_form(edit check, type,
+   form: program.type_form.list_form)
+   then
+  return type;
  end if
  return store.unknown;
 end function
@@ -5465,7 +5586,7 @@ function built_in_failure
    start);
  let owner_choice: u64 =
    words.find_word(
-   list: language.choice_names,
+   entries: language.choice_names,
    text: language.failing_lines,
    first: start, last: after);
  return store.built_in_choice(

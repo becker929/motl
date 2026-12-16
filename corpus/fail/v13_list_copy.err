@@ -1,0 +1,2 @@
+error: slice_position at 10:31: A `mutable` declared as a list takes `list_create(...)`, so a list is never copied.
+  help: Make a new list, `mutable names: list of u64 = list_create(edit memory);`, and pass the old one where it is needed: `takes view names: list of u64`.

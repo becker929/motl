@@ -209,6 +209,20 @@ uint32_t motl_region_create(uint64_t bytes, motl_region *out);
 uint32_t motl_region_take(motl_region *memory, uint64_t count, uint64_t size, void **out);
 void motl_region_release(motl_region memory);
 
+/* Lists (SPEC.md section 9.11): n values of size bytes each at p, with room
+ * for room of them, in memory. motl_list_add copies the value at value
+ * after the last one. When the list is full, it takes room for twice as
+ * many from the region (8 for an empty list) with motl_region_take, copies
+ * the n values there and adds; the old piece stays in the region, unused.
+ * *out is where the values are now: p, unless they moved. On no_room (the
+ * region can't give the piece), nothing changes and *out is p. The emitted
+ * C passes the value's size as sizeof(T), the one sizeof the emitted-C
+ * checker allows. motl_list_shorten gives length, or traps "bounds" if it
+ * is more than n. */
+uint32_t motl_list_add(motl_region *memory, void *p, uint64_t *n, uint64_t *room, const void *value, uint64_t size,
+                       void **out);
+uint64_t motl_list_shorten(uint64_t length, uint64_t n);
+
 /* Queues (SPEC.md section 9.7): bounded, lock-free, any number of senders
  * and receivers, after Dmitry Vyukov's bounded MPMC queue. capacity is from
  * 1 to 16777216 (otherwise no_room); size is the message's size in bytes,

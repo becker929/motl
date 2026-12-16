@@ -92,7 +92,7 @@ public function check_folder
    count: path_room) otherwise
   exit(code: 2);
  end otherwise
- mutable list: slice of u8 =
+ mutable entries: slice of u8 =
    region_take(edit memory,
    count: path_room) otherwise
   exit(code: 2);
@@ -115,7 +115,8 @@ public function check_folder
    column: 0);
  mutable now: package.loader =
    make package.loader(edit text,
-   edit paths, edit list, base: empty,
+   edit paths, edit entries,
+   base: empty,
    folders: fill(value: no_folder),
    folder_count: 0,
    loading: fill(value: 0),

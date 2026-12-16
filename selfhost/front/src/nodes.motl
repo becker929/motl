@@ -42,6 +42,7 @@ public choice node_kind
  optional_type
  queue_type
  table_type
+ list_type
  named_type
  block
  handler

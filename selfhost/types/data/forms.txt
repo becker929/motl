@@ -58,6 +58,10 @@ swap_elements: special
 copy_bytes: fixed u64 format_error edit slice_u8 view u64 view slice_u8
 bytes_of: special
 fill: special
+list_create: special
+list_add: special
+list_length: special
+list_shorten: special
 write_standard_output: fixed u64 io_error view slice_u8
 read_standard_input: fixed u64 input_error edit slice_u8 view u32
 print_error: fixed void none view slice_u8

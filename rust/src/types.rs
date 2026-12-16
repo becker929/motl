@@ -139,6 +139,9 @@ pub enum Type {
     Queue(Rc<Type>),
     /// `table of T` (SPEC.md section 9.10)
     Table(Rc<Type>),
+    /// `list of T`, a list that grows in a region's memory (SPEC.md
+    /// section 9.11): neither a value nor a handle.
+    List(Rc<Type>),
     Void,
     /// A string literal.
     Str,
@@ -173,6 +176,7 @@ impl Type {
             Type::Optional(e) => Type::Optional(Rc::new(e.plain())),
             Type::Queue(e) => Type::Queue(Rc::new(e.plain())),
             Type::Table(e) => Type::Table(Rc::new(e.plain())),
+            Type::List(e) => Type::List(Rc::new(e.plain())),
             other @ (Type::Int(_)
             | Type::F32
             | Type::F64
@@ -212,6 +216,7 @@ impl Type {
             | Type::Handle(_)
             | Type::Queue(_)
             | Type::Table(_)
+            | Type::List(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -237,6 +242,7 @@ impl Type {
             | Type::Handle(_)
             | Type::Queue(_)
             | Type::Table(_)
+            | Type::List(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -262,6 +268,7 @@ impl Type {
             | Type::Handle(_)
             | Type::Queue(_)
             | Type::Table(_)
+            | Type::List(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -299,6 +306,7 @@ impl Type {
             | Type::Handle(_)
             | Type::Queue(_)
             | Type::Table(_)
+            | Type::List(_)
             | Type::Void
             | Type::Str
             | Type::IntLit
@@ -324,6 +332,7 @@ impl Type {
             | Type::Handle(_)
             | Type::Queue(_)
             | Type::Table(_)
+            | Type::List(_)
             | Type::Void
             | Type::Str
             | Type::IntLit

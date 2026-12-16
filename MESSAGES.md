@@ -52,7 +52,7 @@ When a built-in operation accepts several types (SPEC.md section 6), `${expected
 **Signatures** (`${signature}`), always in backticks unless noted:
 
 - a user function: `` `name takes view param: type, edit param: type returns type fails error` ``. Leave out ` takes ...` when it has no parameters, ` returns type` when it returns nothing, and ` fails error` when it can't fail: with none of them, `` `name` ``. Types are written as above.
-- runtime functions: as for user functions, from their signatures in SPEC.md section 9, like `` `file_read takes edit handle: file, edit buffer: slice of u8 returns u64 fails file_error` ``.
+- runtime functions: as for user functions, from their signatures in SPEC.md section 9, like `` `file_read takes edit handle: file, edit buffer: slice of u8 returns u64 fails file_error` ``. The list built-ins the same way, from their signatures in SPEC.md section 6, with `T` as written there: `` `list_add takes edit items: list of T, view value: T fails memory_error` ``.
 - built-ins with fixed types: `` `and(bool, bool)`, which returns `bool` `` (and `or`), `` `not(bool)`, which returns `bool` ``, `` `print takes view text: string` ``, `` `print_i64 takes view value: i64` ``, `` `print_u64 takes view value: u64` ``, `` `print_bool takes view value: bool` ``, `` `print_f32 takes view value: f32` ``, `` `print_f64 takes view value: f64` ``, `` `print_bytes takes view bytes: slice of u8` ``, `` `exit takes view code: i64` ``, `` `expect takes view condition: bool` ``, `` `trap takes view reason: string` ``, `` `length takes view values: array returns u64` ``, `` `is_some takes view value: optional returns bool` ``, `` `swap_elements takes edit values: array, view first: u64, view second: u64` ``, `` `copy_bytes takes edit destination: slice of u8, view position: u64, view source: slice of u8 returns u64 fails format_error` ``, `` `bytes_of takes view text: string` ``, `` `fill takes view value` ``.
 - built-ins over several types, as a phrase:
   - `add subtract multiply`: `` `add(..., ...)`, where both are the same number type ``
@@ -590,6 +590,11 @@ H: A queue type names the type of its messages: `queue of u64`.
 M: Expected `of` after `table`, found ${found}.
 H: A table type names the type of its values, which are found by byte keys: `table of u32`.
 
+[syntax.list_of]
+# After list in a type.
+M: Expected `of` after `list`, found ${found}.
+H: A list type names the type of its values: `list of u64`.
+
 [syntax.type_after_dot] (name)
 # After module. in a type.
 M: Expected a type name after `.`, found ${found}.
@@ -932,7 +937,7 @@ H: Pass the value with no mode: it goes to a `view` parameter. A call writes onl
 [view_outside_header.field]
 # `view` where a struct's field starts. At the view.
 M: A struct's field takes no `view`.
-H: Write the field `name: type`. A field isn't a parameter: only a slice field its struct changes says a mode, `edit`.
+H: Write the field `name: type`. A field isn't a parameter: only a slice or list field its struct changes says a mode, `edit`.
 
 [syntax.call_after]
 # After an argument of a call to ${name}: , or ) was expected.
@@ -1301,6 +1306,16 @@ H: Make a new `${struct}` in a block of its own. Or, for an `edit` field, set it
 M: `${field}` is a slice field of `${struct}` without `edit`, so its elements can't change through it.
 H: Declare the field `edit ${field}: ...` and give it with `edit` in the `make`.
 
+[not_assignable.list]
+# A set on a whole list ${name}: a list variable, a list parameter or a list field (SPEC.md section 9.11).
+M: `${name}` is a list, so it can't be set to another list.
+H: A list changes through its built-ins: `list_add(edit items: ${name}, value: value) otherwise ...`, `list_shorten(edit items: ${name}, length: 0);`, or `set ${name} at index to value;`.
+
+[not_assignable.list_field]
+# A change through a list field ${field} that isn't edit: setting an element, or passing it edit (list_add included).
+M: `${field}` is a list field of `${struct}` without `edit`, so the list can't change through it.
+H: Declare the field `edit ${field}: list of ...` and give it with `edit` in the `make`.
+
 [not_assignable.arm_binding]
 # A set on the name a when gives a variant's data with as.
 M: `${name}` is the data of the variant this `when` matched, so it can't change.
@@ -1610,9 +1625,9 @@ M: The field `${field}` of `${struct}` is `edit`, so the `make` must say so.
 H: Write `edit ${field}: name`. Then the reader sees that the struct can change what `name` holds.
 
 [mode_mismatch.field_edit]
-# edit on a struct field whose type is not a slice.
-M: Only a slice field can be `edit`, and `${field}` is not a slice.
-H: Remove `edit`. A field that isn't a slice changes when the struct does.
+# edit on a struct field whose type is not a slice or a list.
+M: Only a slice or list field can be `edit`, and `${field}` is neither.
+H: Remove `edit`. A field that isn't a slice or a list changes when the struct does.
 
 [mode_mismatch.sink_param]
 # A sink parameter whose type is not a handle.
@@ -1680,19 +1695,34 @@ M: A function that returns `slice of u8` returns fixed text only: a string, a co
 H: Return a string, `return "kick";`, or a constant, `return greeting;`, with no handler. Text made while the program runs goes to an `edit` parameter: `takes edit out: slice of u8`.
 
 [slice_position.holder]
-# A struct that holds a slice, ${type}, used as a type anywhere but a parameter, a let or a mutable.
-M: `${type}` holds a slice, so it can only be the type of a parameter, a `let` or a `mutable`.
+# A struct that holds a slice or a list, ${type}, used as a type anywhere but a parameter, a let or a mutable.
+M: `${type}` holds a slice or a list, so it can only be the type of a parameter, a `let` or a `mutable`.
 H: A struct can never outlive what was passed into it by `view` or `edit`. Pass it to a function, or keep the values in a struct without slices.
 
 [slice_position.make]
-# make of a struct that holds a slice, ${struct}, anywhere but the value of a let or mutable.
-M: `${struct}` holds a slice, so it can only be made as the value of a `let` or `mutable`.
+# make of a struct that holds a slice or a list, ${struct}, anywhere but the value of a let or mutable.
+M: `${struct}` holds a slice or a list, so it can only be made as the value of a `let` or `mutable`.
 H: Name it first: `mutable now: ${struct} = make ${struct}(...);`. Then pass `now`.
 
 [slice_position.holder_copy]
-# A let or mutable of a struct that holds a slice, ${type}, whose value is not a make.
-M: `${type}` holds a slice, so it can't be copied: a `let` or `mutable` of it takes a `make`.
+# A let or mutable of a struct that holds a slice or a list, ${type}, whose value is not a make.
+M: `${type}` holds a slice or a list, so it can't be copied: a `let` or `mutable` of it takes a `make`.
 H: Pass the struct itself to the function that needs it. Or make a new one from the same slices.
+
+[slice_position.list]
+# A list type anywhere but a parameter, a struct's field or a mutable (SPEC.md section 5): a let, a result, an element, an optional, a queue's, table's or list's value, a constant, or a variant's field. At list.
+M: A list type can only be the type of a parameter, a struct's field, or a `mutable` that holds `list_create`.
+H: A list lives in a region and is never copied. Make one, `mutable names: list of u64 = list_create(edit memory);`, and pass it on: `takes edit names: list of u64`.
+
+[slice_position.list_create]
+# list_create anywhere but the value of a mutable declared list of T. At list_create.
+M: `list_create` gives a list that only a `mutable` declared `list of T` can hold.
+H: Make it into a variable first: `mutable names: list of u64 = list_create(edit memory);`. Then pass `names`.
+
+[slice_position.list_copy]
+# A mutable declared list of T whose value is not list_create(...). At the value.
+M: A `mutable` declared as a list takes `list_create(...)`, so a list is never copied.
+H: Make a new list, `mutable names: list of u64 = list_create(edit memory);`, and pass the old one where it is needed: `takes view names: list of u64`.
 
 [bad_array_size]
 M: An array's length must be from 1 to 4294967295, and this is `${text}`.
@@ -1836,6 +1866,11 @@ H: After `sink ${name}`, the handle is gone. Use it before you close it.
 # A slice taken from the region ${region}, used after the region was released, or given up with `sink`, on line ${line}. Also when one call takes both.
 M: `${name}` was taken from `${region}`, which was released on line ${line}.
 H: A slice's memory goes with its region. Use `${name}` before releasing `${region}`, and never pass both to one call.
+
+[handle_used_after_close.list]
+# A list made from the region ${region}, used after the region was released, or given up with `sink`, on line ${line}. Also when one call takes both.
+M: `${name}` is a list of `${region}`, which was released on line ${line}.
+H: A list's memory goes with its region. Use `${name}` before releasing `${region}`, and never pass both to one call.
 
 [handle_used_after_close.holder]
 # A struct holding a slice taken from the region ${region}, used after the region was released, or given up with `sink`, on line ${line}. Also when one call takes both.
@@ -2119,7 +2154,7 @@ M: `${name}` can't be called in a realtime function: it can wait for the system,
 H: A realtime function calls only realtime functions, built-in operations and the real-time runtime functions listed in SPEC.md section 8.6. Call `${name}` before or after the real-time work, outside the realtime function.
 
 [not_realtime.memory]
-# As not_realtime, for region_create, region_take, region_release, queue_create and queue_release.
+# As not_realtime, for region_create, region_take, region_release, queue_create, queue_release, list_create and list_add.
 M: `${name}` can't be called in a realtime function: taking or giving back memory can wait for the system.
 H: Take all the memory the real-time work needs before it starts, outside the realtime function, and pass it in as parameters: slices from `region_take`, and queues from `queue_create`.
 
@@ -2137,6 +2172,11 @@ H: Start the threads outside the realtime function, then call it from one of the
 # A call of a built-in in a together block (SPEC.md section 8.7). ${name} is the built-in. At its name.
 M: `${name}` is a built-in, and a `together` block runs only functions you write.
 H: Each call in a `together` block runs a function of yours on its own thread. Put the work in a function with no result and no `fails`, and call that function in the block.
+
+[together_call.list]
+# A list, or a struct with an edit list field, passed edit to a call in a together block (SPEC.md section 8.7). ${name} is the argument's root. At the argument's edit.
+M: `${name}` can grow, so it can't go `edit` to a call in a `together` block.
+H: A list grows by taking memory from its region, and two threads must never take from one region at once. Add to the list before or after the block; a thread may read it without `edit`.
 
 [together_call.result]
 # A call in a together block of a user function with a result type or fails (SPEC.md section 8.7). ${name} is as written in the call. At its name.

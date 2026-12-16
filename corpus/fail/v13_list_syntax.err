@@ -1,0 +1,2 @@
+error: syntax_error at 3:39: Expected `of` after `list`, found `u8`.
+  help: A list type names the type of its values: `list of u64`.

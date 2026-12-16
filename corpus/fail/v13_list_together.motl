@@ -1,0 +1,25 @@
+// expect: error together_call 12:11
+// A list may grow, so no thread gets it
+// `edit`.
+function main
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable numbers: list of u64 =
+   list_create(edit memory);
+ together
+  add_one(edit numbers);
+  add_one(edit numbers);
+ end together
+ region_release(sink memory);
+end function
+
+// Adds one.
+function add_one
+  takes edit numbers: list of u64
+ list_add(edit items: numbers,
+   value: 1) otherwise
+  return;
+ end otherwise
+end function

@@ -58,6 +58,10 @@ swap_elements
 copy_bytes
 bytes_of
 fill
+list_create
+list_add
+list_length
+list_shorten
 write_standard_output
 read_standard_input
 print_error

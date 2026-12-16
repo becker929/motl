@@ -18,6 +18,7 @@ constant type_depth: u64 = 201;
 //   | "optional" type
 //   | "queue" "of" type
 //   | "table" "of" type
+//   | "list" "of" type
 //   | IDENT [ "." IDENT ]
 //
 // A type is one level deeper than what
@@ -77,8 +78,8 @@ function type_head
    edit now) otherwise fail;
 end function
 
-// `slice of`, `queue of` or
-// `table of`.
+// `slice of`, `queue of`, `table of`
+// or `list of`.
 function of_head
   takes edit now: reader.reader
   returns nodes.node_id
@@ -102,6 +103,12 @@ function of_head
   return word_then_of(edit now,
     kind: nodes.node_kind.table_type,
     key: "syntax.table_of") otherwise fail;
+ end if
+ if reader.is_word(found,
+   word: lexer.keyword.list_word) then
+  return word_then_of(edit now,
+    kind: nodes.node_kind.list_type,
+    key: "syntax.list_of") otherwise fail;
  end if
  fail reader.refuse(edit now,
    key: "syntax.type");

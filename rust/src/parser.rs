@@ -496,7 +496,7 @@ impl Parser<'_> {
         t
     }
 
-    /// type = "array" [ INT ] "of" type | "slice" "of" type | "optional" type | "queue" "of" type | "table" "of" type | IDENT [ "." IDENT ]
+    /// type = "array" [ INT ] "of" type | "slice" "of" type | "optional" type | "queue" "of" type | "table" "of" type | "list" "of" type | IDENT [ "." IDENT ]
     fn type_inner(&mut self) -> Result<TypeExpr> {
         let first = self.peek().start;
         let pos = self.peek().pos;
@@ -536,6 +536,10 @@ impl Parser<'_> {
             self.advance()?;
             self.expect_kw("of", "syntax.table_of", &[])?;
             TypeExprKind::Table(Box::new(self.type_expr()?))
+        } else if self.is_kw("list") {
+            self.advance()?;
+            self.expect_kw("of", "syntax.list_of", &[])?;
+            TypeExprKind::List(Box::new(self.type_expr()?))
         } else if let TokenKind::Ident(name) = self.peek().kind.clone() {
             let name_pos = self.advance()?.pos;
             if self.is_punct(Punct::Dot) {

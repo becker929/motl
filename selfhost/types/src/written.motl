@@ -56,6 +56,10 @@ public function full_type
    return store.holding(edit check,
      form: program.type_form.queue_form,
      inner);
+  when nodes.node_kind.list_type then
+   return store.holding(edit check,
+     form: program.type_form.list_form,
+     inner);
   else
  end match
  return store.holding(edit check,
@@ -73,7 +77,8 @@ function holds_type
     nodes.node_kind.slice_type,
     nodes.node_kind.optional_type,
     nodes.node_kind.queue_type,
-    nodes.node_kind.table_type then
+    nodes.node_kind.table_type,
+    nodes.node_kind.list_type then
    return true;
   else
  end match
@@ -198,7 +203,7 @@ function base_kind
    place: whole);
  let kind: u64 =
    words.find_word(
-   list: store.integer_names,
+   entries: store.integer_names,
    text: check.text, first: run.first,
    last: run.last);
  if equal(kind, words.missing) then
@@ -282,6 +287,43 @@ public function field_type
   set field to found.next;
  end while
  return store.unknown;
+end function
+
+// Whether a value of type may grow: a
+// list, or a struct with an `edit`
+// list field (SPEC.md section 9.11).
+public function can_add
+  takes edit check: program.checker,
+  view type: u64 returns bool
+ if store.is_form(edit check, type,
+   form: program.type_form.list_form)
+   then
+  return true;
+ end if
+ let start: program.range =
+   first_field(edit check, type);
+ let owner: u64 = start.first;
+ mutable field: nodes.node_id =
+   truncate start.last to nodes.node_id;
+ while not_equal(field,
+   nodes.no_node) do
+  let found: nodes.node =
+    named.node_of(edit check, owner,
+    place: field);
+  let held: nodes.node =
+    named.node_of(edit check, owner,
+    place: found.last);
+  if and(
+    equal(held.kind,
+    nodes.node_kind.list_type),
+    after_word(edit check, owner,
+    place: found.name,
+    word: lexer.keyword.edit_word)) then
+   return true;
+  end if
+  set field to found.next;
+ end while
+ return false;
 end function
 
 // Whether the token before place of

@@ -114,7 +114,7 @@ def synonyms(directory=LEXICON_DIR):
 DOCS = ['targets/http_server/TUTORIAL.md']
 KEYWORDS = set('function takes returns fails let mutable set to if then else while do for in match when end break '
                'continue return fail true false none some public use struct choice constant view edit sink test convert '
-               'truncate bitcast array slice optional of at from until otherwise failure else_if make as with realtime together queue recurses number is table'.split())
+               'truncate bitcast array slice optional of at from until otherwise failure else_if make as with realtime together queue recurses number is table list'.split())
 
 
 def doc_problems(words):

@@ -529,6 +529,20 @@ public function element_of
  return none_here;
 end function
 
+// The element of an array, a slice or a
+// list, which an index or a slice part
+// reaches; or none_here.
+public function part_of
+  takes edit check: program.checker,
+  view type: u64 returns u64
+ if is_form(edit check, type,
+   form: program.type_form.list_form)
+   then
+  return inner_of(edit check, type);
+ end if
+ return element_of(edit check, type);
+end function
+
 // The type inside type: an array's or
 // a slice's element, or what an
 // optional, a queue or a table holds.
@@ -580,7 +594,7 @@ public function handle_named
   takes edit check: program.checker,
   view run: program.range returns u64
  return named_in(edit check,
-   list: language.handle_names, run,
+   entries: language.handle_names, run,
    first: first_handle);
 end function
 
@@ -589,11 +603,11 @@ end function
 // run, or none_here.
 public function named_in
   takes edit check: program.checker,
-  view list: slice of u8,
+  view entries: slice of u8,
   view run: program.range,
   view first: u64 returns u64
  let place: u64 =
-   find_in(edit check, list, run);
+   find_in(edit check, entries, run);
  if equal(place, none_here) then
   return none_here;
  end if
@@ -604,16 +618,17 @@ end function
 // list, or none_here.
 function find_in
   takes edit check: program.checker,
-  view list: slice of u8,
+  view entries: slice of u8,
   view run: program.range returns u64
  mutable index: u64 = 0;
  mutable start: u64 = 0;
- let size: u64 = length(values: list);
+ let size: u64 =
+   length(values: entries);
  while less(start, size) do
   let after: u64 =
-    words.word_end(list, start);
-  if same_word(edit check, list, start,
-    after, run) then
+    words.word_end(entries, start);
+  if same_word(edit check, entries,
+    start, after, run) then
    return index;
   end if
   set index to add(index, 1);
@@ -626,7 +641,7 @@ end function
 // until after is the text at run.
 function same_word
   takes edit check: program.checker,
-  view list: slice of u8,
+  view entries: slice of u8,
   view start: u64, view after: u64,
   view run: program.range returns bool
  let size: u64 = subtract(after, start);
@@ -636,7 +651,8 @@ function same_word
  end if
  for index in 0 until size do
   let one: u8 =
-    list at add(start, index) otherwise
+    entries at add(start,
+    index) otherwise
    return false;
   end otherwise
   let other: u8 =
@@ -660,14 +676,14 @@ public function built_in_named
   view run: program.range returns u64
  let integer: u64 =
    named_in(edit check,
-   list: integer_names, run,
+   entries: integer_names, run,
    first: first_integer);
  if not_equal(integer, none_here) then
   return integer;
  end if
  let other: u64 =
    named_in(edit check,
-   list: other_names, run,
+   entries: other_names, run,
    first: f32_type);
  if not_equal(other, none_here) then
   return other;
@@ -682,7 +698,7 @@ public function built_in_named
   return message_type;
  end if
  return named_in(edit check,
-   list: language.choice_names, run,
+   entries: language.choice_names, run,
    first: first_choice);
 end function
 

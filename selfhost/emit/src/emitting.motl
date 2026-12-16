@@ -50,13 +50,8 @@ public function emit_c
   view testing: bool returns u64
  mutable out: writing.emitter =
    make writing.emitter(line_path,
-   room: divide_truncate(
-   length(values: check.c_out), 5),
-   types_size: 0, top_size: 0,
-   body_size: 0, scratch_size: 0,
-   task_size: 0, tasks: 0,
-   type_count: 0, line: 1, indent: 0,
-   temps: 0,
+   tasks: 0, type_count: 0, line: 1,
+   indent: 0, temps: 0,
    missing: writing.gap.none_missing,
    missing_at: 0, as_numbers: false,
    has_failure: false, result: 0,
@@ -122,7 +117,9 @@ public function emit_c
    end if
   end for
  end if
- set out.scratch_size to 0;
+ writing.cut_to(edit check,
+   where: writing.part.scratch_part,
+   size: 0);
  put_constants(edit check, edit out);
  if not_equal(out.missing,
    writing.gap.none_missing) then
@@ -198,29 +195,29 @@ function print_program
     text: "#include \"motl_audio.h\"\n");
  end if
  print(text: "\n");
- writing.print_part(edit check, out,
+ writing.print_part(edit check,
    where: writing.part.types_part);
- if writing.has_text(out,
+ if writing.has_text(edit check,
    where: writing.part.types_part) then
   print(text: "\n");
  end if
- writing.print_part(edit check, out,
+ writing.print_part(edit check,
    where: writing.part.scratch_part);
- if writing.has_text(out,
+ if writing.has_text(edit check,
    where: writing.part.scratch_part)
    then
   print(text: "\n");
  end if
- writing.print_part(edit check, out,
+ writing.print_part(edit check,
    where: writing.part.top_part);
  for task in 0 until out.tasks do
   print(text: "static void t_0task");
   print_u64(value: add(task, 1));
   print(text: "(void *t_0p);\n");
  end for
- writing.print_part(edit check, out,
+ writing.print_part(edit check,
    where: writing.part.body_part);
- writing.print_part(edit check, out,
+ writing.print_part(edit check,
    where: writing.part.task_part);
  print(text: "\n");
  if testing then
@@ -248,7 +245,7 @@ function main_item
   let here: program.module =
     program.current(edit check);
   let index: u64 =
-    words.find_word(list: "main",
+    words.find_word(entries: "main",
     text: check.paths,
     first: here.path.first,
     last: here.path.last);
@@ -543,7 +540,7 @@ function put_prototype
 end function
 
 // A parameter: its C type, a pointer
-// for `edit`, and its name.
+// for `edit` or a list, and its name.
 function put_parameter
   takes edit check: program.checker,
   edit out: writing.emitter,
@@ -569,6 +566,9 @@ function put_parameter
  let is_slice: bool =
    store.is_form(edit check, type,
    form: program.type_form.slice_form);
+ let listed: bool =
+   store.is_form(edit check, type,
+   form: program.type_form.list_form);
  if and(changes, is_slice) then
   c_types.put_slice_type(edit check,
     edit out, where,
@@ -576,10 +576,17 @@ function put_parameter
     edit check, type), changing: true,
     spot: name);
  else
+  // A list is always in place, fixed
+  // for `view` (SPEC.md section 14.2).
+  if and(listed, not(changes)) then
+   writing.put(edit check, edit out,
+     where, bytes: "const ");
+  end if
   c_types.put_c_type(edit check,
     edit out, where, type, spot: name);
  end if
- if and(changes, not(is_slice)) then
+ if or(and(changes, not(is_slice)),
+   listed) then
   writing.put(edit check, edit out,
     where, bytes: " *");
  else
@@ -939,7 +946,9 @@ function print_test_tail
   takes edit check: program.checker,
   edit out: writing.emitter,
   view count: u64
- set out.scratch_size to 0;
+ writing.cut_to(edit check,
+   where: writing.part.scratch_part,
+   size: 0);
  mutable index: u64 = 0;
  for item in 0 until check.item_count do
   if is_own_test(edit check, item) then
@@ -962,7 +971,7 @@ function print_test_tail
    text: "static const char *const t_0names[");
  print_u64(value: maximum(count, 1));
  print(text: "] = { ");
- writing.print_part(edit check, out,
+ writing.print_part(edit check,
    where: writing.part.scratch_part);
  print(text: " };\n\n");
  print(

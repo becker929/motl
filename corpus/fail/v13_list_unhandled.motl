@@ -1,0 +1,13 @@
+// expect: error unhandled_error 10:2
+// Adding may fail.
+function main
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable numbers: list of u64 =
+   list_create(edit memory);
+ list_add(edit items: numbers,
+   value: 1);
+ region_release(sink memory);
+end function

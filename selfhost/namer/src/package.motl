@@ -63,7 +63,7 @@ end struct
 public struct loader
  edit text: slice of u8
  edit paths: slice of u8
- edit list: slice of u8
+ edit entries: slice of u8
  base: program.range
  folders: array 32 of folder
  folder_count: u64
@@ -138,7 +138,7 @@ function copy_list
    do
   put_byte(edit now,
     letter: config.byte_of(
-    text: now.list, place));
+    text: now.entries, place));
  end for
 end function
 
@@ -478,13 +478,13 @@ function list_folder
  let count: u64 =
    folder_list(
    path: now.paths from path.first until path.last,
-   edit buffer: now.list) otherwise
+   edit buffer: now.entries) otherwise
   return;
  end otherwise
  mutable start: u64 = 0;
  while less(start, count) do
   let after: u64 =
-    config.part_end(text: now.list,
+    config.part_end(text: now.entries,
     start, last: count, letter: 0);
   let name: program.range =
     make program.range(first: start,
@@ -801,8 +801,9 @@ function good_parts
   end if
   let keyword: u64 =
     words.find_word(
-    list: lexer.keywords, text: paths,
-    first: start, last: after);
+    entries: lexer.keywords,
+    text: paths, first: start,
+    last: after);
   if not_equal(keyword,
     words.missing) then
    return false;

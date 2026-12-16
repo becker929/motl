@@ -59,7 +59,8 @@ function put_statement
   recurses block_depth
  let saved: u64 = out.line;
  let scratch_saved: u64 =
-   out.scratch_size;
+   writing.used(edit check,
+   where: writing.part.scratch_part);
  let spot: u64 =
    program.whole_token(edit check,
    place: found.start);
@@ -68,7 +69,9 @@ function put_statement
  put_kind(edit check, edit out, found,
    spot);
  set out.line to saved;
- set out.scratch_size to scratch_saved;
+ writing.cut_to(edit check,
+   where: writing.part.scratch_part,
+   size: scratch_saved);
 end function
 
 // A statement by its kind.
@@ -1059,7 +1062,7 @@ function place_type
      edit check, place: here.start));
   else
    set type to
-     store.element_of(edit check, type);
+     store.part_of(edit check, type);
   end if
   set part to here.next;
  end while
@@ -1131,7 +1134,7 @@ function checked_place
  put_text_line(edit check, edit out,
    text: "}");
  let first: u64 =
-   operands.text_start(out);
+   operands.text_start(edit check);
  operands.put_text_operand(edit check,
    edit out, found: base);
  if is_array then
@@ -1146,8 +1149,8 @@ function checked_place
  operands.put_text(edit check, edit out,
    bytes: "]");
  let element: operands.operand =
-   operands.text_from(out, first,
-   type: store.element_of(edit check,
+   operands.text_from(edit check, first,
+   type: store.part_of(edit check,
    type: base.type));
  return operands.fields_of(edit check,
    edit out, base: element,
@@ -1700,7 +1703,7 @@ function put_together
  end while
  set out.line to line;
  set out.temps to add(out.temps, 1);
- let list: u64 = out.temps;
+ let entries: u64 = out.temps;
  let where: writing.part =
    writing.part.body_part;
  writing.begin_line(edit check,
@@ -1708,7 +1711,7 @@ function put_together
  writing.put(edit check, edit out,
    where, bytes: "motl_task t_0t");
  writing.put_number(edit check,
-   edit out, where, value: list);
+   edit out, where, value: entries);
  writing.put(edit check, edit out,
    where, bytes: "[");
  writing.put_number(edit check,
@@ -1743,7 +1746,7 @@ function put_together
  writing.put(edit check, edit out,
    where, bytes: "motl_together(t_0t");
  writing.put_number(edit check,
-   edit out, where, value: list);
+   edit out, where, value: entries);
  writing.put(edit check, edit out,
    where, bytes: ", UINT64_C(");
  writing.put_number(edit check,
@@ -1772,7 +1775,8 @@ function put_job
    operands.header_of(edit check,
    edit out, item, spot);
  let scratch_saved: u64 =
-   out.scratch_size;
+   writing.used(edit check,
+   where: writing.part.scratch_part);
  for place in 0 until minimum(
    header.count, 16) do
   put_job_field_type(edit check,
@@ -1780,7 +1784,9 @@ function put_job
     where: writing.part.scratch_part,
     header, place, spot);
  end for
- set out.scratch_size to scratch_saved;
+ writing.cut_to(edit check,
+   where: writing.part.scratch_part,
+   size: scratch_saved);
  let types: writing.part =
    writing.part.types_part;
  writing.put(edit check, edit out,
@@ -1821,7 +1827,7 @@ function put_job
  let callee: nodes.node =
    program.node_of(edit check,
    place: call.first);
- mutable list: array 16 of operands.operand =
+ mutable entries: array 16 of operands.operand =
    fill(value: operands.nothing());
  mutable count: u64 = 0;
  mutable argument: nodes.node_id =
@@ -1835,7 +1841,8 @@ function put_job
     operands.job_argument(edit check,
     edit out, found: here, header,
     place: count);
-  set list at count to value otherwise
+  set entries at count to
+    value otherwise
    return 0;
   end otherwise
   set count to add(count, 1);
@@ -1868,7 +1875,7 @@ function put_job
      where: body, bytes: ", ");
   end if
   operands.put_operand(edit check,
-    edit out, found: list at place);
+    edit out, found: entries at place);
  end for
  writing.put(edit check, edit out,
    where: body, bytes: " };");
@@ -1909,9 +1916,16 @@ function put_job_field_type
     where, bytes: " ");
   return;
  end if
+ let listed: bool =
+   store.is_form(edit check, type,
+   form: program.type_form.list_form);
+ if and(equal(mode, 0), listed) then
+  writing.put(edit check, edit out,
+    where, bytes: "const ");
+ end if
  c_types.put_c_type(edit check,
    edit out, where, type, spot);
- if equal(mode, 1) then
+ if or(equal(mode, 1), listed) then
   writing.put(edit check, edit out,
     where, bytes: " *");
  else

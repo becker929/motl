@@ -214,10 +214,10 @@ function is_edit
    lexer.keyword.edit_word));
 end function
 
-// Whether the path value is a slice or
-// an array: a local's, through its
-// fields and elements, or a slice of
-// one.
+// Whether the path value is a slice,
+// an array or a list: a local's,
+// through its fields and elements, or a
+// slice of one.
 function holds_elements
   takes edit check: program.checker,
   view value: nodes.node returns bool
@@ -252,6 +252,10 @@ function holds_elements
     part_type(edit check, type, found);
   set part to found.next;
  end while
+ if typing.is_list(edit check,
+   type) then
+  return true;
+ end if
  return or(
    typing.is_slice(edit check, type),
    typing.is_array(edit check, type));
@@ -285,7 +289,7 @@ function part_type
 end function
 
 // Whether type is a struct with a slice
-// field.
+// or a list field.
 public function is_holder
   takes edit check: program.checker,
   view type: program.value_type
@@ -310,6 +314,10 @@ public function is_holder
     typing.field_type(edit check,
     type: normal, field);
   if typing.is_slice(edit check,
+    type: held) then
+   return true;
+  end if
+  if typing.is_list(edit check,
     type: held) then
    return true;
   end if
@@ -469,7 +477,9 @@ end function
 
 // not_assignable.slice_field or
 // holder_field: a change through a
-// slice field of the struct held.
+// slice field of the struct held; for a
+// list field, not_assignable.list or
+// list_field (SPEC.md section 9.11).
 function field_change
   takes edit check: program.checker,
   view held: program.local,
@@ -502,13 +512,20 @@ function field_change
  let field_type: program.value_type =
    typing.field_type(edit check,
    type: normal, field);
+ let whole: bool =
+   equal(part.next, nodes.no_node);
+ if typing.is_list(edit check,
+   type: field_type) then
+  list_change(edit check, type: normal,
+    found, part, field,
+    whole: and(whole_set, whole));
+  return;
+ end if
  if not(
    typing.is_slice(edit check,
    type: field_type)) then
   return;
  end if
- let whole: bool =
-   equal(part.next, nodes.no_node);
  if and(whole_set, whole) then
   report_field(edit check, type: normal,
     found, part,
@@ -566,4 +583,48 @@ function report_field
    name: "name", place: found.start);
  errors.report(edit check, key,
    place: part.start);
+end function
+
+// not_assignable.list for a list field
+// set whole, or list_field for a change
+// through a list field without `edit`.
+function list_change
+  takes edit check: program.checker,
+  view type: program.value_type,
+  view found: nodes.node,
+  view part: nodes.node,
+  view field: nodes.node_id,
+  view whole: bool
+ if whole then
+  errors.clear(edit check);
+  errors.begin_value(edit check,
+    name: "name");
+  errors.put_run_bytes(edit check,
+    run: program.bytes_at(edit check,
+    place: program.whole_token(
+    edit check, place: found.start)));
+  errors.put_byte(edit check,
+    letter: '.');
+  errors.put_run_bytes(edit check,
+    run: program.bytes_at(edit check,
+    place: program.whole_token(
+    edit check, place: part.start)));
+  errors.end_value(edit check);
+  errors.report(edit check,
+    key: "not_assignable.list",
+    place: part.start);
+  return;
+ end if
+ if not(
+   is_edit_field(edit check, type,
+   field)) then
+  errors.clear(edit check);
+  errors.put_token(edit check,
+    name: "field", place: part.start);
+  shown.put_plain(edit check,
+    name: "struct", type);
+  errors.report(edit check,
+    key: "not_assignable.list_field",
+    place: part.start);
+ end if
 end function

@@ -81,6 +81,7 @@ public choice keyword
  number_word
  is_word
  table_word
+ list_word
 end choice
 
 public choice mark
@@ -153,7 +154,7 @@ public constant missing: u64 =
 // The keywords, each once.
 public constant keywords: array of u8 =
   bytes_of(
-  text: "function takes returns fails let mutable set to if then else while do for in match when end break continue return fail true false none some public use struct choice constant view edit sink test convert truncate bitcast array slice optional of at from until otherwise failure else_if make as with realtime together queue recurses number is table");
+  text: "function takes returns fails let mutable set to if then else while do for in match when end break continue return fail true false none some public use struct choice constant view edit sink test convert truncate bitcast array slice optional of at from until otherwise failure else_if make as with realtime together queue recurses number is table list");
 
 // The byte at place, or 0 past the end.
 public function byte_at
@@ -584,21 +585,22 @@ end function
 // in list.
 public function word_in
   takes view word: keyword,
-  view list: slice of u8 returns bool
+  view entries: slice of u8 returns bool
  let index: u64 = convert word to u64;
  mutable start: u64 = 0;
  for count in 0 until index do
   _ = count;
   set start to add(
-    words.word_end(list: keywords,
+    words.word_end(entries: keywords,
     start), 1);
  end for
  let after: u64 =
-   words.word_end(list: keywords,
+   words.word_end(entries: keywords,
    start);
  let place: u64 =
-   words.find_word(list, text: keywords,
-   first: start, last: after);
+   words.find_word(entries,
+   text: keywords, first: start,
+   last: after);
  return not_equal(place, missing);
 end function
 
@@ -612,8 +614,8 @@ function word_token
    plain_token(kind: token_kind.name,
    first, last);
  let index: u64 =
-   words.find_word(list: keywords, text,
-   first, last);
+   words.find_word(entries: keywords,
+   text, first, last);
  if not_equal(index, missing) then
   set found.kind to token_kind.keyword;
   set found.word to

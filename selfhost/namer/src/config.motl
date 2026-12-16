@@ -186,7 +186,7 @@ function read_line
   return;
  end if
  let index: u64 =
-   words.find_word(list: keys, text,
+   words.find_word(entries: keys, text,
    first: split.key.first,
    last: split.key.last);
  if not(in_order(index, seen)) then
@@ -457,7 +457,7 @@ public function text_is
   takes view text: slice of u8,
   view run: program.range,
   view word: slice of u8 returns bool
- return words.same_bytes(list: word,
+ return words.same_bytes(entries: word,
    start: 0,
    after: length(values: word), text,
    first: run.first, last: run.last);
@@ -652,7 +652,7 @@ function add_lexicon
  end if
  let index: u64 =
    words.find_word(
-   list: lexicon.lexicon_names, text,
+   entries: lexicon.lexicon_names, text,
    first: entry.run.first,
    last: entry.run.last);
  if or(equal(index, words.missing),
@@ -861,7 +861,7 @@ public function same_run
   view one: program.range,
   view another: program.range
   returns bool
- return words.same_bytes(list: text,
+ return words.same_bytes(entries: text,
    start: one.first, after: one.last,
    text, first: another.first,
    last: another.last);

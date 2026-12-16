@@ -35,6 +35,8 @@ struct Walk<'a> {
     slices: HashMap<String, Vec<String>>,
     /// The names in `slices` that are structs.
     holders: std::collections::HashSet<String>,
+    /// The names in `slices` that are lists (SPEC.md section 9.11).
+    lists: std::collections::HashSet<String>,
     loops: Vec<Loop>,
     _fx: &'a Fx<'a>,
 }
@@ -77,6 +79,8 @@ impl Walk<'_> {
     fn slice_key(&self, name: &str) -> &'static str {
         if self.holders.contains(name) {
             "handle_used_after_close.holder"
+        } else if self.lists.contains(name) {
+            "handle_used_after_close.list"
         } else {
             "handle_used_after_close.slice"
         }
@@ -256,10 +260,16 @@ impl Walk<'_> {
             StatementKind::Declare { name, init, otherwise, mutable, .. } => {
                 self.expr(init, &mut state)?;
                 self.else_clause(otherwise, &state)?;
+                self.lists.remove(name);
                 if let ExprKind::Call { callee, args, .. } = &init.kind {
-                    if callee.parts.is_empty() && callee.root == "region_take" {
+                    // a list is its region's, as a slice taken from it is
+                    // (SPEC.md section 9.11)
+                    if callee.parts.is_empty() && matches!(callee.root.as_str(), "region_take" | "list_create") {
                         if let Some(ExprKind::Path(region)) = args.first().map(|a| &a.expr.kind) {
                             self.slices.insert(name.clone(), vec![region.root.clone()]);
+                            if callee.root == "list_create" {
+                                self.lists.insert(name.clone());
+                            }
                         }
                     }
                 }
@@ -458,7 +468,7 @@ pub fn walk(fx: &Fx, body: &Block) -> Result<()> {
     if handles.is_empty() {
         return Ok(());
     }
-    let mut w = Walk { handles, slices: HashMap::new(), holders: std::collections::HashSet::new(), loops: Vec::new(), _fx: fx };
+    let mut w = Walk { handles, slices: HashMap::new(), holders: std::collections::HashSet::new(), lists: std::collections::HashSet::new(), loops: Vec::new(), _fx: fx };
     // Parameters belong to the body's scope: the body's `}` checks them.
     let depth = 0;
     let mut st = state;

@@ -155,7 +155,7 @@ function operator_problem
  let point: u32 = convert letter to u32;
  let place: u64 =
    find_letter(letter,
-   list: operator_letters);
+   entries: operator_letters);
  if equal(place, lexer.missing) then
   return naming(
     key: "illegal_character.control",
@@ -165,9 +165,10 @@ function operator_problem
    operator_keys from 0 until length(
    values: operator_keys);
  let first: u64 =
-   words.word_start(list: key, place);
+   words.word_start(entries: key,
+   place);
  let last: u64 =
-   words.word_end(list: key,
+   words.word_end(entries: key,
    start: first);
  return naming(
    key: key from first until last,
@@ -187,10 +188,11 @@ constant operator_keys: array of u8 =
 // Where letter is in list, or missing.
 function find_letter
   takes view letter: u8,
-  view list: slice of u8 returns u64
+  view entries: slice of u8 returns u64
  for index in 0 until length(
-   values: list) do
-  if equal(list at index, letter) then
+   values: entries) do
+  if equal(entries at index,
+    letter) then
    return index;
   end if
  end for
@@ -234,10 +236,10 @@ function bad_number
    number_keys from 0 until length(
    values: number_keys);
  let first: u64 =
-   words.word_start(list: cases,
+   words.word_start(entries: cases,
    place: key);
  let after: u64 =
-   words.word_end(list: cases,
+   words.word_end(entries: cases,
    start: first);
  return naming_bytes(
    key: cases from first until after,
@@ -416,7 +418,8 @@ function plain_decimal
   returns bool
  let size: u64 = length(values: run);
  let point: u64 =
-   find_letter(letter: '.', list: run);
+   find_letter(letter: '.',
+   entries: run);
  let whole_end: u64 =
    minimum(point, size);
  if not(
@@ -474,10 +477,10 @@ function bad_identifier
    identifier_keys from 0 until length(
    values: identifier_keys);
  let first: u64 =
-   words.word_start(list: cases,
+   words.word_start(entries: cases,
    place: key);
  let after: u64 =
-   words.word_end(list: cases,
+   words.word_end(entries: cases,
    start: first);
  return naming_bytes(
    key: cases from first until after,
@@ -791,10 +794,11 @@ function code_point
    code_keys from 0 until length(
    values: code_keys);
  let start: u64 =
-   words.word_start(list: cases,
+   words.word_start(entries: cases,
    place: key);
  let after: u64 =
-   words.word_end(list: cases, start);
+   words.word_end(entries: cases,
+   start);
  mutable wrong: problem.problem =
    naming_bytes(
    key: cases from start until after,

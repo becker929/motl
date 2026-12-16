@@ -318,6 +318,7 @@ public choice type_form
  optional_form
  queue_form
  table_form
+ list_form
  struct_form
  choice_form
  number_form
@@ -388,7 +389,11 @@ public struct checker
  walk_top: u64
  edit slice_roots: slice of u64
  root_count: u64
- edit c_out: slice of u8
+ edit type_text: list of u8
+ edit top_text: list of u8
+ edit body_text: list of u8
+ edit scratch_text: list of u8
+ edit task_text: list of u8
  edit arguments: slice of u64
  argument_top: u64
 end struct
@@ -739,6 +744,8 @@ public function type_word
    return "queue of ";
   when nodes.node_kind.table_type then
    return "table of ";
+  when nodes.node_kind.list_type then
+   return "list of ";
   else
    return "";
  end match

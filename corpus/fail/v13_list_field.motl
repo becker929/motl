@@ -1,0 +1,24 @@
+// expect: error not_assignable 18:28
+// A list field without `edit` only
+// reads its list.
+struct holder
+ values: list of u64
+end struct
+
+function main
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable numbers: list of u64 =
+   list_create(edit memory);
+ if true then
+  mutable now: holder =
+    make holder(values: numbers);
+  list_add(edit items: now.values,
+    value: 1) otherwise
+   exit(code: 3);
+  end otherwise
+ end if
+ region_release(sink memory);
+end function

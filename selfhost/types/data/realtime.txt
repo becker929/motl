@@ -50,6 +50,8 @@ swap_elements
 copy_bytes
 bytes_of
 fill
+list_length
+list_shorten
 clock_monotonic_nanoseconds
 format_u64
 queue_send

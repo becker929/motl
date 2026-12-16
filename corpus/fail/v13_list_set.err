@@ -1,0 +1,2 @@
+error: not_assignable at 12:6: `numbers` is a list, so it can't be set to another list.
+  help: A list changes through its built-ins: `list_add(edit items: numbers, value: value) otherwise ...`, `list_shorten(edit items: numbers, length: 0);`, or `set numbers at index to value;`.

@@ -203,7 +203,7 @@ function rank_of takes view index: u64
    lines: texts.messages, place: index);
  let last: u64 = code_end(first);
  let rank: u64 =
-   words.find_word(list: texts.ranks,
+   words.find_word(entries: texts.ranks,
    text: texts.messages, first, last);
  if equal(rank, words.missing) then
   return 1_000;

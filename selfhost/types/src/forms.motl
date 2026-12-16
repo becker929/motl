@@ -54,7 +54,7 @@ public function entry_named
     lines: built_ins.built_in_forms,
     start);
   if words.same_bytes(
-    list: built_ins.built_in_forms,
+    entries: built_ins.built_in_forms,
     start, after, text: check.text,
     first: run.first,
     last: run.last) then
@@ -94,7 +94,7 @@ public function word_after
   _ = index;
   let after: u64 =
     words.word_end(
-    list: built_ins.built_in_forms,
+    entries: built_ins.built_in_forms,
     start: here);
   set here to add(after, 1);
  end for
@@ -105,11 +105,11 @@ end function
 // start, or words.missing. The name an
 // entry starts with ends at its `:`.
 public function index_in
-  takes view list: slice of u8,
+  takes view entries: slice of u8,
   view start: u64 returns u64
  let word_last: u64 =
    words.word_end(
-   list: built_ins.built_in_forms,
+   entries: built_ins.built_in_forms,
    start);
  let key_last: u64 =
    words.key_end(
@@ -117,7 +117,7 @@ public function index_in
    start);
  let after: u64 =
    minimum(word_last, key_last);
- return words.find_word(list,
+ return words.find_word(entries,
    text: built_ins.built_in_forms,
    first: start, last: after);
 end function
@@ -152,7 +152,7 @@ end function
 // group_names.
 public function group_of
   takes view entry: u64 returns u64
- return index_in(list: group_names,
+ return index_in(entries: group_names,
    start: word_after(start: entry,
    count: 2));
 end function
@@ -175,7 +175,7 @@ end function
 // in result_names.
 public function result_of
   takes view entry: u64 returns u64
- return index_in(list: result_names,
+ return index_in(entries: result_names,
    start: word_after(start: entry,
    count: 4));
 end function
@@ -196,7 +196,8 @@ public function fixed_failure
  let start: u64 =
    word_after(start: entry, count: 3);
  let index: u64 =
-   index_in(list: language.choice_names,
+   index_in(
+   entries: language.choice_names,
    start);
  if equal(index, words.missing) then
   return store.none_here;
@@ -253,7 +254,8 @@ public function parameter_mode
    add(4, multiply(place, 2));
  let start: u64 =
    word_after(start: entry, count);
- match index_in(list: mode_names, start)
+ match index_in(entries: mode_names,
+   start)
   when 1 then
    return lexer.keyword.edit_word;
   when 2 then
@@ -272,12 +274,14 @@ function type_at
   takes edit check: program.checker,
   view start: u64 returns u64
  let plain: u64 =
-   index_in(list: plain_names, start);
+   index_in(entries: plain_names,
+   start);
  if not_equal(plain, words.missing) then
   return add(plain, 1);
  end if
  let handle: u64 =
-   index_in(list: language.handle_names,
+   index_in(
+   entries: language.handle_names,
    start);
  if not_equal(handle,
    words.missing) then
@@ -285,7 +289,8 @@ function type_at
     kind: handle);
  end if
  let owner_choice: u64 =
-   index_in(list: language.choice_names,
+   index_in(
+   entries: language.choice_names,
    start);
  if not_equal(owner_choice,
    words.missing) then
@@ -303,7 +308,7 @@ function made_type
   takes edit check: program.checker,
   view start: u64 returns u64
  let index: u64 =
-   index_in(list: made_names, start);
+   index_in(entries: made_names, start);
  match index
   when 0 then
    return store.slice_of(edit check,

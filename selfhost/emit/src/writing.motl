@@ -1,8 +1,11 @@
 // writing: the C text, as
 // rust/src/emitter.rs builds it. It is
-// written in three parts of
-// check.c_out: the type definitions,
-// the prototypes, and the functions.
+// written in five parts, each a list
+// of the checker's that grows as it is
+// written: the type definitions, the
+// prototypes, the functions, the
+// scratch text of operands, and the
+// tasks of `together` blocks.
 // Each line of a function starts with
 // `#line`, the line of the MotL
 // statement it comes from.
@@ -29,20 +32,12 @@ public choice gap
 end choice
 
 // The emitter: the path `#line` names,
-// how much room each part has and how
-// much is used, the line and indent of
-// what is written, the temporaries
-// made in this function, and what was
-// missing, with its token, if
-// anything.
+// the line and indent of what is
+// written, the temporaries made in
+// this function, and what was missing,
+// with its token, if anything.
 public struct emitter
  line_path: slice of u8
- room: u64
- types_size: u64
- top_size: u64
- body_size: u64
- scratch_size: u64
- task_size: u64
  tasks: u64
  type_count: u64
  line: u64
@@ -64,8 +59,8 @@ end struct
 
 // Notes the first thing the emitter
 // can't write yet, at whole token at;
-// or room_gap, at no token, when a
-// part of the C has no room left.
+// or room_gap, at no token, when the
+// region has no room left for the C.
 public function miss
   takes edit out: emitter,
   view what: gap, view spot: u64
@@ -79,108 +74,111 @@ end function
 
 // How much of part is used.
 public function used
-  takes view out: emitter,
+  takes edit check: program.checker,
   view where: part returns u64
  match where
   when part.types_part then
-   return out.types_size;
+   return list_length(
+     items: check.type_text);
   when part.top_part then
-   return out.top_size;
+   return list_length(
+     items: check.top_text);
   when part.scratch_part then
-   return out.scratch_size;
+   return list_length(
+     items: check.scratch_text);
   when part.task_part then
-   return out.task_size;
+   return list_length(
+     items: check.task_text);
   else
  end match
- return out.body_size;
+ return list_length(
+   items: check.body_text);
 end function
 
-// Where part starts in check.c_out.
-public function base_of
-  takes view out: emitter,
-  view where: part returns u64
- match where
-  when part.types_part then
-   return 0;
-  when part.top_part then
-   return out.room;
-  when part.scratch_part then
-   return multiply(out.room, 3);
-  when part.task_part then
-   return multiply(out.room, 4);
-  else
- end match
- return multiply(out.room, 2);
-end function
-
-// Notes that part grew by count.
-function grow
-  takes edit out: emitter,
-  view where: part, view count: u64
- match where
-  when part.types_part then
-   set out.types_size to
-     add(out.types_size, count);
-  when part.top_part then
-   set out.top_size to
-     add(out.top_size, count);
-  when part.scratch_part then
-   set out.scratch_size to
-     add(out.scratch_size, count);
-  when part.task_part then
-   set out.task_size to
-     add(out.task_size, count);
-  else
-   set out.body_size to
-     add(out.body_size, count);
- end match
-end function
-
-// Adds bytes to part, if they fit.
+// Adds bytes to part.
 public function put
   takes edit check: program.checker,
   edit out: emitter, view where: part,
   view bytes: slice of u8
- let size: u64 = length(values: bytes);
- if greater(add(used(out, where), size),
-   out.room) then
-  miss(edit out, what: gap.room_gap,
-    spot: 0);
-  return;
- end if
- let count: u64 =
-   copy_bytes(
-   edit destination: check.c_out,
-   position: add(base_of(out, where),
-   used(out, where)),
-   source: bytes) otherwise
-  miss(edit out, what: gap.room_gap,
-    spot: 0);
-  return;
- end otherwise
- grow(edit out, where, count);
+ for letter in bytes do
+  put_byte(edit check, edit out, where,
+    letter);
+ end for
 end function
 
-// Adds one byte to part.
+// Adds one byte to part: room_gap if
+// the region has no room for it.
 public function put_byte
   takes edit check: program.checker,
   edit out: emitter, view where: part,
   view letter: u8
- if not_equal(used(out, where),
-   out.room) then
-  set check.c_out at add(
-    base_of(out, where),
-    used(out,
-    where)) to letter otherwise
-   miss(edit out, what: gap.room_gap,
-     spot: 0);
-   return;
-  end otherwise
-  grow(edit out, where, count: 1);
-  return;
- end if
- miss(edit out, what: gap.room_gap,
-   spot: 0);
+ match where
+  when part.types_part then
+   list_add(edit items: check.type_text,
+     value: letter) otherwise
+    miss(edit out, what: gap.room_gap,
+      spot: 0);
+    return;
+   end otherwise
+  when part.top_part then
+   list_add(edit items: check.top_text,
+     value: letter) otherwise
+    miss(edit out, what: gap.room_gap,
+      spot: 0);
+    return;
+   end otherwise
+  when part.scratch_part then
+   list_add(
+     edit items: check.scratch_text,
+     value: letter) otherwise
+    miss(edit out, what: gap.room_gap,
+      spot: 0);
+    return;
+   end otherwise
+  when part.task_part then
+   list_add(edit items: check.task_text,
+     value: letter) otherwise
+    miss(edit out, what: gap.room_gap,
+      spot: 0);
+    return;
+   end otherwise
+  else
+   list_add(edit items: check.body_text,
+     value: letter) otherwise
+    miss(edit out, what: gap.room_gap,
+      spot: 0);
+    return;
+   end otherwise
+ end match
+end function
+
+// Cuts part back to its first size
+// bytes.
+public function cut_to
+  takes edit check: program.checker,
+  view where: part, view size: u64
+ match where
+  when part.types_part then
+   list_shorten(
+     edit items: check.type_text,
+     length: size);
+  when part.top_part then
+   list_shorten(
+     edit items: check.top_text,
+     length: size);
+  when part.scratch_part then
+   list_shorten(
+     edit items: check.scratch_text,
+     length: size);
+  when part.task_part then
+   list_shorten(
+     edit items: check.task_text,
+     length: size);
+  else
+   list_shorten(
+     edit items: check.body_text,
+     length: size);
+ end match
 end function
 
 // Adds the digits of value to part.
@@ -223,14 +221,10 @@ public function put_scratch
   takes edit check: program.checker,
   edit out: emitter, view where: part,
   view first: u64, view count: u64
- let base: u64 =
-   base_of(out,
-   where: part.scratch_part);
  for place in first until add(first,
    count) do
   let letter: u8 =
-    check.c_out at add(base,
-    place) otherwise
+    check.scratch_text at place otherwise
    trap(
      reason: "the C text has no such byte");
   end otherwise
@@ -243,20 +237,15 @@ end function
 // count bytes, starts with word.
 public function scratch_starts
   takes edit check: program.checker,
-  view out: emitter, view first: u64,
-  view count: u64,
+  view first: u64, view count: u64,
   view word: slice of u8 returns bool
  let size: u64 = length(values: word);
  if less(count, size) then
   return false;
  end if
- let base: u64 =
-   add(
-   base_of(out,
-   where: part.scratch_part), first);
  for place in 0 until size do
   let letter: u8 =
-    check.c_out at add(base,
+    check.scratch_text at add(first,
     place) otherwise
    return false;
   end otherwise
@@ -543,18 +532,34 @@ end function
 // Prints part as it is.
 public function print_part
   takes edit check: program.checker,
-  view out: emitter, view where: part
- let first: u64 = base_of(out, where);
- print_bytes(
-   bytes: check.c_out from first until add(
-   first, used(out, where)));
+  view where: part
+ let size: u64 =
+   used(edit check, where);
+ match where
+  when part.types_part then
+   print_bytes(
+     bytes: check.type_text from 0 until size);
+  when part.top_part then
+   print_bytes(
+     bytes: check.top_text from 0 until size);
+  when part.scratch_part then
+   print_bytes(
+     bytes: check.scratch_text from 0 until size);
+  when part.task_part then
+   print_bytes(
+     bytes: check.task_text from 0 until size);
+  else
+   print_bytes(
+     bytes: check.body_text from 0 until size);
+ end match
 end function
 
 // Whether part holds anything.
 public function has_text
-  takes view out: emitter,
+  takes edit check: program.checker,
   view where: part returns bool
- return greater(used(out, where), 0);
+ return greater(used(edit check, where),
+   0);
 end function
 
 // The line of whole token place.
@@ -577,7 +582,8 @@ public function put_string_bytes
  let run: program.range =
    program.bytes_at(edit check, place);
  set out.as_numbers to true;
- let before: u64 = used(out, where);
+ let before: u64 =
+   used(edit check, where);
  mutable here: u64 = add(run.first, 1);
  let last: u64 = subtract(run.last, 1);
  while less(here, last) do
@@ -597,9 +603,9 @@ public function put_string_bytes
   end if
  end while
  set out.as_numbers to false;
- if greater(used(out, where),
+ if greater(used(edit check, where),
    before) then
-  shrink(edit out, where, count: 2);
+  shrink(edit check, where, count: 2);
  end if
 end function
 
@@ -612,7 +618,8 @@ public function put_data_bytes
   edit out: emitter, view where: part,
   view run: program.range
  set out.as_numbers to true;
- let before: u64 = used(out, where);
+ let before: u64 =
+   used(edit check, where);
  for here in run.first until run.last do
   let letter: u8 =
     check.data_text at here otherwise
@@ -622,31 +629,20 @@ public function put_data_bytes
     where, letter);
  end for
  set out.as_numbers to false;
- if greater(used(out, where),
+ if greater(used(edit check, where),
    before) then
-  shrink(edit out, where, count: 2);
+  shrink(edit check, where, count: 2);
  end if
 end function
 
 // Takes count bytes off the end of
 // part.
 function shrink
-  takes edit out: emitter,
+  takes edit check: program.checker,
   view where: part, view count: u64
- match where
-  when part.types_part then
-   set out.types_size to
-     subtract(out.types_size, count);
-  when part.top_part then
-   set out.top_size to
-     subtract(out.top_size, count);
-  when part.scratch_part then
-   set out.scratch_size to
-     subtract(out.scratch_size, count);
-  else
-   set out.body_size to
-     subtract(out.body_size, count);
- end match
+ cut_to(edit check, where,
+   size: subtract(
+   used(edit check, where), count));
 end function
 
 // In a package, `/` unless the path

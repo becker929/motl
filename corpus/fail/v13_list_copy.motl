@@ -1,0 +1,13 @@
+// expect: error slice_position 10:31
+// A list is never copied.
+function main
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable numbers: list of u64 =
+   list_create(edit memory);
+ mutable other: list of u64 = numbers;
+ _ = other;
+ region_release(sink memory);
+end function

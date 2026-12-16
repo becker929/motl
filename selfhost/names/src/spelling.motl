@@ -439,11 +439,11 @@ function put_lexicon
   view index: u64
  let first: u64 =
    words.word_start(
-   list: lexicon.lexicon_names,
+   entries: lexicon.lexicon_names,
    place: index);
  let last: u64 =
    words.word_end(
-   list: lexicon.lexicon_names,
+   entries: lexicon.lexicon_names,
    start: first);
  errors.put_value(edit check,
    name: "lexicon",

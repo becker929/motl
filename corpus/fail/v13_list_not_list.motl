@@ -1,0 +1,10 @@
+// expect: error type_mismatch 6:23
+// list_add takes a list.
+function main
+ mutable values: array 4 of u64 =
+   fill(value: 0);
+ list_add(edit items: values,
+   value: 1) otherwise
+  exit(code: 3);
+ end otherwise
+end function

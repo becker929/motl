@@ -1,0 +1,91 @@
+// expect: exit 0
+// A list goes to functions: `view` to
+// read it, `edit` to add to it and set
+// its values, and as slices of it.
+function main
+ mutable memory: region =
+   region_create(bytes: 0) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable numbers: list of i32 =
+   list_create(edit memory);
+ add_count(edit numbers, count: 12);
+ show(numbers);
+ set numbers at 0 to 100 otherwise
+  exit(code: 4);
+ end otherwise
+ double(edit numbers);
+ show(numbers);
+ swap_order(
+   edit values: numbers from 2 until 6);
+ show(numbers);
+ print_i64(
+   value: total(
+   values: numbers from 6 until 9));
+ print(text: "\n");
+ region_release(sink memory);
+end function
+
+// Adds count values, 0 up to count.
+function add_count
+  takes edit numbers: list of i32,
+  view count: i32
+ mutable next: i32 = 0;
+ while less(next, count) do
+  list_add(edit items: numbers,
+    value: next) otherwise
+   trap(reason: "no room");
+  end otherwise
+  set next to add(next, 1);
+ end while
+end function
+
+// Doubles every value.
+function double
+  takes edit numbers: list of i32
+ for place in 0 until list_length(
+   items: numbers) do
+  let value: i32 = numbers at place;
+  set numbers at place to
+    multiply(value, 2);
+ end for
+end function
+
+// Turns a slice around.
+function swap_order
+  takes edit values: slice of i32
+ mutable low: u64 = 0;
+ mutable high: u64 = length(values);
+ while less(low, high) do
+  set high to subtract(high, 1);
+  if less(low, high) then
+   swap_elements(edit values,
+     first: low, second: high);
+  end if
+  set low to add(low, 1);
+ end while
+end function
+
+// Adds up a slice.
+function total
+  takes view values: slice of i32
+  returns i64
+ mutable sum: i64 = 0;
+ for value in values do
+  set sum to
+    add(sum, convert value to i64);
+ end for
+ return sum;
+end function
+
+// Prints the values on one line.
+function show
+  takes view numbers: list of i32
+ for place in 0 until list_length(
+   items: numbers) do
+  print_i64(
+    value: convert numbers at place to i64);
+  print(text: " ");
+ end for
+ print(text: "\n");
+end function

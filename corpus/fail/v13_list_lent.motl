@@ -1,0 +1,23 @@
+// expect: error exclusive_access 19:31
+// A list lent to a struct is reached
+// through it.
+struct holder
+ edit values: list of u64
+end struct
+
+function main
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable numbers: list of u64 =
+   list_create(edit memory);
+ if true then
+  mutable now: holder =
+    make holder(edit values: numbers);
+  print_u64(
+    value: list_length(items: numbers));
+  _ = now;
+ end if
+ region_release(sink memory);
+end function

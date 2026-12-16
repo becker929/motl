@@ -12,17 +12,17 @@ public constant missing: u64 =
 // The index of the word text from first
 // until last in list, or missing.
 public function find_word
-  takes view list: slice of u8,
+  takes view entries: slice of u8,
   view text: slice of u8,
   view first: u64, view last: u64
   returns u64
  mutable index: u64 = 0;
  mutable start: u64 = 0;
  while less(start,
-   length(values: list)) do
+   length(values: entries)) do
   let after: u64 =
-    word_end(list, start);
-  if same_bytes(list, start, after,
+    word_end(entries, start);
+  if same_bytes(entries, start, after,
     text, first, last) then
    return index;
   end if
@@ -35,13 +35,13 @@ end function
 // Where word number place of list
 // starts.
 public function word_start
-  takes view list: slice of u8,
+  takes view entries: slice of u8,
   view place: u64 returns u64
  mutable start: u64 = 0;
  for count in 0 until place do
   _ = count;
   let after: u64 =
-    word_end(list, start);
+    word_end(entries, start);
   set start to add(after, 1);
  end for
  return start;
@@ -50,13 +50,14 @@ end function
 // Where the word of list at start ends:
 // at a space, a newline or list's end.
 public function word_end
-  takes view list: slice of u8,
+  takes view entries: slice of u8,
   view start: u64 returns u64
  mutable after: u64 = start;
  while less(after,
-   length(values: list)) do
+   length(values: entries)) do
   let letter: u8 =
-    letter_at(text: list, place: after);
+    letter_at(text: entries,
+    place: after);
   if or(equal(letter, ' '),
     equal(letter, '\n')) then
    return after;
@@ -147,7 +148,7 @@ public function find_key
    length(values: lines)) do
   let after: u64 =
     key_end(lines, start);
-  if same_bytes(list: lines, start,
+  if same_bytes(entries: lines, start,
     after, text, first, last) then
    return index;
   end if
@@ -162,7 +163,7 @@ end function
 // Whether list from start until after
 // is text from first until last.
 public function same_bytes
-  takes view list: slice of u8,
+  takes view entries: slice of u8,
   view start: u64, view after: u64,
   view text: slice of u8,
   view first: u64, view last: u64
@@ -174,7 +175,7 @@ public function same_bytes
  for index in 0 until subtract(after,
    start) do
   let one: u8 =
-    letter_at(text: list,
+    letter_at(text: entries,
     place: add(start, index));
   let other: u8 =
     letter_at(text,

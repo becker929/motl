@@ -1,0 +1,2 @@
+error: slice_position at 9:15: `list_create` gives a list that only a `mutable` declared `list of T` can hold.
+  help: Make it into a variable first: `mutable names: list of u64 = list_create(edit memory);`. Then pass `names`.

@@ -86,6 +86,7 @@ syntax.array_of: Expected `of` after the array's length, found ${found}.
 syntax.slice_of: Expected `of` after `slice`, found ${found}.
 syntax.queue_of: Expected `of` after `queue`, found ${found}.
 syntax.table_of: Expected `of` after `table`, found ${found}.
+syntax.list_of: Expected `of` after `list`, found ${found}.
 syntax.type_after_dot: Expected a type name after `.`, found ${found}.
 syntax.struct_name: Expected a struct name after `struct`, found ${found}.
 syntax.field_first: Expected a field name after `struct ${name}`, found ${found}.

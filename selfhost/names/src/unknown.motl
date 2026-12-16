@@ -207,7 +207,7 @@ public function is_built_in
    place: name);
  let index: u64 =
    words.find_word(
-   list: language.built_in_names,
+   entries: language.built_in_names,
    text: check.text, first: run.first,
    last: run.last);
  return not_equal(index, words.missing);
@@ -484,7 +484,7 @@ function closest_function
  while less(start, size) do
   let after: u64 =
     words.word_end(
-    list: language.built_in_names,
+    entries: language.built_in_names,
     start);
   let other: closest.candidate =
     make closest.candidate(

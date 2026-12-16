@@ -1,0 +1,14 @@
+// expect: error not_assignable 12:6
+// A list is never set whole.
+function main
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable numbers: list of u64 =
+   list_create(edit memory);
+ mutable other: list of u64 =
+   list_create(edit memory);
+ set numbers to other;
+ region_release(sink memory);
+end function

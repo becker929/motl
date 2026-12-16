@@ -26,8 +26,19 @@ use written;
 // How many numbers make a handle.
 constant entry_size: u64 = 4;
 
-// How many numbers make a root.
+// How many numbers make a root: the
+// name, its region, and its kind.
 constant root_size: u64 = 3;
+
+// What a root's name is: a slice taken
+// from its region, a struct that holds
+// one, or a list (SPEC.md section
+// 9.11).
+constant slice_root: u64 = 0;
+
+constant holder_root: u64 = 1;
+
+constant list_root: u64 = 2;
 
 // How deep the walk goes, in calls: at
 // most seven for each
@@ -1509,11 +1520,19 @@ function report_slice
  errors.put_number(edit check,
    name: "line",
    value: line_of(edit check, closed));
- if is_holder_name(edit check,
-   name: program.whole_token(edit check,
-   place: found.start)) then
+ let name: u64 =
+   program.whole_token(edit check,
+   place: found.start);
+ if is_kind_name(edit check, name,
+   kind: holder_root) then
   errors.stop_at(edit check,
     key: "handle_used_after_close.holder",
+    place: found.start) otherwise fail;
+ end if
+ if is_kind_name(edit check, name,
+   kind: list_root) then
+  errors.stop_at(edit check,
+    key: "handle_used_after_close.list",
     place: found.start) otherwise fail;
  end if
  errors.stop_at(edit check,
@@ -1554,11 +1573,13 @@ function region_of
    place: add(base, 1));
 end function
 
-// Whether name is a struct that holds
-// a region's slice.
-function is_holder_name
+// Whether name has a root of kind: a
+// struct that holds a region's slice,
+// or a list.
+function is_kind_name
   takes edit check: program.checker,
-  view name: u64 returns bool
+  view name: u64, view kind: u64
+  returns bool
  for place in 0 until check.root_count
    do
   let source: u64 =
@@ -1570,7 +1591,7 @@ function is_holder_name
     multiply(place, root_size), 2));
   if and(
     not_equal(source, store.none_here),
-    equal(holder, 1)) then
+    equal(holder, kind)) then
    return true;
   end if
  end for
@@ -1600,7 +1621,7 @@ end function
 function add_root
   takes edit check: program.checker,
   view name: u64, view source: u64,
-  view holder: bool
+  view kind: u64
  let base: u64 =
    multiply(check.root_count,
    root_size);
@@ -1615,7 +1636,7 @@ function add_root
     reason: "the slice roots are full");
  end otherwise
  set check.slice_roots at add(base,
-   2) to bit(value: holder) otherwise
+   2) to kind otherwise
   trap(
     reason: "the slice roots are full");
  end otherwise
@@ -1664,11 +1685,16 @@ function keep_roots
    nodes.no_node)) then
   return;
  end if
- if not(
-   program.text_is(edit check,
-   run: program.bytes_at(edit check,
+ let run: program.range =
+   program.bytes_at(edit check,
    place: program.whole_token(
-   edit check, place: callee.start)),
+   edit check, place: callee.start));
+ mutable kind: u64 = slice_root;
+ if program.text_is(edit check, run,
+   word: "list_create") then
+  set kind to list_root;
+ else_if not(
+   program.text_is(edit check, run,
    word: "region_take")) then
   return;
  end if
@@ -1686,7 +1712,7 @@ function keep_roots
  add_root(edit check, name,
    source: program.whole_token(
    edit check, place: given.start),
-   holder: false);
+   kind);
 end function
 
 // A `let` of a path: a slice of a
@@ -1714,7 +1740,7 @@ function keep_viewed
   if not_equal(source,
     store.none_here) then
    add_root(edit check, name, source,
-     holder: false);
+     kind: slice_root);
   end if
  end for
 end function
@@ -1755,7 +1781,7 @@ function keep_holder
       not_equal(source,
       store.none_here), fresh) then
      add_root(edit check, name, source,
-       holder: true);
+       kind: holder_root);
     end if
    end for
   end if

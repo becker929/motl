@@ -363,12 +363,12 @@ end function
 public function spelled
   takes edit now: reader,
   view place: nodes.token_id,
-  view list: slice of u8 returns bool
+  view entries: slice of u8 returns bool
  let found: lexer.token =
    token_at(edit now, place);
  let index: u64 =
-   words.find_word(list, text: now.text,
-   first: found.first,
+   words.find_word(entries,
+   text: now.text, first: found.first,
    last: found.last);
  return not_equal(index, words.missing);
 end function

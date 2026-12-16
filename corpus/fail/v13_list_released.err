@@ -1,0 +1,2 @@
+error: handle_used_after_close at 12:30: `numbers` is a list of `memory`, which was released on line 10.
+  help: A list's memory goes with its region. Use `numbers` before releasing `memory`, and never pass both to one call.

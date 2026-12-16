@@ -1,0 +1,13 @@
+// expect: error unproven_index 11:27
+// A list's index needs a proof.
+function main
+ mutable memory: region =
+   region_create(bytes: 64) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable numbers: list of u64 =
+   list_create(edit memory);
+ let place: u64 = 0;
+ print_u64(value: numbers at place);
+ region_release(sink memory);
+end function

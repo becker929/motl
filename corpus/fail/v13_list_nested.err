@@ -1,0 +1,2 @@
+error: slice_position at 4:30: A list type can only be the type of a parameter, a struct's field, or a `mutable` that holds `list_create`.
+  help: A list lives in a region and is never copied. Make one, `mutable names: list of u64 = list_create(edit memory);`, and pass it on: `takes edit names: list of u64`.

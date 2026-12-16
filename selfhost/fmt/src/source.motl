@@ -212,8 +212,9 @@ public function is_tidied
   return false;
  end if
  let index: u64 =
-   words.find_word(list: tidied_codes,
-   text, first: found.first,
+   words.find_word(
+   entries: tidied_codes, text,
+   first: found.first,
    last: found.last);
  return not_equal(index, lexer.missing);
 end function

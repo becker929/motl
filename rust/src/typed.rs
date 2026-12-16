@@ -116,6 +116,7 @@ impl Lines<'_> {
             | TypeExprKind::Optional(_)
             | TypeExprKind::Queue(_)
             | TypeExprKind::Table(_)
+            | TypeExprKind::List(_)
             | TypeExprKind::Named { .. } => self.p.show_bare(&self.p.quiet_type(t, self.m, TypePlace::Value), self.m),
         }
     }
@@ -128,7 +129,8 @@ impl crate::walk::read::Visit for Lines<'_> {
             | TypeExprKind::Slice(elem)
             | TypeExprKind::Optional(elem)
             | TypeExprKind::Queue(elem)
-            | TypeExprKind::Table(elem) => self.inner.push(elem.pos),
+            | TypeExprKind::Table(elem)
+            | TypeExprKind::List(elem) => self.inner.push(elem.pos),
             TypeExprKind::Named { .. } => {}
         }
         let shown = self.shown(t);
