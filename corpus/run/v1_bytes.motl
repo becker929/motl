@@ -33,7 +33,7 @@ function show_answer
  end otherwise
  set position to add(position, digits);
  set buffer at position to 10 otherwise
-  return;
+  trap(reason: "the buffer is full");
  end otherwise
  let size: u64 = add(position, 1);
  print_bytes(

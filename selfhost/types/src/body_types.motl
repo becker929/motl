@@ -404,8 +404,8 @@ function check_other
  return false;
 end function
 
-// A call alone: whether it is `exit`,
-// which ends.
+// A call alone: whether it is `exit` or
+// `trap`, which end.
 function check_call_statement
   takes edit check: program.checker,
   view found: nodes.node returns bool
@@ -426,9 +426,9 @@ function check_call_statement
    nodes.no_node) then
   return false;
  end if
- return values.is_call_of(edit check,
-   owner: check.module, found: call,
-   word: "exit");
+ return values.is_leaving_call(
+   edit check, owner: check.module,
+   found: call);
 end function
 
 // `let` or `mutable`: the value has the
@@ -645,6 +645,51 @@ function check_setting
    role: results.value_role.plain,
    index_target: target_takes,
    held: results.value_place.other) otherwise fail;
+ if not_equal(value.next,
+   nodes.no_node) then
+  check_set_handler(edit check,
+    handler: value.next) otherwise fail;
+ end if
+end function
+
+// A handler on a `set` whose block is
+// only `return;` drops the write and
+// says nothing: silent_handler at the
+// `return` (SPEC.md section 8.3).
+function check_set_handler
+  takes edit check: program.checker,
+  view handler: nodes.node_id
+  fails program.name_error
+ let held: nodes.node =
+   program.node_of(edit check,
+   place: handler);
+ let block: nodes.node =
+   program.node_of(edit check,
+   place: held.first);
+ if equal(block.first,
+   nodes.no_node) then
+  return;
+ end if
+ let only: nodes.node =
+   program.node_of(edit check,
+   place: block.first);
+ if not_equal(only.next,
+   nodes.no_node) then
+  return;
+ end if
+ if not_equal(only.kind,
+   nodes.node_kind.return_statement)
+   then
+  return;
+ end if
+ if not_equal(only.first,
+   nodes.no_node) then
+  return;
+ end if
+ errors.clear(edit check);
+ errors.stop_at(edit check,
+   key: "silent_handler",
+   place: only.start) otherwise fail;
 end function
 
 // `return`: a value of the result

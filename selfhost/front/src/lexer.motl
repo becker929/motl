@@ -1212,7 +1212,8 @@ function put_token
   edit now: cursor, view found: token
  set tokens at now.tokens to
    found otherwise
-  return;
+  trap(
+    reason: "the token table is full");
  end otherwise
  set now.tokens to add(now.tokens, 1);
 end function
@@ -1230,7 +1231,8 @@ function keep_comment
    last);
  set comments at now.comments to
    kept_comment otherwise
-  return;
+  trap(
+    reason: "the comment table is full");
  end otherwise
  set now.comments to
    add(now.comments, 1);

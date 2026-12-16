@@ -182,13 +182,15 @@ function next_row
   view letter_one: u8, view row: u64
  let first: u64 =
    check.distances at 0 otherwise
-  return;
+  trap(
+    reason: "the distances have no such place");
  end otherwise
  mutable diagonal: u64 = first;
  mutable left: u64 = add(row, 1);
  set check.distances at 0 to
    left otherwise
-  return;
+  trap(
+    reason: "the distances have no room");
  end otherwise
  for index in 0 until subtract(
    other.last, other.first) do
@@ -198,7 +200,8 @@ function next_row
   let above: u64 =
     check.distances at add(index,
     1) otherwise
-   return;
+   trap(
+     reason: "the distances have no such place");
   end otherwise
   mutable letter_cost: u64 = 1;
   if equal(letter_one,
@@ -214,7 +217,8 @@ function next_row
     minimum(add_cost, change_cost));
   set check.distances at add(index,
     1) to cell otherwise
-   return;
+   trap(
+     reason: "the distances have no room");
   end otherwise
   set diagonal to above;
   set left to cell;

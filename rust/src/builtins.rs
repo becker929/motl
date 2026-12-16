@@ -73,6 +73,8 @@ pub struct Fixed {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Special {
     Print,
+    /// `trap(reason: "...")`: a string, as `print` takes (SPEC.md section 6).
+    Trap,
     Len,
     Fill,
     BytesOf,
@@ -141,6 +143,7 @@ pub fn builtin(name: &str) -> Option<Builtin> {
         "and" | "or" => fixed(vec![(View, Type::Bool), (View, Type::Bool)], Type::Bool, None),
         "not" => fixed(vec![(View, Type::Bool)], Type::Bool, None),
         "print" => Some(Builtin::Special(Special::Print)),
+        "trap" => Some(Builtin::Special(Special::Trap)),
         "length" => Some(Builtin::Special(Special::Len)),
         "fill" => Some(Builtin::Special(Special::Fill)),
         "bytes_of" => Some(Builtin::Special(Special::BytesOf)),
@@ -215,12 +218,20 @@ pub fn labels(name: &str) -> Vec<String> {
     l.iter().map(|s| s.to_string()).collect()
 }
 
+/// Whether a call statement's call ends the program: `exit` or `trap`
+/// (SPEC.md section 8.4). The caller checks that it has no handler.
+pub fn is_leaving_call(call: &crate::ast::Expr) -> bool {
+    matches!(&call.kind, crate::ast::ExprKind::Call { callee, .. }
+        if matches!(callee.root.as_str(), "exit" | "trap") && callee.parts.is_empty())
+}
+
 /// The number of parameters of a special built-in.
 pub fn special_arity(s: Special) -> usize {
     match s {
         Special::SwapElems | Special::TablePut => 3,
         Special::RegionTake | Special::QueueSend | Special::TableFind => 2,
         Special::Print
+        | Special::Trap
         | Special::Len
         | Special::Fill
         | Special::BytesOf

@@ -117,11 +117,13 @@ function put_bytes
    do
   let letter: u8 =
     check.text at place otherwise
-   return;
+   trap(
+     reason: "the text has no such byte");
   end otherwise
   set written.bytes at written.size to
     letter otherwise
-   return;
+   trap(
+     reason: "the written bytes have no room");
   end otherwise
   set written.size to
     add(written.size, 1);
@@ -453,7 +455,7 @@ function add_link
    place: found.close), target);
  set check.links at check.link_count to
    made otherwise
-  return;
+  trap(reason: "the use table is full");
  end otherwise
  set check.link_count to
    add(check.link_count, 1);
@@ -596,10 +598,12 @@ function put_back
  while not_equal(here, link.target) do
   set here to
     found.before at here otherwise
-   return;
+   trap(
+     reason: "the search has no such module");
   end otherwise
   set back at count to here otherwise
-   return;
+   trap(
+     reason: "the modules walked back have no room");
   end otherwise
   set count to add(count, 1);
  end while
@@ -617,7 +621,8 @@ function put_reversed
   set left to subtract(left, 1);
   let place: u64 =
     back at left otherwise
-   return;
+   trap(
+     reason: "the modules walked back have no such place");
   end otherwise
   errors.put_bytes(edit check,
     bytes: " \u{2192} ");
@@ -750,11 +755,13 @@ function add_waiting
   view origin: u64, view target: u64
  set found.before at target to
    origin otherwise
-  return;
+  trap(
+    reason: "the search has no such module");
  end otherwise
  set found.waiting at found.size to
    target otherwise
-  return;
+  trap(
+    reason: "the waiting modules are full");
  end otherwise
  set found.size to add(found.size, 1);
 end function

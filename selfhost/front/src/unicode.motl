@@ -129,7 +129,8 @@ function decompose
  while greater(top, 0) do
   set top to subtract(top, 1);
   let next: u32 = stack at top otherwise
-   return;
+   trap(
+     reason: "the stack has no such place");
   end otherwise
   push_parts(edit work, edit done,
     edit stack, edit top, point: next);
@@ -154,16 +155,19 @@ function push_parts
  end otherwise
  let second: u32 =
    tables.canonical_seconds at index otherwise
-  return;
+  trap(
+    reason: "the canonical seconds have no such place");
  end otherwise
  if not_equal(second, 0) then
   set stack at top to second otherwise
-   return;
+   trap(
+     reason: "the stack of code points is full");
   end otherwise
   set top to add(top, 1);
  end if
  set stack at top to first otherwise
-  return;
+  trap(
+    reason: "the stack of code points is full");
  end otherwise
  set top to add(top, 1);
 end function
@@ -185,11 +189,13 @@ function sink_back
  while greater(here, 0) do
   let point: u32 =
     work at here otherwise
-   return;
+   trap(
+     reason: "the code points have no such place");
   end otherwise
   let before: u32 =
     work at subtract(here, 1) otherwise
-   return;
+   trap(
+     reason: "the code points have no such place");
   end otherwise
   let class: u8 = class_of(point);
   let earlier: u8 =
@@ -360,7 +366,8 @@ function compose_one
  end if
  set work at now.count to
    point otherwise
-  return;
+  trap(
+    reason: "the code points have no room");
  end otherwise
  set now.count to add(now.count, 1);
 end function

@@ -311,8 +311,7 @@ impl Walk<'_> {
                 Ok(Some(state))
             }
             StatementKind::Call { call, otherwise } => {
-                let is_exit = matches!(&call.kind, ExprKind::Call { callee, .. } if callee.root == "exit" && callee.parts.is_empty());
-                if is_exit && otherwise.is_none() {
+                if otherwise.is_none() && crate::builtins::is_leaving_call(call) {
                     return Ok(None);
                 }
                 self.expr(call, &mut state)?;

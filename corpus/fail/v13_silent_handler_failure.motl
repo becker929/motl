@@ -1,0 +1,13 @@
+// expect: error silent_handler 10:3
+// A failing call's handler on a set is
+// checked too.
+function main
+ mutable buffer: array 8 of u8 =
+   fill(value: 0);
+ mutable count: u64 = 0;
+ set count to format_u64(edit buffer,
+   position: 0, value: 42) otherwise
+  return;
+ end otherwise
+ print_u64(value: count);
+end function

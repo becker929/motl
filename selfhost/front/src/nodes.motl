@@ -131,7 +131,8 @@ public function put_node
   view place: node_id,
   view changed: node
  set tree at place to changed otherwise
-  return;
+  trap(
+    reason: "the tree has no such node");
  end otherwise
 end function
 

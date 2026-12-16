@@ -11,7 +11,7 @@ end function
 function zero_first
   takes edit buffer: slice of u8
  set buffer at 0 to 0 otherwise
-  return;
+  trap(reason: "the buffer is empty");
  end otherwise
 end function
 

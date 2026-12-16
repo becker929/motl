@@ -415,6 +415,7 @@ The **operations** are `add`, `subtract`, `multiply`, `divide`, `divide_truncate
 | `print_bytes` | `takes view bytes: slice of u8` |
 | `exit` | `takes view code: i64` |
 | `expect` | `takes view condition: bool` |
+| `trap` | `takes view reason: string` |
 | `length` | `takes view values: array returns u64` |
 | `is_some` | `takes view value: optional returns bool` |
 | `swap_elements` | `takes edit values: array, view first: u64, view second: u64` |
@@ -464,6 +465,7 @@ In the table, `int` is any integer type, `sint` any signed integer type, `uint` 
 | `print_bytes` | `slice of u8` | void | `io` |
 | `exit` | `i64` | ends the program | `exit_range` unless 0 ≤ code ≤ 255 |
 | `expect` | bool | void | `expect` if false |
+| `trap` | a string literal | ends the program | `trap`, always |
 | `expect_equal` | int, int; or bool, bool (shared type) | void | `expect_equal` if they differ |
 
 `remainder` gives the remainder with the sign of the dividend (`a − b × divide_truncate(a, b)`); `modulo` with the sign of the divisor (`a − b × divide_floor(a, b)`). For unsigned types `divide_truncate` and `divide_floor` agree, as do `remainder` and `modulo`. The minimum signed value `remainder` or `modulo` −1 is 0, with no trap.
@@ -479,7 +481,9 @@ In the table, `int` is any integer type, `sint` any signed integer type, `uint` 
 - Otherwise: an optional `-`, the first digit, then `.` and the other digits if there are any, `e`, and the exponent with `-` if it is negative: `1e21`, `1.5e-7`, `-2.5e300`.
 
 
-A string literal is the argument of `print` or `bytes_of`, or stands for its UTF-8 bytes where a `slice of u8` is expected. That is an argument to a `view` parameter of type `slice of u8`: `print_bytes(bytes: "hi\n")`, `file_open_read(path: "notes.txt")`, or a function of the program's own. The bytes are a read-only slice, so a string given to an `edit` parameter is `not_a_place`. `""` is a slice of length 0. As an argument anywhere else: `type_mismatch` at the string (`type_mismatch.string_argument`). Anywhere else at all: `type_mismatch` at the string, with the string's own message (`type_mismatch.string`) rather than the place's, as in `match "one"`. A string is never an array: `bytes_of` makes one.
+**`trap(reason: "...")`** ends the program at once, as any trap does (section 10), and says why: `trap: trap at 12:2: the walk is full`. Its reason is a string literal, and nothing else: a name, even a constant's, is `type_mismatch` at it, as for `bytes_of`. The reason is written as its bytes, as `print` writes them. Use it where the program can't go on and no caller could do better: a write with no room, a state that can't happen. A `trap` call statement ends, as `exit` does (section 8.4), so it may close a handler, and nothing may follow it in its block.
+
+A string literal is the argument of `print`, `bytes_of` or `trap`, or stands for its UTF-8 bytes where a `slice of u8` is expected. That is an argument to a `view` parameter of type `slice of u8`: `print_bytes(bytes: "hi\n")`, `file_open_read(path: "notes.txt")`, or a function of the program's own. The bytes are a read-only slice, so a string given to an `edit` parameter is `not_a_place`. `""` is a slice of length 0. As an argument anywhere else: `type_mismatch` at the string (`type_mismatch.string_argument`). Anywhere else at all: `type_mismatch` at the string, with the string's own message (`type_mismatch.string`) rather than the place's, as in `match "one"`. A string is never an array: `bytes_of` makes one.
 
 `fill(value: ...)`: the value takes the element type of the expected array, so `mutable buffer: array 512 of u8 = fill(value: 0);` and `mutable grid: array 8 of array 8 of bool = fill(value: fill(value: false));` work.
 
@@ -558,7 +562,7 @@ The runtime functions of section 9 are also built-ins, with the signatures given
   - The second argument of `and` or `or` may not run, so it must not close a handle: otherwise `handle_maybe_closed` at the `and` or `or`.
   - In a loop body, a handle declared outside the loop must have the same state at the end of the body, and at each `break` and `continue`, as at the start. Otherwise `handle_closed_in_loop` at the `end` of the body, or at the `break` or `continue`.
   - Using a slice taken from a region after the region has been consumed: `handle_used_after_close` at the slice's name (`handle_used_after_close.slice`).
-  - A path that ends with a call to `exit` needs no handle to be consumed.
+  - A path that ends with a call to `exit` or `trap` needs no handle to be consumed.
 
 ### 7.5 Words
 
@@ -635,12 +639,13 @@ The compilers take the lexicons from these files when they are built, the way th
 - Inside a handler, the keyword `failure` is the error value, of type E. In a handler inside another handler, `failure` is the inner one's; to use the outer one there, name it first: `let outer: E = failure;`. `failure` outside every handler: `syntax_error`.
 - `otherwise fail;` fails with the same error, in a function that `fails` the same choice. It is the stored form of a handler whose only statement is `fail failure;`.
 - An optional is unwrapped the same way: `let value: T = maybe otherwise ... end otherwise`, or `set value to maybe otherwise ... end otherwise`. `maybe` is any expression of type `optional T`. Its handler has no `failure`: using it there is `bad_else` at it.
-- The handler **must end** (section 8.4): leave by `return`, `fail`, `break`, `continue` or `exit`. Otherwise `else_not_ending` at its `end`.
+- The handler **must end** (section 8.4): leave by `return`, `fail`, `break`, `continue`, `exit` or `trap`. Otherwise `else_not_ending` at its `end`.
+- **A dropped write says so.** A handler on a `set` whose block is only `return;` is `silent_handler` at the `return`. That holds for every handler a `set` has: its index's, a failing call's (`failure`) and an optional's. Comments are not statements, so a block of comments and `return;` is still only `return;`. `return` with a value, `fail`, `trap` or any other statement before the `return` is not silent. Handlers on `let`, `mutable`, `_ =`, a call statement and `return` are not checked: they write nothing.
 - A handler on a value that neither fails nor is optional: `bad_else` at `otherwise`.
 
 ### 8.4 Flow
 
-- A statement **ends** if it is `return`, `fail`, `break`, `continue`, or a call statement of `exit`; an `if` with an `else` where both branches end; or a `match` where every arm (and the `else` arm, if any) ends. A block ends if its last statement does. `while` and `for` never end.
+- A statement **ends** if it is `return`, `fail`, `break`, `continue`, or a call statement of `exit` or `trap` with no handler; an `if` with an `else` where both branches end; or a `match` where every arm (and the `else` arm, if any) ends. A block ends if its last statement does. `while` and `for` never end.
 - A statement directly after a statement that ends, in the same block, is `unreachable_code` at that statement.
 - A function with a result type whose body does not end: `missing_return` at the function's `end`. (Ending by `break` or `continue` outside a loop can't happen, see below.)
 - `break` and `continue` outside a loop: `break_outside` at the keyword. They act on the innermost `while` or `for`.
@@ -666,7 +671,7 @@ A constant's type may leave out an array's length, `array of T`, when the value 
 - a built-in of section 6, except the ones that print or exit: `print`, `print_i64`, `print_u64`, `print_bool`, `print_f32`, `print_f64`, `print_bytes` and `exit`;
 - one of the **real-time runtime functions**: `clock_monotonic_nanoseconds`, `format_u64`, `queue_send`, `queue_receive`, `audio_write`, `audio_late_blocks` and `midi_receive`.
 
-Any other call in its body: `not_realtime` at the call's name. A real-time function never recurses (section 8.8). A `together` block in its body (section 8.7): `not_realtime` at `together` (`not_realtime.together`). A real-time function may loop, fail, handle failures and trap like any function; it only can't take memory, open or close anything, print, read input, sleep or exit. `audio_write` waits while the device has no room (section 9.8). That wait is for the device's clock, which is how an audio thread keeps time, so it is the one wait a real-time function may make. Anything may call a real-time function. `public` goes before `realtime`: `public realtime function`.
+Any other call in its body: `not_realtime` at the call's name. A real-time function never recurses (section 8.8). A `together` block in its body (section 8.7): `not_realtime` at `together` (`not_realtime.together`). A real-time function may loop, fail, handle failures and trap like any function, `trap(reason: ...)` included; it only can't take memory, open or close anything, print, read input, sleep or exit. `audio_write` waits while the device has no room (section 9.8). That wait is for the device's clock, which is how an audio thread keeps time, so it is the one wait a real-time function may make. Anything may call a real-time function. `public` goes before `realtime`: `public realtime function`.
 
 ### 8.7 Threads
 
@@ -847,7 +852,7 @@ A **region** is memory reserved while the program runs, for data whose size is k
 
 Such a variable does what a slice parameter does: index it, `set` its elements, loop over it with `for`, take its `length`, take a slice of it with `from ... until`, and pass it on as a slice, `edit` to change its elements. It is never copied, returned or stored: `set samples to ...` is `not_assignable` at `samples` (`not_assignable.slice`). A `let` may name a slice of it (section 7.3). Every element starts at zero: integers 0, floats `0.0`, `false`, `none`, a choice's first variant with its data zero, and so on inside arrays and structs.
 
-Its memory belongs to the region. Once the region is released (or passed on with `sink`), using a slice taken from it is `handle_used_after_close` at the slice's name (`handle_used_after_close.slice`), by the handle walk (section 11.3), and so is using a struct that holds one (`handle_used_after_close.holder`, section 5.4). A call that passes the region on with `sink` can't also be given such a slice or struct, before or after it: the callee could release the region, then use them. Memory is taken in order and never given back on its own: the whole region is released at once. A path that ends in `exit` releases nothing.
+Its memory belongs to the region. Once the region is released (or passed on with `sink`), using a slice taken from it is `handle_used_after_close` at the slice's name (`handle_used_after_close.slice`), by the handle walk (section 11.3), and so is using a struct that holds one (`handle_used_after_close.holder`, section 5.4). A call that passes the region on with `sink` can't also be given such a slice or struct, before or after it: the callee could release the region, then use them. Memory is taken in order and never given back on its own: the whole region is released at once. A path that ends in `exit` or `trap` releases nothing.
 
 **How a region grows.** The runtime aligns each take to 16 bytes from the start of the region's newest block, and takes `count` times the element's size in C from there. When that doesn't fit in what is left of the block, the take gets a new block from the system, as big as the first block or as the take, whichever is bigger, and starts it. The rest of the old block is never used, and nothing taken moves: a slice taken earlier stays as it was. So `region_create`'s `bytes` is where the region starts, not a limit: a good guess is one block, and a poor one only more blocks. A take of no bytes takes nothing and always succeeds.
 
@@ -933,11 +938,12 @@ The runtime keeps a power of two of slots, the smallest that is at least twice `
 - A program (a single file, or a package of kind `program`) must have a function `main` in its module `main`, with no parameters, no result type and no `fails`. None: `missing_main` at the end position of the main module's file (or `motl.toml:1:1` if the package has no `src/main.motl`). One with parameters, a result or `fails`: `bad_main` at its name. For `motlc test`, a missing `main` is not an error, but a `main` that exists must still be valid (`bad_main`). A library doesn't need `main`; if its module `main` has a function named `main`, the same rules apply to it.
 - A function may be part of a cycle of calls only if it says `recurses` (section 8.8). The first call in check order that is part of a cycle and is made by a function that doesn't say `recurses`: `recursion` at the name, in the call. Then the first function in check order that says `recurses` and is in no cycle: `recursion` at `recurses` (`recursion.unneeded`).
 - Output to stdout is buffered by the runtime and flushed at program end, at `exit`, before `write_standard_output` and `print_error`, and at a trap.
-- A trap flushes stdout, writes `trap: KIND\n` to stderr, and exits with status 101. `KIND` is `overflow`, `divide_by_zero`, `exit_range`, `bounds`, `shift_range`, `conversion`, `io`, `thread` (section 8.7) or `depth` (section 8.8). For `expect` and `expect_equal` the line has a location and, for `expect_equal`, the values:
+- A trap flushes stdout, writes `trap: KIND\n` to stderr, and exits with status 101. `KIND` is `overflow`, `divide_by_zero`, `exit_range`, `bounds`, `shift_range`, `conversion`, `io`, `thread` (section 8.7) or `depth` (section 8.8). For `expect`, `expect_equal` and `trap` the line has a location and, for `expect_equal`, the values, and for `trap`, the reason:
 
 ```
 trap: expect at 12:2
 trap: expect_equal at src/parse.motl:12:2: got 4, expected 5
+trap: trap at 30:4: the walk is full
 ```
 
   The location is that of the call's name, written as in error messages (section 1). `got` is the first argument, `expected` the second, printed as `print_i64`, `print_u64` or `print_bool` would.
@@ -957,7 +963,7 @@ The compiler stops at the first error, in this order:
 6. Constants, each module in order, in source order: the type (as in step 5), then the value (`not_constant`, then the value's type rules).
 7. Each function and test, in module order, in source order:
     1. Its signature, left to right: each parameter's name (`reserved_name`, `unknown_word`, `shadowing`), mode and type (`unknown_type`, `not_public`, `bad_array_size`, `handle_in_value`, `mode_mismatch`), then the result type, then the `fails` type (must be a choice: `type_mismatch` at it), then `recurses`: `not_realtime.recurses` at the keyword, then `bad_depth` at its number or name.
-    2. Its body, one statement at a time in source order. For `if`, `while`, `for` and `match`, the statement is the keyword and its header (condition, range, value); the statements inside its blocks, and its arms, are checked afterwards in order. For `together`, the statement is the keyword, where `not_realtime` is checked; then each call is a statement of its own, in order, and `exclusive_access.together` belongs to the later call. For a statement with a handler, the statement is everything before the handler's statements, including `otherwise`; the block's statements are checked afterwards, then `else_not_ending`. **Of all the errors in one statement, report the one at the smallest position.** When several share a position, report the first in this list: `unreachable_code`, `break_outside`, `unknown_name`, `unknown_module`, `not_public`, `unknown_field`, `unknown_variant`, `reserved_name`, `unknown_word`, `shadowing`, `unknown_type`, `bad_array_size`, `slice_position`, `handle_in_value`, `together_call`, `wrong_arity`, `wrong_label`, `not_callable`, `not_realtime`, `not_indexable`, `unproven_index`, `mode_mismatch`, `not_a_place`, `not_assignable`, `exclusive_access`, `handle_copy`, `unhandled_error`, `bad_else`, `void_value`, `unused_result`, `no_type_context`, `variant_data`, `array_length`, `missing_field`, `duplicate_field`, `field_order`, `bad_conversion`, `literal_range`, `type_mismatch`.
+    2. Its body, one statement at a time in source order. For `if`, `while`, `for` and `match`, the statement is the keyword and its header (condition, range, value); the statements inside its blocks, and its arms, are checked afterwards in order. For `together`, the statement is the keyword, where `not_realtime` is checked; then each call is a statement of its own, in order, and `exclusive_access.together` belongs to the later call. For a statement with a handler, the statement is everything before the handler's statements, including `otherwise`; the block's statements are checked afterwards, then, on a `set`, `silent_handler`, then `else_not_ending`. **Of all the errors in one statement, report the one at the smallest position.** When several share a position, report the first in this list: `unreachable_code`, `break_outside`, `unknown_name`, `unknown_module`, `not_public`, `unknown_field`, `unknown_variant`, `reserved_name`, `unknown_word`, `shadowing`, `unknown_type`, `bad_array_size`, `slice_position`, `handle_in_value`, `together_call`, `wrong_arity`, `wrong_label`, `not_callable`, `not_realtime`, `not_indexable`, `unproven_index`, `mode_mismatch`, `not_a_place`, `not_assignable`, `exclusive_access`, `handle_copy`, `unhandled_error`, `bad_else`, `void_value`, `unused_result`, `no_type_context`, `variant_data`, `array_length`, `missing_field`, `duplicate_field`, `field_order`, `bad_conversion`, `literal_range`, `type_mismatch`.
     3. `match` arm rules (`duplicate_arm`, `arm_binding`, `missing_arm`, `match_else`) are checked with the arms, after the arm's values and before its block.
     4. The handle walk (section 11.3).
     5. `unused_variable` and `var_never_assigned`, in declaration order (parameters first).
@@ -981,7 +987,7 @@ The compiler stops at the first error, in this order:
 | names | `unknown_word` `unknown_type` `unknown_name` `unknown_field` `unknown_variant` `shadowing` `unused_variable` `var_never_assigned` `not_assignable` |
 | values | `wrong_arity` `wrong_label` `type_mismatch` `void_value` `unused_result` `literal_range` `no_type_context` `array_length` `missing_field` `field_order` `bad_conversion` `not_callable` `not_indexable` `unproven_index` `variant_data` |
 | modes | `mode_mismatch` `not_a_place` `exclusive_access` `not_realtime` `together_call` |
-| errors | `unhandled_error` `bad_else` `else_not_ending` |
+| errors | `unhandled_error` `bad_else` `else_not_ending` `silent_handler` |
 | handles | `handle_copy` `handle_used_after_close` `handle_not_closed` `handle_maybe_closed` `handle_closed_in_loop` |
 | flow | `unreachable_code` `missing_return` `break_outside` `missing_arm` `duplicate_arm` `match_else` `arm_binding` |
 | program | `missing_main` `bad_main` `recursion` `bad_depth` |
@@ -1001,7 +1007,7 @@ For each function and test, walk the body in source order, keeping a state (live
 - At `return`, `fail`, `break` and `continue`: every handle that is live and declared in a scope this statement leaves (for `return` and `fail`: all of them) is `handle_not_closed` at the keyword. The handle returned by `return name;` is consumed first.
 - At the `end` of a block that doesn't end: every handle declared in that block and still live is `handle_not_closed` at the `end`. For an `if` or `match`, each branch's block ends at the token that follows it: the next `else_if`, `else` or `when`, or the `end`.
 - `together`: walk its calls in order, as if they were call statements one after another.
-- A path ending in a call to `exit` checks nothing.
+- A path ending in a call to `exit` or `trap` checks nothing.
 - The first error found in this walk is reported.
 
 ## 12. Packages and modules
@@ -1156,7 +1162,7 @@ The driver emits the C every time and runs clang only when the build would chang
   | `clock_monotonic_nanoseconds` | `clock_mono_ns` |
   | `sleep_milliseconds` | `sleep_ms` |
 - Inside function bodies, **every line of C** is preceded by its own `#line LINE "PATH"` directive naming the MotL line it comes from: the line of the statement's first token, and for the C lines that evaluate a loop's condition or range, the line of `while` or `for`. (A `#line N` numbers the line after it N, the next N+1, and so on, so one directive per statement would drift.) This is how a debugger stops on MotL lines. `PATH` is the input path as given (single file) or the package directory as given joined with the file's path under it.
-- `print("…")` passes a C string literal and its length: `motl_print("…", N)`. Bytes outside printable ASCII, `"`, `\` and `?` are written as octal escapes `\NNN` (three digits), never `\value`. Non-ASCII code points become their UTF-8 bytes. The same goes for `bytes_of` and for test descriptions.
+- `print("…")` passes a C string literal and its length: `motl_print("…", N)`. `trap(reason: "…")` passes them the same way, then the location of the call's name, as section 10 writes it, as a C string: `motl_trap_reason("…", N, "12:2")`. Bytes outside printable ASCII, `"`, `\` and `?` are written as octal escapes `\NNN` (three digits), never `\value`. Non-ASCII code points become their UTF-8 bytes. The same goes for `bytes_of` and for test descriptions.
 - A string literal that stands for bytes (section 6) becomes a pointer temporary, `const uint8_t *t_0tN = motl_text("…");`, written as for `print`, and its length, `UINT64_C(N)`. `motl_text` gives back the literal's own storage as bytes, so nothing is copied. A C string literal lives as long as the program, so the slice never outlives it. The literal is a call's argument, which the emitted-C checker already allows (section 15.2).
 - A function that says `recurses` (section 8.8) takes one more parameter, after its own and before the pointers a result or a failure comes back through: `uint32_t t_0depth`, the depth of its caller in its cycle, or 0 from outside the cycle. Its body starts with `uint32_t t_0deep = motl_depth_enter(t_0depth, UINT32_C(N));`, where N is its number: the runtime traps `depth` unless `t_0depth` is less than N, and gives `t_0depth` plus 1. Then `if (t_0deep == 0) {`, a return of a zero value, and `}`. That return never runs, since the runtime never gives 0, but clang can't tell, so it never warns that every path calls the function again (`-Winfinite-recursion`). A call to a function of the same cycle passes `t_0deep`; any other call to it passes `UINT32_C(0)`.
 - A `while` condition is evaluated again before every iteration: `while (1) { /* condition */ if (!t_N) break; /* body */ }`.

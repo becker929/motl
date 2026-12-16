@@ -46,6 +46,7 @@ pub const TYPE_CODES: &[&str] = &[
     "unhandled_error",
     "bad_else",
     "else_not_ending",
+    "silent_handler",
     "unreachable_code",
     "missing_return",
     "break_outside",

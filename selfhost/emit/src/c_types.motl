@@ -183,12 +183,14 @@ function define_all
     add(base, multiply(count, 2));
   let next: u64 =
     check.walk at place otherwise
-   return;
+   trap(
+     reason: "the walk has no such place");
   end otherwise
   let done: u64 =
     check.walk at add(place,
     1) otherwise
-   return;
+   trap(
+     reason: "the walk has no such place");
   end otherwise
   let kind: u64 =
     key_kind(edit check, type: next);
@@ -224,11 +226,13 @@ function push_work
    add(base, multiply(count, 2));
  set check.walk at place to
    type otherwise
-  return;
+  trap(
+    reason: "the walk has no room for the C types");
  end otherwise
  set check.walk at add(place, 1) to
    naming.bit(value: done) otherwise
-  return;
+  trap(
+    reason: "the walk has no room for the C types");
  end otherwise
 end function
 
@@ -308,19 +312,23 @@ function reverse_work
     add(base, multiply(high, 2));
   let kept: u64 =
     check.walk at one otherwise
-   return;
+   trap(
+     reason: "the walk has no such place");
   end otherwise
   let moved: u64 =
     check.walk at other otherwise
-   return;
+   trap(
+     reason: "the walk has no such place");
   end otherwise
   set check.walk at one to
     moved otherwise
-   return;
+   trap(
+     reason: "the work list has no such place");
   end otherwise
   set check.walk at other to
     kept otherwise
-   return;
+   trap(
+     reason: "the work list has no such place");
   end otherwise
   set low to add(low, 1);
  end while

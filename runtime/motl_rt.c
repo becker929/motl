@@ -695,6 +695,14 @@ void motl_expect(bool ok, const char *where) {
     _exit(101);
 }
 
+void motl_trap_reason(const char *reason, uint64_t len, const char *where) {
+    expect_head("trap", where);
+    write_err(": ", 2);
+    write_err(reason, (size_t)len);
+    write_err("\n", 1);
+    _exit(101);
+}
+
 void motl_expect_eq_i64(int64_t got, int64_t expected, const char *where) {
     if (got == expected) return;
     expect_head("expect_equal", where);

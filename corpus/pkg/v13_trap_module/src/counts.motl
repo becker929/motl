@@ -1,0 +1,11 @@
+// counts: a count that may not pass
+// its limit.
+public function count_up
+  takes view count: u64, view limit: u64
+  returns u64
+ if greater_or_equal(count, limit) then
+  trap(
+    reason: "the count is at its limit");
+ end if
+ return add(count, 1);
+end function

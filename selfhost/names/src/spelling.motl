@@ -90,7 +90,8 @@ function spell_token
    edit glossary, run, package);
  set check.spelled at token to
    spelled otherwise
-  return;
+  trap(
+    reason: "the spelling table has no such token");
  end otherwise
 end function
 
@@ -365,7 +366,8 @@ public function report_words
    place);
  let spelled: program.spelling =
    check.spelled at whole otherwise
-  return;
+  trap(
+    reason: "the spelling table has no such token");
  end otherwise
  let found: lexer.token =
    program.token_at(edit check,

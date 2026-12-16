@@ -119,7 +119,8 @@ function mark_item
  set found.item to true;
  set now.tokens at now.next to
    found otherwise
-  return;
+  trap(
+    reason: "the token table has no such token");
  end otherwise
 end function
 

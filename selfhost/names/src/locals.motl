@@ -60,7 +60,8 @@ public function bring
   view place: u64
  set check.reach at check.reach_count to
    place otherwise
-  return;
+  trap(
+    reason: "the locals in reach are full");
  end otherwise
  set check.reach_count to
    add(check.reach_count, 1);
@@ -163,7 +164,8 @@ public function flag_read
  set found.read to true;
  set check.locals at place to
    found otherwise
-  return;
+  trap(
+    reason: "the local table has no such local");
  end otherwise
 end function
 
@@ -176,7 +178,8 @@ public function flag_changed
  set found.changed to true;
  set check.locals at place to
    found otherwise
-  return;
+  trap(
+    reason: "the local table has no such local");
  end otherwise
 end function
 

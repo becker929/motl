@@ -59,6 +59,11 @@ pub fn call<'p>(
             }
             Value::Void
         }
+        "trap" => {
+            let reason = string(args, pos)?;
+            let at = m.location(pos, Some(f.module));
+            return Err(Stop::Trap(format!("trap at {at}: {reason}")));
+        }
         "print" => {
             print(m, string(args, pos)?.as_bytes())?;
             Value::Void

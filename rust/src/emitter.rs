@@ -1042,6 +1042,17 @@ impl<'a> Em<'a> {
                 self.line(&format!("motl_print({}, {});", c_string(text), text.len()));
                 none
             }
+            "trap" => {
+                let Some(arg) = self.first(args) else { return none };
+                let ExprKind::Str(text) = &arg.kind else {
+                    // The checker allows only a string here.
+                    self.bug();
+                    return none;
+                };
+                let at = self.location(e.pos);
+                self.line(&format!("motl_trap_reason({}, {}, {at});", c_string(text), text.len()));
+                none
+            }
             "print_i64" | "print_u64" | "print_bool" | "print_f32" | "print_f64" | "exit" | "sleep_milliseconds" => {
                 let Some(arg) = self.first(args) else { return none };
                 let v = self.expr(arg);
@@ -2062,9 +2073,7 @@ fn block_ends(b: &Block) -> bool {
 fn statement_ends(s: &Statement) -> bool {
     match &s.kind {
         StatementKind::Return { .. } | StatementKind::Fail(_) | StatementKind::Break | StatementKind::Continue => true,
-        StatementKind::Call { call, otherwise: None } => {
-            matches!(&call.kind, ExprKind::Call { callee, .. } if callee.root == "exit" && callee.parts.is_empty())
-        }
+        StatementKind::Call { call, otherwise: None } => crate::builtins::is_leaving_call(call),
         StatementKind::If { then, otherwise: Some(o), .. } => {
             block_ends(then)
                 && match o {

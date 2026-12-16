@@ -306,7 +306,8 @@ function flag_live
   view root: u64, view testing: bool
  for item in 0 until check.item_count do
   set check.walk at item to 0 otherwise
-   return;
+   trap(
+     reason: "the walk has no room for the items");
   end otherwise
  end for
  mutable waiting: u64 = 0;
@@ -332,7 +333,8 @@ function flag_live
   let item: u64 =
     check.walk at add(check.item_count,
     waiting) otherwise
-   return;
+   trap(
+     reason: "the walk has no such place");
   end otherwise
   let found: program.item =
     program.item_at(edit check,
@@ -352,11 +354,13 @@ function push_item
   takes edit check: program.checker,
   view waiting: u64, view item: u64
  set check.walk at item to 1 otherwise
-  return;
+  trap(
+    reason: "the walk has no room for the items");
  end otherwise
  set check.walk at add(check.item_count,
    waiting) to item otherwise
-  return;
+  trap(
+    reason: "the walk has no room for the items");
  end otherwise
 end function
 
@@ -726,7 +730,8 @@ function put_constants
  for item in 0 until check.item_count do
   let flag: u64 =
     check.walk at item otherwise
-   return;
+   trap(
+     reason: "the walk has no such place");
   end otherwise
   if equal(flag, 2) then
    let found: program.item =
@@ -908,7 +913,8 @@ function put_test_name
    do
   let letter: u8 =
     check.paths at place otherwise
-   return;
+   trap(
+     reason: "the paths have no such byte");
   end otherwise
   writing.put_c_letter(edit check,
     edit out, where, letter);

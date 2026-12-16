@@ -323,6 +323,7 @@ rate: how many samples are taken each second
 raw: not yet processed
 read: take bytes in from a file or connection
 realtime: able to run on an audio thread, never waiting for the system
+reason: the words that say why something happened
 receive: take the next message that was sent
 record: a struct value with named fields
 record: keep sound or data so it can be played back later
@@ -423,6 +424,7 @@ tool: a program or function used to make or change something
 tools: more than one tool
 top: the highest part
 total: a running sum
+trap: end the program at once, with status 101
 true: the bool value that is not false
 truncate: converting by dropping what does not fit
 twice: two times

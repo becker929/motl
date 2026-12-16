@@ -29,7 +29,8 @@ public function show_tree
   set count to subtract(count, 1);
   let next: waiting =
     stack at count otherwise
-   return;
+   trap(
+     reason: "the stack has no such place");
   end otherwise
   let shown: nodes.node =
     nodes.node_at(tree,
@@ -57,7 +58,8 @@ function push
  end if
  set stack at count to
    make waiting(place, depth) otherwise
-  return;
+  trap(
+    reason: "the stack of nodes is full");
  end otherwise
  set count to add(count, 1);
 end function

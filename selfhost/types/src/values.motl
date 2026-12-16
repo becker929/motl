@@ -53,11 +53,13 @@ public function add_local
    multiply(check.typed_count, 2);
  set check.local_types at place to
    name otherwise
-  return;
+  trap(
+    reason: "the local types are full");
  end otherwise
  set check.local_types at add(place,
    1) to type otherwise
-  return;
+  trap(
+    reason: "the local types are full");
  end otherwise
  set check.typed_count to
    add(check.typed_count, 1);
@@ -109,7 +111,8 @@ public function keep_type
    add(here.nodes, convert node to u64);
  set check.node_types at whole to
    type otherwise
-  return;
+  trap(
+    reason: "the node types have no such node");
  end otherwise
 end function
 
@@ -1376,6 +1379,21 @@ function count_from
   set child to here.next;
  end while
  return count;
+end function
+
+// Whether found, of module owner, is a
+// call of `exit` or `trap`, which end
+// the program (SPEC.md section 8.4).
+public function is_leaving_call
+  takes edit check: program.checker,
+  view owner: u64,
+  view found: nodes.node returns bool
+ if is_call_of(edit check, owner, found,
+   word: "trap") then
+  return true;
+ end if
+ return is_call_of(edit check, owner,
+   found, word: "exit");
 end function
 
 // Whether found, of module owner, is a
@@ -3848,7 +3866,7 @@ function special_call
   else
  end match
  match index
-  when 0, 1, 2, 4, 5 then
+  when 0, 1, 2, 4, 5, 15 then
    calls.no_modes(edit check, who,
      count: given);
   else
@@ -3869,6 +3887,8 @@ function special_call
   when 6 then
    return take_call(edit check, who,
      expected);
+  when 15 then
+   return trap_call(edit check, who);
   else
  end match
  return queue_call(edit check, who,
@@ -3882,7 +3902,7 @@ end function
 function special_after_count
   takes view index: u64 returns u64
  match index
-  when 0, 3 then
+  when 0, 3, 15 then
    return store.void_type;
   when 2 then
    return store.bool_type;
@@ -3895,10 +3915,10 @@ end function
 
 // The built-ins special_call knows, in
 // its order: then the queue's and the
-// table's.
+// table's, then trap.
 constant special_names: array of u8 =
   bytes_of(
-  text: "print length is_some swap_elements bytes_of fill region_take queue_create queue_send queue_receive queue_release table_create table_put table_find table_release");
+  text: "print length is_some swap_elements bytes_of fill region_take queue_create queue_send queue_receive queue_release table_create table_put table_find table_release trap");
 
 // Whether an argument of length,
 // is_some, swap_elements or fill, by
@@ -4155,6 +4175,32 @@ function bytes_value
  end if
  return store.array_of(edit check, size,
    element: store.u8_type);
+end function
+
+// `trap(reason: "...")`: a string, and
+// nothing else, as for bytes_of.
+function trap_call
+  takes edit check: program.checker,
+  view who: calls.called returns u64
+  recurses value_depth
+ let value: nodes.node_id =
+   argument_value(edit check,
+   found: who.call, place: 0);
+ let here: nodes.node =
+   program.node_of(edit check,
+   place: value);
+ if equal(here.kind,
+   nodes.node_kind.string) then
+  keep_type(edit check, node: value,
+    type: store.text_type);
+  return store.void_type;
+ end if
+ let type: u64 =
+   value_of(edit check, node: value,
+   expected: store.void_type);
+ first_mismatch(edit check, who,
+   phrase: "a string", type);
+ return store.void_type;
 end function
 
 // `fill(value)`: the array expected.

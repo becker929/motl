@@ -96,6 +96,10 @@ void motl_expect(bool ok, const char *where);
 void motl_expect_eq_i64(int64_t got, int64_t expected, const char *where);
 void motl_expect_eq_u64(uint64_t got, uint64_t expected, const char *where);
 void motl_expect_eq_bool(bool got, bool expected, const char *where);
+/* trap(reason: "..."): flushes stdout, writes "trap: trap at WHERE: REASON"
+ * and a newline to stderr, and exits with status 101 (SPEC.md section 10).
+ * `reason` is the string's `len` bytes. */
+__attribute__((noreturn)) void motl_trap_reason(const char *reason, uint64_t len, const char *where);
 
 /* Bounds. Each returns its first argument, or traps "bounds". */
 static inline uint64_t motl_check_index(uint64_t index, uint64_t len) {

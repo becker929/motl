@@ -1798,7 +1798,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "unhandled_error",
         message: r#"`${name}` can fail with ${type}, and this call doesn't handle it."#,
-        help: r#"Every error is handled where it happens: `${name}(...) otherwise ...`. The handler must leave: `return`, `fail`, `break`, `continue` or `exit`."#,
+        help: r#"Every error is handled where it happens: `${name}(...) otherwise ...`. The handler must leave: `return`, `fail`, `break`, `continue`, `exit` or `trap`."#,
         names: false,
     },
     Template {
@@ -1822,7 +1822,13 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "else_not_ending",
         message: r#"This `otherwise` block can reach its end."#,
-        help: r#"The code after it runs only when nothing went wrong, so the block must leave: end it with `return`, `fail`, `break`, `continue` or `exit(code: ...)`."#,
+        help: r#"The code after it runs only when nothing went wrong, so the block must leave: end it with `return`, `fail`, `break`, `continue`, `exit(code: ...)` or `trap(reason: "...")`."#,
+        names: false,
+    },
+    Template {
+        key: "silent_handler",
+        message: r#"This handler drops the write and returns as if nothing went wrong."#,
+        help: r#"A dropped write must say so. End the program and say why, `trap(reason: "the list is full");`, or `fail` with an error the caller handles, or handle it."#,
         names: false,
     },
     Template {
@@ -2080,7 +2086,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "unreachable_code",
         message: r#"This statement can never run."#,
-        help: r#"The code before it always leaves, by `return`, `fail`, `break`, `continue` or `exit`. Delete it or move it above."#,
+        help: r#"The code before it always leaves, by `return`, `fail`, `break`, `continue`, `exit` or `trap`. Delete it or move it above."#,
         names: false,
     },
     Template {

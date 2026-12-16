@@ -1,0 +1,37 @@
+// expect: exit 0
+// trap leaves a block as exit does: a
+// handler may end with it, and so may a
+// function with a result. A realtime
+// function may trap.
+function first_of
+  takes view values: slice of u64
+  returns u64
+ let place: u64 = 0;
+ if less(place, length(values)) then
+  return values at place;
+ end if
+ trap(reason: "no values");
+end function
+
+realtime function half
+  takes view value: u64 returns u64
+ if equal(remainder(value, 2), 1) then
+  trap(reason: "an odd value");
+ end if
+ return divide_truncate(value, 2);
+end function
+
+function main
+ let values: array 3 of u64 =
+   array(4, 5, 6);
+ print_u64(value: first_of(values));
+ print(text: "\n");
+ let found: optional u64 = some 7;
+ let seven: u64 = found otherwise
+  trap(reason: "nothing found");
+ end otherwise
+ print_u64(value: seven);
+ print(text: "\n");
+ print_u64(value: half(value: 8));
+ print(text: "\n");
+end function

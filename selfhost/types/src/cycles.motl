@@ -159,7 +159,8 @@ function put
   view place: u64, view value: u64
  set check.node_types at place to
    value otherwise
-  return;
+  trap(
+    reason: "the node types have no such node");
  end otherwise
 end function
 
