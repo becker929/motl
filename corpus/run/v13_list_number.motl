@@ -1,0 +1,99 @@
+// expect: exit 0
+// A list of a number type is one C
+// type wherever it is written: in a
+// struct's fields, in a body, in
+// parameters, and beside a list of its
+// base.
+number place_id is u32
+
+struct holder
+ edit places: list of place_id
+ seen: list of place_id
+end struct
+
+function main
+ mutable memory: region =
+   region_create(bytes: 0) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable places: list of place_id =
+   list_create(edit memory);
+ mutable seen: list of place_id =
+   list_create(edit memory);
+ mutable bases: list of u32 =
+   list_create(edit memory);
+ add_count(edit items: places,
+   count: 4);
+ add_count(edit items: seen, count: 2);
+ list_add(edit items: bases,
+   value: 9) otherwise
+  exit(code: 3);
+ end otherwise
+ if true then
+  mutable hold: holder =
+    make holder(edit places, seen);
+  add_seen(edit hold);
+  show(items: hold.places);
+ end if
+ print_u64(
+   value: sum(
+   values: places from 1 until 4));
+ print(text: "\n");
+ print_u64(
+   value: list_length(items: bases));
+ print(text: "\n");
+ region_release(sink memory);
+end function
+
+// Adds count places, from 0.
+function add_count
+  takes edit items: list of place_id,
+  view count: u64
+ for place in 0 until count do
+  let value: place_id =
+    convert place to place_id;
+  list_add(edit items, value) otherwise
+   trap(reason: "no room");
+  end otherwise
+ end for
+end function
+
+// Adds each place seen to the places.
+function add_seen
+  takes edit hold: holder
+ let count: u64 =
+   list_length(items: hold.seen);
+ for place in 0 until count do
+  let value: place_id =
+    hold.seen at place;
+  list_add(edit items: hold.places,
+    value) otherwise
+   trap(reason: "no room");
+  end otherwise
+ end for
+end function
+
+// Prints every place of the list.
+function show
+  takes view items: list of place_id
+ for place in 0 until list_length(
+   items) do
+  let value: place_id = items at place;
+  print_u64(
+    value: convert value to u64);
+  print(text: " ");
+ end for
+ print(text: "\n");
+end function
+
+// The sum of the places.
+function sum
+  takes view values: slice of place_id
+  returns u64
+ mutable total: u64 = 0;
+ for value in values do
+  set total to
+    add(total, convert value to u64);
+ end for
+ return total;
+end function

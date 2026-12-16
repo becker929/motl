@@ -59,21 +59,108 @@ function key_kind
  return none;
 end function
 
-// The key of type, of kind.
+// The key of type, of kind. It holds
+// no number types, only their bases.
 function key_of
-  takes view types: program.type_part,
+  takes edit types: program.type_part,
   view type: u64,
   view kind: program.key_kind
   returns u64
  if equal(kind,
    program.key_kind.slice_key) then
-  return store.element_of(types, type);
+  let element: u64 =
+    store.element_of(types, type);
+  return plain_key(edit types,
+    type: element);
  end if
  if equal(kind,
    program.key_kind.list_key) then
-  return store.inner_of(types, type);
+  let inner: u64 =
+    store.inner_of(types, type);
+  return plain_key(edit types,
+    type: inner);
  end if
- return type;
+ return plain_key(edit types, type);
+end function
+
+// Type with each number type in it made
+// its base, as rust/src/types.rs
+// `plain` makes it. A key is plain, so
+// `list of place_id` is one C type
+// wherever it is written. Arrays,
+// slices, optionals, lists, queues and
+// tables hold one type each, so a
+// number type deep in them is at the
+// bottom of a chain. The chain is made
+// again from the bottom up.
+function plain_key
+  takes edit types: program.type_part,
+  view type: u64 returns u64
+ mutable depth: u64 = 0;
+ mutable bottom: u64 = type;
+ while holds_one(types, type: bottom) do
+  set bottom to
+    store.inner_of(types, type: bottom);
+  set depth to add(depth, 1);
+ end while
+ if not(
+   store.is_number_type(types,
+   type: bottom)) then
+  return type;
+ end if
+ mutable made: u64 =
+   naming.plain(types, type: bottom);
+ while greater(depth, 0) do
+  set depth to subtract(depth, 1);
+  mutable outer: u64 = type;
+  mutable step: u64 = 0;
+  while less(step, depth) do
+   set outer to
+     store.inner_of(types, type: outer);
+   set step to add(step, 1);
+  end while
+  set made to hold_again(edit types,
+    outer, inner: made);
+ end while
+ return made;
+end function
+
+// Whether type holds one type inside
+// it: an array, a slice, an optional, a
+// list, a queue or a table.
+function holds_one
+  takes view types: program.type_part,
+  view type: u64 returns bool
+ match store.form_of(types, type)
+  when program.type_form.array_form,
+    program.type_form.slice_form,
+    program.type_form.optional_form,
+    program.type_form.list_form,
+    program.type_form.queue_form,
+    program.type_form.table_form then
+   return true;
+  else
+ end match
+ return false;
+end function
+
+// The type outer is, holding inner in
+// place of what it holds.
+function hold_again
+  takes edit types: program.type_part,
+  view outer: u64, view inner: u64
+  returns u64
+ let form: program.type_form =
+   store.form_of(types, type: outer);
+ if equal(form,
+   program.type_form.array_form) then
+  let size: u64 =
+    store.size_of(types, type: outer);
+  return store.array_of(edit types,
+    size, element: inner);
+ end if
+ return store.holding(edit types, form,
+   inner);
 end function
 
 // The index in the name of the type
@@ -140,9 +227,9 @@ public function put_c_type
   recurses type_depth
  define_all(source, names, edit types,
    edit output, edit out, type, spot);
- put_type_name(source, names, types,
-   edit output, edit out, where, type,
-   spot);
+ put_type_name(source, names,
+   edit types, edit output, edit out,
+   where, type, spot);
 end function
 
 // Defines type and every type it needs,
@@ -198,7 +285,8 @@ function define_next
   return;
  end otherwise
  let key: u64 =
-   key_of(types, type: next.type, kind);
+   key_of(edit types, type: next.type,
+   kind);
  let known: optional u64 =
    number_of(output, kind, key);
  if is_some(value: known) then
@@ -407,9 +495,9 @@ function define
     value: next_index(output));
   writing.put(edit output, edit out,
     where, bytes: " { ");
-  put_type_name(source, names, types,
-    edit output, edit out, where,
-    type: inner, spot);
+  put_type_name(source, names,
+    edit types, edit output, edit out,
+    where, type: inner, spot);
   writing.put(edit output, edit out,
     where, bytes: " e[");
   writing.put_number(edit output,
@@ -427,9 +515,9 @@ function define
     value: next_index(output));
   writing.put(edit output, edit out,
     where, bytes: " { bool has; ");
-  put_type_name(source, names, types,
-    edit output, edit out, where,
-    type: inner, spot);
+  put_type_name(source, names,
+    edit types, edit output, edit out,
+    where, type: inner, spot);
   writing.put(edit output, edit out,
     where, bytes: " value; };\n");
  end if
@@ -442,9 +530,9 @@ function define
     value: next_index(output));
   writing.put(edit output, edit out,
     where, bytes: " { const ");
-  put_type_name(source, names, types,
-    edit output, edit out, where,
-    type: inner, spot);
+  put_type_name(source, names,
+    edit types, edit output, edit out,
+    where, type: inner, spot);
   writing.put(edit output, edit out,
     where,
     bytes: " *p; uint64_t n; };\n");
@@ -461,9 +549,9 @@ function define
     value: next_index(output));
   writing.put(edit output, edit out,
     where, bytes: " { ");
-  put_type_name(source, names, types,
-    edit output, edit out, where,
-    type: inner, spot);
+  put_type_name(source, names,
+    edit types, edit output, edit out,
+    where, type: inner, spot);
   writing.put(edit output, edit out,
     where,
     bytes: " *p; uint64_t n; uint64_t room; motl_region *memory; };\n");
@@ -488,7 +576,7 @@ function define
  end if
  _ =
    add_entry(edit output, kind,
-   key: key_of(types, type, kind));
+   key: key_of(edit types, type, kind));
 end function
 
 // A struct's definition: each field's C
@@ -572,9 +660,9 @@ function define_struct
     writing.put(edit output, edit out,
       where, bytes: "const ");
    end if
-   put_type_name(source, names, types,
-     edit output, edit out, where,
-     type: field_type, spot);
+   put_type_name(source, names,
+     edit types, edit output, edit out,
+     where, type: field_type, spot);
    writing.put(edit output, edit out,
      where, bytes: " *");
   else_if changing_field then
@@ -587,9 +675,9 @@ function define_struct
    writing.put(edit output, edit out,
      where, bytes: " ");
   else
-   put_type_name(source, names, types,
-     edit output, edit out, where,
-     type: field_type, spot);
+   put_type_name(source, names,
+     edit types, edit output, edit out,
+     where, type: field_type, spot);
    writing.put(edit output, edit out,
      where, bytes: " ");
   end if
@@ -632,7 +720,7 @@ end function
 function put_type_name
   takes view source: program.source_part,
   view names: program.name_part,
-  view types: program.type_part,
+  edit types: program.type_part,
   edit output: program.output_part,
   edit out: writing.emitter,
   view where: writing.part,
@@ -665,7 +753,7 @@ function put_type_name
   return;
  end if
  let key: u64 =
-   key_of(types, type, kind);
+   key_of(edit types, type, kind);
  let numbered: u64 =
    number_of(output, kind,
    key) otherwise
@@ -718,10 +806,12 @@ public function put_slice_type
     element), spot);
   return;
  end if
+ let key: u64 =
+   plain_key(edit types, type: element);
  let known: optional u64 =
    number_of(output,
    kind: program.key_kind.changing_key,
-   key: element);
+   key);
  mutable numbered: u64 = 0;
  if is_some(value: known) then
   set numbered to known otherwise
@@ -764,16 +854,18 @@ function define_changing
    value: next_index(output));
  writing.put(edit output, edit out,
    where: types_part, bytes: " { ");
- put_type_name(source, names, types,
-   edit output, edit out,
+ put_type_name(source, names,
+   edit types, edit output, edit out,
    where: types_part, type: element,
    spot);
  writing.put(edit output, edit out,
    where: types_part,
    bytes: " *p; uint64_t n; };\n");
+ let key: u64 =
+   plain_key(edit types, type: element);
  return add_entry(edit output,
    kind: program.key_kind.changing_key,
-   key: element);
+   key);
 end function
 
 // The item a struct or choice type is.
@@ -878,12 +970,12 @@ function define_choice
   if with_data then
    writing.put(edit output, edit out,
      where, bytes: " ");
-   put_type_name(source, names, types,
-     edit output, edit out, where,
-     type: store.data_type(edit types,
-     item,
-     variant: convert variant to u64),
-     spot);
+   let data: u64 =
+     store.data_type(edit types, item,
+     variant: convert variant to u64);
+   put_type_name(source, names,
+     edit types, edit output, edit out,
+     where, type: data, spot);
    writing.put(edit output, edit out,
      where, bytes: " d_");
    writing.put_run(source, edit output,
