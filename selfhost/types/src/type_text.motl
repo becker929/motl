@@ -47,6 +47,9 @@ public function put_type
   when program.type_form.table_form then
    errors.put_bytes(edit check,
      bytes: "table of ");
+  when program.type_form.list_form then
+   errors.put_bytes(edit check,
+     bytes: "list of ");
   else
    put_plain(edit check, found);
    return;

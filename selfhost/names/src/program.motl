@@ -318,6 +318,7 @@ public choice type_form
  optional_form
  queue_form
  table_form
+ list_form
  struct_form
  choice_form
  number_form

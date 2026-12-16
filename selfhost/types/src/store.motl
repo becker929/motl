@@ -529,6 +529,20 @@ public function element_of
  return none_here;
 end function
 
+// The element of an array, a slice or a
+// list, which an index or a slice part
+// reaches; or none_here.
+public function part_of
+  takes edit check: program.checker,
+  view type: u64 returns u64
+ if is_form(edit check, type,
+   form: program.type_form.list_form)
+   then
+  return inner_of(edit check, type);
+ end if
+ return element_of(edit check, type);
+end function
+
 // The type inside type: an array's or
 // a slice's element, or what an
 // optional, a queue or a table holds.

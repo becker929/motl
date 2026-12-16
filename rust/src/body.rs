@@ -3693,8 +3693,8 @@ impl<'a> Fx<'a> {
                 };
                 return err(key, local.pos, &[n]);
             }
-            // a slice from a region changes through its elements
-            if local.kind == LocalKind::Var && !local.changed && !matches!(local.ty, Type::Slice(_)) {
+            // a slice from a region, or a list, changes through its elements
+            if local.kind == LocalKind::Var && !local.changed && !matches!(local.ty, Type::Slice(_) | Type::List(_)) {
                 return err("var_never_assigned", local.pos, &[n, ("t", &local.ty_text)]);
             }
         }

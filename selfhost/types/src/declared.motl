@@ -101,7 +101,7 @@ function check_fields
 end function
 
 // A field marked `edit` must be a
-// slice.
+// slice or a list.
 function check_mark
   takes edit check: program.checker,
   view found: nodes.node
@@ -116,8 +116,11 @@ function check_mark
  let type: nodes.node =
    program.node_of(edit check,
    place: found.last);
- if equal(type.kind,
-   nodes.node_kind.slice_type) then
+ if or(
+   equal(type.kind,
+   nodes.node_kind.slice_type),
+   equal(type.kind,
+   nodes.node_kind.list_type)) then
   return;
  end if
  errors.clear(edit check);

@@ -673,7 +673,8 @@ end function
 
 // The proof that the index known by key
 // is less than found: a whole number,
-// or `length(values: V)`.
+// `length(values: V)` or
+// `list_length(items: V)`.
 function add_one_bound
   takes edit check: program.checker,
   view key: program.range,
@@ -690,9 +691,14 @@ function add_one_bound
     edit check, found));
   return;
  end if
+ // `list_length(items: L)` is a bound
+ // of L too (SPEC.md section 9.11).
  if not(
+   or(
    is_built_in(edit check, found,
-   word: "length")) then
+   word: "length"),
+   is_built_in(edit check, found,
+   word: "list_length"))) then
   return;
  end if
  if not_equal(

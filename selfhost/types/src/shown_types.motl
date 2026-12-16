@@ -128,6 +128,7 @@ function is_type
     nodes.node_kind.optional_type,
     nodes.node_kind.queue_type,
     nodes.node_kind.table_type,
+    nodes.node_kind.list_type,
     nodes.node_kind.named_type then
    return true;
   else

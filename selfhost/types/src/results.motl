@@ -50,6 +50,7 @@ public choice value_place
  sliced
  owned
  handle_call
+ listed
 end choice
 
 // The calls of the value at node, which
@@ -98,6 +99,9 @@ public function check_held
     equal(held, value_place.taken)),
     taken: equal(held,
     value_place.taken));
+  check_listed(edit check, found,
+    in_list: equal(held,
+    value_place.listed));
  end if
  if equal(found.kind,
    nodes.node_kind.path) then
@@ -204,6 +208,32 @@ function check_made
  errors.clear(edit check);
  errors.report(edit check,
    key: "slice_position.take",
+   place: callee.start);
+end function
+
+// list_create where no `mutable`
+// declared as a list holds it:
+// slice_position.list_create (SPEC.md
+// section 9.11).
+function check_listed
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view in_list: bool
+ if in_list then
+  return;
+ end if
+ if not(
+   values.is_call_of(edit check,
+   owner: check.module, found,
+   word: "list_create")) then
+  return;
+ end if
+ let callee: nodes.node =
+   program.node_of(edit check,
+   place: found.first);
+ errors.clear(edit check);
+ errors.report(edit check,
+   key: "slice_position.list_create",
    place: callee.start);
 end function
 
@@ -410,6 +440,8 @@ function check_inside
      handled: false);
    check_made(edit check, found: here,
      top_held: false, taken: false);
+   check_listed(edit check, found: here,
+     in_list: false);
   end if
   check_inside(edit check, found: here);
   set child to here.next;
@@ -824,10 +856,13 @@ function check_realtime
   return;
  end if
  if or(
+   or(
    starts_with(edit check, run,
    word: "region_"),
    starts_with(edit check, run,
-   word: "queue_")) then
+   word: "queue_")),
+   starts_with(edit check, run,
+   word: "list_")) then
   report_call(edit check, callee,
     key: "not_realtime.memory");
  else_if listed(edit check,
@@ -1076,7 +1111,7 @@ end function
 // nothing.
 constant void_names: array of u8 =
   bytes_of(
-  text: "print swap_elements queue_send queue_release table_put table_release trap");
+  text: "print swap_elements queue_send queue_release table_put table_release trap list_add list_shorten");
 
 // key, with the value `name`: the
 // callee, at the callee.
