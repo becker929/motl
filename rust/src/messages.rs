@@ -370,7 +370,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "bad_string.not_nfc",
         message: r#"This string isn't in NFC form: ${U} combines with what comes before it."#,
-        help: r#"Write the combined character as one code point instead: for é, `\u{e9}`, not `e\u{301}`."#,
+        help: r#"Write the combined character as one code point instead: `\u{e9}`, not `e\u{301}`."#,
         names: false,
     },
     Template {
@@ -1774,7 +1774,55 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "not_constant",
         message: r#"A constant's value must be written out, and this is computed."#,
-        help: r#"Constants hold literals: numbers, `true`/`false`, choice variants, `bytes_of(text: "...")`, and arrays and structs of these. Compute values inside a function instead."#,
+        help: r#"Constants hold literals: numbers, `true`/`false`, choice variants, `bytes_of(text: "...")`, `bytes_of(file: "...")`, and arrays and structs of these. Compute values inside a function instead."#,
+        names: false,
+    },
+    Template {
+        key: "data_file.place",
+        message: r#"A data file can only be read as a constant's value."#,
+        help: r#"The file is read when the program is built. Name its bytes once, at the top of a module: `constant words: array of u8 = bytes_of(file: "data/words.txt");`."#,
+        names: false,
+    },
+    Template {
+        key: "data_file.single",
+        message: r#"Only a package can read a data file, and this is a single file."#,
+        help: r#"Make a package: a folder with `motl.toml` and `src/main.motl`. List the folder of data files in it: `data = ["data"]`."#,
+        names: false,
+    },
+    Template {
+        key: "data_file.bad_path",
+        message: r#"`${path}` is not a path to a data file."#,
+        help: r#"Name the file from the package's folder, like `"data/words.txt"`: lowercase letters, digits, `_`, `-` and `.`, with `/` between folders. Any `..`, for the folder above, comes first: `"../../lexicon/core.txt"`."#,
+        names: false,
+    },
+    Template {
+        key: "data_file.not_listed",
+        message: r#"`${path}` is not in a folder listed in `data`."#,
+        help: r#"List its folder in `motl.toml`, like `data = ["data"]`. A package reads only the folders it lists, and the folders inside them."#,
+        names: false,
+    },
+    Template {
+        key: "data_file.missing",
+        message: r#"There is no file `${path}` to read."#,
+        help: r#"Check the path: it starts from the folder of this package's `motl.toml`."#,
+        names: false,
+    },
+    Template {
+        key: "data_file.too_big",
+        message: r#"`${path}` has ${size} bytes, more than the 16777216 a data file may have."#,
+        help: r#"Split the data into smaller files, each with its own constant."#,
+        names: false,
+    },
+    Template {
+        key: "data_file.not_text",
+        message: r#"`${path}` has a byte that is not plain text at line ${line}, column ${column}."#,
+        help: r#"A data file holds printable ASCII and newlines only. Write a tab as spaces, save the file with `\n` line ends, and spell other characters out."#,
+        names: false,
+    },
+    Template {
+        key: "data_file.final_newline",
+        message: r#"`${path}` doesn't end with a newline."#,
+        help: r#"End the file's last line with a newline, as a source file's."#,
         names: false,
     },
     Template {
@@ -1942,13 +1990,13 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "bad_config.unknown_key",
         message: r#"`${key}` is not a setting."#,
-        help: r#"The settings are `name`, `kind`, `stack_budget`, `lexicons` and, for a package that uses others, `uses`, in that order."#,
+        help: r#"The settings are `name`, `kind`, `stack_budget`, `lexicons`, and, when needed, `uses` and `data`, in that order."#,
         names: false,
     },
     Template {
         key: "bad_config.order",
         message: r#"Expected `${expected_key}` here, found `${key}`."#,
-        help: r#"The settings are `name`, `kind`, `stack_budget`, `lexicons` and, for a package that uses others, `uses`, in that order, each once."#,
+        help: r#"The settings are `name`, `kind`, `stack_budget`, `lexicons`, and, when needed, `uses` and `data`, in that order, each once."#,
         names: false,
     },
     Template {
@@ -2069,6 +2117,30 @@ pub const TEMPLATES: &[Template] = &[
         key: "bad_config.uses_module",
         message: r#"The module `${module}` starts with `${name}`, the name of a package this one uses."#,
         help: r#"A used package's modules are named after it, like `${name}.parser`. Rename the folder or file of this package's module."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.data",
+        message: r#"`data` must be a list of folders in quotes."#,
+        help: r#"Name each folder of data files from this package's folder, like `data = ["data"]` or `data = ["../../lexicon"]`. Each part of the path is a name or `..`, separated by `/`."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.data_twice",
+        message: r#"`${folder}` is listed twice."#,
+        help: r#"List each folder once."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.data_missing",
+        message: r#"There is no folder `${folder}`."#,
+        help: r#"Each entry of `data` is a folder of data files. Check the path: it starts from this package's folder."#,
+        names: false,
+    },
+    Template {
+        key: "bad_config.data_not_folder",
+        message: r#"`${folder}` is a file, not a folder."#,
+        help: r#"List the folder that holds the data files, like `data = ["data"]`, and name each file in `bytes_of(file: "data/words.txt")`."#,
         names: false,
     },
     Template {

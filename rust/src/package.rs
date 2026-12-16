@@ -4,7 +4,8 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use crate::check::ModInfo;
+use crate::ast::{Expr, ExprId, ExprKind};
+use crate::check::{DataError, ModInfo};
 use crate::error::{CompileError, Pos, Result};
 use crate::lexer::KEYWORDS;
 
@@ -19,15 +20,21 @@ pub struct Config {
     /// The folders of the packages it uses (SPEC.md section 12.4), as
     /// written, each with the position of its opening quote.
     pub uses: Vec<(String, Pos)>,
+    /// The folders of data files it may read (SPEC.md section 12.5), as
+    /// written, each with the position of its opening quote.
+    pub data: Vec<(String, Pos)>,
 }
 
 /// A single file's stack budget (SPEC.md section 15.1).
 pub const SINGLE_FILE_STACK_BUDGET: u64 = 1_048_576;
 
-const KEYS: [&str; 5] = ["name", "kind", "stack_budget", "lexicons", "uses"];
+const KEYS: [&str; 6] = ["name", "kind", "stack_budget", "lexicons", "uses", "data"];
 
-/// How many keys every `motl.toml` has: `uses` may be left out.
+/// How many keys every `motl.toml` has: `uses` and `data` may be left out.
 const REQUIRED_KEYS: usize = 4;
+
+/// The most bytes a data file may have (SPEC.md section 12.5).
+const DATA_FILE_ROOM: u64 = 16_777_216;
 
 /// Texts that stand in for files on disk, by path: the language server's
 /// unsaved documents.
@@ -83,12 +90,14 @@ pub fn config_text(bytes: &[u8], building: bool) -> Result<Config> {
         return Err(at(source.pos(i), "bad_whitespace.tab", &[]));
     }
     let text: String = source.chars.iter().collect();
-    let mut seen = 0;
+    // The place in KEYS of the first key that may come next.
+    let mut next = 0;
     let mut program = true;
     let mut name = String::new();
     let mut name_pos = Pos::START;
     let mut stack_budget = SINGLE_FILE_STACK_BUDGET;
     let mut uses = Vec::new();
+    let mut data = Vec::new();
     for (n, line) in text.split('\n').enumerate() {
         let line_no = u32::try_from(n).map_or(u32::MAX, |n| n.saturating_add(1));
         if line.is_empty() || line.starts_with('#') {
@@ -104,10 +113,13 @@ pub fn config_text(bytes: &[u8], building: bool) -> Result<Config> {
         if !KEYS.contains(&key) {
             return Err(at(start, "bad_config.unknown_key", &[("key", key)]));
         }
-        let Some(&expected_key) = KEYS.get(seen) else {
+        let Some(&expected_key) = KEYS.get(next) else {
             return Err(at(start, "bad_config.line", &[]));
         };
-        if key != expected_key {
+        // A key left out may only be one of the last, which may be.
+        let place = KEYS.iter().position(|k| *k == key).unwrap_or(KEYS.len());
+        let in_order = if next < REQUIRED_KEYS { place == next } else { place >= next };
+        if !in_order {
             return Err(at(start, "bad_config.order", &[("expected_key", expected_key), ("key", key)]));
         }
         let value_pos = Pos { line: line_no, col: col_after(key, 4) };
@@ -121,7 +133,8 @@ pub fn config_text(bytes: &[u8], building: bool) -> Result<Config> {
                 name_pos = Pos { line: line_no, col: value_pos.col.saturating_add(1) };
             }
             "lexicons" => lexicons(value, value_pos)?,
-            "uses" => uses = uses_list(value, value_pos)?,
+            "uses" => uses = folder_list(value, value_pos, "bad_config.uses", "bad_config.uses_twice")?,
+            "data" => data = folder_list(value, value_pos, "bad_config.data", "bad_config.data_twice")?,
             "kind" => match value {
                 "\"program\"" => program = true,
                 "\"library\"" => {
@@ -141,12 +154,12 @@ pub fn config_text(bytes: &[u8], building: bool) -> Result<Config> {
                 }
             }
         }
-        seen += 1;
+        next = place + 1;
     }
-    if let Some(expected_key) = KEYS.get(seen).filter(|_| seen < REQUIRED_KEYS) {
+    if let Some(expected_key) = KEYS.get(next).filter(|_| next < REQUIRED_KEYS) {
         return Err(at(source.end_pos(), "bad_config.missing_key", &[("expected_key", expected_key)]));
     }
-    Ok(Config { program, name, name_pos, stack_budget, uses })
+    Ok(Config { program, name, name_pos, stack_budget, uses, data })
 }
 
 /// The entries of a list value, `[]` or `["a", "b"]`: each entry's offset
@@ -174,9 +187,10 @@ fn quoted_list(value: &str, allowed: impl Fn(u8) -> bool) -> Option<Vec<(usize, 
     Some(entries)
 }
 
-/// The `uses` value (SPEC.md section 12.1): `[]` or `["../front"]`.
-fn uses_list(value: &str, value_pos: Pos) -> Result<Vec<(String, Pos)>> {
-    let bad = || at(value_pos, "bad_config.uses", &[]);
+/// The `uses` or `data` value (SPEC.md section 12.1): `[]` or
+/// `["../front"]`. `shape` and `twice` are the keys of its errors.
+fn folder_list(value: &str, value_pos: Pos, shape: &str, twice: &str) -> Result<Vec<(String, Pos)>> {
+    let bad = || at(value_pos, shape, &[]);
     let folder = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'.' | b'/');
     let entries = quoted_list(value, folder).ok_or_else(bad)?;
     let mut out: Vec<(String, Pos)> = Vec::new();
@@ -189,7 +203,7 @@ fn uses_list(value: &str, value_pos: Pos) -> Result<Vec<(String, Pos)>> {
         let col = u32::try_from(offset).map_or(u32::MAX, |s| value_pos.col.saturating_add(s));
         let pos = Pos { line: value_pos.line, col };
         if out.iter().any(|(f, _)| f == entry) {
-            return Err(at(pos, "bad_config.uses_twice", &[("folder", entry)]));
+            return Err(at(pos, twice, &[("folder", entry)]));
         }
         out.push((entry.to_string(), pos));
     }
@@ -398,6 +412,7 @@ pub fn module(bytes: &[u8], path: String, file: Option<String>, line_path: Strin
         package: 0,
         prefix: String::new(),
         used_packages: Vec::new(),
+        data: HashMap::new(),
     })
 }
 
@@ -439,6 +454,8 @@ struct Pkg {
     uses: Vec<usize>,
     /// Its modules: (path in the package, file under `src/`).
     modules: Vec<(String, String)>,
+    /// Its folders of data files, as `motl.toml` writes them.
+    data: Vec<String>,
 }
 
 struct Loader<'a> {
@@ -512,6 +529,7 @@ impl Loader<'_> {
         }
         let building = first && self.building;
         let cfg = config(&dir, building, self.source).map_err(|e| Self::moved(rel, e))?;
+        self.data_folders(rel, &cfg.data)?;
         crate::words::name_package(&cfg.name);
         glossary(&dir, self.source).map_err(|e| Self::moved(rel, e))?;
         if let Some(mut e) = crate::words::check(&cfg.name, cfg.name_pos) {
@@ -545,7 +563,7 @@ impl Loader<'_> {
         }
         let index = self.packages.len();
         let real = self.real(rel);
-        self.packages.push(Pkg { name: cfg.name.clone(), rel: rel.to_string(), real: real.clone(), program: cfg.program, uses: Vec::new(), modules: named });
+        self.packages.push(Pkg { name: cfg.name.clone(), rel: rel.to_string(), real: real.clone(), program: cfg.program, uses: Vec::new(), modules: named, data: cfg.data.iter().map(|(f, _)| f.clone()).collect() });
         self.loading.push(real);
         let in_toml = |pos: Pos, key: &str, vars: &[(&str, &str)]| Self::moved(rel, at(pos, key, vars));
         for (folder, pos) in &cfg.uses {
@@ -581,6 +599,111 @@ impl Loader<'_> {
         Ok(index)
     }
 
+    /// Each folder of `data` must be there, and be a folder (SPEC.md
+    /// section 12.1).
+    fn data_folders(&self, rel: &str, data: &[(String, Pos)]) -> Result<()> {
+        for (folder, pos) in data {
+            let path = tidy(&under(rel, folder));
+            let key = match self.kind_of(&path) {
+                Some(true) => continue,
+                Some(false) => "bad_config.data_not_folder",
+                None => "bad_config.data_missing",
+            };
+            return Err(Self::moved(rel, at(*pos, key, &[("folder", folder)])));
+        }
+        Ok(())
+    }
+
+    /// Whether `path`, from the first package, is a folder (`true`) or
+    /// something else (`false`), or `None` when nothing is there. In
+    /// memory, a folder is there when a file under it is.
+    fn kind_of(&self, path: &str) -> Option<bool> {
+        if self.source.memory_only {
+            let full = PathBuf::from(tidy(&self.dir(path).to_string_lossy()));
+            let keys = self.source.overlay.keys().map(|k| PathBuf::from(tidy(&k.to_string_lossy())));
+            let mut found = None;
+            for k in keys {
+                if k == full {
+                    found = Some(false);
+                } else if k.starts_with(&full) {
+                    return Some(true);
+                }
+            }
+            return found;
+        }
+        std::fs::metadata(self.dir(path)).ok().map(|m| m.is_dir())
+    }
+
+    /// The bytes of the data file at `path`, written in a module of the
+    /// package `k` (SPEC.md section 12.5), or why they can't be read.
+    fn data_file(&self, k: usize, path: &str) -> std::result::Result<Vec<u8>, DataError> {
+        let shown = || vec![("path", path.to_string())];
+        if !data_path(path) {
+            return Err(("data_file.bad_path", shown()));
+        }
+        let Some(p) = self.packages.get(k) else { return Err(("data_file.missing", shown())) };
+        let listed = p.data.iter().any(|f| path.strip_prefix(f.as_str()).is_some_and(|r| r.starts_with('/')));
+        if !listed {
+            return Err(("data_file.not_listed", shown()));
+        }
+        let file = self.dir(&tidy(&under(&p.rel, path)));
+        let in_overlay = self.source.overlay.contains_key(&file);
+        if !in_overlay && !self.source.memory_only {
+            match std::fs::metadata(&file) {
+                Ok(m) if m.is_dir() => return Err(("data_file.missing", shown())),
+                Ok(m) if m.len() > DATA_FILE_ROOM => {
+                    return Err(("data_file.too_big", vec![("path", path.to_string()), ("size", m.len().to_string())]));
+                }
+                Ok(_) => {}
+                Err(_) => return Err(("data_file.missing", shown())),
+            }
+        }
+        let Ok(bytes) = read(&file, self.source) else { return Err(("data_file.missing", shown())) };
+        let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+        if size > DATA_FILE_ROOM {
+            return Err(("data_file.too_big", vec![("path", path.to_string()), ("size", size.to_string())]));
+        }
+        let (mut line, mut column) = (1u64, 1u64);
+        for &b in &bytes {
+            if b != b'\n' && !(32..=126).contains(&b) {
+                let at = vec![("path", path.to_string()), ("line", line.to_string()), ("column", column.to_string())];
+                return Err(("data_file.not_text", at));
+            }
+            if b == b'\n' {
+                line += 1;
+                column = 1;
+            } else {
+                column += 1;
+            }
+        }
+        if bytes.last() != Some(&b'\n') {
+            return Err(("data_file.final_newline", shown()));
+        }
+        Ok(bytes)
+    }
+
+    /// Reads the data file of each `bytes_of(file: ...)` in the constants
+    /// of `info`, a module of package `k`, into its string, or keeps why
+    /// it can't be.
+    fn read_data(&self, k: usize, info: &mut ModInfo) {
+        let mut found = Vec::new();
+        for item in &mut info.ast.items {
+            if let crate::ast::Item::Const(c) = item {
+                data_calls(&mut c.value, &mut found);
+            }
+        }
+        for (id, text) in found {
+            let outcome = match self.data_file(k, text) {
+                Ok(bytes) => {
+                    *text = String::from_utf8_lossy(&bytes).into_owned();
+                    None
+                }
+                Err(e) => Some(e),
+            };
+            info.data.insert(id, outcome);
+        }
+    }
+
     /// The packages `start` uses, directly or not.
     fn reached(&self, start: usize) -> Vec<usize> {
         let mut found = vec![start];
@@ -594,6 +717,43 @@ impl Loader<'_> {
             k += 1;
         }
         found
+    }
+}
+
+/// Whether `path` has the shape of a data file's path (SPEC.md section
+/// 12.5): parts separated by `/`, any `..` first, then at least one
+/// name of lowercase letters, digits, `_`, `-` and `.` that starts with a
+/// letter or a digit.
+fn data_path(path: &str) -> bool {
+    let name = |p: &&str| {
+        p.bytes().next().is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            && p.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-' | b'.'))
+    };
+    let mut names = path.split('/').skip_while(|p| *p == "..").peekable();
+    names.peek().is_some() && names.all(|p| name(&p))
+}
+
+/// The path strings of every `bytes_of(file: "...")` in `e`, a constant's
+/// value, with their ids.
+fn data_calls<'a>(e: &'a mut Expr, found: &mut Vec<(ExprId, &'a mut String)>) {
+    match &mut e.kind {
+        ExprKind::Call { callee, args, .. } => {
+            let bytes_of = callee.root == "bytes_of" && callee.parts.is_empty();
+            for arg in args {
+                let id = arg.expr.id;
+                let file = bytes_of && arg.label == "file";
+                if !(file && matches!(arg.expr.kind, ExprKind::Str(_))) {
+                    data_calls(&mut arg.expr, found);
+                } else if let ExprKind::Str(text) = &mut arg.expr.kind {
+                    found.push((id, text));
+                }
+            }
+        }
+        ExprKind::Array(elems) => elems.iter_mut().for_each(|el| data_calls(el, found)),
+        ExprKind::Struct { fields, .. } => fields.iter_mut().for_each(|(_, _, v)| data_calls(v, found)),
+        ExprKind::Some(inner) => data_calls(inner, found),
+        ExprKind::Convert { value, .. } => data_calls(value, found),
+        ExprKind::Int(_) | ExprKind::Float | ExprKind::Str(_) | ExprKind::Bool(_) | ExprKind::None | ExprKind::Path(_) => {}
     }
 }
 
@@ -639,6 +799,7 @@ fn load_from(dir_text: &str, building: bool, source: Files) -> Result<(Config, V
             info.prefix = format!("{}.", p.name);
         }
         info.used_packages = p.uses.iter().filter_map(|&u| loader.packages.get(u)).map(|u| u.name.clone()).collect();
+        loader.read_data(k, &mut info);
         modules.push(info);
     }
     crate::words::select(0);
@@ -783,7 +944,7 @@ mod tests {
     #[test]
     fn uses_entries_are_folders() {
         let pos = Pos { line: 5, col: 8 };
-        let ok = |v: &str| uses_list(v, pos).map(|u| u.into_iter().map(|(f, p)| (f, p.col)).collect::<Vec<_>>());
+        let ok = |v: &str| folder_list(v, pos, "bad_config.uses", "bad_config.uses_twice").map(|u| u.into_iter().map(|(f, p)| (f, p.col)).collect::<Vec<_>>());
         assert_eq!(ok("[]").ok(), Some(vec![]));
         assert_eq!(ok("[\"../front\", \"lib/back\"]").ok(), Some(vec![("../front".to_string(), 9), ("lib/back".to_string(), 21)]));
         assert!(ok("[\"..\"]").is_err());
@@ -791,6 +952,64 @@ mod tests {
         assert!(ok("[\"front/\"]").is_err());
         assert!(ok("[\"/abs\"]").is_err());
         assert_eq!(ok("[\"front\", \"front\"]").err().map(|e| e.pos.col), Some(18));
+    }
+
+    #[test]
+    fn data_comes_last_and_each_optional_key_may_be_left_out() {
+        let base = "name = \"app\"\nkind = \"program\"\nstack_budget = 4096\nlexicons = []\n";
+        let bad = |code: &str, line: u32, col: u32| Some((code.to_string(), line, col));
+        assert_eq!(config_error(&format!("{base}data = [\"data\"]\n")), None, "uses left out");
+        assert_eq!(config_error(&format!("{base}uses = []\ndata = [\"data\", \"../../lexicon\"]\n")), None);
+        assert_eq!(config_error(&format!("{base}data = []\nuses = []\n")), bad("bad_config", 6, 1), "out of order");
+        assert_eq!(config_error(&format!("{base}data = [\"data\", \"data\"]\n")), bad("bad_config", 5, 17), "twice");
+        assert_eq!(config_error(&format!("{base}data = [data]\n")), bad("bad_config", 5, 8), "no quotes");
+        assert_eq!(config_error(&format!("{base}data = [\"x.txt\"]\n")), bad("bad_config", 5, 8), "not a name");
+    }
+
+    #[test]
+    fn data_paths_have_one_shape() {
+        for good in ["data/words.txt", "../../lexicon/core.txt", "a-b/c_d.e", "data/2.txt", "words.txt"] {
+            assert!(data_path(good), "{good}");
+        }
+        for bad in ["", "..", "Data/x", "/data/x", "data//x", "data/..", "data/../x", "./x", "data/.hidden", "data/x y"] {
+            assert!(!data_path(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_data_file_in_memory_is_read_when_sent() {
+        crate::words::reset();
+        let file = |path: &str, text: &str| (PathBuf::from(path), text.as_bytes().to_vec());
+        let toml = "name = \"count\"\nkind = \"program\"\nstack_budget = 4096\nlexicons = []\ndata = [\"data\"]\n";
+        let main = "constant words: array of u8 =\n  bytes_of(file: \"data/words.txt\");\n";
+        let files: Overlay = [file("motl.toml", toml), file("src/main.motl", main), file("data/words.txt", "hi\n")]
+            .into_iter()
+            .collect();
+        let (_, modules) = load_memory(&files, true).expect("loads");
+        let outcomes: Vec<bool> = modules.iter().flat_map(|m| m.data.values().map(Option::is_none)).collect();
+        assert_eq!(outcomes, [true]);
+        let without: Overlay = files.into_iter().filter(|(p, _)| p != Path::new("data/words.txt")).collect();
+        let e = load_memory(&without, true).err().map(|e| e.code);
+        assert_eq!(e.as_deref(), Some("bad_config"), "a data folder with no file sent is not there");
+    }
+
+    #[test]
+    fn a_data_file_past_16_mib_is_too_big() {
+        crate::words::reset();
+        let dir = std::env::temp_dir().join(format!("motlc-data-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).expect("src");
+        std::fs::create_dir_all(dir.join("data")).expect("data");
+        let toml = "name = \"count\"\nkind = \"program\"\nstack_budget = 4096\nlexicons = []\ndata = [\"data\"]\n";
+        std::fs::write(dir.join("motl.toml"), toml).expect("toml");
+        std::fs::write(dir.join("src/main.motl"), "constant words: array of u8 =\n  bytes_of(file: \"data/big.txt\");\n")
+            .expect("main");
+        let big = std::fs::File::create(dir.join("data/big.txt")).expect("big");
+        big.set_len(DATA_FILE_ROOM + 1).expect("length");
+        let (_, modules) = load(&dir.to_string_lossy(), true).expect("loads");
+        let keys: Vec<&str> = modules.iter().flat_map(|m| m.data.values().filter_map(|o| o.as_ref().map(|e| e.0))).collect();
+        assert_eq!(keys, ["data_file.too_big"]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

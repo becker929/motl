@@ -1,0 +1,6 @@
+name = "data_rows"
+kind = "program"
+stack_budget = 262144
+lexicons = []
+uses = ["../v13_data_library"]
+data = ["data", "../v13_data_library/rows"]

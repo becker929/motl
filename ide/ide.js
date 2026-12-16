@@ -590,10 +590,7 @@
   // `from` its path from the first package.
   async function addUsed(root, dir, from, files, seen) {
     const toml = files[from ? from + '/motl.toml' : 'motl.toml'] || '';
-    const m = /^uses = \[(.*)\]$/m.exec(toml);
-    if (!m) return;
-    for (const entry of m[1].split(', ')) {
-      const folder = entry.replace(/^"|"$/g, '');
+    for (const folder of listedIn(toml, 'uses')) {
       const full = tidyPath(dir + '/' + folder);
       if (!folder || seen.has(full)) continue;
       seen.add(full);
@@ -604,7 +601,39 @@
         const got = await textFor(root, full + '/' + p);
         if (got) files[rel + '/' + p] = got.text;
       }));
+      await addData(root, full, rel, files);
       await addUsed(root, full, rel, files, seen);
+    }
+  }
+
+  // The folders a list setting of motl.toml names, `uses` or `data`.
+  function listedIn(toml, key) {
+    const m = new RegExp('^' + key + ' = \\[(.*)\\]$', 'm').exec(toml || '');
+    return m && m[1] ? m[1].split(', ').map((e) => e.replace(/^"|"$/g, '')) : [];
+  }
+
+  // Adds the files of the folders a package's `data` lists (SPEC.md
+  // section 12.5), by their paths from the first package. `dir` is the
+  // package's folder in the tree, `from` its path from the first package.
+  async function addData(root, dir, from, files) {
+    const toml = files[from ? from + '/motl.toml' : 'motl.toml'];
+    for (const folder of listedIn(toml, 'data')) {
+      const full = tidyPath(dir + '/' + folder);
+      const rel = tidyPath((from ? from + '/' : '') + folder);
+      const node = folderAt(root, full);
+      if (!node) {
+        // a file listed as a folder goes too, so the check can say it is one
+        const got = await textFor(root, full);
+        if (got) files[rel] = got.text;
+        continue;
+      }
+      const paths = [];
+      const walk = (n, at) => n.children.forEach((c) => (c.dir ? walk(c, at + '/' + c.name) : paths.push(at + '/' + c.name)));
+      walk(node, '');
+      await Promise.all(paths.map(async (p) => {
+        const got = await textFor(root, full + p);
+        if (got) files[rel + p] = got.text;
+      }));
     }
   }
 
@@ -640,7 +669,10 @@
       const got = await textFor(t.root, full);
       if (got) { files[p] = got.text; views[p] = got.view; }
     }));
-    if (inPackage) await addUsed(t.root, pkg.dir, '', files, new Set([pkg.dir]));
+    if (inPackage) {
+      await addData(t.root, pkg.dir, '', files);
+      await addUsed(t.root, pkg.dir, '', files, new Set([pkg.dir]));
+    }
     // A library has no main, and can't be built: check it as its tests are.
     const test = !!inPackage && /^kind = "library"$/m.test(files['motl.toml'] || '');
     const started = performance.now();

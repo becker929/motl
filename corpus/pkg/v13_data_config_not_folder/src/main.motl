@@ -1,0 +1,4 @@
+// motl.toml lists a file as a folder.
+function main
+ print(text: "hi\n");
+end function

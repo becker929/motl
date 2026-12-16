@@ -1,0 +1,5 @@
+name = "word_rows"
+kind = "library"
+stack_budget = 262144
+lexicons = []
+data = ["rows"]

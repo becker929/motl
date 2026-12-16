@@ -1,0 +1,7 @@
+// A data file is read only as a
+// constant's value, not in a function.
+function main
+ let words: array 3 of u8 =
+   bytes_of(file: "data/words.txt");
+ print_bytes(bytes: words);
+end function

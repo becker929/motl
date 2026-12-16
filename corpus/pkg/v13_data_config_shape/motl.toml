@@ -1,0 +1,5 @@
+name = "data_config"
+kind = "program"
+stack_budget = 262144
+lexicons = []
+data = "data"

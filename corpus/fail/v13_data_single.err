@@ -1,0 +1,2 @@
+error: data_file at 6:18: Only a package can read a data file, and this is a single file.
+  help: Make a package: a folder with `motl.toml` and `src/main.motl`. List the folder of data files in it: `data = ["data"]`.

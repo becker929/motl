@@ -416,7 +416,7 @@ H: Check the code point.
 [bad_string.not_nfc]
 # After decoding, the string's value is not in NFC (SPEC.md section 2.1). Find the first position where the value and its NFC form differ; ${U} is the first code point of the value, at or after that position, whose canonical combining class is not 0. If there is none, ${U} is the code point at that position. (For `e\u{301}` it is U+0301.)
 M: This string isn't in NFC form: ${U} combines with what comes before it.
-H: Write the combined character as one code point instead: for é, `\u{e9}`, not `e\u{301}`.
+H: Write the combined character as one code point instead: `\u{e9}`, not `e\u{301}`.
 ```
 
 ### bad_char
@@ -1704,7 +1704,47 @@ H: A value can't contain itself, or it would be infinitely big. Store an index i
 
 [not_constant]
 M: A constant's value must be written out, and this is computed.
-H: Constants hold literals: numbers, `true`/`false`, choice variants, `bytes_of(text: "...")`, and arrays and structs of these. Compute values inside a function instead.
+H: Constants hold literals: numbers, `true`/`false`, choice variants, `bytes_of(text: "...")`, `bytes_of(file: "...")`, and arrays and structs of these. Compute values inside a function instead.
+
+[data_file.place]
+# bytes_of(file: ...) outside a constant's value. At the path.
+M: A data file can only be read as a constant's value.
+H: The file is read when the program is built. Name its bytes once, at the top of a module: `constant words: array of u8 = bytes_of(file: "data/words.txt");`.
+
+[data_file.single]
+# bytes_of(file: ...) in a single file, which has no motl.toml. At the path.
+M: Only a package can read a data file, and this is a single file.
+H: Make a package: a folder with `motl.toml` and `src/main.motl`. List the folder of data files in it: `data = ["data"]`.
+
+[data_file.bad_path]
+# ${path} doesn't have the shape of SPEC.md section 12.5. At the path.
+M: `${path}` is not a path to a data file.
+H: Name the file from the package's folder, like `"data/words.txt"`: lowercase letters, digits, `_`, `-` and `.`, with `/` between folders. Any `..`, for the folder above, comes first: `"../../lexicon/core.txt"`.
+
+[data_file.not_listed]
+# ${path} is not in a folder that motl.toml lists in data. At the path.
+M: `${path}` is not in a folder listed in `data`.
+H: List its folder in `motl.toml`, like `data = ["data"]`. A package reads only the folders it lists, and the folders inside them.
+
+[data_file.missing]
+# There is no file at ${path}, or it can't be read. At the path.
+M: There is no file `${path}` to read.
+H: Check the path: it starts from the folder of this package's `motl.toml`.
+
+[data_file.too_big]
+# The file at ${path} has more than 16 MiB, ${size} bytes. At the path.
+M: `${path}` has ${size} bytes, more than the 16777216 a data file may have.
+H: Split the data into smaller files, each with its own constant.
+
+[data_file.not_text]
+# The file at ${path} has a byte that is not printable ASCII (32 to 126) or a newline: a tab, a carriage return, a control character or a byte of UTF-8 past ASCII. ${line} and ${column} are where the first one is in the file, counting bytes. At the path.
+M: `${path}` has a byte that is not plain text at line ${line}, column ${column}.
+H: A data file holds printable ASCII and newlines only. Write a tab as spaces, save the file with `\n` line ends, and spell other characters out.
+
+[data_file.final_newline]
+# The file at ${path} is empty, or doesn't end with a newline. At the path.
+M: `${path}` doesn't end with a newline.
+H: End the file's last line with a newline, as a source file's.
 ```
 
 ### Errors and optionals
@@ -1855,12 +1895,12 @@ H: Each line is `key = value`, with one space on each side of `=`.
 
 [bad_config.unknown_key]
 M: `${key}` is not a setting.
-H: The settings are `name`, `kind`, `stack_budget`, `lexicons` and, for a package that uses others, `uses`, in that order.
+H: The settings are `name`, `kind`, `stack_budget`, `lexicons`, and, when needed, `uses` and `data`, in that order.
 
 [bad_config.order]
 # A known key in the wrong place; ${expected_key} is the key that belongs here.
 M: Expected `${expected_key}` here, found `${key}`.
-H: The settings are `name`, `kind`, `stack_budget`, `lexicons` and, for a package that uses others, `uses`, in that order, each once.
+H: The settings are `name`, `kind`, `stack_budget`, `lexicons`, and, when needed, `uses` and `data`, in that order, each once.
 
 [bad_config.missing_key]
 # At the end of the file (its end position), ${expected_key} is missing.
@@ -1957,6 +1997,26 @@ H: Package names must differ, since a used package's modules are named after it.
 # A module ${module} of the first package starts with the name of the used package ${name}. At the entry that uses ${name}, or that leads to it.
 M: The module `${module}` starts with `${name}`, the name of a package this one uses.
 H: A used package's modules are named after it, like `${name}.parser`. Rename the folder or file of this package's module.
+
+[bad_config.data]
+# The data value doesn't have the shape of SPEC.md section 12.1.
+M: `data` must be a list of folders in quotes.
+H: Name each folder of data files from this package's folder, like `data = ["data"]` or `data = ["../../lexicon"]`. Each part of the path is a name or `..`, separated by `/`.
+
+[bad_config.data_twice]
+# ${folder} is listed twice in data.
+M: `${folder}` is listed twice.
+H: List each folder once.
+
+[bad_config.data_missing]
+# The folder ${folder}, named in data, is not there. At its entry.
+M: There is no folder `${folder}`.
+H: Each entry of `data` is a folder of data files. Check the path: it starts from this package's folder.
+
+[bad_config.data_not_folder]
+# ${folder}, named in data, is there but is a file, not a folder. At its entry.
+M: `${folder}` is a file, not a folder.
+H: List the folder that holds the data files, like `data = ["data"]`, and name each file in `bytes_of(file: "data/words.txt")`.
 
 [bad_config.library_build]
 M: This package is a library, so it can't be built into a program.

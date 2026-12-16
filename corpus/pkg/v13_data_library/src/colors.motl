@@ -1,0 +1,11 @@
+// A library's data file: its path is
+// from this package's folder, wherever
+// the program that uses it is.
+public constant names: array of u8 =
+  bytes_of(file: "rows/words.txt");
+
+test "the file's bytes, newlines and all"
+ expect_equal(
+   got: length(values: names),
+   expected: 15);
+end test

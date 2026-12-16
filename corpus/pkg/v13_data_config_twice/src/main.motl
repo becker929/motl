@@ -1,0 +1,4 @@
+// motl.toml lists one folder twice.
+function main
+ print(text: "hi\n");
+end function

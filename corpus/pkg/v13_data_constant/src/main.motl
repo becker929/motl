@@ -1,0 +1,34 @@
+// Constants from data files, read when
+// the program is built, printed when it
+// runs: one of its own; one in a folder
+// below; one in a used package's
+// folder, through `..`, beside the same
+// bytes as a string; and that
+// package's own.
+use word_rows.colors;
+
+constant numbers: array of u8 =
+  bytes_of(file: "data/numbers.txt");
+
+constant notes: array 38 of u8 =
+  bytes_of(
+  file: "data/notes/marks.txt");
+
+constant rows: array 2 of array 15 of u8 =
+  array(
+  bytes_of(
+  file: "../v13_data_library/rows/words.txt"),
+  bytes_of(text: "red\ngreen\nblue\n"));
+
+function main
+ print_bytes(bytes: numbers);
+ print_bytes(bytes: notes);
+ print_bytes(bytes: colors.names);
+ print_bool(
+   value: equal(rows at 0 at 4,
+   rows at 1 at 4));
+ print(text: "\n");
+ print_u64(
+   value: length(values: numbers));
+ print(text: "\n");
+end function

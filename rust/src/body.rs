@@ -112,6 +112,9 @@ pub struct Fx<'a> {
     module: &'a ModInfo,
     fname: String,
     is_test: bool,
+    /// A constant's value is checked: `bytes_of(file: ...)` may be here
+    /// (SPEC.md section 12.5).
+    in_constant: bool,
     /// The function is declared `realtime` (SPEC.md section 8.6).
     realtime: bool,
     result: Type,
@@ -407,6 +410,7 @@ impl<'a> Fx<'a> {
             module,
             fname: String::new(),
             is_test: false,
+            in_constant: false,
             realtime: false,
             result: Type::Void,
             fails: None,
@@ -1926,6 +1930,32 @@ impl<'a> Fx<'a> {
         result
     }
 
+    /// Whether the data file of `bytes_of(file: path)` was read, so that
+    /// `path` now holds its bytes; otherwise its error is reported
+    /// (SPEC.md section 12.5).
+    fn data_file_read(&mut self, path: &Expr) -> bool {
+        if !self.in_constant {
+            self.report("data_file.place", path.pos, &[]);
+            return false;
+        }
+        if self.module.file.is_none() {
+            self.report("data_file.single", path.pos, &[]);
+            return false;
+        }
+        match self.module.data.get(&path.id) {
+            Some(None) => true,
+            Some(Some((key, values))) => {
+                let values: Vec<(&str, &str)> = values.iter().map(|(n, v)| (*n, v.as_str())).collect();
+                self.report(key, path.pos, &values);
+                false
+            }
+            None => {
+                self.bug(path.pos);
+                false
+            }
+        }
+    }
+
     fn mode_check(&mut self, arg: &Arg, param: Mode, i: usize, name: &str) {
         if arg.mode == param {
             return;
@@ -1960,7 +1990,9 @@ impl<'a> Fx<'a> {
                     return;
                 }
             } else if !a.label.is_empty() {
-                if &a.label != l {
+                // `bytes_of(file: ...)`, the other form (SPEC.md section 12.5)
+                let file = name == "bytes_of" && a.label == "file";
+                if &a.label != l && !file {
                     self.report("wrong_label", a.label_pos, &[("label", &a.label), ("expected", l), ("signature", sig)]);
                     return;
                 }
@@ -2532,6 +2564,9 @@ impl<'a> Fx<'a> {
                 self.no_modes(args, name);
                 if let ExprKind::Str(text) = &arg.expr.kind {
                     self.an.ty.insert(arg.expr.id, Type::Str);
+                    if arg.label == "file" && !self.data_file_read(&arg.expr) {
+                        return Type::Unknown;
+                    }
                     let n = text.len() as u64;
                     if n == 0 {
                         self.report("bad_array_size", arg.expr.pos, &[("text", "0")]);
@@ -3631,6 +3666,7 @@ fn constants_in(p: &mut Program, an: &mut Annot, m: usize) -> Result<Vec<(usize,
             if let Some(pos) = first_non_constant(p, m, &c.value) {
                 return err("not_constant", pos, &[]);
             }
+            fx.in_constant = true;
             fx.value(&c.value, &t, Want::Decl(&c.name), Ex { top: true, ..Ex::default() });
             fx.flush()?;
             t
