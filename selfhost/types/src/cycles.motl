@@ -30,14 +30,14 @@ constant tree_depth: u64 = 603;
 // check.node_types: for each item, its
 // function's number or none_here; then
 // for each function, where its calls
-// start; then the calls; then a mark
+// start; then the calls; then a flag
 // for each function, and a stack.
 struct graph
  items: u64
  functions: u64
  starts: u64
  calls: u64
- marks: u64
+ flags: u64
  stack: u64
  end_place: u64
 end struct
@@ -127,11 +127,11 @@ function layout
  let starts: u64 = check.item_count;
  let call_list: u64 =
    add(starts, add(functions, 1));
- let marks: u64 = call_list;
+ let flags: u64 = call_list;
  return make graph(
    items: check.item_count, functions,
-   starts, calls: call_list, marks,
-   stack: marks, end_place: marks);
+   starts, calls: call_list, flags,
+   stack: flags, end_place: flags);
 end function
 
 // Numbers each function, in item order.
@@ -517,9 +517,9 @@ function reaches
    got(edit check,
    place: add(found.starts,
    found.functions));
- let marks: u64 = calls_end;
+ let flags: u64 = calls_end;
  let stack: u64 =
-   add(marks, found.functions);
+   add(flags, found.functions);
  if greater(add(stack, found.functions),
    length(
    values: check.node_types)) then
@@ -527,12 +527,12 @@ function reaches
  end if
  for place in 0 until found.functions do
   put(edit check,
-    place: add(marks, place), value: 0);
+    place: add(flags, place), value: 0);
  end for
  put(edit check, place: stack,
    value: start);
  put(edit check,
-   place: add(marks, start), value: 1);
+   place: add(flags, start), value: 1);
  mutable size: u64 = 1;
  while greater(size, 0) do
   set size to subtract(size, 1);
@@ -554,9 +554,9 @@ function reaches
      got(edit check, place);
    if equal(
      got(edit check,
-     place: add(marks, next)), 0) then
+     place: add(flags, next)), 0) then
     put(edit check,
-      place: add(marks, next),
+      place: add(flags, next),
       value: 1);
     put(edit check,
       place: add(stack, size),

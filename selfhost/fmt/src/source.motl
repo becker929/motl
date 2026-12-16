@@ -199,20 +199,20 @@ function number_of
  return value;
 end function
 
-constant fixed_codes: array of u8 =
+constant tidied_codes: array of u8 =
   bytes_of(
   text: "bad_whitespace wrong_label");
 
 // Whether the header expects an error
 // that formatting removes.
-public function is_fixed
+public function is_tidied
   takes view text: slice of u8,
   view found: header returns bool
  if not(found.found) then
   return false;
  end if
  let index: u64 =
-   words.find_word(list: fixed_codes,
+   words.find_word(list: tidied_codes,
    text, first: found.first,
    last: found.last);
  return not_equal(index, lexer.missing);

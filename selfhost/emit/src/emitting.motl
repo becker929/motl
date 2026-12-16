@@ -72,7 +72,7 @@ public function emit_c
      spot: 0);
   end if
  end if
- mark_live(edit check, root, testing);
+ flag_live(edit check, root, testing);
  for item in 0 until check.item_count do
   if is_live_function(edit check,
     item) then
@@ -285,23 +285,23 @@ function main_name
 end function
 
 // Whether item is live: `main` reaches
-// it. The marks are in check.walk.
+// it. The flags are in check.walk.
 function is_live
   takes edit check: program.checker,
   view item: u64 returns bool
- let mark: u64 =
+ let flag: u64 =
    check.walk at item otherwise
   return false;
  end otherwise
- return equal(mark, 1);
+ return equal(flag, 1);
 end function
 
-// Marks the functions root reaches,
+// Flags the functions root reaches,
 // through the calls in their bodies.
-// check.walk holds a mark for each
+// check.walk holds a flag for each
 // item, then the items to visit, then
 // the nodes to visit.
-function mark_live
+function flag_live
   takes edit check: program.checker,
   view root: u64, view testing: bool
  for item in 0 until check.item_count do
@@ -346,7 +346,7 @@ function mark_live
  end while
 end function
 
-// Marks item live and adds it to the
+// Flags item live and adds it to the
 // items to visit at place waiting.
 function push_item
   takes edit check: program.checker,
@@ -362,7 +362,7 @@ end function
 
 // Visits the nodes from first on and
 // all below them: each function a call
-// names, not yet live, is marked and
+// names, not yet live, is flagged and
 // waits. How many items wait after.
 function calls_in
   takes edit check: program.checker,
@@ -724,11 +724,11 @@ function put_constants
  let where: writing.part =
    writing.part.scratch_part;
  for item in 0 until check.item_count do
-  let mark: u64 =
+  let flag: u64 =
     check.walk at item otherwise
    return;
   end otherwise
-  if equal(mark, 2) then
+  if equal(flag, 2) then
    let found: program.item =
      program.item_at(edit check,
      place: item);

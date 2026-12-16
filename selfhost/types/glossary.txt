@@ -1,133 +1,51 @@
 apart: on its own, not with the statement it is in
-call: a use of a function, with its arguments
-callee: the function a call names
-changing: of a `mutable`, which may change
-checked: looked at by the checks already
-checker: what the name checks read and learn
-clean: with no error found
-conversion: `convert` or `truncate`, which give a value another type
-declared: given by a declaration
-edit: the mode of a value a function may change
 example: a name the help suggests
-field: one named part of a struct
-fixed: of a `let`, which never changes
-glossary: a package's own words, in glossary.txt
-mark: a keyword before a name, like `edit`
 mine: found by the type checks, not the name checks
-mode: how a value is passed: `view`, `edit` or `sink`
-named: having a name
-normal: with a named type resolved to its item
-order: the sequence the checks run in
-own: of the module being checked
-owner: what something belongs to
-parameter: a value a function takes
-range: the values from a least to a most
 settle: decide which of two errors comes first
-shown: as messages show it
-statement: one step of a body
 taking: getting memory from a region
-unit: a function or a test, checked as one
-variant: one of a choice's options
-written: as the program's text has it
 void: the type of a call that gives no value
-form: what a type is made of, like an array or a struct
-truth: the type bool, true or false
-fraction: a float literal that has no type yet
-plain: a type with a number of its own, like i64 or bool
 widens: may be given where a wider type is declared, losing nothing
-holding: of a type with another type inside it
-element: one value of an array or a slice
-built: made by the language itself, not by a program
 signed: of an integer type that holds negative values
 unsigned: of an integer type that holds no negative values
-passes: may be given as a value of another type, like an array as a slice
-made: built, as a value or an entry is
 action: what a queue's or a table's built-in does to it
 arity: how many arguments an operation takes
-arm: one `when` of a match, with its block
-bound: one end of a range
-context: the type expected where a value is
-default: the type a literal has where no type is expected
 equatable: that `equal` takes
-escape: a backslash and what follows it in a string
-failing: that can fail
-group: the types an operation's arguments may be of
-handled: with a handler after it
-handler: the `otherwise` after a value, and its block
 hint: a type expected, which a literal may take
 inferred: worked out from a value, not written
 keyed: of a table, whose values are found by a key
-literal: a value written as itself, like 4 or "text"
-local: a parameter or variable of a function
 noted: kept for a node
-operation: a built-in whose arguments share a type
 shared: of the one type all of an operation's arguments have
-special: a built-in the checks know by name
-typed: having a type of its own
 untyped: having no type of its own, as a literal
-user: written in the program, not built in
 fits: is of a type that may be held where another is wanted
-declaration: a `let` or a `mutable` statement
-setting: a `set` statement
-returned: given back by a `return`
-branch: an `if`, an `else_if` or an `else` and its block
-keep: hold on to, for later
-where: at the place given, with the type given
-used: of another module, named by a `use` line
-link: a `use` line, which names a module
 signature: how a function is written: its name, parameters, result and error
-bare: alone, with no parts or label
-given: passed in a call, as an argument
 mismatch: a value of a type where another is wanted
 spot: the token an error points at
 exact: the same type, with no widening
-sink: the mode of a value a function takes away
 who: the call being checked, and what it calls
 actual: the type a value has, not the one wanted
 owned: held by the caller, so it may be taken away
-marked: written with a mode, like `edit`
 compound: made of parts: an array, a struct, an optional, or a choice with data
 phrase: a few words that say what is wanted, like "a number"
-known: found by the checks, not unknown
-sequence: an array or a slice: values one after another
-joined: written with no space between
 assignment: a `set` statement, which gives a variable a new value
-why: what a value is wanted as, which says the error when it is of another type
 fallible: may fail, with an error to handle
-reaches: is at least as big as
 limit: the largest a value may be
-what: the thing an error is about, in words
-leading: before the first digit that counts, like the 0 of 07
 unlabeled: written with no label
-listed: with its parts known, one after another
 role: where a statement holds its value: alone, after `_ =`, or as any value
 resolved: found to name something that exists
-alone: on its own, as a statement of its own
 discarded: thrown away on purpose, by `_ =`
-earlier: before, in the order written
 twice: two times
-binding: the name `as` gives the data of a variant a `when` matched
 carries: holds, as a variant holds its data
-help: the line under an error that says what to do
 narrower: with fewer bits
 halved: from f64 to f32
 cutting: of `truncate`, which cuts a value to fit
 casting: of `bitcast`, which keeps the bits
-indexed: reached by an index, as an element
 computed: found by running code, not written out
 layout: where each part of something lies
 unbounded: with no limit said
 unneeded: said where it isn't needed
-caller: the function a call is written in
 goal: what a search looks for
 viewed: named as a slice, by a `let`
-taken: of memory a region gives
-sliced: that may be a slice
-clash: two arguments that name one variable, where one may change it
-clashes: is in a clash
 copied: taken as a copy before a call starts
-proof: a fact that shows an index is in range
-proofs: facts that show an index is in range
 fact: something known to be true at a place in the code
 facts: things known to be true at a place in the code
 restore: put back as it was
@@ -135,20 +53,9 @@ keeps: holds for later
 proven: shown to be true
 unproven: not shown to be true
 guard: a condition that proves what it guards
-changeable: that can change
-walk: go over a body's statements in order, as the handle checks do
 state: the handles in reach and which are closed, at one point of a walk
 differ: be unlike, as two lists of handles that don't agree
 give: hand a value over, as a handle given up by sink
-either: one of two, like and or or
 forget: stop keeping something
-branches: the ways an if or a match can go
-leaving: going out of a function, as by return
-snapshot: a copy kept of how things were at one point
-fresh: newly made, like a copy just taken
-opening: the first part, like a call's name and its parenthesis
-ending: the last part, like what follows a call's arguments
 chosen: picked from several
-closing: whether a use closes a handle
-keyword: a word of the language, which can't name anything
 was: how something stood before

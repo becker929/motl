@@ -40,7 +40,7 @@ public function check_block
    program.node_of(edit check,
    place: node);
  let kept: u64 =
-   locals.mark(edit check);
+   locals.reach_now(edit check);
  check_statements(edit check,
    first: found.first) otherwise
   locals.back_to(edit check, kept);
@@ -306,7 +306,7 @@ function check_handler
    program.node_of(edit check,
    place: node);
  let kept: u64 =
-   locals.mark(edit check);
+   locals.reach_now(edit check);
  let failing: program.value_type =
    values.fails_of(edit check,
    node: value);
@@ -422,7 +422,7 @@ function returned
  end if
  if typing.is_handle(edit check,
    type: held.type) then
-  locals.mark_changed(edit check,
+  locals.flag_changed(edit check,
     place: local);
  end if
 end function
@@ -525,7 +525,7 @@ function check_for
  errors.flush(
    edit check) otherwise fail;
  let kept: u64 =
-   locals.mark(edit check);
+   locals.reach_now(edit check);
  locals.bring(edit check, place: local);
  check_block(edit check,
    node: block) otherwise
@@ -607,7 +607,7 @@ function check_arm
  errors.flush(
    edit check) otherwise fail;
  let kept: u64 =
-   locals.mark(edit check);
+   locals.reach_now(edit check);
  locals.bring(edit check, place: local);
  check_block(edit check,
    node: here.next) otherwise

@@ -125,7 +125,7 @@ function path_value
    program.none_here) then
   views.check_lent(edit check,
     root: local, place: found.start);
-  locals.mark_read(edit check,
+  locals.flag_read(edit check,
     place: local);
   rows.print_local(edit check,
     name: root, place: local);
@@ -842,10 +842,10 @@ public function target_of
   views.changed(edit check, root: local,
     found, whole_set: true);
  end if
- locals.mark_changed(edit check,
+ locals.flag_changed(edit check,
    place: local);
  if is_edit_parameter(local: held) then
-  locals.mark_read(edit check,
+  locals.flag_read(edit check,
     place: local);
  end if
  rows.print_local(edit check,
@@ -1307,7 +1307,7 @@ function changes
   views.changed(edit check, root: local,
     found: value, whole_set: false);
  end if
- locals.mark_changed(edit check,
+ locals.flag_changed(edit check,
    place: local);
 end function
 

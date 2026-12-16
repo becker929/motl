@@ -229,7 +229,7 @@ end function
 // The most standard input may hold.
 constant input_most: u64 = 268_435_456;
 
-constant dash: array of u8 =
+constant minus: array of u8 =
   bytes_of(text: "-");
 
 // Reads the file at path, or standard
@@ -247,7 +247,7 @@ function format_path
  end otherwise
  mutable bad: u64 = 0;
  if source.same_at(text: path, place: 0,
-   other: dash) then
+   other: minus) then
   if equal(length(values: path), 1) then
    set bad to format_input(edit memory,
      path, options);
@@ -365,10 +365,11 @@ function format_bytes
  end if
  let header: source.header =
    source.header_of(text);
- let fixed: bool =
-   source.is_fixed(text, found: header);
+ let tidied: bool =
+   source.is_tidied(text,
+   found: header);
  let left: bool =
-   or(fixed, source.is_off(text));
+   or(tidied, source.is_off(text));
  if and(left, not(options.why)) then
   return 0;
  end if

@@ -257,7 +257,7 @@ function check_statements
   fails program.name_error
   recurses statement_depth
  let kept: u64 =
-   proofs.mark(edit check);
+   proofs.end_now(edit check);
  mutable ends: bool = false;
  mutable statement: nodes.node_id =
    first;
@@ -1152,7 +1152,7 @@ function check_branch
    program.node_of(edit check,
    place: found.first);
  let kept: u64 =
-   proofs.mark(edit check);
+   proofs.end_now(edit check);
  add_condition(edit check,
    node: found.first, holds: true);
  let then_ends: bool =
@@ -1300,7 +1300,7 @@ function check_loop
  values.add_local(edit check, name,
    type);
  let proven: u64 =
-   proofs.mark(edit check);
+   proofs.end_now(edit check);
  if equal(next.kind,
    nodes.node_kind.for_until) then
   proofs.add_bound(edit check,

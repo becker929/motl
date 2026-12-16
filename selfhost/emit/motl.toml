@@ -1,5 +1,5 @@
 name = "emit"
 kind = "library"
 stack_budget = 262144
-lexicons = ["graph", "math", "parse"]
+lexicons = ["compile", "graph", "math", "parse"]
 uses = ["../names", "../types", "../front"]

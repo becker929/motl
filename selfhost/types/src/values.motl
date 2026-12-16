@@ -3064,7 +3064,7 @@ function fixed_call
     forms.parameter_type(edit check,
     entry, place);
   let kept: u64 =
-    proofs.mark(edit check);
+    proofs.end_now(edit check);
   if equal(place, 1) then
    guard_second(edit check, found);
   end if

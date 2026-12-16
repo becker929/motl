@@ -1,0 +1,179 @@
+# The compile lexicon: words of programs that read programs, such as
+# compilers, formatters and their tools (SPEC.md section 7.5). A package
+# lists "compile" in the lexicons of its motl.toml to use them. A word in
+# this file is in no other lexicon file.
+#
+# Format: one entry per line, `word: what it means`, sorted by word.
+# Blank lines and lines starting with # are ignored.
+alone: by itself, with nothing else, like a call that is a whole statement
+arm: one `when` of a match, with its block
+bare: with nothing around it or added to it
+begin: make a start on something, like a node, a line or a value
+binding: the name `as` gives the data of the variant a `when` matched
+bodies: the blocks of statements of functions and tests
+bound: an end of a range, like the last value a loop may reach
+branch: one way an `if` or a `match` can go: an `if`, `else_if`, `else` or arm, with its block
+branches: the ways an `if` or a `match` can go
+break: the keyword break
+budget: the most a thing may use, like the stack motl.toml gives a package's threads
+built: made by the language itself, not by a program
+c: the language C, which MotL compiles to
+call: a use of a function, with its arguments
+callee: the function a call names
+caller: the function a call is written in
+can: is able to
+candidate: one that might be chosen
+change: a difference, like a letter put in place of another or text unlike its stored form
+changeable: that may be changed, as by a call
+changed: made different, or given a new value
+changing: that may change, as a `mutable` or the elements of an `edit` slice may
+checked: looked at to see that it is right, by the checks or by the runtime
+checker: what the checks read and learn
+clash: two things that can't both be, like two given one name, or two arguments that name one variable that one may change
+clashes: more than one clash, or is in a clash
+clean: with no error found
+closing: that ends or closes something, like a token that ends a block or a use that closes a handle
+colon: the character `:`
+comma: the character `,`
+comment: text after // that the compiler skips
+context: what surrounds a value, like the type expected there or the word before it
+continue: the keyword continue
+conversion: a change of a value to another type, by `convert` or `truncate`
+declaration: what names a new thing: a `let` or `mutable` statement, a parameter, an item, a field or a variant
+declared: named by a declaration
+default: what is taken when nothing else is given, like the arm a match takes or the type of a literal
+discard: throw a value away, or a statement that does
+dropped: left out of the stored form
+each: every one, one at a time
+earlier: coming before, in the order written
+edit: a change, or the mode of a value a function may change
+either: one of two, like `and` or `or`
+element: one value of an array or a slice
+else: the keyword else
+emit: write out the C a program compiles to
+emitting: writing out the C a program compiles to
+ended: has come to its end, or how it came to it
+ending: the last part of a thing, like the token that ends a block
+escape: a backslash and what follows it in a string
+fail: give up with an error
+failed: has given up with an error
+failing: that can fail, or giving up with an error
+field: one named part of a struct
+fixed: never changing, like a `let` or a value written out
+for: the keyword for
+foreign: from another language
+form: a shape or layout, like what a type is made of: an array, a struct and so on
+fraction: a number with digits after its decimal point, like a float literal with no type yet
+fresh: newly made, not seen or used before
+given: passed in, as an argument, or named before
+glossary: a package's own words, in glossary.txt
+group: things that go together, like digits between underscores or the types an operation takes
+grouped: put in groups
+handled: taken care of by a handler
+handler: the `otherwise` after a value that may fail, and its block
+help: the line of an error that says how to fix it
+hex: written in base 16
+holding: keeping something inside it, like a slice of another local or a type inside a type
+if: the keyword if
+indent: the spaces at the start of a line, one level or more
+indexed: reached by an index, with `at`
+joined: put together, with no space between
+joins: puts together
+keep: hold on to for later
+keyword: a word the language keeps for itself, which can't name anything
+known: found, so not unknown, like a word in a lexicon or a glossary
+language: what MotL itself names: its built-ins and operations
+lead: the spaces before a line
+leading: first, at the start, like the 0 of 07
+leaving: going out of a block or a function, by return, fail, break or continue
+let: the keyword let
+lex: split a file into tokens
+lexed: split into tokens
+lexer: the part that splits a file into tokens
+lexicon: a list of words names may use
+lexing: splitting text into tokens
+link: one `use` line: which module uses which
+listed: in a list, or about the list being read
+literal: a value written as itself in the source, like 4 or "text"
+local: a parameter or a variable of a function
+long: of great length, or of more than one letter
+look: read a token or a byte to see what comes
+made: built, as by `make`, or put together here
+make: build a struct or choice value
+mark: a punctuation token: ( ) , : ; . = _
+marked: with a mark on it
+meaning: what a word or a name stands for
+mode: how a value is passed: `view`, `edit` or `sink`
+moved: put somewhere else
+named: having a name, or called by one
+naming: giving a name, or the names given, like what the C calls things
+normal: in a standard form, like text in NFC or a type with its names followed to what they mean
+on: further, or about
+only: no more than
+opened: begun and not yet closed
+opening: the first part of a thing, like the word that starts a block
+operation: a built-in function that computes a value, like `add`
+order: the place of each thing in a sequence, like the order the checks run in
+otherwise: the keyword otherwise
+own: of the one at hand alone, like the module being checked or a comment on a line of its own
+owner: what something belongs to
+parameter: a value a function takes
+parsed: read by the parser
+passes: goes on, or may be given as a value of another type, like an array as a slice
+pending: waiting to be done later
+plain: with nothing added, like a name without backticks or a type that is a number of its own
+plural: ending in s, for more than one
+prefix: what comes first, before the rest
+prefixed: with a prefix before it
+printable: shown as itself, a visible ASCII character
+printing: writing to the output
+program: what MotL compiles: its modules and their items
+proof: a fact that shows an index is in range
+proofs: facts that show an index is in range
+quoted: between quotes or backticks
+range: the values from a first until a last
+reach: the locals a name can mean here
+reaches: leads to, through calls or `use` lines, or is at least as big as
+refuse: stop with a problem, as something can't be done
+return: the keyword return
+returned: given back by `return`
+seen: met or counted already
+semicolon: the character ;
+sequence: values one after another, like the bytes of one character
+setting: what sets a value: a `set` statement, or one key of motl.toml and its value
+shown: as an error message shows it
+single: one file alone, not a package
+sink: the mode of a value a function takes away, so the caller can't use it again
+sliced: read with `from` and `until`, or that may be a slice
+snapshot: a copy kept of how things were at one point
+special: needing its own handling, like a byte a C string escapes or a built-in the checks know by name
+spelled: written as these letters
+split: divided into parts
+statement: one step of a block, ended by a semicolon or `end`
+stem: a word or a file name without its ending
+stop: end a run, as at an error
+stopped: ended by a problem
+stored: kept, as in a table or as the stored form has it
+string: text between double quotes
+struct: a type made of named fields
+taken: given out or used, like memory a region gives
+trailing: last, at the end
+truth: the type bool, true or false
+typed: having a type of its own, written after a colon
+unit: a function or a test: what has a body, checked as one
+until: the keyword until
+used: taken into use, or how much is taken
+user: written in the program, not built in
+utf8: the UTF-8 encoding
+variant: one of a choice's options
+view: the keyword view
+waiting: still to be visited or done
+walk: go over a body's statements in order, as the handle checks do
+what: the thing an error is about, in words
+where: the place a thing is or goes
+while: the keyword while
+whitespace: spaces, tabs and line ends
+why: the reason something is wanted or wrong
+work: space to do a computation in, and what is still to do
+written: as the text has it
+wrong: not as it should be, or the problem a step found

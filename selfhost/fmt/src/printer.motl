@@ -276,7 +276,7 @@ end function
 
 // The spaces between two tokens on one
 // line (SPEC.md section 3).
-function gap
+function spaces
   takes view one: lexer.token,
   view other: lexer.token returns u64
  // `0 .place` keeps its space:
@@ -370,7 +370,7 @@ function span
      piece_at(tokens, pieces,
      place: subtract(place, 1));
    set size to add(size,
-     gap(one: before, other: found));
+     spaces(one: before, other: found));
   end if
  end for
  return size;
@@ -528,7 +528,7 @@ function look
     piece_at(tokens, pieces,
     place: subtract(place, 1));
   set found.prefix to add(found.prefix,
-    gap(one: before, other: one));
+    spaces(one: before, other: one));
  end if
  if is_sign(found: one,
    sign: lexer.mark.open) then
@@ -551,14 +551,14 @@ function look
    word: lexer.keyword.to_word)) then
   set found.set_split to true;
   equals_break(edit found, place, lead,
-    after: gap(one, other: next));
+    after: spaces(one, other: next));
  else_if breaks_after(found: one) then
   mark_break(edit found, place);
   if and(level,
     is_sign(found: one,
     sign: lexer.mark.equals)) then
    equals_break(edit found, place, lead,
-     after: gap(one, other: next));
+     after: spaces(one, other: next));
   end if
  else_if breaks_before(found: next) then
   word_break(edit found, place, next);
@@ -795,7 +795,7 @@ end function
 // of a list item if a line began with
 // it, so a line is never broken before
 // it.
-function starts_an_item
+function starts_item
   takes view text: slice of u8,
   view first: u64, view last: u64
   returns bool
@@ -813,11 +813,11 @@ function starts_an_item
    return true;
   end if
  end if
- let final: u8 =
+ let last_byte: u8 =
    lexer.byte_at(text,
    place: subtract(last, 1));
  if or(less(size, 2),
-   not_equal(final, '.')) then
+   not_equal(last_byte, '.')) then
   return false;
  end if
  for place in first until subtract(last,
@@ -882,7 +882,7 @@ function comment_rows
     less_or_equal(wanted, room);
   let joins: bool =
     or(room_left,
-    starts_an_item(text, first: place,
+    starts_item(text, first: place,
     last: after));
   if and(greater(row, 0),
     not(joins)) then
@@ -1325,7 +1325,7 @@ function print_rows
      piece_at(tokens, pieces,
      place: subtract(place, 1));
    put_spaces(edit out, edit done,
-     count: gap(one: before,
+     count: spaces(one: before,
      other: found));
   end if
   mark_place(edit done, found);

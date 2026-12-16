@@ -144,6 +144,7 @@ folder: a directory in a file system
 forever: with no end
 format: write a value out as text
 found: located by a search
+four: the number 4
 fourth: number four in order
 frame: one unit of an MP3 stream, with its own header
 frame: one sample for each channel, all taken at the same instant
@@ -403,6 +404,7 @@ takes: receives, as a function receives its parameters
 tangent: the trigonometric tangent function
 target: the value searched for
 tcp: the Transmission Control Protocol
+ten: the number 10
 tenth: one of ten equal parts
 test: a block that checks behavior
 tests: more than one test
