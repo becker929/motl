@@ -226,7 +226,7 @@ end function
 
 // The type of the value at node, where
 // expected is the type expected there,
-// or none_here; kept by node.
+// if one is; kept by node.
 public function value_of
   takes view source: program.source_part,
   view names: program.name_part,

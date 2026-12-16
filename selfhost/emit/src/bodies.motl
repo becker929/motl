@@ -957,7 +957,8 @@ public function handled_value
   return operands.text_after(source,
     types, edit output, edit out,
     found: value, bytes: ".value",
-    type: store.inner_of(types, type));
+    type: some store.inner_of(types,
+    type));
  end if
  set out.code to 0;
  set out.code_data to 0;
@@ -1252,7 +1253,9 @@ function checked_place
    edit output, edit out,
    node: last.first), spot);
  let is_array: bool =
-   store.is_form(types, type: base.type,
+   store.is_form(types,
+   type: operands.type_of_operand(
+   found: base),
    form: program.type_form.array_form);
  writing.begin_line(source, edit output,
    edit out);
@@ -1267,7 +1270,8 @@ function checked_place
  if is_array then
   let size: u64 =
     store.size_of(types,
-    type: base.type);
+    type: operands.type_of_operand(
+    found: base));
   operands.put_operand(source, types,
     edit output, edit out,
     found: operands.count_of(
@@ -1306,10 +1310,13 @@ function checked_place
    found: index);
  operands.put_text(edit output,
    edit out, bytes: "]");
+ let base_type: u64 =
+   operands.type_of_operand(
+   found: base);
  let element: program.operand =
    operands.text_from(output, first,
-   type: store.part_of(types,
-   type: base.type));
+   type: some store.part_of(types,
+   type: base_type));
  return operands.fields_of(source,
    names, edit types, edit output,
    edit out, base: element,
@@ -1352,8 +1359,7 @@ function put_failure
   let tagged: program.operand =
     operands.begin_temp_written(source,
     edit output, edit out,
-    ctype: "uint32_t",
-    type: program.none_here);
+    ctype: "uint32_t", type: none);
   writing.put(edit output, edit out,
     where: writing.part.body_part,
     bytes: "motl_add_u32(");
@@ -1379,8 +1385,7 @@ function put_failure
  let code: program.operand =
    operands.begin_temp_written(source,
    edit output, edit out,
-   ctype: "uint32_t",
-   type: program.none_here);
+   ctype: "uint32_t", type: none);
  writing.put(edit output, edit out,
    where: writing.part.body_part,
    bytes: "motl_add_u32(");
@@ -1554,7 +1559,8 @@ function put_match
   set tag to operands.text_after(source,
     types, edit output, edit out,
     found: value, bytes: ".tag",
-    type: store.integer_type(kind: 6));
+    type: some store.integer_type(
+    kind: 6));
   set tag_type to
     store.integer_type(kind: 6);
  end if

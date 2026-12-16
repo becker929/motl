@@ -12,10 +12,6 @@
 use front.lexer;
 use front.nodes;
 
-// Nothing: past every list.
-public constant none_here: u64 =
-  18_446_744_073_709_551_615;
-
 // Why the checks stopped: an error was
 // found, and the error part holds it.
 public choice name_error
@@ -453,12 +449,14 @@ end choice
 // length or a count; the whole token
 // that names a local, the node of a
 // literal, or where a text starts in
-// the scratch part; and its type.
+// the scratch part; and its type, if it
+// has one: a temporary of C alone has
+// none.
 public struct operand
  kind: operand_kind
  count: u64
  place: u64
- type: u64
+ type: optional u64
 end struct
 
 // One call of a `together` block the

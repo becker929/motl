@@ -47,7 +47,8 @@ public function put_initial
      found: make program.operand(
      kind: program.operand_kind.literal_operand,
      count: 0,
-     place: convert node to u64, type));
+     place: convert node to u64,
+     type: some type));
   when nodes.node_kind.truth then
    let token: lexer.token =
      program.token_of(source,
@@ -221,7 +222,8 @@ function put_call_value
     found: make program.operand(
     kind: program.operand_kind.literal_operand,
     count: 0,
-    place: convert node to u64, type));
+    place: convert node to u64,
+    type: some type));
   return;
  end if
  if operands.word_is(source,

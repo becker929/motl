@@ -99,7 +99,7 @@ def selfhost_files():
 
 def nested(argv):
     """Each expression of selfhost/ with a call two or more deep."""
-    paths = selfhost_files()
+    paths = list(selfhost_files())
     found = [stored_statements(path) for path in paths]
     total = 0
     for path, each in zip(paths, found):
