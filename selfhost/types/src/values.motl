@@ -2795,8 +2795,8 @@ function exact_check
 end function
 
 // exclusive_access: an argument of
-// who's call whose root an argument
-// before it names too, where one of
+// who's call whose place overlaps an
+// argument's before it, where one of
 // the two changes it (SPEC.md section
 // 7.2).
 function exclusive
@@ -2863,8 +2863,8 @@ end function
 
 // Whether two arguments with one root
 // clash: one is written with a mode,
-// and neither is copied or a viewed
-// field.
+// neither is copied or a viewed field,
+// and their places overlap.
 function clash
   takes edit check: program.checker,
   view one: nodes.node,
@@ -2888,12 +2888,77 @@ function clash
    argument: other)) then
   return false;
  end if
- return not(
-   or(
+ if or(
    is_viewed_field(edit check,
    argument: one),
    is_viewed_field(edit check,
-   argument: other)));
+   argument: other)) then
+  return false;
+ end if
+ return places_clash(edit check, one,
+   other);
+end function
+
+// Whether the places of two arguments
+// with one root overlap: step by step,
+// while both have steps, the two are
+// the same field's name, or each an
+// index or a slice, which are never
+// told apart. Places that part at two
+// fields reach different memory
+// (SPEC.md section 7.2).
+public function places_clash
+  takes edit check: program.checker,
+  view one: nodes.node,
+  view other: nodes.node returns bool
+ let first: nodes.node =
+   program.node_of(edit check,
+   place: one.first);
+ let second: nodes.node =
+   program.node_of(edit check,
+   place: other.first);
+ mutable left: nodes.node_id =
+   first.first;
+ mutable right: nodes.node_id =
+   second.first;
+ while and(
+   not_equal(left, nodes.no_node),
+   not_equal(right, nodes.no_node)) do
+  let here: nodes.node =
+    program.node_of(edit check,
+    place: left);
+  let next: nodes.node =
+    program.node_of(edit check,
+    place: right);
+  if other_fields(edit check, one: here,
+    other: next) then
+   return false;
+  end if
+  set left to here.next;
+  set right to next.next;
+ end while
+ return true;
+end function
+
+// Whether two steps of places are
+// fields of other names.
+function other_fields
+  takes edit check: program.checker,
+  view one: nodes.node,
+  view other: nodes.node returns bool
+ if or(
+   not_equal(one.kind,
+   nodes.node_kind.field_part),
+   not_equal(other.kind,
+   nodes.node_kind.field_part)) then
+  return false;
+ end if
+ return not(
+   program.same_name(edit check,
+   one: program.whole_token(edit check,
+   place: one.start),
+   other: program.whole_token(
+   edit check, place: other.start)));
 end function
 
 // The whole token of an argument's
@@ -2922,8 +2987,10 @@ end function
 
 // Whether an argument with no mode is a
 // field or an element of a variable,
-// not a slice: it is copied before the
-// call starts.
+// not an array or a slice and holding
+// none: it is copied before the call
+// starts. An array may be passed as a
+// slice of it, so it is never one.
 public function is_copied
   takes edit check: program.checker,
   view argument: nodes.node returns bool
@@ -2964,6 +3031,11 @@ public function is_copied
  end if
  if store.is_form(edit check, type,
    form: program.type_form.slice_form)
+   then
+  return false;
+ end if
+ if store.is_form(edit check, type,
+   form: program.type_form.array_form)
    then
   return false;
  end if

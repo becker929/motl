@@ -1430,9 +1430,10 @@ end function
 // arguments' roots against those of
 // the calls before it, from first:
 // exclusive_access.together where one
-// of two changes a root, unless both
-// take a queue `edit`, or one is
-// copied (SPEC.md section 8.7).
+// of two changes a place another
+// overlaps, unless both take a queue
+// `edit`, or one is copied (SPEC.md
+// section 8.7).
 function together_reports
   takes edit check: program.checker,
   view first: nodes.node_id,
@@ -1632,7 +1633,11 @@ function shared_before
       if and(changing,
         not(
         or(queues, one_copied))) then
-       return true;
+       if values.places_clash(
+         edit check, one: earlier,
+         other: argument) then
+        return true;
+       end if
       end if
      end if
     end if

@@ -150,9 +150,6 @@ pub struct Fx<'a> {
     item_names: HashMap<String, (&'static str, Pos)>,
     /// Void calls used as values.
     void_calls: std::collections::HashSet<ExprId>,
-    /// Arrays passed whole to a slice parameter: each is a slice of the
-    /// array, not a copy (SPEC.md sections 7.2 and 7.3).
-    sliced: std::collections::HashSet<ExprId>,
     /// The number the function's `recurses` gives, once checked.
     depth: Option<u64>,
 }
@@ -449,7 +446,6 @@ impl<'a> Fx<'a> {
             failing: Table::default(),
             item_names,
             void_calls: Default::default(),
-            sliced: Default::default(),
             depth: None,
         })
     }
@@ -2064,7 +2060,6 @@ impl<'a> Fx<'a> {
                 Mode::View if whole_array(&arg.expr) && pty.slice_elem().is_some() => {
                     // An array passed whole where a slice is expected
                     // (SPEC.md section 7.3).
-                    self.sliced.insert(arg.expr.id);
                     let ex = Ex { slice_ok: true, ..Ex::default() };
                     let t = self.expr(&arg.expr, Some(pty), ex);
                     if !t.widens_to(pty) && !array_of(&t, pty) {
@@ -2178,14 +2173,15 @@ impl<'a> Fx<'a> {
         }
     }
 
-    /// A `let` argument that is a field or element of a variable, not a
-    /// slice: it is copied before the call starts, so it takes no part in
-    /// exclusive access (SPEC.md section 7.2).
+    /// A `view` argument that is a field or element of a variable, not an
+    /// array or a slice and holding none: it is copied before the call
+    /// starts, so it takes no part in exclusive access (SPEC.md section
+    /// 7.2). An array may be passed as a slice of it, so it is never one.
     fn copied_part(&self, arg: &Arg) -> bool {
         let ExprKind::Path(p) = &arg.expr.kind else { return false };
         let parts = !p.parts.is_empty() && p.parts.iter().all(|part| !matches!(part, PathPart::Slice { .. }));
-        let view = self.an.ty.get(arg.expr.id).is_none_or(|t| matches!(t, Type::Slice(_)) || self.holds_slice(t));
-        arg.mode == Mode::View && parts && !view && !self.sliced.contains(&arg.expr.id)
+        let lent = self.an.ty.get(arg.expr.id).is_none_or(|t| matches!(t, Type::Slice(_) | Type::Array(..)) || self.holds_slice(t));
+        arg.mode == Mode::View && parts && !lent
     }
 
     /// An argument with no mode that is a slice field of a struct that

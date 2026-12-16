@@ -1,0 +1,27 @@
+// expect: error exclusive_access 25:11
+// An array is never a copied part, even
+// where the parameter is an array: an
+// array field goes beside edit of its
+// variable only as a different field.
+struct line
+ marks: array 2 of u64
+ count: u64
+end struct
+
+function total
+  takes edit now: line,
+  view marks: array 2 of u64
+ for value in marks do
+  set now.count to
+    add(now.count, value);
+ end for
+end function
+
+function main
+ mutable shown: line =
+   make line(marks: fill(value: 1),
+   count: 0);
+ total(edit now: shown,
+   marks: shown.marks);
+ print_u64(value: shown.count);
+end function
