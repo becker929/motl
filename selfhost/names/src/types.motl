@@ -207,10 +207,11 @@ function named_one
  if built_in(source, run) then
   return found_type.known;
  end if
- let item: u64 =
-   type_item(source, names,
-   name: whole);
- if equal(item, program.none_here) then
+ let declared: bool =
+   is_some(
+   value: type_item(source, names,
+   name: whole));
+ if not(declared) then
   unknown_type(source, edit names,
     edit error, found, run);
   return found_type.unknown;
@@ -233,11 +234,11 @@ end function
 
 // The struct, choice or number type of
 // the module named like token name, or
-// none_here.
+// none if there is none.
 public function type_item
   takes view source: program.source_part,
   view names: program.name_part,
-  view name: u64 returns u64
+  view name: u64 returns optional u64
  let own: program.range =
    program.own_items(source, names);
  for place in own.first until own.last
@@ -250,10 +251,10 @@ public function type_item
   if and(is_type(item),
     program.same_name(source, one: name,
     other: whole)) then
-   return place;
+   return some place;
   end if
  end for
- return program.none_here;
+ return none;
 end function
 
 // Whether item is a struct, a choice or
@@ -291,8 +292,7 @@ function qualified
  let link: u64 =
    named.use_named(source, names,
    owner: source.module,
-   name: module_name);
- if equal(link, program.none_here) then
+   name: module_name) otherwise
   errors.clear(edit error);
   errors.put_token(source, edit error,
     name: "module", place: found.start);
@@ -301,7 +301,7 @@ function qualified
     key: "unknown_module",
     place: found.start);
   return found_type.unknown;
- end if
+ end otherwise
  let used: program.link =
    named.link_at(names, place: link);
  let name: u64 =
@@ -309,8 +309,7 @@ function qualified
    place: found.name);
  let item: u64 =
    used_type(source, names,
-   target: used.target, name);
- if equal(item, program.none_here) then
+   target: used.target, name) otherwise
   errors.clear(edit error);
   shown.put_tokens(source, edit error,
     name: "name", owner: source.module,
@@ -320,7 +319,7 @@ function qualified
     key: "unknown_type",
     place: found.name);
   return found_type.unknown;
- end if
+ end otherwise
  if not(
    named.is_public(names,
    place: item)) then
@@ -339,24 +338,23 @@ end function
 
 // The struct, choice or number type of
 // module target named like token name,
-// or none_here.
+// if there is one.
 function used_type
   takes view source: program.source_part,
   view names: program.name_part,
   view target: u64, view name: u64
-  returns u64
+  returns optional u64
  let item: u64 =
    named.item_named(source, names,
-   owner: target, name);
- if equal(item, program.none_here) then
-  return item;
- end if
+   owner: target, name) otherwise
+  return none;
+ end otherwise
  let found: program.item =
    program.item_at(names, place: item);
  if is_type(item: found) then
-  return item;
+  return some item;
  end if
- return program.none_here;
+ return none;
 end function
 
 // unknown_type for the name at run: a

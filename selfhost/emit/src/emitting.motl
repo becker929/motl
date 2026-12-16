@@ -61,11 +61,11 @@ public function emit_c
    code: 0, code_type: 0, code_data: 0,
    data_failure: false, current: 0,
    deep: false, audio: false);
- mutable root: u64 = program.none_here;
+ mutable root: optional u64 = none;
  if not(testing) then
   set root to
     main_item(edit source, names);
-  if equal(root, program.none_here) then
+  if not(is_some(value: root)) then
    writing.miss(edit out,
      what: writing.gap.header_gap,
      spot: 0);
@@ -250,11 +250,11 @@ function print_program
 end function
 
 // The item of function `main` in the
-// module `main`, or none_here.
+// module `main`, if there is one.
 function main_item
   takes edit source: program.source_part,
   view names: program.name_part
-  returns u64
+  returns optional u64
  for module in 0 until source.module_count
    do
   set source.module to module;
@@ -266,20 +266,24 @@ function main_item
     first: here.path.first,
     last: here.path.last);
   if equal(index, 0) then
+   let name: u64 =
+     main_name(source, names) otherwise
+    return none;
+   end otherwise
    return named.own_item(source, names,
-     name: main_name(source, names));
+     name);
   end if
  end for
- return program.none_here;
+ return none;
 end function
 
 // The whole token of a name `main` in
-// the module being checked, or
-// none_here.
+// the module being checked, if there
+// is one.
 function main_name
   takes view source: program.source_part,
   view names: program.name_part
-  returns u64
+  returns optional u64
  let own: program.range =
    program.own_items(source, names);
  for place in own.first until own.last
@@ -292,10 +296,10 @@ function main_name
   if program.text_is(source,
     run: program.bytes_at(source,
     place: name), word: "main") then
-   return name;
+   return some name;
   end if
  end for
- return program.none_here;
+ return none;
 end function
 
 // Whether item is live: `main` or a
@@ -319,7 +323,8 @@ function flag_live
   takes edit source: program.source_part,
   view names: program.name_part,
   edit output: program.output_part,
-  view root: u64, view testing: bool
+  view root: optional u64,
+  view testing: bool
  let count: u64 =
    list_length(items: names.items);
  list_shorten(
@@ -345,10 +350,10 @@ function flag_live
    end if
   end for
  else
-  if equal(root, program.none_here) then
+  let item: u64 = root otherwise
    return;
-  end if
-  push_item(edit output, item: root);
+  end otherwise
+  push_item(edit output, item);
  end if
  while greater(
    list_length(
@@ -461,10 +466,9 @@ function flag_called
   view found: nodes.node
  let item: u64 =
    naming.called_item(source, names,
-   found);
- if equal(item, program.none_here) then
+   found) otherwise
   return;
- end if
+ end otherwise
  if is_live(output, item) then
   return;
  end if
@@ -544,8 +548,7 @@ function put_prototype
   end if
   set child to here.next;
  end while
- if not_equal(header.depth,
-   program.none_here) then
+ if is_some(value: header.depth) then
   if greater(count, 0) then
    writing.put(edit output, edit out,
      where, bytes: ", ");
@@ -752,8 +755,8 @@ function put_function
     subtract(out.indent, 1);
  end if
  set out.current to item;
- set out.deep to not_equal(header.depth,
-   program.none_here);
+ set out.deep to
+   is_some(value: header.depth);
  if out.deep then
   put_depth_entry(source, names,
     edit types, edit output, edit out,
@@ -873,9 +876,12 @@ function put_depth_entry
  writing.put(edit output, edit out,
    where,
    bytes: "uint32_t t_0deep = motl_depth_enter(t_0depth, UINT32_C(");
+ let depth: u64 = header.depth otherwise
+  trap(
+    reason: "the function has no depth");
+ end otherwise
  writing.put_number(edit output,
-   edit out, where,
-   value: header.depth);
+   edit out, where, value: depth);
  writing.put(edit output, edit out,
    where, bytes: "));");
  writing.end_line(edit output,

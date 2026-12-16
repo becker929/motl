@@ -898,10 +898,18 @@ public function handled_value
    nodes.node_kind.call),
    operands.is_failing_call(source,
    names, found));
- let maybe_none: bool =
-   and(not(failing),
+ let optional_form: bool =
    store.is_form(types, type,
-   form: program.type_form.optional_form));
+   form: program.type_form.optional_form);
+ // An index the checks couldn't prove
+ // takes the handler, though the
+ // element is an optional.
+ let index_takes: bool =
+   values.is_index_handler(source,
+   types, node);
+ let maybe_none: bool =
+   and(and(not(failing), optional_form),
+   not(index_takes));
  if and(ends_in_index(source, found),
    not(maybe_none)) then
   return checked_place(edit source,
@@ -1168,7 +1176,8 @@ function place_type
  let found: nodes.node =
    program.node_of(source, place: node);
  mutable type: u64 =
-   values.local_type(source, types,
+   values.local_or_unknown(source,
+   types,
    name: program.whole_token(source,
    place: found.start));
  mutable part: nodes.node_id =
@@ -1667,14 +1676,12 @@ function put_arm_binding
  let named_one: program.range =
    operands.named_variant(source, names,
    found: program.node_of(source,
-   place: arm.first));
- if equal(named_one.first,
-   program.none_here) then
+   place: arm.first)) otherwise
   writing.miss(edit out,
     what: writing.gap.statement_gap,
     spot);
   return;
- end if
+ end otherwise
  let variant: nodes.node_id =
    operands.variant_node(source, names,
    item: named_one.first,
@@ -1841,13 +1848,12 @@ function put_together
     place: here.first);
   let item: u64 =
     naming.called_item(source, names,
-    found: call);
-  if equal(item, program.none_here) then
+    found: call) otherwise
    writing.miss(edit out,
      what: writing.gap.statement_gap,
      spot);
    return;
-  end if
+  end otherwise
   let job: u64 = add(out.tasks, 1);
   let temp: u64 =
     put_job(edit source, names,
@@ -2233,8 +2239,7 @@ function put_task
  writing.put(edit output, edit out,
    where, bytes: " *t_0job = t_0p;\n");
  let deep: bool =
-   not_equal(header.depth,
-   program.none_here);
+   is_some(value: header.depth);
  if and(equal(header.count, 0),
    not(deep)) then
   writing.begin_line_in(source,

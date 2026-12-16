@@ -75,16 +75,17 @@ function check_named
  let whole: u64 =
    program.whole_token(source, place);
  let item: u64 =
-   named.own_item(source, names,
-   name: whole);
- if not(is_constant(names, item)) then
+   constant_named(names,
+   place: named.own_item(source, names,
+   name: whole)) otherwise
   errors.clear(edit error);
   errors.put_token(source, edit error,
     name: "text", place);
   errors.stop_at(source, edit error,
     key: "bad_depth.name",
     place) otherwise fail;
- end if
+  return;
+ end otherwise
  let found: program.item =
    program.item_at(names, place: item);
  let constant_node: nodes.node =
@@ -108,17 +109,21 @@ function check_named
    place) otherwise fail;
 end function
 
-// Whether item place is a constant.
-function is_constant
+// Item place, if it is a constant.
+function constant_named
   takes view names: program.name_part,
-  view item: u64 returns bool
- if equal(item, program.none_here) then
-  return false;
- end if
+  view place: optional u64
+  returns optional u64
+ let item: u64 = place otherwise
+  return none;
+ end otherwise
  let found: program.item =
    program.item_at(names, place: item);
- return equal(found.kind,
-   nodes.node_kind.constant_item);
+ if not_equal(found.kind,
+   nodes.node_kind.constant_item) then
+  return none;
+ end if
+ return some item;
 end function
 
 // The constant `recurses` names at

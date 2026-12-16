@@ -182,18 +182,28 @@ function shadowing
    program.whole_token(source, place);
  let item: u64 =
    named.own_item(source, names,
-   name: whole);
- if not_equal(item,
-   program.none_here) then
-  shadowing_item(source, names,
-    edit error, place, item);
+   name: whole) otherwise
+  shadowing_other(source, names,
+    edit error, place, whole);
   return;
- end if
- let link: u64 =
+ end otherwise
+ shadowing_item(source, names,
+   edit error, place, item);
+end function
+
+// shadowing, if the name at token place
+// is no item's but a module's this one
+// uses, or a local's in reach.
+function shadowing_other
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
+  view place: nodes.token_id,
+  view whole: u64
+ let link: optional u64 =
    named.use_named(source, names,
    owner: source.module, name: whole);
- if not_equal(link,
-   program.none_here) then
+ if is_some(value: link) then
   errors.clear(edit error);
   errors.put_token(source, edit error,
     name: "name", place);
@@ -203,10 +213,9 @@ function shadowing
  end if
  let local: u64 =
    locals.visible(source, names,
-   name: whole);
- if equal(local, program.none_here) then
+   name: whole) otherwise
   return;
- end if
+ end otherwise
  let earlier: program.local =
    locals.local_at(names, place: local);
  let declared: lexer.token =
@@ -263,13 +272,12 @@ function check_declaration
  _ =
    types.resolve(source, edit names,
    edit error, node: found.first);
- set names.declaring to program.whole_token(
+ set names.declaring to some program.whole_token(
    source, place: found.name);
  _ =
    values.value_of(source, edit names,
    edit error, node: type_node.next);
- set names.declaring to
-   program.none_here;
+ set names.declaring to none;
  let first: lexer.token =
    program.token_of(source,
    place: found.start);
@@ -426,7 +434,9 @@ function returned
    place: value.start);
  let local: u64 =
    locals.visible(source, names,
-   name: root);
+   name: root) otherwise
+  return;
+ end otherwise
  let held: program.local =
    locals.local_at(names, place: local);
  if values.is_edit_parameter(
@@ -672,28 +682,23 @@ function arm_data
  let root: u64 =
    program.whole_token(source,
    place: found.start);
- mutable item: u64 =
-   named.own_item(source, names,
-   name: root);
- mutable part: nodes.node_id =
-   found.first;
  let target: u64 =
    named.used_module(source, names,
-   name: root);
- if not_equal(target,
-   program.none_here) then
-  let first: nodes.node =
-    program.node_of(source,
-    place: found.first);
-  let name: u64 =
-    program.whole_token(source,
-    place: first.start);
-  set item to named.item_named(source,
-    names, owner: target, name);
-  set part to first.next;
- end if
+   name: root) otherwise
+  return variant_type(source, names,
+    item: named.own_item(source, names,
+    name: root), part: found.first);
+ end otherwise
+ let first: nodes.node =
+   program.node_of(source,
+   place: found.first);
+ let name: u64 =
+   program.whole_token(source,
+   place: first.start);
  return variant_type(source, names,
-   item, part);
+   item: named.item_named(source, names,
+   owner: target, name),
+   part: first.next);
 end function
 
 // The data of the variant named at the
@@ -702,14 +707,15 @@ end function
 function variant_type
   takes view source: program.source_part,
   view names: program.name_part,
-  view item: u64,
+  view item: optional u64,
   view part: nodes.node_id
   returns program.value_type
- if equal(item, program.none_here) then
+ let choice_item: u64 = item otherwise
   return locals.unknown_type();
- end if
+ end otherwise
  let owner: program.item =
-   program.item_at(names, place: item);
+   program.item_at(names,
+   place: choice_item);
  if not_equal(owner.kind,
    nodes.node_kind.choice_item) then
   return locals.unknown_type();
@@ -718,7 +724,7 @@ function variant_type
    program.node_of(source, place: part);
  let variant: nodes.node_id =
    values.variant_named(source, names,
-   item, part: named_part);
+   item: choice_item, part: named_part);
  if equal(variant, nodes.no_node) then
   return locals.unknown_type();
  end if

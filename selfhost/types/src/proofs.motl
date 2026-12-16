@@ -195,44 +195,23 @@ function constant_parts
   view names: program.name_part,
   view path: nodes.node
   returns optional u64
- let root: u64 =
-   program.whole_token(source,
-   place: path.start);
- mutable item: u64 =
-   named.own_item(source, names,
-   name: root);
- mutable taken: u64 = 0;
- if equal(item, program.none_here) then
-  if equal(path.first,
-    nodes.no_node) then
-   return none;
-  end if
-  let target: u64 =
-    named.used_module(source, names,
-    name: root);
-  if equal(target,
-    program.none_here) then
-   return none;
-  end if
-  let part: nodes.node =
-    program.node_of(source,
-    place: path.first);
-  set item to named.item_named(source,
-    names, owner: target,
-    name: program.whole_token(source,
-    place: part.start));
-  set taken to 1;
- end if
- if equal(item, program.none_here) then
+ let named_path: named.path_item =
+   named.item_of_path(source, names,
+   found: path) otherwise
   return none;
- end if
+ end otherwise
  let found: program.item =
-   program.item_at(names, place: item);
+   program.item_at(names,
+   place: named_path.item);
  if not_equal(found.kind,
    nodes.node_kind.constant_item) then
   return none;
  end if
- return some taken;
+ if equal(named_path.rest,
+   path.first) then
+  return some 0;
+ end if
+ return some 1;
 end function
 
 // Whether every part of a path is a

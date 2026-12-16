@@ -68,10 +68,10 @@ function hold
    program.whole_token(source,
    place: value.start);
  let root: u64 =
-   locals.visible(source, names, name);
- if equal(root, program.none_here) then
+   locals.visible(source, names,
+   name) otherwise
   return;
- end if
+ end otherwise
  let made: program.slice_holder =
    make program.slice_holder(holder,
    root, lent);
@@ -162,10 +162,9 @@ function named_before
  let root: u64 =
    locals.visible(source, names,
    name: program.whole_token(source,
-   place: given.start));
- if equal(root, program.none_here) then
+   place: given.start)) otherwise
   return false;
- end if
+ end otherwise
  mutable argument: nodes.node_id =
    first;
  while not_equal(argument, last) do
@@ -181,17 +180,30 @@ function named_before
   if and(lent,
     is_held(source, names,
     argument: found)) then
-   let other: u64 =
-     locals.visible(source, names,
-     name: program.whole_token(source,
-     place: earlier.start));
-   if equal(other, root) then
+   if names_root(source, names,
+     found: earlier, root) then
     return true;
    end if
   end if
   set argument to found.next;
  end while
  return false;
+end function
+
+// Whether the path found starts with
+// the local root.
+function names_root
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view found: nodes.node, view root: u64
+  returns bool
+ let other: u64 =
+   locals.visible(source, names,
+   name: program.whole_token(source,
+   place: found.start)) otherwise
+  return false;
+ end otherwise
+ return equal(other, root);
 end function
 
 // exclusive_access.holder at given.
@@ -239,10 +251,10 @@ function holds_elements
    program.whole_token(source,
    place: value.start);
  let root: u64 =
-   locals.visible(source, names, name);
- if equal(root, program.none_here) then
+   locals.visible(source, names,
+   name) otherwise
   return false;
- end if
+ end otherwise
  let held: program.local =
    locals.local_at(names, place: root);
  mutable type: program.value_type =
@@ -370,11 +382,10 @@ public function check_lent
   view root: u64,
   view place: nodes.token_id
  let holder: u64 =
-   holder_of(names, root, lent: true);
- if equal(holder,
-   program.none_here) then
+   holder_of(names, root,
+   lent: true) otherwise
   return;
- end if
+ end otherwise
  let holding: program.local =
    locals.local_at(names,
    place: holder);
@@ -402,11 +413,10 @@ function held_root
   view root: u64,
   view place: nodes.token_id
  let holder: u64 =
-   holder_of(names, root, lent: false);
- if equal(holder,
-   program.none_here) then
+   holder_of(names, root,
+   lent: false) otherwise
   return;
- end if
+ end otherwise
  let holding: program.local =
    locals.local_at(names,
    place: holder);
@@ -450,11 +460,11 @@ end function
 
 // The first holder of root still in
 // reach that it is lent to, or that
-// views it; or none_here.
+// views it; if there is one.
 function holder_of
   takes view names: program.name_part,
   view root: u64, view lent: bool
-  returns u64
+  returns optional u64
  for place in 0 until list_length(
    items: names.holders) do
   let found: program.slice_holder =
@@ -466,10 +476,10 @@ function holder_of
     and(equal(found.root, root),
     equal(found.lent, lent));
   if and(same, in_reach) then
-   return found.holder;
+   return some found.holder;
   end if
  end for
- return program.none_here;
+ return none;
 end function
 
 // Whether local is in reach.

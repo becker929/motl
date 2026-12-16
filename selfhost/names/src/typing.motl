@@ -57,10 +57,9 @@ public function normal
  end if
  let item: u64 =
    type_item(source, names,
-   owner: type.module, found);
- if equal(item, program.none_here) then
+   owner: type.module, found) otherwise
   return built_in(source, type, found);
- end if
+ end otherwise
  return of_item(names, place: item);
 end function
 
@@ -94,12 +93,13 @@ end function
 
 // The struct, choice or number type
 // the named type found of module owner
-// names, or none_here.
+// names, if there is one.
 public function type_item
   takes view source: program.source_part,
   view names: program.name_part,
   view owner: u64,
-  view found: nodes.node returns u64
+  view found: nodes.node
+  returns optional u64
  let start: u64 =
    named.token_in(source, owner,
    place: found.start);
@@ -107,12 +107,16 @@ public function type_item
    nodes.no_token) then
   let own: u64 =
     named.item_named(source, names,
-    owner, name: start);
+    owner, name: start) otherwise
+   return none;
+  end otherwise
   return only_type(names, place: own);
  end if
  let link: u64 =
    named.use_named(source, names, owner,
-   name: start);
+   name: start) otherwise
+  return none;
+ end otherwise
  let used: program.link =
    named.link_at(names, place: link);
  let name: u64 =
@@ -120,18 +124,17 @@ public function type_item
    place: found.name);
  let other: u64 =
    named.item_named(source, names,
-   owner: used.target, name);
+   owner: used.target, name) otherwise
+  return none;
+ end otherwise
  return only_type(names, place: other);
 end function
 
 // place, if it is a struct, a choice
-// or a number type; else none_here.
+// or a number type.
 function only_type
   takes view names: program.name_part,
-  view place: u64 returns u64
- if equal(place, program.none_here) then
-  return place;
- end if
+  view place: u64 returns optional u64
  let found: program.item =
    program.item_at(names, place);
  let kind: nodes.node_kind = found.kind;
@@ -146,9 +149,9 @@ function only_type
    nodes.node_kind.number_item);
  if or(struct_type,
    or(choice_type, number_type)) then
-  return place;
+  return some place;
  end if
- return program.none_here;
+ return none;
 end function
 
 // The first field of type: of a struct,

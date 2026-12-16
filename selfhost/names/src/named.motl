@@ -46,13 +46,13 @@ function first_item
 end function
 
 // The item of module owner named like
-// token name of the whole program, or
-// none_here. A test has no name.
+// token name of the whole program, if
+// there is one. A test has no name.
 public function item_named
   takes view source: program.source_part,
   view names: program.name_part,
   view owner: u64, view name: u64
-  returns u64
+  returns optional u64
  let own: program.range =
    items_of(names, owner);
  for place in own.first until own.last
@@ -68,10 +68,10 @@ public function item_named
   if and(not(is_test),
     program.same_name(source, one: name,
     other: whole)) then
-   return place;
+   return some place;
   end if
  end for
- return program.none_here;
+ return none;
 end function
 
 // Where token place of module owner is
@@ -87,39 +87,101 @@ public function token_in
  return add(here.tokens, offset);
 end function
 
+// An item a path names from its root,
+// and the part after it.
+public struct path_item
+ item: u64
+ rest: nodes.node_id
+end struct
+
+// The item the path found names from
+// its root: an item of the module being
+// checked, or one of a module used that
+// its first part names.
+public function item_of_path
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view found: nodes.node
+  returns optional path_item
+ let root: u64 =
+   program.whole_token(source,
+   place: found.start);
+ let item: u64 =
+   own_item(source, names,
+   name: root) otherwise
+  return used_item_of(source, names,
+    found, root);
+ end otherwise
+ return some make path_item(item,
+   rest: found.first);
+end function
+
+// The item of a module used that the
+// first part of the path found names.
+function used_item_of
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view found: nodes.node, view root: u64
+  returns optional path_item
+ if equal(found.first,
+   nodes.no_node) then
+  return none;
+ end if
+ let target: u64 =
+   used_module(source, names,
+   name: root) otherwise
+  return none;
+ end otherwise
+ let first: nodes.node =
+   program.node_of(source,
+   place: found.first);
+ let item: u64 =
+   item_named(source, names,
+   owner: target,
+   name: program.whole_token(source,
+   place: first.start)) otherwise
+  return none;
+ end otherwise
+ return some make path_item(item,
+   rest: first.next);
+end function
+
 // The item of the module being checked
-// named like token name, or none_here.
+// named like token name, if there is
+// one.
 public function own_item
   takes view source: program.source_part,
   view names: program.name_part,
-  view name: u64 returns u64
+  view name: u64 returns optional u64
  return item_named(source, names,
    owner: source.module, name);
 end function
 
 // The module the module being checked
-// uses by the name at token name, or
-// none_here.
+// uses by the name at token name, if
+// it uses one.
 public function used_module
   takes view source: program.source_part,
   view names: program.name_part,
-  view name: u64 returns u64
+  view name: u64 returns optional u64
  let link: u64 =
    use_named(source, names,
-   owner: source.module, name);
+   owner: source.module, name) otherwise
+  return none;
+ end otherwise
  let found: program.link =
    link_at(names, place: link);
- return found.target;
+ return some found.target;
 end function
 
 // The `use` line of module owner whose
-// name is like token name, or
-// none_here.
+// name is like token name, if it has
+// one.
 public function use_named
   takes view source: program.source_part,
   view names: program.name_part,
   view owner: u64, view name: u64
-  returns u64
+  returns optional u64
  for place in 0 until list_length(
    items: names.links) do
   let found: program.link =
@@ -127,10 +189,10 @@ public function use_named
   if and(equal(found.module, owner),
     program.same_name(source, one: name,
     other: found.name)) then
-   return place;
+   return some place;
   end if
  end for
- return program.none_here;
+ return none;
 end function
 
 // The `use` line at place, or one that

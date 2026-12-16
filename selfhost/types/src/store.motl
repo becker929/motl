@@ -387,24 +387,39 @@ end function
 
 // The place of an integer type's kind
 // in integer_names: i8 is 0 and u64
-// is 7. none_here for any other type.
+// is 7; none for any other type.
 public function integer_kind
   takes view types: program.type_part,
-  view type: u64 returns u64
+  view type: u64 returns optional u64
  if not(is_integer(types, type)) then
-  return program.none_here;
+  return none;
  end if
  let found: program.type_entry =
    entry_of(types, type);
- return found.size;
+ return some found.size;
+end function
+
+// Whether type is an integer of kind.
+public function has_kind
+  takes view types: program.type_part,
+  view type: u64, view kind: u64
+  returns bool
+ let found: u64 =
+   integer_kind(types, type) otherwise
+  return false;
+ end otherwise
+ return equal(found, kind);
 end function
 
 // Whether type is a signed integer.
 public function is_signed
   takes view types: program.type_part,
   view type: u64 returns bool
- return less(integer_kind(types, type),
-   4);
+ let kind: u64 =
+   integer_kind(types, type) otherwise
+  return false;
+ end otherwise
+ return less(kind, 4);
 end function
 
 // Whether type is an unsigned integer.
@@ -412,7 +427,9 @@ public function is_unsigned
   takes view types: program.type_part,
   view type: u64 returns bool
  let kind: u64 =
-   integer_kind(types, type);
+   integer_kind(types, type) otherwise
+  return false;
+ end otherwise
  return and(greater_or_equal(kind, 4),
    less(kind, 8));
 end function
@@ -506,8 +523,8 @@ public function is_handle
  return false;
 end function
 
-// The element of an array or a slice,
-// or none_here.
+// The element of an array or a slice:
+// unknown for any other type.
 public function element_of
   takes view types: program.type_part,
   view type: u64 returns u64
@@ -519,12 +536,26 @@ public function element_of
    return found.inner;
   else
  end match
- return program.none_here;
+ return unknown;
+end function
+
+// Whether type has elements: an array
+// or a slice.
+public function has_elements
+  takes view types: program.type_part,
+  view type: u64 returns bool
+ match form_of(types, type)
+  when program.type_form.array_form,
+    program.type_form.slice_form then
+   return true;
+  else
+ end match
+ return false;
 end function
 
 // The element of an array, a slice or a
 // list, which an index or a slice part
-// reaches; or none_here.
+// reaches; or unknown.
 public function part_of
   takes view types: program.type_part,
   view type: u64 returns u64
@@ -581,10 +612,11 @@ end function
 
 // The built-in handle named like the
 // text from first until last of
-// source.text, or none_here.
+// source.text, if it names one.
 public function handle_named
   takes view source: program.source_part,
-  view run: program.range returns u64
+  view run: program.range
+  returns optional u64
  return named_in(source,
    entries: language.handle_names, run,
    first: first_handle);
@@ -592,26 +624,27 @@ end function
 
 // The plain type whose name in list,
 // counted from first, is the text at
-// run, or none_here.
+// run, if it is in the list.
 public function named_in
   takes view source: program.source_part,
   view entries: slice of u8,
   view run: program.range,
-  view first: u64 returns u64
+  view first: u64 returns optional u64
  let place: u64 =
-   find_in(source, entries, run);
- if equal(place, program.none_here) then
-  return program.none_here;
- end if
- return add(first, place);
+   find_in(source, entries,
+   run) otherwise
+  return none;
+ end otherwise
+ return some add(first, place);
 end function
 
 // The place of the text at run in
-// list, or none_here.
+// list, if it is there.
 function find_in
   takes view source: program.source_part,
   view entries: slice of u8,
-  view run: program.range returns u64
+  view run: program.range
+  returns optional u64
  mutable index: u64 = 0;
  mutable start: u64 = 0;
  let size: u64 =
@@ -621,12 +654,12 @@ function find_in
     words.word_end(entries, start);
   if same_word(source, entries, start,
     after, run) then
-   return index;
+   return some index;
   end if
   set index to add(index, 1);
   set start to add(after, 1);
  end while
- return program.none_here;
+ return none;
 end function
 
 // Whether the word of list from start
@@ -662,35 +695,33 @@ end function
 // The plain type a built-in type's name
 // at run names: an integer, a float,
 // bool, a handle, midi_message or a
-// built-in choice; none_here if none.
+// built-in choice; none if none.
 public function built_in_named
   takes view source: program.source_part,
-  view run: program.range returns u64
- let integer: u64 =
+  view run: program.range
+  returns optional u64
+ let integer: optional u64 =
    named_in(source,
    entries: integer_names, run,
    first: first_integer);
- if not_equal(integer,
-   program.none_here) then
+ if is_some(value: integer) then
   return integer;
  end if
- let other: u64 =
+ let other: optional u64 =
    named_in(source,
    entries: other_names, run,
    first: f32_type);
- if not_equal(other,
-   program.none_here) then
+ if is_some(value: other) then
   return other;
  end if
- let handle: u64 =
+ let handle: optional u64 =
    handle_named(source, run);
- if not_equal(handle,
-   program.none_here) then
+ if is_some(value: handle) then
   return handle;
  end if
  if program.text_is(source, run,
    word: "midi_message") then
-  return message_type;
+  return some message_type;
  end if
  return named_in(source,
    entries: language.choice_names, run,

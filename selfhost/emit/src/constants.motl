@@ -66,7 +66,13 @@ public function put_initial
      types, type) then
     let named_one: program.range =
       operands.named_variant(source,
-      names, found);
+      names, found) otherwise
+     writing.miss(edit out,
+       what: writing.gap.value_gap,
+       spot: program.whole_token(source,
+       place: found.start));
+     return;
+    end otherwise
     put_variant_initial(source, names,
       edit types, edit output, edit out,
       item: named_one.first,
@@ -125,13 +131,13 @@ function put_variant
    place: found.start);
  let item: u64 =
    named.own_item(source, names,
-   name: spot);
- let is_choice: bool =
-   and(
-   not_equal(item, program.none_here),
-   not_equal(found.first,
-   nodes.no_node));
- if not(is_choice) then
+   name: spot) otherwise
+  writing.put(edit output, edit out,
+    where, bytes: "0");
+  return;
+ end otherwise
+ if equal(found.first,
+   nodes.no_node) then
   writing.put(edit output, edit out,
     where, bytes: "0");
   return;
@@ -245,7 +251,13 @@ function put_call_value
    then
   let named_one: program.range =
     operands.named_variant(source,
-    names, found: callee);
+    names, found: callee) otherwise
+   writing.miss(edit out,
+     what: writing.gap.value_gap,
+     spot: program.whole_token(source,
+     place: callee.start));
+   return;
+  end otherwise
   put_variant_initial(source, names,
     edit types, edit output, edit out,
     item: named_one.first,

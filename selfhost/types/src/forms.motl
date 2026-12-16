@@ -40,10 +40,11 @@ constant plain_names: array of u8 =
   text: "i8 i16 i32 i64 u8 u16 u32 u64 f32 f64 bool void");
 
 // The entry of the built-in named like
-// the text at run, or none_here.
+// the text at run, if there is one.
 public function entry_named
   takes view source: program.source_part,
-  view run: program.range returns u64
+  view run: program.range
+  returns optional u64
  mutable start: u64 = 0;
  let size: u64 =
    length(
@@ -58,11 +59,11 @@ public function entry_named
     start, after, text: source.text,
     first: run.first,
     last: run.last) then
-   return start;
+   return some start;
   end if
   set start to entry_end(start);
  end while
- return program.none_here;
+ return none;
 end function
 
 // Where the entry after the one at
@@ -190,9 +191,10 @@ public function fixed_result
 end function
 
 // The choice a fixed built-in fails
-// with, or none_here.
+// with, if it can fail.
 public function fixed_failure
-  takes view entry: u64 returns u64
+  takes view entry: u64
+  returns optional u64
  let start: u64 =
    word_after(start: entry, count: 3);
  let index: u64 =
@@ -200,9 +202,10 @@ public function fixed_failure
    entries: language.choice_names,
    start);
  if equal(index, words.missing) then
-  return program.none_here;
+  return none;
  end if
- return store.built_in_choice(index);
+ return some store.built_in_choice(
+   index);
 end function
 
 // How many parameters a fixed built-in

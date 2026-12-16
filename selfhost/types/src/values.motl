@@ -80,12 +80,12 @@ public function typed_back_to
 end function
 
 // The type of the innermost local
-// named like whole token name, or
-// none_here.
+// named like whole token name, if
+// there is one.
 public function local_type
   takes view source: program.source_part,
   view types: program.type_part,
-  view name: u64 returns u64
+  view name: u64 returns optional u64
  mutable count: u64 =
    list_length(
    items: types.local_types);
@@ -93,14 +93,40 @@ public function local_type
   set count to subtract(count, 1);
   let other: program.typed_local =
     types.local_types at count otherwise
-   return program.none_here;
+   return none;
   end otherwise
   if program.same_name(source,
     one: name, other: other.name) then
-   return other.type;
+   return some other.type;
   end if
  end while
- return program.none_here;
+ return none;
+end function
+
+// Whether a local named like whole
+// token name is in reach.
+public function has_local
+  takes view source: program.source_part,
+  view types: program.type_part,
+  view name: u64 returns bool
+ return is_some(
+   value: local_type(source, types,
+   name));
+end function
+
+// The type of the innermost local
+// named like whole token name: unknown
+// if there is none.
+public function local_or_unknown
+  takes view source: program.source_part,
+  view types: program.type_part,
+  view name: u64 returns u64
+ let type: u64 =
+   local_type(source, types,
+   name) otherwise
+  return store.unknown;
+ end otherwise
+ return type;
 end function
 
 // Keeps type as the type of the value
@@ -119,6 +145,47 @@ public function keep_type
   trap(
     reason: "the node types have no such node");
  end otherwise
+end function
+
+// Keeps whether the handler of the
+// value at node of the module being
+// checked is its index's: true when
+// the index isn't proven, though the
+// element is an optional (SPEC.md
+// section 8.3).
+public function keep_handler
+  takes view source: program.source_part,
+  edit types: program.type_part,
+  view node: nodes.node_id,
+  view index_takes: bool
+ let here: program.module =
+   program.current(source);
+ let whole: u64 =
+   add(here.nodes, convert node to u64);
+ set types.index_handlers at whole to
+   index_takes otherwise
+  trap(
+    reason: "the index handlers have no such node");
+ end otherwise
+end function
+
+// Whether the handler of the value at
+// node of the module being checked is
+// its index's.
+public function is_index_handler
+  takes view source: program.source_part,
+  view types: program.type_part,
+  view node: nodes.node_id returns bool
+ let here: program.module =
+   program.current(source);
+ let whole: u64 =
+   add(here.nodes, convert node to u64);
+ let found: bool =
+   types.index_handlers at whole otherwise
+  trap(
+    reason: "the index handlers have no such node");
+ end otherwise
+ return found;
 end function
 
 // The type kept for the value at node
@@ -1229,27 +1296,45 @@ function root_type
  end if
  let local: u64 =
    local_type(source, types,
-   name: root);
- if not_equal(local,
-   program.none_here) then
-  return pair(first: local, count: 0);
- end if
+   name: root) otherwise
+  return named_root(source, names,
+    edit types, found, root);
+ end otherwise
+ return pair(first: local, count: 0);
+end function
+
+// The type of a path's root that is no
+// local, and how many of its parts name
+// it: an item, maybe of a module used,
+// or a built-in choice's variant.
+function named_root
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  view found: nodes.node, view root: u64
+  returns program.range
  let item: u64 =
    named.own_item(source, names,
-   name: root);
- if not_equal(item,
-   program.none_here) then
-  return item_root(source, names,
-    edit types, item, count: 0);
- end if
- let link: u64 =
-   named.use_named(source, names,
-   owner: source.module, name: root);
- if not_equal(link,
-   program.none_here) then
+   name: root) otherwise
+  let link: u64 =
+    named.use_named(source, names,
+    owner: source.module,
+    name: root) otherwise
+   return built_in_root(source, root);
+  end otherwise
   return used_root(source, names,
     edit types, found, link);
- end if
+ end otherwise
+ return item_root(source, names,
+   edit types, item, count: 0);
+end function
+
+// The type of a path's root that names
+// a built-in choice, with one part for
+// its variant; else unknown.
+function built_in_root
+  takes view source: program.source_part,
+  view root: u64 returns program.range
  let run: program.range =
    program.bytes_at(source,
    place: root);
@@ -1339,11 +1424,10 @@ function used_root
    place: part.start);
  let item: u64 =
    named.item_named(source, names,
-   owner: used.target, name);
- if equal(item, program.none_here) then
+   owner: used.target, name) otherwise
   return pair(first: store.unknown,
     count: 0);
- end if
+ end otherwise
  return item_root(source, names,
    edit types, item, count: 1);
 end function
@@ -1812,11 +1896,12 @@ function indexed
  if equal(type, store.unknown) then
   return store.unknown;
  end if
- let element: u64 =
-   store.part_of(types, type);
- if not_equal(element,
-   program.none_here) then
-  return element;
+ let listed: bool =
+   store.is_form(types, type,
+   form: program.type_form.list_form);
+ if or(listed,
+   store.has_elements(types, type)) then
+  return store.part_of(types, type);
  end if
  errors.clear(edit error);
  type_text.put_shown(source, names,
@@ -1833,13 +1918,7 @@ end function
 function element_or_unknown
   takes view types: program.type_part,
   view type: u64 returns u64
- let element: u64 =
-   store.element_of(types, type);
- if equal(element,
-   program.none_here) then
-  return store.unknown;
- end if
- return element;
+ return store.element_of(types, type);
 end function
 
 // A call: a struct literal, a negative
@@ -1939,28 +2018,28 @@ function call_type
    nodes.no_node) then
   let used: u64 =
     used_function(source, names, callee,
-    root);
+    root) otherwise
+   return store.unknown;
+  end otherwise
   return user_call(source, names,
     edit types, edit proven, edit error,
     found, item: used);
  end if
  let item: u64 =
    named.own_item(source, names,
-   name: root);
- if not_equal(item,
-   program.none_here) then
-  return user_call(source, names,
+   name: root) otherwise
+  let run: program.range =
+    program.bytes_at(source,
+    place: root);
+  let entry: optional u64 =
+    forms.entry_named(source, run);
+  return built_in_call(source, names,
     edit types, edit proven, edit error,
-    found, item);
- end if
- let run: program.range =
-   program.bytes_at(source,
-   place: root);
- let entry: u64 =
-   forms.entry_named(source, run);
- return built_in_call(source, names,
+    found, entry, expected);
+ end otherwise
+ return user_call(source, names,
    edit types, edit proven, edit error,
-   found, entry, expected);
+   found, item);
 end function
 
 // Whether a call without `make` is a
@@ -1978,11 +2057,10 @@ public function is_literal_call
    place: callee.start);
  if equal(callee.first,
    nodes.no_node) then
-  let item: u64 =
+  let item: optional u64 =
     named.own_item(source, names,
     name: root);
-  if not_equal(item,
-    program.none_here) then
+  if is_some(value: item) then
    return is_made_item(names, item,
      choice_wanted: false);
   end if
@@ -2006,21 +2084,16 @@ public function is_literal_call
    nodes.node_kind.field_part) then
   return false;
  end if
- let target: u64 =
-   named.used_module(source, names,
-   name: root);
  let name: u64 =
    program.whole_token(source,
    place: part.start);
+ let used: optional u64 =
+   used_named(source, names, root,
+   name);
  if equal(part.next, nodes.no_node) then
-  if not_equal(target,
-    program.none_here) then
-   if is_made_item(names,
-     item: named.item_named(source,
-     names, owner: target, name),
-     choice_wanted: false) then
-    return true;
-   end if
+  if is_made_item(names, item: used,
+    choice_wanted: false) then
+   return true;
   end if
   return is_made_item(names,
     item: named.own_item(source, names,
@@ -2034,28 +2107,41 @@ public function is_literal_call
    equal(second.kind,
    nodes.node_kind.field_part),
    equal(second.next, nodes.no_node));
- if or(not(two),
-   equal(target,
-   program.none_here)) then
+ if not(two) then
   return false;
  end if
- return is_made_item(names,
-   item: named.item_named(source, names,
-   owner: target, name),
+ return is_made_item(names, item: used,
    choice_wanted: true);
+end function
+
+// The item named like token name of the
+// module the name at token root names,
+// if there is one.
+function used_named
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view root: u64, view name: u64
+  returns optional u64
+ let target: u64 =
+   named.used_module(source, names,
+   name: root) otherwise
+  return none;
+ end otherwise
+ return named.item_named(source, names,
+   owner: target, name);
 end function
 
 // Whether item place is a choice, or
 // unless choice_wanted, a struct.
 function is_made_item
   takes view names: program.name_part,
-  view item: u64,
+  view item: optional u64,
   view choice_wanted: bool returns bool
- if equal(item, program.none_here) then
+ let place: u64 = item otherwise
   return false;
- end if
+ end otherwise
  let found: program.item =
-   program.item_at(names, place: item);
+   program.item_at(names, place);
  if equal(found.kind,
    nodes.node_kind.choice_item) then
   return true;
@@ -2263,11 +2349,9 @@ function is_constant_variant
  end if
  let target: u64 =
    named.used_module(source, names,
-   name: root);
- if equal(target,
-   program.none_here) then
+   name: root) otherwise
   return false;
- end if
+ end otherwise
  return is_made_item(names,
    item: named.item_named(source, names,
    owner: target,
@@ -2282,14 +2366,12 @@ function used_function
   takes view source: program.source_part,
   view names: program.name_part,
   view callee: nodes.node,
-  view root: u64 returns u64
+  view root: u64 returns optional u64
  let target: u64 =
    named.used_module(source, names,
-   name: root);
- if equal(target,
-   program.none_here) then
-  return program.none_here;
- end if
+   name: root) otherwise
+  return none;
+ end otherwise
  let part: nodes.node =
    program.node_of(source,
    place: callee.first);
@@ -2414,9 +2496,6 @@ function user_call
   edit error: program.error_part,
   view found: nodes.node, view item: u64
   returns u64 recurses value_depth
- if equal(item, program.none_here) then
-  return store.unknown;
- end if
  let owner: program.item =
    program.item_at(names, place: item);
  let item_node: nodes.node =
@@ -2789,11 +2868,11 @@ end function
 
 // The whole token of the innermost
 // local named like whole token name, or
-// none_here.
+// none.
 public function local_name
   takes view source: program.source_part,
   view types: program.type_part,
-  view name: u64 returns u64
+  view name: u64 returns optional u64
  mutable count: u64 =
    list_length(
    items: types.local_types);
@@ -2801,21 +2880,21 @@ public function local_name
   set count to subtract(count, 1);
   let other: u64 =
     name of types.local_types at count otherwise
-   return program.none_here;
+   return none;
   end otherwise
   if program.same_name(source,
     one: name, other) then
-   return other;
+   return some other;
   end if
  end while
- return program.none_here;
+ return none;
 end function
 
 // The keyword just before the name of
 // the local a path names: `mutable`,
 // `let`, a parameter's mode, `for`; or
-// none_here's word, function_word, if
-// the root is no local.
+// function_word if the root is no
+// local.
 function root_word
   takes view source: program.source_part,
   view types: program.type_part,
@@ -2824,10 +2903,9 @@ function root_word
  let local: u64 =
    local_name(source, types,
    name: program.whole_token(source,
-   place: path.start));
- if equal(local, program.none_here) then
+   place: path.start)) otherwise
   return lexer.keyword.function_word;
- end if
+ end otherwise
  let before: lexer.token =
    program.token_at(source,
    place: subtract(local, 1));
@@ -2918,7 +2996,7 @@ function sink_argument
     root_word(source, types,
     path: value);
   let local: u64 =
-    local_type(source, types,
+    local_or_unknown(source, types,
     name: program.whole_token(source,
     place: value.start));
   let kind: bool =
@@ -2999,20 +3077,19 @@ function exclusive
     place: later);
   let root: u64 =
     argument_root(source, types,
-    argument: one);
-  if not_equal(root,
-    program.none_here) then
-   if clashes(source, names, types, who,
-     later, root) then
-    errors.clear(edit error);
-    errors.put_run(source, edit error,
-      name: "root",
-      run: program.bytes_at(source,
-      place: root));
-    errors.report(source, edit error,
-      key: "exclusive_access",
-      place: one.start);
-   end if
+    argument: one) otherwise
+   continue;
+  end otherwise
+  if clashes(source, names, types, who,
+    later, root) then
+   errors.clear(edit error);
+   errors.put_run(source, edit error,
+     name: "root",
+     run: program.bytes_at(source,
+     place: root));
+   errors.report(source, edit error,
+     key: "exclusive_access",
+     place: one.start);
   end if
  end for
 end function
@@ -3035,15 +3112,14 @@ function clashes
     place);
   let other_root: u64 =
     argument_root(source, types,
-    argument: other);
-  if not_equal(other_root,
-    program.none_here) then
-   if program.same_name(source,
-     one: other_root, other: root) then
-    if clash(source, names, types, one,
-      other) then
-     return true;
-    end if
+    argument: other) otherwise
+   continue;
+  end otherwise
+  if program.same_name(source,
+    one: other_root, other: root) then
+   if clash(source, names, types, one,
+     other) then
+    return true;
    end if
   end if
  end for
@@ -3155,27 +3231,28 @@ end function
 
 // The whole token of an argument's
 // root, if it is a path whose root is
-// a local; else none_here.
+// a local; else none.
 public function argument_root
   takes view source: program.source_part,
   view types: program.type_part,
-  view argument: nodes.node returns u64
+  view argument: nodes.node
+  returns optional u64
  let value: nodes.node =
    program.node_of(source,
    place: argument.first);
  if not_equal(value.kind,
    nodes.node_kind.path) then
-  return program.none_here;
+  return none;
  end if
  let root: u64 =
    program.whole_token(source,
    place: value.start);
- if equal(
-   local_name(source, types,
-   name: root), program.none_here) then
-  return program.none_here;
+ if not(
+   has_local(source, types,
+   name: root)) then
+  return none;
  end if
- return root;
+ return some root;
 end function
 
 // Whether an argument with no mode is a
@@ -3304,7 +3381,7 @@ function is_viewed_field
   set part to here.next;
  end while
  let root: u64 =
-   local_type(source, types,
+   local_or_unknown(source, types,
    name: program.whole_token(source,
    place: value.start));
  if not(
@@ -3369,25 +3446,26 @@ function built_in_call
   edit proven: program.proof_part,
   edit error: program.error_part,
   view found: nodes.node,
-  view entry: u64, view expected: u64
-  returns u64 recurses value_depth
- if equal(entry, program.none_here) then
+  view entry: optional u64,
+  view expected: u64 returns u64
+  recurses value_depth
+ let place: u64 = entry otherwise
   return store.unknown;
- end if
- match forms.kind_of(entry)
+ end otherwise
+ match forms.kind_of(entry: place)
   when forms.built_in_kind.shared then
    return shared_call(source, names,
      edit types, edit proven,
-     edit error, found, entry,
+     edit error, found, entry: place,
      expected);
   when forms.built_in_kind.fixed then
    return fixed_call(source, names,
      edit types, edit proven,
-     edit error, found, entry);
+     edit error, found, entry: place);
   when forms.built_in_kind.special then
    return special_call(source, names,
      edit types, edit proven,
-     edit error, found, entry,
+     edit error, found, entry: place,
      expected);
  end match
 end function
@@ -4068,10 +4146,10 @@ public function untyped
   return false;
  end if
  let entry: u64 =
-   operation_entry(source, found);
- if equal(entry, program.none_here) then
+   operation_entry(source,
+   found) otherwise
   return false;
- end if
+ end otherwise
  if not_equal(forms.result_of(entry),
    0) then
   return false;
@@ -4121,17 +4199,17 @@ end function
 
 // The entry of the operation a call
 // names with no module, if it is one
-// whose arguments share a type; else
-// none_here.
+// whose arguments share a type.
 function operation_entry
   takes view source: program.source_part,
-  view found: nodes.node returns u64
+  view found: nodes.node
+  returns optional u64
  let callee: nodes.node =
    program.node_of(source,
    place: found.first);
  if not_equal(callee.first,
    nodes.no_node) then
-  return program.none_here;
+  return none;
  end if
  let root: u64 =
    program.whole_token(source,
@@ -4140,15 +4218,15 @@ function operation_entry
    program.bytes_at(source,
    place: root);
  let entry: u64 =
-   forms.entry_named(source, run);
- if equal(entry, program.none_here) then
-  return entry;
- end if
+   forms.entry_named(source,
+   run) otherwise
+  return none;
+ end otherwise
  if equal(forms.kind_of(entry),
    forms.built_in_kind.shared) then
-  return entry;
+  return some entry;
  end if
- return program.none_here;
+ return none;
 end function
 
 // Whether found is a literal: a number,
@@ -4922,13 +5000,13 @@ function held_list
    nodes.node_kind.path) then
   return store.unknown;
  end if
- mutable type: u64 =
+ let held: u64 =
    local_type(source, types,
    name: program.whole_token(source,
-   place: here.start));
- if equal(type, program.none_here) then
+   place: here.start)) otherwise
   return store.unknown;
- end if
+ end otherwise
+ mutable type: u64 = held;
  mutable part: nodes.node_id =
    here.first;
  while not_equal(part, nodes.no_node) do
@@ -5130,10 +5208,10 @@ function held_queue
    program.whole_token(source,
    place: here.start);
  let type: u64 =
-   local_type(source, types, name);
- if equal(type, program.none_here) then
+   local_type(source, types,
+   name) otherwise
   return store.unknown;
- end if
+ end otherwise
  if create_fits(types, type, keyed) then
   return type;
  end if
@@ -5305,11 +5383,11 @@ end function
 
 // The place of the field named like
 // whole token name among fields, or
-// none_here.
+// none.
 function field_index
   takes view source: program.source_part,
   view fields: program.range,
-  view name: u64 returns u64
+  view name: u64 returns optional u64
  mutable index: u64 = 0;
  mutable field: nodes.node_id =
    truncate fields.last to nodes.node_id;
@@ -5324,12 +5402,12 @@ function field_index
     place: found.name);
   if program.same_name(source,
     one: name, other: whole) then
-   return index;
+   return some index;
   end if
   set index to add(index, 1);
   set field to found.next;
  end while
- return program.none_here;
+ return none;
 end function
 
 // The field at index among fields.
@@ -5374,14 +5452,15 @@ end function
 // The whole token naming the field an
 // argument of a `make` gives: its
 // label, or its value, a variable named
-// like the field; none_here if neither.
+// like the field; none if neither.
 function field_name
   takes view source: program.source_part,
-  view argument: nodes.node returns u64
+  view argument: nodes.node
+  returns optional u64
  if not_equal(argument.name,
    nodes.no_token) then
-  return program.whole_token(source,
-    place: argument.name);
+  return some program.whole_token(
+    source, place: argument.name);
  end if
  let value: nodes.node =
    program.node_of(source,
@@ -5392,9 +5471,9 @@ function field_name
    nodes.node_kind.path),
    equal(value.first, nodes.no_node));
  if not(bare) then
-  return program.none_here;
+  return none;
  end if
- return program.whole_token(source,
+ return some program.whole_token(source,
    place: value.start);
 end function
 
@@ -5438,21 +5517,17 @@ function field_value
   view fields: program.range
   recurses value_depth
  let name: u64 =
-   field_name(source, argument);
- mutable index: u64 = program.none_here;
- if and(
-   not_equal(name, program.none_here),
-   not_equal(fields.last,
-   convert nodes.no_node to u64)) then
-  set index to
-    field_index(source, fields, name);
- end if
- let listed: bool =
-   not_equal(fields.last,
-   convert nodes.no_node to u64);
- let known: bool =
-   not_equal(name, program.none_here);
- if and(known, not(listed)) then
+   field_name(source,
+   argument) otherwise
+  _ =
+    value_of(source, names, edit types,
+    edit proven, edit error,
+    node: argument.first,
+    expected: program.none_here);
+  return;
+ end otherwise
+ if equal(fields.last,
+   convert nodes.no_node to u64) then
   other_value(source, names, edit types,
     edit proven, edit error,
     node: argument.first,
@@ -5460,14 +5535,16 @@ function field_value
     names, edit types, type, name));
   return;
  end if
- if equal(index, program.none_here) then
+ let index: u64 =
+   field_index(source, fields,
+   name) otherwise
   _ =
     value_of(source, names, edit types,
     edit proven, edit error,
     node: argument.first,
     expected: program.none_here);
   return;
- end if
+ end otherwise
  let field: nodes.node =
    field_at(source, fields, index);
  let edit_field: bool =
@@ -5623,46 +5700,70 @@ function fields_order
   let here: nodes.node =
     program.node_of(source,
     place: argument);
-  let index: u64 =
-    given_index(source, argument: here,
-    fields);
-  if not_equal(index,
-    program.none_here) then
-   if given_later(source,
-     first: here.next, fields,
-     index) then
-    errors.clear(edit error);
-    errors.put_token(source, edit error,
-      name: "field",
-      place: field_spot(source,
-      argument: here));
-    put_fields(source, edit error,
-      fields);
-    _ = type;
-    errors.report(source, edit error,
-      key: "field_order",
-      place: field_spot(source,
-      argument: here));
-    return;
-   end if
+  if out_of_order(source, fields,
+    argument: here) then
+   errors.clear(edit error);
+   errors.put_token(source, edit error,
+     name: "field",
+     place: field_spot(source,
+     argument: here));
+   put_fields(source, edit error,
+     fields);
+   _ = type;
+   errors.report(source, edit error,
+     key: "field_order",
+     place: field_spot(source,
+     argument: here));
+   return;
   end if
   set argument to here.next;
  end while
 end function
 
 // The place among fields of the field
-// an argument names, or none_here.
+// an argument names, if there is one.
 function given_index
   takes view source: program.source_part,
   view argument: nodes.node,
-  view fields: program.range returns u64
+  view fields: program.range
+  returns optional u64
  let name: u64 =
-   field_name(source, argument);
- if equal(name, program.none_here) then
-  return program.none_here;
- end if
+   field_name(source,
+   argument) otherwise
+  return none;
+ end otherwise
  return field_index(source, fields,
    name);
+end function
+
+// Whether argument names a field that a
+// later argument names a field before.
+function out_of_order
+  takes view source: program.source_part,
+  view fields: program.range,
+  view argument: nodes.node returns bool
+ let index: u64 =
+   given_index(source, argument,
+   fields) otherwise
+  return false;
+ end otherwise
+ return given_later(source,
+   first: argument.next, fields, index);
+end function
+
+// Whether argument names a field before
+// index.
+function names_before
+  takes view source: program.source_part,
+  view argument: nodes.node,
+  view fields: program.range,
+  view index: u64 returns bool
+ let other: u64 =
+   given_index(source, argument,
+   fields) otherwise
+  return false;
+ end otherwise
+ return less(other, index);
 end function
 
 // Whether an argument from first on
@@ -5679,14 +5780,9 @@ function given_later
   let here: nodes.node =
     program.node_of(source,
     place: argument);
-  let other: u64 =
-    given_index(source, argument: here,
-    fields);
-  if not_equal(other,
-    program.none_here) then
-   if less(other, index) then
-    return true;
-   end if
+  if names_before(source,
+    argument: here, fields, index) then
+   return true;
   end if
   set argument to here.next;
  end while
@@ -5750,14 +5846,28 @@ function is_given
   let here: nodes.node =
     program.node_of(source,
     place: argument);
-  if equal(
-    given_index(source, argument: here,
-    fields), index) then
+  if gives_field(source, argument: here,
+    fields, index) then
    return true;
   end if
   set argument to here.next;
  end while
  return false;
+end function
+
+// Whether argument gives the field at
+// index.
+function gives_field
+  takes view source: program.source_part,
+  view argument: nodes.node,
+  view fields: program.range,
+  view index: u64 returns bool
+ let other: u64 =
+   given_index(source, argument,
+   fields) otherwise
+  return false;
+ end otherwise
+ return equal(other, index);
 end function
 
 // What a `make` names: the type it
@@ -5780,33 +5890,15 @@ public function made_types
    word: "midi_message") then
   return both(type: store.message_type);
  end if
- mutable item: u64 =
-   named.own_item(source, names,
-   name: root);
- mutable part: nodes.node_id =
-   callee.first;
- if equal(item, program.none_here) then
-  if equal(part, nodes.no_node) then
-   return both(type: store.unknown);
-  end if
-  let target: u64 =
-    named.used_module(source, names,
-    name: root);
-  let first: nodes.node =
-    program.node_of(source,
-    place: part);
-  let name: u64 =
-    program.whole_token(source,
-    place: first.start);
-  set item to named.item_named(source,
-    names, owner: target, name);
-  set part to first.next;
- end if
- if equal(item, program.none_here) then
+ let named_path: named.path_item =
+   named.item_of_path(source, names,
+   found: callee) otherwise
   return both(type: store.unknown);
- end if
+ end otherwise
  return item_made(source, names,
-   edit types, edit error, item, part);
+   edit types, edit error,
+   item: named_path.item,
+   part: named_path.rest);
 end function
 
 // A type that is made, and whose fields
@@ -5929,7 +6021,7 @@ public function failure_of
  let root: u64 =
    program.whole_token(source,
    place: callee.start);
- mutable item: u64 =
+ mutable item: optional u64 =
    named.own_item(source, names,
    name: root);
  if not_equal(callee.first,
@@ -5937,15 +6029,14 @@ public function failure_of
   set item to used_function(source,
     names, callee, root);
  end if
- if not_equal(item,
-   program.none_here) then
-  return item_failure(source, names,
-    edit types, item);
- end if
- let run: program.range =
-   program.bytes_at(source,
-   place: root);
- return built_in_failure(source, run);
+ let function_item: u64 = item otherwise
+  let run: program.range =
+    program.bytes_at(source,
+    place: root);
+  return built_in_failure(source, run);
+ end otherwise
+ return item_failure(source, names,
+   edit types, item: function_item);
 end function
 
 // The choice function item place fails

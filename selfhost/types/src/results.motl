@@ -308,38 +308,23 @@ function check_variant
  let root: u64 =
    program.whole_token(source,
    place: path.start);
- if not_equal(
-   values.local_type(source, types,
-   name: root), program.none_here) then
+ if values.has_local(source, types,
+   name: root) then
   return;
  end if
- let first: nodes.node =
+ let named_path: named.path_item =
+   named.item_of_path(source, names,
+   found: path) otherwise
+  return;
+ end otherwise
+ if equal(named_path.rest,
+   nodes.no_node) then
+  return;
+ end if
+ let item: u64 = named_path.item;
+ let part: nodes.node =
    program.node_of(source,
-   place: path.first);
- mutable item: u64 =
-   named.own_item(source, names,
-   name: root);
- mutable part: nodes.node = first;
- if equal(item, program.none_here) then
-  let target: u64 =
-    named.used_module(source, names,
-    name: root);
-  if or(
-    equal(target, program.none_here),
-    equal(first.next,
-    nodes.no_node)) then
-   return;
-  end if
-  set item to named.item_named(source,
-    names, owner: target,
-    name: program.whole_token(source,
-    place: first.start));
-  set part to program.node_of(source,
-    place: first.next);
- end if
- if equal(item, program.none_here) then
-  return;
- end if
+   place: named_path.rest);
  let owner: program.item =
    program.item_at(names, place: item);
  if not_equal(owner.kind,
@@ -544,10 +529,9 @@ function check_handle_copy
    place: path.start);
  let type: u64 =
    values.local_type(source, types,
-   name: root);
- if equal(type, program.none_here) then
+   name: root) otherwise
   return;
- end if
+ end otherwise
  if not(
    store.is_handle(types, type)) then
   return;
@@ -688,10 +672,10 @@ function slice_allowed
    place: program.whole_token(source,
    place: callee.start));
  let entry: u64 =
-   forms.entry_named(source, run);
- if equal(entry, program.none_here) then
+   forms.entry_named(source,
+   run) otherwise
   return true;
- end if
+ end otherwise
  if not_equal(forms.kind_of(entry),
    forms.built_in_kind.shared) then
   return true;
@@ -897,26 +881,36 @@ function check_realtime
   return;
  end if
  let item: u64 =
-   called_item(source, names, callee);
- if not_equal(item,
-   program.none_here) then
-  let target: program.item =
-    program.item_at(names, place: item);
-  let target_node: nodes.node =
-    named.node_of(source,
-    owner: target.module,
-    place: target.node);
-  let target_realtime: bool =
-    is_realtime_in(source,
-    owner: target.module,
-    found: target_node);
-  if not(target_realtime) then
-   report_call(source, edit error,
-     callee,
-     key: "not_realtime.function");
-  end if
+   called_item(source, names,
+   callee) otherwise
+  check_built_in_realtime(source,
+    edit error, callee);
   return;
+ end otherwise
+ let target: program.item =
+   program.item_at(names, place: item);
+ let target_node: nodes.node =
+   named.node_of(source,
+   owner: target.module,
+   place: target.node);
+ let target_realtime: bool =
+   is_realtime_in(source,
+   owner: target.module,
+   found: target_node);
+ if not(target_realtime) then
+  report_call(source, edit error,
+    callee,
+    key: "not_realtime.function");
  end if
+end function
+
+// not_realtime for the built-in callee
+// names, if a real-time thread can't
+// call it.
+function check_built_in_realtime
+  takes view source: program.source_part,
+  edit error: program.error_part,
+  view callee: nodes.node
  let run: program.range =
    program.bytes_at(source,
    place: program.whole_token(source,
@@ -1007,11 +1001,12 @@ function starts_with
 end function
 
 // The function item a resolved callee
-// names, or none_here for a built-in.
+// names; none for a built-in.
 public function called_item
   takes view source: program.source_part,
   view names: program.name_part,
-  view callee: nodes.node returns u64
+  view callee: nodes.node
+  returns optional u64
  let root: u64 =
    program.whole_token(source,
    place: callee.start);
@@ -1023,9 +1018,13 @@ public function called_item
  let part: nodes.node =
    program.node_of(source,
    place: callee.first);
+ let target: u64 =
+   named.used_module(source, names,
+   name: root) otherwise
+  return none;
+ end otherwise
  return named.item_named(source, names,
-   owner: named.used_module(source,
-   names, name: root),
+   owner: target,
    name: program.whole_token(source,
    place: part.start));
 end function
@@ -1044,14 +1043,11 @@ public function is_resolved
    nodes.no_node) then
   let target: u64 =
     named.used_module(source, names,
-    name: root);
-  if equal(target,
-    program.none_here) then
+    name: root) otherwise
    return false;
-  end if
-  if not_equal(
-    values.local_type(source, types,
-    name: root), program.none_here) then
+  end otherwise
+  if values.has_local(source, types,
+    name: root) then
    return false;
   end if
   let part: nodes.node =
@@ -1069,28 +1065,27 @@ public function is_resolved
  end if
  let item: u64 =
    named.own_item(source, names,
-   name: root);
- if not_equal(item,
-   program.none_here) then
-  return is_function(names, item);
- end if
- let run: program.range =
-   program.bytes_at(source,
-   place: root);
- return not_equal(
-   forms.entry_named(source, run),
-   program.none_here);
+   name: root) otherwise
+  let run: program.range =
+    program.bytes_at(source,
+    place: root);
+  return is_some(
+    value: forms.entry_named(source,
+    run));
+ end otherwise
+ return is_function(names,
+   item: some item);
 end function
 
 // Whether item place is a function.
 function is_function
   takes view names: program.name_part,
-  view item: u64 returns bool
- if equal(item, program.none_here) then
+  view item: optional u64 returns bool
+ let place: u64 = item otherwise
   return false;
- end if
+ end otherwise
  let found: program.item =
-   program.item_at(names, place: item);
+   program.item_at(names, place);
  return equal(found.kind,
    nodes.node_kind.function_item);
 end function
@@ -1107,23 +1102,9 @@ function result_of
  let root: u64 =
    program.whole_token(source,
    place: callee.start);
- mutable item: u64 =
-   named.own_item(source, names,
-   name: root);
- if not_equal(callee.first,
-   nodes.no_node) then
-  let target: u64 =
-    named.used_module(source, names,
-    name: root);
-  let part: nodes.node =
-    program.node_of(source,
-    place: callee.first);
-  set item to named.item_named(source,
-    names, owner: target,
-    name: program.whole_token(source,
-    place: part.start));
- end if
- if equal(item, program.none_here) then
+ let item: u64 =
+   called_item(source, names,
+   callee) otherwise
   let run: program.range =
     program.bytes_at(source,
     place: root);
@@ -1137,7 +1118,7 @@ function result_of
    return store.unknown;
   end if
   return type;
- end if
+ end otherwise
  let owner: program.item =
    program.item_at(names, place: item);
  let item_node: nodes.node =
@@ -1169,7 +1150,10 @@ function built_in_void
   edit types: program.type_part,
   view run: program.range returns bool
  let entry: u64 =
-   forms.entry_named(source, run);
+   forms.entry_named(source,
+   run) otherwise
+  return false;
+ end otherwise
  match forms.kind_of(entry)
   when forms.built_in_kind.shared then
    return equal(forms.result_of(entry),

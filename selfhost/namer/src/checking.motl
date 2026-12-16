@@ -77,6 +77,11 @@ public function check_modules
    count: tree_size) otherwise
   exit(code: 2);
  end otherwise
+ mutable index_handlers: slice of bool =
+   region_take(edit memory,
+   count: tree_size) otherwise
+  exit(code: 2);
+ end otherwise
  mutable local_types: list of program.typed_local =
    list_create(edit memory);
  mutable proofs: list of program.proof =
@@ -160,11 +165,12 @@ public function check_modules
    edit spelled, edit distances,
    edit links, edit locals, edit reach,
    edit holders, item: 0,
-   declaring: program.none_here,
-   printing: false, edit use_path);
+   declaring: none, printing: false,
+   edit use_path);
  mutable types: program.type_part =
    make program.type_part(
    edit type_list, edit node_types,
+   edit index_handlers,
    edit local_types, result_type: 0,
    fails_type: 0, failure_type: 0,
    loop_count: 0, constant_value: false,

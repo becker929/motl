@@ -144,24 +144,22 @@ function named_full
   view found: nodes.node returns u64
  let item: u64 =
    typing.type_item(source, names,
-   owner, found);
- if not_equal(item,
-   program.none_here) then
-  return item_full(source, names,
-    edit types, place: item);
- end if
- let whole: u64 =
-   named.token_in(source, owner,
-   place: found.start);
- let run: program.range =
-   program.bytes_at(source,
-   place: whole);
- let plain: u64 =
-   store.built_in_named(source, run);
- if equal(plain, program.none_here) then
-  return store.unknown;
- end if
- return plain;
+   owner, found) otherwise
+  let whole: u64 =
+    named.token_in(source, owner,
+    place: found.start);
+  let run: program.range =
+    program.bytes_at(source,
+    place: whole);
+  let plain: u64 =
+    store.built_in_named(source,
+    run) otherwise
+   return store.unknown;
+  end otherwise
+  return plain;
+ end otherwise
+ return item_full(source, names,
+   edit types, place: item);
 end function
 
 // The type that is item place: a

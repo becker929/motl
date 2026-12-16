@@ -104,10 +104,10 @@ function check_item
    edit error, place: found.name);
  errors.flush(error) otherwise fail;
  let first: u64 =
-   earlier_item(source, names, place);
- if equal(first, program.none_here) then
+   earlier_item(source, names,
+   place) otherwise
   return;
- end if
+ end otherwise
  let before: program.item =
    program.item_at(names, place: first);
  report_duplicate(source, edit error,
@@ -116,11 +116,11 @@ function check_item
 end function
 
 // The first item before place with the
-// same name, or none_here.
+// same name, if there is one.
 function earlier_item
   takes view source: program.source_part,
   view names: program.name_part,
-  view place: u64 returns u64
+  view place: u64 returns optional u64
  let own: program.range =
    program.own_items(source, names);
  let found: program.item =
@@ -141,10 +141,10 @@ function earlier_item
   if and(not(is_test),
     program.same_name(source, one: name,
     other: named)) then
-   return other;
+   return some other;
   end if
  end for
- return program.none_here;
+ return none;
 end function
 
 // duplicate_function, or duplicate_name

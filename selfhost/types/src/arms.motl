@@ -99,47 +99,39 @@ public function key_of
  end if
  let name: u64 =
    variant_token(source, names, types,
-   path: found);
- if equal(name, program.none_here) then
+   path: found) otherwise
   return empty;
- end if
+ end otherwise
  return make key(kind: key_kind.variant,
    value: name, negative: false);
 end function
 
 // The whole token of the variant a path
 // `choice.variant` or
-// `module.choice.variant` names, or
-// none_here if its root is a local or a
-// constant.
+// `module.choice.variant` names; none
+// if its root is a local or a constant.
 function variant_token
   takes view source: program.source_part,
   view names: program.name_part,
   view types: program.type_part,
-  view path: nodes.node returns u64
+  view path: nodes.node
+  returns optional u64
  let root: u64 =
    program.whole_token(source,
    place: path.start);
- if not_equal(
-   values.local_type(source, types,
-   name: root), program.none_here) then
-  return program.none_here;
+ if is_some(
+   value: values.local_type(source,
+   types, name: root)) then
+  return none;
  end if
  if equal(path.first,
    nodes.no_node) then
-  return program.none_here;
+  return none;
  end if
- let item: u64 =
-   named.own_item(source, names,
-   name: root);
- if not_equal(item,
-   program.none_here) then
-  let owner: program.item =
-    program.item_at(names, place: item);
-  if not_equal(owner.kind,
-    nodes.node_kind.choice_item) then
-   return program.none_here;
-  end if
+ if other_item(names,
+   place: named.own_item(source, names,
+   name: root)) then
+  return none;
  end if
  mutable part: nodes.node_id =
    path.first;
@@ -153,10 +145,24 @@ function variant_token
  end while
  if not_equal(last.kind,
    nodes.node_kind.field_part) then
-  return program.none_here;
+  return none;
  end if
- return program.whole_token(source,
+ return some program.whole_token(source,
    place: last.start);
+end function
+
+// Whether place is an item, and no
+// choice.
+function other_item
+  takes view names: program.name_part,
+  view place: optional u64 returns bool
+ let item: u64 = place otherwise
+  return false;
+ end otherwise
+ let owner: program.item =
+   program.item_at(names, place: item);
+ return not_equal(owner.kind,
+   nodes.node_kind.choice_item);
 end function
 
 // Whether two keys name the same value.
@@ -501,9 +507,9 @@ public function check_last_arm
    then
   return;
  end if
- if not_equal(
-   first_missing(source, names, types,
-   first, type), program.none_here) then
+ if is_some(
+   value: first_missing(source, names,
+   types, first, type)) then
   return;
  end if
  errors.clear(edit error);
@@ -543,11 +549,9 @@ public function check_all
  end if
  let missing: u64 =
    first_missing(source, names, types,
-   first, type);
- if equal(missing,
-   program.none_here) then
+   first, type) otherwise
   return;
- end if
+ end otherwise
  errors.clear(edit error);
  errors.begin_value(edit error,
    name: "enum");
@@ -564,13 +568,13 @@ end function
 // The place among the variants of the
 // choice type of the first that no
 // `when` from the arm first on names,
-// or none_here.
+// if there is one.
 function first_missing
   takes view source: program.source_part,
   view names: program.name_part,
   view types: program.type_part,
   view first: nodes.node_id,
-  view type: u64 returns u64
+  view type: u64 returns optional u64
  let count: u64 =
    variant_count(source, names, types,
    type);
@@ -578,10 +582,10 @@ function first_missing
   if not(
     is_named(source, names, types,
     first, type, place)) then
-   return place;
+   return some place;
   end if
  end for
- return program.none_here;
+ return none;
 end function
 
 // Whether a `when` from the arm first

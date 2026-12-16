@@ -141,10 +141,11 @@ function print_type
  let whole: u64 =
    program.whole_token(source,
    place: found.start);
- let item: u64 =
-   types.type_item(source, names,
-   name: whole);
- if equal(item, program.none_here) then
+ let declared: bool =
+   is_some(
+   value: types.type_item(source, names,
+   name: whole));
+ if not(declared) then
   print(text: " built-in\n");
   return;
  end if

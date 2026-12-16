@@ -35,22 +35,6 @@ use views;
 // corpus/run/v13_nesting_* programs.
 constant expression_depth: u64 = 804;
 
-// What a call's name means: nothing
-// (an error was reported), an item, or
-// a built-in.
-choice meaning_kind
- missing
- item
- built_in
-end choice
-
-// A call's name: what it means, and the
-// item, when it is one.
-struct meaning
- kind: meaning_kind
- item: u64
-end struct
-
 // A choice and the node of the part of
 // a path that names its variant.
 struct choice_part
@@ -129,25 +113,22 @@ function path_value
    place: found.start);
  let local: u64 =
    locals.visible(source, names,
-   name: root);
- if not_equal(local,
-   program.none_here) then
-  views.check_lent(source, names,
-    edit error, root: local,
-    place: found.start);
-  locals.flag_read(edit names,
-    place: local);
-  rows.print_local(source, names,
-    name: root, place: local);
-  let held: program.local =
-    locals.local_at(names,
-    place: local);
-  return parts(source, edit names,
-    edit error, first: found.first,
-    type: held.type);
- end if
- return item_value(source, edit names,
-   edit error, found);
+   name: root) otherwise
+  return item_value(source, edit names,
+    edit error, found);
+ end otherwise
+ views.check_lent(source, names,
+   edit error, root: local,
+   place: found.start);
+ locals.flag_read(edit names,
+   place: local);
+ rows.print_local(source, names,
+   name: root, place: local);
+ let held: program.local =
+   locals.local_at(names, place: local);
+ return parts(source, edit names,
+   edit error, first: found.first,
+   type: held.type);
 end function
 
 // A path whose first name is no local:
@@ -164,7 +145,10 @@ function item_value
    place: found.start);
  let item: u64 =
    named.own_item(source, names,
-   name: root);
+   name: root) otherwise
+  return other_value(source, edit names,
+    edit error, found, root);
+ end otherwise
  let kind: nodes.node_kind =
    kind_of(names, place: item);
  if equal(kind,
@@ -176,21 +160,52 @@ function item_value
     type: constant_type(source, names,
     place: item));
  end if
- let target: u64 =
-   named.used_module(source, names,
-   name: root);
- if not_equal(target,
-   program.none_here) then
-  return module_value(source,
-    edit names, edit error, found,
-    target);
- end if
- if equal(kind,
-   nodes.node_kind.choice_item) then
+ let used: bool =
+   is_some(
+   value: named.used_module(source,
+   names, name: root));
+ if and(not(used),
+   equal(kind,
+   nodes.node_kind.choice_item)) then
   return variant_value(source,
     edit names, edit error, found, item,
     part: found.first);
  end if
+ return other_value(source, edit names,
+   edit error, found, root);
+end function
+
+// A path whose first name is no local
+// and no constant or choice of this
+// module: a module used, a built-in
+// choice, or nothing.
+function other_value
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
+  view found: nodes.node, view root: u64
+  returns program.value_type
+  recurses expression_depth
+ let target: u64 =
+   named.used_module(source, names,
+   name: root) otherwise
+  return built_in_path(source,
+    edit names, edit error, found,
+    root);
+ end otherwise
+ return module_value(source, edit names,
+   edit error, found, target);
+end function
+
+// A path whose first name is a built-in
+// choice, or names nothing.
+function built_in_path
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
+  view found: nodes.node, view root: u64
+  returns program.value_type
+  recurses expression_depth
  let index: u64 =
    built_in_choice(source, name: root);
  if not_equal(index, words.missing) then
@@ -206,18 +221,26 @@ function item_value
  return locals.unknown_type();
 end function
 
-// The kind of item place, or file for
-// none.
+// The kind of item place.
 function kind_of
   takes view names: program.name_part,
   view place: u64
   returns nodes.node_kind
- if equal(place, program.none_here) then
-  return nodes.node_kind.file;
- end if
  let found: program.item =
    program.item_at(names, place);
  return found.kind;
+end function
+
+// The kind of item place, or file for
+// none.
+function kind_or_file
+  takes view names: program.name_part,
+  view place: optional u64
+  returns nodes.node_kind
+ let item: u64 = place otherwise
+  return nodes.node_kind.file;
+ end otherwise
+ return kind_of(names, place: item);
 end function
 
 // The type of constant item place, as
@@ -280,48 +303,46 @@ function module_value
  let item: u64 =
    module_item(source, edit names,
    edit error, root: found, part,
-   target);
- if equal(item, program.none_here) then
+   target) otherwise
   quiet(source, edit names, edit error,
     first: found.first);
   return locals.unknown_type();
- end if
+ end otherwise
  return used_item(source, edit names,
    edit error, found, part, item);
 end function
 
 // The item of module target named by
 // the path part, if it is there and
-// public; else none_here, once an error
-// is reported.
+// public; else none, once an error is
+// reported.
 function module_item
   takes view source: program.source_part,
   edit names: program.name_part,
   edit error: program.error_part,
   view root: nodes.node,
   view part: nodes.node,
-  view target: u64 returns u64
+  view target: u64 returns optional u64
  let name: u64 =
    program.whole_token(source,
    place: part.start);
  let item: u64 =
    named.item_named(source, names,
-   owner: target, name);
- if equal(item, program.none_here) then
+   owner: target, name) otherwise
   unknown.not_in_module(source,
     edit names, edit error,
     root: root.start, part: part.start,
     target);
-  return program.none_here;
- end if
+  return none;
+ end otherwise
  if not(
    named.is_public(names,
    place: item)) then
   unknown.not_public(source, edit error,
     root: root.start, part: part.start);
-  return program.none_here;
+  return none;
  end if
- return item;
+ return some item;
 end function
 
 // A path whose part names item of a
@@ -886,14 +907,13 @@ public function target_of
    place: found.start);
  let local: u64 =
    locals.visible(source, names,
-   name: root);
- if equal(local, program.none_here) then
+   name: root) otherwise
   no_local_named(source, edit names,
     edit error, found);
   quiet(source, edit names, edit error,
     first: found.first);
   return locals.unknown_type();
- end if
+ end otherwise
  views.check_lent(source, names,
    edit error, root: local,
    place: found.start);
@@ -943,24 +963,40 @@ function no_local_named
    place: found.start);
  let item: u64 =
    named.own_item(source, names,
-   name: root);
- if equal(kind_of(names, place: item),
+   name: root) otherwise
+  no_constant_named(source, edit names,
+    edit error, found, root);
+  return;
+ end otherwise
+ if not_equal(
+   kind_of(names, place: item),
    nodes.node_kind.constant_item) then
-  let type: program.value_type =
-    constant_type(source, names,
-    place: item);
-  errors.clear(edit error);
-  errors.put_token(source, edit error,
-    name: "name", place: found.start);
-  shown.put_type_text(source,
-    edit error, name: "t",
-    owner: type.module,
-    node: type.node);
-  errors.report(source, edit error,
-    key: "not_assignable.constant",
-    place: found.start);
+  no_constant_named(source, edit names,
+    edit error, found, root);
   return;
  end if
+ let type: program.value_type =
+   constant_type(source, names,
+   place: item);
+ errors.clear(edit error);
+ errors.put_token(source, edit error,
+   name: "name", place: found.start);
+ shown.put_type_text(source, edit error,
+   name: "t", owner: type.module,
+   node: type.node);
+ errors.report(source, edit error,
+   key: "not_assignable.constant",
+   place: found.start);
+end function
+
+// The error for a `set` on a name that
+// is no local and no constant: a
+// function, or nothing.
+function no_constant_named
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
+  view found: nodes.node, view root: u64
  if unknown.is_function(source, names,
    name: root) then
   errors.clear(edit error);
@@ -1139,8 +1175,7 @@ function call_value
     name: root);
   return locals.unknown_type();
  end if
- _ =
-   callee_of(source, edit names,
+ callee_of(source, edit names,
    edit error, callee);
  arguments(source, edit names,
    edit error, first: callee.next);
@@ -1245,51 +1280,44 @@ function callee_of
   edit names: program.name_part,
   edit error: program.error_part,
   view callee: nodes.node
-  returns meaning
   recurses expression_depth
  let root: u64 =
    program.whole_token(source,
    place: callee.start);
  if equal(callee.first,
    nodes.no_node) then
-  return plain_callee(source,
-    edit names, edit error, callee);
+  plain_callee(source, edit names,
+    edit error, callee);
+  return;
  end if
  let part: nodes.node =
    program.node_of(source,
    place: callee.first);
- let target: u64 =
-   named.used_module(source, names,
-   name: root);
- let local: u64 =
-   locals.visible(source, names,
-   name: root);
  let one_part: bool =
    and(
    equal(part.kind,
    nodes.node_kind.field_part),
    equal(part.next, nodes.no_node));
- let module_name: bool =
-   and(
-   not_equal(target, program.none_here),
-   equal(local, program.none_here));
- if and(one_part, module_name) then
-  return module_callee(source,
-    edit names, edit error, callee,
-    part, target);
+ let local: optional u64 =
+   locals.visible(source, names,
+   name: root);
+ if and(one_part,
+   not(is_some(value: local))) then
+  let target: u64 =
+    named.used_module(source, names,
+    name: root) otherwise
+   _ =
+     path_value(source, edit names,
+     edit error, found: callee);
+   return;
+  end otherwise
+  module_callee(source, edit names,
+    edit error, callee, part, target);
+  return;
  end if
  _ =
    path_value(source, edit names,
    edit error, found: callee);
- return nothing_called();
-end function
-
-// A call's name that means nothing: an
-// error was reported.
-function nothing_called returns meaning
- return make meaning(
-   kind: meaning_kind.missing,
-   item: program.none_here);
 end function
 
 // A call's name with no parts: a
@@ -1300,32 +1328,46 @@ function plain_callee
   edit names: program.name_part,
   edit error: program.error_part,
   view callee: nodes.node
-  returns meaning
  let root: u64 =
    program.whole_token(source,
    place: callee.start);
  let item: u64 =
    named.own_item(source, names,
-   name: root);
- if equal(kind_of(names, place: item),
+   name: root) otherwise
+  built_in_callee(source, edit names,
+    edit error, callee, root);
+  return;
+ end otherwise
+ if not_equal(
+   kind_of(names, place: item),
    nodes.node_kind.function_item) then
-  rows.print_function(source, names,
-    name: root, place: item);
-  return make meaning(
-    kind: meaning_kind.item, item);
+  built_in_callee(source, edit names,
+    edit error, callee, root);
+  return;
  end if
+ rows.print_function(source, names,
+   name: root, place: item);
+end function
+
+// A call's name with no parts that is
+// no
+// function of the module: a built-in,
+// or nothing.
+function built_in_callee
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
+  view callee: nodes.node,
+  view root: u64
  if unknown.is_built_in(source,
    name: root) then
   rows.print_built_in(source, names,
     name: root);
-  return make meaning(
-    kind: meaning_kind.built_in,
-    item: program.none_here);
+  return;
  end if
  unknown.unknown_call(source,
    edit names, edit error,
    place: callee.start);
- return nothing_called();
 end function
 
 // `module.function`: a function of
@@ -1336,26 +1378,23 @@ function module_callee
   edit error: program.error_part,
   view callee: nodes.node,
   view part: nodes.node,
-  view target: u64 returns meaning
+  view target: u64
  let item: u64 =
    module_item(source, edit names,
    edit error, root: callee, part,
-   target);
- if equal(item, program.none_here) then
-  return nothing_called();
- end if
+   target) otherwise
+  return;
+ end otherwise
  if not_equal(
    kind_of(names, place: item),
    nodes.node_kind.function_item) then
-  return nothing_called();
+  return;
  end if
  let root: u64 =
    program.whole_token(source,
    place: callee.start);
  rows.print_function(source, names,
    name: root, place: item);
- return make meaning(
-   kind: meaning_kind.item, item);
 end function
 
 // The arguments from node first on:
@@ -1410,7 +1449,9 @@ function changes
    place: value.start);
  let local: u64 =
    locals.visible(source, names,
-   name: root);
+   name: root) otherwise
+  return;
+ end otherwise
  let held: program.local =
    locals.local_at(names, place: local);
  if not(
@@ -1471,11 +1512,11 @@ function is_literal_call
  let root: u64 =
    program.whole_token(source,
    place: callee.start);
- let item: u64 =
+ let item: optional u64 =
    named.own_item(source, names,
    name: root);
  let kind: nodes.node_kind =
-   kind_of(names, place: item);
+   kind_or_file(names, place: item);
  let count: u64 =
    field_count(source,
    first: callee.first);
@@ -1487,14 +1528,14 @@ function is_literal_call
  let part: nodes.node =
    program.node_of(source,
    place: callee.first);
- let target: u64 =
+ let target: optional u64 =
    named.used_module(source, names,
    name: root);
- let used: u64 =
+ let used: optional u64 =
    used_item_named(source, names,
    target, part);
  let used_kind: nodes.node_kind =
-   kind_of(names, place: used);
+   kind_or_file(names, place: used);
  if equal(count, 1) then
   let own_choice: bool =
     equal(kind,
@@ -1529,10 +1570,9 @@ end function
 // has it.
 function built_in_type
   takes view source: program.source_part,
-  view item: u64, view name: u64
-  returns bool
- if not_equal(item,
-   program.none_here) then
+  view item: optional u64,
+  view name: u64 returns bool
+ if is_some(value: item) then
   return false;
  end if
  if program.name_is(source, place: name,
@@ -1573,21 +1613,21 @@ function field_count
 end function
 
 // The item of module target named like
-// part, or none_here.
+// part, if there is one.
 function used_item_named
   takes view source: program.source_part,
   view names: program.name_part,
-  view target: u64,
-  view part: nodes.node returns u64
- if equal(target,
-   program.none_here) then
-  return program.none_here;
- end if
+  view target: optional u64,
+  view part: nodes.node
+  returns optional u64
+ let module: u64 = target otherwise
+  return none;
+ end otherwise
  let name: u64 =
    program.whole_token(source,
    place: part.start);
  return named.item_named(source, names,
-   owner: target, name);
+   owner: module, name);
 end function
 
 // A call on callee that makes a value:
@@ -1623,36 +1663,37 @@ function made_type
  let root: u64 =
    program.whole_token(source,
    place: callee.start);
- let local: u64 =
+ let local: optional u64 =
    locals.visible(source, names,
    name: root);
- if equal(local, program.none_here) then
-  let owner_choice: choice_part =
-    choice_named(source, names, callee);
-  if not_equal(owner_choice.item,
-    program.none_here) then
-   return variant_data(source, names,
-     edit error, callee, owner_choice);
-  end if
+ let local_named: bool =
+   is_some(value: local);
+ if local_named then
+  return struct_named(source,
+    edit names, edit error, callee,
+    local_named);
  end if
- return struct_named(source, edit names,
-   edit error, callee, local);
+ let owner_choice: choice_part =
+   choice_named(source, names,
+   callee) otherwise
+  return struct_named(source,
+    edit names, edit error, callee,
+    local_named);
+ end otherwise
+ return variant_data(source, names,
+   edit error, callee, owner_choice);
 end function
 
 // The choice a literal's name starts
 // with, `choice.variant` or
 // `module.choice.variant`, and the part
-// that names the variant; none_here
-// when it names no choice.
+// that names the variant, if it names
+// a choice.
 function choice_named
   takes view source: program.source_part,
   view names: program.name_part,
   view callee: nodes.node
-  returns choice_part
- let none_found: choice_part =
-   make choice_part(
-   item: program.none_here,
-   part: nodes.no_node);
+  returns optional choice_part
  let root: u64 =
    program.whole_token(source,
    place: callee.start);
@@ -1665,29 +1706,33 @@ function choice_named
  if equal(count, 1) then
   let item: u64 =
     named.own_item(source, names,
-    name: root);
+    name: root) otherwise
+   return none;
+  end otherwise
   if equal(kind_of(names, place: item),
     nodes.node_kind.choice_item) then
-   return make choice_part(item,
+   return some make choice_part(item,
      part: callee.first);
   end if
-  return none_found;
+  return none;
  end if
  if not_equal(count, 2) then
-  return none_found;
+  return none;
  end if
- let target: u64 =
+ let target: optional u64 =
    named.used_module(source, names,
    name: root);
  let used: u64 =
    used_item_named(source, names,
-   target, part);
+   target, part) otherwise
+  return none;
+ end otherwise
  if equal(kind_of(names, place: used),
    nodes.node_kind.choice_item) then
-  return make choice_part(item: used,
-    part: part.next);
+  return some make choice_part(
+    item: used, part: part.next);
  end if
- return none_found;
+ return none;
 end function
 
 // The data of the variant a literal
@@ -1748,21 +1793,20 @@ end function
 
 // The struct a literal names: its type,
 // or unknown once an error is reported.
-// local is a local named like it.
+// local_named: a local is named like
+// it.
 function struct_named
   takes view source: program.source_part,
   edit names: program.name_part,
   edit error: program.error_part,
   view callee: nodes.node,
-  view local: u64
+  view local_named: bool
   returns program.value_type
   recurses expression_depth
- let none_local: bool =
-   equal(local, program.none_here);
  let count: u64 =
    field_count(source,
    first: callee.first);
- if and(none_local,
+ if and(not(local_named),
    equal(count, 0)) then
   return own_struct(source, names,
     edit error, callee);
@@ -1770,15 +1814,19 @@ function struct_named
  let root: u64 =
    program.whole_token(source,
    place: callee.start);
- let target: u64 =
+ let target: optional u64 =
    named.used_module(source, names,
    name: root);
- let used: bool =
-   not_equal(target, program.none_here);
- if and(and(none_local, used),
+ if and(not(local_named),
    equal(count, 1)) then
+  let module: u64 = target otherwise
+   _ =
+     path_value(source, edit names,
+     edit error, found: callee);
+   return locals.unknown_type();
+  end otherwise
   return used_struct(source, edit names,
-    edit error, callee, target);
+    edit error, callee, target: module);
  end if
  _ =
    path_value(source, edit names,
@@ -1801,24 +1849,34 @@ function own_struct
    place: callee.start);
  let item: u64 =
    named.own_item(source, names,
-   name: root);
- let kind: nodes.node_kind =
-   kind_of(names, place: item);
- if equal(kind,
+   name: root) otherwise
+  if program.name_is(source,
+    place: root,
+    word: "midi_message") then
+   return make program.value_type(
+     shape: program.shape.message,
+     module: source.module,
+     node: nodes.no_node);
+  end if
+  return no_struct(source, edit error,
+    callee);
+ end otherwise
+ if equal(kind_of(names, place: item),
    nodes.node_kind.struct_item) then
   return typing.of_item(names,
     place: item);
  end if
- let message: bool =
-   program.name_is(source, place: root,
-   word: "midi_message");
- if and(equal(item, program.none_here),
-   message) then
-  return make program.value_type(
-    shape: program.shape.message,
-    module: source.module,
-    node: nodes.no_node);
- end if
+ return no_struct(source, edit error,
+   callee);
+end function
+
+// unknown_type.not_struct for the
+// literal's name at callee.
+function no_struct
+  takes view source: program.source_part,
+  edit error: program.error_part,
+  view callee: nodes.node
+  returns program.value_type
  errors.clear(edit error);
  errors.put_token(source, edit error,
    name: "name", place: callee.start);
@@ -1843,10 +1901,9 @@ function used_struct
  let item: u64 =
    module_item(source, edit names,
    edit error, root: callee, part,
-   target);
- if equal(item, program.none_here) then
+   target) otherwise
   return locals.unknown_type();
- end if
+ end otherwise
  let kind: nodes.node_kind =
    kind_of(names, place: item);
  if equal(kind,
@@ -2055,32 +2112,50 @@ public function fails_of
    field_count(source,
    first: callee.first);
  if equal(count, 0) then
-  let item: u64 =
+  let own: optional u64 =
     named.own_item(source, names,
     name: root);
-  if equal(kind_of(names, place: item),
-    nodes.node_kind.function_item) then
-   return item_fails(source, names,
-     item);
-  end if
-  return built_in_fails(source,
-    name: root);
+  let item: u64 =
+    of_kind(names, place: own,
+    kind: nodes.node_kind.function_item) otherwise
+   return built_in_fails(source,
+     name: root);
+  end otherwise
+  return item_fails(source, names,
+    item);
  end if
  let part: nodes.node =
    program.node_of(source,
    place: callee.first);
- let target: u64 =
+ let target: optional u64 =
    named.used_module(source, names,
    name: root);
  let used: u64 =
-   used_item_named(source, names,
-   target, part);
- if equal(kind_of(names, place: used),
-   nodes.node_kind.function_item) then
-  return item_fails(source, names,
-    item: used);
+   of_kind(names,
+   place: used_item_named(source, names,
+   target, part),
+   kind: nodes.node_kind.function_item) otherwise
+  return locals.unknown_type();
+ end otherwise
+ return item_fails(source, names,
+   item: used);
+end function
+
+// Item place, if it is of kind.
+function of_kind
+  takes view names: program.name_part,
+  view place: optional u64,
+  view kind: nodes.node_kind
+  returns optional u64
+ let item: u64 = place otherwise
+  return none;
+ end otherwise
+ if not_equal(
+   kind_of(names, place: item),
+   kind) then
+  return none;
  end if
- return locals.unknown_type();
+ return some item;
 end function
 
 // The choice function item fails with,

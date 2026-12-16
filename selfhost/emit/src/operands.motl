@@ -113,8 +113,8 @@ end function
 public function put_integer
   takes edit output: program.output_part,
   edit out: writing.emitter,
-  view kind: u64, view negative: bool,
-  view value: u64
+  view kind: optional u64,
+  view negative: bool, view value: u64
  put_integer_in(edit output, edit out,
    where: writing.part.body_part, kind,
    negative, value);
@@ -382,9 +382,18 @@ public function put_integer_in
   takes edit output: program.output_part,
   edit out: writing.emitter,
   view where: writing.part,
-  view kind: u64, view negative: bool,
-  view value: u64
- if equal(kind, 7) then
+  view kind: optional u64,
+  view negative: bool, view value: u64
+ let place: u64 = kind otherwise
+  if negative then
+   writing.put(edit output, edit out,
+     where, bytes: "-");
+  end if
+  writing.put_number(edit output,
+    edit out, where, value);
+  return;
+ end otherwise
+ if equal(place, 7) then
   writing.put(edit output, edit out,
     where, bytes: "UINT64_C(");
   writing.put_number(edit output,
@@ -393,7 +402,7 @@ public function put_integer_in
     where, bytes: ")");
   return;
  end if
- if equal(kind, 6) then
+ if equal(place, 6) then
   writing.put(edit output, edit out,
     where, bytes: "UINT32_C(");
   writing.put_number(edit output,
@@ -403,9 +412,9 @@ public function put_integer_in
   return;
  end if
  let wide: bool =
-   or(equal(kind, 3), equal(kind, 2));
+   or(equal(place, 3), equal(place, 2));
  if not(wide) then
-  if and(and(negative, equal(kind, 1)),
+  if and(and(negative, equal(place, 1)),
     equal(value, 32_768)) then
    writing.put(edit output, edit out,
      where, bytes: "(-32767 - 1)");
@@ -421,7 +430,7 @@ public function put_integer_in
  end if
  mutable smallest: u64 =
    9_223_372_036_854_775_808;
- if equal(kind, 2) then
+ if equal(place, 2) then
   set smallest to 2_147_483_648;
  end if
  if and(negative,
@@ -429,12 +438,12 @@ public function put_integer_in
   writing.put(edit output, edit out,
     where, bytes: "(-");
   put_macro_in(edit output, edit out,
-    where, kind,
+    where, kind: place,
     value: subtract(value, 1));
   writing.put(edit output, edit out,
     where, bytes: " - ");
   put_macro_in(edit output, edit out,
-    where, kind, value: 1);
+    where, kind: place, value: 1);
   writing.put(edit output, edit out,
     where, bytes: ")");
   return;
@@ -444,13 +453,13 @@ public function put_integer_in
   writing.put(edit output, edit out,
     where, bytes: "(-");
   put_macro_in(edit output, edit out,
-    where, kind, value);
+    where, kind: place, value);
   writing.put(edit output, edit out,
     where, bytes: ")");
   return;
  end if
  put_macro_in(edit output, edit out,
-   where, kind, value);
+   where, kind: place, value);
 end function
 
 // `INT64_C(value)` or `INT32_C(value)`.
@@ -645,16 +654,14 @@ public function place_of
   recurses value_depth
  let declared: u64 =
    values.local_name(source, types,
-   name: spot);
- if equal(declared,
-   program.none_here) then
+   name: spot) otherwise
   return item_path(edit source, names,
     edit types, edit output, edit out,
     found, spot, last);
- end if
+ end otherwise
  let root_type: u64 =
-   values.local_type(source, types,
-   name: spot);
+   values.local_or_unknown(source,
+   types, name: spot);
  mutable now: program.operand =
    make program.operand(
    kind: program.operand_kind.local_operand,
@@ -1000,12 +1007,12 @@ public function slice_argument
    nodes.node_kind.path),
    equal(found.first, nodes.no_node)));
  if whole then
-  let declared: u64 =
+  let local: optional u64 =
     values.local_name(source, types,
     name: spot);
   if equal(
     naming.is_changing_slice(source,
-    types, declared), changing) then
+    types, local), changing) then
    return make program.operand(
      kind: program.operand_kind.local_operand,
      count: 0, place: spot, type);
@@ -1093,17 +1100,15 @@ function put_call
  end if
  let item: u64 =
    naming.called_item(source, names,
-   found);
- if not_equal(item,
-   program.none_here) then
-  return user_call(edit source, names,
-    edit types, edit output, edit out,
-    found, item);
- end if
- return built_in_call(edit source,
-   names, edit types, edit output,
-   edit out, found,
-   node) otherwise fail;
+   found) otherwise
+  return built_in_call(edit source,
+    names, edit types, edit output,
+    edit out, found,
+    node) otherwise fail;
+ end otherwise
+ return user_call(edit source, names,
+   edit types, edit output, edit out,
+   found, item);
 end function
 
 // A call's arguments: count operands
@@ -1268,36 +1273,42 @@ function built_in_call
  let type: u64 =
    type_at(source, types, node);
  if store.is_float(types, type) then
-  let math: u64 =
+  let math_word: optional u64 =
     words_place(source, spot,
     entries: math_names);
-  if not_equal(math,
-    program.none_here) then
+  if is_some(value: math_word) then
+   let math: u64 = math_word otherwise
+    fail writing.gap.call_gap;
+   end otherwise
    return math_call(edit source, names,
      edit types, edit output, edit out,
      callee, type, math, spot);
   end if
-  let sign: u64 =
+  let sign_word: optional u64 =
     words_place(source, spot,
     entries: float_names);
-  if not_equal(sign,
-    program.none_here) then
+  if is_some(value: sign_word) then
+   let sign: u64 = sign_word otherwise
+    fail writing.gap.call_gap;
+   end otherwise
    return float_operation(edit source,
      names, edit types, edit output,
      edit out, callee, type, sign,
      spot);
   end if
  end if
- let checked: u64 =
+ let checked_word: optional u64 =
    words_place(source, spot,
    entries: checked_names);
- if not_equal(checked,
-   program.none_here) then
+ if is_some(value: checked_word) then
+  let checked: u64 =
+    checked_word otherwise
+   fail writing.gap.call_gap;
+  end otherwise
   let operand_type: u64 = type;
-  if equal(
-    store.integer_kind(types,
-    type: operand_type),
-    program.none_here) then
+  if not(
+    store.is_integer(types,
+    type: operand_type)) then
    fail writing.gap.call_gap;
   end if
   let entries: argument_list =
@@ -1333,11 +1344,14 @@ function built_in_call
   end_statement(edit output, edit out);
   return made;
  end if
- let compared: u64 =
+ let compared_word: optional u64 =
    words_place(source, spot,
    entries: comparison_names);
- if not_equal(compared,
-   program.none_here) then
+ if is_some(value: compared_word) then
+  let compared: u64 =
+    compared_word otherwise
+   fail writing.gap.call_gap;
+  end otherwise
   return comparison(edit source, names,
     edit types, edit output, edit out,
     callee, compared,
@@ -1440,11 +1454,14 @@ function built_in_call
     edit types, edit output, edit out,
     callee, type, spot);
  end if
- let list_place: u64 =
+ let list_place_word: optional u64 =
    words_place(source, spot,
    entries: list_names);
- if not_equal(list_place,
-   program.none_here) then
+ if is_some(value: list_place_word) then
+  let list_place: u64 =
+    list_place_word otherwise
+   fail writing.gap.call_gap;
+  end otherwise
   return list_call(edit source, names,
     edit types, edit output, edit out,
     callee, type, spot,
@@ -1559,10 +1576,9 @@ constant list_names: array of u8 =
 function is_special
   takes view source: program.source_part,
   view spot: u64 returns bool
- return not_equal(
-   words_place(source, spot,
-   entries: special_names),
-   program.none_here);
+ return is_some(
+   value: words_place(source, spot,
+   entries: special_names));
 end function
 
 // A built-in the runtime has a function
@@ -1583,10 +1599,9 @@ function runtime_call
  let entry: u64 =
    forms.entry_named(source,
    run: program.bytes_at(source,
-   place: spot));
- if equal(entry, program.none_here) then
+   place: spot)) otherwise
   fail writing.gap.call_gap;
- end if
+ end otherwise
  if not_equal(forms.kind_of(entry),
    forms.built_in_kind.fixed) then
   fail writing.gap.call_gap;
@@ -1650,17 +1665,20 @@ function runtime_call
   set place to add(place, 1);
   set argument to here.next;
  end while
- let failing: u64 =
+ let failure_choice: optional u64 =
    forms.fixed_failure(entry);
  let can_stop: bool =
-   not_equal(failing,
-   program.none_here);
+   is_some(value: failure_choice);
  mutable result: u64 = type;
  if can_stop then
   set result to forms.fixed_result(
     edit types, entry);
  end if
  if can_stop then
+  let failing: u64 =
+    failure_choice otherwise
+   fail writing.gap.call_gap;
+  end otherwise
   mutable value: program.operand =
     nothing();
   let gives: bool =
@@ -2051,11 +2069,12 @@ function is_zero
 end function
 
 // The place of the word at whole token
-// spot in list, or none_here.
+// spot in list, if it is there.
 function words_place
   takes view source: program.source_part,
   view spot: u64,
-  view entries: slice of u8 returns u64
+  view entries: slice of u8
+  returns optional u64
  let run: program.range =
    program.bytes_at(source,
    place: spot);
@@ -2064,9 +2083,9 @@ function words_place
    text: source.text, first: run.first,
    last: run.last);
  if equal(index, words.missing) then
-  return program.none_here;
+  return none;
  end if
- return index;
+ return some index;
 end function
 
 // A comparison: each side a temporary,
@@ -2403,8 +2422,7 @@ function user_call
     edit out, entries, value, spot);
   set argument to here.next;
  end while
- if not_equal(header.depth,
-   program.none_here) then
+ if is_some(value: header.depth) then
   let depth: program.operand =
     depth_argument(edit source, names,
     edit output, edit out, item);
@@ -2461,7 +2479,7 @@ end function
 public struct function_header
  item: u64
  result: u64
- depth: u64
+ depth: optional u64
  has_failure: bool
  failure_type: u64
  count: u64
@@ -2481,10 +2499,9 @@ public function header_of
  set source.module to found.module;
  mutable header: function_header =
    make function_header(item,
-   result: store.void_type,
-   depth: program.none_here,
+   result: store.void_type, depth: none,
    has_failure: false,
-   failure_type: program.none_here,
+   failure_type: store.unknown,
    count: 0);
  let node: nodes.node =
    program.node_of(source,
@@ -2512,7 +2529,7 @@ public function header_of
       owner: found.module,
       node: here.first);
    when nodes.node_kind.depth_limit then
-    set header.depth to depth_value(
+    set header.depth to some depth_value(
       source, names, found: here);
    else
   end match
@@ -2774,9 +2791,8 @@ public function starts_plain
      count: found.count, word: "t_0t");
   when program.operand_kind.literal_operand
     then
-   return equal(
-     store.integer_kind(types,
-     type: found.type), 7);
+   return store.has_kind(types,
+     type: found.type, kind: 7);
   else
  end match
  return false;
@@ -3545,39 +3561,78 @@ function item_path
   view last: nodes.node_id
   returns program.operand
   recurses value_depth
- mutable item: u64 =
+ let item: u64 =
    named.own_item(source, names,
-   name: spot);
- mutable part: nodes.node_id =
-   found.first;
- if equal(item, program.none_here) then
-  let target: u64 =
-    named.used_module(source, names,
-    name: spot);
-  if equal(target,
-    program.none_here) then
-   return built_in_variant(source,
-     edit output, edit out, part, spot);
-  end if
-  if equal(part, nodes.no_node) then
-   writing.miss(edit out,
-     what: writing.gap.value_gap, spot);
-   return nothing();
-  end if
-  let first_part: nodes.node =
-    program.node_of(source,
-    place: part);
-  set item to named.item_named(source,
-    names, owner: target,
-    name: program.whole_token(source,
-    place: first_part.start));
-  set part to first_part.next;
- end if
- if equal(item, program.none_here) then
+   name: spot) otherwise
+  return used_path(edit source, names,
+    edit types, edit output, edit out,
+    found, spot, last);
+ end otherwise
+ return item_value(edit source, names,
+   edit types, edit output, edit out,
+   item, part: found.first, spot, last);
+end function
+
+// A path whose root names a module
+// used: an item of it, then parts; or
+// a built-in choice and its variant.
+function used_path
+  takes edit source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit output: program.output_part,
+  edit out: writing.emitter,
+  view found: nodes.node,
+  view spot: u64,
+  view last: nodes.node_id
+  returns program.operand
+  recurses value_depth
+ let target: u64 =
+   named.used_module(source, names,
+   name: spot) otherwise
+  return built_in_variant(source,
+    edit output, edit out,
+    part: found.first, spot);
+ end otherwise
+ if equal(found.first,
+   nodes.no_node) then
   writing.miss(edit out,
     what: writing.gap.value_gap, spot);
   return nothing();
  end if
+ let first_part: nodes.node =
+   program.node_of(source,
+   place: found.first);
+ let item: u64 =
+   named.item_named(source, names,
+   owner: target,
+   name: program.whole_token(source,
+   place: first_part.start)) otherwise
+  writing.miss(edit out,
+    what: writing.gap.value_gap, spot);
+  return nothing();
+ end otherwise
+ return item_value(edit source, names,
+   edit types, edit output, edit out,
+   item, part: first_part.next, spot,
+   last);
+end function
+
+// Item's value, then each part from
+// part until last.
+function item_value
+  takes edit source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit output: program.output_part,
+  edit out: writing.emitter,
+  view item: u64,
+  view part: nodes.node_id,
+  view spot: u64,
+  view last: nodes.node_id
+  returns program.operand
+  recurses value_depth
+ mutable rest: nodes.node_id = part;
  let named_item: program.item =
    program.item_at(names, place: item);
  if equal(named_item.kind,
@@ -3605,10 +3660,10 @@ function item_path
    text_from(output, first,
    type: values.constant_type(source,
    names, edit types, item));
- while not_equal(part, last) do
+ while not_equal(rest, last) do
   let here: nodes.node =
     program.node_of(source,
-    place: part);
+    place: rest);
   if equal(here.kind,
     nodes.node_kind.field_part) then
    set now to field_of(source, names,
@@ -3627,7 +3682,7 @@ function item_path
      edit out, base: now,
      index: here.first, spot);
   end if
-  set part to here.next;
+  set rest to here.next;
  end while
  return now;
 end function
@@ -3830,10 +3885,7 @@ public function put_zero
   view where: writing.part,
   view type: u64
  let simple: bool =
-   or(
-   not_equal(
-   store.integer_kind(types, type),
-   program.none_here),
+   or(store.is_integer(types, type),
    and(
    store.is_form(types, type,
    form: program.type_form.choice_form),
@@ -3872,9 +3924,7 @@ public function put_arm_value
   view type: u64
  let found: nodes.node =
    program.node_of(source, place: node);
- if not_equal(
-   store.integer_kind(types, type),
-   program.none_here) then
+ if store.is_integer(types, type) then
   put_operand(source, types,
     edit output, edit out,
     found: make program.operand(
@@ -3886,7 +3936,14 @@ public function put_arm_value
  if c_types.has_data(source, names,
    types, type) then
   let named_one: program.range =
-    named_variant(source, names, found);
+    named_variant(source, names,
+    found) otherwise
+   writing.miss(edit out,
+     what: writing.gap.value_gap,
+     spot: program.whole_token(source,
+     place: found.start));
+   return;
+  end otherwise
   writing.put(edit output, edit out,
     where: writing.part.body_part,
     bytes: "UINT32_C(");
@@ -3975,11 +4032,12 @@ function built_in_variant
   view spot: u64 returns program.operand
  let which_choice: u64 =
    words_place(source, spot,
-   entries: language.choice_names);
- if or(
-   equal(which_choice,
-   program.none_here),
-   equal(part, nodes.no_node)) then
+   entries: language.choice_names) otherwise
+  writing.miss(edit out,
+    what: writing.gap.value_gap, spot);
+  return nothing();
+ end otherwise
+ if equal(part, nodes.no_node) then
   writing.miss(edit out,
     what: writing.gap.value_gap, spot);
   return nothing();
@@ -3994,11 +4052,6 @@ function built_in_variant
  end for
  let found: nodes.node =
    program.node_of(source, place: part);
- let place: u64 =
-   words_place(source,
-   spot: program.whole_token(source,
-   place: found.start),
-   entries: language.variant_names);
  mutable ordinal: u64 = 0;
  let count: u64 =
    language.variant_counts at which_choice otherwise
@@ -4027,7 +4080,6 @@ function built_in_variant
      subtract(index, start);
   end if
  end for
- _ = place;
  let first_byte: u64 =
    text_start(output);
  put_text(edit output, edit out,
@@ -4809,63 +4861,83 @@ function put_variant_init
 end function
 
 // The choice item and the variant node
-// a
-// path names, from its root: an own
+// a path names, from its root: an own
 // choice or one of a module used. The
 // range holds the item, then the
-// variant's place; the item is
-// none_here if it names none.
+// variant's place.
 public function named_variant
   takes view source: program.source_part,
   view names: program.name_part,
   view found: nodes.node
-  returns program.range
- let none_found: program.range =
-   make program.range(
-   first: program.none_here, last: 0);
+  returns optional program.range
  if not_equal(found.kind,
    nodes.node_kind.path) then
-  return none_found;
+  return none;
  end if
  let spot: u64 =
    program.whole_token(source,
    place: found.start);
- mutable item: u64 =
+ let item: u64 =
    named.own_item(source, names,
-   name: spot);
- mutable part: nodes.node_id =
-   found.first;
- if and(equal(item, program.none_here),
-   not_equal(part, nodes.no_node)) then
-  let target: u64 =
-    named.used_module(source, names,
-    name: spot);
-  if equal(target,
-    program.none_here) then
-   return none_found;
-  end if
-  let first_part: nodes.node =
-    program.node_of(source,
-    place: part);
-  set item to named.item_named(source,
-    names, owner: target,
-    name: program.whole_token(source,
-    place: first_part.start));
-  set part to first_part.next;
+   name: spot) otherwise
+  return used_variant(source, names,
+    found, spot);
+ end otherwise
+ return variant_in(source, names, item,
+   part: found.first);
+end function
+
+// The variant a path names whose root
+// is a module used.
+function used_variant
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view found: nodes.node, view spot: u64
+  returns optional program.range
+ if equal(found.first,
+   nodes.no_node) then
+  return none;
  end if
- if or(equal(item, program.none_here),
-   equal(part, nodes.no_node)) then
-  return none_found;
+ let target: u64 =
+   named.used_module(source, names,
+   name: spot) otherwise
+  return none;
+ end otherwise
+ let first_part: nodes.node =
+   program.node_of(source,
+   place: found.first);
+ let item: u64 =
+   named.item_named(source, names,
+   owner: target,
+   name: program.whole_token(source,
+   place: first_part.start)) otherwise
+  return none;
+ end otherwise
+ return variant_in(source, names, item,
+   part: first_part.next);
+end function
+
+// The variant part names in choice
+// item.
+function variant_in
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view item: u64,
+  view part: nodes.node_id
+  returns optional program.range
+ if equal(part, nodes.no_node) then
+  return none;
  end if
  let named_item: program.item =
    program.item_at(names, place: item);
  if not_equal(named_item.kind,
    nodes.node_kind.choice_item) then
-  return none_found;
+  return none;
  end if
  let variant_part: nodes.node =
    program.node_of(source, place: part);
- return make program.range(first: item,
+ return some make program.range(
+   first: item,
    last: variant_place(source, names,
    item,
    name: program.whole_token(source,
@@ -4925,13 +4997,11 @@ function variant_literal
    place: found.first);
  let named_one: program.range =
    named_variant(source, names,
-   found: callee);
- if equal(named_one.first,
-   program.none_here) then
+   found: callee) otherwise
   writing.miss(edit out,
     what: writing.gap.value_gap, spot);
   return nothing();
- end if
+ end otherwise
  let entries: argument_list =
    argument_values(edit source, names,
    edit types, edit output, edit out,
@@ -4965,10 +5035,9 @@ function depth_value
  let item: u64 =
    named.own_item(source, names,
    name: program.whole_token(source,
-   place: found.start));
- if equal(item, program.none_here) then
+   place: found.start)) otherwise
   return 0;
- end if
+ end otherwise
  let node: nodes.node =
    named.item_node(source, names,
    place: item);
@@ -5399,51 +5468,54 @@ public function is_failing_call
  end if
  let item: u64 =
    naming.called_item(source, names,
-   found);
- if not_equal(item,
-   program.none_here) then
-  let named_item: program.item =
-    program.item_at(names, place: item);
-  let node: nodes.node =
-    named.item_node(source, names,
-    place: item);
-  mutable child: nodes.node_id =
-    node.first;
-  while not_equal(child,
-    nodes.no_node) do
-   let here: nodes.node =
-     named.node_of(source,
-     owner: named_item.module,
-     place: child);
-   if equal(here.kind,
-     nodes.node_kind.error_type) then
-    return true;
-   end if
-   set child to here.next;
-  end while
-  return false;
- end if
+   found) otherwise
+  return built_in_fails(source, callee);
+ end otherwise
+ let named_item: program.item =
+   program.item_at(names, place: item);
+ let node: nodes.node =
+   named.item_node(source, names,
+   place: item);
+ mutable child: nodes.node_id =
+   node.first;
+ while not_equal(child,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(source,
+    owner: named_item.module,
+    place: child);
+  if equal(here.kind,
+    nodes.node_kind.error_type) then
+   return true;
+  end if
+  set child to here.next;
+ end while
+ return false;
+end function
+
+// Whether the built-in callee names
+// fails.
+function built_in_fails
+  takes view source: program.source_part,
+  view callee: nodes.node returns bool
  let spot: u64 =
    program.whole_token(source,
    place: callee.start);
- if not_equal(
-   words_place(source, spot,
-   entries: failing_specials),
-   program.none_here) then
+ if is_some(
+   value: words_place(source, spot,
+   entries: failing_specials)) then
   return true;
  end if
  let entry: u64 =
    forms.entry_named(source,
    run: program.bytes_at(source,
-   place: spot));
- if equal(entry, program.none_here) then
+   place: spot)) otherwise
   return false;
- end if
+ end otherwise
  if not_equal(forms.kind_of(entry),
    forms.built_in_kind.fixed) then
   return false;
  end if
- return not_equal(
-   forms.fixed_failure(entry),
-   program.none_here);
+ return is_some(
+   value: forms.fixed_failure(entry));
 end function

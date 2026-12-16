@@ -21,8 +21,7 @@ public function begin_item
    length: 0);
  list_shorten(edit items: names.holders,
    length: 0);
- set names.declaring to
-   program.none_here;
+ set names.declaring to none;
 end function
 
 // A local of the module being checked,
@@ -117,11 +116,11 @@ end function
 
 // The local in reach named like token
 // name of the whole program, the
-// innermost first, or none_here.
+// innermost first, if there is one.
 public function visible
   takes view source: program.source_part,
   view names: program.name_part,
-  view name: u64 returns u64
+  view name: u64 returns optional u64
  let error_name: bool =
    is_failure(source, place: name);
  mutable place: u64 =
@@ -130,14 +129,14 @@ public function visible
   set place to subtract(place, 1);
   let index: u64 =
     names.reach at place otherwise
-   return program.none_here;
+   return none;
   end otherwise
   if same_local_name(source, names,
     index, name, error_name) then
-   return index;
+   return some index;
   end if
  end while
- return program.none_here;
+ return none;
 end function
 
 // Whether local index is named like

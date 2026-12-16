@@ -24,7 +24,7 @@ use program;
 public struct declared
  found: bool
  name: u64
- close: u64
+ close: optional u64
 end struct
 
 // unknown_name for the value at token
@@ -72,12 +72,12 @@ function is_declaring
   takes view source: program.source_part,
   view names: program.name_part,
   view name: u64 returns bool
- if equal(names.declaring,
-   program.none_here) then
+ let declaring: u64 =
+   names.declaring otherwise
   return false;
- end if
+ end otherwise
  return program.same_name(source,
-   one: name, other: names.declaring);
+   one: name, other: declaring);
 end function
 
 // The help from a declaration of the
@@ -108,7 +108,10 @@ function declared_help
     place);
   return true;
  end if
- if less(first.close, whole) then
+ let close: u64 = first.close otherwise
+  return false;
+ end otherwise
+ if less(close, whole) then
   errors.put_number(edit error,
     name: "line", value: line);
   errors.report(source, edit error,
@@ -186,10 +189,10 @@ public function is_function
   return true;
  end if
  let item: u64 =
-   named.own_item(source, names, name);
- if equal(item, program.none_here) then
+   named.own_item(source, names,
+   name) otherwise
   return false;
- end if
+ end otherwise
  let found: program.item =
    program.item_at(names, place: item);
  return equal(found.kind,
@@ -224,7 +227,7 @@ public function first_declared
    item_nodes(source, names);
  mutable first: declared =
    make declared(found: false, name: 0,
-   close: 0);
+   close: none);
  for place in span.first until span.last
    do
   let node: nodes.node_id =
@@ -333,10 +336,11 @@ end function
 function block_close
   takes view source: program.source_part,
   view span: program.range,
-  view found: nodes.node returns u64
+  view found: nodes.node
+  returns optional u64
  if equal(found.kind,
    nodes.node_kind.parameter) then
-  return program.none_here;
+  return none;
  end if
  mutable best: nodes.node =
    nodes.empty_node(
@@ -357,7 +361,7 @@ function block_close
    set best to block;
   end if
  end for
- return program.whole_token(source,
+ return some program.whole_token(source,
    place: best.close);
 end function
 
@@ -394,12 +398,11 @@ public function unknown_call
  let first: declared =
    first_declared(source, names,
    name: whole);
- let local: u64 =
+ let local: optional u64 =
    locals.visible(source, names,
    name: whole);
  if or(first.found,
-   not_equal(local,
-   program.none_here)) then
+   is_some(value: local)) then
   errors.report(source, edit error,
     key: "unknown_name.call_variable",
     place);

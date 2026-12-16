@@ -37,14 +37,25 @@ public function put_type
   view where: writing.part,
   view type: u64, view spot: u64
  let kind: u64 =
-   store.integer_kind(types, type);
- if not_equal(kind,
-   program.none_here) then
-  put_word(edit output, edit out, where,
-    entries: integer_c_names,
-    place: kind);
+   store.integer_kind(types,
+   type) otherwise
+  put_other_type(types, edit output,
+    edit out, where, type, spot);
   return;
- end if
+ end otherwise
+ put_word(edit output, edit out, where,
+   entries: integer_c_names,
+   place: kind);
+end function
+
+// Adds the C type of type to part
+// where, when it isn't an integer.
+function put_other_type
+  takes view types: program.type_part,
+  edit output: program.output_part,
+  edit out: writing.emitter,
+  view where: writing.part,
+  view type: u64, view spot: u64
  if equal(type, store.bool_type) then
   writing.put(edit output, edit out,
     where, bytes: "bool");
@@ -113,8 +124,6 @@ public function put_suffix
   edit out: writing.emitter,
   view where: writing.part,
   view type: u64, view spot: u64
- let kind: u64 =
-   store.integer_kind(types, type);
  if equal(type, store.f32_type) then
   writing.put(edit output, edit out,
     where, bytes: "f32");
@@ -125,11 +134,13 @@ public function put_suffix
     where, bytes: "f64");
   return;
  end if
- if equal(kind, program.none_here) then
+ let kind: u64 =
+   store.integer_kind(types,
+   type) otherwise
   writing.miss(edit out,
     what: writing.gap.value_gap, spot);
   return;
- end if
+ end otherwise
  put_word(edit output, edit out, where,
    entries: store.integer_names,
    place: kind);
@@ -156,8 +167,8 @@ public function is_pointer
   return false;
  end if
  let type: u64 =
-   values.local_type(source, types,
-   name: declared);
+   values.local_or_unknown(source,
+   types, name: declared);
  if equal(before.word,
    lexer.keyword.view_word) then
   return store.is_form(types, type,
@@ -172,13 +183,15 @@ public function is_pointer
    form: program.type_form.slice_form));
 end function
 
-// The function item a call names, or
-// none_here: a built-in, a `make`, or
-// a function of a module used.
+// The function item a call names, if
+// it names one: not a built-in or a
+// `make`; perhaps a function of a
+// module used.
 public function called_item
   takes view source: program.source_part,
   view names: program.name_part,
-  view found: nodes.node returns u64
+  view found: nodes.node
+  returns optional u64
  let before: lexer.token =
    program.token_of(source,
    place: wrap_subtract(found.start,
@@ -190,48 +203,58 @@ public function called_item
    equal(before.word,
    lexer.keyword.make_word));
  if made then
-  return program.none_here;
+  return none;
  end if
  let callee: nodes.node =
    program.node_of(source,
    place: found.first);
- let root: u64 =
-   program.whole_token(source,
-   place: callee.start);
- mutable item: u64 = program.none_here;
- if equal(callee.first,
-   nodes.no_node) then
-  set item to named.own_item(source,
-    names, name: root);
- end if
- if not_equal(callee.first,
-   nodes.no_node) then
-  let part: nodes.node =
-    program.node_of(source,
-    place: callee.first);
-  let target: u64 =
-    named.used_module(source, names,
-    name: root);
-  if and(
-    equal(part.next, nodes.no_node),
-    not_equal(target,
-    program.none_here)) then
-   set item to named.item_named(source,
-     names, owner: target,
-     name: program.whole_token(source,
-     place: part.start));
-  end if
- end if
- if equal(item, program.none_here) then
-  return program.none_here;
- end if
+ let item: u64 =
+   path_item(source, names,
+   callee) otherwise
+  return none;
+ end otherwise
  let named_item: program.item =
    program.item_at(names, place: item);
  if not_equal(named_item.kind,
    nodes.node_kind.function_item) then
-  return program.none_here;
+  return none;
  end if
- return item;
+ return some item;
+end function
+
+// The item the path callee names: an
+// item of the module being checked, or
+// of a module it uses, if there is
+// one.
+function path_item
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view callee: nodes.node
+  returns optional u64
+ let root: u64 =
+   program.whole_token(source,
+   place: callee.start);
+ if equal(callee.first,
+   nodes.no_node) then
+  return named.own_item(source, names,
+    name: root);
+ end if
+ let part: nodes.node =
+   program.node_of(source,
+   place: callee.first);
+ if not_equal(part.next,
+   nodes.no_node) then
+  return none;
+ end if
+ let target: u64 =
+   named.used_module(source, names,
+   name: root) otherwise
+  return none;
+ end otherwise
+ return named.item_named(source, names,
+   owner: target,
+   name: program.whole_token(source,
+   place: part.start));
 end function
 
 // Adds the C name of function item:
@@ -290,21 +313,22 @@ public function bit
 end function
 
 // Whether the local declared at whole
-// token declared is a slice whose
+// token local is a slice whose
 // elements can change: an `edit`
 // parameter's, or a `mutable` one's.
 public function is_changing_slice
   takes view source: program.source_part,
   view types: program.type_part,
-  view declared: u64 returns bool
- if or(equal(declared, 0),
-   equal(declared,
-   program.none_here)) then
+  view local: optional u64 returns bool
+ let declared: u64 = local otherwise
+  return false;
+ end otherwise
+ if equal(declared, 0) then
   return false;
  end if
  let type: u64 =
-   values.local_type(source, types,
-   name: declared);
+   values.local_or_unknown(source,
+   types, name: declared);
  if not(
    store.is_form(types, type,
    form: program.type_form.slice_form))
@@ -329,13 +353,17 @@ end function
 public function plain
   takes view types: program.type_part,
   view type: u64 returns u64
- if store.is_number_type(types,
-   type) then
-  return store.integer_type(
-    kind: store.integer_kind(types,
-    type));
+ if not(
+   store.is_number_type(types,
+   type)) then
+  return type;
  end if
- return type;
+ let kind: u64 =
+   store.integer_kind(types,
+   type) otherwise
+  return type;
+ end otherwise
+ return store.integer_type(kind);
 end function
 
 // Whether function item caller reaches
@@ -491,11 +519,10 @@ function visit_call
   view found: nodes.node,
   view callee_item: u64 returns bool
  let callee: u64 =
-   called_item(source, names, found);
- if equal(callee,
-   program.none_here) then
+   called_item(source, names,
+   found) otherwise
   return false;
- end if
+ end otherwise
  let seen: bool =
    output.cycle_seen at callee otherwise
   trap(

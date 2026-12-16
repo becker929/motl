@@ -168,21 +168,19 @@ function put_named
   view found: nodes.node
  let item: u64 =
    typing.type_item(source, names,
-   owner, found);
- if not_equal(item,
-   program.none_here) then
-  put_item(source, names, edit error,
-    place: item);
+   owner, found) otherwise
+  let whole: u64 =
+    named.token_in(source, owner,
+    place: found.start);
+  let run: program.range =
+    program.bytes_at(source,
+    place: whole);
+  errors.put_run_bytes(source,
+    edit error, run);
   return;
- end if
- let whole: u64 =
-   named.token_in(source, owner,
-   place: found.start);
- let run: program.range =
-   program.bytes_at(source,
-   place: whole);
- errors.put_run_bytes(source,
-   edit error, run);
+ end otherwise
+ put_item(source, names, edit error,
+   place: item);
 end function
 
 // Item place's name, with the name of

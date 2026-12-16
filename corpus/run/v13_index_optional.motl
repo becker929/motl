@@ -1,0 +1,29 @@
+// expect: exit 0
+// An index nothing proves in range, of
+// an array of optionals: the handler is
+// the index's, and the element is kept
+// whole, some or none (SPEC.md section
+// 8.3).
+function show
+  takes view values: array 2 of optional u64,
+  view place: u64
+ let found: optional u64 =
+   values at place otherwise
+  print(text: "out of range\n");
+  return;
+ end otherwise
+ let whole: u64 = found otherwise
+  print(text: "none\n");
+  return;
+ end otherwise
+ print_u64(value: whole);
+ print(text: "\n");
+end function
+
+function main
+ let values: array 2 of optional u64 =
+   array(some 7, none);
+ show(values, place: 0);
+ show(values, place: 1);
+ show(values, place: 2);
+end function

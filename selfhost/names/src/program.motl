@@ -528,7 +528,7 @@ public struct name_part
  edit reach: list of u64
  edit holders: list of slice_holder
  item: u64
- declaring: u64
+ declaring: optional u64
  printing: bool
  edit use_path: list of u8
 end struct
@@ -544,10 +544,15 @@ end struct
 // data file may be read (SPEC.md
 // section 12.5); and the types waiting
 // and seen while a struct's types are
-// followed (holding).
+// followed (holding). The handler of
+// the value at a node is its index's
+// when index_handlers says so (SPEC.md
+// section 8.3), by the node's place in
+// the tree.
 public struct type_part
  edit type_list: list of type_entry
  edit node_types: slice of u64
+ edit index_handlers: slice of bool
  edit local_types: list of typed_local
  result_type: u64
  fails_type: u64

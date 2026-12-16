@@ -57,27 +57,41 @@ function check_use
     place: found.start) otherwise fail;
  end if
  text_of(source, edit names, found);
+ let target: u64 =
+   target_of(source, names, edit error,
+   found) otherwise fail;
+ check_name(source, names, edit error,
+   found) otherwise fail;
+ add_link(source, edit names, found,
+   target);
+end function
+
+// The module a `use` line found means:
+// one of its own package's, else one
+// of a package it uses. Neither, or
+// the module itself, is an error.
+function target_of
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
+  view found: nodes.node returns u64
+  fails program.name_error
  let own: u64 =
-   own_module(source, names);
+   own_module(source, names) otherwise
+  let used: u64 =
+    used_module(source, names) otherwise
+   no_module(source, names, edit error,
+     place: found.start) otherwise fail;
+   fail program.name_error.stopped;
+  end otherwise
+  return used;
+ end otherwise
  if equal(own, source.module) then
   errors.stop_at(source, edit error,
     key: "unknown_module.self",
     place: found.start) otherwise fail;
  end if
- mutable target: u64 = own;
- if equal(own, program.none_here) then
-  set target to
-    used_module(source, names);
- end if
- if equal(target,
-   program.none_here) then
-  no_module(source, names, edit error,
-    place: found.start) otherwise fail;
- end if
- check_name(source, names, edit error,
-   found) otherwise fail;
- add_link(source, edit names, found,
-   target);
+ return own;
 end function
 
 // The text of the path of a `use` line
@@ -127,12 +141,12 @@ end function
 
 // The module of the package of the
 // module being checked whose path
-// there is names.use_path, or
-// none_here.
+// there is names.use_path, if there is
+// one.
 function own_module
   takes view source: program.source_part,
   view names: program.name_part
-  returns u64
+  returns optional u64
  let here: program.module =
    program.current(source);
  for place in 0 until source.module_count
@@ -144,20 +158,20 @@ function own_module
   if and(same,
     short_path_is(source, names,
     other)) then
-   return place;
+   return some place;
   end if
  end for
- return program.none_here;
+ return none;
 end function
 
 // The module of a package the module
 // being checked's package uses whose
-// full path is names.use_path, or
-// none_here.
+// full path is names.use_path, if there
+// is one.
 function used_module
   takes view source: program.source_part,
   view names: program.name_part
-  returns u64
+  returns optional u64
  let here: program.module =
    program.current(source);
  for place in 0 until source.module_count
@@ -171,10 +185,10 @@ function used_module
   if and(reached,
     full_path_is(source, names,
     other)) then
-   return place;
+   return some place;
   end if
  end for
- return program.none_here;
+ return none;
 end function
 
 // Whether package origin uses package.
@@ -412,11 +426,14 @@ function check_name
  let name: u64 =
    program.whole_token(source,
    place: found.close);
- let earlier: u64 =
+ let found_earlier: optional u64 =
    named.use_named(source, names,
    owner: source.module, name);
- if not_equal(earlier,
-   program.none_here) then
+ if is_some(value: found_earlier) then
+  let earlier: u64 =
+    found_earlier otherwise
+   trap(reason: "no earlier use");
+  end otherwise
   let link: program.link =
     named.link_at(names,
     place: earlier);
@@ -477,7 +494,7 @@ end function
 // `use`'s target, each with the one
 // it was reached from.
 struct search
- before: array 1_024 of u64
+ before: array 1_024 of optional u64
  waiting: array 1_024 of u64
  size: u64
 end struct
@@ -513,12 +530,11 @@ function search_from
   view link: program.link returns search
  mutable found: search =
    make search(
-   before: fill(
-   value: program.none_here),
+   before: fill(value: none),
    waiting: fill(value: 0), size: 1);
  set found.waiting at 0 to link.target;
  set found.before at link.target to
-   link.target otherwise
+   some link.target otherwise
   return found;
  end otherwise
  mutable next: u64 = 0;
@@ -557,12 +573,11 @@ end function
 function reaches
   takes view found: search,
   view module: u64 returns bool
- let before: u64 =
+ let before: optional u64 =
    found.before at module otherwise
   return false;
  end otherwise
- return not_equal(before,
-   program.none_here);
+ return is_some(value: before);
 end function
 
 // Reports module_cycle for link: its
@@ -611,10 +626,14 @@ function put_back
  mutable count: u64 = 0;
  mutable here: u64 = origin;
  while not_equal(here, link.target) do
-  set here to
+  let before: optional u64 =
     found.before at here otherwise
    trap(
      reason: "the search has no such module");
+  end otherwise
+  set here to before otherwise
+   trap(
+     reason: "the search did not reach the module");
   end otherwise
   set back at count to here otherwise
    trap(
@@ -771,7 +790,7 @@ function add_waiting
   takes edit found: search,
   view origin: u64, view target: u64
  set found.before at target to
-   origin otherwise
+   some origin otherwise
   trap(
     reason: "the search has no such module");
  end otherwise

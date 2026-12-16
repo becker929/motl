@@ -69,6 +69,12 @@ public function start_types
   set types.node_types at place to
     program.none_here;
  end for
+ let handlers: u64 =
+   length(values: types.index_handlers);
+ for place in 0 until handlers do
+  set types.index_handlers at place to
+    false;
+ end for
  store.fill_plain(edit types);
 end function
 
@@ -1011,39 +1017,20 @@ function is_constant_path
  let root: u64 =
    program.whole_token(source,
    place: found.start);
- if not_equal(
-   values.local_type(source, types,
-   name: root), program.none_here) then
+ if values.has_local(source, types,
+   name: root) then
   return false;
  end if
- mutable item: u64 =
-   named.own_item(source, names,
-   name: root);
- mutable part: nodes.node_id =
-   found.first;
- if equal(item, program.none_here) then
-  let target: u64 =
-    named.used_module(source, names,
-    name: root);
-  if or(
-    equal(target, program.none_here),
-    equal(part, nodes.no_node)) then
-   return false;
-  end if
-  let first: nodes.node =
-    program.node_of(source,
-    place: part);
-  set item to named.item_named(source,
-    names, owner: target,
-    name: program.whole_token(source,
-    place: first.start));
-  set part to first.next;
- end if
- if equal(item, program.none_here) then
+ let named_path: named.path_item =
+   named.item_of_path(source, names,
+   found) otherwise
   return false;
- end if
+ end otherwise
  let root_item: program.item =
-   program.item_at(names, place: item);
+   program.item_at(names,
+   place: named_path.item);
+ mutable part: nodes.node_id =
+   named_path.rest;
  if not_equal(root_item.kind,
    nodes.node_kind.constant_item) then
   return false;
@@ -1318,6 +1305,11 @@ function check_handled
   set proven.handled_path to
     program.none_here;
   set proven.index_handled to false;
+  if value_handled then
+   values.keep_handler(source,
+     edit types, node: value,
+     index_takes);
+  end if
   if and(value_handled, checked) then
    handled_mismatch(source, names,
      edit types, edit error, value,
@@ -1685,28 +1677,41 @@ function together_reports
    let here: nodes.node =
      program.node_of(source,
      place: argument);
-   let root: u64 =
-     values.argument_root(source, types,
-     argument: here);
-   if not_equal(root,
-     program.none_here) then
-    together_list(source, names, types,
-      edit error, argument: here, root);
-    if shared_before(source, names,
-      types, first, current: found,
-      argument: here, root) then
-     errors.clear(edit error);
-     errors.put_run(source, edit error,
-       name: "root",
-       run: program.bytes_at(source,
-       place: root));
-     errors.report(source, edit error,
-       key: "exclusive_access.together",
-       place: here.start);
-    end if
-   end if
+   together_argument(source, names,
+     types, edit error, first,
+     current: found, argument: here);
    set argument to here.next;
   end while
+ end if
+end function
+
+// The checks of an argument of a call
+// in `together` whose root is a local.
+function together_argument
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
+  edit error: program.error_part,
+  view first: nodes.node_id,
+  view current: nodes.node,
+  view argument: nodes.node
+ let root: u64 =
+   values.argument_root(source, types,
+   argument) otherwise
+  return;
+ end otherwise
+ together_list(source, names, types,
+   edit error, argument, root);
+ if shared_before(source, names, types,
+   first, current, argument, root) then
+  errors.clear(edit error);
+  errors.put_run(source, edit error,
+    name: "root",
+    run: program.bytes_at(source,
+    place: root));
+  errors.report(source, edit error,
+    key: "exclusive_access.together",
+    place: argument.start);
  end if
 end function
 
@@ -1774,12 +1779,11 @@ function together_target
    types, callee))) then
   return;
  end if
- let item: u64 =
+ let item: optional u64 =
    results.called_item(source, names,
    callee);
  if and(not(negative),
-   not_equal(item,
-   program.none_here)) then
+   is_some(value: item)) then
   if result_or_error(source, names,
     item) then
    errors.clear(edit error);
@@ -1800,16 +1804,20 @@ function together_target
 end function
 
 // Whether the function item place gives
-// a result or fails.
+// a result or fails; false if there is
+// none.
 function result_or_error
   takes view source: program.source_part,
   view names: program.name_part,
-  view item: u64 returns bool
+  view item: optional u64 returns bool
+ let place: u64 = item otherwise
+  return false;
+ end otherwise
  let owner: program.item =
-   program.item_at(names, place: item);
+   program.item_at(names, place);
  let item_node: nodes.node =
    named.item_node(source, names,
-   place: item);
+   place);
  mutable child: nodes.node_id =
    item_node.first;
  while not_equal(child,
@@ -1874,43 +1882,35 @@ function shared_before
     let earlier: nodes.node =
       program.node_of(source,
       place: other);
-    let earlier_root: u64 =
-      values.argument_root(source,
-      types, argument: earlier);
-    if not_equal(earlier_root,
-      program.none_here) then
-     if program.same_name(source,
-       one: earlier_root,
-       other: root) then
-      let earlier_mode: lexer.keyword =
-        calls.argument_mode(source,
-        argument: earlier);
-      let changing: bool =
-        or(
-        not_equal(earlier_mode,
-        lexer.keyword.view_word),
-        not_equal(mode,
-        lexer.keyword.view_word));
-      let both_edit: bool =
-        and(
-        equal(earlier_mode,
-        lexer.keyword.edit_word),
-        equal(mode,
-        lexer.keyword.edit_word));
-      let queues: bool =
-        and(root_queue, both_edit);
-      let one_copied: bool =
-        or(copied,
-        values.is_copied(source, names,
-        types, argument: earlier));
-      if and(changing,
-        not(
-        or(queues, one_copied))) then
-       if values.places_clash(source,
-         one: earlier,
-         other: argument) then
-        return true;
-       end if
+    if same_root(source, types,
+      argument: earlier, root) then
+     let earlier_mode: lexer.keyword =
+       calls.argument_mode(source,
+       argument: earlier);
+     let changing: bool =
+       or(
+       not_equal(earlier_mode,
+       lexer.keyword.view_word),
+       not_equal(mode,
+       lexer.keyword.view_word));
+     let both_edit: bool =
+       and(
+       equal(earlier_mode,
+       lexer.keyword.edit_word),
+       equal(mode,
+       lexer.keyword.edit_word));
+     let queues: bool =
+       and(root_queue, both_edit);
+     let one_copied: bool =
+       or(copied,
+       values.is_copied(source, names,
+       types, argument: earlier));
+     if and(changing,
+       not(or(queues, one_copied))) then
+      if values.places_clash(source,
+        one: earlier,
+        other: argument) then
+       return true;
       end if
      end if
     end if
@@ -1922,6 +1922,22 @@ function shared_before
  return false;
 end function
 
+// Whether the root of argument is a
+// local named like root.
+function same_root
+  takes view source: program.source_part,
+  view types: program.type_part,
+  view argument: nodes.node,
+  view root: u64 returns bool
+ let other: u64 =
+   values.argument_root(source, types,
+   argument) otherwise
+  return false;
+ end otherwise
+ return program.same_name(source,
+   one: other, other: root);
+end function
+
 // Whether the local root names is a
 // queue.
 function is_queue_root
@@ -1929,7 +1945,7 @@ function is_queue_root
   view types: program.type_part,
   view root: u64 returns bool
  return store.is_form(types,
-   type: values.local_type(source,
+   type: values.local_or_unknown(source,
    types, name: root),
    form: program.type_form.queue_form);
 end function
@@ -1948,10 +1964,8 @@ function element_type
    values.value_of(source, names,
    edit types, edit proven, edit error,
    node, expected: program.none_here);
- let element: u64 =
-   store.element_of(types, type);
- if equal(element,
-   program.none_here) then
+ if not(
+   store.has_elements(types, type)) then
   if not_equal(type, store.unknown) then
    let here: nodes.node =
      program.node_of(source,
@@ -1967,7 +1981,7 @@ function element_type
   end if
   return store.unknown;
  end if
- return element;
+ return store.element_of(types, type);
 end function
 
 // type_mismatch.for_range: a bound that

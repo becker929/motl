@@ -127,15 +127,11 @@ end function
 function function_of
   takes view graph: program.graph_part,
   view item: u64 returns u64
- if not(
-   less(item,
-   list_length(
-   items: graph.call_numbers))) then
+ let found_place: optional u64 =
+   graph.call_numbers at item otherwise
   trap(
     reason: "the call graph has no such item");
- end if
- let found_place: optional u64 =
-   graph.call_numbers at item;
+ end otherwise
  let place: u64 = found_place otherwise
   trap(
     reason: "the item is not a function");
@@ -213,18 +209,8 @@ function add_calls
    program.node_of(source, place: node);
  if equal(found.kind,
    nodes.node_kind.call) then
-  let callee: u64 =
-    called(source, names, types, found);
-  if not_equal(callee,
-    program.none_here) then
-   let function_place: u64 =
-     function_of(graph, item: callee);
-   list_add(edit items: graph.calls,
-     value: function_place) otherwise
-    trap(
-      reason: "no memory for the call graph");
-   end otherwise
-  end if
+  add_call(source, names, types,
+    edit graph, found);
  end if
  mutable child: nodes.node_id =
    found.first;
@@ -239,16 +225,40 @@ function add_calls
  end while
 end function
 
-// The function item a call names, or
-// none_here: `name(...)` of this
+// Adds the function the call found
+// names, if it names one, to
+// graph.calls.
+function add_call
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
+  edit graph: program.graph_part,
+  view found: nodes.node
+ let callee: u64 =
+   called(source, names, types,
+   found) otherwise
+  return;
+ end otherwise
+ let function_place: u64 =
+   function_of(graph, item: callee);
+ list_add(edit items: graph.calls,
+   value: function_place) otherwise
+  trap(
+    reason: "no memory for the call graph");
+ end otherwise
+end function
+
+// The function item a call names, if
+// it names one: `name(...)` of this
 // module's, or `module.name(...)`.
 function called
   takes view source: program.source_part,
   view names: program.name_part,
   view types: program.type_part,
-  view found: nodes.node returns u64
+  view found: nodes.node
+  returns optional u64
  if is_made(source, found) then
-  return program.none_here;
+  return none;
  end if
  let callee: nodes.node =
    program.node_of(source,
@@ -256,7 +266,7 @@ function called
  let root: u64 =
    program.whole_token(source,
    place: callee.start);
- mutable item: u64 = program.none_here;
+ mutable item: optional u64 = none;
  if equal(callee.first,
    nodes.no_node) then
   set item to named.own_item(source,
@@ -267,35 +277,32 @@ function called
     place: callee.first);
   if not_equal(part.next,
     nodes.no_node) then
-   return program.none_here;
+   return none;
   end if
-  if not_equal(
-    values.local_type(source, types,
-    name: root), program.none_here) then
-   return program.none_here;
+  if values.has_local(source, types,
+    name: root) then
+   return none;
   end if
   let target: u64 =
     named.used_module(source, names,
-    name: root);
-  if equal(target,
-    program.none_here) then
-   return program.none_here;
-  end if
+    name: root) otherwise
+   return none;
+  end otherwise
   set item to named.item_named(source,
     names, owner: target,
     name: program.whole_token(source,
     place: part.start));
  end if
- if equal(item, program.none_here) then
-  return program.none_here;
- end if
+ let place: u64 = item otherwise
+  return none;
+ end otherwise
  let named_item: program.item =
-   program.item_at(names, place: item);
+   program.item_at(names, place);
  if not_equal(named_item.kind,
    nodes.node_kind.function_item) then
-  return program.none_here;
+  return none;
  end if
- return item;
+ return some place;
 end function
 
 // Whether `make` comes before a call.
@@ -369,22 +376,10 @@ function first_unbounded
    program.node_of(source, place: node);
  if equal(here.kind,
    nodes.node_kind.call) then
-  let callee: u64 =
-    called(source, names, types,
-    found: here);
-  if not_equal(callee,
-    program.none_here) then
-   let callee_number: u64 =
-     function_of(graph, item: callee);
-   if reaches(edit graph,
-     start: callee_number,
-     goal: caller) then
-    report_cycle(source, names,
-      edit error, item_node, call: here,
-      caller, callee_number,
-      callee) otherwise fail;
-   end if
-  end if
+  cycle_at(source, names, types,
+    edit graph, edit error, caller,
+    item_node,
+    call: here) otherwise fail;
  end if
  mutable child: nodes.node_id =
    here.first;
@@ -399,6 +394,35 @@ function first_unbounded
     place: child);
   set child to next.next;
  end while
+end function
+
+// cycle_call, if the function call
+// names can reach caller again.
+function cycle_at
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
+  edit graph: program.graph_part,
+  edit error: program.error_part,
+  view caller: u64,
+  view item_node: nodes.node,
+  view call: nodes.node
+  fails program.name_error
+ let callee: u64 =
+   called(source, names, types,
+   found: call) otherwise
+  return;
+ end otherwise
+ let callee_number: u64 =
+   function_of(graph, item: callee);
+ if reaches(edit graph,
+   start: callee_number,
+   goal: caller) then
+  report_cycle(source, names,
+    edit error, item_node, call, caller,
+    callee_number,
+    callee) otherwise fail;
+ end if
 end function
 
 // The error for a call caller the
