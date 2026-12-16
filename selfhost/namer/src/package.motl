@@ -51,13 +51,19 @@ public struct module_file
 end struct
 
 // The load: every file's bytes in text,
-// module paths and file names in paths;
-// what it found so far, and how much of
-// text and paths it used. Made where
-// the memory is taken, and passed on.
+// module paths and file names in paths,
+// the names of a folder in list; what
+// it found so far, and how much of text
+// and paths it used. Made where the
+// memory is taken, and passed on. Its
+// fields go to a call one by one:
+// folder_list(path: now.paths from
+// first until last, edit buffer:
+// now.list).
 public struct loader
  edit text: slice of u8
  edit paths: slice of u8
+ edit list: slice of u8
  base: program.range
  folders: array 32 of folder
  folder_count: u64
@@ -120,6 +126,19 @@ function copy_path
     config.byte_of(text: now.paths,
     place);
   put_byte(edit now, letter);
+ end for
+end function
+
+// Adds the bytes of list at run to
+// paths.
+function copy_list
+  takes edit now: loader,
+  view run: program.range
+ for place in run.first until run.last
+   do
+  put_byte(edit now,
+    letter: config.byte_of(
+    text: now.list, place));
  end for
 end function
 
@@ -233,7 +252,6 @@ end function
 // wrong that is no name.
 public function load_package
   takes edit now: loader,
-  edit list: slice of u8,
   view relative: program.range
   returns u64 fails config.stop
   recurses package_depth
@@ -256,10 +274,10 @@ public function load_package
    add_folder(edit now, relative, found,
    glossary);
  pend_name(edit now, index, found);
- collect(edit now, edit list, index);
+ collect(edit now, index);
  check_modules(edit now,
    index) otherwise fail;
- load_uses(edit now, edit list,
+ load_uses(edit now,
    index) otherwise fail;
  return index;
 end function
@@ -425,7 +443,6 @@ end struct
 // order: they are sorted after.
 function collect
   takes edit now: loader,
-  edit list: slice of u8,
   view index: u64
  let start: program.range =
    make program.range(
@@ -442,8 +459,8 @@ function collect
    trap(
      reason: "the folders to list have no such place");
   end otherwise
-  list_folder(edit now, edit list,
-    edit left, index, folder_run);
+  list_folder(edit now, edit left,
+    index, folder_run);
  end while
 end function
 
@@ -452,7 +469,6 @@ end function
 // its `.motl` files are kept.
 function list_folder
   takes edit now: loader,
-  edit list: slice of u8,
   edit left: folders_left,
   view index: u64,
   view folder_run: program.range
@@ -462,17 +478,20 @@ function list_folder
  let count: u64 =
    folder_list(
    path: now.paths from path.first until path.last,
-   edit buffer: list) otherwise
+   edit buffer: now.list) otherwise
   return;
  end otherwise
  mutable start: u64 = 0;
  while less(start, count) do
   let after: u64 =
-    config.part_end(text: list, start,
-    last: count, letter: 0);
+    config.part_end(text: now.list,
+    start, last: count, letter: 0);
+  let name: program.range =
+    make program.range(first: start,
+    last: after);
   let child: program.range =
     child_of(edit now, folder_run,
-    name: list from start until after);
+    name);
   keep_child(edit now, edit left, index,
     child);
   set start to add(after, 1);
@@ -484,7 +503,7 @@ end function
 function child_of
   takes edit now: loader,
   view folder_run: program.range,
-  view name: slice of u8
+  view name: program.range
   returns program.range
  let first: u64 = now.path_size;
  if greater(folder_run.last,
@@ -492,7 +511,7 @@ function child_of
   copy_path(edit now, run: folder_run);
   put_byte(edit now, letter: '/');
  end if
- _ = put_bytes(edit now, bytes: name);
+ copy_list(edit now, run: name);
  return make program.range(first,
    last: now.path_size);
 end function
@@ -851,7 +870,6 @@ end function
 // uses, each once, and lists them.
 function load_uses
   takes edit now: loader,
-  edit list: slice of u8,
   view index: u64 fails config.stop
   recurses package_depth
  let here: folder =
@@ -877,7 +895,7 @@ function load_uses
     tidy(edit now, base: here.relative,
     written);
   let used: u64 =
-    use_folder(edit now, edit list,
+    use_folder(edit now,
     relative) otherwise fail;
   add_used(edit now, index,
     used) otherwise fail;
@@ -890,7 +908,6 @@ end function
 // found already, or loaded now.
 function use_folder
   takes edit now: loader,
-  edit list: slice of u8,
   view relative: program.range
   returns u64 fails config.stop
   recurses package_depth
@@ -898,7 +915,7 @@ function use_folder
    folder_at(edit now, relative);
  if equal(found, words.missing) then
   return load_package(edit now,
-    edit list, relative) otherwise fail;
+    relative) otherwise fail;
  end if
  if is_loading(edit now,
    index: found) then

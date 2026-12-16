@@ -115,7 +115,7 @@ mode_mismatch.handle_param: Use `edit ${name}: ${t}` to use the handle, or `sink
 not_a_place.edit: Pass a `mutable`, an `edit` parameter, or part of one: `edit buffer`, `edit point.east`, `edit buffer from 0 until 16`.
 not_a_place.field: Give it a `mutable` array or an `edit` parameter: `edit tree: nodes`.
 not_a_place.sink: `sink` hands the handle over, so the name can't be used afterwards.
-exclusive_access: While a call may change a variable, nothing else in the call may see it. A field or element passed without a mode is copied first, so it may go along: `step(edit ${root}, place: ${root}.next)`. To swap two elements, use `swap_elements(edit ${root}, index, place)`.
+exclusive_access: While a call may change part of a variable, nothing else in the call may see that part. Two different fields may each go, with their own modes. A field or element passed without a mode is copied first, so it may go along: `step(edit ${root}, place: ${root}.next)`. To swap two elements, use `swap_elements(edit ${root}, index, place)`.
 exclusive_access.together: The calls run at the same time, so a variable that one of them may change can't go to another. Give each call its own variable. Threads pass values through a queue: several calls may take the same queue `edit`.
 exclusive_access.lent: Reach it through the struct, like `${holder}.field`. Or name `${name}` after the block that holds `${holder}` ends.
 exclusive_access.holder: What was passed into a struct by `edit` is reached only through that struct while it is visible. Read `${root}` through that field.

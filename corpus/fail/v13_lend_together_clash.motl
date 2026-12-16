@@ -1,0 +1,34 @@
+// expect: error exclusive_access 32:15
+// One field may go to one thread only,
+// when a thread may change it.
+struct pair
+ left: array 2 of u64
+ right: array 2 of u64
+end struct
+
+function count_up
+  takes edit values: slice of u64
+ for place in 0 until length(values) do
+  set values at place to place;
+ end for
+end function
+
+function sum
+  takes view values: slice of u64
+ mutable kept: u64 = 0;
+ for value in values do
+  set kept to add(kept, value);
+ end for
+ print_u64(value: kept);
+end function
+
+function main
+ mutable both: pair =
+   make pair(left: fill(value: 0),
+   right: fill(value: 0));
+ together
+  count_up(edit values: both.right);
+  sum(values: both.left);
+  sum(values: both.right);
+ end together
+end function

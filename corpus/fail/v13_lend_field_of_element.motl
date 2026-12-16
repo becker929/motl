@@ -1,0 +1,24 @@
+// expect: error exclusive_access 22:4
+// A field of an element and the array
+// it is in overlap.
+struct entry
+ open: u64
+ closed: u64
+end struct
+
+function close_all
+  takes edit target: u64,
+  view walk: slice of entry
+ set target to length(values: walk);
+end function
+
+function main
+ mutable walk: array 2 of entry =
+   fill(
+   value: make entry(open: 0,
+   closed: 0));
+ close_all(
+   edit target: closed of walk at 0,
+   walk);
+ print_u64(value: closed of walk at 0);
+end function

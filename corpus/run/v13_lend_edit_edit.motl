@@ -1,0 +1,85 @@
+// expect: exit 0
+// Two edit fields of one struct go to
+// one call, each lent alone: a field
+// lends only itself.
+struct room
+ text: slice of u8
+ edit tokens: slice of u64
+ edit work: slice of u64
+ size: u64
+end struct
+
+struct pair
+ left: array 3 of u64
+ right: array 3 of u64
+end struct
+
+function main
+ mutable tokens: array 4 of u64 =
+   fill(value: 0);
+ mutable work: array 4 of u64 =
+   fill(value: 0);
+ mutable now: room =
+   make room(text: "abcd", edit tokens,
+   edit work, size: 0);
+ lex(text: now.text,
+   edit tokens: now.tokens,
+   edit work: now.work,
+   edit size: now.size);
+ show(values: now.tokens);
+ show(values: now.work);
+ print_u64(value: now.size);
+ print(text: "\n");
+ mutable both: pair =
+   make pair(left: fill(value: 1),
+   right: fill(value: 2));
+ swap_all(edit first: both.left,
+   edit second: both.right);
+ show(values: both.left);
+ show(values: both.right);
+end function
+
+// Keeps each byte in tokens and its
+// place in work, and counts them.
+function lex
+  takes view text: slice of u8,
+  edit tokens: slice of u64,
+  edit work: slice of u64,
+  edit size: u64
+ let count: u64 =
+   minimum(length(values: text),
+   length(values: tokens));
+ for place in 0 until count do
+  let letter: u8 = text at place;
+  set tokens at place to
+    convert letter to u64;
+  set work at place to place otherwise
+   trap(reason: "work is short");
+  end otherwise
+  set size to add(size, 1);
+ end for
+end function
+
+// Swaps every element of two arrays.
+function swap_all
+  takes edit first: slice of u64,
+  edit second: slice of u64
+ let count: u64 =
+   minimum(length(values: first),
+   length(values: second));
+ for place in 0 until count do
+  let kept: u64 = first at place;
+  set first at place to second at place;
+  set second at place to kept;
+ end for
+end function
+
+// Prints values on one line.
+function show
+  takes view values: slice of u64
+ for value in values do
+  print_u64(value);
+  print(text: " ");
+ end for
+ print(text: "\n");
+end function

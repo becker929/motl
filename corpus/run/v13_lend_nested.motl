@@ -1,0 +1,72 @@
+// expect: exit 0
+// Places that part at two different
+// fields, however deep, go to one call:
+// fields of a field, and two fields of
+// one element, even at one index.
+struct span
+ first: u64
+ last: u64
+end struct
+
+struct line
+ span: span
+ count: u64
+ marks: array 2 of u64
+end struct
+
+struct entry
+ open: u64
+ closed: u64
+end struct
+
+function main
+ mutable shown: line =
+   make line(
+   span: make span(first: 1, last: 2),
+   count: 0, marks: fill(value: 5));
+ swap(edit one: shown.span.first,
+   edit other: shown.span.last);
+ swap(edit one: shown.count,
+   edit other: shown.span.first);
+ add_all(edit total: shown.span.last,
+   values: shown.marks);
+ print_u64(value: shown.span.first);
+ print(text: " ");
+ print_u64(value: shown.span.last);
+ print(text: " ");
+ print_u64(value: shown.count);
+ print(text: "\n");
+ mutable walk: array 3 of entry =
+   fill(
+   value: make entry(open: 7,
+   closed: 9));
+ for place in 1 until 2 do
+  swap(edit one: open of walk at place,
+    edit other: closed of walk at place);
+ end for
+ swap(edit one: open of walk at 0,
+   edit other: closed of walk at 2);
+ for found in walk do
+  print_u64(value: found.open);
+  print(text: " ");
+  print_u64(value: found.closed);
+  print(text: "\n");
+ end for
+end function
+
+// Swaps two numbers.
+function swap
+  takes edit one: u64, edit other: u64
+ let kept: u64 = one;
+ set one to other;
+ set other to kept;
+end function
+
+// Adds every value to total.
+function add_all
+  takes edit total: u64,
+  view values: slice of u64
+ for value in values do
+  set total to add(total, value);
+ end for
+end function

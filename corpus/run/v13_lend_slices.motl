@@ -1,0 +1,97 @@
+// expect: exit 0
+// Slices of different fields go to one
+// call: a slice of an edit field beside
+// a slice of another, edit or not, as
+// in a lexer's room.
+struct room
+ text: slice of u8
+ edit points: slice of u32
+ edit work: slice of u32
+end struct
+
+struct buffers
+ first: array 6 of u8
+ second: array 6 of u8
+end struct
+
+function main
+ mutable points: array 6 of u32 =
+   fill(value: 0);
+ mutable work: array 6 of u32 =
+   fill(value: 0);
+ mutable now: room =
+   make room(text: "abcdef",
+   edit points, edit work);
+ decode(text: now.text from 1 until 4,
+   edit points: now.points from 0 until 3,
+   edit work: now.work from 3 until 6);
+ sum(values: now.points from 0 until 3,
+   edit total: now.work from 0 until 1);
+ for value in now.points do
+  print_u64(
+    value: convert value to u64);
+  print(text: " ");
+ end for
+ print(text: "\n");
+ for value in now.work do
+  print_u64(
+    value: convert value to u64);
+  print(text: " ");
+ end for
+ print(text: "\n");
+ mutable both: buffers =
+   make buffers(first: fill(value: 'a'),
+   second: fill(value: 'b'));
+ copy_over(
+   edit target: both.first from 2 until 4,
+   source: both.second from 0 until 2);
+ print_bytes(bytes: both.first);
+ print(text: "\n");
+end function
+
+// Keeps each byte of text in points,
+// and twice it in work.
+function decode
+  takes view text: slice of u8,
+  edit points: slice of u32,
+  edit work: slice of u32
+ let count: u64 =
+   minimum(length(values: text),
+   minimum(length(values: points),
+   length(values: work)));
+ for place in 0 until count do
+  let letter: u32 =
+    convert text at place to u32;
+  set points at place to letter;
+  set work at place to
+    multiply(letter, 2);
+ end for
+end function
+
+// Adds values into total's first
+// element.
+function sum
+  takes view values: slice of u32,
+  edit total: slice of u32
+ mutable kept: u32 = 0;
+ for value in values do
+  set kept to add(kept, value);
+ end for
+ set total at 0 to kept otherwise
+  trap(reason: "total is empty");
+ end otherwise
+end function
+
+// Copies source into the start of
+// target.
+function copy_over
+  takes edit target: slice of u8,
+  view source: slice of u8
+ let count: u64 =
+   minimum(length(values: target),
+   length(values: source));
+ for place in 0 until count do
+  set target at place to
+    source at place;
+ end for
+end function

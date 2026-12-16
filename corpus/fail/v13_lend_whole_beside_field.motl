@@ -1,0 +1,26 @@
+// expect: error exclusive_access 24:11
+// A variable and one of its fields
+// overlap: the call could change the
+// field through the whole.
+struct pair
+ left: array 2 of u64
+ right: array 2 of u64
+end struct
+
+function fill_left
+  takes edit values: slice of u64,
+  view whole: pair
+ _ = whole;
+ for place in 0 until length(values) do
+  set values at place to 1;
+ end for
+end function
+
+function main
+ mutable both: pair =
+   make pair(left: fill(value: 0),
+   right: fill(value: 0));
+ fill_left(edit values: both.left,
+   whole: both);
+ print_u64(value: both.left at 0);
+end function

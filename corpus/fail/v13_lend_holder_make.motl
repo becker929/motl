@@ -1,0 +1,24 @@
+// expect: error exclusive_access 21:15
+// A make still lends whole roots: what
+// is passed into one edit field is in
+// no other field, by its first name.
+struct room
+ edit out: slice of u8
+ edit work: slice of u8
+end struct
+
+struct pair
+ left: array 2 of u8
+ right: array 2 of u8
+end struct
+
+function main
+ mutable both: pair =
+   make pair(left: fill(value: 'a'),
+   right: fill(value: 'b'));
+ mutable now: room =
+   make room(edit out: both.left,
+   edit work: both.right);
+ print_bytes(bytes: now.out);
+ print_bytes(bytes: now.work);
+end function
