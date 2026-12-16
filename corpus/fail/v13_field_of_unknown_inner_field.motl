@@ -1,0 +1,23 @@
+// expect: error unknown_field 22:17
+// Each name of a field path before
+// `of` must be a field of the one
+// before
+// it.
+struct entry
+ key: u64
+ value: i64
+end struct
+
+struct holder
+ inner: entry
+end struct
+
+function main
+ let holders: array 2 of holder =
+   fill(
+   value: make holder(
+   inner: make entry(key: 1,
+   value: 2)));
+ print_u64(
+   value: inner.size of holders at 1);
+end function

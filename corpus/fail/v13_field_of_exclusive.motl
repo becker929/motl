@@ -1,0 +1,24 @@
+// expect: error exclusive_access 22:4
+// A field of an element passed `edit`
+// lends its root: no other argument may
+// name the root in that call.
+struct entry
+ key: u64
+ value: i64
+end struct
+
+function copy_value
+  takes edit target: u64,
+  edit source: u64
+ set target to source;
+end function
+
+function main
+ mutable entries: array 2 of entry =
+   fill(
+   value: make entry(key: 1, value: 2));
+ copy_value(
+   edit target: key of entries at 0,
+   edit source: key of entries at 1);
+ print_u64(value: key of entries at 0);
+end function

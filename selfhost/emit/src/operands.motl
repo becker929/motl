@@ -3095,6 +3095,29 @@ function float_operation
  return made;
 end function
 
+// base, then each field part from first
+// on: the fields of an element after
+// its index, `closed of walk at place`.
+public function fields_of
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view base: operand,
+  view first: nodes.node_id,
+  view spot: u64 returns operand
+ mutable now: operand = base;
+ mutable part: nodes.node_id = first;
+ while not_equal(part, nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(edit check,
+    place: part);
+  set now to field_of(edit check,
+    edit out, base: now, found: here,
+    spot);
+  set part to here.next;
+ end while
+ return now;
+end function
+
 // base's field named by part found:
 // `.v_name`, of the field's type.
 function field_of

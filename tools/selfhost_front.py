@@ -36,7 +36,7 @@ SEED = 6
 # The messages the front end can report: the file checks, the lexer's and
 # the parser's, and a bug in itself.
 PREFIXES = ('syntax.', 'bad_string.', 'bad_char.', 'bad_number.', 'bad_identifier.', 'bad_whitespace.',
-            'illegal_character.', 'ascii_operator.', 'view_outside_header')
+            'illegal_character.', 'ascii_operator.', 'view_outside_header', 'field_of.')
 WHOLE = ('not_utf8', 'not_nfc', 'nesting_too_deep', 'literal_overflow', 'mode_missing', 'internal_error')
 
 

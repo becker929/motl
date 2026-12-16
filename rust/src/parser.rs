@@ -1115,27 +1115,42 @@ impl Parser<'_> {
         }
     }
 
-    /// place = IDENT { "." IDENT } place_rest ;
-    /// place_rest = { "at" index { "." IDENT } } [ "from" expr "to" expr ] ;
+    /// place = IDENT { "." IDENT } ( "of" element | place_rest ) ;
+    /// element = IDENT { "." IDENT } place_rest ;
+    /// place_rest = { "at" index } [ "from" expr "until" expr ] ;
     /// With `names_only`, only IDENT { "." IDENT }.
+    ///
+    /// `FIELD of PLACE` (SPEC.md section 7.3) is kept as the path PLACE
+    /// with FIELD's names after its last index: the parts in the order
+    /// they are taken, so the checker and the emitters walk it as any path.
     fn path(&mut self, names_only: bool) -> Result<Path> {
         let start = self.peek().start;
         let (root, root_pos) = self.expect_ident("syntax.value", &[])?;
         let mut parts = Vec::new();
-        loop {
-            if self.is_punct(Punct::Dot) {
-                self.advance()?;
-                let (name, pos) = self.expect_ident("syntax.after_dot", &[])?;
-                parts.push(PathPart::Field { name, pos });
-            } else if self.is_kw("at") && !names_only {
-                let open = self.advance()?.pos;
-                let index = self.index()?;
-                parts.push(PathPart::Index { index: Box::new(index), open });
-            } else {
-                break;
+        self.field_names(&mut parts)?;
+        if !names_only {
+            if self.is_kw("of") {
+                return self.field_of(start, root, root_pos, parts);
             }
+            self.place_rest(start, &mut parts)?;
         }
-        if self.is_kw("from") && !names_only {
+        Ok(Path { id: self.ids.path(), root, root_pos, parts, text: self.text_from(start) })
+    }
+
+    /// { "." IDENT }
+    fn field_names(&mut self, parts: &mut Vec<PathPart>) -> Result<()> {
+        while self.is_punct(Punct::Dot) {
+            self.advance()?;
+            let (name, pos) = self.expect_ident("syntax.after_dot", &[])?;
+            parts.push(PathPart::Field { name, pos });
+        }
+        Ok(())
+    }
+
+    /// place_rest = { "at" index } [ "from" expr "until" expr ]
+    fn place_rest(&mut self, start: usize, parts: &mut Vec<PathPart>) -> Result<()> {
+        self.indexes(start, parts)?;
+        if self.is_kw("from") {
             let open = self.advance()?.pos;
             let lo = self.expr(Ctx::Other)?;
             if !self.is_kw("until") {
@@ -1145,6 +1160,43 @@ impl Parser<'_> {
             let hi = self.expr(Ctx::Other)?;
             parts.push(PathPart::Slice { lo: Box::new(lo), hi: Box::new(hi), open, dots });
         }
+        Ok(())
+    }
+
+    /// { "at" index }. A `.` after an index is `field_of.after_index`: a
+    /// field of an element is written before it, with `of`. `start` is
+    /// where the path began.
+    fn indexes(&mut self, start: usize, parts: &mut Vec<PathPart>) -> Result<()> {
+        while self.is_kw("at") {
+            let open = self.advance()?.pos;
+            let index = self.index()?;
+            parts.push(PathPart::Index { index: Box::new(index), open });
+            if self.is_punct(Punct::Dot) {
+                return self.error("field_of.after_index", &[("name", &self.text_from(start))]);
+            }
+        }
+        Ok(())
+    }
+
+    /// `FIELD of PLACE`, after FIELD: PLACE must end in `at INDEX`.
+    fn field_of(&mut self, start: usize, name: String, pos: Pos, fields: Vec<PathPart>) -> Result<Path> {
+        let field = self.text_from(start);
+        let of = self.advance()?;
+        let inner = self.peek().start;
+        let (root, root_pos) = self.expect_ident("syntax.of_place", &[])?;
+        let mut parts = Vec::new();
+        self.field_names(&mut parts)?;
+        let named = self.text_from(inner);
+        self.indexes(inner, &mut parts)?;
+        if self.is_kw("from") {
+            return self.error("field_of.slice", &[("field", &field)]);
+        }
+        if !matches!(parts.last(), Some(PathPart::Index { .. })) {
+            let vars = [("field", field.as_str()), ("name", named.as_str())];
+            return Err(CompileError::syntax("field_of.not_element", of.pos, &found(&of), false, &vars));
+        }
+        parts.push(PathPart::Field { name, pos });
+        parts.extend(fields);
         Ok(Path { id: self.ids.path(), root, root_pos, parts, text: self.text_from(start) })
     }
 

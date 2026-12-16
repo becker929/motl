@@ -947,23 +947,50 @@ function put_handler_block
 end function
 
 // Whether the path found ends in an
-// index.
+// index, perhaps with fields of its
+// element after it: `closed of walk at
+// place`.
 function ends_in_index
   takes edit check: program.checker,
   view found: nodes.node returns bool
+ let last: nodes.node_id =
+   last_index(edit check, found);
+ return not_equal(last, nodes.no_node);
+end function
+
+// The last index part of the path
+// found, when only fields follow it:
+// else no node.
+function last_index
+  takes edit check: program.checker,
+  view found: nodes.node
+  returns nodes.node_id
  if not_equal(found.kind,
    nodes.node_kind.path) then
-  return false;
+  return nodes.no_node;
  end if
- if equal(found.last,
-   nodes.no_node) then
-  return false;
- end if
- let last: nodes.node =
+ mutable last: nodes.node_id =
+   nodes.no_node;
+ mutable part: nodes.node_id =
+   found.first;
+ while not_equal(part, nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(edit check,
+    place: part);
+  if not_equal(here.kind,
+    nodes.node_kind.field_part) then
+   set last to part;
+  end if
+  set part to here.next;
+ end while
+ let one: nodes.node =
    program.node_of(edit check,
-   place: found.last);
- return equal(last.kind,
-   nodes.node_kind.index_part);
+   place: last);
+ if not_equal(one.kind,
+   nodes.node_kind.index_part) then
+  return nodes.no_node;
+ end if
+ return last;
 end function
 
 // Whether a handler after the value at
@@ -993,7 +1020,9 @@ end function
 // A path whose last index runs the
 // handler when out of range: the index
 // once, `if (!(i < length)) {`, the
-// handler, `}`, then the place.
+// handler, `}`, then the place, with
+// the fields of the element after the
+// index, if any.
 function checked_place
   takes edit check: program.checker,
   edit out: writing.emitter,
@@ -1002,15 +1031,16 @@ function checked_place
   view spot: u64
   returns operands.operand
   recurses block_depth
+ let indexed: nodes.node_id =
+   last_index(edit check, found);
  let base: operands.operand =
    operands.place_of(edit check,
    edit out, found,
    spot: program.whole_token(edit check,
-   place: found.start),
-   last: found.last);
+   place: found.start), last: indexed);
  let last: nodes.node =
    program.node_of(edit check,
-   place: found.last);
+   place: indexed);
  let index: operands.operand =
    operands.temp_of(edit check,
    edit out, type: store.u64_type,
@@ -1066,9 +1096,15 @@ function checked_place
    edit out, found: index);
  operands.put_text(edit check, edit out,
    bytes: "]");
- return operands.text_from(out, first,
+ let element: operands.operand =
+   operands.text_from(out, first,
    type: store.element_of(edit check,
    type: base.type));
+ return operands.fields_of(edit check,
+   edit out, base: element,
+   first: last.next,
+   spot: program.whole_token(edit check,
+   place: found.start));
 end function
 
 // `fail value;`: the failure plus one,

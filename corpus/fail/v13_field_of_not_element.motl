@@ -1,0 +1,15 @@
+// expect: error field_of 13:10
+// `of` takes a field of one element:
+// a place with no index last is an
+// error, and the help writes the dot.
+struct entry
+ key: u64
+ value: i64
+end struct
+
+function main
+ mutable entry: entry =
+   make entry(key: 1, value: 2);
+ set key of entry to 3;
+ print_u64(value: entry.key);
+end function

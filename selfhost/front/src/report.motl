@@ -218,7 +218,7 @@ end function
 // order put_value knows them.
 constant value_names: array of u8 =
   bytes_of(
-  text: "found name kw keyword word line type label text ch U hex c digits lower run stripped before grouped trimmed collapsed len");
+  text: "found name kw keyword word line type label text ch U hex c digits lower run stripped before grouped trimmed collapsed len field");
 
 // Whether `${` starts at place.
 function starts_name
@@ -261,6 +261,11 @@ function put_value
  if less(name, 9) then
   put_syntax(text, tokens, found,
     edit out, edit size, name);
+  return;
+ end if
+ if equal(name, 22) then
+  put_span(text, tokens, edit out,
+    edit size, span: found.field);
   return;
  end if
  if less(name, 13) then

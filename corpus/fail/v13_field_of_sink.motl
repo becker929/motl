@@ -1,0 +1,18 @@
+// expect: error not_a_place 14:17
+// `sink` takes a variable by its name
+// only, never a field of an element.
+struct entry
+ key: u64
+ value: i64
+end struct
+
+function main
+ mutable entries: array 2 of entry =
+   fill(
+   value: make entry(key: 1, value: 2));
+ file_close(
+   sink handle: key of entries at 0) otherwise
+  return;
+ end otherwise
+ set key of entries at 1 to 2;
+end function

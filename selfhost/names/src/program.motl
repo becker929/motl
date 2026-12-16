@@ -463,6 +463,42 @@ public function node_of
    first: here.nodes, place);
 end function
 
+// The token the value found starts at,
+// of the module being checked. A field
+// of an element, `closed of walk at
+// place`, starts at the field's first
+// name, which the path keeps after its
+// last index; any other value at its
+// start.
+public function value_start
+  takes edit check: checker,
+  view found: nodes.node
+  returns nodes.token_id
+ if not_equal(found.kind,
+   nodes.node_kind.path) then
+  return found.start;
+ end if
+ mutable indexed: bool = false;
+ mutable part: nodes.node_id =
+   found.first;
+ while not_equal(part, nodes.no_node) do
+  let one: nodes.node =
+    node_of(edit check, place: part);
+  let field: bool =
+    equal(one.kind,
+    nodes.node_kind.field_part);
+  if and(indexed, field) then
+   return one.start;
+  end if
+  if equal(one.kind,
+    nodes.node_kind.index_part) then
+   set indexed to true;
+  end if
+  set part to one.next;
+ end while
+ return found.start;
+end function
+
 // Node place of the module whose nodes
 // start at first. It takes the one
 // number, not the module: a module

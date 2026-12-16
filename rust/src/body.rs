@@ -1033,7 +1033,10 @@ impl<'a> Fx<'a> {
                 PathPart::Index { index, open } => {
                     let typed = self.index_expr(index);
                     if typed && !t.unknown() && !self.proven(index, &before, &t) {
-                        if handled && k + 1 == n {
+                        // the last index, perhaps with a field of its
+                        // element after it (`closed of walk at place`)
+                        let last = path.parts.iter().skip(k + 1).all(|part| matches!(part, PathPart::Field { .. }));
+                        if handled && last {
                             self.index_handled = true;
                         } else {
                             let name =

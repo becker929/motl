@@ -1,0 +1,2 @@
+error: unknown_field at 22:17: `entry` has no field named `size`.
+  help: Its fields are `key` and `value`.

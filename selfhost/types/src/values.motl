@@ -923,7 +923,8 @@ function some_value
    value: "`some(value)`");
  errors.report(edit check,
    key: "type_mismatch.argument",
-   place: value.start);
+   place: program.value_start(
+   edit check, found: value));
  return store.unknown;
 end function
 
@@ -1672,7 +1673,8 @@ function check_index
   return;
  end if
  let last: bool =
-   equal(found.next, nodes.no_node);
+   only_fields(edit check,
+   first: found.next);
  let handled: bool =
    equal(check.handled_path,
    convert path.start to u64);
@@ -1683,6 +1685,27 @@ function check_index
  proofs.report_unproven(edit check,
    found, node: found.first,
    values_first, values_last);
+end function
+
+// Whether the parts from first on are
+// all fields, as after the last index
+// of `closed of walk at place`; true
+// for none.
+function only_fields
+  takes edit check: program.checker,
+  view first: nodes.node_id returns bool
+ mutable part: nodes.node_id = first;
+ while not_equal(part, nodes.no_node) do
+  let one: nodes.node =
+    program.node_of(edit check,
+    place: part);
+  if not_equal(one.kind,
+    nodes.node_kind.field_part) then
+   return false;
+  end if
+  set part to one.next;
+ end while
+ return true;
 end function
 
 // The element of type, which the part
@@ -2418,7 +2441,8 @@ function argument_checked
    calls.argument_mismatch(edit check,
      who, place, actual: type,
      declared: expected,
-     spot: value.start);
+     spot: program.value_start(
+     edit check, found: value));
   end if
   return;
  end if
@@ -2432,7 +2456,8 @@ function argument_checked
   if not_equal(expected, bytes) then
    calls.text_mismatch(edit check, who,
      place, declared: expected,
-     spot: value.start);
+     spot: program.value_start(
+     edit check, found: value));
    return;
   end if
   _ =
@@ -2449,7 +2474,8 @@ function argument_checked
   calls.argument_mismatch(edit check,
     who, place, actual: type,
     declared: expected,
-    spot: value.start);
+    spot: program.value_start(
+    edit check, found: value));
  end if
 end function
 
@@ -2497,7 +2523,8 @@ public function wanted_value
    wanted: declared)) then
   wants.mismatch(edit check,
     actual: type, declared, why,
-    spot: here.start);
+    spot: program.value_start(
+    edit check, found: here));
  end if
  return type;
 end function
@@ -2532,7 +2559,8 @@ public function slice_value
  if not(fits) then
   wants.mismatch(edit check,
     actual: type, declared, why,
-    spot: here.start);
+    spot: program.value_start(
+    edit check, found: here));
  end if
  return type;
 end function
@@ -2663,7 +2691,8 @@ function edit_argument
   errors.clear(edit check);
   errors.report(edit check,
     key: "not_a_place.edit",
-    place: value.start);
+    place: program.value_start(
+    edit check, found: value));
   _ =
     value_of(edit check, node,
     expected);
@@ -2681,12 +2710,15 @@ function edit_argument
   errors.clear(edit check);
   errors.report(edit check,
     key: "not_a_place.edit",
-    place: value.start);
+    place: program.value_start(
+    edit check, found: value));
  end if
  let type: u64 =
    value_of(edit check, node, expected);
  exact_check(edit check, who, place,
-   type, expected, spot: value.start);
+   type, expected,
+   spot: program.value_start(edit check,
+   found: value));
 end function
 
 // A `sink` argument: a handle that is
@@ -2726,12 +2758,15 @@ function sink_argument
   errors.clear(edit check);
   errors.report(edit check,
     key: "not_a_place.sink",
-    place: value.start);
+    place: program.value_start(
+    edit check, found: value));
  end if
  let type: u64 =
    value_of(edit check, node, expected);
  exact_check(edit check, who, place,
-   type, expected, spot: value.start);
+   type, expected,
+   spot: program.value_start(edit check,
+   found: value));
 end function
 
 // type_mismatch.argument where type is
@@ -3401,13 +3436,16 @@ function group_mismatch
      name: "actual", type);
    errors.report(edit check,
      key: "type_mismatch.not_comparable",
-     place: value.start);
+     place: program.value_start(
+     edit check, found: value));
    return;
   end if
  end if
  calls.group_argument(edit check, who,
    place, phrase: group_phrase(group),
-   actual: type, spot: value.start);
+   actual: type,
+   spot: program.value_start(edit check,
+   found: value));
 end function
 
 // Whether `equal` can't compare type
@@ -3496,7 +3534,9 @@ function texts_mismatch
       value: group_phrase(group));
    end if
    calls.report_text(edit check, who,
-     place, spot: value.start);
+     place,
+     spot: program.value_start(
+     edit check, found: value));
   end if
  end for
 end function
@@ -3529,7 +3569,8 @@ function operands_mismatch
  errors.end_value(edit check);
  errors.report(edit check,
    key: "type_mismatch.operands",
-   place: value.start);
+   place: program.value_start(
+   edit check, found: value));
 end function
 
 // The type expected, if an operation
@@ -3971,7 +4012,9 @@ function text_given
      name: "expected",
      value: text_wanted(index, place));
    calls.report_text(edit check, who,
-     place, spot: value.start);
+     place,
+     spot: program.value_start(
+     edit check, found: value));
    keep_type(edit check,
      node: argument.first,
      type: store.unknown);
@@ -4020,7 +4063,8 @@ function first_mismatch
    place: argument.first);
  calls.group_argument(edit check, who,
    place: 0, phrase, actual: type,
-   spot: value.start);
+   spot: program.value_start(edit check,
+   found: value));
 end function
 
 // `print(text: ...)`: a string; any
@@ -4051,7 +4095,8 @@ function print_call
     name: "actual", type);
   errors.report(edit check,
     key: "type_mismatch.print_argument",
-    place: here.start);
+    place: program.value_start(
+    edit check, found: here));
  end if
  return store.void_type;
 end function
@@ -4119,7 +4164,8 @@ function swap_call
   errors.clear(edit check);
   errors.report(edit check,
     key: "not_a_place.edit",
-    place: value.start);
+    place: program.value_start(
+    edit check, found: value));
   _ =
     value_of(edit check,
     node: argument.first,
@@ -4139,7 +4185,8 @@ function swap_call
   errors.clear(edit check);
   errors.report(edit check,
     key: "not_a_place.edit",
-    place: value.start);
+    place: program.value_start(
+    edit check, found: value));
  end if
  let type: u64 =
    value_of(edit check,
@@ -4327,7 +4374,8 @@ public function other_value
    actual: type, declared: expected,
    why: wants.plain(
    kind: wants.want_kind.other),
-   spot: here.start);
+   spot: program.value_start(edit check,
+   found: here));
 end function
 
 // `region_take(...)`: an `edit` region
@@ -4622,7 +4670,8 @@ function unlabeled_fields
     errors.end_value(edit check);
     errors.report(edit check,
       key: "wrong_label.field",
-      place: value.start);
+      place: program.value_start(
+      edit check, found: value));
    end if
   end if
   set argument to here.next;
@@ -4850,7 +4899,8 @@ function field_value
     argument));
   errors.report(edit check,
     key: "mode_mismatch.field_missing",
-    place: value.start);
+    place: program.value_start(
+    edit check, found: value));
  else_if and(not(edit_field),
    not_equal(mode,
    lexer.keyword.view_word)) then
@@ -4917,7 +4967,8 @@ function slice_field
    errors.clear(edit check);
    errors.report(edit check,
      key: "not_a_place.field",
-     place: value.start);
+     place: program.value_start(
+     edit check, found: value));
   end if
  end if
  if equal(value.kind,
@@ -4948,7 +4999,8 @@ function slice_field
    actual: type, declared: wanted,
    why: wants.plain(
    kind: wants.want_kind.other),
-   spot: value.start);
+   spot: program.value_start(edit check,
+   found: value));
 end function
 
 // field_order: the first field given

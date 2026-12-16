@@ -676,37 +676,7 @@ impl<'a> Em<'a> {
         let start = self.root_parts(path);
         for part in path.parts.iter().take(upto).skip(start) {
             match part {
-                PathPart::Field { name, .. } => {
-                    let ft = match &t {
-                        Type::Struct(id) => {
-                            let p = self.p;
-                            self.entry(&p.structs, *id).and_then(|s| s.fields.iter().find(|f| &f.0 == name)).map(|f| f.1.clone())
-                        }
-                        Type::Int(_) | Type::Number(..)
-                        | Type::F32
-                        | Type::F64
-                        | Type::Bool
-                        | Type::Array(..)
-                        | Type::Slice(_)
-                        | Type::Optional(_)
-                        | Type::Enum(_)
-                        | Type::Handle(_)
-                        | Type::Queue(_)
-                        | Type::Table(_)
-                        | Type::Void
-                        | Type::Str
-                        | Type::IntLit
-                        | Type::FloatLit
-                        | Type::NoneLit
-                        | Type::FillLit
-                        | Type::Unknown => None,
-                    };
-                    // A built-in struct's fields are the runtime's, named as in MotL.
-                    let builtin = matches!(&t, Type::Struct(id) if self.p.structs.get(*id).is_some_and(|s| s.module.is_none()));
-                    let prefix = if builtin { "" } else { "v_" };
-                    text = format!("{text}.{prefix}{name}");
-                    t = ft.unwrap_or(Type::Unknown);
-                }
+                PathPart::Field { name, .. } => (text, t) = self.field_of(text, &t, name),
                 PathPart::Index { index, .. } => {
                     let i = self.expr(index);
                     let (len, elem, field) = self.extent(&text, &t);
@@ -718,6 +688,38 @@ impl<'a> Em<'a> {
             }
         }
         (text, t)
+    }
+
+    /// A field of a C value of type `t`, and the field's type.
+    fn field_of(&mut self, text: String, t: &Type, name: &str) -> (String, Type) {
+        let ft = match t {
+            Type::Struct(id) => {
+                let p = self.p;
+                self.entry(&p.structs, *id).and_then(|s| s.fields.iter().find(|f| f.0 == name)).map(|f| f.1.clone())
+            }
+            Type::Int(_) | Type::Number(..)
+            | Type::F32
+            | Type::F64
+            | Type::Bool
+            | Type::Array(..)
+            | Type::Slice(_)
+            | Type::Optional(_)
+            | Type::Enum(_)
+            | Type::Handle(_)
+            | Type::Queue(_)
+            | Type::Table(_)
+            | Type::Void
+            | Type::Str
+            | Type::IntLit
+            | Type::FloatLit
+            | Type::NoneLit
+            | Type::FillLit
+            | Type::Unknown => None,
+        };
+        // A built-in struct's fields are the runtime's, named as in MotL.
+        let builtin = matches!(t, Type::Struct(id) if self.p.structs.get(*id).is_some_and(|s| s.module.is_none()));
+        let prefix = if builtin { "" } else { "v_" };
+        (format!("{text}.{prefix}{name}"), ft.unwrap_or(Type::Unknown))
     }
 
     /// The length, element type and pointer field of an array or slice.
@@ -1443,23 +1445,34 @@ impl<'a> Em<'a> {
     }
 
     /// A path whose last index runs the handler when out of range
-    /// (SPEC.md section 7.3), as a C place.
+    /// (SPEC.md section 7.3), as a C place. Fields of the element may
+    /// follow the index: `closed of walk at place`.
     fn checked_place(&mut self, path: &Path, oc: &ElseClause) -> String {
-        let n = path.parts.len();
-        let (base, t) = self.place(path, n.saturating_sub(1));
-        let Some(PathPart::Index { index, .. }) = path.parts.last() else {
+        let Some(k) = path.parts.iter().rposition(|part| matches!(part, PathPart::Index { .. })) else {
+            self.bug();
+            return self.path(path);
+        };
+        let (base, t) = self.place(path, k);
+        let Some(PathPart::Index { index, .. }) = path.parts.get(k) else {
             self.bug();
             return base;
         };
         let i = self.expr(index);
         let i = self.temp("uint64_t", &i);
-        let (len, _, field) = self.extent(&base, &t);
+        let (len, elem, field) = self.extent(&base, &t);
         self.line(&format!("if (!({i} < {len})) {{"));
         let saved = self.line;
         self.block(&oc.block);
         self.line = saved;
         self.line("}");
-        format!("{base}.{field}[{i}]")
+        let mut text = format!("{base}.{field}[{i}]");
+        let mut t = elem;
+        for part in path.parts.iter().skip(k + 1) {
+            if let PathPart::Field { name, .. } = part {
+                (text, t) = self.field_of(text, &t, name);
+            }
+        }
+        text
     }
 
     fn else_block(&mut self, oc: &ElseClause, code: &str, binding: bool) {

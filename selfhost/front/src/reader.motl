@@ -332,16 +332,17 @@ public function begin_at
  return place;
 end function
 
-// Sets the name of the node at place.
+// Sets the name of the node at place:
+// one field of an element, with `of`.
 public function name_node
   takes edit now: reader,
   view place: nodes.node_id,
   view name: nodes.token_id
- mutable named: nodes.node =
-   nodes.node_at(tree: now.tree, place);
- set named.name to name;
- nodes.put_node(edit tree: now.tree,
-   place, changed: named);
+ set name of now.tree at place to
+   name otherwise
+  trap(
+    reason: "the tree has no such node");
+ end otherwise
 end function
 
 // Sets the closing token of the node at
@@ -350,11 +351,11 @@ public function close_node
   takes edit now: reader,
   view place: nodes.node_id,
   view close: nodes.token_id
- mutable closed: nodes.node =
-   nodes.node_at(tree: now.tree, place);
- set closed.close to close;
- nodes.put_node(edit tree: now.tree,
-   place, changed: closed);
+ set close of now.tree at place to
+   close otherwise
+  trap(
+    reason: "the tree has no such node");
+ end otherwise
 end function
 
 // Whether the token at place is written

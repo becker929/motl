@@ -1,0 +1,13 @@
+// expect: error unknown_field 12:19
+// An element that is not a struct has
+// no fields.
+struct entry
+ key: u64
+ value: i64
+end struct
+
+function main
+ let numbers: array 2 of u64 =
+   fill(value: 4);
+ print_u64(value: key of numbers at 0);
+end function

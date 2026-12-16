@@ -49,8 +49,9 @@ value         = INT | CHAR | FLOAT | STRING | "true" | "false" | "none" | "failu
               | "make" IDENT { "." IDENT } args
               | ( "convert" | "truncate" | "bitcast" ) expr "to" type
               | "array" "(" expr { "," expr } ")" ;
-name_tail     = { "." IDENT } ( args | place_rest ) ;
-place         = IDENT { "." IDENT } place_rest ;
+name_tail     = { "." IDENT } ( args | "of" element | place_rest ) ;
+place         = IDENT { "." IDENT } ( "of" element | place_rest ) ;
+element       = IDENT { "." IDENT } place_rest ;
 place_rest    = { "at" index } [ "from" expr "until" expr ] ;
 index         = INT | IDENT { "." IDENT } [ args ] ;
 args          = "(" [ arg { "," arg } ] ")" ;

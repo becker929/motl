@@ -1,0 +1,13 @@
+// expect: error syntax_error 11:26
+// After `of` comes a place.
+struct entry
+ key: u64
+ value: i64
+end struct
+
+function main
+ let entries: array 2 of entry =
+   fill(value: make entry(key: 1, value: 2));
+ print_u64(value: key of 0);
+ print_u64(value: key of entries at 0);
+end function

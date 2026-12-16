@@ -1,0 +1,21 @@
+// expect: error unproven_index 12:21
+// The index of a field of an element is
+// proven or handled, as any index.
+struct entry
+ key: u64
+ value: i64
+end struct
+
+function change
+  takes edit entries: slice of entry,
+  view place: u64
+ set key of entries at place to 3;
+end function
+
+function main
+ mutable entries: array 2 of entry =
+   fill(
+   value: make entry(key: 1, value: 2));
+ change(edit entries, place: 1);
+ print_u64(value: key of entries at 1);
+end function

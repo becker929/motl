@@ -1,0 +1,25 @@
+// expect: error silent_handler 15:3
+// A handler on a `set` of a field of an
+// element may not drop the write and
+// say nothing.
+struct entry
+ key: u64
+ value: i64
+end struct
+
+function change
+  takes edit entries: slice of entry,
+  view place: u64
+ set key of entries at place to
+   3 otherwise
+  return;
+ end otherwise
+end function
+
+function main
+ mutable entries: array 2 of entry =
+   fill(
+   value: make entry(key: 1, value: 2));
+ change(edit entries, place: 1);
+ print_u64(value: key of entries at 1);
+end function

@@ -212,6 +212,21 @@ def main():
         got = server.request('textDocument/definition', at(doc, text, 'note.status', 0, len('note.')))
         check(got.get('result') is None, 'definition: a built-in field has none (got %r)' % got)
 
+        # 2c. A field of an element, before `of` (SPEC.md section 7.3).
+        fields = os.path.join(ROOT, 'corpus', 'run', 'v13_field_of_array.motl')
+        doc = uri(fields)
+        text = server.open(fields)
+        check(server.diagnostics(doc) == [], 'field of an element: no error')
+        got = server.request('textDocument/hover', at(doc, text, 'line.first of', 0, len('line.'))).get('result') or {}
+        value = got.get('contents', {}).get('value', '')
+        check('```motl\nfirst: u64\n```' in value, 'hover: a field before `of` (got %r)' % value)
+        got = server.request('textDocument/hover', at(doc, text, 'count of rows')).get('result') or {}
+        value = got.get('contents', {}).get('value', '')
+        check('```motl\ncount: u64\n```' in value, 'hover: a field before `of` (got %r)' % value)
+        got = server.request('textDocument/definition', at(doc, text, 'line.first of', 0, len('line.'))).get('result') or {}
+        check(got.get('uri') == doc and got.get('range', {}).get('start') == position(text, 'first: u64'),
+              'definition: a field before `of` (got %r)' % got)
+
         # 3. A package.
         package = os.path.join(ROOT, 'corpus', 'pkg', 'two_modules')
         main_path = os.path.join(package, 'src', 'main.motl')

@@ -559,7 +559,8 @@ end function
 
 // Where a label check of an argument
 // points: its label, or with none, the
-// start of its value.
+// start of its value, `make` included,
+// as motlc's parser keeps it.
 function label_place
   takes edit check: program.checker,
   view argument: nodes.node
@@ -570,7 +571,19 @@ function label_place
  end if
  let value: nodes.node =
    value_node(edit check, argument);
- return value.start;
+ let start: nodes.token_id =
+   program.value_start(edit check,
+   found: value);
+ let made: bool =
+   written.after_word(edit check,
+   owner: check.module, place: start,
+   word: lexer.keyword.make_word);
+ if and(made,
+   equal(value.kind,
+   nodes.node_kind.call)) then
+  return wrap_subtract(start, 1);
+ end if
+ return start;
 end function
 
 // Whether an argument's value is just a

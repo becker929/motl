@@ -1,0 +1,57 @@
+// expect: exit 0
+// A field of an element whose index
+// nothing proves: the handler on a
+// `set` or a `let` is the index's, and
+// runs when the index is past the end.
+struct slot
+ used: bool
+ size: u64
+end struct
+
+function fill_slot
+  takes edit slots: slice of slot,
+  view place: u64, view size: u64
+  returns bool
+ set used of slots at place to
+   true otherwise
+  return false;
+ end otherwise
+ set size of slots at place to
+   size otherwise
+  trap(reason: "the slot is gone");
+ end otherwise
+ return true;
+end function
+
+function size_of
+  takes view slots: slice of slot,
+  view place: u64 returns u64
+ let size: u64 =
+   size of slots at place otherwise
+  return 0;
+ end otherwise
+ return size;
+end function
+
+function main
+ mutable slots: array 2 of slot =
+   fill(
+   value: make slot(used: false,
+   size: 0));
+ print_bool(
+   value: fill_slot(edit slots,
+   place: 1, size: 5));
+ print(text: " ");
+ print_bool(
+   value: fill_slot(edit slots,
+   place: 2, size: 6));
+ print(text: "\n");
+ print_u64(
+   value: size_of(slots, place: 1));
+ print(text: " ");
+ print_u64(
+   value: size_of(slots, place: 2));
+ print(text: "\n");
+ print_bool(value: used of slots at 1);
+ print(text: "\n");
+end function

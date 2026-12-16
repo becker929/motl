@@ -765,6 +765,26 @@ H: An index is a number, a name or a call: `items at 0`, `items at index`. To in
 M: Expected `until` in the slice, found ${found}.
 H: A slice is written `items from low until high`, and stops before `high`.
 
+[syntax.of_place] (name)
+# After `of` in a value or a `set` target: the name a place starts with was expected.
+M: Expected a place after `of`, found ${found}.
+H: `of` takes a field of one element: `closed of walk at place` is the field `closed` of the element `walk at place`.
+
+[field_of.not_element]
+# `FIELD of PLACE` where PLACE doesn't end in `at` and an index (SPEC.md section 7.3). At the `of`. ${field} is the field as written, ${name} the place.
+M: `of` takes a field of one element, but `${name}` doesn't end in `at` and an index.
+H: A field of anything else is written after a dot: `${name}.${field}`.
+
+[field_of.slice]
+# `FIELD of PLACE` where PLACE goes on with `from`: a slice. At the `from`. ${field} is the field as written.
+M: A slice has no fields: `of` takes a field of one element.
+H: Name one element with `at`: `${field} of values at index`.
+
+[field_of.after_index]
+# A `.` right after an index, in a value or a `set` target. At the `.`. ${name} is the place as written up to it.
+M: A field of an element is written before it, with `of`, not after `${name}`.
+H: Write the field first: `place of points at 0` is the field `place` of the element `points at 0`.
+
 [syntax.decl_name] (name)
 # After let or mutable; ${kw} is that keyword.
 M: Expected a name after `${kw}`, found ${found}.

@@ -1,0 +1,22 @@
+// expect: error unproven_index 14:28
+// Only the whole value of a `let`,
+// `set` or `return` may have a handler
+// for its index: an argument has none.
+struct entry
+ key: u64
+ value: i64
+end struct
+
+function show
+  takes view entries: slice of entry,
+  view place: u64
+ print_i64(
+   value: value of entries at place);
+end function
+
+function main
+ let entries: array 2 of entry =
+   fill(
+   value: make entry(key: 1, value: 2));
+ show(entries, place: 1);
+end function

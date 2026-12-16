@@ -12,6 +12,7 @@ syntax.variant_field
 syntax.const_name
 syntax.number_name
 syntax.after_dot
+syntax.of_place
 syntax.decl_name
 syntax.set_target
 syntax.for_name

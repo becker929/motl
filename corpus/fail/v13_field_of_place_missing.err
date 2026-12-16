@@ -1,0 +1,2 @@
+error: syntax_error at 11:26: Expected a place after `of`, found `0`.
+  help: `of` takes a field of one element: `closed of walk at place` is the field `closed` of the element `walk at place`.

@@ -448,7 +448,8 @@ function check_handle_source
  errors.clear(edit check);
  errors.report(edit check,
    key: "handle_copy.source",
-   place: found.start);
+   place: program.value_start(
+   edit check, found));
 end function
 
 // handle_copy: a path that names a

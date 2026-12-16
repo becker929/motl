@@ -1,0 +1,2 @@
+error: field_of at 17:23: `of` takes a field of one element, but `held.inner` doesn't end in `at` and an index.
+  help: A field of anything else is written after a dot: `held.inner.key`.

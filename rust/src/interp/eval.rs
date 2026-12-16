@@ -722,15 +722,25 @@ impl<'p> Machine<'p> {
     }
 
     /// A path whose last index runs the handler when it is out of range
-    /// (SPEC.md section 7.3): the place, or how the handler left.
+    /// (SPEC.md section 7.3): the place, or how the handler left. Fields of
+    /// the element may follow the index: `closed of walk at place`.
     fn checked_place(&mut self, f: &mut Frame<'p>, path: &'p Path, oc: &'p ElseClause) -> Eval<Result<Place<'p>, Flow>> {
-        let Some(PathPart::Index { index, open }) = path.parts.last() else { return Err(bug(path.root_pos)) };
-        let mut place = self.place(f, path, path.parts.len().saturating_sub(1))?;
+        let k = path.parts.iter().rposition(|part| matches!(part, PathPart::Index { .. }));
+        let Some(PathPart::Index { index, open }) = k.and_then(|k| path.parts.get(k)) else {
+            return Err(bug(path.root_pos));
+        };
+        let k = k.unwrap_or(0);
+        let mut place = self.place(f, path, k)?;
         let i = self.expr(f, index)?.int().ok_or_else(|| bug(index.pos))?;
         let len = self.length(f, &place, *open)?;
         match usize::try_from(i) {
             Ok(i) if i < len => {
                 place.steps.push(Step::Index(i));
+                for part in path.parts.iter().skip(k + 1) {
+                    if let PathPart::Field { name, .. } = part {
+                        place.steps.push(Step::Field(name));
+                    }
+                }
                 Ok(Ok(place))
             }
             Ok(_) | Err(_) => Ok(Err(self.handler(f, oc, None)?)),

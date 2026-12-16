@@ -1,0 +1,2 @@
+error: field_of at 13:10: `of` takes a field of one element, but `entry` doesn't end in `at` and an index.
+  help: A field of anything else is written after a dot: `entry.key`.
