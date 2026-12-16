@@ -59,14 +59,16 @@ fn int_c(v: i128, k: IntK) -> String {
 /// The `type_names` key of a type that needs a C definition: arrays (0),
 /// optionals (1), read-only slices by element type (2) and structs (3).
 /// Slices an `edit` parameter can write through are 4.
+/// A key holds no number types, only their bases: `list of place_id`
+/// is one C type wherever it is written, in a field or in a body.
 fn type_key(t: &Type) -> Option<(u8, Type)> {
     match t {
-        Type::Array(..) => Some((0, t.clone())),
-        Type::Optional(_) => Some((1, t.clone())),
-        Type::Slice(e) => Some((2, (**e).clone())),
+        Type::Array(..) => Some((0, t.plain())),
+        Type::Optional(_) => Some((1, t.plain())),
+        Type::Slice(e) => Some((2, e.plain())),
         Type::Struct(_) => Some((3, t.clone())),
         Type::Enum(_) => Some((5, t.clone())),
-        Type::List(e) => Some((6, (**e).clone())),
+        Type::List(e) => Some((6, e.plain())),
         Type::Int(_) | Type::Number(..)
         | Type::F32
         | Type::F64
@@ -391,7 +393,7 @@ impl<'a> Em<'a> {
         if !mutable {
             return self.cty(&Type::Slice(Rc::new(e.clone())));
         }
-        let key = (4u8, e.clone());
+        let key = (4u8, e.plain());
         if let Some(name) = self.type_names.get(&key) {
             return name.clone();
         }

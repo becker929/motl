@@ -1,0 +1,89 @@
+// expect: exit 0
+// Arrays, optionals and slices of a
+// number type are one C type each
+// wherever they are written: in fields,
+// in bodies, in parameters and in
+// results, and beside those of its
+// base.
+number place_id is u32
+
+struct record
+ places: array 3 of place_id
+ last: optional place_id
+end struct
+
+function main
+ let places: array 3 of place_id =
+   array(4, 5, 6);
+ let last: optional place_id =
+   find(values: places, wanted: 5);
+ let now: record =
+   make record(places, last);
+ mutable copy: array 3 of place_id =
+   now.places;
+ double(edit values: copy);
+ print_u64(value: total(values: copy));
+ print(text: "\n");
+ let found: optional place_id =
+   now.last;
+ if is_some(value: found) then
+  let value: place_id = found otherwise
+   exit(code: 3);
+  end otherwise
+  print_u64(
+    value: convert value to u64);
+  print(text: "\n");
+ end if
+ let bases: array 3 of u32 =
+   array(1, 2, 3);
+ let base: optional u32 = some 7;
+ mutable more: array 3 of u32 = bases;
+ set more at 0 to 8;
+ print_u64(
+   value: convert more at 0 to u64);
+ print(text: " ");
+ print_bool(
+   value: is_some(value: base));
+ print(text: "\n");
+ let none_found: optional place_id =
+   find(values: places, wanted: 9);
+ print_bool(
+   value: is_some(value: none_found));
+ print(text: "\n");
+end function
+
+// The first value equal to wanted, if
+// there is one.
+function find
+  takes view values: array 3 of place_id,
+  view wanted: place_id
+  returns optional place_id
+ for value in values do
+  if equal(value, wanted) then
+   return some value;
+  end if
+ end for
+ return none;
+end function
+
+// Doubles each value.
+function double
+  takes edit values: slice of place_id
+ for place in 0 until length(values) do
+  let value: place_id = values at place;
+  set values at place to
+    add(value, value);
+ end for
+end function
+
+// The sum of the values.
+function total
+  takes view values: array 3 of place_id
+  returns u64
+ mutable sum: u64 = 0;
+ for value in values do
+  set sum to
+    add(sum, convert value to u64);
+ end for
+ return sum;
+end function
