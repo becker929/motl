@@ -36,7 +36,7 @@ The code is in the stored form. It is 40 columns wide, with one space for each l
 12. [Threads and real time](12-threads.md): `together`, queues, and functions that never wait.
 13. [Recursion and the stack](13-recursion.md): `recurses`, cycles, and the stack budget.
 14. [From MotL to C](14-c.md): reading the C the compiler writes.
-15. A tour of the compiler written in MotL.
+15. [The compiler in MotL](15-compiler.md): a tour of its packages, its parts, and how it builds itself.
 
 Appendices:
 
@@ -50,6 +50,6 @@ Appendices:
 python3 -I tools/book.py
 ```
 
-It runs every program in the book. It compares each run with the output shown under it. It also checks that every piece of code is in the stored form. Blocks of other kinds are checked too: packages, C excerpts, spoken forms and views. `tools/book.py` says how.
+It runs every program in the book. It compares each run with the output shown under it. It also checks that every piece of code is in the stored form. Blocks of other kinds are checked too: packages, C excerpts, spoken forms, views, and excerpts of the compiler's own source. `tools/book.py` says how.
 
 A package is shown as its files. Each file's fence names its path, such as ```` ```motl src/main.motl ````. A package starts at its `motl.toml` block. A later block with the same path replaces that file, and the output under it shows the package as it then stands. ```` ```output test ```` shows its tests.
