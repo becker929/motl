@@ -626,6 +626,17 @@ end function
 // corpus/run/v13_nesting_* programs.
 constant value_depth: u64 = 1_005;
 
+// How deep has_call goes, in calls: two
+// for each level of nesting, as a value
+// and its argument are each a node, and
+// a level more.
+constant node_depth: u64 = 402;
+
+// How deep is_zero goes, in calls: one
+// for each level of nesting, a `fill`
+// in a `fill`, and a level more.
+constant fill_depth: u64 = 201;
+
 // A path: a local, then its index
 // parts, each checked against the
 // length of what it indexes.
@@ -2009,7 +2020,7 @@ end function
 function is_zero
   takes view source: program.source_part,
   view node: nodes.node_id returns bool
-  recurses value_depth
+  recurses fill_depth
  let found: nodes.node =
    program.node_of(source, place: node);
  let token: lexer.token =
@@ -2800,7 +2811,7 @@ end function
 public function has_call
   takes view source: program.source_part,
   view node: nodes.node_id returns bool
-  recurses value_depth
+  recurses node_depth
  if equal(node, nodes.no_node) then
   return false;
  end if

@@ -27,13 +27,15 @@ use unknown;
 use views;
 
 // How deep expressions go, in calls of
-// the functions below: at most four for
+// the functions below: at most five for
 // each
 // level of nesting the parser allows
 // (front's reader.most_level, 200),
 // and a level more. Measured on the
-// corpus/run/v13_nesting_* programs.
-constant expression_depth: u64 = 804;
+// corpus/run/v13_nesting_* programs
+// and on names it doesn't know, as in
+// corpus/fail/v13_nesting_unknown_index.
+constant expression_depth: u64 = 1_005;
 
 // A choice and the node of the part of
 // a path that names its variant.

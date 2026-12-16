@@ -1,0 +1,2 @@
+error: unknown_name at 8:4: Nothing named `values` exists here.
+  help: Declare it first: `let values: i64 = 0;`.

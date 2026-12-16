@@ -37,13 +37,19 @@ use written;
 constant value_depth: u64 = 1_608;
 
 // How deep a literal's operations go,
-// in calls of untyped and default_of:
-// at most two for each
+// in calls of untyped, and a constant's
+// value in calls of first_computed: at
+// most two for each
 // level of nesting the parser allows
 // (front's reader.most_level, 200),
 // and a level more. Measured on the
 // corpus/run/v13_nesting_* programs.
 constant literal_depth: u64 = 402;
+
+// How deep default_of goes, in calls:
+// one for each level of nesting, an
+// argument in a call, and a level more.
+constant default_depth: u64 = 201;
 
 // Lists a local: name, its whole
 // token, and its type.
@@ -2172,7 +2178,7 @@ public function first_computed
   view names: program.name_part,
   view node: nodes.node_id
   returns nodes.token_id
-  recurses value_depth
+  recurses literal_depth
  let found: nodes.node =
    program.node_of(source, place: node);
  match found.kind
@@ -2226,7 +2232,7 @@ function first_in
   view names: program.name_part,
   view first: nodes.node_id
   returns nodes.token_id
-  recurses value_depth
+  recurses literal_depth
  mutable child: nodes.node_id = first;
  while not_equal(child,
    nodes.no_node) do
@@ -2253,7 +2259,7 @@ function first_in_fields
   view names: program.name_part,
   view first: nodes.node_id
   returns nodes.token_id
-  recurses value_depth
+  recurses literal_depth
  mutable argument: nodes.node_id =
    first;
  while not_equal(argument,
@@ -4293,7 +4299,7 @@ end function
 function default_of
   takes view source: program.source_part,
   view node: nodes.node_id returns u64
-  recurses literal_depth
+  recurses default_depth
  let found: nodes.node =
    program.node_of(source, place: node);
  mutable literal: nodes.node = found;

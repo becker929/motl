@@ -25,6 +25,13 @@ use writing;
 // corpus/run/v13_nesting_* programs.
 constant block_depth: u64 = 1_206;
 
+// How deep block_ends and
+// statement_ends go, in calls: two for
+// each level of nesting (a block, then
+// its last statement), and a level
+// more.
+constant ends_depth: u64 = 402;
+
 // The statements of a block, one indent
 // further in. Its locals are forgotten
 // after it.
@@ -1401,7 +1408,7 @@ end function
 public function block_ends
   takes view source: program.source_part,
   view block: nodes.node returns bool
-  recurses block_depth
+  recurses ends_depth
  if equal(block.last,
    nodes.no_node) then
   return false;
@@ -1415,7 +1422,7 @@ end function
 function statement_ends
   takes view source: program.source_part,
   view found: nodes.node returns bool
-  recurses block_depth
+  recurses ends_depth
  match found.kind
   when nodes.node_kind.return_statement,
     nodes.node_kind.fail_statement,
