@@ -17,98 +17,107 @@ use program;
 // each `use` line names a module, and
 // no two the same name.
 public function check_uses
-  takes edit check: program.checker
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part
   fails program.name_error
  let here: program.module =
-   program.current(edit check);
+   program.current(source);
  let root: nodes.node =
-   program.node_in(edit check,
+   program.node_in(source,
    first: here.nodes, place: 0);
  mutable child: nodes.node_id =
    root.first;
  while not_equal(child,
    nodes.no_node) do
   let found: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: child);
   if not_equal(found.kind,
     nodes.node_kind.use_line) then
    return;
   end if
-  check_use(edit check,
-    found) otherwise fail;
+  check_use(source, edit names,
+    edit error, found) otherwise fail;
   set child to found.next;
  end while
 end function
 
 // One `use` line.
 function check_use
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
   view found: nodes.node
   fails program.name_error
- errors.clear(edit check);
- if check.single then
-  errors.stop_at(edit check,
+ errors.clear(edit error);
+ if source.single then
+  errors.stop_at(source, edit error,
     key: "unknown_module.single_file",
     place: found.start) otherwise fail;
  end if
- text_of(edit check, found);
- let own: u64 = own_module(edit check);
- if equal(own, check.module) then
-  errors.stop_at(edit check,
+ text_of(source, edit names, found);
+ let own: u64 =
+   own_module(source, names);
+ if equal(own, source.module) then
+  errors.stop_at(source, edit error,
     key: "unknown_module.self",
     place: found.start) otherwise fail;
  end if
  mutable target: u64 = own;
  if equal(own, program.none_here) then
-  set target to used_module(edit check);
+  set target to
+    used_module(source, names);
  end if
  if equal(target,
    program.none_here) then
-  no_module(edit check,
+  no_module(source, names, edit error,
     place: found.start) otherwise fail;
  end if
- check_name(edit check,
+ check_name(source, names, edit error,
    found) otherwise fail;
- add_link(edit check, found, target);
+ add_link(source, edit names, found,
+   target);
 end function
 
 // The text of the path of a `use` line
 // found, its names joined by dots, into
-// check.use_path.
+// names.use_path.
 function text_of
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
   view found: nodes.node
  list_shorten(
-   edit items: check.use_path,
+   edit items: names.use_path,
    length: 0);
  let first: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: found.start);
  let last: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: found.close);
  for place in first until add(last,
    1) do
   let run: program.range =
-    program.bytes_at(edit check, place);
-  put_bytes(edit check, run);
+    program.bytes_at(source, place);
+  put_bytes(source, edit names, run);
  end for
 end function
 
 // Adds the bytes of run to
-// check.use_path.
+// names.use_path.
 function put_bytes
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
   view run: program.range
  for place in run.first until run.last
    do
   let letter: u8 =
-    check.text at place otherwise
+    source.text at place otherwise
    trap(
      reason: "the text has no such byte");
   end otherwise
-  list_add(edit items: check.use_path,
+  list_add(edit items: names.use_path,
     value: letter) otherwise
    trap(
      reason: "no memory for the path");
@@ -118,22 +127,22 @@ end function
 
 // The module of the package of the
 // module being checked whose path
-// there is check.use_path, or
+// there is names.use_path, or
 // none_here.
 function own_module
-  takes edit check: program.checker
+  takes view source: program.source_part,
+  view names: program.name_part
   returns u64
  let here: program.module =
-   program.current(edit check);
- for place in 0 until check.module_count
+   program.current(source);
+ for place in 0 until source.module_count
    do
   let other: program.module =
-    program.module_at(edit check,
-    place);
+    program.module_at(source, place);
   let same: bool =
     equal(other.package, here.package);
   if and(same,
-    short_path_is(edit check,
+    short_path_is(source, names,
     other)) then
    return place;
   end if
@@ -143,24 +152,24 @@ end function
 
 // The module of a package the module
 // being checked's package uses whose
-// full path is check.use_path, or
+// full path is names.use_path, or
 // none_here.
 function used_module
-  takes edit check: program.checker
+  takes view source: program.source_part,
+  view names: program.name_part
   returns u64
  let here: program.module =
-   program.current(edit check);
- for place in 0 until check.module_count
+   program.current(source);
+ for place in 0 until source.module_count
    do
   let other: program.module =
-    program.module_at(edit check,
-    place);
+    program.module_at(source, place);
   let reached: bool =
-    uses_package(edit check,
+    uses_package(source,
     origin: here.package,
     package: other.package);
   if and(reached,
-    full_path_is(edit check,
+    full_path_is(source, names,
     other)) then
    return place;
   end if
@@ -170,10 +179,10 @@ end function
 
 // Whether package origin uses package.
 public function uses_package
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view origin: u64, view package: u64
   returns bool
- for found in check.package_uses do
+ for found in source.package_uses do
   let both: bool =
     and(equal(found.package, origin),
     equal(found.used, package));
@@ -188,10 +197,10 @@ end function
 // its package's name: where its own
 // path starts in paths.
 public function short_start
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view other: program.module returns u64
  let found: program.package =
-   check.packages at other.package otherwise
+   source.packages at other.package otherwise
   return other.path.first;
  end otherwise
  if found.first then
@@ -205,48 +214,51 @@ public function short_start
 end function
 
 // Whether other's path, without its
-// package's name, is check.use_path.
+// package's name, is names.use_path.
 function short_path_is
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view other: program.module
   returns bool
  let first: u64 =
-   short_start(edit check, other);
- return paths_match(edit check, first,
-   last: other.path.last);
+   short_start(source, other);
+ return paths_match(source, names,
+   first, last: other.path.last);
 end function
 
 // Whether other's full path is
-// check.use_path.
+// names.use_path.
 function full_path_is
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view other: program.module
   returns bool
- return paths_match(edit check,
+ return paths_match(source, names,
    first: other.path.first,
    last: other.path.last);
 end function
 
 // Whether paths from first until last
-// holds the bytes of check.use_path.
+// holds the bytes of names.use_path.
 function paths_match
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view first: u64, view last: u64
   returns bool
  let size: u64 =
-   list_length(items: check.use_path);
+   list_length(items: names.use_path);
  if not_equal(subtract(last, first),
    size) then
   return false;
  end if
  for place in 0 until size do
   let one: u8 =
-    check.paths at add(first,
+    source.paths at add(first,
     place) otherwise
    return false;
   end otherwise
   let other: u8 =
-    check.use_path at place;
+    names.use_path at place;
   if not_equal(one, other) then
    return false;
   end if
@@ -255,23 +267,25 @@ function paths_match
 end function
 
 // unknown_module: no module is
-// check.use_path.
+// names.use_path.
 function no_module
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view place: nodes.token_id
   fails program.name_error
- errors.clear(edit check);
- errors.begin_value(edit check,
+ errors.clear(edit error);
+ errors.begin_value(edit error,
    name: "module");
  for index in 0 until list_length(
-   items: check.use_path) do
+   items: names.use_path) do
   let letter: u8 =
-    check.use_path at index;
-  errors.put_byte(edit check, letter);
+    names.use_path at index;
+  errors.put_byte(edit error, letter);
  end for
- errors.end_value(edit check);
- put_modules(edit check);
- errors.stop_at(edit check,
+ errors.end_value(edit error);
+ put_modules(source, edit error);
+ errors.stop_at(source, edit error,
    key: "unknown_module",
    place) otherwise fail;
 end function
@@ -281,41 +295,42 @@ end function
 // checked could use, or nothing in a
 // single file.
 public function put_modules
-  takes edit check: program.checker
- errors.begin_value(edit check,
+  takes view source: program.source_part,
+  edit error: program.error_part
+ errors.begin_value(edit error,
    name: "modules");
- if check.single then
-  errors.end_value(edit check);
+ if source.single then
+  errors.end_value(edit error);
   return;
  end if
- errors.put_bytes(edit check,
+ errors.put_bytes(edit error,
    bytes: "The modules are ");
- let count: u64 =
-   usable_count(edit check);
+ let count: u64 = usable_count(source);
  mutable shown: u64 = 0;
- for place in 0 until check.module_count
+ for place in 0 until source.module_count
    do
-  if is_usable(edit check, place) then
-   put_between(edit check, shown,
+  if is_usable(source, place) then
+   put_between(edit error, shown,
      count);
-   put_module(edit check, place);
+   put_module(source, edit error,
+     place);
    set shown to add(shown, 1);
   end if
  end for
- errors.put_bytes(edit check,
+ errors.put_bytes(edit error,
    bytes: ".");
- errors.end_value(edit check);
+ errors.end_value(edit error);
 end function
 
 // How many modules the module being
 // checked could use.
 function usable_count
-  takes edit check: program.checker
+  takes view source: program.source_part
   returns u64
  mutable count: u64 = 0;
- for place in 0 until check.module_count
+ for place in 0 until source.module_count
    do
-  if is_usable(edit check, place) then
+  if is_usable(source, place) then
    set count to add(count, 1);
   end if
  end for
@@ -326,17 +341,17 @@ end function
 // package as the module being checked,
 // or of a package it uses.
 function is_usable
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view place: u64 returns bool
  let here: program.module =
-   program.current(edit check);
+   program.current(source);
  let other: program.module =
-   program.module_at(edit check, place);
+   program.module_at(source, place);
  if equal(other.package,
    here.package) then
   return true;
  end if
- return uses_package(edit check,
+ return uses_package(source,
    origin: here.package,
    package: other.package);
 end function
@@ -345,17 +360,17 @@ end function
 // shown of count: nothing, a comma or
 // `and`.
 function put_between
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view shown: u64, view count: u64
  if equal(shown, 0) then
   return;
  end if
  if equal(add(shown, 1), count) then
-  errors.put_bytes(edit check,
+  errors.put_bytes(edit error,
     bytes: " and ");
   return;
  end if
- errors.put_bytes(edit check,
+ errors.put_bytes(edit error,
    bytes: ", ");
 end function
 
@@ -363,23 +378,25 @@ end function
 // backticks: without its package's
 // name in its own package.
 function put_module
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view place: u64
  let here: program.module =
-   program.current(edit check);
+   program.current(source);
  let other: program.module =
-   program.module_at(edit check, place);
+   program.module_at(source, place);
  mutable first: u64 = other.path.first;
  if equal(other.package,
    here.package) then
   set first to
-    short_start(edit check, other);
+    short_start(source, other);
  end if
- errors.put_bytes(edit check,
+ errors.put_bytes(edit error,
    bytes: "`");
- errors.put_path_bytes(edit check,
-   first, last: other.path.last);
- errors.put_bytes(edit check,
+ errors.put_path_bytes(source,
+   edit error, first,
+   last: other.path.last);
+ errors.put_bytes(edit error,
    bytes: "`");
 end function
 
@@ -387,68 +404,70 @@ end function
 // the module name of a `use` line, its
 // last part, is new and not reserved.
 function check_name
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view found: nodes.node
   fails program.name_error
  let name: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: found.close);
  let earlier: u64 =
-   named.use_named(edit check,
-   owner: check.module, name);
+   named.use_named(source, names,
+   owner: source.module, name);
  if not_equal(earlier,
    program.none_here) then
   let link: program.link =
-    named.link_at(edit check,
+    named.link_at(names,
     place: earlier);
   let line: lexer.token =
-    program.token_at(edit check,
+    program.token_at(source,
     place: link.first);
-  errors.clear(edit check);
-  errors.put_token(edit check,
+  errors.clear(edit error);
+  errors.put_token(source, edit error,
     name: "module", place: found.close);
-  errors.put_number(edit check,
+  errors.put_number(edit error,
     name: "line", value: line.line);
-  errors.stop_at(edit check,
+  errors.stop_at(source, edit error,
     key: "duplicate_use",
     place: found.start) otherwise fail;
  end if
  let run: program.range =
-   program.bytes_at(edit check,
+   program.bytes_at(source,
    place: name);
  let key: items.reserved_kind =
-   items.reserved_of(edit check, run);
+   items.reserved_of(source, run);
  if equal(key,
    items.reserved_kind.none_reserved)
    then
   return;
  end if
- errors.clear(edit check);
- errors.put_run(edit check,
+ errors.clear(edit error);
+ errors.put_run(source, edit error,
    name: "name", run);
- errors.put_value(edit check,
+ errors.put_value(edit error,
    name: "kind", value: "module name");
- items.report_reserved(edit check, key,
-   place: found.close);
- errors.flush(
-   edit check) otherwise fail;
+ items.report_reserved(source,
+   edit error, key, place: found.close);
+ errors.flush(error) otherwise fail;
 end function
 
 // Lists the `use` line found of the
 // module being checked: it means
 // target.
 function add_link
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
   view found: nodes.node,
   view target: u64
  let made: program.link =
    make program.link(
-   module: check.module,
-   first: program.whole_token(
-   edit check, place: found.start),
-   name: program.whole_token(edit check,
+   module: source.module,
+   first: program.whole_token(source,
+   place: found.start),
+   name: program.whole_token(source,
    place: found.close), target);
- list_add(edit items: check.links,
+ list_add(edit items: names.links,
    value: made) otherwise
   trap(reason: "no memory for a use");
  end otherwise
@@ -468,18 +487,20 @@ end struct
 // first `use` line, in module order,
 // that leads back to its own module.
 public function check_cycles
-  takes edit check: program.checker
+  takes edit source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part
   fails program.name_error
  for place in 0 until list_length(
-   items: check.links) do
+   items: names.links) do
   let link: program.link =
-    named.link_at(edit check, place);
+    named.link_at(names, place);
   let found: search =
-    search_from(edit check, link);
+    search_from(names, link);
   if reaches(found,
     module: link.module) then
-   cycle_error(edit check, link,
-     found) otherwise fail;
+   cycle_error(edit source, edit error,
+     link, found) otherwise fail;
   end if
  end for
 end function
@@ -488,7 +509,7 @@ end function
 // target through `use` lines, breadth
 // first.
 function search_from
-  takes edit check: program.checker,
+  takes view names: program.name_part,
   view link: program.link returns search
  mutable found: search =
    make search(
@@ -506,7 +527,7 @@ function search_from
     found.waiting at next otherwise
    return found;
   end otherwise
-  visit(edit check, edit found, origin);
+  visit(names, edit found, origin);
   set next to add(next, 1);
  end while
  return found;
@@ -515,12 +536,12 @@ end function
 // Adds the targets of origin's `use`
 // lines not reached yet.
 function visit
-  takes edit check: program.checker,
+  takes view names: program.name_part,
   edit found: search, view origin: u64
  for place in 0 until list_length(
-   items: check.links) do
+   items: names.links) do
   let link: program.link =
-    named.link_at(edit check, place);
+    named.link_at(names, place);
   let own: bool =
     equal(link.module, origin);
   let reached: bool =
@@ -548,31 +569,31 @@ end function
 // module, its target, the modules back
 // to its module, and its module again.
 function cycle_error
-  takes edit check: program.checker,
+  takes edit source: program.source_part,
+  edit error: program.error_part,
   view link: program.link,
   view found: search
   fails program.name_error
- set check.module to link.module;
- errors.clear(edit check);
- errors.begin_value(edit check,
+ set source.module to link.module;
+ errors.clear(edit error);
+ errors.begin_value(edit error,
    name: "path");
- put_path(edit check,
+ put_path(source, edit error,
    place: link.module);
- put_back(edit check, link, found,
-   origin: link.module);
- errors.put_bytes(edit check,
+ put_back(source, edit error, link,
+   found, origin: link.module);
+ errors.put_bytes(edit error,
    bytes: " \u{2192} ");
- put_path(edit check,
+ put_path(source, edit error,
    place: link.module);
- errors.end_value(edit check);
+ errors.end_value(edit error);
  let line: lexer.token =
-   program.token_at(edit check,
+   program.token_at(source,
    place: link.first);
- errors.report_at(edit check,
+ errors.report_at(source, edit error,
    key: "module_cycle", line: line.line,
    column: line.column);
- errors.flush(
-   edit check) otherwise fail;
+ errors.flush(error) otherwise fail;
 end function
 
 // The modules from link's target to the
@@ -581,7 +602,8 @@ end function
 // then
 // put down forward.
 function put_back
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view link: program.link,
   view found: search, view origin: u64
  mutable back: array 1_024 of u64 =
@@ -600,13 +622,15 @@ function put_back
   end otherwise
   set count to add(count, 1);
  end while
- put_reversed(edit check, back, count);
+ put_reversed(source, edit error, back,
+   count);
 end function
 
 // The first count modules of back, the
 // last first, each after an arrow.
 function put_reversed
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view back: array 1_024 of u64,
   view count: u64
  mutable left: u64 = count;
@@ -617,25 +641,26 @@ function put_reversed
    trap(
      reason: "the modules walked back have no such place");
   end otherwise
-  errors.put_bytes(edit check,
+  errors.put_bytes(edit error,
     bytes: " \u{2192} ");
-  put_path(edit check, place);
+  put_path(source, edit error, place);
  end while
 end function
 
 // The full path of module place, in
 // backticks.
 function put_path
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view place: u64
  let other: program.module =
-   program.module_at(edit check, place);
- errors.put_bytes(edit check,
+   program.module_at(source, place);
+ errors.put_bytes(edit error,
    bytes: "`");
- errors.put_path_bytes(edit check,
-   first: other.path.first,
+ errors.put_path_bytes(source,
+   edit error, first: other.path.first,
    last: other.path.last);
- errors.put_bytes(edit check,
+ errors.put_bytes(edit error,
    bytes: "`");
 end function
 
@@ -643,31 +668,32 @@ end function
 // `use` line, in module order, whose
 // name no path and no type mentions.
 public function check_mentions
-  takes edit check: program.checker
+  takes edit source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part
   fails program.name_error
  for place in 0 until list_length(
-   items: check.links) do
+   items: names.links) do
   let link: program.link =
-    named.link_at(edit check, place);
-  set check.module to link.module;
+    named.link_at(names, place);
+  set source.module to link.module;
   if not(
-    is_mentioned(edit check,
+    is_mentioned(source,
     name: link.name)) then
-   errors.clear(edit check);
+   errors.clear(edit error);
    let run: program.range =
-     program.bytes_at(edit check,
+     program.bytes_at(source,
      place: link.name);
-   errors.put_run(edit check,
+   errors.put_run(source, edit error,
      name: "module", run);
    let first: lexer.token =
-     program.token_at(edit check,
+     program.token_at(source,
      place: link.first);
-   errors.report_at(edit check,
+   errors.report_at(source, edit error,
      key: "unused_use",
      line: first.line,
      column: first.column);
-   errors.flush(
-     edit check) otherwise fail;
+   errors.flush(error) otherwise fail;
   end if
  end for
 end function
@@ -677,18 +703,16 @@ end function
 // token name of the whole program, or
 // a type names it as its module.
 function is_mentioned
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view name: u64 returns bool
- let count: u64 =
-   node_count(edit check);
+ let count: u64 = node_count(source);
  for place in 0 until count do
   let node: nodes.node_id =
     truncate place to nodes.node_id;
   let found: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: node);
-  if mentions(edit check, found,
-    name) then
+  if mentions(source, found, name) then
    return true;
   end if
  end for
@@ -699,7 +723,7 @@ end function
 // starts with the name at token name,
 // or a type of the module so named.
 function mentions
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view found: nodes.node, view name: u64
   returns bool
  let path: bool =
@@ -715,29 +739,29 @@ function mentions
   return false;
  end if
  let whole: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: found.start);
- return program.same_name(edit check,
+ return program.same_name(source,
    one: whole, other: name);
 end function
 
 // How many nodes the module being
 // checked has room for.
 function node_count
-  takes edit check: program.checker
+  takes view source: program.source_part
   returns u64
  let here: program.module =
-   program.current(edit check);
- let next: u64 = add(check.module, 1);
- if less(next, check.module_count) then
+   program.current(source);
+ let next: u64 = add(source.module, 1);
+ if less(next, source.module_count) then
   let after: program.module =
-    program.module_at(edit check,
+    program.module_at(source,
     place: next);
   return subtract(after.nodes,
     here.nodes);
  end if
  return subtract(
-   length(values: check.tree),
+   length(values: source.tree),
    here.nodes);
 end function
 

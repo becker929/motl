@@ -30,8 +30,9 @@ end struct
 
 // Checks the names of the modules
 // given, after the names pending: the
-// exit status. The checker holds the
-// memory taken here for the checks.
+// exit status. The parts of the checks
+// (names.program) hold the memory
+// taken here.
 public function check_modules
   takes edit memory: region,
   view read: program.loaded,
@@ -141,57 +142,80 @@ public function check_modules
    list_create(edit memory);
  mutable task_text: list of u8 =
    list_create(edit memory);
- mutable check: program.checker =
-   make program.checker(text: read.text,
-   tokens: read.tokens, tree: read.tree,
-   paths: read.paths,
+ mutable source: program.source_part =
+   make program.source_part(
+   text: read.text, tokens: read.tokens,
+   tree: read.tree, paths: read.paths,
    packages: read.packages,
    package_uses: read.package_uses,
    modules: read.modules,
    module_count: read.module_count,
    single: read.single, data: read.data,
    data_text: read.data_text,
-   edit items, edit spelled,
-   edit values, edit out,
-   edit distances, edit links,
-   edit locals, edit reach,
-   edit holders, item: 0,
-   declaring: program.none_here,
-   printing: false, module: 0,
-   problem: make program.error(
-   key: program.none_here, rank: 0,
-   line: 0, column: 0), edit type_list,
-   edit node_types, edit local_types,
-   result_type: 0, fails_type: 0,
-   failure_type: 0, loop_count: 0,
    main_wanted: and(
    or(is_check_flag(), is_c_flag()),
-   runs(read)), constant_value: false,
-   edit proofs, edit kept,
+   runs(read)), module: 0);
+ mutable names: program.name_part =
+   make program.name_part(edit items,
+   edit spelled, edit distances,
+   edit links, edit locals, edit reach,
+   edit holders, item: 0,
+   declaring: program.none_here,
+   printing: false, edit use_path);
+ mutable types: program.type_part =
+   make program.type_part(
+   edit type_list, edit node_types,
+   edit local_types, result_type: 0,
+   fails_type: 0, failure_type: 0,
+   loop_count: 0, constant_value: false,
+   edit holding, edit holding_seen);
+ mutable proven: program.proof_part =
+   make program.proof_part(edit proofs,
+   edit kept,
    handled_path: program.none_here,
-   index_handled: false,
+   index_handled: false);
+ mutable walk: program.walk_part =
+   make program.walk_part(edit handles,
+   edit roots);
+ mutable graph: program.graph_part =
+   make program.graph_part(
    edit call_numbers, edit call_starts,
    edit calls, edit call_flags,
-   edit call_stack, edit handles,
-   edit roots, edit item_uses,
+   edit call_stack);
+ mutable output: program.output_part =
+   make program.output_part(
+   edit made_types, edit type_work,
+   edit type_text, edit top_text,
+   edit body_text, edit scratch_text,
+   edit task_text, edit arguments,
+   edit together_calls, edit item_uses,
    edit use_waiting, edit use_nodes,
    edit cycle_seen, edit cycle_waiting,
-   edit cycle_nodes, edit made_types,
-   edit type_work, edit type_text,
-   edit top_text, edit body_text,
-   edit scratch_text, edit task_text,
-   edit arguments, edit together_calls,
-   edit holding, edit holding_seen,
-   edit use_path);
- return run_checks(edit check, pending,
-   ended);
+   edit cycle_nodes);
+ mutable error: program.error_part =
+   make program.error_part(
+   problem: make program.error(
+   key: program.none_here, rank: 0,
+   line: 0, column: 0), edit values,
+   edit out);
+ return run_checks(edit source,
+   edit names, edit types, edit proven,
+   edit walk, edit graph, edit output,
+   edit error, pending, ended);
 end function
 
 // Spells the names pending, then checks
 // the names, then prints the table or
 // the first error: the exit status.
 function run_checks
-  takes edit check: program.checker,
+  takes edit source: program.source_part,
+  edit names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit walk: program.walk_part,
+  edit graph: program.graph_part,
+  edit output: program.output_part,
+  edit error: program.error_part,
   view pending: slice of program.pending_name,
   view ended: outcome returns u64
  mutable entries: table of u8 =
@@ -206,7 +230,9 @@ function run_checks
   exit(code: 2);
  end otherwise
  let status: u64 =
-   checks_after(edit check,
+   checks_after(edit source, edit names,
+   edit types, edit proven, edit walk,
+   edit graph, edit output, edit error,
    edit entries, edit glossary, pending,
    ended);
  table_release(sink entries);
@@ -217,16 +243,23 @@ end function
 // The checks, once the tables are made:
 // the exit status.
 function checks_after
-  takes edit check: program.checker,
+  takes edit source: program.source_part,
+  edit names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit walk: program.walk_part,
+  edit graph: program.graph_part,
+  edit output: program.output_part,
+  edit error: program.error_part,
   edit entries: table of u8,
   edit glossary: table of u64,
   view pending: slice of program.pending_name,
   view ended: outcome returns u64
  if not(
-   steps.check_pending(edit check,
-   edit entries, edit glossary,
-   pending)) then
-  errors.print_found(edit check);
+   steps.check_pending(edit source,
+   edit error, edit entries,
+   edit glossary, pending)) then
+  errors.print_found(error);
   return 1;
  end if
  if not_equal(ended.stopped,
@@ -235,33 +268,43 @@ function checks_after
   return 3;
  end if
  if is_types_flag() then
-  return check_all(edit check,
+  return check_all(edit source,
+    edit names, edit types, edit proven,
+    edit walk, edit graph, edit error,
     edit entries, edit glossary);
  end if
  if is_check_flag() then
-  return check_all_steps(edit check,
+  return check_all_steps(edit source,
+    edit names, edit types, edit proven,
+    edit walk, edit graph, edit error,
     edit entries, edit glossary);
  end if
  if or(is_c_flag(),
    is_c_test_flag()) then
-  return check_then_emit(edit check,
-    edit entries, edit glossary);
+  return check_then_emit(edit source,
+    edit names, edit types, edit proven,
+    edit walk, edit graph, edit output,
+    edit error, edit entries,
+    edit glossary);
  end if
  let declarations: bool =
    equal(argument_count(), 2);
  let clean: bool =
-   steps.check_names(edit check,
-   edit entries, edit glossary,
+   steps.check_names(edit source,
+   edit names, edit error, edit entries,
+   edit glossary,
    with_bodies: not(declarations));
  if not(clean) then
-  errors.print_found(edit check);
+  errors.print_found(error);
   return 1;
  end if
  if declarations then
-  listing.print_table(edit check);
+  listing.print_table(edit source,
+    names);
   return 0;
  end if
- steps.print_names(edit check);
+ steps.print_names(edit source,
+   edit names, edit error);
  return 0;
 end function
 
@@ -270,17 +313,27 @@ end function
 // types written or the first error: the
 // exit status.
 function check_all
-  takes edit check: program.checker,
+  takes edit source: program.source_part,
+  edit names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit walk: program.walk_part,
+  edit graph: program.graph_part,
+  edit error: program.error_part,
   edit entries: table of u8,
   edit glossary: table of u64
   returns u64
  if not(
-   order.check_all(edit check,
+   order.check_all(edit source,
+   edit names, edit types, edit proven,
+   edit walk, edit graph, edit error,
    edit entries, edit glossary)) then
-  errors.print_found(edit check);
+  errors.print_found(error);
   return 1;
  end if
- shown_types.print_table(edit check);
+ shown_types.print_table(edit source,
+   names, edit types, edit proven,
+   edit walk, edit error);
  return 0;
 end function
 
@@ -290,14 +343,22 @@ end function
 // first error, in full. The exit
 // status.
 function check_all_steps
-  takes edit check: program.checker,
+  takes edit source: program.source_part,
+  edit names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit walk: program.walk_part,
+  edit graph: program.graph_part,
+  edit error: program.error_part,
   edit entries: table of u8,
   edit glossary: table of u64
   returns u64
  if not(
-   order.check_all(edit check,
+   order.check_all(edit source,
+   edit names, edit types, edit proven,
+   edit walk, edit graph, edit error,
    edit entries, edit glossary)) then
-  errors.print_found(edit check);
+  errors.print_found(error);
   return 1;
  end if
  return 0;
@@ -307,17 +368,28 @@ end function
 // program, as motlc writes it, or the
 // first error. The exit status.
 function check_then_emit
-  takes edit check: program.checker,
+  takes edit source: program.source_part,
+  edit names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit walk: program.walk_part,
+  edit graph: program.graph_part,
+  edit output: program.output_part,
+  edit error: program.error_part,
   edit entries: table of u8,
   edit glossary: table of u64
   returns u64
  if not(
-   order.check_all(edit check,
+   order.check_all(edit source,
+   edit names, edit types, edit proven,
+   edit walk, edit graph, edit error,
    edit entries, edit glossary)) then
-  errors.print_found(edit check);
+  errors.print_found(error);
   return 1;
  end if
- body_types.type_all(edit check);
+ body_types.type_all(edit source, names,
+   edit types, edit proven, edit walk,
+   edit error);
  mutable path: array 4_096 of u8 =
    fill(value: 0);
  let size: u64 =
@@ -329,7 +401,8 @@ function check_then_emit
    edit buffer: path) otherwise
   return 2;
  end otherwise
- return emitting.emit_c(edit check,
+ return emitting.emit_c(edit source,
+   names, edit types, edit output,
    line_path: path from 0 until minimum(
    size, 4_096),
    testing: is_c_test_flag());

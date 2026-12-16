@@ -31,51 +31,53 @@ end struct
 // place: assign when it is the target
 // of a `set`.
 public function unknown_value
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
   view place: nodes.token_id,
   view assign: bool
  let whole: u64 =
-   program.whole_token(edit check,
-   place);
- errors.clear(edit check);
- errors.put_token(edit check,
+   program.whole_token(source, place);
+ errors.clear(edit error);
+ errors.put_token(source, edit error,
    name: "name", place);
  if not(assign) then
-  if is_function(edit check,
+  if is_function(source, names,
     name: whole) then
-   errors.report(edit check,
+   errors.report(source, edit error,
      key: "unknown_name.function_as_value",
      place);
    return;
   end if
-  if is_declaring(edit check,
+  if is_declaring(source, names,
     name: whole) then
-   errors.report(edit check,
+   errors.report(source, edit error,
      key: "unknown_name.own_declaration",
      place);
    return;
   end if
  end if
- if declared_help(edit check,
-   place) then
+ if declared_help(source, names,
+   edit error, place) then
   return;
  end if
- suggest_local(edit check, place,
-   assign);
+ suggest_local(source, edit names,
+   edit error, place, assign);
 end function
 
 // Whether the name at token name of the
 // whole program is the local whose
 // declaration is being checked.
 function is_declaring
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view name: u64 returns bool
- if equal(check.declaring,
+ if equal(names.declaring,
    program.none_here) then
   return false;
  end if
- return program.same_name(edit check,
-   one: name, other: check.declaring);
+ return program.same_name(source,
+   one: name, other: names.declaring);
 end function
 
 // The help from a declaration of the
@@ -83,33 +85,33 @@ end function
 // later than here, or in a block that
 // has ended. Whether it gave one.
 function declared_help
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view place: nodes.token_id
   returns bool
  let whole: u64 =
-   program.whole_token(edit check,
-   place);
+   program.whole_token(source, place);
  let first: declared =
-   first_declared(edit check,
+   first_declared(source, names,
    name: whole);
  if not(first.found) then
   return false;
  end if
  let line: u64 =
-   line_of(edit check,
-   place: first.name);
+   line_of(source, place: first.name);
  if greater(first.name, whole) then
-  errors.put_number(edit check,
+  errors.put_number(edit error,
     name: "line", value: line);
-  errors.report(edit check,
+  errors.report(source, edit error,
     key: "unknown_name.before_declaration",
     place);
   return true;
  end if
  if less(first.close, whole) then
-  errors.put_number(edit check,
+  errors.put_number(edit error,
     name: "line", value: line);
-  errors.report(edit check,
+  errors.report(source, edit error,
     key: "unknown_name.out_of_scope",
     place);
   return true;
@@ -120,54 +122,55 @@ end function
 // The line of token place of the whole
 // program.
 public function line_of
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view place: u64 returns u64
  let found: lexer.token =
-   program.token_at(edit check, place);
+   program.token_at(source, place);
  return found.line;
 end function
 
 // unknown_name with the closest local
 // in reach as help, or the plain one.
 function suggest_local
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
   view place: nodes.token_id,
   view assign: bool
  let whole: u64 =
-   program.whole_token(edit check,
-   place);
+   program.whole_token(source, place);
  let run: program.range =
-   program.bytes_at(edit check,
+   program.bytes_at(source,
    place: whole);
  mutable best: closest.closest =
    closest.nothing_close();
  for index in 0 until list_length(
-   items: check.reach) do
-  let local: u64 = check.reach at index;
+   items: names.reach) do
+  let local: u64 = names.reach at index;
   let found: program.local =
-    locals.local_at(edit check,
+    locals.local_at(names,
     place: local);
   let name: program.range =
-    program.bytes_at(edit check,
+    program.bytes_at(source,
     place: found.name);
-  closest.consider(edit check,
+  closest.consider(source, edit names,
     edit best, run,
     other: closest.in_text(run: name));
  end for
  if best.found then
-  closest.put_best(edit check,
+  closest.put_best(source, edit error,
     name: "s", best);
-  errors.report(edit check,
+  errors.report(source, edit error,
     key: "unknown_name.suggest", place);
   return;
  end if
  if assign then
-  errors.report(edit check,
+  errors.report(source, edit error,
     key: "unknown_name.assign_target",
     place);
   return;
  end if
- errors.report(edit check,
+ errors.report(source, edit error,
    key: "unknown_name.value", place);
 end function
 
@@ -176,19 +179,19 @@ end function
 // built-in, or one of the module being
 // checked.
 public function is_function
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view name: u64 returns bool
- if is_built_in(edit check, name) then
+ if is_built_in(source, name) then
   return true;
  end if
  let item: u64 =
-   named.own_item(edit check, name);
+   named.own_item(source, names, name);
  if equal(item, program.none_here) then
   return false;
  end if
  let found: program.item =
-   program.item_at(edit check,
-   place: item);
+   program.item_at(names, place: item);
  return equal(found.kind,
    nodes.node_kind.function_item);
 end function
@@ -196,15 +199,15 @@ end function
 // Whether the name at token name of the
 // whole program is a built-in's.
 public function is_built_in
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view name: u64 returns bool
  let run: program.range =
-   program.bytes_at(edit check,
+   program.bytes_at(source,
    place: name);
  let index: u64 =
    words.find_word(
    entries: language.built_in_names,
-   text: check.text, first: run.first,
+   text: source.text, first: run.first,
    last: run.last);
  return not_equal(index, words.missing);
 end function
@@ -214,10 +217,11 @@ end function
 // named like token name, in the
 // function being checked.
 public function first_declared
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view name: u64 returns declared
  let span: program.range =
-   item_nodes(edit check);
+   item_nodes(source, names);
  mutable first: declared =
    make declared(found: false, name: 0,
    close: 0);
@@ -226,17 +230,17 @@ public function first_declared
   let node: nodes.node_id =
     truncate place to nodes.node_id;
   let found: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: node);
   let whole: u64 =
-    program.whole_token(edit check,
+    program.whole_token(source,
     place: found.name);
-  if is_first(edit check, found, name,
+  if is_first(source, found, name,
     whole, first) then
    set first to make declared(
      found: true, name: whole,
-     close: block_close(edit check,
-     span, found));
+     close: block_close(source, span,
+     found));
   end if
  end for
  return first;
@@ -245,7 +249,7 @@ end function
 // Whether node found declares name at
 // whole, before the first found so far.
 function is_first
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view found: nodes.node,
   view name: u64, view whole: u64,
   view first: declared returns bool
@@ -253,8 +257,8 @@ function is_first
   return false;
  end if
  if not(
-   program.same_name(edit check,
-   one: name, other: whole)) then
+   program.same_name(source, one: name,
+   other: whole)) then
   return false;
  end if
  return or(not(first.found),
@@ -280,24 +284,24 @@ end function
 // being checked: from its own until the
 // next item's.
 function item_nodes
-  takes edit check: program.checker
+  takes view source: program.source_part,
+  view names: program.name_part
   returns program.range
  let found: program.item =
-   program.item_at(edit check,
-   place: check.item);
+   program.item_at(names,
+   place: names.item);
  let next: program.item =
-   program.item_at(edit check,
-   place: add(check.item, 1));
+   program.item_at(names,
+   place: add(names.item, 1));
  let first: u64 =
    convert found.node to u64;
- mutable last: u64 =
-   tree_end(edit check);
+ mutable last: u64 = tree_end(source);
  let more: bool =
-   less(add(check.item, 1),
-   list_length(items: check.items));
+   less(add(names.item, 1),
+   list_length(items: names.items));
  if and(more,
    equal(next.module,
-   check.module)) then
+   source.module)) then
   set last to convert next.node to u64;
  end if
  return make program.range(first, last);
@@ -306,20 +310,20 @@ end function
 // How many nodes the module being
 // checked has.
 function tree_end
-  takes edit check: program.checker
+  takes view source: program.source_part
   returns u64
  let here: program.module =
-   program.current(edit check);
+   program.current(source);
  let next: program.module =
-   program.module_at(edit check,
-   place: add(check.module, 1));
- if less(add(check.module, 1),
-   check.module_count) then
+   program.module_at(source,
+   place: add(source.module, 1));
+ if less(add(source.module, 1),
+   source.module_count) then
   return subtract(next.nodes,
     here.nodes);
  end if
  return subtract(
-   length(values: check.tree),
+   length(values: source.tree),
    here.nodes);
 end function
 
@@ -327,7 +331,7 @@ end function
 // block holding declaration found: none
 // for a parameter.
 function block_close
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view span: program.range,
   view found: nodes.node returns u64
  if equal(found.kind,
@@ -344,7 +348,7 @@ function block_close
   let node: nodes.node_id =
     truncate place to nodes.node_id;
   let block: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: node);
   let inner: bool =
     less(block.close, best.close);
@@ -353,7 +357,7 @@ function block_close
    set best to block;
   end if
  end for
- return program.whole_token(edit check,
+ return program.whole_token(source,
    place: best.close);
 end function
 
@@ -378,42 +382,45 @@ end function
 // function, another language's name,
 // or none at all.
 public function unknown_call
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
   view place: nodes.token_id
  let whole: u64 =
-   program.whole_token(edit check,
-   place);
- errors.clear(edit check);
- errors.put_token(edit check,
+   program.whole_token(source, place);
+ errors.clear(edit error);
+ errors.put_token(source, edit error,
    name: "name", place);
  let first: declared =
-   first_declared(edit check,
+   first_declared(source, names,
    name: whole);
  let local: u64 =
-   locals.visible(edit check,
+   locals.visible(source, names,
    name: whole);
  if or(first.found,
    not_equal(local,
    program.none_here)) then
-  errors.report(edit check,
+  errors.report(source, edit error,
     key: "unknown_name.call_variable",
     place);
   return;
  end if
- if alias_help(edit check, place) then
+ if alias_help(source, edit error,
+   place) then
   return;
  end if
  let best: closest.closest =
-   closest_function(edit check, place);
+   closest_function(source, edit names,
+   place);
  if best.found then
-  closest.put_best(edit check,
+  closest.put_best(source, edit error,
     name: "s", best);
-  errors.report(edit check,
+  errors.report(source, edit error,
     key: "unknown_name.call_suggest",
     place);
   return;
  end if
- errors.report(edit check,
+ errors.report(source, edit error,
    key: "unknown_name.call", place);
 end function
 
@@ -421,19 +428,19 @@ end function
 // gives a built-in: whether it gave
 // one.
 function alias_help
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view place: nodes.token_id
   returns bool
  let whole: u64 =
-   program.whole_token(edit check,
-   place);
+   program.whole_token(source, place);
  let run: program.range =
-   program.bytes_at(edit check,
+   program.bytes_at(source,
    place: whole);
  let index: u64 =
    words.find_key(
    lines: language.alias_lines,
-   text: check.text, first: run.first,
+   text: source.text, first: run.first,
    last: run.last);
  if equal(index, words.missing) then
   return false;
@@ -450,9 +457,9 @@ function alias_help
    words.line_end(
    lines: language.alias_lines,
    start: line);
- errors.put_value(edit check, name: "s",
+ errors.put_value(edit error, name: "s",
    value: language.alias_lines from first until last);
- errors.report(edit check,
+ errors.report(source, edit error,
    key: "unknown_name.call_suggest",
    place);
  return true;
@@ -462,14 +469,14 @@ end function
 // token place: the built-ins and the
 // module's functions.
 function closest_function
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
   view place: nodes.token_id
   returns closest.closest
  let whole: u64 =
-   program.whole_token(edit check,
-   place);
+   program.whole_token(source, place);
  let run: program.range =
-   program.bytes_at(edit check,
+   program.bytes_at(source,
    place: whole);
  mutable best: closest.closest =
    closest.nothing_close();
@@ -484,14 +491,14 @@ function closest_function
     start);
   let other: closest.candidate =
     make closest.candidate(
-    source: closest.source.built_in_names,
+    kind: closest.text_kind.built_in_names,
     first: start, last: after);
-  closest.consider(edit check,
+  closest.consider(source, edit names,
     edit best, run, other);
   set start to add(after, 1);
  end while
- consider_items(edit check, edit best,
-   run, owner: check.module,
+ consider_items(source, edit names,
+   edit best, run, owner: source.module,
    kind: nodes.node_kind.function_item);
  return best;
 end function
@@ -501,25 +508,26 @@ end function
 // run; every public item when kind is
 // file.
 public function consider_items
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
   edit best: closest.closest,
   view run: program.range,
   view owner: u64,
   view kind: nodes.node_kind
  let own: program.range =
-   named.items_of(edit check, owner);
+   named.items_of(names, owner);
  for place in own.first until own.last
    do
   let item: program.item =
-    program.item_at(edit check, place);
+    program.item_at(names, place);
   if wanted(item, kind) then
    let whole: u64 =
-     named.token_in(edit check, owner,
+     named.token_in(source, owner,
      place: item.name);
    let name: program.range =
-     program.bytes_at(edit check,
+     program.bytes_at(source,
      place: whole);
-   closest.consider(edit check,
+   closest.consider(source, edit names,
      edit best, run,
      other: closest.in_text(run: name));
   end if
@@ -546,35 +554,37 @@ end function
 // part of a path whose module, named at
 // token root, has no item so named.
 public function not_in_module
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
   view root: nodes.token_id,
   view part: nodes.token_id,
   view target: u64
  let whole: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: part);
  let run: program.range =
-   program.bytes_at(edit check,
+   program.bytes_at(source,
    place: whole);
- errors.clear(edit check);
- errors.put_token(edit check,
+ errors.clear(edit error);
+ errors.put_token(source, edit error,
    name: "module", place: root);
- errors.put_token(edit check,
+ errors.put_token(source, edit error,
    name: "name", place: part);
  mutable best: closest.closest =
    closest.nothing_close();
- consider_items(edit check, edit best,
-   run, owner: target,
+ consider_items(source, edit names,
+   edit best, run, owner: target,
    kind: nodes.node_kind.file);
  if best.found then
-  closest.put_best(edit check,
+  closest.put_best(source, edit error,
     name: "s", best);
-  errors.report(edit check,
+  errors.report(source, edit error,
     key: "unknown_name.in_module_suggest",
     place: part);
   return;
  end if
- errors.report(edit check,
+ errors.report(source, edit error,
    key: "unknown_name.in_module",
    place: part);
 end function
@@ -583,14 +593,15 @@ end function
 // of a path whose module is named at
 // token root.
 public function not_public
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view root: nodes.token_id,
   view part: nodes.token_id
- errors.clear(edit check);
- errors.put_token(edit check,
+ errors.clear(edit error);
+ errors.put_token(source, edit error,
    name: "module", place: root);
- errors.put_token(edit check,
+ errors.put_token(source, edit error,
    name: "name", place: part);
- errors.report(edit check,
+ errors.report(source, edit error,
    key: "not_public", place: part);
 end function

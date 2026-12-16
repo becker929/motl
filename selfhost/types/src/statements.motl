@@ -23,21 +23,28 @@ constant statement_depth: u64 = 402;
 // type, each conversion's, and `break`
 // outside a loop, loops deep.
 public function check_own
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view loops: u64
  if equal(found.kind,
    nodes.node_kind.declaration) then
-  check_declared(edit check, found);
+  check_declared(source, names,
+    edit types, edit error, found);
  end if
- check_inside(edit check, found);
- check_exit(edit check, found, loops);
+ check_inside(source, names, edit types,
+   edit error, found);
+ check_exit(source, edit error, found,
+   loops);
 end function
 
 // `break` and `continue` only inside a
 // loop.
 function check_exit
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view loops: u64
  if greater(loops, 0) then
@@ -52,10 +59,10 @@ function check_exit
  if not(exits) then
   return;
  end if
- errors.clear(edit check);
- errors.put_token(edit check,
+ errors.clear(edit error);
+ errors.put_token(source, edit error,
    name: "kw", place: found.start);
- errors.report(edit check,
+ errors.report(source, edit error,
    key: "break_outside",
    place: found.start);
 end function
@@ -64,13 +71,16 @@ end function
 // slice names one, and a `mutable` of a
 // slice takes one from a region.
 function check_declared
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view found: nodes.node
  let type: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
  let changing: bool =
-   is_mutable(edit check, found);
+   is_mutable(source, found);
  mutable place: places.type_place =
    places.type_place.fixed;
  if changing then
@@ -83,13 +93,14 @@ function check_declared
    set place to
      places.type_place.parameter;
   end if
-  if is_taking(edit check,
+  if is_taking(source,
     value: type.next) then
    set place to
      places.type_place.parameter;
   end if
  end if
- places.check_type(edit check,
+ places.check_type(source, names,
+   edit types, edit error,
    node: found.first, place, top: true,
    owner: found.name);
 end function
@@ -97,10 +108,10 @@ end function
 // Whether the declaration found is a
 // `mutable`.
 function is_mutable
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view found: nodes.node returns bool
  let first: lexer.token =
-   program.token_of(edit check,
+   program.token_of(source,
    place: found.start);
  return equal(first.word,
    lexer.keyword.mutable_word);
@@ -109,26 +120,26 @@ end function
 // Whether the value at node calls
 // `region_take`.
 function is_taking
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view value: nodes.node_id returns bool
  let found: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: value);
  if not_equal(found.kind,
    nodes.node_kind.call) then
   return false;
  end if
  let callee: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
  if not_equal(callee.first,
    nodes.no_node) then
   return false;
  end if
  let whole: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: callee.start);
- return program.name_is(edit check,
+ return program.name_is(source,
    place: whole, word: "region_take");
 end function
 
@@ -136,7 +147,10 @@ end function
 // found, not in a block or a statement
 // inside it.
 function check_inside
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view found: nodes.node
   recurses statement_depth
  mutable child: nodes.node_id =
@@ -144,14 +158,16 @@ function check_inside
  while not_equal(child,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: child);
   if not(is_apart(found: here)) then
-   check_conversion(edit check,
+   check_conversion(source, names,
+     edit types, edit error,
      found: here);
-   places.check_call(edit check,
+   places.check_call(source, edit error,
      found: here);
-   check_inside(edit check,
+   check_inside(source, names,
+     edit types, edit error,
      found: here);
   end if
   set child to here.next;
@@ -160,13 +176,17 @@ end function
 
 // A conversion's type.
 function check_conversion
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view found: nodes.node
  if not_equal(found.kind,
    nodes.node_kind.conversion) then
   return;
  end if
- places.check_type(edit check,
+ places.check_type(source, names,
+   edit types, edit error,
    node: found.last,
    place: places.type_place.conversion,
    top: true, owner: nodes.no_token);

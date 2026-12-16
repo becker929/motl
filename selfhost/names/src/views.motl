@@ -21,30 +21,32 @@ use typing;
 // place, is declared: what it holds a
 // slice of.
 public function declared
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view local: u64
  let held: program.local =
-   locals.local_at(edit check,
-   place: local);
+   locals.local_at(names, place: local);
  let type_node: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
  let value: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: type_node.next);
  let fixed: bool =
    equal(held.kind,
    program.local_kind.fixed);
  if and(fixed,
-   typing.is_slice(edit check,
+   typing.is_slice(source,
    type: held.type)) then
-  hold(edit check, holder: local, value,
-    lent: false);
+  hold(source, edit names,
+    holder: local, value, lent: false);
  end if
- if is_holder(edit check,
+ if is_holder(source, names,
    type: held.type) then
-  made_holder(edit check, local, value);
+  made_holder(source, edit names,
+    edit error, local, value);
  end if
 end function
 
@@ -53,7 +55,8 @@ end function
 // if it is one in reach; lent if it
 // was passed by `edit`.
 function hold
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
   view holder: u64,
   view value: nodes.node,
   view lent: bool
@@ -62,17 +65,17 @@ function hold
   return;
  end if
  let name: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: value.start);
  let root: u64 =
-   locals.visible(edit check, name);
+   locals.visible(source, names, name);
  if equal(root, program.none_here) then
   return;
  end if
  let made: program.slice_holder =
    make program.slice_holder(holder,
    root, lent);
- list_add(edit items: check.holders,
+ list_add(edit items: names.holders,
    value: made) otherwise
   trap(
     reason: "no memory for the slice holders");
@@ -87,7 +90,9 @@ end function
 // exclusive_access.holder if a root
 // lent is named by another argument.
 function made_holder
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
   view local: u64,
   view value: nodes.node
  if not_equal(value.kind,
@@ -95,30 +100,31 @@ function made_holder
   return;
  end if
  let callee: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: value.first);
  mutable argument: nodes.node_id =
    callee.next;
  while not_equal(argument,
    nodes.no_node) do
   let found: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: argument);
   let given: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: found.first);
-  if is_held(edit check,
+  if is_held(source, names,
     argument: found) then
-   if named_before(edit check,
+   if named_before(source, names,
      first: callee.next, last: argument,
      given,
-     lends: is_edit(edit check,
+     lends: is_edit(source,
      argument: found)) then
-    report_holder(edit check, given);
+    report_holder(source, edit error,
+      given);
    end if
-   hold(edit check, holder: local,
-     value: given,
-     lent: is_edit(edit check,
+   hold(source, edit names,
+     holder: local, value: given,
+     lent: is_edit(source,
      argument: found));
   end if
   set argument to found.next;
@@ -129,16 +135,17 @@ end function
 // holds slices holds its root: passed
 // by `edit`, or a slice or an array.
 function is_held
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view argument: nodes.node returns bool
  let given: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: argument.first);
- if is_edit(edit check, argument) then
+ if is_edit(source, argument) then
   return equal(given.kind,
     nodes.node_kind.path);
  end if
- return holds_elements(edit check,
+ return holds_elements(source, names,
    value: given);
 end function
 
@@ -146,14 +153,15 @@ end function
 // last holds the root given names, one
 // of the two passed by `edit`.
 function named_before
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view first: nodes.node_id,
   view last: nodes.node_id,
   view given: nodes.node,
   view lends: bool returns bool
  let root: u64 =
-   locals.visible(edit check,
-   name: program.whole_token(edit check,
+   locals.visible(source, names,
+   name: program.whole_token(source,
    place: given.start));
  if equal(root, program.none_here) then
   return false;
@@ -162,22 +170,21 @@ function named_before
    first;
  while not_equal(argument, last) do
   let found: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: argument);
   let earlier: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: found.first);
   let lent: bool =
     or(lends,
-    is_edit(edit check,
-    argument: found));
+    is_edit(source, argument: found));
   if and(lent,
-    is_held(edit check,
+    is_held(source, names,
     argument: found)) then
    let other: u64 =
-     locals.visible(edit check,
-     name: program.whole_token(
-     edit check, place: earlier.start));
+     locals.visible(source, names,
+     name: program.whole_token(source,
+     place: earlier.start));
    if equal(other, root) then
     return true;
    end if
@@ -189,12 +196,13 @@ end function
 
 // exclusive_access.holder at given.
 function report_holder
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view given: nodes.node
- errors.clear(edit check);
- errors.put_token(edit check,
+ errors.clear(edit error);
+ errors.put_token(source, edit error,
    name: "root", place: given.start);
- errors.report(edit check,
+ errors.report(source, edit error,
    key: "exclusive_access.holder",
    place: given.start);
 end function
@@ -202,10 +210,10 @@ end function
 // Whether an argument is written with
 // `edit`.
 function is_edit
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view argument: nodes.node returns bool
  let first: lexer.token =
-   program.token_of(edit check,
+   program.token_of(source,
    place: argument.start);
  let keyword: bool =
    equal(first.kind,
@@ -220,110 +228,111 @@ end function
 // through its fields and elements, or a
 // slice of one.
 function holds_elements
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view value: nodes.node returns bool
  if not_equal(value.kind,
    nodes.node_kind.path) then
   return false;
  end if
  let name: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: value.start);
  let root: u64 =
-   locals.visible(edit check, name);
+   locals.visible(source, names, name);
  if equal(root, program.none_here) then
   return false;
  end if
  let held: program.local =
-   locals.local_at(edit check,
-   place: root);
+   locals.local_at(names, place: root);
  mutable type: program.value_type =
    held.type;
  mutable part: nodes.node_id =
    value.first;
  while not_equal(part, nodes.no_node) do
   let found: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: part);
   if equal(found.kind,
     nodes.node_kind.slice_part) then
    return true;
   end if
-  set type to
-    part_type(edit check, type, found);
+  set type to part_type(source, names,
+    type, found);
   set part to found.next;
  end while
- if typing.is_list(edit check,
-   type) then
+ if typing.is_list(source, type) then
   return true;
  end if
  return or(
-   typing.is_slice(edit check, type),
-   typing.is_array(edit check, type));
+   typing.is_slice(source, type),
+   typing.is_array(source, type));
 end function
 
 // The type a field or an index part
 // found leads to from type.
 function part_type
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view type: program.value_type,
   view found: nodes.node
   returns program.value_type
  if equal(found.kind,
    nodes.node_kind.index_part) then
-  return typing.element_of(edit check,
+  return typing.element_of(source,
     type);
  end if
  let normal: program.value_type =
-   typing.normal(edit check, type);
+   typing.normal(source, names, type);
  let name: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: found.start);
  let field: nodes.node_id =
-   typing.field_named(edit check,
+   typing.field_named(source, names,
    type: normal, name);
  if equal(field, nodes.no_node) then
   return locals.unknown_type();
  end if
- return typing.field_type(edit check,
+ return typing.field_type(source,
    type: normal, field);
 end function
 
 // Whether type is a struct with a slice
 // or a list field.
 public function is_holder
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view type: program.value_type
   returns bool
  let normal: program.value_type =
-   typing.normal(edit check, type);
+   typing.normal(source, names, type);
  if not_equal(normal.shape,
    program.shape.item) then
   return false;
  end if
  if not(
-   typing.is_struct(edit check,
+   typing.is_struct(names,
    type: normal)) then
   return false;
  end if
  mutable field: nodes.node_id =
-   typing.first_field(edit check,
+   typing.first_field(source, names,
    type: normal);
  while not_equal(field,
    nodes.no_node) do
   let held: program.value_type =
-    typing.field_type(edit check,
+    typing.field_type(source,
     type: normal, field);
-  if typing.is_slice(edit check,
+  if typing.is_slice(source,
     type: held) then
    return true;
   end if
-  if typing.is_list(edit check,
+  if typing.is_list(source,
     type: held) then
    return true;
   end if
   let found: nodes.node =
-    named.node_of(edit check,
+    named.node_of(source,
     owner: normal.module, place: field);
   set field to found.next;
  end while
@@ -336,17 +345,18 @@ end function
 // if a holder of root is in reach, or
 // the path sets a slice field.
 public function changed
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view root: u64,
   view found: nodes.node,
   view whole_set: bool
- held_root(edit check, root,
-   place: found.start);
+ held_root(source, names, edit error,
+   root, place: found.start);
  let held: program.local =
-   locals.local_at(edit check,
-   place: root);
- field_change(edit check, held, found,
-   whole_set);
+   locals.local_at(names, place: root);
+ field_change(source, names, edit error,
+   held, found, whole_set);
 end function
 
 // exclusive_access.lent if local root,
@@ -354,30 +364,31 @@ end function
 // struct in reach (SPEC.md section
 // 5.4).
 public function check_lent
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view root: u64,
   view place: nodes.token_id
  let holder: u64 =
-   holder_of(edit check, root,
-   lent: true);
+   holder_of(names, root, lent: true);
  if equal(holder,
    program.none_here) then
   return;
  end if
  let holding: program.local =
-   locals.local_at(edit check,
+   locals.local_at(names,
    place: holder);
- errors.clear(edit check);
- errors.put_token(edit check,
+ errors.clear(edit error);
+ errors.put_token(source, edit error,
    name: "name", place);
- put_name(edit check, name: "holder",
-   place: holding.name);
+ put_name(source, edit error,
+   name: "holder", place: holding.name);
  let line: lexer.token =
-   program.token_at(edit check,
+   program.token_at(source,
    place: holding.name);
- errors.put_number(edit check,
+ errors.put_number(edit error,
    name: "line", value: line.line);
- errors.report(edit check,
+ errors.report(source, edit error,
    key: "exclusive_access.lent", place);
 end function
 
@@ -385,39 +396,41 @@ end function
 // holder_root, if a holder of root is
 // in reach.
 function held_root
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view root: u64,
   view place: nodes.token_id
  let holder: u64 =
-   holder_of(edit check, root,
-   lent: false);
+   holder_of(names, root, lent: false);
  if equal(holder,
    program.none_here) then
   return;
  end if
  let holding: program.local =
-   locals.local_at(edit check,
+   locals.local_at(names,
    place: holder);
- errors.clear(edit check);
- errors.put_token(edit check,
+ errors.clear(edit error);
+ errors.put_token(source, edit error,
    name: "name", place);
  let line: lexer.token =
-   program.token_at(edit check,
+   program.token_at(source,
    place: holding.name);
- errors.put_number(edit check,
+ errors.put_number(edit error,
    name: "line", value: line.line);
- if is_holder(edit check,
+ if is_holder(source, names,
    type: holding.type) then
-  put_name(edit check, name: "holder",
+  put_name(source, edit error,
+    name: "holder",
     place: holding.name);
-  errors.report(edit check,
+  errors.report(source, edit error,
     key: "not_assignable.holder_root",
     place);
   return;
  end if
- put_name(edit check, name: "slice",
-   place: holding.name);
- errors.report(edit check,
+ put_name(source, edit error,
+   name: "slice", place: holding.name);
+ errors.report(source, edit error,
    key: "not_assignable.named_slice",
    place);
 end function
@@ -425,27 +438,29 @@ end function
 // Adds the value name: the name at
 // token place of the whole program.
 function put_name
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view name: slice of u8,
   view place: u64
  let run: program.range =
-   program.bytes_at(edit check, place);
- errors.put_run(edit check, name, run);
+   program.bytes_at(source, place);
+ errors.put_run(source, edit error,
+   name, run);
 end function
 
 // The first holder of root still in
 // reach that it is lent to, or that
 // views it; or none_here.
 function holder_of
-  takes edit check: program.checker,
+  takes view names: program.name_part,
   view root: u64, view lent: bool
   returns u64
  for place in 0 until list_length(
-   items: check.holders) do
+   items: names.holders) do
   let found: program.slice_holder =
-    check.holders at place;
+    names.holders at place;
   let in_reach: bool =
-    is_in_reach(edit check,
+    is_in_reach(names,
     local: found.holder);
   let same: bool =
     and(equal(found.root, root),
@@ -459,11 +474,11 @@ end function
 
 // Whether local is in reach.
 function is_in_reach
-  takes edit check: program.checker,
+  takes view names: program.name_part,
   view local: u64 returns bool
  for place in 0 until list_length(
-   items: check.reach) do
-  let found: u64 = check.reach at place;
+   items: names.reach) do
+  let found: u64 = names.reach at place;
   if equal(found, local) then
    return true;
   end if
@@ -477,62 +492,66 @@ end function
 // list field, not_assignable.list or
 // list_field (SPEC.md section 9.11).
 function field_change
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view held: program.local,
   view found: nodes.node,
   view whole_set: bool
  if not(
-   is_holder(edit check,
+   is_holder(source, names,
    type: held.type)) then
   return;
  end if
  let part: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
  if not_equal(part.kind,
    nodes.node_kind.field_part) then
   return;
  end if
  let normal: program.value_type =
-   typing.normal(edit check,
+   typing.normal(source, names,
    type: held.type);
  let name: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: part.start);
  let field: nodes.node_id =
-   typing.field_named(edit check,
+   typing.field_named(source, names,
    type: normal, name);
  if equal(field, nodes.no_node) then
   return;
  end if
  let field_type: program.value_type =
-   typing.field_type(edit check,
+   typing.field_type(source,
    type: normal, field);
  let whole: bool =
    equal(part.next, nodes.no_node);
- if typing.is_list(edit check,
+ if typing.is_list(source,
    type: field_type) then
-  list_change(edit check, type: normal,
-    found, part, field,
+  list_change(source, names, edit error,
+    type: normal, found, part, field,
     whole: and(whole_set, whole));
   return;
  end if
  if not(
-   typing.is_slice(edit check,
+   typing.is_slice(source,
    type: field_type)) then
   return;
  end if
  if and(whole_set, whole) then
-  report_field(edit check, type: normal,
-    found, part,
+  report_field(source, names,
+    edit error, type: normal, found,
+    part,
     key: "not_assignable.slice_field");
   return;
  end if
  if not(
-   is_edit_field(edit check,
-   type: normal, field)) then
-  report_field(edit check, type: normal,
-    found, part,
+   is_edit_field(source, type: normal,
+   field)) then
+  report_field(source, names,
+    edit error, type: normal, found,
+    part,
     key: "not_assignable.holder_field");
  end if
 end function
@@ -540,18 +559,18 @@ end function
 // Whether field of the struct type is
 // declared `edit`.
 function is_edit_field
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view type: program.value_type,
   view field: nodes.node_id returns bool
  let found: nodes.node =
-   named.node_of(edit check,
+   named.node_of(source,
    owner: type.module, place: field);
  let whole: u64 =
-   named.token_in(edit check,
+   named.token_in(source,
    owner: type.module,
    place: found.name);
  let before: lexer.token =
-   program.token_at(edit check,
+   program.token_at(source,
    place: subtract(whole, 1));
  let keyword: bool =
    equal(before.kind,
@@ -565,19 +584,21 @@ end function
 // of the struct type, on the path
 // found.
 function report_field
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view type: program.value_type,
   view found: nodes.node,
   view part: nodes.node,
   view key: slice of u8
- errors.clear(edit check);
- errors.put_token(edit check,
+ errors.clear(edit error);
+ errors.put_token(source, edit error,
    name: "field", place: part.start);
- shown.put_plain(edit check,
-   name: "struct", type);
- errors.put_token(edit check,
+ shown.put_plain(source, names,
+   edit error, name: "struct", type);
+ errors.put_token(source, edit error,
    name: "name", place: found.start);
- errors.report(edit check, key,
+ errors.report(source, edit error, key,
    place: part.start);
 end function
 
@@ -585,41 +606,45 @@ end function
 // set whole, or list_field for a change
 // through a list field without `edit`.
 function list_change
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view type: program.value_type,
   view found: nodes.node,
   view part: nodes.node,
   view field: nodes.node_id,
   view whole: bool
  if whole then
-  errors.clear(edit check);
-  errors.begin_value(edit check,
+  errors.clear(edit error);
+  errors.begin_value(edit error,
     name: "name");
-  errors.put_run_bytes(edit check,
-    run: program.bytes_at(edit check,
-    place: program.whole_token(
-    edit check, place: found.start)));
-  errors.put_byte(edit check,
+  errors.put_run_bytes(source,
+    edit error,
+    run: program.bytes_at(source,
+    place: program.whole_token(source,
+    place: found.start)));
+  errors.put_byte(edit error,
     letter: '.');
-  errors.put_run_bytes(edit check,
-    run: program.bytes_at(edit check,
-    place: program.whole_token(
-    edit check, place: part.start)));
-  errors.end_value(edit check);
-  errors.report(edit check,
+  errors.put_run_bytes(source,
+    edit error,
+    run: program.bytes_at(source,
+    place: program.whole_token(source,
+    place: part.start)));
+  errors.end_value(edit error);
+  errors.report(source, edit error,
     key: "not_assignable.list",
     place: part.start);
   return;
  end if
  if not(
-   is_edit_field(edit check, type,
+   is_edit_field(source, type,
    field)) then
-  errors.clear(edit check);
-  errors.put_token(edit check,
+  errors.clear(edit error);
+  errors.put_token(source, edit error,
     name: "field", place: part.start);
-  shown.put_plain(edit check,
-    name: "struct", type);
-  errors.report(edit check,
+  shown.put_plain(source, names,
+    edit error, name: "struct", type);
+  errors.report(source, edit error,
     key: "not_assignable.list_field",
     place: part.start);
  end if

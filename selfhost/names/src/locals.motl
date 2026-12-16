@@ -2,7 +2,7 @@
 // of the function being checked. Each
 // is listed once, in the order it is
 // declared; those in reach are listed
-// again in check.reach, innermost
+// again in names.reach, innermost
 // last, so the first one found from
 // the end is the one a name means.
 use front.lexer;
@@ -12,16 +12,16 @@ use program;
 // Starts the function or test at item
 // place: no locals yet.
 public function begin_item
-  takes edit check: program.checker,
+  takes edit names: program.name_part,
   view place: u64
- set check.item to place;
- list_shorten(edit items: check.locals,
+ set names.item to place;
+ list_shorten(edit items: names.locals,
    length: 0);
- list_shorten(edit items: check.reach,
+ list_shorten(edit items: names.reach,
    length: 0);
- list_shorten(edit items: check.holders,
+ list_shorten(edit items: names.holders,
    length: 0);
- set check.declaring to
+ set names.declaring to
    program.none_here;
 end function
 
@@ -29,28 +29,29 @@ end function
 // declared at token name, not yet in
 // reach: its place.
 public function add_local
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
   view name: nodes.token_id,
   view kind: program.local_kind,
   view type: program.value_type
   returns u64
  let whole: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: name);
  let made: program.local =
    make program.local(name: whole, kind,
    mode: lexer.keyword.view_word, type,
    read: false, changed: false);
- return put_local(edit check, made);
+ return put_local(edit names, made);
 end function
 
 // Lists made as a local: its place.
 public function put_local
-  takes edit check: program.checker,
+  takes edit names: program.name_part,
   view made: program.local returns u64
  let place: u64 =
-   list_length(items: check.locals);
- list_add(edit items: check.locals,
+   list_length(items: names.locals);
+ list_add(edit items: names.locals,
    value: made) otherwise
   trap(reason: "no memory for a local");
  end otherwise
@@ -59,9 +60,9 @@ end function
 
 // Brings local place into reach.
 public function bring
-  takes edit check: program.checker,
+  takes edit names: program.name_part,
   view place: u64
- list_add(edit items: check.reach,
+ list_add(edit items: names.reach,
    value: place) otherwise
   trap(
     reason: "no memory for the locals in reach");
@@ -71,10 +72,10 @@ end function
 // The local at place, or one named by
 // no token.
 public function local_at
-  takes edit check: program.checker,
+  takes view names: program.name_part,
   view place: u64 returns program.local
  let found: program.local =
-   check.locals at place otherwise
+   names.locals at place otherwise
   return make program.local(
     name: program.none_here,
     kind: program.local_kind.fixed,
@@ -98,10 +99,10 @@ end function
 // of `otherwise fail;`, which stands
 // for it.
 public function is_failure
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view place: u64 returns bool
  let found: lexer.token =
-   program.token_at(edit check, place);
+   program.token_at(source, place);
  if not_equal(found.kind,
    lexer.token_kind.keyword) then
   return false;
@@ -118,20 +119,21 @@ end function
 // name of the whole program, the
 // innermost first, or none_here.
 public function visible
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view name: u64 returns u64
  let error_name: bool =
-   is_failure(edit check, place: name);
+   is_failure(source, place: name);
  mutable place: u64 =
-   list_length(items: check.reach);
+   list_length(items: names.reach);
  while greater(place, 0) do
   set place to subtract(place, 1);
   let index: u64 =
-    check.reach at place otherwise
+    names.reach at place otherwise
    return program.none_here;
   end otherwise
-  if same_local_name(edit check, index,
-    name, error_name) then
+  if same_local_name(source, names,
+    index, name, error_name) then
    return index;
   end if
  end while
@@ -142,26 +144,27 @@ end function
 // token name: `failure`, error_name,
 // is the name of a handler's error.
 function same_local_name
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view index: u64, view name: u64,
   view error_name: bool returns bool
  let found: program.local =
-   local_at(edit check, place: index);
+   local_at(names, place: index);
  let is_error: bool =
    equal(found.kind,
    program.local_kind.error_value);
  if or(error_name, is_error) then
   return and(error_name, is_error);
  end if
- return program.same_name(edit check,
+ return program.same_name(source,
    one: name, other: found.name);
 end function
 
 // Flags local place as read.
 public function flag_read
-  takes edit check: program.checker,
+  takes edit names: program.name_part,
   view place: u64
- set read of check.locals at place to
+ set read of names.locals at place to
    true otherwise
   trap(
     reason: "the local table has no such local");
@@ -170,9 +173,9 @@ end function
 
 // Flags local place as changed.
 public function flag_changed
-  takes edit check: program.checker,
+  takes edit names: program.name_part,
   view place: u64
- set changed of check.locals at place to
+ set changed of names.locals at place to
    true otherwise
   trap(
     reason: "the local table has no such local");
@@ -183,16 +186,16 @@ end function
 // keeps it, to put the reach back when
 // it ends.
 public function reach_now
-  takes edit check: program.checker
+  takes view names: program.name_part
   returns u64
- return list_length(items: check.reach);
+ return list_length(items: names.reach);
 end function
 
 // Ends a block: the locals in reach go
 // back to those kept by reach_now.
 public function back_to
-  takes edit check: program.checker,
+  takes edit names: program.name_part,
   view kept: u64
- list_shorten(edit items: check.reach,
+ list_shorten(edit items: names.reach,
    length: kept);
 end function

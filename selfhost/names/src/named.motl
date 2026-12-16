@@ -9,12 +9,12 @@ use program;
 
 // The items of module owner.
 public function items_of
-  takes edit check: program.checker,
+  takes view names: program.name_part,
   view owner: u64 returns program.range
  let first: u64 =
-   first_item(edit check, owner);
+   first_item(names, owner);
  let after: u64 =
-   first_item(edit check,
+   first_item(names,
    owner: add(owner, 1));
  return make program.range(first,
    last: after);
@@ -23,18 +23,18 @@ end function
 // The first item of a module at or
 // after owner, or the item count.
 function first_item
-  takes edit check: program.checker,
+  takes view names: program.name_part,
   view owner: u64 returns u64
  mutable low: u64 = 0;
  mutable high: u64 =
-   list_length(items: check.items);
+   list_length(items: names.items);
  while less(low, high) do
   let half: u64 =
     divide_truncate(subtract(high, low),
     2);
   let middle: u64 = add(low, half);
   let found: program.item =
-    program.item_at(edit check,
+    program.item_at(names,
     place: middle);
   if less(found.module, owner) then
    set low to add(middle, 1);
@@ -49,24 +49,25 @@ end function
 // token name of the whole program, or
 // none_here. A test has no name.
 public function item_named
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view owner: u64, view name: u64
   returns u64
  let own: program.range =
-   items_of(edit check, owner);
+   items_of(names, owner);
  for place in own.first until own.last
    do
   let found: program.item =
-    program.item_at(edit check, place);
+    program.item_at(names, place);
   let whole: u64 =
-    token_in(edit check, owner,
+    token_in(source, owner,
     place: found.name);
   let is_test: bool =
     equal(found.kind,
     nodes.node_kind.test_item);
   if and(not(is_test),
-    program.same_name(edit check,
-    one: name, other: whole)) then
+    program.same_name(source, one: name,
+    other: whole)) then
    return place;
   end if
  end for
@@ -76,11 +77,11 @@ end function
 // Where token place of module owner is
 // in the whole program.
 public function token_in
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view owner: u64,
   view place: nodes.token_id returns u64
  let here: program.module =
-   program.module_at(edit check,
+   program.module_at(source,
    place: owner);
  let offset: u64 = convert place to u64;
  return add(here.tokens, offset);
@@ -89,23 +90,25 @@ end function
 // The item of the module being checked
 // named like token name, or none_here.
 public function own_item
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view name: u64 returns u64
- return item_named(edit check,
-   owner: check.module, name);
+ return item_named(source, names,
+   owner: source.module, name);
 end function
 
 // The module the module being checked
 // uses by the name at token name, or
 // none_here.
 public function used_module
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view name: u64 returns u64
  let link: u64 =
-   use_named(edit check,
-   owner: check.module, name);
+   use_named(source, names,
+   owner: source.module, name);
  let found: program.link =
-   link_at(edit check, place: link);
+   link_at(names, place: link);
  return found.target;
 end function
 
@@ -113,16 +116,17 @@ end function
 // name is like token name, or
 // none_here.
 public function use_named
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view owner: u64, view name: u64
   returns u64
  for place in 0 until list_length(
-   items: check.links) do
+   items: names.links) do
   let found: program.link =
-    link_at(edit check, place);
+    link_at(names, place);
   if and(equal(found.module, owner),
-    program.same_name(edit check,
-    one: name, other: found.name)) then
+    program.same_name(source, one: name,
+    other: found.name)) then
    return place;
   end if
  end for
@@ -132,10 +136,10 @@ end function
 // The `use` line at place, or one that
 // means no module.
 public function link_at
-  takes edit check: program.checker,
+  takes view names: program.name_part,
   view place: u64 returns program.link
  let found: program.link =
-   check.links at place otherwise
+   names.links at place otherwise
   return make program.link(
     module: program.none_here, first: 0,
     name: 0, target: program.none_here);
@@ -146,48 +150,49 @@ end function
 // The item at place, as a node of its
 // module.
 public function item_node
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view place: u64 returns nodes.node
  let found: program.item =
-   program.item_at(edit check, place);
+   program.item_at(names, place);
  let owner: program.module =
-   program.module_at(edit check,
+   program.module_at(source,
    place: found.module);
- return program.node_in(edit check,
+ return program.node_in(source,
    first: owner.nodes,
    place: found.node);
 end function
 
 // Whether the item at place is public.
 public function is_public
-  takes edit check: program.checker,
+  takes view names: program.name_part,
   view place: u64 returns bool
  let found: program.item =
-   program.item_at(edit check, place);
+   program.item_at(names, place);
  return found.visible;
 end function
 
 // Node place of module owner.
 public function node_of
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view owner: u64,
   view place: nodes.node_id
   returns nodes.node
  let here: program.module =
-   program.module_at(edit check,
+   program.module_at(source,
    place: owner);
- return program.node_in(edit check,
+ return program.node_in(source,
    first: here.nodes, place);
 end function
 
 // Token place of module owner.
 public function token_of
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view owner: u64,
   view place: nodes.token_id
   returns lexer.token
  let whole: u64 =
-   token_in(edit check, owner, place);
- return program.token_at(edit check,
+   token_in(source, owner, place);
+ return program.token_at(source,
    place: whole);
 end function

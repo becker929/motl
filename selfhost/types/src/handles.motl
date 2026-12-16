@@ -4,13 +4,13 @@
 // pass their checks: every handle is
 // closed exactly once on every path.
 // The handles in reach are a list in
-// check.handles, one
+// walk.handles, one
 // program.handle_entry
 // each. A branch walks a copy of the
 // list, made at its end. The slices
 // taken from a region, the lists, and
 // the structs that hold one, are in
-// check.roots, with the region each
+// walk.roots, with the region each
 // comes from.
 use front.lexer;
 use front.nodes;
@@ -39,50 +39,60 @@ end struct
 
 // Walks the body of unit.
 public function walk_body
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view unit: nodes.node,
   view body: nodes.node
   fails program.name_error
- list_shorten(edit items: check.handles,
+ list_shorten(edit items: walk.handles,
    length: 0);
- list_shorten(edit items: check.roots,
+ list_shorten(edit items: walk.roots,
    length: 0);
  mutable child: nodes.node_id =
    unit.first;
  while not_equal(child,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: child);
   if equal(here.kind,
     nodes.node_kind.parameter) then
-   add_parameter(edit check,
+   add_parameter(source, names,
+     edit types, edit walk,
      found: here);
   end if
   set child to here.next;
  end while
  let count: u64 =
-   list_length(items: check.handles);
+   list_length(items: walk.handles);
  let after: optional u64 =
-   walk_statements(edit check,
+   walk_statements(source, names,
+   edit types, edit walk, edit error,
    first: body.first, start: 0, count,
    inside: make loop_at(snapshot: none,
    outer: 0)) otherwise fail;
  let after_count: u64 = after otherwise
   return;
  end otherwise
- check_open(edit check, start: 0,
-   first: 0, count: after_count,
+ check_open(source, walk, edit error,
+   start: 0, first: 0,
+   count: after_count,
    place: body.close) otherwise fail;
 end function
 
 // A parameter given by `sink` is owned;
 // one given by `edit` is not.
 function add_parameter
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit walk: program.walk_part,
   view found: nodes.node
  let mode: lexer.token =
-   program.token_of(edit check,
+   program.token_of(source,
    place: wrap_subtract(found.name, 1));
  if not_equal(mode.kind,
    lexer.token_kind.keyword) then
@@ -97,35 +107,35 @@ function add_parameter
   return;
  end if
  let type: u64 =
-   written.full_type(edit check,
-   owner: check.module,
+   written.full_type(source, names,
+   edit types, owner: source.module,
    node: found.first);
  let kind: program.handle_kind =
-   kind_of(edit check, type) otherwise
+   kind_of(types, type) otherwise
   return;
  end otherwise
- push(edit check,
-   name: program.whole_token(edit check,
+ push(edit walk,
+   name: program.whole_token(source,
    place: found.name), owned, kind);
 end function
 
 // The kind of handle type is, if it is
 // one.
 function kind_of
-  takes edit check: program.checker,
+  takes view types: program.type_part,
   view type: u64
   returns optional program.handle_kind
- if store.is_form(edit check, type,
+ if store.is_form(types, type,
    form: program.type_form.queue_form)
    then
   return some program.handle_kind.queue_handle;
  end if
- if store.is_form(edit check, type,
+ if store.is_form(types, type,
    form: program.type_form.table_form)
    then
   return some program.handle_kind.table_handle;
  end if
- if store.is_form(edit check, type,
+ if store.is_form(types, type,
    form: program.type_form.handle) then
   let place: u64 =
     subtract(type,
@@ -163,13 +173,13 @@ end function
 // Adds an open handle at the end of the
 // list.
 function push
-  takes edit check: program.checker,
+  takes edit walk: program.walk_part,
   view name: u64, view owned: bool,
   view kind: program.handle_kind
  let made: program.handle_entry =
    make program.handle_entry(name,
    owned, kind, closed: none);
- list_add(edit items: check.handles,
+ list_add(edit items: walk.handles,
    value: made) otherwise
   trap(
     reason: "no memory for a handle");
@@ -178,11 +188,11 @@ end function
 
 // The handle at entry of the list.
 function entry_at
-  takes edit check: program.checker,
+  takes view walk: program.walk_part,
   view entry: u64
   returns program.handle_entry
  let found: program.handle_entry =
-   check.handles at entry otherwise
+   walk.handles at entry otherwise
   trap(
     reason: "the walk has no such handle");
  end otherwise
@@ -192,20 +202,20 @@ end function
 // Sets the handle at entry of the list,
 // or adds it at the end.
 function put_entry
-  takes edit check: program.checker,
+  takes edit walk: program.walk_part,
   view entry: u64,
   view made: program.handle_entry
  if equal(entry,
    list_length(
-   items: check.handles)) then
-  list_add(edit items: check.handles,
+   items: walk.handles)) then
+  list_add(edit items: walk.handles,
     value: made) otherwise
    trap(
      reason: "no memory for a handle");
   end otherwise
   return;
  end if
- set check.handles at entry to
+ set walk.handles at entry to
    made otherwise
   trap(
     reason: "the walk has no such handle");
@@ -215,43 +225,43 @@ end function
 // Forgets the handles from entry on: a
 // copy that is done with.
 function back_to
-  takes edit check: program.checker,
+  takes edit walk: program.walk_part,
   view entry: u64
- list_shorten(edit items: check.handles,
+ list_shorten(edit items: walk.handles,
    length: entry);
 end function
 
 // Where the handle at entry was closed,
 // if it was.
 function closed_at
-  takes edit check: program.checker,
+  takes view walk: program.walk_part,
   view entry: u64 returns optional u64
  let found: program.handle_entry =
-   entry_at(edit check, entry);
+   entry_at(walk, entry);
  return found.closed;
 end function
 
 // Whether the handle at entry is
 // closed.
 function is_closed
-  takes edit check: program.checker,
+  takes view walk: program.walk_part,
   view entry: u64 returns bool
  let closed: optional u64 =
-   closed_at(edit check, entry);
+   closed_at(walk, entry);
  return is_some(value: closed);
 end function
 
 // Copies count handles from first to
 // last.
 function copy_entries
-  takes edit check: program.checker,
+  takes edit walk: program.walk_part,
   view first: u64, view last: u64,
   view count: u64
  for offset in 0 until count do
   let made: program.handle_entry =
-    entry_at(edit check,
+    entry_at(walk,
     entry: add(first, offset));
-  put_entry(edit check,
+  put_entry(edit walk,
     entry: add(last, offset), made);
  end for
 end function
@@ -260,12 +270,12 @@ end function
 // the end of the list: where the copy
 // starts.
 function copy_state
-  takes edit check: program.checker,
+  takes edit walk: program.walk_part,
   view start: u64, view count: u64
   returns u64
  let fresh: u64 =
-   list_length(items: check.handles);
- copy_entries(edit check, first: start,
+   list_length(items: walk.handles);
+ copy_entries(edit walk, first: start,
    last: fresh, count);
  return fresh;
 end function
@@ -273,7 +283,8 @@ end function
 // The innermost of the count handles
 // at start named like name, if one is.
 function find
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view walk: program.walk_part,
   view start: u64, view count: u64,
   view name: u64 returns optional u64
  mutable left: u64 = count;
@@ -281,8 +292,8 @@ function find
   set left to subtract(left, 1);
   let entry: u64 = add(start, left);
   let found: program.handle_entry =
-    entry_at(edit check, entry);
-  if program.same_name(edit check,
+    entry_at(walk, entry);
+  if program.same_name(source,
     one: found.name, other: name) then
    return some entry;
   end if
@@ -294,19 +305,19 @@ end function
 // handles closed at one but not at
 // other, or the other way, if one is.
 function differ
-  takes edit check: program.checker,
+  takes view walk: program.walk_part,
   view one: u64, view other: u64,
   view count: u64 returns optional u64
  for offset in 0 until count do
   let left: bool =
-    is_closed(edit check,
+    is_closed(walk,
     entry: add(one, offset));
   let right: bool =
-    is_closed(edit check,
+    is_closed(walk,
     entry: add(other, offset));
   if not_equal(left, right) then
    let found: program.handle_entry =
-     entry_at(edit check,
+     entry_at(walk,
      entry: add(one, offset));
    return some found.name;
   end if
@@ -318,20 +329,22 @@ end function
 // handle owned, from first until count
 // of those at start, is still open.
 function check_open
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view walk: program.walk_part,
+  edit error: program.error_part,
   view start: u64, view first: u64,
   view count: u64,
   view place: nodes.token_id
   fails program.name_error
  for offset in first until count do
   let found: program.handle_entry =
-    entry_at(edit check,
+    entry_at(walk,
     entry: add(start, offset));
   let open: bool =
     not(is_some(value: found.closed));
   if and(found.owned, open) then
-   report_open(edit check, found,
-     place) otherwise fail;
+   report_open(source, edit error,
+     found, place) otherwise fail;
   end if
  end for
 end function
@@ -339,26 +352,27 @@ end function
 // handle_not_closed for the handle
 // found, with how to close it.
 function report_open
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view found: program.handle_entry,
   view place: nodes.token_id
   fails program.name_error
  let run: program.range =
-   program.bytes_at(edit check,
+   program.bytes_at(source,
    place: found.name);
- errors.clear(edit check);
- errors.put_run(edit check,
+ errors.clear(edit error);
+ errors.put_run(source, edit error,
    name: "name", run);
- errors.begin_value(edit check,
+ errors.begin_value(edit error,
    name: "close");
- errors.put_byte(edit check,
+ errors.put_byte(edit error,
    letter: '`');
- put_close(edit check, kind: found.kind,
-   run);
- errors.put_byte(edit check,
+ put_close(source, edit error,
+   kind: found.kind, run);
+ errors.put_byte(edit error,
    letter: '`');
- errors.end_value(edit check);
- errors.stop_at(edit check,
+ errors.end_value(edit error);
+ errors.stop_at(source, edit error,
    key: "handle_not_closed",
    place) otherwise fail;
 end function
@@ -366,60 +380,61 @@ end function
 // The call that closes a handle of
 // kind named run.
 function put_close
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view kind: program.handle_kind,
   view run: program.range
  match kind
   when program.handle_kind.file_handle
     then
-   put_call(edit check,
+   put_call(source, edit error,
      opening: "file_close(",
      label: "handle", run,
      ending: ") otherwise ...");
   when program.handle_kind.file_table_handle
     then
-   put_call(edit check,
+   put_call(source, edit error,
      opening: "file_table_close(",
      label: "files", run,
      ending: ") otherwise ...");
   when program.handle_kind.connection_handle
     then
-   put_call(edit check,
+   put_call(source, edit error,
      opening: "connection_close(",
      label: "peer", run,
      ending: ", linger_milliseconds: 1000) ...");
   when program.handle_kind.region_handle
     then
-   put_call(edit check,
+   put_call(source, edit error,
      opening: "region_release(",
      label: "memory", run,
      ending: ");");
   when program.handle_kind.audio_handle
     then
-   put_call(edit check,
+   put_call(source, edit error,
      opening: "audio_close(",
      label: "device", run,
      ending: ") otherwise ...");
   when program.handle_kind.midi_handle
     then
-   put_call(edit check,
+   put_call(source, edit error,
      opening: "midi_close(",
      label: "input", run, ending: ");");
   when program.handle_kind.queue_handle
     then
-   put_call(edit check,
+   put_call(source, edit error,
      opening: "queue_release(",
      label: "messages", run,
      ending: ");");
   when program.handle_kind.table_handle
     then
-   put_call(edit check,
+   put_call(source, edit error,
      opening: "table_release(",
      label: "entries", run,
      ending: ");");
   when program.handle_kind.listener_handle
     then
-   put_call(edit check,
+   put_call(source, edit error,
      opening: "listener_close(",
      label: "server", run,
      ending: ") ...");
@@ -430,25 +445,27 @@ end function
 // by `sink` with label unless it is
 // named like it, then ending.
 function put_call
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view opening: slice of u8,
   view label: slice of u8,
   view run: program.range,
   view ending: slice of u8
- errors.put_bytes(edit check,
+ errors.put_bytes(edit error,
    bytes: opening);
- errors.put_bytes(edit check,
+ errors.put_bytes(edit error,
    bytes: "sink ");
  if not(
-   program.text_is(edit check, run,
+   program.text_is(source, run,
    word: label)) then
-  errors.put_bytes(edit check,
+  errors.put_bytes(edit error,
     bytes: label);
-  errors.put_bytes(edit check,
+  errors.put_bytes(edit error,
     bytes: ": ");
  end if
- errors.put_run_bytes(edit check, run);
- errors.put_bytes(edit check,
+ errors.put_run_bytes(source,
+   edit error, run);
+ errors.put_bytes(edit error,
    bytes: ending);
 end function
 
@@ -456,7 +473,11 @@ end function
 // count handles at start: how many
 // after them, or none if one ends.
 function walk_statements
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view first: nodes.node_id,
   view start: u64, view count: u64,
   view inside: loop_at
@@ -469,10 +490,11 @@ function walk_statements
  while not_equal(statement,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: statement);
   let after: optional u64 =
-    walk_statement(edit check,
+    walk_statement(source, names,
+    edit types, edit walk, edit error,
     found: here, start, count: now,
     inside) otherwise fail;
   set now to after otherwise
@@ -488,7 +510,11 @@ end function
 // open. How many handles after it, or
 // none if it ends.
 function walk_block
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view block: nodes.node,
   view start: u64, view count: u64,
   view inside: loop_at
@@ -496,16 +522,18 @@ function walk_block
   fails program.name_error
   recurses walk_depth
  let after: optional u64 =
-   walk_statements(edit check,
+   walk_statements(source, names,
+   edit types, edit walk, edit error,
    first: block.first, start, count,
    inside) otherwise fail;
  let after_count: u64 = after otherwise
   return none;
  end otherwise
- check_open(edit check, start,
-   first: count, count: after_count,
+ check_open(source, walk, edit error,
+   start, first: count,
+   count: after_count,
    place: block.close) otherwise fail;
- back_to(edit check,
+ back_to(edit walk,
    entry: add(start, count));
  return some count;
 end function
@@ -513,7 +541,11 @@ end function
 // One statement: how many handles after
 // it, or none if it ends.
 function walk_statement
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view start: u64, view count: u64,
   view inside: loop_at
@@ -523,35 +555,42 @@ function walk_statement
  match found.kind
   when nodes.node_kind.declaration then
    let after: u64 =
-     walk_declaration(edit check, found,
-     start, count,
+     walk_declaration(source, names,
+     edit types, edit walk, edit error,
+     found, start, count,
      inside) otherwise fail;
    return some after;
   when nodes.node_kind.setting then
    let target: nodes.node =
-     program.node_of(edit check,
+     program.node_of(source,
      place: found.first);
-   walk_path(edit check, found: target,
-     start, count) otherwise fail;
-   walk_then_handler(edit check,
+   walk_path(source, names, edit walk,
+     edit error, found: target, start,
+     count) otherwise fail;
+   walk_then_handler(source, names,
+     edit types, edit walk, edit error,
      value: target.next, start, count,
      inside) otherwise fail;
   when nodes.node_kind.discard then
-   walk_then_handler(edit check,
+   walk_then_handler(source, names,
+     edit types, edit walk, edit error,
      value: found.first, start, count,
      inside) otherwise fail;
   when nodes.node_kind.call_statement
     then
-   return walk_call_statement(
-     edit check, found, start, count,
+   return walk_call_statement(source,
+     names, edit types, edit walk,
+     edit error, found, start, count,
      inside) otherwise fail;
   when nodes.node_kind.together_block
     then
-   walk_together(edit check, found,
+   walk_together(source, names,
+     edit walk, edit error, found,
      start, count) otherwise fail;
   else
-   return walk_other(edit check, found,
-     start, count,
+   return walk_other(source, names,
+     edit types, edit walk, edit error,
+     found, start, count,
      inside) otherwise fail;
  end match
  return some count;
@@ -560,7 +599,11 @@ end function
 // A statement that holds blocks, or
 // one that ends.
 function walk_other
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view start: u64, view count: u64,
   view inside: loop_at
@@ -569,46 +612,57 @@ function walk_other
   recurses walk_depth
  match found.kind
   when nodes.node_kind.if_statement then
-   return walk_branches(edit check,
+   return walk_branches(source, names,
+     edit types, edit walk, edit error,
      found, start, count,
      inside) otherwise fail;
   when nodes.node_kind.match_statement
     then
-   return walk_match(edit check, found,
-     start, count,
+   return walk_match(source, names,
+     edit types, edit walk, edit error,
+     found, start, count,
      inside) otherwise fail;
   when nodes.node_kind.while_loop then
    let condition: nodes.node =
-     program.node_of(edit check,
+     program.node_of(source,
      place: found.first);
-   walk_value(edit check,
-     found: condition, start,
-     count) otherwise fail;
+   walk_value(source, names, edit walk,
+     edit error, found: condition,
+     start, count) otherwise fail;
    let after: u64 =
-     walk_loop(edit check,
-     body: program.node_of(edit check,
+     walk_loop(source, names,
+     edit types, edit walk, edit error,
+     body: program.node_of(source,
      place: condition.next), start,
      count) otherwise fail;
    return some after;
   when nodes.node_kind.for_loop then
-   walk_bounds(edit check, found, start,
+   walk_bounds(source, names, edit walk,
+     edit error, found, start,
      count) otherwise fail;
    let after: u64 =
-     walk_loop(edit check,
-     body: program.node_of(edit check,
+     walk_loop(source, names,
+     edit types, edit walk, edit error,
+     body: program.node_of(source,
      place: found.last), start,
      count) otherwise fail;
    return some after;
   else
  end match
- return walk_end(edit check, found,
-   start, count, inside) otherwise fail;
+ return walk_end(source, names,
+   edit types, edit walk, edit error,
+   found, start, count,
+   inside) otherwise fail;
 end function
 
 // `return`, `fail`, `break` and
 // `continue`: none, for they end.
 function walk_end
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view start: u64, view count: u64,
   view inside: loop_at
@@ -618,20 +672,22 @@ function walk_end
  match found.kind
   when nodes.node_kind.return_statement
     then
-   walk_leaving(edit check, found,
-     start, count,
+   walk_leaving(source, names,
+     edit types, edit walk, edit error,
+     found, start, count,
      inside) otherwise fail;
   when nodes.node_kind.fail_statement
     then
    if not_equal(found.first,
      nodes.no_node) then
-    walk_value(edit check,
-      found: program.node_of(edit check,
+    walk_value(source, names, edit walk,
+      edit error,
+      found: program.node_of(source,
       place: found.first), start,
       count) otherwise fail;
    end if
-   check_open(edit check, start,
-     first: 0, count,
+   check_open(source, walk, edit error,
+     start, first: 0, count,
      place: found.start) otherwise fail;
   when nodes.node_kind.break_statement,
     nodes.node_kind.continue_statement
@@ -640,11 +696,12 @@ function walk_end
      inside.snapshot otherwise
     return none;
    end otherwise
-   check_loop(edit check, start,
-     snapshot, outer: inside.outer,
+   check_loop(source, walk, edit error,
+     start, snapshot,
+     outer: inside.outer,
      place: found.start) otherwise fail;
-   check_open(edit check, start,
-     first: inside.outer, count,
+   check_open(source, walk, edit error,
+     start, first: inside.outer, count,
      place: found.start) otherwise fail;
   else
    return some count;
@@ -655,44 +712,49 @@ end function
 // `let` or `mutable`: its value, its
 // handler, then the handle it opens.
 function walk_declaration
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view start: u64, view count: u64,
   view inside: loop_at returns u64
   fails program.name_error
   recurses walk_depth
  let type_node: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
- walk_then_handler(edit check,
+ walk_then_handler(source, names,
+   edit types, edit walk, edit error,
    value: type_node.next, start, count,
    inside) otherwise fail;
  let value: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: type_node.next);
  let first: lexer.token =
-   program.token_of(edit check,
+   program.token_of(source,
    place: found.start);
  let changing: bool =
    equal(first.word,
    lexer.keyword.mutable_word);
- keep_roots(edit check, found, value,
-   changing);
+ keep_roots(source, names, edit walk,
+   found, value, changing);
  if not(changing) then
   return count;
  end if
  let type: u64 =
-   written.full_type(edit check,
-   owner: check.module,
+   written.full_type(source, names,
+   edit types, owner: source.module,
    node: found.first);
  let kind: program.handle_kind =
-   kind_of(edit check, type) otherwise
+   kind_of(types, type) otherwise
   return count;
  end otherwise
- back_to(edit check,
+ back_to(edit walk,
    entry: add(start, count));
- push(edit check,
-   name: program.whole_token(edit check,
+ push(edit walk,
+   name: program.whole_token(source,
    place: found.name), owned: true,
    kind);
  return add(count, 1);
@@ -701,18 +763,24 @@ end function
 // The value at node, then the handler
 // after it, if there is one.
 function walk_then_handler
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view value: nodes.node_id,
   view start: u64, view count: u64,
   view inside: loop_at
   fails program.name_error
   recurses walk_depth
  let given: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: value);
- walk_value(edit check, found: given,
-   start, count) otherwise fail;
- walk_handler(edit check,
+ walk_value(source, names, edit walk,
+   edit error, found: given, start,
+   count) otherwise fail;
+ walk_handler(source, names, edit types,
+   edit walk, edit error,
    after: given.next, start, count,
    inside) otherwise fail;
 end function
@@ -720,7 +788,11 @@ end function
 // The handler at after, if it is one:
 // its block walks a copy of the list.
 function walk_handler
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view after: nodes.node_id,
   view start: u64, view count: u64,
   view inside: loop_at
@@ -730,29 +802,34 @@ function walk_handler
   return;
  end if
  let handler: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: after);
  if not_equal(handler.kind,
    nodes.node_kind.handler) then
   return;
  end if
  let top: u64 =
-   list_length(items: check.handles);
+   list_length(items: walk.handles);
  let fresh: u64 =
-   copy_state(edit check, start, count);
+   copy_state(edit walk, start, count);
  _ =
-   walk_block(edit check,
-   block: program.node_of(edit check,
+   walk_block(source, names, edit types,
+   edit walk, edit error,
+   block: program.node_of(source,
    place: handler.last), start: fresh,
    count, inside) otherwise fail;
- back_to(edit check, entry: top);
+ back_to(edit walk, entry: top);
 end function
 
 // A call alone: none if it is `exit`
 // or `trap` with no handler, which
 // end.
 function walk_call_statement
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view start: u64, view count: u64,
   view inside: loop_at
@@ -760,17 +837,18 @@ function walk_call_statement
   fails program.name_error
   recurses walk_depth
  let call: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
  let alone: bool =
    equal(call.next, nodes.no_node);
  if and(alone,
-   values.is_leaving_call(edit check,
-   owner: check.module,
+   values.is_leaving_call(source,
+   owner: source.module,
    found: call)) then
   return none;
  end if
- walk_then_handler(edit check,
+ walk_then_handler(source, names,
+   edit types, edit walk, edit error,
    value: found.first, start, count,
    inside) otherwise fail;
  return some count;
@@ -779,24 +857,28 @@ end function
 // `together`: its calls, one after
 // another.
 function walk_together
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view start: u64, view count: u64
   fails program.name_error
  let block: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
  mutable statement: nodes.node_id =
    block.first;
  while not_equal(statement,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: statement);
   if equal(here.kind,
     nodes.node_kind.call_statement) then
-   walk_value(edit check,
-     found: program.node_of(edit check,
+   walk_value(source, names, edit walk,
+     edit error,
+     found: program.node_of(source,
      place: here.first), start,
      count) otherwise fail;
   end if
@@ -808,7 +890,11 @@ end function
 // list, and they must agree on every
 // handle from before.
 function walk_branches
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view start: u64, view count: u64,
   view inside: loop_at
@@ -816,41 +902,42 @@ function walk_branches
   fails program.name_error
   recurses walk_depth
  let condition: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
- walk_value(edit check,
-   found: condition, start,
+ walk_value(source, names, edit walk,
+   edit error, found: condition, start,
    count) otherwise fail;
  let then_block: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: condition.next);
  let one: u64 =
-   copy_state(edit check, start, count);
+   copy_state(edit walk, start, count);
  let one_after: optional u64 =
-   walk_block(edit check,
+   walk_block(source, names, edit types,
+   edit walk, edit error,
    block: then_block, start: one, count,
    inside) otherwise fail;
- back_to(edit check,
+ back_to(edit walk,
    entry: add(one, count));
  let other: u64 =
-   copy_state(edit check, start, count);
+   copy_state(edit walk, start, count);
  let other_after: optional u64 =
-   walk_else(edit check, then_block,
+   walk_else(source, names, edit types,
+   edit walk, edit error, then_block,
    start: other, count,
    inside) otherwise fail;
  if not(is_some(value: one_after)) then
-  return take_branch(edit check, start,
+  return take_branch(edit walk, start,
     count, chosen: other,
     after: other_after);
  end if
  if is_some(value: other_after) then
   let name: optional u64 =
-    differ(edit check, one, other,
-    count);
-  report_maybe(edit check, name,
+    differ(walk, one, other, count);
+  report_maybe(source, edit error, name,
     place: found.start) otherwise fail;
  end if
- return take_branch(edit check, start,
+ return take_branch(edit walk, start,
    count, chosen: one,
    after: one_after);
 end function
@@ -860,7 +947,11 @@ end function
 // start: how many after it, or none if
 // it ends. With no `else`, count.
 function walk_else
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view then_block: nodes.node,
   view start: u64, view count: u64,
   view inside: loop_at
@@ -872,18 +963,20 @@ function walk_else
   return some count;
  end if
  let part: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: then_block.next);
  let inner: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: part.first);
  if equal(inner.kind,
    nodes.node_kind.block) then
-  return walk_block(edit check,
+  return walk_block(source, names,
+    edit types, edit walk, edit error,
     block: inner, start, count,
     inside) otherwise fail;
  end if
- return walk_statement(edit check,
+ return walk_statement(source, names,
+   edit types, edit walk, edit error,
    found: inner, start, count,
    inside) otherwise fail;
 end function
@@ -892,16 +985,16 @@ end function
 // handles at chosen copied back to
 // start, or none if it ends.
 function take_branch
-  takes edit check: program.checker,
+  takes edit walk: program.walk_part,
   view start: u64, view count: u64,
   view chosen: u64,
   view after: optional u64
   returns optional u64
  if is_some(value: after) then
-  copy_entries(edit check,
-    first: chosen, last: start, count);
+  copy_entries(edit walk, first: chosen,
+    last: start, count);
  end if
- back_to(edit check,
+ back_to(edit walk,
    entry: add(start, count));
  if is_some(value: after) then
   return some count;
@@ -912,19 +1005,20 @@ end function
 // handle_maybe_closed for name, if
 // there is one, at place.
 function report_maybe
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view name: optional u64,
   view place: nodes.token_id
   fails program.name_error
  let token: u64 = name otherwise
   return;
  end otherwise
- errors.clear(edit check);
- errors.put_run(edit check,
+ errors.clear(edit error);
+ errors.put_run(source, edit error,
    name: "name",
-   run: program.bytes_at(edit check,
+   run: program.bytes_at(source,
    place: token));
- errors.stop_at(edit check,
+ errors.stop_at(source, edit error,
    key: "handle_maybe_closed",
    place) otherwise fail;
 end function
@@ -933,7 +1027,11 @@ end function
 // list, and they must agree on every
 // handle from before.
 function walk_match
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view start: u64, view count: u64,
   view inside: loop_at
@@ -941,10 +1039,11 @@ function walk_match
   fails program.name_error
   recurses walk_depth
  let value: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
- walk_value(edit check, found: value,
-   start, count) otherwise fail;
+ walk_value(source, names, edit walk,
+   edit error, found: value, start,
+   count) otherwise fail;
  mutable chosen: u64 = 0;
  mutable has_chosen: bool = false;
  mutable differs: optional u64 = none;
@@ -952,8 +1051,7 @@ function walk_match
    value.next;
  while not_equal(arm, nodes.no_node) do
   let here: nodes.node =
-    program.node_of(edit check,
-    place: arm);
+    program.node_of(source, place: arm);
   let is_arm: bool =
     or(
     equal(here.kind,
@@ -962,63 +1060,70 @@ function walk_match
     nodes.node_kind.else_arm));
   if is_arm then
    let fresh: u64 =
-     copy_state(edit check, start,
+     copy_state(edit walk, start,
      count);
    let after: optional u64 =
-     walk_block(edit check,
-     block: program.node_of(edit check,
+     walk_block(source, names,
+     edit types, edit walk, edit error,
+     block: program.node_of(source,
      place: here.last), start: fresh,
      count, inside) otherwise fail;
    if not(is_some(value: after)) then
-    back_to(edit check, entry: fresh);
+    back_to(edit walk, entry: fresh);
    else_if not(has_chosen) then
     set chosen to fresh;
     set has_chosen to true;
    else
     if not(is_some(value: differs)) then
-     set differs to differ(edit check,
+     set differs to differ(walk,
        one: chosen, other: fresh,
        count);
     end if
-    back_to(edit check, entry: fresh);
+    back_to(edit walk, entry: fresh);
    end if
   end if
   set arm to here.next;
  end while
- report_maybe(edit check, name: differs,
+ report_maybe(source, edit error,
+   name: differs,
    place: found.start) otherwise fail;
  if not(has_chosen) then
-  back_to(edit check,
+  back_to(edit walk,
     entry: add(start, count));
   return none;
  end if
- return take_branch(edit check, start,
+ return take_branch(edit walk, start,
    count, chosen, after: some count);
 end function
 
 // A `for` loop's bounds.
 function walk_bounds
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view start: u64, view count: u64
   fails program.name_error
  let low: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
- walk_value(edit check, found: low,
-   start, count) otherwise fail;
+ walk_value(source, names, edit walk,
+   edit error, found: low, start,
+   count) otherwise fail;
  if equal(low.next, nodes.no_node) then
   return;
  end if
  let high: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: low.next);
  if not_equal(high.kind,
    nodes.node_kind.for_until) then
   return;
  end if
- walk_value(edit check,
-   found: program.node_of(edit check,
+ walk_value(source, names, edit walk,
+   edit error,
+   found: program.node_of(source,
    place: high.first), start,
    count) otherwise fail;
 end function
@@ -1027,28 +1132,34 @@ end function
 // list, and must leave every handle
 // from before as it found it.
 function walk_loop
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view body: nodes.node,
   view start: u64, view count: u64
   returns u64 fails program.name_error
   recurses walk_depth
  let snapshot: u64 =
-   copy_state(edit check, start, count);
+   copy_state(edit walk, start, count);
  let inner: loop_at =
    make loop_at(snapshot: some snapshot,
    outer: count);
  let fresh: u64 =
-   copy_state(edit check, start, count);
+   copy_state(edit walk, start, count);
  let after: optional u64 =
-   walk_block(edit check, block: body,
+   walk_block(source, names, edit types,
+   edit walk, edit error, block: body,
    start: fresh, count,
    inside: inner) otherwise fail;
  if is_some(value: after) then
-  check_loop(edit check, start: fresh,
-    snapshot, outer: count,
+  check_loop(source, walk, edit error,
+    start: fresh, snapshot,
+    outer: count,
     place: body.close) otherwise fail;
  end if
- back_to(edit check,
+ back_to(edit walk,
    entry: add(start, count));
  return count;
 end function
@@ -1058,23 +1169,25 @@ end function
 // outer ones copied at snapshot, is
 // closed in it.
 function check_loop
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view walk: program.walk_part,
+  edit error: program.error_part,
   view start: u64, view snapshot: u64,
   view outer: u64,
   view place: nodes.token_id
   fails program.name_error
  let found: optional u64 =
-   differ(edit check, one: start,
+   differ(walk, one: start,
    other: snapshot, count: outer);
  let name: u64 = found otherwise
   return;
  end otherwise
- errors.clear(edit check);
- errors.put_run(edit check,
+ errors.clear(edit error);
+ errors.put_run(source, edit error,
    name: "name",
-   run: program.bytes_at(edit check,
+   run: program.bytes_at(source,
    place: name));
- errors.stop_at(edit check,
+ errors.stop_at(source, edit error,
    key: "handle_closed_in_loop",
    place) otherwise fail;
 end function
@@ -1083,7 +1196,11 @@ end function
 // up; every handle owned must be
 // closed.
 function walk_leaving
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view start: u64, view count: u64,
   view inside: loop_at
@@ -1093,26 +1210,31 @@ function walk_leaving
    found.first;
  if not_equal(child, nodes.no_node) then
   let value: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: child);
   if not_equal(value.kind,
     nodes.node_kind.handler) then
-   walk_given_back(edit check, value,
+   walk_given_back(source, names,
+     edit walk, edit error, value,
      start, count) otherwise fail;
    set child to value.next;
   end if
  end if
- walk_handler(edit check, after: child,
+ walk_handler(source, names, edit types,
+   edit walk, edit error, after: child,
    start, count, inside) otherwise fail;
- check_open(edit check, start, first: 0,
-   count,
+ check_open(source, walk, edit error,
+   start, first: 0, count,
    place: found.start) otherwise fail;
 end function
 
 // The value returned: a handle named
 // alone is given up.
 function walk_given_back
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view value: nodes.node,
   view start: u64, view count: u64
   fails program.name_error
@@ -1123,25 +1245,29 @@ function walk_given_back
    equal(value.first, nodes.no_node));
  if bare then
   let entry: optional u64 =
-    find(edit check, start, count,
-    name: program.whole_token(
-    edit check, place: value.start));
+    find(source, walk, start, count,
+    name: program.whole_token(source,
+    place: value.start));
   if is_some(value: entry) then
-   give_up(edit check, entry,
+   give_up(source, edit walk,
+     edit error, entry,
      place: value.start,
      closing: true) otherwise fail;
    return;
   end if
  end if
- walk_value(edit check, found: value,
-   start, count) otherwise fail;
+ walk_value(source, names, edit walk,
+   edit error, found: value, start,
+   count) otherwise fail;
 end function
 
 // A use of the handle at entry, named
 // at place: handle_used_after_close if
 // it is closed; closing closes it.
 function give_up
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view entry: optional u64,
   view place: nodes.token_id,
   view closing: bool
@@ -1150,21 +1276,21 @@ function give_up
   return;
  end otherwise
  let closed: optional u64 =
-   closed_at(edit check, entry: handle);
+   closed_at(walk, entry: handle);
  if is_some(value: closed) then
-  errors.clear(edit check);
-  errors.put_token(edit check,
+  errors.clear(edit error);
+  errors.put_token(source, edit error,
     name: "name", place);
-  errors.put_number(edit check,
+  errors.put_number(edit error,
     name: "line",
-    value: line_of(edit check, closed));
-  errors.stop_at(edit check,
+    value: line_of(source, closed));
+  errors.stop_at(source, edit error,
     key: "handle_used_after_close",
     place) otherwise fail;
  end if
  if closing then
   let token: u64 = convert place to u64;
-  set closed of check.handles at handle to some token otherwise
+  set closed of walk.handles at handle to some token otherwise
    trap(
      reason: "the walk has no such handle");
   end otherwise
@@ -1174,13 +1300,13 @@ end function
 // The line of the token closed, if it
 // is one.
 function line_of
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view closed: optional u64 returns u64
  let token: u64 = closed otherwise
   return 0;
  end otherwise
  let found: lexer.token =
-   program.token_of(edit check,
+   program.token_of(source,
    place: truncate token to nodes.token_id);
  return found.line;
 end function
@@ -1188,22 +1314,28 @@ end function
 // A value: what it closes, and what it
 // names.
 function walk_value
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view start: u64, view count: u64
   fails program.name_error
   recurses walk_depth
  match found.kind
   when nodes.node_kind.call then
-   walk_call(edit check, found, start,
+   walk_call(source, names, edit walk,
+     edit error, found, start,
      count) otherwise fail;
   when nodes.node_kind.path then
-   walk_path(edit check, found, start,
+   walk_path(source, names, edit walk,
+     edit error, found, start,
      count) otherwise fail;
   when nodes.node_kind.some_value,
     nodes.node_kind.conversion then
-   walk_value(edit check,
-     found: program.node_of(edit check,
+   walk_value(source, names, edit walk,
+     edit error,
+     found: program.node_of(source,
      place: found.first), start,
      count) otherwise fail;
   when nodes.node_kind.array_value then
@@ -1212,10 +1344,11 @@ function walk_value
    while not_equal(element,
      nodes.no_node) do
     let here: nodes.node =
-      program.node_of(edit check,
+      program.node_of(source,
       place: element);
-    walk_value(edit check, found: here,
-      start, count) otherwise fail;
+    walk_value(source, names, edit walk,
+      edit error, found: here, start,
+      count) otherwise fail;
     set element to here.next;
    end while
   else
@@ -1224,20 +1357,20 @@ end function
 
 // Whether callee is `and` or `or`.
 function is_either
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view callee: nodes.node returns bool
  if not_equal(callee.first,
    nodes.no_node) then
   return false;
  end if
  let run: program.range =
-   program.bytes_at(edit check,
-   place: program.whole_token(
-   edit check, place: callee.start));
+   program.bytes_at(source,
+   place: program.whole_token(source,
+   place: callee.start));
  return or(
-   program.text_is(edit check, run,
+   program.text_is(source, run,
    word: "and"),
-   program.text_is(edit check, run,
+   program.text_is(source, run,
    word: "or"));
 end function
 
@@ -1245,40 +1378,47 @@ end function
 // `edit` uses it; a region given up
 // takes its slices with it.
 function walk_call
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view start: u64, view count: u64
   fails program.name_error
   recurses walk_depth
  let callee: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
- if is_either(edit check, callee) then
-  walk_either(edit check, callee, start,
+ if is_either(source, callee) then
+  walk_either(source, names, edit walk,
+    edit error, callee, start,
     count) otherwise fail;
   return;
  end if
- if values.is_literal_call(edit check,
-   callee) then
-  walk_arguments(edit check,
+ if values.is_literal_call(source,
+   names, callee) then
+  walk_arguments(source, names,
+    edit walk, edit error,
     first: callee.next, start,
     count) otherwise fail;
   return;
  end if
- walk_path(edit check, found: callee,
-   start, count) otherwise fail;
+ walk_path(source, names, edit walk,
+   edit error, found: callee, start,
+   count) otherwise fail;
  let top: u64 =
-   list_length(items: check.handles);
+   list_length(items: walk.handles);
  let before: u64 =
-   copy_state(edit check, start, count);
+   copy_state(edit walk, start, count);
  mutable argument: nodes.node_id =
    callee.next;
  while not_equal(argument,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: argument);
-  walk_argument(edit check, found: here,
+  walk_argument(source, names,
+    edit walk, edit error, found: here,
     start, count) otherwise fail;
   set argument to here.next;
  end while
@@ -1286,21 +1426,24 @@ function walk_call
  while not_equal(argument,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: argument);
-  check_given(edit check,
-    value: program.node_of(edit check,
+  check_given(source, walk, edit error,
+    value: program.node_of(source,
     place: here.first), start, count,
     before) otherwise fail;
   set argument to here.next;
  end while
- back_to(edit check, entry: top);
+ back_to(edit walk, entry: top);
 end function
 
 // The values of the arguments from
 // first on.
 function walk_arguments
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view first: nodes.node_id,
   view start: u64, view count: u64
   fails program.name_error
@@ -1310,10 +1453,11 @@ function walk_arguments
  while not_equal(argument,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: argument);
-  walk_value(edit check,
-    found: program.node_of(edit check,
+  walk_value(source, names, edit walk,
+    edit error,
+    found: program.node_of(source,
     place: here.first), start,
     count) otherwise fail;
   set argument to here.next;
@@ -1325,7 +1469,10 @@ end function
 // not run, so it must leave every
 // handle as it found it.
 function walk_either
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view callee: nodes.node,
   view start: u64, view count: u64
   fails program.name_error
@@ -1335,34 +1482,36 @@ function walk_either
   return;
  end if
  let first: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: callee.next);
- walk_value(edit check,
-   found: program.node_of(edit check,
+ walk_value(source, names, edit walk,
+   edit error,
+   found: program.node_of(source,
    place: first.first), start,
    count) otherwise fail;
  let top: u64 =
-   list_length(items: check.handles);
+   list_length(items: walk.handles);
  let before: u64 =
-   copy_state(edit check, start, count);
- walk_arguments(edit check,
+   copy_state(edit walk, start, count);
+ walk_arguments(source, names,
+   edit walk, edit error,
    first: first.next, start,
    count) otherwise fail;
  let found: optional u64 =
-   differ(edit check, one: before,
+   differ(walk, one: before,
    other: start, count);
- back_to(edit check, entry: top);
+ back_to(edit walk, entry: top);
  let name: u64 = found otherwise
   return;
  end otherwise
- errors.clear(edit check);
- errors.put_run(edit check,
+ errors.clear(edit error);
+ errors.put_run(source, edit error,
    name: "name",
-   run: program.bytes_at(edit check,
+   run: program.bytes_at(source,
    place: name));
- errors.put_token(edit check,
+ errors.put_token(source, edit error,
    name: "op", place: callee.start);
- errors.stop_at(edit check,
+ errors.stop_at(source, edit error,
    key: "handle_maybe_closed.short_circuit",
    place: callee.start) otherwise fail;
 end function
@@ -1371,16 +1520,19 @@ end function
 // given by `sink` or `edit` is used,
 // and closed by `sink`.
 function walk_argument
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view start: u64, view count: u64
   fails program.name_error
   recurses walk_depth
  let value: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
  let mode: lexer.token =
-   program.token_of(edit check,
+   program.token_of(source,
    place: found.start);
  let keyword: bool =
    equal(mode.kind,
@@ -1401,68 +1553,76 @@ function walk_argument
    equal(value.first, nodes.no_node));
  if and(gives, bare) then
   let entry: optional u64 =
-    find(edit check, start, count,
-    name: program.whole_token(
-    edit check, place: value.start));
+    find(source, walk, start, count,
+    name: program.whole_token(source,
+    place: value.start));
   if is_some(value: entry) then
-   give_up(edit check, entry,
+   give_up(source, edit walk,
+     edit error, entry,
      place: value.start,
      closing) otherwise fail;
    return;
   end if
  end if
- walk_value(edit check, found: value,
-   start, count) otherwise fail;
+ walk_value(source, names, edit walk,
+   edit error, found: value, start,
+   count) otherwise fail;
 end function
 
 // A path: a slice of a region, or a
 // struct holding one, can't be named
 // once the region is gone.
 function walk_path
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view start: u64, view count: u64
   fails program.name_error
   recurses walk_depth
  let root: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: found.start);
  let roots: u64 =
-   list_length(items: check.roots);
+   list_length(items: walk.roots);
  for place in 0 until roots do
-  let source: u64 =
-    region_of(edit check, place,
+  let region_name: u64 =
+    region_of(source, walk, place,
     root) otherwise
    continue;
   end otherwise
   let entry: u64 =
-    find(edit check, start, count,
-    name: source) otherwise
+    find(source, walk, start, count,
+    name: region_name) otherwise
    continue;
   end otherwise
   let closed: optional u64 =
-    closed_at(edit check, entry);
+    closed_at(walk, entry);
   if is_some(value: closed) then
-   report_slice(edit check, found,
-     source, closed) otherwise fail;
+   report_slice(source, walk,
+     edit error, found, region_name,
+     closed) otherwise fail;
   end if
  end for
  mutable part: nodes.node_id =
    found.first;
  while not_equal(part, nodes.no_node) do
   let here: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: part);
   if equal(here.kind,
     nodes.node_kind.index_part) then
-   walk_value(edit check,
-     found: program.node_of(edit check,
+   walk_value(source, names, edit walk,
+     edit error,
+     found: program.node_of(source,
      place: here.first), start,
      count) otherwise fail;
   end if
   if equal(here.kind,
     nodes.node_kind.slice_part) then
-   walk_arguments_plain(edit check,
+   walk_arguments_plain(source, names,
+     edit walk, edit error,
      first: here.first, start,
      count) otherwise fail;
   end if
@@ -1472,7 +1632,10 @@ end function
 
 // The values from first on.
 function walk_arguments_plain
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view first: nodes.node_id,
   view start: u64, view count: u64
   fails program.name_error
@@ -1481,10 +1644,11 @@ function walk_arguments_plain
  while not_equal(value,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: value);
-  walk_value(edit check, found: here,
-    start, count) otherwise fail;
+  walk_value(source, names, edit walk,
+    edit error, found: here, start,
+    count) otherwise fail;
   set value to here.next;
  end while
 end function
@@ -1492,7 +1656,9 @@ end function
 // After a call: a value naming a slice
 // of a region the call gave up.
 function check_given
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view walk: program.walk_part,
+  edit error: program.error_part,
   view value: nodes.node,
   view start: u64, view count: u64,
   view before: u64
@@ -1502,31 +1668,31 @@ function check_given
   return;
  end if
  let root: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: value.start);
  let roots: u64 =
-   list_length(items: check.roots);
+   list_length(items: walk.roots);
  for place in 0 until roots do
-  let source: u64 =
-    region_of(edit check, place,
+  let region_name: u64 =
+    region_of(source, walk, place,
     root) otherwise
    continue;
   end otherwise
   let now: u64 =
-    find(edit check, start, count,
-    name: source) otherwise
+    find(source, walk, start, count,
+    name: region_name) otherwise
    continue;
   end otherwise
   let closed: optional u64 =
-    closed_at(edit check, entry: now);
+    closed_at(walk, entry: now);
   let was: optional u64 =
-    find(edit check, start: before,
-    count, name: source);
+    find(source, walk, start: before,
+    count, name: region_name);
   if and(is_some(value: closed),
-    is_open(edit check,
-    entry: was)) then
-   report_slice(edit check,
-     found: value, source,
+    is_open(walk, entry: was)) then
+   report_slice(source, walk,
+     edit error, found: value,
+     region_name,
      closed) otherwise fail;
   end if
  end for
@@ -1535,64 +1701,65 @@ end function
 // Whether the handle at entry, if
 // there is one, is open: true if not.
 function is_open
-  takes edit check: program.checker,
+  takes view walk: program.walk_part,
   view entry: optional u64 returns bool
  let handle: u64 = entry otherwise
   return true;
  end otherwise
  return not(
-   is_closed(edit check,
-   entry: handle));
+   is_closed(walk, entry: handle));
 end function
 
 // handle_used_after_close.slice, or
 // .holder for a struct, at the path
 // found.
 function report_slice
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view walk: program.walk_part,
+  edit error: program.error_part,
   view found: nodes.node,
-  view source: u64,
+  view region_name: u64,
   view closed: optional u64
   fails program.name_error
- errors.clear(edit check);
- errors.put_token(edit check,
+ errors.clear(edit error);
+ errors.put_token(source, edit error,
    name: "name", place: found.start);
- errors.put_run(edit check,
+ errors.put_run(source, edit error,
    name: "region",
-   run: program.bytes_at(edit check,
-   place: source));
- errors.put_number(edit check,
+   run: program.bytes_at(source,
+   place: region_name));
+ errors.put_number(edit error,
    name: "line",
-   value: line_of(edit check, closed));
+   value: line_of(source, closed));
  let name: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: found.start);
- if is_kind_name(edit check, name,
+ if is_kind_name(source, walk, name,
    kind: program.root_kind.holder_root)
    then
-  errors.stop_at(edit check,
+  errors.stop_at(source, edit error,
     key: "handle_used_after_close.holder",
     place: found.start) otherwise fail;
  end if
- if is_kind_name(edit check, name,
+ if is_kind_name(source, walk, name,
    kind: program.root_kind.list_root)
    then
-  errors.stop_at(edit check,
+  errors.stop_at(source, edit error,
     key: "handle_used_after_close.list",
     place: found.start) otherwise fail;
  end if
- errors.stop_at(edit check,
+ errors.stop_at(source, edit error,
    key: "handle_used_after_close.slice",
    place: found.start) otherwise fail;
 end function
 
 // The root at place.
 function root_at
-  takes edit check: program.checker,
+  takes view walk: program.walk_part,
   view place: u64
   returns program.region_root
  let found: program.region_root =
-   check.roots at place otherwise
+   walk.roots at place otherwise
   trap(
     reason: "the roots have no such place");
  end otherwise
@@ -1602,17 +1769,18 @@ end function
 // The region of the root at place, if
 // it is one of name's.
 function region_of
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view walk: program.walk_part,
   view place: u64, view root: u64
   returns optional u64
  let found: program.region_root =
-   root_at(edit check, place);
+   root_at(walk, place);
  let name: u64 = found.name otherwise
   return none;
  end otherwise
  if not(
-   program.same_name(edit check,
-   one: name, other: root)) then
+   program.same_name(source, one: name,
+   other: root)) then
   return none;
  end if
  return some found.region;
@@ -1622,19 +1790,20 @@ end function
 // struct that holds a region's slice,
 // or a list.
 function is_kind_name
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view walk: program.walk_part,
   view name: u64,
   view kind: program.root_kind
   returns bool
  let roots: u64 =
-   list_length(items: check.roots);
+   list_length(items: walk.roots);
  for place in 0 until roots do
-  let source: optional u64 =
-    region_of(edit check, place,
+  let region_name: optional u64 =
+    region_of(source, walk, place,
     root: name);
   let found: program.region_root =
-    root_at(edit check, place);
-  if and(is_some(value: source),
+    root_at(walk, place);
+  if and(is_some(value: region_name),
     equal(found.kind, kind)) then
    return true;
   end if
@@ -1644,16 +1813,17 @@ end function
 
 // Forgets the regions of name.
 function forget
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit walk: program.walk_part,
   view name: u64
  let roots: u64 =
-   list_length(items: check.roots);
+   list_length(items: walk.roots);
  for place in 0 until roots do
-  let source: optional u64 =
-    region_of(edit check, place,
+  let region_name: optional u64 =
+    region_of(source, walk, place,
     root: name);
-  if is_some(value: source) then
-   set name of check.roots at place to
+  if is_some(value: region_name) then
+   set name of walk.roots at place to
      none;
   end if
  end for
@@ -1661,14 +1831,14 @@ end function
 
 // Adds region as one of name's.
 function add_root
-  takes edit check: program.checker,
-  view name: u64, view source: u64,
+  takes edit walk: program.walk_part,
+  view name: u64, view region_name: u64,
   view kind: program.root_kind
  let made: program.region_root =
    make program.region_root(
-   name: some name, region: source,
+   name: some name, region: region_name,
    kind);
- list_add(edit items: check.roots,
+ list_add(edit items: walk.roots,
    value: made) otherwise
   trap(reason: "no memory for a root");
  end otherwise
@@ -1679,19 +1849,21 @@ end function
 // a `let` slice of one, or a struct
 // made with one.
 function keep_roots
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit walk: program.walk_part,
   view found: nodes.node,
   view value: nodes.node,
   view changing: bool
  let name: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: found.name);
  if equal(value.kind,
    nodes.node_kind.path) then
   if not(changing) then
-   keep_viewed(edit check, name,
-     viewed: program.whole_token(
-     edit check, place: value.start));
+   keep_viewed(source, edit walk, name,
+     viewed: program.whole_token(source,
+     place: value.start));
   end if
   return;
  end if
@@ -1700,11 +1872,11 @@ function keep_roots
   return;
  end if
  let callee: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: value.first);
- if values.is_literal_call(edit check,
-   callee) then
-  keep_holder(edit check, name,
+ if values.is_literal_call(source,
+   names, callee) then
+  keep_holder(source, edit walk, name,
     first: callee.next);
   return;
  end if
@@ -1716,64 +1888,64 @@ function keep_roots
   return;
  end if
  let run: program.range =
-   program.bytes_at(edit check,
-   place: program.whole_token(
-   edit check, place: callee.start));
+   program.bytes_at(source,
+   place: program.whole_token(source,
+   place: callee.start));
  mutable kind: program.root_kind =
    program.root_kind.slice_root;
- if program.text_is(edit check, run,
+ if program.text_is(source, run,
    word: "list_create") then
   set kind to
     program.root_kind.list_root;
  else_if not(
-   program.text_is(edit check, run,
+   program.text_is(source, run,
    word: "region_take")) then
   return;
  end if
  let argument: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: callee.next);
  let given: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: argument.first);
  if not_equal(given.kind,
    nodes.node_kind.path) then
   return;
  end if
- forget(edit check, name);
- add_root(edit check, name,
-   source: program.whole_token(
-   edit check, place: given.start),
-   kind);
+ forget(source, edit walk, name);
+ add_root(edit walk, name,
+   region_name: program.whole_token(
+   source, place: given.start), kind);
 end function
 
 // A `let` of a path: a slice of a
 // region's slice is that region's too.
 function keep_viewed
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit walk: program.walk_part,
   view name: u64, view viewed: u64
  let roots: u64 =
-   list_length(items: check.roots);
+   list_length(items: walk.roots);
  mutable some_found: bool = false;
  for place in 0 until roots do
-  let source: optional u64 =
-    region_of(edit check, place,
+  let region_name: optional u64 =
+    region_of(source, walk, place,
     root: viewed);
-  if is_some(value: source) then
+  if is_some(value: region_name) then
    set some_found to true;
   end if
  end for
  if not(some_found) then
   return;
  end if
- forget(edit check, name);
+ forget(source, edit walk, name);
  for place in 0 until roots do
-  let source: u64 =
-    region_of(edit check, place,
+  let region_name: u64 =
+    region_of(source, walk, place,
     root: viewed) otherwise
    continue;
   end otherwise
-  add_root(edit check, name, source,
+  add_root(edit walk, name, region_name,
     kind: program.root_kind.slice_root);
  end for
 end function
@@ -1782,29 +1954,30 @@ end function
 // from first on holds the regions of
 // the slices passed to it.
 function keep_holder
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit walk: program.walk_part,
   view name: u64,
   view first: nodes.node_id
- forget(edit check, name);
+ forget(source, edit walk, name);
  let roots: u64 =
-   list_length(items: check.roots);
+   list_length(items: walk.roots);
  mutable argument: nodes.node_id =
    first;
  while not_equal(argument,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: argument);
   let given: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: here.first);
   if equal(given.kind,
     nodes.node_kind.path) then
    let root: u64 =
-     program.whole_token(edit check,
+     program.whole_token(source,
      place: given.start);
-   keep_held(edit check, name, root,
-     roots);
+   keep_held(source, edit walk, name,
+     root, roots);
   end if
   set argument to here.next;
  end while
@@ -1814,19 +1987,22 @@ end function
 // first roots, to name's as a holder's,
 // once.
 function keep_held
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit walk: program.walk_part,
   view name: u64, view root: u64,
   view roots: u64
  for place in 0 until roots do
-  let source: u64 =
-    region_of(edit check, place,
+  let region_name: u64 =
+    region_of(source, walk, place,
     root) otherwise
    continue;
   end otherwise
   if not(
-    has_region(edit check, first: roots,
-    name, source)) then
-   add_root(edit check, name, source,
+    has_region(source, walk,
+    first: roots, name,
+    region_name)) then
+   add_root(edit walk, name,
+     region_name,
      kind: program.root_kind.holder_root);
   end if
  end for
@@ -1835,19 +2011,20 @@ end function
 // Whether a root from first on gives
 // name region.
 function has_region
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view walk: program.walk_part,
   view first: u64, view name: u64,
-  view source: u64 returns bool
+  view region_name: u64 returns bool
  let roots: u64 =
-   list_length(items: check.roots);
+   list_length(items: walk.roots);
  for place in first until roots do
   let found: u64 =
-    region_of(edit check, place,
+    region_of(source, walk, place,
     root: name) otherwise
    continue;
   end otherwise
-  if program.same_name(edit check,
-    one: found, other: source) then
+  if program.same_name(source,
+    one: found, other: region_name) then
    return true;
   end if
  end for

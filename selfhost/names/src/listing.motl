@@ -13,60 +13,61 @@ use types;
 
 // Prints the listing of every module.
 public function print_table
-  takes edit check: program.checker
- for place in 0 until check.module_count
+  takes edit source: program.source_part,
+  view names: program.name_part
+ for place in 0 until source.module_count
    do
-  set check.module to place;
-  print_module(edit check);
+  set source.module to place;
+  print_module(source, names);
  end for
 end function
 
 // The module being checked.
 function print_module
-  takes edit check: program.checker
+  takes view source: program.source_part,
+  view names: program.name_part
  let here: program.module =
-   program.current(edit check);
+   program.current(source);
  let own: program.range =
-   program.own_items(edit check);
+   program.own_items(source, names);
  print(text: "module ");
  print_bytes(
-   bytes: check.paths from here.path.first until here.path.last);
+   bytes: source.paths from here.path.first until here.path.last);
  print(text: "\n");
  for place in own.first until own.last
    do
   let item: program.item =
-    program.item_at(edit check, place);
-  print_item(edit check, item);
+    program.item_at(names, place);
+  print_item(source, names, item);
  end for
 end function
 
 // An item, then its fields and
 // variants.
 function print_item
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view item: program.item
  if equal(item.kind,
    nodes.node_kind.test_item) then
   return;
  end if
  let found: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: item.node);
- print_place(edit check,
-   place: found.name);
+ print_place(source, place: found.name);
  print_bytes(
    bytes: program.kind_word(
    kind: item.kind));
- print_name(edit check,
-   place: found.name);
+ print_name(source, place: found.name);
  if equal(item.kind,
    nodes.node_kind.struct_item) then
-  print_fields(edit check,
+  print_fields(source, names,
     first: found.first);
  end if
  if equal(item.kind,
    nodes.node_kind.choice_item) then
-  print_variants(edit check,
+  print_variants(source, names,
     first: found.first);
  end if
 end function
@@ -74,20 +75,20 @@ end function
 // The variants from first on, each
 // with its fields.
 function print_variants
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view first: nodes.node_id
  mutable variant: nodes.node_id = first;
  while not_equal(variant,
    nodes.no_node) do
   let found: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: variant);
-  print_place(edit check,
+  print_place(source,
     place: found.name);
   print(text: "variant");
-  print_name(edit check,
-    place: found.name);
-  print_fields(edit check,
+  print_name(source, place: found.name);
+  print_fields(source, names,
     first: found.first);
   set variant to found.next;
  end while
@@ -96,20 +97,20 @@ end function
 // The fields from first on, each with
 // the types it names.
 function print_fields
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view first: nodes.node_id
  mutable field: nodes.node_id = first;
  while not_equal(field,
    nodes.no_node) do
   let found: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: field);
-  print_place(edit check,
+  print_place(source,
     place: found.name);
   print(text: "field");
-  print_name(edit check,
-    place: found.name);
-  print_type(edit check,
+  print_name(source, place: found.name);
+  print_type(source, names,
     node: found.last);
   set field to found.next;
  end while
@@ -119,50 +120,51 @@ end function
 // `type NAME built-in`, or the item
 // it means.
 function print_type
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view node: nodes.node_id
  mutable inner: nodes.node_id = node;
  mutable found: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: inner);
  while not_equal(found.kind,
    nodes.node_kind.named_type) do
   set inner to found.last;
-  set found to program.node_of(
-    edit check, place: inner);
+  set found to program.node_of(source,
+    place: inner);
  end while
- print_place(edit check,
+ print_place(source,
    place: found.start);
  print(text: "type ");
- print_token(edit check,
+ print_token(source,
    place: found.start);
  let whole: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: found.start);
  let item: u64 =
-   types.type_item(edit check,
+   types.type_item(source, names,
    name: whole);
  if equal(item, program.none_here) then
   print(text: " built-in\n");
   return;
  end if
  let here: program.module =
-   program.current(edit check);
+   program.current(source);
  print(text: " ");
  print_bytes(
-   bytes: check.paths from here.path.first until here.path.last);
+   bytes: source.paths from here.path.first until here.path.last);
  print(text: ".");
- print_token(edit check,
+ print_token(source,
    place: found.start);
  print(text: "\n");
 end function
 
 // `LINE:COLUMN ` of token place.
 function print_place
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view place: nodes.token_id
  let found: lexer.token =
-   program.token_of(edit check, place);
+   program.token_of(source, place);
  print_u64(value: found.line);
  print(text: ":");
  print_u64(value: found.column);
@@ -172,23 +174,22 @@ end function
 // A space, the name at token place,
 // and the line's end.
 function print_name
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view place: nodes.token_id
  print(text: " ");
- print_token(edit check, place);
+ print_token(source, place);
  print(text: "\n");
 end function
 
 // The name at token place.
 function print_token
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view place: nodes.token_id
  let whole: u64 =
-   program.whole_token(edit check,
-   place);
+   program.whole_token(source, place);
  let run: program.range =
-   program.bytes_at(edit check,
+   program.bytes_at(source,
    place: whole);
  print_bytes(
-   bytes: check.text from run.first until run.last);
+   bytes: source.text from run.first until run.last);
 end function

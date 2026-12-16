@@ -22,69 +22,77 @@ constant type_depth: u64 = 201;
 
 // Adds type's text to the values.
 public function put_type
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
+  edit error: program.error_part,
   view type: u64 recurses type_depth
  let found: program.type_entry =
-   store.entry_of(edit check, type);
+   store.entry_of(types, type);
  match found.form
   when program.type_form.array_form then
-   errors.put_bytes(edit check,
+   errors.put_bytes(edit error,
      bytes: "array ");
-   errors.put_digits(edit check,
+   errors.put_digits(edit error,
      value: found.size);
-   errors.put_bytes(edit check,
+   errors.put_bytes(edit error,
      bytes: " of ");
   when program.type_form.slice_form then
-   errors.put_bytes(edit check,
+   errors.put_bytes(edit error,
      bytes: "slice of ");
   when program.type_form.optional_form
     then
-   errors.put_bytes(edit check,
+   errors.put_bytes(edit error,
      bytes: "optional ");
   when program.type_form.queue_form then
-   errors.put_bytes(edit check,
+   errors.put_bytes(edit error,
      bytes: "queue of ");
   when program.type_form.table_form then
-   errors.put_bytes(edit check,
+   errors.put_bytes(edit error,
      bytes: "table of ");
   when program.type_form.list_form then
-   errors.put_bytes(edit check,
+   errors.put_bytes(edit error,
      bytes: "list of ");
   else
-   put_plain(edit check, found);
+   put_plain(source, names, edit error,
+     found);
    return;
  end match
- put_type(edit check,
-   type: found.inner);
+ put_type(source, names, types,
+   edit error, type: found.inner);
 end function
 
 // Adds the text of a type with nothing
 // inside it.
 function put_plain
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view found: program.type_entry
  match found.form
   when program.type_form.integer then
-   put_word(edit check,
+   put_word(edit error,
      entries: store.integer_names,
      place: found.size);
   when program.type_form.float then
-   errors.put_byte(edit check,
+   errors.put_byte(edit error,
      letter: 'f');
-   errors.put_digits(edit check,
+   errors.put_digits(edit error,
      value: found.size);
   when program.type_form.handle then
-   put_word(edit check,
+   put_word(edit error,
      entries: language.handle_names,
      place: found.size);
   when program.type_form.struct_form,
     program.type_form.choice_form,
     program.type_form.number_form then
-   put_named(edit check, found);
+   put_named(source, names, edit error,
+     found);
   when program.type_form.data then
-   put_data(edit check, found);
+   put_data(source, names, edit error,
+     found);
   else
-   put_kind(edit check,
+   put_kind(edit error,
      form: found.form);
  end match
 end function
@@ -92,32 +100,32 @@ end function
 // The text of a type that is a kind:
 // bool, void, a literal's or unknown.
 function put_kind
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view form: program.type_form
  match form
   when program.type_form.truth then
-   errors.put_bytes(edit check,
+   errors.put_bytes(edit error,
      bytes: "bool");
   when program.type_form.nothing then
-   errors.put_bytes(edit check,
+   errors.put_bytes(edit error,
      bytes: "void");
   when program.type_form.text then
-   errors.put_bytes(edit check,
+   errors.put_bytes(edit error,
      bytes: "a string");
   when program.type_form.whole then
-   errors.put_bytes(edit check,
+   errors.put_bytes(edit error,
      bytes: "a whole number");
   when program.type_form.fraction then
-   errors.put_bytes(edit check,
+   errors.put_bytes(edit error,
      bytes: "a float");
   when program.type_form.none_value then
-   errors.put_bytes(edit check,
+   errors.put_bytes(edit error,
      bytes: "none");
   when program.type_form.filled then
-   errors.put_bytes(edit check,
+   errors.put_bytes(edit error,
      bytes: "an array");
   else
-   errors.put_bytes(edit check,
+   errors.put_bytes(edit error,
      bytes: "unknown");
  end match
 end function
@@ -125,21 +133,23 @@ end function
 // A struct, a choice or a number type:
 // its item's name, or a built-in one's.
 function put_named
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view found: program.type_entry
  if not_equal(found.item,
    program.none_here) then
-  shown.put_item(edit check,
-    place: found.item);
+  shown.put_item(source, names,
+    edit error, place: found.item);
   return;
  end if
  if equal(found.form,
    program.type_form.struct_form) then
-  errors.put_bytes(edit check,
+  errors.put_bytes(edit error,
     bytes: "midi_message");
   return;
  end if
- put_word(edit check,
+ put_word(edit error,
    entries: language.choice_names,
    place: found.size);
 end function
@@ -147,32 +157,35 @@ end function
 // A variant's data: its choice and its
 // name, `sound.kick`.
 function put_data
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view found: program.type_entry
- shown.put_item(edit check,
-   place: found.item);
- errors.put_byte(edit check,
+ shown.put_item(source, names,
+   edit error, place: found.item);
+ errors.put_byte(edit error,
    letter: '.');
  let item: program.item =
-   program.item_at(edit check,
+   program.item_at(names,
    place: found.item);
  let variant: nodes.node =
-   named.node_of(edit check,
+   named.node_of(source,
    owner: item.module,
    place: truncate found.size to nodes.node_id);
  let whole: u64 =
-   named.token_in(edit check,
+   named.token_in(source,
    owner: item.module,
    place: variant.name);
  let run: program.range =
-   program.bytes_at(edit check,
+   program.bytes_at(source,
    place: whole);
- errors.put_run_bytes(edit check, run);
+ errors.put_run_bytes(source,
+   edit error, run);
 end function
 
 // Adds word number place of list.
 public function put_word
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view entries: slice of u8,
   view place: u64
  let first: u64 =
@@ -180,7 +193,7 @@ public function put_word
  let last: u64 =
    words.word_end(entries,
    start: first);
- errors.put_bytes(edit check,
+ errors.put_bytes(edit error,
    bytes: entries from first until last);
 end function
 
@@ -188,21 +201,25 @@ end function
 // messages show it, in backticks but
 // for a literal's kind in words.
 public function put_shown
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
+  edit error: program.error_part,
   view name: slice of u8, view type: u64
  let in_words: bool =
    is_kind_word(type);
- errors.begin_value(edit check, name);
+ errors.begin_value(edit error, name);
  if not(in_words) then
-  errors.put_bytes(edit check,
+  errors.put_bytes(edit error,
     bytes: "`");
  end if
- put_type(edit check, type);
+ put_type(source, names, types,
+   edit error, type);
  if not(in_words) then
-  errors.put_bytes(edit check,
+  errors.put_bytes(edit error,
     bytes: "`");
  end if
- errors.end_value(edit check);
+ errors.end_value(edit error);
 end function
 
 // Whether type is shown in words, with

@@ -22,58 +22,67 @@ constant type_depth: u64 = 201;
 
 // Adds a value: the type, in backticks.
 public function put_quoted
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view name: slice of u8,
   view type: program.value_type
- errors.begin_value(edit check, name);
- errors.put_bytes(edit check,
+ errors.begin_value(edit error, name);
+ errors.put_bytes(edit error,
    bytes: "`");
- put_bare(edit check, type);
- errors.put_bytes(edit check,
+ put_bare(source, names, edit error,
+   type);
+ errors.put_bytes(edit error,
    bytes: "`");
- errors.end_value(edit check);
+ errors.end_value(edit error);
 end function
 
 // Adds a value: the type, without
 // backticks.
 public function put_plain
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view name: slice of u8,
   view type: program.value_type
- errors.begin_value(edit check, name);
- put_bare(edit check, type);
- errors.end_value(edit check);
+ errors.begin_value(edit error, name);
+ put_bare(source, names, edit error,
+   type);
+ errors.end_value(edit error);
 end function
 
 // Adds the type's text to the values.
 public function put_bare
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view type: program.value_type
  match type.shape
   when program.shape.written then
-   put_written(edit check,
-     owner: type.module,
+   put_written(source, names,
+     edit error, owner: type.module,
      node: type.node);
   when program.shape.item then
-   put_item(edit check,
+   put_item(source, names, edit error,
      place: convert type.node to u64);
   when program.shape.data then
-   put_data(edit check, type);
+   put_data(source, names, edit error,
+     type);
   when program.shape.built_in then
-   put_choice(edit check,
+   put_choice(edit error,
      index: type.module);
   when program.shape.message then
-   errors.put_bytes(edit check,
+   errors.put_bytes(edit error,
      bytes: "midi_message");
   else
-   errors.put_bytes(edit check,
+   errors.put_bytes(edit error,
      bytes: "unknown");
  end match
 end function
 
 // The built-in choice number index.
 function put_choice
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view index: u64
  let first: u64 =
    words.word_start(
@@ -83,148 +92,165 @@ function put_choice
    words.word_end(
    entries: language.choice_names,
    start: first);
- errors.put_bytes(edit check,
+ errors.put_bytes(edit error,
    bytes: language.choice_names from first until last);
 end function
 
 // The type written at node of module
 // owner.
 function put_written
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view owner: u64,
   view node: nodes.node_id
   recurses type_depth
  let found: nodes.node =
-   named.node_of(edit check, owner,
+   named.node_of(source, owner,
    place: node);
  match found.kind
   when nodes.node_kind.named_type then
-   put_named(edit check, owner, found);
+   put_named(source, names, edit error,
+     owner, found);
    return;
   when nodes.node_kind.optional_type,
     nodes.node_kind.slice_type,
     nodes.node_kind.queue_type,
     nodes.node_kind.table_type,
     nodes.node_kind.list_type then
-   errors.put_bytes(edit check,
+   errors.put_bytes(edit error,
      bytes: program.type_word(
      kind: found.kind));
   else
-   put_size(edit check, owner, found);
+   put_size(source, edit error, owner,
+     found);
  end match
- put_written(edit check, owner,
-   node: found.last);
+ put_written(source, names, edit error,
+   owner, node: found.last);
 end function
 
 // `array N of `, its size without `_`.
 function put_size
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view owner: u64,
   view found: nodes.node
- errors.put_bytes(edit check,
+ errors.put_bytes(edit error,
    bytes: "array ");
  let whole: u64 =
-   named.token_in(edit check, owner,
+   named.token_in(source, owner,
    place: found.name);
  let run: program.range =
-   program.bytes_at(edit check,
+   program.bytes_at(source,
    place: whole);
  for place in run.first until run.last
    do
   let letter: u8 =
-    check.text at place otherwise
+    source.text at place otherwise
    trap(
      reason: "the text has no such byte");
   end otherwise
   if not_equal(letter, '_') then
-   errors.put_byte(edit check, letter);
+   errors.put_byte(edit error, letter);
   end if
  end for
- errors.put_bytes(edit check,
+ errors.put_bytes(edit error,
    bytes: " of ");
 end function
 
 // A named type: the item it names, or
 // a built-in type's name.
 function put_named
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view owner: u64,
   view found: nodes.node
  let item: u64 =
-   typing.type_item(edit check, owner,
-   found);
+   typing.type_item(source, names,
+   owner, found);
  if not_equal(item,
    program.none_here) then
-  put_item(edit check, place: item);
+  put_item(source, names, edit error,
+    place: item);
   return;
  end if
  let whole: u64 =
-   named.token_in(edit check, owner,
+   named.token_in(source, owner,
    place: found.start);
  let run: program.range =
-   program.bytes_at(edit check,
+   program.bytes_at(source,
    place: whole);
- errors.put_run_bytes(edit check, run);
+ errors.put_run_bytes(source,
+   edit error, run);
 end function
 
 // Item place's name, with the name of
 // its module when it is another's.
 public function put_item
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view place: u64
  let found: program.item =
-   program.item_at(edit check, place);
- put_owner(edit check,
+   program.item_at(names, place);
+ put_owner(source, names, edit error,
    owner: found.module);
  let whole: u64 =
-   named.token_in(edit check,
+   named.token_in(source,
    owner: found.module,
    place: found.name);
  let run: program.range =
-   program.bytes_at(edit check,
+   program.bytes_at(source,
    place: whole);
- errors.put_run_bytes(edit check, run);
+ errors.put_run_bytes(source,
+   edit error, run);
 end function
 
 // A variant's data: its choice and its
 // name, `sound.kick`.
 function put_data
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view type: program.value_type
  let owner_choice: u64 =
-   choice_of_variant(edit check, type);
- put_item(edit check,
+   choice_of_variant(source, names,
+   type);
+ put_item(source, names, edit error,
    place: owner_choice);
- errors.put_bytes(edit check,
+ errors.put_bytes(edit error,
    bytes: ".");
  let variant: nodes.node =
-   named.node_of(edit check,
+   named.node_of(source,
    owner: type.module,
    place: type.node);
  let whole: u64 =
-   named.token_in(edit check,
+   named.token_in(source,
    owner: type.module,
    place: variant.name);
  let run: program.range =
-   program.bytes_at(edit check,
+   program.bytes_at(source,
    place: whole);
- errors.put_run_bytes(edit check, run);
+ errors.put_run_bytes(source,
+   edit error, run);
 end function
 
 // The choice item whose variant is the
 // data of type.
 public function choice_of_variant
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view type: program.value_type
   returns u64
  let own: program.range =
-   named.items_of(edit check,
+   named.items_of(names,
    owner: type.module);
  for place in own.first until own.last
    do
   let found: program.item =
-    program.item_at(edit check, place);
-  if holds_variant(edit check, found,
+    program.item_at(names, place);
+  if holds_variant(source, found,
     variant: type.node) then
    return place;
   end if
@@ -235,7 +261,7 @@ end function
 // Whether item found is a choice with
 // the variant node given.
 function holds_variant
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view found: program.item,
   view variant: nodes.node_id
   returns bool
@@ -244,7 +270,7 @@ function holds_variant
   return false;
  end if
  let owner_choice: nodes.node =
-   named.node_of(edit check,
+   named.node_of(source,
    owner: found.module,
    place: found.node);
  mutable here: nodes.node_id =
@@ -254,7 +280,7 @@ function holds_variant
    return true;
   end if
   let next: nodes.node =
-    named.node_of(edit check,
+    named.node_of(source,
     owner: found.module, place: here);
   set here to next.next;
  end while
@@ -267,28 +293,31 @@ end function
 // `use` line, the first by name; else
 // the last part of its path.
 public function put_owner
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view owner: u64
- if equal(owner, check.module) then
+ if equal(owner, source.module) then
   return;
  end if
  let link: u64 =
-   first_link(edit check, owner);
+   first_link(source, names, owner);
  if not_equal(link,
    program.none_here) then
   let found: program.link =
-    named.link_at(edit check,
-    place: link);
+    named.link_at(names, place: link);
   let run: program.range =
-    program.bytes_at(edit check,
+    program.bytes_at(source,
     place: found.name);
-  errors.put_run_bytes(edit check, run);
-  errors.put_bytes(edit check,
+  errors.put_run_bytes(source,
+    edit error, run);
+  errors.put_bytes(edit error,
     bytes: ".");
   return;
  end if
- put_last_part(edit check, owner);
- errors.put_bytes(edit check,
+ put_last_part(source, edit error,
+   owner);
+ errors.put_bytes(edit error,
    bytes: ".");
 end function
 
@@ -296,19 +325,20 @@ end function
 // checked that means owner, the first
 // by name, or none_here.
 function first_link
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view owner: u64 returns u64
  mutable best: u64 = program.none_here;
  for place in 0 until list_length(
-   items: check.links) do
+   items: names.links) do
   let found: program.link =
-    named.link_at(edit check, place);
+    named.link_at(names, place);
   let own_link: bool =
-    equal(found.module, check.module);
+    equal(found.module, source.module);
   let to_owner: bool =
     equal(found.target, owner);
   let earlier: bool =
-    earlier_name(edit check, place,
+    earlier_name(source, names, place,
     best);
   if and(own_link,
     and(to_owner, earlier)) then
@@ -322,31 +352,31 @@ end function
 // before link best's, or there is no
 // best yet.
 function earlier_name
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view place: u64, view best: u64
   returns bool
  if equal(best, program.none_here) then
   return true;
  end if
  let one: program.link =
-   named.link_at(edit check, place);
+   named.link_at(names, place);
  let other: program.link =
-   named.link_at(edit check,
-   place: best);
+   named.link_at(names, place: best);
  let left: program.range =
-   program.bytes_at(edit check,
+   program.bytes_at(source,
    place: one.name);
  let right: program.range =
-   program.bytes_at(edit check,
+   program.bytes_at(source,
    place: other.name);
- return text_before(edit check, left,
+ return text_before(source, left,
    right);
 end function
 
 // Whether the bytes of left come before
 // those of right.
 public function text_before
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view left: program.range,
   view right: program.range returns bool
  let one: u64 =
@@ -356,12 +386,12 @@ public function text_before
  for index in 0 until minimum(one,
    other) do
   let one_letter: u8 =
-    check.text at add(left.first,
+    source.text at add(left.first,
     index) otherwise
    return false;
   end otherwise
   let other_letter: u8 =
-    check.text at add(right.first,
+    source.text at add(right.first,
     index) otherwise
    return false;
   end otherwise
@@ -376,16 +406,17 @@ end function
 
 // The last part of module owner's path.
 function put_last_part
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view owner: u64
  let here: program.module =
-   program.module_at(edit check,
+   program.module_at(source,
    place: owner);
  mutable first: u64 = here.path.first;
  for place in here.path.first until here.path.last
    do
   let letter: u8 =
-    check.paths at place otherwise
+    source.paths at place otherwise
    trap(
      reason: "the paths have no such byte");
   end otherwise
@@ -393,41 +424,43 @@ function put_last_part
    set first to add(place, 1);
   end if
  end for
- errors.put_path_bytes(edit check,
-   first, last: here.path.last);
+ errors.put_path_bytes(source,
+   edit error, first,
+   last: here.path.last);
 end function
 
 // Adds a value: the names of the nodes
 // from first on, of module owner, each
 // in backticks, the last after `and`.
 public function put_names
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view name: slice of u8,
   view owner: u64,
   view first: nodes.node_id
- errors.begin_value(edit check, name);
+ errors.begin_value(edit error, name);
  mutable here: nodes.node_id = first;
  while not_equal(here, nodes.no_node) do
   let found: nodes.node =
-    named.node_of(edit check, owner,
+    named.node_of(source, owner,
     place: here);
-  put_between(edit check, here, first,
+  put_between(edit error, here, first,
     next: found.next);
   let whole: u64 =
-    named.token_in(edit check, owner,
+    named.token_in(source, owner,
     place: found.name);
-  put_quoted_run(edit check,
+  put_quoted_run(source, edit error,
     place: whole);
   set here to found.next;
  end while
- errors.end_value(edit check);
+ errors.end_value(edit error);
 end function
 
 // What goes before a name of a list:
 // nothing for the first, `and` for the
 // last, else a comma.
 function put_between
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view here: nodes.node_id,
   view first: nodes.node_id,
   view next: nodes.node_id
@@ -435,25 +468,27 @@ function put_between
   return;
  end if
  if equal(next, nodes.no_node) then
-  errors.put_bytes(edit check,
+  errors.put_bytes(edit error,
     bytes: " and ");
   return;
  end if
- errors.put_bytes(edit check,
+ errors.put_bytes(edit error,
    bytes: ", ");
 end function
 
 // The name at token place of the whole
 // program, in backticks.
 function put_quoted_run
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view place: u64
  let run: program.range =
-   program.bytes_at(edit check, place);
- errors.put_bytes(edit check,
+   program.bytes_at(source, place);
+ errors.put_bytes(edit error,
    bytes: "`");
- errors.put_run_bytes(edit check, run);
- errors.put_bytes(edit check,
+ errors.put_run_bytes(source,
+   edit error, run);
+ errors.put_bytes(edit error,
    bytes: "`");
 end function
 
@@ -461,41 +496,41 @@ end function
 // word first until word last, each in
 // backticks, the last after `and`.
 public function put_words
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view name: slice of u8,
   view entries: slice of u8,
   view first: u64, view last: u64
- errors.begin_value(edit check, name);
+ errors.begin_value(edit error, name);
  for place in first until last do
   if greater(place, first) then
-   put_word_between(edit check, place,
+   put_word_between(edit error, place,
      last);
   end if
   let start: u64 =
     words.word_start(entries, place);
   let after: u64 =
     words.word_end(entries, start);
-  errors.put_bytes(edit check,
+  errors.put_bytes(edit error,
     bytes: "`");
-  errors.put_bytes(edit check,
+  errors.put_bytes(edit error,
     bytes: entries from start until after);
-  errors.put_bytes(edit check,
+  errors.put_bytes(edit error,
     bytes: "`");
  end for
- errors.end_value(edit check);
+ errors.end_value(edit error);
 end function
 
 // `and` before the last word, else a
 // comma.
 function put_word_between
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view place: u64, view last: u64
  if equal(add(place, 1), last) then
-  errors.put_bytes(edit check,
+  errors.put_bytes(edit error,
     bytes: " and ");
   return;
  end if
- errors.put_bytes(edit check,
+ errors.put_bytes(edit error,
    bytes: ", ");
 end function
 
@@ -505,15 +540,16 @@ end function
 // between two tokens, but none around
 // a dot.
 public function put_tokens
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view name: slice of u8,
   view owner: u64,
   view first: nodes.token_id,
   view last: nodes.token_id
- errors.begin_value(edit check, name);
- put_token_text(edit check, owner,
-   first, last);
- errors.end_value(edit check);
+ errors.begin_value(edit error, name);
+ put_token_text(source, edit error,
+   owner, first, last);
+ errors.end_value(edit error);
 end function
 
 // Adds to the value begun the text of
@@ -521,42 +557,45 @@ end function
 // through last, as put_tokens writes
 // it.
 public function put_token_text
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view owner: u64,
   view first: nodes.token_id,
   view last: nodes.token_id
  let start: u64 =
-   named.token_in(edit check, owner,
+   named.token_in(source, owner,
    place: first);
  let after: u64 =
-   named.token_in(edit check, owner,
+   named.token_in(source, owner,
    place: last);
  for place in start until add(after,
    1) do
   if greater(place, start) then
-   put_space(edit check, place);
+   put_space(source, edit error, place);
   end if
   let run: program.range =
-    program.bytes_at(edit check, place);
-  errors.put_run_bytes(edit check, run);
+    program.bytes_at(source, place);
+  errors.put_run_bytes(source,
+    edit error, run);
  end for
 end function
 
 // A space before token place, unless
 // it or the token before it is a dot.
 function put_space
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view place: u64
  let here: lexer.token =
-   program.token_at(edit check, place);
+   program.token_at(source, place);
  let before: lexer.token =
-   program.token_at(edit check,
+   program.token_at(source,
    place: subtract(place, 1));
  if or(is_dot(token: here),
    is_dot(token: before)) then
   return;
  end if
- errors.put_bytes(edit check,
+ errors.put_bytes(edit error,
    bytes: " ");
 end function
 
@@ -574,12 +613,12 @@ end function
 // The last token of the type at node of
 // module owner.
 public function type_end
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view owner: u64,
   view node: nodes.node_id
   returns nodes.token_id
  mutable found: nodes.node =
-   named.node_of(edit check, owner,
+   named.node_of(source, owner,
    place: node);
  while not_equal(found.kind,
    nodes.node_kind.named_type) do
@@ -587,7 +626,7 @@ public function type_end
     nodes.no_node) then
    return found.start;
   end if
-  set found to named.node_of(edit check,
+  set found to named.node_of(source,
     owner, place: found.last);
  end while
  if equal(found.name,
@@ -600,15 +639,16 @@ end function
 // Adds a value: the type at node of
 // module owner as written.
 public function put_type_text
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view name: slice of u8,
   view owner: u64,
   view node: nodes.node_id
  let found: nodes.node =
-   named.node_of(edit check, owner,
+   named.node_of(source, owner,
    place: node);
  let last: nodes.token_id =
-   type_end(edit check, owner, node);
- put_tokens(edit check, name, owner,
-   first: found.start, last);
+   type_end(source, owner, node);
+ put_tokens(source, edit error, name,
+   owner, first: found.start, last);
 end function

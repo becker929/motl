@@ -20,35 +20,43 @@ use wants;
 // Step 5 for item place of the module
 // being checked.
 public function check_item_at
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view place: u64
   fails program.name_error
  let item: program.item =
-   program.item_at(edit check, place);
+   program.item_at(names, place);
  let found: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: item.node);
- check_item(edit check,
-   found) otherwise fail;
+ check_item(source, names, edit types,
+   edit error, found) otherwise fail;
 end function
 
 // One item of step 5.
 function check_item
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view found: nodes.node
   fails program.name_error
  match found.kind
   when nodes.node_kind.struct_item then
    let place: places.type_place =
      places.type_place.field;
-   check_fields(edit check,
+   check_fields(source, names,
+     edit types, edit error,
      first: found.first,
      place) otherwise fail;
   when nodes.node_kind.choice_item then
-   check_variants(edit check,
+   check_variants(source, names,
+     edit types, edit error,
      first: found.first) otherwise fail;
   when nodes.node_kind.number_item then
-   check_base(edit check,
+   check_base(source, edit error,
      found) otherwise fail;
   else
  end match
@@ -57,18 +65,22 @@ end function
 // The variants from first on: the types
 // of their fields are values'.
 function check_variants
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view first: nodes.node_id
   fails program.name_error
  mutable variant: nodes.node_id = first;
  while not_equal(variant,
    nodes.no_node) do
   let found: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: variant);
   let place: places.type_place =
     places.type_place.value;
-  check_fields(edit check,
+  check_fields(source, names,
+    edit types, edit error,
     first: found.first,
     place) otherwise fail;
   set variant to found.next;
@@ -79,7 +91,10 @@ end function
 // type, written at place, then its
 // `edit` mark.
 function check_fields
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view first: nodes.node_id,
   view place: places.type_place
   fails program.name_error
@@ -87,14 +102,14 @@ function check_fields
  while not_equal(field,
    nodes.no_node) do
   let found: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: field);
-  places.check_type(edit check,
+  places.check_type(source, names,
+    edit types, edit error,
     node: found.last, place, top: true,
     owner: found.name);
-  errors.flush(
-    edit check) otherwise fail;
-  check_mark(edit check,
+  errors.flush(error) otherwise fail;
+  check_mark(source, edit error,
     found) otherwise fail;
   set field to found.next;
  end while
@@ -103,18 +118,18 @@ end function
 // A field marked `edit` must be a
 // slice or a list.
 function check_mark
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view found: nodes.node
   fails program.name_error
  let mark: nodes.token_id =
    wrap_subtract(found.name, 1);
  if not(
-   is_edit(edit check,
-   place: mark)) then
+   is_edit(source, place: mark)) then
   return;
  end if
  let type: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.last);
  if or(
    equal(type.kind,
@@ -123,10 +138,10 @@ function check_mark
    nodes.node_kind.list_type)) then
   return;
  end if
- errors.clear(edit check);
- errors.put_token(edit check,
+ errors.clear(edit error);
+ errors.put_token(source, edit error,
    name: "field", place: found.name);
- errors.stop_at(edit check,
+ errors.stop_at(source, edit error,
    key: "mode_mismatch.field_edit",
    place: mark) otherwise fail;
 end function
@@ -134,11 +149,11 @@ end function
 // Whether token place of the module
 // being checked is `edit`.
 public function is_edit
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view place: nodes.token_id
   returns bool
  let found: lexer.token =
-   program.token_of(edit check, place);
+   program.token_of(source, place);
  if not_equal(found.kind,
    lexer.token_kind.keyword) then
   return false;
@@ -156,21 +171,22 @@ public constant integer_names: array of u8 =
 // A number type's base must be an
 // integer type.
 function check_base
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view found: nodes.node
   fails program.name_error
- if typing.names_one(edit check,
-   owner: check.module,
+ if typing.names_one(source,
+   owner: source.module,
    place: found.close,
    entries: integer_names) then
   return;
  end if
- errors.clear(edit check);
- errors.put_token(edit check,
+ errors.clear(edit error);
+ errors.put_token(source, edit error,
    name: "name", place: found.name);
- errors.put_token(edit check,
+ errors.put_token(source, edit error,
    name: "base", place: found.close);
- errors.stop_at(edit check,
+ errors.stop_at(source, edit error,
    key: "number_base",
    place: found.close) otherwise fail;
 end function
@@ -180,17 +196,23 @@ end function
 // array whose length the value gives is
 // checked by its element type.
 public function check_constants
-  takes edit check: program.checker
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part
   fails program.name_error
  let own: program.range =
-   program.own_items(edit check);
+   program.own_items(source, names);
  for place in own.first until own.last
    do
   let item: program.item =
-    program.item_at(edit check, place);
+    program.item_at(names, place);
   if equal(item.kind,
     nodes.node_kind.constant_item) then
-   check_constant(edit check, place,
+   check_constant(source, names,
+     edit types, edit proven,
+     edit error, place,
      node: item.node) otherwise fail;
   end if
  end for
@@ -200,72 +222,75 @@ end function
 // as rust/src/body.rs constants_in
 // checks them.
 function check_constant
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view place: u64,
   view node: nodes.node_id
   fails program.name_error
  let found: nodes.node =
-   program.node_of(edit check,
-   place: node);
+   program.node_of(source, place: node);
  let type: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
  mutable checked: nodes.node_id =
    found.first;
  if is_open_array(type) then
   set checked to type.last;
  end if
- places.check_type(edit check,
+ places.check_type(source, names,
+   edit types, edit error,
    node: checked,
    place: places.type_place.value,
    top: true, owner: found.name);
- errors.flush(
-   edit check) otherwise fail;
+ errors.flush(error) otherwise fail;
  if is_open_array(type) then
   let size: u64 =
-    values.inferred_length(edit check,
-    owner: check.module,
+    values.inferred_length(source,
+    owner: source.module,
     node: found.last);
   if equal(size, 0) then
-   errors.clear(edit check);
-   errors.stop_at(edit check,
+   errors.clear(edit error);
+   errors.stop_at(source, edit error,
      key: "bad_array_size.not_inferred",
      place: wrap_add(type.start,
      1)) otherwise fail;
   end if
  end if
  let spot: nodes.token_id =
-   values.first_computed(edit check,
+   values.first_computed(source, names,
    node: found.last);
  if not_equal(spot, nodes.no_token) then
-  errors.clear(edit check);
-  errors.stop_at(edit check,
+  errors.clear(edit error);
+  errors.stop_at(source, edit error,
     key: "not_constant",
     place: spot) otherwise fail;
  end if
- places.check_values(edit check,
+ places.check_values(source, edit error,
    node: found.last);
- errors.flush(
-   edit check) otherwise fail;
- errors.clear(edit check);
+ errors.flush(error) otherwise fail;
+ errors.clear(edit error);
  let declared_type: u64 =
-   values.constant_type(edit check,
-   item: place);
- set check.constant_value to true;
+   values.constant_type(source, names,
+   edit types, item: place);
+ set types.constant_value to true;
  _ =
-   values.wanted_value(edit check,
+   values.wanted_value(source, names,
+   edit types, edit proven, edit error,
    node: found.last,
    declared: declared_type,
    why: wants.at_token(
    kind: wants.want_kind.declaration,
    first: found.name));
- set check.constant_value to false;
- results.check_results(edit check,
+ set types.constant_value to false;
+ results.check_results(source, names,
+   edit types, edit error,
    node: found.last,
    role: results.value_role.plain,
    handled: false);
- errors.flush(
-   edit check) otherwise fail;
+ errors.flush(error) otherwise fail;
 end function
 
 // Whether type is an array type written
@@ -289,32 +314,37 @@ end function
 // rust/src/check.rs recursive_types
 // finds it.
 public function check_holding
-  takes edit check: program.checker
+  takes edit source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part
   fails program.name_error
- for module in 0 until check.module_count
+ for module in 0 until source.module_count
    do
-  set check.module to module;
+  set source.module to module;
   let own: program.range =
-    program.own_items(edit check);
+    program.own_items(source, names);
   for place in own.first until own.last
     do
    let item: program.item =
-     program.item_at(edit check, place);
+     program.item_at(names, place);
    let item_node: nodes.node =
-     program.node_of(edit check,
+     program.node_of(source,
      place: item.node);
    if equal(item.kind,
      nodes.node_kind.struct_item) then
-    check_holder(edit check,
-      type: written.item_full(
-      edit check, place),
+    check_holder(source, names,
+      edit types, edit error,
+      type: written.item_full(source,
+      names, edit types, place),
       first: item_node.first,
       name_first: item_node.name,
       name_last: item_node.name) otherwise fail;
    else_if equal(item.kind,
      nodes.node_kind.choice_item) then
-    check_variants_held(edit check,
-      place, item_node) otherwise fail;
+    check_variants_held(source, names,
+      edit types, edit error, place,
+      item_node) otherwise fail;
    end if
   end for
  end for
@@ -323,7 +353,10 @@ end function
 // Each variant with data of the choice
 // item place.
 function check_variants_held
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view place: u64,
   view item_node: nodes.node
   fails program.name_error
@@ -332,7 +365,7 @@ function check_variants_held
  while not_equal(child,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: child);
   let with_data: bool =
     equal(here.kind,
@@ -340,8 +373,9 @@ function check_variants_held
   if and(with_data,
     not_equal(here.first,
     nodes.no_node)) then
-   check_holder(edit check,
-     type: store.data_type(edit check,
+   check_holder(source, names,
+     edit types, edit error,
+     type: store.data_type(edit types,
      item: place,
      variant: convert child to u64),
      first: here.first,
@@ -356,7 +390,10 @@ end function
 // struct type, named from token
 // name_first through name_last.
 function check_holder
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view type: u64,
   view first: nodes.node_id,
   view name_first: nodes.token_id,
@@ -366,37 +403,40 @@ function check_holder
  while not_equal(field,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: field);
   let held: u64 =
-    written.full_type(edit check,
-    owner: check.module,
+    written.full_type(source, names,
+    edit types, owner: source.module,
     node: here.last);
-  if type_reaches(edit check,
-    type: held, target: type) then
+  if type_reaches(source, names,
+    edit types, type: held,
+    target: type) then
    let type_node: nodes.node =
-     program.node_of(edit check,
+     program.node_of(source,
      place: here.last);
-   errors.clear(edit check);
-   errors.begin_value(edit check,
+   errors.clear(edit error);
+   errors.begin_value(edit error,
      name: "struct");
-   errors.put_run_bytes(edit check,
-     run: program.bytes_at(edit check,
-     place: program.whole_token(
-     edit check, place: name_first)));
+   errors.put_run_bytes(source,
+     edit error,
+     run: program.bytes_at(source,
+     place: program.whole_token(source,
+     place: name_first)));
    if not_equal(name_first,
      name_last) then
-    errors.put_byte(edit check,
+    errors.put_byte(edit error,
       letter: '.');
-    errors.put_run_bytes(edit check,
-      run: program.bytes_at(edit check,
-      place: program.whole_token(
-      edit check, place: name_last)));
+    errors.put_run_bytes(source,
+      edit error,
+      run: program.bytes_at(source,
+      place: program.whole_token(source,
+      place: name_last)));
    end if
-   errors.end_value(edit check);
-   errors.put_token(edit check,
+   errors.end_value(edit error);
+   errors.put_token(source, edit error,
      name: "field", place: here.name);
-   errors.stop_at(edit check,
+   errors.stop_at(source, edit error,
      key: "recursive_type",
      place: type_node.start) otherwise fail;
   end if
@@ -409,36 +449,38 @@ end function
 // through fields, arrays, optionals and
 // the data of choices. Each type is
 // visited once: the types to visit
-// wait in check.holding, and
-// check.holding_seen flags the types
+// wait in types.holding, and
+// types.holding_seen flags the types
 // seen.
 function type_reaches
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
   view type: u64, view target: u64
   returns bool
- list_shorten(edit items: check.holding,
+ list_shorten(edit items: types.holding,
    length: 0);
  list_shorten(
-   edit items: check.holding_seen,
+   edit items: types.holding_seen,
    length: 0);
- push_held(edit check, type);
+ push_held(edit types, type);
  while greater(
-   list_length(items: check.holding),
+   list_length(items: types.holding),
    0) do
   let top: u64 =
     subtract(
-    list_length(items: check.holding),
+    list_length(items: types.holding),
     1);
   let next: u64 =
-    check.holding at top otherwise
+    types.holding at top otherwise
    trap(
      reason: "the types to visit have no top");
   end otherwise
   list_shorten(
-    edit items: check.holding,
+    edit items: types.holding,
     length: top);
-  if visit_held(edit check, type: next,
-    target) then
+  if visit_held(source, names,
+    edit types, type: next, target) then
    return true;
   end if
  end while
@@ -449,29 +491,31 @@ end function
 // types a value of it holds by value
 // are put to visit.
 function visit_held
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
   view type: u64, view target: u64
   returns bool
  let entry: program.type_entry =
-   store.entry_of(edit check, type);
+   store.entry_of(types, type);
  match entry.form
   when program.type_form.struct_form,
     program.type_form.data then
    if equal(type, target) then
     return true;
    end if
-   push_fields(edit check, entry);
+   push_fields(source, names,
+     edit types, entry);
   when program.type_form.array_form,
     program.type_form.optional_form then
-   push_held(edit check,
-     type: store.inner_of(edit check,
-     type));
+   push_held(edit types,
+     type: store.inner_of(types, type));
   when program.type_form.choice_form
     then
    if not_equal(entry.item,
      program.none_here) then
-    push_variants(edit check,
-      item: entry.item);
+    push_variants(source, names,
+      edit types, item: entry.item);
    end if
   else
  end match
@@ -482,20 +526,21 @@ end function
 // the choice item, that has data, to
 // visit.
 function push_variants
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
   view item: u64
  let owner: program.item =
-   program.item_at(edit check,
-   place: item);
+   program.item_at(names, place: item);
  let item_node: nodes.node =
-   named.item_node(edit check,
+   named.item_node(source, names,
    place: item);
  mutable child: nodes.node_id =
    item_node.first;
  while not_equal(child,
    nodes.no_node) do
   let here: nodes.node =
-    named.node_of(edit check,
+    named.node_of(source,
     owner: owner.module, place: child);
   let with_data: bool =
     and(
@@ -504,8 +549,8 @@ function push_variants
     not_equal(here.first,
     nodes.no_node));
   if with_data then
-   push_held(edit check,
-     type: store.data_type(edit check,
+   push_held(edit types,
+     type: store.data_type(edit types,
      item,
      variant: convert child to u64));
   end if
@@ -517,27 +562,29 @@ end function
 // struct or variant's data entry is of
 // to visit.
 function push_fields
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
   view entry: program.type_entry
  if equal(entry.item,
    program.none_here) then
   return;
  end if
  let owner: program.item =
-   program.item_at(edit check,
+   program.item_at(names,
    place: entry.item);
  mutable first: nodes.node_id =
    nodes.no_node;
  if equal(entry.form,
    program.type_form.data) then
   let variant: nodes.node =
-    named.node_of(edit check,
+    named.node_of(source,
     owner: owner.module,
     place: truncate entry.size to nodes.node_id);
   set first to variant.first;
  else
   let item_node: nodes.node =
-    named.item_node(edit check,
+    named.item_node(source, names,
     place: entry.item);
   set first to item_node.first;
  end if
@@ -545,10 +592,11 @@ function push_fields
  while not_equal(field,
    nodes.no_node) do
   let here: nodes.node =
-    named.node_of(edit check,
+    named.node_of(source,
     owner: owner.module, place: field);
-  push_held(edit check,
-    type: written.full_type(edit check,
+  push_held(edit types,
+    type: written.full_type(source,
+    names, edit types,
     owner: owner.module,
     node: here.last));
   set field to here.next;
@@ -558,39 +606,39 @@ end function
 // Puts type to visit, unless it was
 // seen before or is no type.
 function push_held
-  takes edit check: program.checker,
+  takes edit types: program.type_part,
   view type: u64
  let known: bool =
    less(type,
-   list_length(items: check.type_list));
+   list_length(items: types.type_list));
  if not(known) then
   return;
  end if
  while not(
    less(type,
    list_length(
-   items: check.holding_seen))) do
+   items: types.holding_seen))) do
   list_add(
-    edit items: check.holding_seen,
+    edit items: types.holding_seen,
     value: false) otherwise
    trap(
      reason: "no memory for the types seen");
   end otherwise
  end while
  let seen: bool =
-   check.holding_seen at type otherwise
+   types.holding_seen at type otherwise
   trap(
     reason: "the types seen have no such type");
  end otherwise
  if seen then
   return;
  end if
- set check.holding_seen at type to
+ set types.holding_seen at type to
    true otherwise
   trap(
     reason: "the types seen have no such type");
  end otherwise
- list_add(edit items: check.holding,
+ list_add(edit items: types.holding,
    value: type) otherwise
   trap(
     reason: "no memory for the types to visit");

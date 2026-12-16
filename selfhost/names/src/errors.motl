@@ -19,16 +19,16 @@ use texts;
 
 // Starts the values of the next error.
 public function clear
-  takes edit check: program.checker
- list_shorten(edit items: check.values,
+  takes edit error: program.error_part
+ list_shorten(edit items: error.values,
    length: 0);
 end function
 
 // Adds one byte to the values.
 public function put_byte
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view letter: u8
- list_add(edit items: check.values,
+ list_add(edit items: error.values,
    value: letter) otherwise
   trap(
     reason: "no memory for the values of the error");
@@ -37,89 +37,92 @@ end function
 
 // Adds bytes to the values.
 public function put_bytes
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view bytes: slice of u8
  for letter in bytes do
-  put_byte(edit check, letter);
+  put_byte(edit error, letter);
  end for
 end function
 
 // Starts a value: its name and a space.
 public function begin_value
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view name: slice of u8
- put_bytes(edit check, bytes: name);
- put_byte(edit check, letter: ' ');
+ put_bytes(edit error, bytes: name);
+ put_byte(edit error, letter: ' ');
 end function
 
 // Ends a value.
 public function end_value
-  takes edit check: program.checker
- put_byte(edit check, letter: '\n');
+  takes edit error: program.error_part
+ put_byte(edit error, letter: '\n');
 end function
 
 // Adds a value written as text.
 public function put_value
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view name: slice of u8,
   view value: slice of u8
- begin_value(edit check, name);
- put_bytes(edit check, bytes: value);
- end_value(edit check);
+ begin_value(edit error, name);
+ put_bytes(edit error, bytes: value);
+ end_value(edit error);
 end function
 
 // Adds the bytes of run to the values.
 public function put_run_bytes
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view run: program.range
- put_bytes(edit check,
-   bytes: check.text from run.first until run.last);
+ put_bytes(edit error,
+   bytes: source.text from run.first until run.last);
 end function
 
 // Adds the bytes of paths from first
 // until last to the values.
 public function put_path_bytes
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view first: u64, view last: u64
- put_bytes(edit check,
-   bytes: check.paths from first until last);
+ put_bytes(edit error,
+   bytes: source.paths from first until last);
 end function
 
 // Adds a value: the text at run.
 public function put_run
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view name: slice of u8,
   view run: program.range
- begin_value(edit check, name);
- put_run_bytes(edit check, run);
- end_value(edit check);
+ begin_value(edit error, name);
+ put_run_bytes(source, edit error, run);
+ end_value(edit error);
 end function
 
 // Adds a value: the text of token
 // place of the module being checked.
 public function put_token
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view name: slice of u8,
   view place: nodes.token_id
  let whole: u64 =
-   program.whole_token(edit check,
-   place);
+   program.whole_token(source, place);
  let run: program.range =
-   program.bytes_at(edit check,
+   program.bytes_at(source,
    place: whole);
- put_run(edit check, name, run);
+ put_run(source, edit error, name, run);
 end function
 
 // Adds the digits of value to the
 // values.
 public function put_digits
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view value: u64
  mutable digits: array 20 of u8 =
    fill(value: 0);
  let count: u64 =
    write_digits(value, edit digits);
- put_bytes(edit check,
+ put_bytes(edit error,
    bytes: digits from 0 until count);
 end function
 
@@ -154,12 +157,12 @@ end function
 
 // Adds a value: a number.
 public function put_number
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view name: slice of u8,
   view value: u64
- begin_value(edit check, name);
- put_digits(edit check, value);
- end_value(edit check);
+ begin_value(edit error, name);
+ put_digits(edit error, value);
+ end_value(edit error);
 end function
 
 // The place of key in texts.messages.
@@ -247,12 +250,13 @@ end function
 // of the module being checked, with
 // the values given, if it comes first.
 public function report
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view key: slice of u8,
   view place: nodes.token_id
  let found: lexer.token =
-   program.token_of(edit check, place);
- report_at(edit check, key,
+   program.token_of(source, place);
+ report_at(source, edit error, key,
    line: found.line,
    column: found.column);
 end function
@@ -260,19 +264,20 @@ end function
 // Reports the error key at line and
 // column, if it comes first.
 public function report_at
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view key: slice of u8, view line: u64,
   view column: u64
  let index: u64 = key_index(key);
  let rank: u64 = rank_of(index);
  if not(
-   is_before(first: check.problem, line,
+   is_before(first: error.problem, line,
    column, rank)) then
   return;
  end if
- set check.problem to make program.error(
+ set error.problem to make program.error(
    key: index, rank, line, column);
- write_error(edit check,
+ write_error(source, edit error,
    in_settings: false);
 end function
 
@@ -280,24 +285,25 @@ end function
 // the package's motl.toml, and stops:
 // what no module holds.
 public function stop_in_settings
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view key: slice of u8
   fails program.name_error
  let index: u64 = key_index(key);
- set check.problem to make program.error(
+ set error.problem to make program.error(
    key: index, rank: rank_of(index),
    line: 1, column: 1);
- write_error(edit check,
+ write_error(source, edit error,
    in_settings: true);
- flush(edit check) otherwise fail;
+ flush(error) otherwise fail;
 end function
 
 // Stops if this statement found an
 // error.
 public function flush
-  takes edit check: program.checker
+  takes view error: program.error_part
   fails program.name_error
- if not_equal(check.problem.key,
+ if not_equal(error.problem.key,
    program.none_here) then
   fail program.name_error.stopped;
  end if
@@ -306,28 +312,29 @@ end function
 // Reports the error key at token place
 // and stops.
 public function stop_at
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view key: slice of u8,
   view place: nodes.token_id
   fails program.name_error
- report(edit check, key, place);
- flush(edit check) otherwise fail;
+ report(source, edit error, key, place);
+ flush(error) otherwise fail;
 end function
 
 // Prints the error found, if any.
 public function print_found
-  takes edit check: program.checker
+  takes view error: program.error_part
  let size: u64 =
-   list_length(items: check.out);
+   list_length(items: error.out);
  print_error(
-   text: check.out from 0 until size);
+   text: error.out from 0 until size);
 end function
 
 // Adds one byte to the error's lines.
 function put_letter
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view letter: u8
- list_add(edit items: check.out,
+ list_add(edit items: error.out,
    value: letter) otherwise
   trap(
     reason: "no memory for the lines of the error");
@@ -336,23 +343,23 @@ end function
 
 // Adds bytes to the error's lines.
 function put_out
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view bytes: slice of u8
  for letter in bytes do
-  put_letter(edit check, letter);
+  put_letter(edit error, letter);
  end for
 end function
 
 // Adds the digits of value to the
 // error's lines.
 function put_out_number
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view value: u64
  mutable digits: array 20 of u8 =
    fill(value: 0);
  let count: u64 =
    write_digits(value, edit digits);
- put_out(edit check,
+ put_out(edit error,
    bytes: digits from 0 until count);
 end function
 
@@ -360,60 +367,62 @@ end function
 // from its key and the values given;
 // in motl.toml if in_settings.
 function write_error
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view in_settings: bool
- list_shorten(edit items: check.out,
+ list_shorten(edit items: error.out,
    length: 0);
- let key: u64 = check.problem.key;
+ let key: u64 = error.problem.key;
  let first: u64 =
    words.line_start(
    lines: texts.messages, place: key);
  let last: u64 = code_end(first);
- put_out(edit check, bytes: "error: ");
- put_out(edit check,
+ put_out(edit error, bytes: "error: ");
+ put_out(edit error,
    bytes: texts.messages from first until last);
- put_out(edit check, bytes: " at ");
+ put_out(edit error, bytes: " at ");
  if in_settings then
-  put_out(edit check,
+  put_out(edit error,
     bytes: "motl.toml:");
  end if
  if not(in_settings) then
-  put_file(edit check);
+  put_file(source, edit error);
  end if
- put_out_number(edit check,
-   value: check.problem.line);
- put_out(edit check, bytes: ":");
- put_out_number(edit check,
-   value: check.problem.column);
- put_out(edit check, bytes: ": ");
- put_text(edit check,
+ put_out_number(edit error,
+   value: error.problem.line);
+ put_out(edit error, bytes: ":");
+ put_out_number(edit error,
+   value: error.problem.column);
+ put_out(edit error, bytes: ": ");
+ put_text(edit error,
    lines: texts.messages, key);
- put_out(edit check,
+ put_out(edit error,
    bytes: "\n  help: ");
- put_text(edit check,
+ put_text(edit error,
    lines: texts.helps, key);
- put_out(edit check, bytes: "\n");
+ put_out(edit error, bytes: "\n");
 end function
 
 // Adds the file of the module being
 // checked and a `:`, in a package.
 function put_file
-  takes edit check: program.checker
+  takes view source: program.source_part,
+  edit error: program.error_part
  let here: program.module =
-   program.current(edit check);
+   program.current(source);
  if equal(here.file.first,
    here.file.last) then
   return;
  end if
- put_out(edit check,
-   bytes: check.paths from here.file.first until here.file.last);
- put_out(edit check, bytes: ":");
+ put_out(edit error,
+   bytes: source.paths from here.file.first until here.file.last);
+ put_out(edit error, bytes: ":");
 end function
 
 // Adds the value of key's line of
 // lines, filled.
 function put_text
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view lines: slice of u8, view key: u64
  let first: u64 =
    words.line_start(lines, place: key);
@@ -422,14 +431,14 @@ function put_text
    start: first);
  let after: u64 =
    words.line_end(lines, start: first);
- put_template(edit check,
+ put_template(edit error,
    template: lines from start until after);
 end function
 
 // Adds template, with each `${NAME}` in
 // it filled.
 function put_template
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view template: slice of u8
  let after: u64 =
    length(values: template);
@@ -437,14 +446,14 @@ function put_template
  while less(here, after) do
   let opens: u64 =
     name_start(template, place: here);
-  put_out(edit check,
+  put_out(edit error,
     bytes: template from here until opens);
   if equal(opens, after) then
    return;
   end if
   let close: u64 =
     name_end(template, place: opens);
-  put_named(edit check, template,
+  put_named(edit error, template,
     name: add(opens, 2), close);
   set here to add(close, 1);
  end while
@@ -508,20 +517,20 @@ end function
 // Adds the value named by template from
 // name until close.
 function put_named
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view template: slice of u8,
   view name: u64, view close: u64
  mutable line: u64 = 0;
  while less(line,
-   list_length(items: check.values)) do
+   list_length(items: error.values)) do
   let ends: u64 =
-    line_end(edit check, start: line);
+    line_end(error, start: line);
   let space: u64 =
-    space_after(edit check, start: line,
+    space_after(error, start: line,
     ends);
-  if names_match(edit check, template,
-    line, space, name, close) then
-   put_value_run(edit check,
+  if names_match(error, template, line,
+    space, name, close) then
+   put_value_run(edit error,
      first: add(space, 1), last: ends);
    return;
   end if
@@ -532,13 +541,13 @@ end function
 // Where the line of the values that
 // begins at start ends.
 function line_end
-  takes edit check: program.checker,
+  takes view error: program.error_part,
   view start: u64 returns u64
  mutable here: u64 = start;
  while less(here,
-   list_length(items: check.values)) do
+   list_length(items: error.values)) do
   let letter: u8 =
-    check.values at here otherwise
+    error.values at here otherwise
    return here;
   end otherwise
   if equal(letter, '\n') then
@@ -552,13 +561,13 @@ end function
 // Where the first space after start
 // is, before ends.
 function space_after
-  takes edit check: program.checker,
+  takes view error: program.error_part,
   view start: u64, view ends: u64
   returns u64
  mutable here: u64 = start;
  while less(here, ends) do
   let letter: u8 =
-    check.values at here otherwise
+    error.values at here otherwise
    return here;
   end otherwise
   if equal(letter, ' ') then
@@ -573,7 +582,7 @@ end function
 // space are template from name until
 // close.
 function names_match
-  takes edit check: program.checker,
+  takes view error: program.error_part,
   view template: slice of u8,
   view line: u64, view space: u64,
   view name: u64, view close: u64
@@ -585,7 +594,7 @@ function names_match
  end if
  for index in 0 until size do
   let one: u8 =
-    check.values at add(line,
+    error.values at add(line,
     index) otherwise
    return false;
   end otherwise
@@ -604,14 +613,14 @@ end function
 // Adds the values from first until last
 // to the error's lines.
 function put_value_run
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view first: u64, view last: u64
  for place in first until last do
   let letter: u8 =
-    check.values at place otherwise
+    error.values at place otherwise
    trap(
      reason: "the values of the error have no such byte");
   end otherwise
-  put_letter(edit check, letter);
+  put_letter(edit error, letter);
  end for
 end function
