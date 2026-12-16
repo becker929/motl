@@ -38,7 +38,11 @@ The code is in the stored form. It is 40 columns wide, with one space for each l
 14. [From MotL to C](14-c.md): reading the C the compiler writes.
 15. A tour of the compiler written in MotL.
 
-Appendices will cover the stored form, reading aloud, and the words of this book.
+Appendices:
+
+- A. [The stored form](a-stored-form.md): the one layout, and other views of it.
+- B. [Reading aloud](b-aloud.md): a word for each mark.
+- C. [The words of this book](c-words.md): its terms, and where each is explained.
 
 ## Checking the book
 
@@ -46,6 +50,6 @@ Appendices will cover the stored form, reading aloud, and the words of this book
 python3 -I tools/book.py
 ```
 
-It runs every program in the book. It compares each run with the output shown under it. It also checks that every piece of code is in the stored form.
+It runs every program in the book. It compares each run with the output shown under it. It also checks that every piece of code is in the stored form. Blocks of other kinds are checked too: packages, C excerpts, spoken forms and views. `tools/book.py` says how.
 
 A package is shown as its files. Each file's fence names its path, such as ```` ```motl src/main.motl ````. A package starts at its `motl.toml` block. A later block with the same path replaces that file, and the output under it shows the package as it then stands. ```` ```output test ```` shows its tests.
