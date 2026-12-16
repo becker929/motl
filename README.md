@@ -9,6 +9,8 @@ MotL is a language with no ambiguous words: every symbol has one meaning and eve
 - an IDE
 - target programs to write by hand: the five of v0.1, then six audio ones
 
+To learn to read it, start with [The Mot Language Book](book/README.md).
+
 The language is defined in [SPEC.md](SPEC.md), its grammar in [grammar.ebnf](grammar.ebnf), and its error messages in [MESSAGES.md](MESSAGES.md). The design behind it is the MotL Design Document (https://claude.ai/artifact/AA6xXSfDhdjgNkRPk9EVVB).
 
 ## Try it
