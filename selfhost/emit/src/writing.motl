@@ -39,7 +39,6 @@ end choice
 public struct emitter
  line_path: slice of u8
  tasks: u64
- type_count: u64
  line: u64
  indent: u64
  temps: u64

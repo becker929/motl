@@ -3384,7 +3384,8 @@ function item_path
     what: writing.gap.value_gap, spot);
   return nothing();
  end if
- set check.walk at item to 2 otherwise
+ set check.item_uses at item to
+   program.item_use.used otherwise
   return nothing();
  end otherwise
  let first: u64 =

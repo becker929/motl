@@ -98,16 +98,22 @@ public function check_modules
    list_create(edit memory);
  mutable roots: list of program.region_root =
    list_create(edit memory);
- mutable walk: slice of u64 =
-   region_take(edit memory,
-   count: multiply(room, 8)) otherwise
-  exit(code: 2);
- end otherwise
- mutable slice_roots: slice of u64 =
-   region_take(edit memory,
-   count: multiply(room, 3)) otherwise
-  exit(code: 2);
- end otherwise
+ mutable made_types: list of program.made_type =
+   list_create(edit memory);
+ mutable type_work: list of program.type_work =
+   list_create(edit memory);
+ mutable item_uses: list of program.item_use =
+   list_create(edit memory);
+ mutable use_waiting: list of u64 =
+   list_create(edit memory);
+ mutable use_nodes: list of u64 =
+   list_create(edit memory);
+ mutable cycle_seen: list of bool =
+   list_create(edit memory);
+ mutable cycle_waiting: list of u64 =
+   list_create(edit memory);
+ mutable cycle_nodes: list of u64 =
+   list_create(edit memory);
  // The emitter's operands for the
  // arguments of calls (emit.operands,
  // argument_list): four numbers each,
@@ -163,8 +169,11 @@ public function check_modules
    edit call_numbers, edit call_starts,
    edit calls, edit call_flags,
    edit call_stack, edit handles,
-   edit roots, edit walk,
-   edit slice_roots, edit type_text,
+   edit roots, edit item_uses,
+   edit use_waiting, edit use_nodes,
+   edit cycle_seen, edit cycle_waiting,
+   edit cycle_nodes, edit made_types,
+   edit type_work, edit type_text,
    edit top_text, edit body_text,
    edit scratch_text, edit task_text,
    edit arguments, argument_top: 0);

@@ -50,8 +50,8 @@ public function emit_c
   view testing: bool returns u64
  mutable out: writing.emitter =
    make writing.emitter(line_path,
-   tasks: 0, type_count: 0, line: 1,
-   indent: 0, temps: 0,
+   tasks: 0, line: 1, indent: 0,
+   temps: 0,
    missing: writing.gap.none_missing,
    missing_at: 0, as_numbers: false,
    has_failure: false, result: 0,
@@ -283,60 +283,70 @@ function main_name
  return program.none_here;
 end function
 
-// Whether item is live: `main` reaches
-// it. The flags are in check.walk.
+// Whether item is live: `main` or a
+// test calls it.
 function is_live
   takes edit check: program.checker,
   view item: u64 returns bool
- let flag: u64 =
-   check.walk at item otherwise
+ let found: program.item_use =
+   check.item_uses at item otherwise
   return false;
  end otherwise
- return equal(flag, 1);
+ return equal(found,
+   program.item_use.called);
 end function
 
 // Flags the functions root reaches,
-// through the calls in their bodies.
-// check.walk holds a flag for each
-// item, then the items to visit, then
-// the nodes to visit.
+// through the calls in their bodies,
+// in check.item_uses; the items still
+// to visit wait in check.use_waiting.
 function flag_live
   takes edit check: program.checker,
   view root: u64, view testing: bool
- for item in 0 until list_length(
-   items: check.items) do
-  set check.walk at item to 0 otherwise
+ let count: u64 =
+   list_length(items: check.items);
+ list_shorten(
+   edit items: check.item_uses,
+   length: 0);
+ while less(
+   list_length(items: check.item_uses),
+   count) do
+  list_add(edit items: check.item_uses,
+    value: program.item_use.unused) otherwise
    trap(
-     reason: "the walk has no room for the items");
+     reason: "no memory for the items' uses");
   end otherwise
- end for
- mutable waiting: u64 = 0;
+ end while
+ list_shorten(
+   edit items: check.use_waiting,
+   length: 0);
  if testing then
-  for item in 0 until list_length(
-    items: check.items) do
+  for item in 0 until count do
    if is_own_test(edit check, item) then
-    push_item(edit check, waiting,
-      item);
-    set waiting to add(waiting, 1);
+    push_item(edit check, item);
    end if
   end for
  else
   if equal(root, program.none_here) then
    return;
   end if
-  push_item(edit check, waiting,
-    item: root);
-  set waiting to 1;
+  push_item(edit check, item: root);
  end if
- while greater(waiting, 0) do
-  set waiting to subtract(waiting, 1);
+ while greater(
+   list_length(
+   items: check.use_waiting), 0) do
+  let top: u64 =
+    subtract(
+    list_length(
+    items: check.use_waiting), 1);
   let item: u64 =
-    check.walk at add(
-    list_length(items: check.items),
-    waiting) otherwise
+    check.use_waiting at top otherwise
    trap(
-     reason: "the walk has no such place");
+     reason: "the items waiting have no top");
   end otherwise
+  list_shorten(
+    edit items: check.use_waiting,
+    length: top);
   let found: program.item =
     program.item_at(edit check,
     place: item);
@@ -344,89 +354,101 @@ function flag_live
   let node: nodes.node =
     program.node_of(edit check,
     place: found.node);
-  set waiting to calls_in(edit check,
-    first: node.first, waiting);
+  calls_in(edit check,
+    first: node.first);
  end while
 end function
 
 // Flags item live and adds it to the
-// items to visit at place waiting.
+// items to visit.
 function push_item
   takes edit check: program.checker,
-  view waiting: u64, view item: u64
- set check.walk at item to 1 otherwise
+  view item: u64
+ set check.item_uses at item to
+   program.item_use.called otherwise
   trap(
-    reason: "the walk has no room for the items");
+    reason: "the items' uses have no such item");
  end otherwise
- set check.walk at add(
-   list_length(items: check.items),
-   waiting) to item otherwise
+ list_add(edit items: check.use_waiting,
+   value: item) otherwise
   trap(
-    reason: "the walk has no room for the items");
+    reason: "no memory for the items waiting");
  end otherwise
 end function
 
 // Visits the nodes from first on and
 // all below them: each function a call
 // names, not yet live, is flagged and
-// waits. How many items wait after.
+// waits.
 function calls_in
   takes edit check: program.checker,
-  view first: nodes.node_id,
-  view waiting: u64 returns u64
- mutable items: u64 = waiting;
- let base: u64 =
-   multiply(
-   list_length(items: check.items), 2);
- mutable count: u64 = 0;
- set check.walk at base to
-   convert first to u64 otherwise
-  return items;
- end otherwise
- set count to 1;
- while greater(count, 0) do
-  set count to subtract(count, 1);
+  view first: nodes.node_id
+ list_shorten(
+   edit items: check.use_nodes,
+   length: 0);
+ push_node(edit check, node: first);
+ while greater(
+   list_length(items: check.use_nodes),
+   0) do
+  let top: u64 =
+    subtract(
+    list_length(items: check.use_nodes),
+    1);
   let place: u64 =
-    check.walk at add(base,
-    count) otherwise
-   return items;
+    check.use_nodes at top otherwise
+   trap(
+     reason: "the nodes to visit have no top");
   end otherwise
+  list_shorten(
+    edit items: check.use_nodes,
+    length: top);
   if not_equal(place,
     convert nodes.no_node to u64) then
    let here: nodes.node =
      program.node_of(edit check,
      place: truncate place to nodes.node_id);
-   set check.walk at add(base, count) to
-     convert here.next to u64 otherwise
-    return items;
-   end otherwise
-   set count to add(count, 1);
-   set check.walk at add(base, count) to
-     convert here.first to u64 otherwise
-    return items;
-   end otherwise
-   set count to add(count, 1);
+   push_node(edit check,
+     node: here.next);
+   push_node(edit check,
+     node: here.first);
    if equal(here.kind,
      nodes.node_kind.call) then
-    let item: u64 =
-      naming.called_item(edit check,
+    flag_called(edit check,
       found: here);
-    let fresh: bool =
-      and(
-      not_equal(item,
-      program.none_here),
-      not(is_live(edit check, item)));
-    if fresh then
-     let module: u64 = check.module;
-     push_item(edit check,
-       waiting: items, item);
-     set check.module to module;
-     set items to add(items, 1);
-    end if
    end if
   end if
  end while
- return items;
+end function
+
+// Puts node on the nodes to visit.
+function push_node
+  takes edit check: program.checker,
+  view node: nodes.node_id
+ list_add(edit items: check.use_nodes,
+   value: convert node to u64) otherwise
+  trap(
+    reason: "no memory for the nodes to visit");
+ end otherwise
+end function
+
+// The function the call found names, if
+// it isn't live yet, is flagged and
+// waits.
+function flag_called
+  takes edit check: program.checker,
+  view found: nodes.node
+ let item: u64 =
+   naming.called_item(edit check,
+   found);
+ if equal(item, program.none_here) then
+  return;
+ end if
+ if is_live(edit check, item) then
+  return;
+ end if
+ let module: u64 = check.module;
+ push_item(edit check, item);
+ set check.module to module;
 end function
 
 // Adds the prototype of function item
@@ -743,12 +765,13 @@ function put_constants
    writing.part.scratch_part;
  for item in 0 until list_length(
    items: check.items) do
-  let flag: u64 =
-    check.walk at item otherwise
+  let flag: program.item_use =
+    check.item_uses at item otherwise
    trap(
-     reason: "the walk has no such place");
+     reason: "the items' uses have no such item");
   end otherwise
-  if equal(flag, 2) then
+  if equal(flag,
+    program.item_use.used) then
    let found: program.item =
      program.item_at(edit check,
      place: item);

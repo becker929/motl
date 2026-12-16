@@ -425,6 +425,49 @@ public struct region_root
  kind: root_kind
 end struct
 
+// The kind of key a C type is defined
+// for, as Rust's `type_key` numbers
+// them (emit.c_types): a slice's or a
+// list's key is its element, and so is
+// a changing one's, a slice an `edit`
+// parameter can change.
+public choice key_kind
+ array_key
+ optional_key
+ slice_key
+ struct_key
+ changing_key
+ choice_key
+ list_key
+end choice
+
+// A C type the emitter has defined: its
+// kind of key, the type it is for, and
+// the index in its C name.
+public struct made_type
+ kind: key_kind
+ key: u64
+ index: u64
+end struct
+
+// A type on the emitter's work list,
+// and whether its parts are defined.
+public struct type_work
+ type: u64
+ done: bool
+end struct
+
+// What the emitter needs of an item:
+// nothing yet; a function `main` or a
+// test calls, at any depth, so its C
+// is written; or a constant a function
+// uses.
+public choice item_use
+ unused
+ called
+ used
+end choice
+
 public struct checker
  text: slice of u8
  tokens: slice of lexer.token
@@ -470,8 +513,14 @@ public struct checker
  edit call_stack: list of u64
  edit handles: list of handle_entry
  edit roots: list of region_root
- edit walk: slice of u64
- edit slice_roots: slice of u64
+ edit item_uses: list of item_use
+ edit use_waiting: list of u64
+ edit use_nodes: list of u64
+ edit cycle_seen: list of bool
+ edit cycle_waiting: list of u64
+ edit cycle_nodes: list of u64
+ edit made_types: list of made_type
+ edit type_work: list of type_work
  edit type_text: list of u8
  edit top_text: list of u8
  edit body_text: list of u8
