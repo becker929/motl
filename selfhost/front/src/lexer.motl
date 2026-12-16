@@ -1080,6 +1080,20 @@ struct cursor
  comments: u64
 end struct
 
+// What a lex works in: the text, where
+// its tokens and comments go, the work
+// of reading strings, and the cursor.
+// lex makes it from its parameters, and
+// passes its fields on one by one.
+struct lex_room
+ text: slice of u8
+ edit tokens: slice of token
+ edit comments: slice of comment
+ edit points: slice of u32
+ edit work: slice of u32
+ now: cursor
+end struct
+
 // Splits text into tokens, ending with
 // a file_end or a broken token, and
 // comments.
@@ -1089,72 +1103,79 @@ public function lex
   edit comments: slice of comment,
   edit points: slice of u32,
   edit work: slice of u32 returns lexed
- mutable now: cursor =
+ let start: cursor =
    make cursor(place: 0, line: 1,
    column: 1, tokens: 0, comments: 0);
+ mutable here: lex_room =
+   make lex_room(text, edit tokens,
+   edit comments, edit points,
+   edit work, now: start);
  let size: u64 = length(values: text);
- while less(now.place, size) do
+ while less(here.now.place, size) do
   let found: literal =
-    lex_one(text, edit now, edit tokens,
-    edit comments, edit points,
-    edit work);
+    lex_one(edit here);
   if not(found.good) then
    let ended: token =
-     token_here(now,
+     token_here(now: here.now,
      kind: token_kind.broken,
-     last: now.place);
-   put_token(edit tokens, edit now,
-     found: ended);
-   return make lexed(tokens: now.tokens,
-     comments: now.comments,
+     last: here.now.place);
+   put_token(edit tokens: here.tokens,
+     edit now: here.now, found: ended);
+   return make lexed(
+     tokens: here.now.tokens,
+     comments: here.now.comments,
      problem: found.problem);
   end if
  end while
- put_token(edit tokens, edit now,
-   found: end_token(text, now));
- return make lexed(tokens: now.tokens,
-   comments: now.comments,
+ let last: token =
+   end_token(text: here.text,
+   now: here.now);
+ put_token(edit tokens: here.tokens,
+   edit now: here.now, found: last);
+ return make lexed(
+   tokens: here.now.tokens,
+   comments: here.now.comments,
    problem: fault.internal_error);
 end function
 
 // Lexes a space, a newline, a comment
 // or a token at the cursor.
 function lex_one
-  takes view text: slice of u8,
-  edit now: cursor,
-  edit tokens: slice of token,
-  edit comments: slice of comment,
-  edit points: slice of u32,
-  edit work: slice of u32
+  takes edit here: lex_room
   returns literal
  let letter: u8 =
-   byte_at(text, place: now.place);
+   byte_at(text: here.text,
+   place: here.now.place);
  let next: u8 =
-   byte_at(text,
-   place: add(now.place, 1));
+   byte_at(text: here.text,
+   place: add(here.now.place, 1));
  let good: literal =
-   make literal(last: now.place,
+   make literal(last: here.now.place,
    problem: fault.internal_error,
    good: true);
  if equal(letter, ' ') then
-  set now.place to add(now.place, 1);
-  set now.column to add(now.column, 1);
+  set here.now.place to
+    add(here.now.place, 1);
+  set here.now.column to
+    add(here.now.column, 1);
   return good;
  end if
  if equal(letter, 10) then
-  set now.place to add(now.place, 1);
-  set now.line to add(now.line, 1);
-  set now.column to 1;
+  set here.now.place to
+    add(here.now.place, 1);
+  set here.now.line to
+    add(here.now.line, 1);
+  set here.now.column to 1;
   return good;
  end if
  if and(equal(letter, '/'),
    equal(next, '/')) then
-  keep_comment(text, edit now,
-    edit comments);
+  keep_comment(text: here.text,
+    edit now: here.now,
+    edit comments: here.comments);
   return good;
  end if
- return next_token(text, edit now,
-   edit tokens, edit points, edit work);
+ return next_token(edit here);
 end function
 
 // The file_end token, at the file's
@@ -1242,45 +1263,47 @@ function keep_comment
 end function
 
 // The token at the cursor, kept: good,
-// or the code of what is wrong.
+// or the code of what is wrong. Each
+// call below takes the fields of here
+// it uses, lent one by one.
 function next_token
-  takes view text: slice of u8,
-  edit now: cursor,
-  edit tokens: slice of token,
-  edit points: slice of u32,
-  edit work: slice of u32
+  takes edit here: lex_room
   returns literal
+ let place: u64 = here.now.place;
  let found: token =
-   token_at_place(text, now,
-   edit points, edit work);
+   token_at_place(text: here.text,
+   now: here.now,
+   edit points: here.points,
+   edit work: here.work);
  if equal(found.last, missing) then
   let letter: u8 =
-    byte_at(text, place: now.place);
+    byte_at(text: here.text, place);
   if equal(letter, 39) then
    let quoted: literal =
-     character_at(text,
-     place: now.place);
-   return make literal(last: now.place,
+     character_at(text: here.text,
+     place);
+   return make literal(last: place,
      problem: quoted.problem,
      good: false);
   end if
   if equal(letter, '"') then
-   return make literal(last: now.place,
+   return make literal(last: place,
      problem: fault.bad_string,
      good: false);
   end if
-  return make literal(last: now.place,
+  return make literal(last: place,
     problem: no_match(letter),
     good: false);
  end if
  mutable kept: token = found;
- set kept.line to now.line;
- set kept.column to now.column;
- put_token(edit tokens, edit now,
-   found: kept);
- set now.column to add(now.column,
+ set kept.line to here.now.line;
+ set kept.column to here.now.column;
+ put_token(edit tokens: here.tokens,
+   edit now: here.now, found: kept);
+ set here.now.column to add(
+   here.now.column,
    subtract(found.last, found.first));
- set now.place to found.last;
+ set here.now.place to found.last;
  return make literal(last: found.last,
    problem: fault.internal_error,
    good: true);

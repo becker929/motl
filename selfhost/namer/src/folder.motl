@@ -39,6 +39,24 @@ struct parsing
  ended: checking.outcome
 end struct
 
+// What the modules are lexed and parsed
+// in: their text; the tokens and the
+// tree they go to; the lexer's points,
+// work and comments; the module table;
+// how far it went. Its fields go to a
+// call one by one, so lexer.lex takes
+// four of them, each lent alone.
+struct parse_room
+ text: slice of u8
+ edit tokens: slice of lexer.token
+ edit tree: slice of nodes.node
+ edit points: slice of u32
+ edit work: slice of u32
+ edit comments: slice of lexer.comment
+ edit modules: slice of program.module
+ done: parsing
+end struct
+
 // The room the modules are lexed and
 // parsed with, sized for the largest.
 struct sizes
@@ -97,7 +115,7 @@ public function check_folder
    column: 0);
  mutable now: package.loader =
    make package.loader(edit text,
-   edit paths, base: empty,
+   edit paths, edit list, base: empty,
    folders: fill(value: no_folder),
    folder_count: 0,
    loading: fill(value: 0),
@@ -112,8 +130,7 @@ public function check_folder
    path_size: 0);
  package.begin(edit now, base: path);
  let stopped: config.stop =
-   load_all(edit now, edit list,
-   edit modules);
+   load_all(edit now, edit modules);
  return after_load(edit memory,
    text: now.text from 0 until now.text_size,
    paths: now.paths from 0 until now.path_size,
@@ -124,7 +141,6 @@ end function
 // what stopped it, if anything.
 function load_all
   takes edit now: package.loader,
-  edit list: slice of u8,
   edit modules: slice of program.module
   returns config.stop
  let root: program.range =
@@ -132,7 +148,7 @@ function load_all
    last: 0);
  _ =
    package.load_package(edit now,
-   edit list, relative: root) otherwise
+   relative: root) otherwise
   return failure;
  end otherwise
  package.check_clashes(
@@ -369,41 +385,42 @@ function parse_modules
    region_take(edit memory,
    count: comment_room(
    size)) otherwise fail;
- mutable done: parsing =
-   make parsing(tokens: 0, nodes: 0,
-   ended);
+ mutable room: parse_room =
+   make parse_room(text, edit tokens,
+   edit tree, edit points, edit work,
+   edit comments, edit modules,
+   done: make parsing(tokens: 0,
+   nodes: 0, ended));
  for place in 0 until found.count do
-  if not_equal(done.ended.stopped,
+  if not_equal(room.done.ended.stopped,
     config.stop.none_stop) then
-   return done;
+   return room.done;
   end if
-  parse_module(text, edit tokens,
-    edit tree, edit points, edit work,
-    edit comments, edit modules, place,
-    edit done);
+  let here: program.module =
+    room.modules at place otherwise
+   trap(
+     reason: "the module table has no such module");
+  end otherwise
+  parse_module(edit room,
+    source: room.text from here.text.first until here.text.last,
+    place);
  end for
- return done;
+ return room.done;
 end function
 
-// Lexes and parses module place: its
-// first token and node are where done
-// says, and done moves past them.
+// Lexes and parses module place, whose
+// text is source: its first token and
+// node are where room.done says, and
+// room.done moves past them.
 function parse_module
-  takes view text: slice of u8,
-  edit tokens: slice of lexer.token,
-  edit tree: slice of nodes.node,
-  edit points: slice of u32,
-  edit work: slice of u32,
-  edit comments: slice of lexer.comment,
-  edit modules: slice of program.module,
-  view place: u64, edit done: parsing
+  takes edit room: parse_room,
+  view source: slice of u8,
+  view place: u64
  mutable here: program.module =
-   modules at place otherwise
+   room.modules at place otherwise
   trap(
     reason: "the module table has no such module");
  end otherwise
- let source: slice of u8 =
-   text from here.text.first until here.text.last;
  let size: u64 = length(values: source);
  let point_end: u64 = add(size, 2);
  let work_end: u64 = work_room(size);
@@ -411,51 +428,54 @@ function parse_module
    comment_room(size);
  let checked: problem.problem =
    checks.file_problem(text: source,
-   edit points: points from 0 until point_end,
-   edit work: work from 0 until work_end);
+   edit points: room.points from 0 until point_end,
+   edit work: room.work from 0 until work_end);
  if not_equal(checked.key,
    problem.no_key) then
-  stop_at(edit done, found: checked);
+  stop_at(edit done: room.done,
+    found: checked);
   return;
  end if
- let first: u64 = done.tokens;
+ let first: u64 = room.done.tokens;
  let token_end: u64 =
    add(first, add(size, 2));
  let lexed: lexer.lexed =
    lexer.lex(text: source,
-   edit tokens: tokens from first until token_end,
-   edit comments: comments from 0 until comment_end,
-   edit points: points from 0 until point_end,
-   edit work: work from 0 until work_end);
+   edit tokens: room.tokens from first until token_end,
+   edit comments: room.comments from 0 until comment_end,
+   edit points: room.points from 0 until point_end,
+   edit work: room.work from 0 until work_end);
  let count: u64 = lexed.tokens;
- let node_first: u64 = done.nodes;
+ let node_first: u64 = room.done.nodes;
  let node_end: u64 =
    add(node_first,
    nodes.tree_size(count));
  let lexing: problem.problem =
    parser.lexing_problem(text: source,
-   tokens: tokens from first until token_end,
+   tokens: room.tokens from first until token_end,
    count,
-   edit points: points from 0 until point_end,
-   edit work: work from 0 until work_end);
+   edit points: room.points from 0 until point_end,
+   edit work: room.work from 0 until work_end);
  let parsed: reader.outcome =
    parser.parse(text: source,
-   edit tokens: tokens from first until token_end,
-   edit tree: tree from node_first until node_end,
+   edit tokens: room.tokens from first until token_end,
+   edit tree: room.tree from node_first until node_end,
    count, stopped: lexing);
  if parsed.failed then
-  stop_at(edit done,
+  stop_at(edit done: room.done,
     found: parsed.problem);
   return;
  end if
  set here.tokens to first;
  set here.nodes to node_first;
- set modules at place to here otherwise
+ set room.modules at place to
+   here otherwise
   trap(
     reason: "the module table has no such module");
  end otherwise
- set done.tokens to add(first, count);
- set done.nodes to node_end;
+ set room.done.tokens to
+   add(first, count);
+ set room.done.nodes to node_end;
 end function
 
 // Parsing stops at a problem found.
