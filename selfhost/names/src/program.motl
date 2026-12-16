@@ -347,29 +347,21 @@ public struct checker
  single: bool
  data: slice of data_file
  data_text: slice of u8
- edit items: slice of item
- item_count: u64
+ edit items: list of item
  edit spelled: slice of spelling
- edit values: slice of u8
- value_size: u64
- edit out: slice of u8
- out_size: u64
+ edit values: list of u8
+ edit out: list of u8
  edit distances: slice of u64
- edit links: slice of link
- link_count: u64
- edit locals: slice of local
- local_count: u64
- edit reach: slice of u64
- reach_count: u64
- edit holders: slice of slice_holder
- holder_count: u64
+ edit links: list of link
+ edit locals: list of local
+ edit reach: list of u64
+ edit holders: list of slice_holder
  item: u64
  declaring: u64
  printing: bool
  module: u64
  problem: error
- edit type_list: slice of type_entry
- type_count: u64
+ edit type_list: list of type_entry
  edit node_types: slice of u64
  edit local_types: slice of u64
  typed_count: u64
@@ -648,7 +640,8 @@ public function own_items
   takes edit check: checker
   returns range
  mutable first: u64 = 0;
- while less(first, check.item_count) do
+ while less(first,
+   list_length(items: check.items)) do
   let found: item =
     item_at(edit check, place: first);
   if equal(found.module,
@@ -658,7 +651,8 @@ public function own_items
   set first to add(first, 1);
  end while
  mutable last: u64 = first;
- while less(last, check.item_count) do
+ while less(last,
+   list_length(items: check.items)) do
   let found: item =
     item_at(edit check, place: last);
   if not_equal(found.module,

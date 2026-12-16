@@ -15,9 +15,12 @@ public function begin_item
   takes edit check: program.checker,
   view place: u64
  set check.item to place;
- set check.local_count to 0;
- set check.reach_count to 0;
- set check.holder_count to 0;
+ list_shorten(edit items: check.locals,
+   length: 0);
+ list_shorten(edit items: check.reach,
+   length: 0);
+ list_shorten(edit items: check.holders,
+   length: 0);
  set check.declaring to
    program.none_here;
 end function
@@ -45,12 +48,12 @@ end function
 public function put_local
   takes edit check: program.checker,
   view made: program.local returns u64
- let place: u64 = check.local_count;
- set check.locals at place to
-   made otherwise
-  return place;
+ let place: u64 =
+   list_length(items: check.locals);
+ list_add(edit items: check.locals,
+   value: made) otherwise
+  trap(reason: "no memory for a local");
  end otherwise
- set check.local_count to add(place, 1);
  return place;
 end function
 
@@ -58,13 +61,11 @@ end function
 public function bring
   takes edit check: program.checker,
   view place: u64
- set check.reach at check.reach_count to
-   place otherwise
+ list_add(edit items: check.reach,
+   value: place) otherwise
   trap(
-    reason: "the locals in reach are full");
+    reason: "no memory for the locals in reach");
  end otherwise
- set check.reach_count to
-   add(check.reach_count, 1);
 end function
 
 // The local at place, or one named by
@@ -121,7 +122,8 @@ public function visible
   view name: u64 returns u64
  let error_name: bool =
    is_failure(edit check, place: name);
- mutable place: u64 = check.reach_count;
+ mutable place: u64 =
+   list_length(items: check.reach);
  while greater(place, 0) do
   set place to subtract(place, 1);
   let index: u64 =
@@ -159,11 +161,8 @@ end function
 public function flag_read
   takes edit check: program.checker,
   view place: u64
- mutable found: program.local =
-   local_at(edit check, place);
- set found.read to true;
- set check.locals at place to
-   found otherwise
+ set read of check.locals at place to
+   true otherwise
   trap(
     reason: "the local table has no such local");
  end otherwise
@@ -173,11 +172,8 @@ end function
 public function flag_changed
   takes edit check: program.checker,
   view place: u64
- mutable found: program.local =
-   local_at(edit check, place);
- set found.changed to true;
- set check.locals at place to
-   found otherwise
+ set changed of check.locals at place to
+   true otherwise
   trap(
     reason: "the local table has no such local");
  end otherwise
@@ -189,7 +185,7 @@ end function
 public function reach_now
   takes edit check: program.checker
   returns u64
- return check.reach_count;
+ return list_length(items: check.reach);
 end function
 
 // Ends a block: the locals in reach go
@@ -197,5 +193,6 @@ end function
 public function back_to
   takes edit check: program.checker,
   view kept: u64
- set check.reach_count to kept;
+ list_shorten(edit items: check.reach,
+   length: kept);
 end function

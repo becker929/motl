@@ -115,8 +115,8 @@ function layout
   takes edit check: program.checker
   returns graph
  mutable functions: u64 = 0;
- for place in 0 until check.item_count
-   do
+ for place in 0 until list_length(
+   items: check.items) do
   let item: program.item =
     program.item_at(edit check, place);
   if equal(item.kind,
@@ -124,12 +124,14 @@ function layout
    set functions to add(functions, 1);
   end if
  end for
- let starts: u64 = check.item_count;
+ let starts: u64 =
+   list_length(items: check.items);
  let call_list: u64 =
    add(starts, add(functions, 1));
  let flags: u64 = call_list;
  return make graph(
-   items: check.item_count, functions,
+   items: list_length(
+   items: check.items), functions,
    starts, calls: call_list, flags,
    stack: flags, end_place: flags);
 end function

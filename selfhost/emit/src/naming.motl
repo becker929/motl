@@ -369,17 +369,21 @@ public function reaches
   view callee_item: u64 returns bool
  let module: u64 = check.module;
  let base: u64 =
-   multiply(check.item_count, 8);
- for item in 0 until check.item_count do
+   multiply(
+   list_length(items: check.items), 8);
+ for item in 0 until list_length(
+   items: check.items) do
   set check.walk at add(base, item) to
     0 otherwise
    return false;
   end otherwise
  end for
  let items: u64 =
-   add(base, check.item_count);
+   add(base,
+   list_length(items: check.items));
  let node_base: u64 =
-   add(items, check.item_count);
+   add(items,
+   list_length(items: check.items));
  set check.walk at items to
    caller otherwise
   return false;

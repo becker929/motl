@@ -83,7 +83,9 @@ constant plain_count: u64 = 37;
 // the rest.
 public function fill_plain
   takes edit check: program.checker
- set check.type_count to 0;
+ list_shorten(
+   edit items: check.type_list,
+   length: 0);
  add_entry(edit check,
    form: program.type_form.unknown,
    size: 0);
@@ -158,12 +160,10 @@ end function
 function put_entry
   takes edit check: program.checker,
   view made: program.type_entry
- set check.type_list at check.type_count to made otherwise
-  trap(
-    reason: "the type table is full");
+ list_add(edit items: check.type_list,
+   value: made) otherwise
+  trap(reason: "no memory for a type");
  end otherwise
- set check.type_count to
-   add(check.type_count, 1);
 end function
 
 // The type that is made: its number,
@@ -172,8 +172,9 @@ function type_of_entry
   takes edit check: program.checker,
   view made: program.type_entry
   returns u64
- for place in plain_count until check.type_count
-   do
+ let count: u64 =
+   list_length(items: check.type_list);
+ for place in plain_count until count do
   let found: program.type_entry =
     entry_of(edit check, type: place);
   if same_entry(one: found,
@@ -181,11 +182,8 @@ function type_of_entry
    return place;
   end if
  end for
- let place: u64 = check.type_count;
+ let place: u64 = count;
  put_entry(edit check, made);
- if equal(check.type_count, place) then
-  return unknown;
- end if
  return place;
 end function
 

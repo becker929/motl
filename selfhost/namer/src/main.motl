@@ -182,7 +182,7 @@ function parse_file
  end if
  return check_file(edit memory, text,
    tokens: tokens from 0 until count,
-   tree, edit out);
+   tree);
 end function
 
 // Checks the names of one file, the
@@ -191,8 +191,8 @@ function check_file
   takes edit memory: region,
   view text: slice of u8,
   view tokens: slice of lexer.token,
-  view tree: slice of nodes.node,
-  edit out: slice of u8 returns u64
+  view tree: slice of nodes.node
+  returns u64
  let count: u64 =
    length(values: tokens);
  let whole: program.range =
@@ -244,7 +244,6 @@ function check_file
    line: 0, column: 0));
  return checking.check_modules(
    edit memory, read, room: count,
-   edit out,
    pending: none_pending from 0 until 0,
    ended: make checking.outcome(
    stopped: config.stop.none_stop,

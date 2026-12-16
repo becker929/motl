@@ -95,8 +95,10 @@ function print_value
  type_text.put_type(edit check, type);
  errors.put_byte(edit check,
    letter: '\n');
+ let size: u64 =
+   list_length(items: check.values);
  print_bytes(
-   bytes: check.values from 0 until check.value_size);
+   bytes: check.values from 0 until size);
 end function
 
 // Starts a line: where found starts.
@@ -160,8 +162,10 @@ function print_type
    node: shown_node));
  errors.put_byte(edit check,
    letter: '\n');
+ let size: u64 =
+   list_length(items: check.values);
  print_bytes(
-   bytes: check.values from 0 until check.value_size);
+   bytes: check.values from 0 until size);
 end function
 
 // Whether found is an array type

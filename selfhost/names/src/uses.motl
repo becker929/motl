@@ -453,12 +453,10 @@ function add_link
    edit check, place: found.start),
    name: program.whole_token(edit check,
    place: found.close), target);
- set check.links at check.link_count to
-   made otherwise
-  trap(reason: "the use table is full");
+ list_add(edit items: check.links,
+   value: made) otherwise
+  trap(reason: "no memory for a use");
  end otherwise
- set check.link_count to
-   add(check.link_count, 1);
 end function
 
 // The modules found so far from a
@@ -477,8 +475,8 @@ end struct
 public function check_cycles
   takes edit check: program.checker
   fails program.name_error
- for place in 0 until check.link_count
-   do
+ for place in 0 until list_length(
+   items: check.links) do
   let link: program.link =
     named.link_at(edit check, place);
   let found: search =
@@ -524,8 +522,8 @@ end function
 function visit
   takes edit check: program.checker,
   edit found: search, view origin: u64
- for place in 0 until check.link_count
-   do
+ for place in 0 until list_length(
+   items: check.links) do
   let link: program.link =
     named.link_at(edit check, place);
   let own: bool =
@@ -652,8 +650,8 @@ end function
 public function check_mentions
   takes edit check: program.checker
   fails program.name_error
- for place in 0 until check.link_count
-   do
+ for place in 0 until list_length(
+   items: check.links) do
   let link: program.link =
     named.link_at(edit check, place);
   set check.module to link.module;

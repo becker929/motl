@@ -180,8 +180,8 @@ end function
 function check_unused
   takes edit check: program.checker
   fails program.name_error
- for place in 0 until check.local_count
-   do
+ for place in 0 until list_length(
+   items: check.locals) do
   let found: program.local =
     locals.local_at(edit check, place);
   check_local(edit check,

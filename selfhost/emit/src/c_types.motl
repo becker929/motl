@@ -182,7 +182,8 @@ function define_all
   view type: u64, view spot: u64
   recurses type_depth
  let base: u64 =
-   multiply(check.item_count, 2);
+   multiply(
+   list_length(items: check.items), 2);
  mutable count: u64 = 0;
  push_work(edit check, base, count,
    type, done: false);

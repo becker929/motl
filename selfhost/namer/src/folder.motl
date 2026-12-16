@@ -299,11 +299,6 @@ function parse_all
    found, ended) otherwise
   exit(code: 2);
  end otherwise
- mutable out: slice of u8 =
-   region_take(edit memory,
-   count: checking.message_room) otherwise
-  exit(code: 2);
- end otherwise
  mutable parsed: u64 = 0;
  if equal(done.ended.stopped,
    config.stop.none_stop) then
@@ -347,8 +342,8 @@ function parse_all
    data_text: read_data.text from 0 until read_data.size);
  return checking.check_modules(
    edit memory, read,
-   room: add(done.tokens, 1), edit out,
-   pending, ended: done.ended);
+   room: add(done.tokens, 1), pending,
+   ended: done.ended);
 end function
 
 // Room for the bytes of the data files

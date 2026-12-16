@@ -36,24 +36,24 @@ end struct
 public function check_modules
   takes edit memory: region,
   view read: program.loaded,
-  view room: u64, edit out: slice of u8,
+  view room: u64,
   view pending: slice of program.pending_name,
   view ended: outcome returns u64
- mutable items: slice of program.item =
-   region_take(edit memory,
-   count: room) otherwise
-  exit(code: 2);
- end otherwise
+ mutable items: list of program.item =
+   list_create(edit memory);
+ // A name's words, for each token and
+ // the file end after the last.
+ let token_count: u64 =
+   length(values: read.tokens);
  mutable spelled: slice of program.spelling =
    region_take(edit memory,
-   count: room) otherwise
+   count: add(token_count, 1)) otherwise
   exit(code: 2);
  end otherwise
- mutable values: slice of u8 =
-   region_take(edit memory,
-   count: message_room) otherwise
-  exit(code: 2);
- end otherwise
+ mutable values: list of u8 =
+   list_create(edit memory);
+ mutable out: list of u8 =
+   list_create(edit memory);
  let letters: u64 =
    length(values: read.text);
  mutable distances: slice of u64 =
@@ -61,31 +61,16 @@ public function check_modules
    count: add(letters, 2)) otherwise
   exit(code: 2);
  end otherwise
- mutable links: slice of program.link =
-   region_take(edit memory,
-   count: room) otherwise
-  exit(code: 2);
- end otherwise
- mutable locals: slice of program.local =
-   region_take(edit memory,
-   count: room) otherwise
-  exit(code: 2);
- end otherwise
- mutable reach: slice of u64 =
-   region_take(edit memory,
-   count: room) otherwise
-  exit(code: 2);
- end otherwise
- mutable holders: slice of program.slice_holder =
-   region_take(edit memory,
-   count: room) otherwise
-  exit(code: 2);
- end otherwise
- mutable type_list: slice of program.type_entry =
-   region_take(edit memory,
-   count: add(room, 64)) otherwise
-  exit(code: 2);
- end otherwise
+ mutable links: list of program.link =
+   list_create(edit memory);
+ mutable locals: list of program.local =
+   list_create(edit memory);
+ mutable reach: list of u64 =
+   list_create(edit memory);
+ mutable holders: list of program.slice_holder =
+   list_create(edit memory);
+ mutable type_list: list of program.type_entry =
+   list_create(edit memory);
  let tree_size: u64 =
    length(values: read.tree);
  mutable node_types: slice of u64 =
@@ -151,23 +136,20 @@ public function check_modules
    module_count: read.module_count,
    single: read.single, data: read.data,
    data_text: read.data_text,
-   edit items, item_count: 0,
-   edit spelled, edit values,
-   value_size: 0, edit out, out_size: 0,
+   edit items, edit spelled,
+   edit values, edit out,
    edit distances, edit links,
-   link_count: 0, edit locals,
-   local_count: 0, edit reach,
-   reach_count: 0, edit holders,
-   holder_count: 0, item: 0,
+   edit locals, edit reach,
+   edit holders, item: 0,
    declaring: program.none_here,
    printing: false, module: 0,
    problem: make program.error(
    key: program.none_here, rank: 0,
    line: 0, column: 0), edit type_list,
-   type_count: 0, edit node_types,
-   edit local_types, typed_count: 0,
-   result_type: 0, fails_type: 0,
-   failure_type: 0, loop_count: 0,
+   edit node_types, edit local_types,
+   typed_count: 0, result_type: 0,
+   fails_type: 0, failure_type: 0,
+   loop_count: 0,
    main_wanted: and(
    or(is_check_flag(), is_c_flag()),
    runs(read)), constant_value: false,
