@@ -1960,7 +1960,7 @@ H: The settings are `name`, `kind`, `stack_budget`, `lexicons`, and, when needed
 [bad_config.missing_key]
 # At the end of the file (its end position), ${expected_key} is missing.
 M: `motl.toml` is missing `${expected_key}`.
-H: The settings are `name`, `kind`, `stack_budget` and `lexicons`, in that order, each once.
+H: The settings are `name`, `kind`, `stack_budget`, `lexicons`, and, when needed, `uses` and `data`, in that order, each once.
 
 [bad_config.name]
 M: The package name must be in quotes and follow the rules for names.
@@ -2130,7 +2130,7 @@ H: Add `else` as the last case, before `end match`.
 
 [missing_return]
 M: `${fn}` can reach its end without returning ${type}.
-H: Every path through it must end in `return`. Add a `return` before this `}`.
+H: Every path through it must end in `return`. Add a `return` before `end function`.
 
 [missing_main]
 M: This program has no `main` function.
