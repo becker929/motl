@@ -42,8 +42,8 @@ public function put_initial
     nodes.node_kind.float then
    operands.put_operand_in(edit check,
      edit out, where,
-     found: make operands.operand(
-     kind: operands.operand_kind.literal_operand,
+     found: make program.operand(
+     kind: program.operand_kind.literal_operand,
      count: 0,
      place: convert node to u64, type));
   when nodes.node_kind.truth then
@@ -198,8 +198,8 @@ function put_call_value
    place: spot, word: "negate") then
   operands.put_operand_in(edit check,
     edit out, where,
-    found: make operands.operand(
-    kind: operands.operand_kind.literal_operand,
+    found: make program.operand(
+    kind: program.operand_kind.literal_operand,
     count: 0,
     place: convert node to u64, type));
   return;

@@ -650,7 +650,9 @@ function put_function
    place: item);
  set check.module to found.module;
  set out.temps to 0;
- set check.argument_top to 0;
+ list_shorten(
+   edit items: check.arguments,
+   length: 0);
  values.typed_back_to(edit check,
    kept: 0);
  let spot: u64 =
@@ -909,7 +911,9 @@ function put_test
    place: item);
  set check.module to found.module;
  set out.temps to 0;
- set check.argument_top to 0;
+ list_shorten(
+   edit items: check.arguments,
+   length: 0);
  values.typed_back_to(edit check,
    kept: 0);
  set out.has_failure to false;

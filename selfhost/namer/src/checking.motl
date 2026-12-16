@@ -30,13 +30,11 @@ end struct
 
 // Checks the names of the modules
 // given, after the names pending: the
-// exit status. room is how many tokens
-// there are in all. The checker holds
-// the memory taken here for the checks.
+// exit status. The checker holds the
+// memory taken here for the checks.
 public function check_modules
   takes edit memory: region,
   view read: program.loaded,
-  view room: u64,
   view pending: slice of program.pending_name,
   view ended: outcome returns u64
  mutable items: list of program.item =
@@ -120,11 +118,8 @@ public function check_modules
  // and at most three for each token,
  // its argument and a slice's pointer
  // and length, or a result's place.
- mutable arguments: slice of u64 =
-   region_take(edit memory,
-   count: multiply(room, 12)) otherwise
-  exit(code: 2);
- end otherwise
+ mutable arguments: list of program.operand =
+   list_create(edit memory);
  // The C text, for `--c`: its five
  // parts (emit.writing), each a list
  // that grows as it is written.
@@ -176,7 +171,7 @@ public function check_modules
    edit type_work, edit type_text,
    edit top_text, edit body_text,
    edit scratch_text, edit task_text,
-   edit arguments, argument_top: 0);
+   edit arguments);
  return run_checks(edit check, pending,
    ended);
 end function

@@ -197,7 +197,7 @@ function put_declaration
     spot);
   return;
  end if
- mutable given: operands.operand =
+ mutable given: program.operand =
    operands.nothing();
  if and(is_slice, not(changing)) then
   set given to operands.slice_argument(
@@ -267,7 +267,7 @@ function put_setting
    is_handled_value(edit check,
    node: target.next,
    target: found.first)));
- mutable place: operands.operand =
+ mutable place: program.operand =
    operands.nothing();
  if on_target then
   set place to checked_place(edit check,
@@ -283,7 +283,7 @@ function put_setting
  if on_target then
   set handler to nodes.no_node;
  end if
- let given: operands.operand =
+ let given: program.operand =
    handled_value(edit check, edit out,
    node: target.next, handler);
  writing.begin_line(edit check,
@@ -310,12 +310,12 @@ function put_discard
  let value: nodes.node =
    program.node_of(edit check,
    place: found.first);
- let given: operands.operand =
+ let given: program.operand =
    handled_value(edit check, edit out,
    node: found.first,
    handler: value.next);
  if equal(given.kind,
-   operands.operand_kind.empty_operand)
+   program.operand_kind.empty_operand)
    then
   return;
  end if
@@ -342,7 +342,7 @@ function put_branches
  let condition: nodes.node =
    program.node_of(edit check,
    place: found.first);
- let truth: operands.operand =
+ let truth: program.operand =
    operands.put_value(edit check,
    edit out, node: found.first);
  writing.begin_line(edit check,
@@ -402,7 +402,7 @@ function put_repeat
  put_text_line(edit check, edit out,
    text: "while (1) {");
  set out.indent to add(out.indent, 1);
- let truth: operands.operand =
+ let truth: program.operand =
    operands.put_value(edit check,
    edit out, node: found.first);
  writing.begin_line(edit check,
@@ -449,7 +449,7 @@ function put_count_loop
  let type: u64 =
    operands.type_at(edit check,
    node: found.first);
- let low_value: operands.operand =
+ let low_value: program.operand =
    operands.snapshot(edit check,
    edit out,
    value: operands.put_value(edit check,
@@ -457,21 +457,21 @@ function put_count_loop
    node: found.first,
    later_call: operands.has_call(
    edit check, node: bound.first));
- let high_value: operands.operand =
+ let high_value: program.operand =
    operands.put_value(edit check,
    edit out, node: bound.first);
- let next: operands.operand =
+ let next: program.operand =
    operands.temp_of(edit check,
    edit out, type, value: low_value,
    spot);
- let limit: operands.operand =
+ let limit: program.operand =
    operands.temp_of(edit check,
    edit out, type, value: high_value,
    spot);
  put_text_line(edit check, edit out,
    text: "while (1) {");
  set out.indent to add(out.indent, 1);
- let more: operands.operand =
+ let more: program.operand =
    operands.begin_temp(edit check,
    edit out, type: store.bool_type,
    spot);
@@ -584,7 +584,7 @@ function put_leaving
     spot);
   return;
  end if
- mutable given: operands.operand =
+ mutable given: program.operand =
    operands.nothing();
  if store.is_form(edit check,
    type: out.result,
@@ -683,7 +683,7 @@ function put_each_loop
  let parts: operands.slice_parts =
    operands.parts_of(edit check,
    edit out, node: found.first);
- let base: operands.operand =
+ let base: program.operand =
    operands.begin_temp_pointer(
    edit check, edit out, element: type,
    spot);
@@ -691,11 +691,11 @@ function put_each_loop
    edit out, found: parts.pointer);
  operands.end_statement(edit check,
    edit out);
- let count: operands.operand =
+ let count: program.operand =
    operands.temp_of(edit check,
    edit out, type: store.u64_type,
    value: parts.count, spot);
- let next: operands.operand =
+ let next: program.operand =
    operands.temp_of(edit check,
    edit out, type: store.u64_type,
    value: operands.count_of(count: 0),
@@ -783,7 +783,7 @@ public function handled_value
   edit out: writing.emitter,
   view node: nodes.node_id,
   view handler: nodes.node_id
-  returns operands.operand
+  returns program.operand
   recurses block_depth
  if equal(handler, nodes.no_node) then
   return operands.put_value(edit check,
@@ -817,7 +817,7 @@ public function handled_value
     edit out, found, handler, spot);
  end if
  if maybe_none then
-  let value: operands.operand =
+  let value: program.operand =
     operands.as_temp(edit check,
     edit out, type,
     value: operands.put_value(
@@ -846,7 +846,7 @@ public function handled_value
  end if
  set out.code to 0;
  set out.code_data to 0;
- let value: operands.operand =
+ let value: program.operand =
    operands.put_value(edit check,
    edit out, node);
  put_code_block(edit check, edit out,
@@ -1094,12 +1094,11 @@ function checked_place
   edit out: writing.emitter,
   view found: nodes.node,
   view handler: nodes.node_id,
-  view spot: u64
-  returns operands.operand
+  view spot: u64 returns program.operand
   recurses block_depth
  let indexed: nodes.node_id =
    last_index(edit check, found);
- let base: operands.operand =
+ let base: program.operand =
    operands.place_of(edit check,
    edit out, found,
    spot: program.whole_token(edit check,
@@ -1107,7 +1106,7 @@ function checked_place
  let last: nodes.node =
    program.node_of(edit check,
    place: indexed);
- let index: operands.operand =
+ let index: program.operand =
    operands.temp_of(edit check,
    edit out, type: store.u64_type,
    value: operands.put_value(edit check,
@@ -1162,7 +1161,7 @@ function checked_place
    edit out, found: index);
  operands.put_text(edit check, edit out,
    bytes: "]");
- let element: operands.operand =
+ let element: program.operand =
    operands.text_from(edit check, first,
    type: store.part_of(edit check,
    type: base.type));
@@ -1179,7 +1178,7 @@ function put_failure
   takes edit check: program.checker,
   edit out: writing.emitter,
   view found: nodes.node, view spot: u64
- let value: operands.operand =
+ let value: program.operand =
    operands.put_value(edit check,
    edit out, node: found.first);
  let failure_type: u64 =
@@ -1187,7 +1186,7 @@ function put_failure
    node: found.first);
  if c_types.has_data(edit check,
    type: failure_type) then
-  let held: operands.operand =
+  let held: program.operand =
     operands.as_temp(edit check,
     edit out, type: failure_type, value,
     spot);
@@ -1200,7 +1199,7 @@ function put_failure
     edit out, found: held);
   operands.end_statement(edit check,
     edit out);
-  let tagged: operands.operand =
+  let tagged: program.operand =
     operands.begin_temp_written(
     edit check, edit out,
     ctype: "uint32_t",
@@ -1226,7 +1225,7 @@ function put_failure
     edit out);
   return;
  end if
- let code: operands.operand =
+ let code: program.operand =
    operands.begin_temp_written(
    edit check, edit out,
    ctype: "uint32_t",
@@ -1372,7 +1371,7 @@ function put_match
    node: found.first);
  let with_data: bool =
    c_types.has_data(edit check, type);
- let value: operands.operand =
+ let value: program.operand =
    operands.as_temp(edit check,
    edit out, type,
    value: operands.put_value(edit check,
@@ -1389,7 +1388,7 @@ function put_match
  let is_choice: bool =
    store.is_form(edit check, type,
    form: program.type_form.choice_form);
- mutable tag: operands.operand = value;
+ mutable tag: program.operand = value;
  mutable tag_type: u64 = type;
  if with_data then
   set tag to operands.text_after(
@@ -1443,7 +1442,7 @@ function put_match
     put_text_line(edit check, edit out,
       text: "}");
    else
-    let holds: operands.operand =
+    let holds: program.operand =
       arm_test(edit check, edit out,
       found: here, value: tag,
       type: tag_type, matched: type,
@@ -1487,7 +1486,7 @@ function put_arm_block
   takes edit check: program.checker,
   edit out: writing.emitter,
   view found: nodes.node,
-  view value: operands.operand,
+  view value: program.operand,
   view spot: u64 recurses block_depth
  let kept: u64 =
    values.typed_now(edit check);
@@ -1520,7 +1519,7 @@ function put_arm_binding
   edit out: writing.emitter,
   view arm: nodes.node,
   view binding: nodes.node,
-  view value: operands.operand,
+  view value: program.operand,
   view spot: u64
  let named_one: program.range =
    operands.named_variant(edit check,
@@ -1591,11 +1590,10 @@ function arm_test
   takes edit check: program.checker,
   edit out: writing.emitter,
   view found: nodes.node,
-  view value: operands.operand,
+  view value: program.operand,
   view type: u64, view matched: u64,
-  view spot: u64
-  returns operands.operand
- mutable holds: operands.operand =
+  view spot: u64 returns program.operand
+ mutable holds: program.operand =
    operands.nothing();
  mutable has_test: bool = false;
  mutable child: nodes.node_id =
@@ -1606,7 +1604,7 @@ function arm_test
     place: child);
   if not_equal(here.kind,
     nodes.node_kind.arm_name) then
-   let literal: operands.operand =
+   let literal: program.operand =
      operands.begin_temp(edit check,
      edit out, type, spot);
    operands.put_arm_value(edit check,
@@ -1614,7 +1612,7 @@ function arm_test
      type: matched);
    operands.end_statement(edit check,
      edit out);
-   let one: operands.operand =
+   let one: program.operand =
      operands.begin_temp(edit check,
      edit out, type: store.bool_type,
      spot);
@@ -1628,7 +1626,7 @@ function arm_test
    operands.end_statement(edit check,
      edit out);
    if has_test then
-    let both: operands.operand =
+    let both: program.operand =
       operands.begin_temp(edit check,
       edit out, type: store.bool_type,
       spot);
@@ -1842,7 +1840,7 @@ function put_job
  let callee: nodes.node =
    program.node_of(edit check,
    place: call.first);
- mutable entries: array 16 of operands.operand =
+ mutable entries: array 16 of program.operand =
    fill(value: operands.nothing());
  mutable count: u64 = 0;
  mutable argument: nodes.node_id =
@@ -1852,7 +1850,7 @@ function put_job
   let here: nodes.node =
     program.node_of(edit check,
     place: argument);
-  let value: operands.operand =
+  let value: program.operand =
     operands.job_argument(edit check,
     edit out, found: here, header,
     place: count);

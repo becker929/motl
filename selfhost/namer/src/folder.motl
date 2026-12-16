@@ -341,8 +341,7 @@ function parse_all
    data: read_data.found from 0 until read_data.count,
    data_text: read_data.text from 0 until read_data.size);
  return checking.check_modules(
-   edit memory, read,
-   room: add(done.tokens, 1), pending,
+   edit memory, read, pending,
    ended: done.ended);
 end function
 

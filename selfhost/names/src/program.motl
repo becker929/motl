@@ -468,6 +468,33 @@ public choice item_use
  used
 end choice
 
+// What an operand is: the emitter's
+// kinds (emit.operands).
+public choice operand_kind
+ empty_operand
+ temp_operand
+ local_operand
+ pointer_operand
+ address_operand
+ literal_operand
+ truth_operand
+ text_operand
+ count_operand
+end choice
+
+// An operand: its kind; a temporary's
+// number, a truth's 1 or 0, a text's
+// length or a count; the whole token
+// that names a local, the node of a
+// literal, or where a text starts in
+// the scratch part; and its type.
+public struct operand
+ kind: operand_kind
+ count: u64
+ place: u64
+ type: u64
+end struct
+
 public struct checker
  text: slice of u8
  tokens: slice of lexer.token
@@ -526,8 +553,7 @@ public struct checker
  edit body_text: list of u8
  edit scratch_text: list of u8
  edit task_text: list of u8
- edit arguments: slice of u64
- argument_top: u64
+ edit arguments: list of operand
 end struct
 
 // The module being checked.

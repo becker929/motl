@@ -193,8 +193,6 @@ function check_file
   view tokens: slice of lexer.token,
   view tree: slice of nodes.node
   returns u64
- let count: u64 =
-   length(values: tokens);
  let whole: program.range =
    make program.range(first: 0,
    last: length(values: text));
@@ -243,7 +241,7 @@ function check_file
    run: empty, package: 0, module: 0,
    line: 0, column: 0));
  return checking.check_modules(
-   edit memory, read, room: count,
+   edit memory, read,
    pending: none_pending from 0 until 0,
    ended: make checking.outcome(
    stopped: config.stop.none_stop,
