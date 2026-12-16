@@ -29,6 +29,11 @@ Each ```c block right after a program is part of the C that the compiler
 writes for it (`motlc main.motl -o main.c`): its lines must appear in that
 C, together and in order.
 
+An ```excerpt block names a file of this repository after its kind, such
+as ```excerpt selfhost/emit/src/writing.motl: its lines must appear in
+that file, together and in order, so a tour of the compiler in MotL
+can't drift from it.
+
 Exit status 0 only if every example passes.
 """
 import os
@@ -160,6 +165,14 @@ def check(path):
             elif kind == 'view' and viewed(above, where or '1x40') != body:
                 problems.append('%s:%d: the view block says\n%s\nbut the code shows\n%s'
                                 % (name, line, body, viewed(above, where or '1x40')))
+            continue
+        if kind == 'excerpt':
+            source = os.path.join(ROOT, where or '')
+            if where is None or not os.path.isfile(source):
+                problems.append('%s:%d: the excerpt names no file of the repository'
+                                % (name, line))
+            elif body not in open(source).read():
+                problems.append('%s:%d: the excerpt is not in %s' % (name, line, where))
             continue
         if kind == 'motl' and where is None:
             above = body
