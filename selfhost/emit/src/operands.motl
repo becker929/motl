@@ -11,6 +11,7 @@ use helpers.words;
 use names.language;
 use names.named;
 use names.program;
+use types.calls;
 use types.forms;
 use types.store;
 use types.values;
@@ -667,8 +668,8 @@ public function place_of
    kind: program.operand_kind.local_operand,
    count: 0, place: spot,
    type: root_type);
- if naming.is_pointer(source, types,
-   declared) then
+ if c_types.is_pointer(source, names,
+   types, declared) then
   set now to make program.operand(
     kind: program.operand_kind.pointer_operand,
     count: 0, place: spot,
@@ -2417,7 +2418,9 @@ function user_call
     found: here,
     later_call: has_call_after(source,
     first: here.next), mode,
-    parameter_type);
+    parameter_type,
+    changed: root_changed(source,
+    found: here, first: callee.next));
   set entries to with_value(edit output,
     edit out, entries, value, spot);
   set argument to here.next;
@@ -2542,8 +2545,11 @@ end function
 // An argument by its parameter's mode
 // and type: a slice as the struct the
 // function takes, by `edit` or as a
-// list the address of its place, else
-// its value.
+// list the address of its place, a
+// view passed by pointer the address
+// of its place or of a copy, else its
+// value. changed says that another
+// argument may change its root.
 function argument_of
   takes edit source: program.source_part,
   view names: program.name_part,
@@ -2552,7 +2558,8 @@ function argument_of
   edit out: writing.emitter,
   view found: nodes.node,
   view later_call: bool, view mode: u64,
-  view parameter_type: u64
+  view parameter_type: u64,
+  view changed: bool
   returns program.operand
   recurses value_depth
  if store.is_form(types,
@@ -2579,10 +2586,136 @@ function argument_of
     edit output, edit out, bytes: "&",
     found: value);
  end if
+ let view_pointer: bool =
+   and(equal(mode, 0),
+   c_types.view_pointer(source, names,
+   types, type: parameter_type));
+ if view_pointer then
+  let held: program.operand =
+    view_place(source, names,
+    edit types, edit output, edit out,
+    value, node: found.first,
+    later_call, changed,
+    type: parameter_type);
+  return text_before(source, types,
+    edit output, edit out, bytes: "&",
+    found: held);
+ end if
  return snapshot(source, names,
    edit types, edit output, edit out,
    value, node: found.first,
    later_call);
+end function
+
+// A view passed by pointer needs a
+// place that nothing changes before the
+// callee returns. A path is copied into
+// a temporary when changed says that
+// another argument may change its root
+// (a copied part, SPEC.md section 7.2),
+// or when a later argument makes a call
+// and its root is a `mutable` or an
+// `edit` parameter. Any other value
+// goes in a temporary, so it has an
+// address.
+function view_place
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit output: program.output_part,
+  edit out: writing.emitter,
+  view value: program.operand,
+  view node: nodes.node_id,
+  view later_call: bool,
+  view changed: bool, view type: u64
+  returns program.operand
+ let found: nodes.node =
+   program.node_of(source, place: node);
+ let spot: u64 =
+   program.whole_token(source,
+   place: found.start);
+ if not_equal(found.kind,
+   nodes.node_kind.path) then
+  return as_temp(source, names,
+    edit types, edit output, edit out,
+    type, value, spot);
+ end if
+ let root_changes: bool =
+   and(later_call,
+   c_types.is_changing(source, types,
+   name: spot));
+ if or(root_changes, changed) then
+  return temp_of(source, names,
+    edit types, edit output, edit out,
+    type, value, spot);
+ end if
+ return value;
+end function
+
+// Whether the argument found is a part
+// of a variable, a path with parts,
+// whose root an `edit` or `sink`
+// argument from first on names.
+public function root_changed
+  takes view source: program.source_part,
+  view found: nodes.node,
+  view first: nodes.node_id returns bool
+ let value: nodes.node =
+   program.node_of(source,
+   place: found.first);
+ if not_equal(value.kind,
+   nodes.node_kind.path) then
+  return false;
+ end if
+ if equal(value.first,
+   nodes.no_node) then
+  return false;
+ end if
+ let root: u64 =
+   program.whole_token(source,
+   place: value.start);
+ mutable argument: nodes.node_id =
+   first;
+ while not_equal(argument,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(source,
+    place: argument);
+  if changes_root(source, found: here,
+    root) then
+   return true;
+  end if
+  set argument to here.next;
+ end while
+ return false;
+end function
+
+// Whether the argument found is `edit`
+// or `sink`, and a path whose root has
+// the name of the whole token root.
+function changes_root
+  takes view source: program.source_part,
+  view found: nodes.node, view root: u64
+  returns bool
+ let mode: lexer.keyword =
+   calls.argument_mode(source,
+   argument: found);
+ if equal(mode,
+   lexer.keyword.view_word) then
+  return false;
+ end if
+ let value: nodes.node =
+   program.node_of(source,
+   place: found.first);
+ if not_equal(value.kind,
+   nodes.node_kind.path) then
+  return false;
+ end if
+ let other: u64 =
+   program.whole_token(source,
+   place: value.start);
+ return program.same_name(source,
+   one: root, other);
 end function
 
 // bytes, then the text of found, as a
@@ -5408,7 +5541,7 @@ public function job_argument
   edit out: writing.emitter,
   view found: nodes.node,
   view header: function_header,
-  view place: u64
+  view place: u64, view changed: bool
   returns program.operand
  return argument_of(edit source, names,
    edit types, edit output, edit out,
@@ -5419,7 +5552,7 @@ public function job_argument
    place),
    parameter_type: type_of_parameter(
    source, names, edit types, header,
-   place));
+   place), changed);
 end function
 
 // The value of a whole number token of

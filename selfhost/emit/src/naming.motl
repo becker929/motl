@@ -146,43 +146,6 @@ public function put_suffix
    place: kind);
 end function
 
-// Whether the local declared at whole
-// token declared is an `edit`
-// parameter, or a list parameter,
-// reached through a pointer in C.
-public function is_pointer
-  takes view source: program.source_part,
-  view types: program.type_part,
-  view declared: u64 returns bool
- if equal(declared, 0) then
-  return false;
- end if
- let before: lexer.token =
-   program.token_at(source,
-   place: subtract(declared, 1));
- let keyword: bool =
-   equal(before.kind,
-   lexer.token_kind.keyword);
- if not(keyword) then
-  return false;
- end if
- let type: u64 =
-   values.local_or_unknown(source,
-   types, name: declared);
- if equal(before.word,
-   lexer.keyword.view_word) then
-  return store.is_form(types, type,
-    form: program.type_form.list_form);
- end if
- if not_equal(before.word,
-   lexer.keyword.edit_word) then
-  return false;
- end if
- return not(
-   store.is_form(types, type,
-   form: program.type_form.slice_form));
-end function
-
 // The function item a call names, if
 // it names one: not a built-in or a
 // `make`; perhaps a function of a

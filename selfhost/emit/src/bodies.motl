@@ -1858,7 +1858,8 @@ function put_together
   let temp: u64 =
     put_job(edit source, names,
     edit types, edit output, edit out,
-    call, item, job, spot);
+    call, item, job, spot,
+    calls: block.first);
   set out.tasks to job;
   let made: program.together_call =
     make program.together_call(job,
@@ -1950,6 +1951,7 @@ end function
 // struct among the types, its arguments
 // in a temporary of it, and its task
 // function. The temporary's number.
+// calls is the block's first call.
 function put_job
   takes edit source: program.source_part,
   view names: program.name_part,
@@ -1957,8 +1959,8 @@ function put_job
   edit output: program.output_part,
   edit out: writing.emitter,
   view call: nodes.node, view item: u64,
-  view job: u64, view spot: u64
-  returns u64
+  view job: u64, view spot: u64,
+  view calls: nodes.node_id returns u64
  let header: operands.function_header =
    operands.header_of(edit source,
    names, edit types, item);
@@ -2028,7 +2030,9 @@ function put_job
     operands.job_argument(edit source,
     names, edit types, edit output,
     edit out, found: here, header,
-    place: entries.count);
+    place: entries.count,
+    changed: block_changes(source,
+    found: here, calls));
   set entries to operands.with_value(
     edit output, edit out, entries,
     value, spot);
@@ -2074,6 +2078,37 @@ function put_job
  return temp;
 end function
 
+// Whether an `edit` or `sink` argument
+// of a call of a `together` block, from
+// calls on, names the root of the
+// argument found, a part of a variable
+// (SPEC.md section 8.7).
+function block_changes
+  takes view source: program.source_part,
+  view found: nodes.node,
+  view calls: nodes.node_id returns bool
+ mutable statement: nodes.node_id =
+   calls;
+ while not_equal(statement,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(source,
+    place: statement);
+  let call: nodes.node =
+    program.node_of(source,
+    place: here.first);
+  let callee: nodes.node =
+    program.node_of(source,
+    place: call.first);
+  if operands.root_changed(source,
+    found, first: callee.next) then
+   return true;
+  end if
+  set statement to here.next;
+ end while
+ return false;
+end function
+
 // A job struct's field type for
 // parameter place.
 function put_job_field_type
@@ -2107,14 +2142,21 @@ function put_job_field_type
  let listed: bool =
    store.is_form(types, type,
    form: program.type_form.list_form);
- if and(equal(mode, 0), listed) then
+ // as the function takes it
+ let view_pointer: bool =
+   and(equal(mode, 0),
+   c_types.view_pointer(source, names,
+   types, type));
+ let pointer: bool =
+   or(listed, view_pointer);
+ if and(equal(mode, 0), pointer) then
   writing.put(edit output, edit out,
     where, bytes: "const ");
  end if
  c_types.put_c_type(source, names,
    edit types, edit output, edit out,
    where, type, spot);
- if or(equal(mode, 1), listed) then
+ if or(equal(mode, 1), pointer) then
   writing.put(edit output, edit out,
     where, bytes: " *");
  else
