@@ -24,15 +24,14 @@ use written;
 // name, `: `, then its parts, with `|`
 // between.
 public function call_entry
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view run: program.range returns u64
  let entries: slice of u8 =
    built_ins.built_in_calls;
  mutable start: u64 = 0;
  while less(start,
    length(values: entries)) do
-  if name_at(edit check, start,
-    run) then
+  if name_at(source, start, run) then
    return start;
   end if
   set start to entry_after(start);
@@ -43,7 +42,7 @@ end function
 // Whether the entry at start is named
 // like run.
 function name_at
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view start: u64,
   view run: program.range returns bool
  let entries: slice of u8 =
@@ -52,7 +51,7 @@ function name_at
    subtract(run.last, run.first);
  for index in 0 until size do
   let wanted: u8 =
-    check.text at add(run.first,
+    source.text at add(run.first,
     index) otherwise
    return false;
   end otherwise
@@ -192,7 +191,7 @@ end function
 // written like token name of the whole
 // program.
 function label_is
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view start: u64, view place: u64,
   view name: u64 returns bool
  let entries: slice of u8 =
@@ -200,7 +199,7 @@ function label_is
  let label: program.range =
    label_run(start, place);
  let found: program.range =
-   program.bytes_at(edit check,
+   program.bytes_at(source,
    place: name);
  let size: u64 =
    subtract(label.last, label.first);
@@ -216,7 +215,7 @@ function label_is
    return false;
   end otherwise
   let letter: u8 =
-    check.text at add(found.first,
+    source.text at add(found.first,
     index) otherwise
    return false;
   end otherwise
@@ -231,23 +230,23 @@ end function
 // parameter number place of the entry
 // at start.
 function put_label
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view name: slice of u8,
   view start: u64, view place: u64
  let entries: slice of u8 =
    built_ins.built_in_calls;
  let label: program.range =
    label_run(start, place);
- errors.begin_value(edit check, name);
- errors.put_bytes(edit check,
+ errors.begin_value(edit error, name);
+ errors.put_bytes(edit error,
    bytes: entries from label.first until label.last);
- errors.end_value(edit check);
+ errors.end_value(edit error);
 end function
 
 // Adds the value `signature`: the
 // signature of the entry at start.
 function put_built_in_signature
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view start: u64
  let entries: slice of u8 =
    built_ins.built_in_calls;
@@ -258,46 +257,51 @@ function put_built_in_signature
  let last: u64 =
    words.line_end(lines: entries,
    start: first);
- errors.begin_value(edit check,
+ errors.begin_value(edit error,
    name: "signature");
- errors.put_bytes(edit check,
+ errors.put_bytes(edit error,
    bytes: entries from first until last);
- errors.end_value(edit check);
+ errors.end_value(edit error);
 end function
 
 // Adds the callee's path as the call
 // writes it, joined by `.`.
 public function put_callee_bytes
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view callee: nodes.node
- errors.put_run_bytes(edit check,
-   run: program.bytes_at(edit check,
-   place: program.whole_token(
-   edit check, place: callee.start)));
+ errors.put_run_bytes(source,
+   edit error,
+   run: program.bytes_at(source,
+   place: program.whole_token(source,
+   place: callee.start)));
  mutable part: nodes.node_id =
    callee.first;
  while not_equal(part, nodes.no_node) do
   let here: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: part);
-  errors.put_byte(edit check,
+  errors.put_byte(edit error,
     letter: '.');
-  errors.put_run_bytes(edit check,
-    run: program.bytes_at(edit check,
-    place: program.whole_token(
-    edit check, place: here.start)));
+  errors.put_run_bytes(source,
+    edit error,
+    run: program.bytes_at(source,
+    place: program.whole_token(source,
+    place: here.start)));
   set part to here.next;
  end while
 end function
 
 // Adds the value `name`: the callee.
 public function put_name
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view callee: nodes.node
- errors.begin_value(edit check,
+ errors.begin_value(edit error,
    name: "name");
- put_callee_bytes(edit check, callee);
- errors.end_value(edit check);
+ put_callee_bytes(source, edit error,
+   callee);
+ errors.end_value(edit error);
 end function
 
 // Adds the value `signature` of the
@@ -307,72 +311,82 @@ end function
 // rust/src/check.rs func_signature
 // writes it.
 function put_user_signature
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view callee: nodes.node,
   view item: u64
  let owner: program.item =
-   program.item_at(edit check,
-   place: item);
+   program.item_at(names, place: item);
  let item_node: nodes.node =
-   named.item_node(edit check,
+   named.item_node(source, names,
    place: item);
- errors.begin_value(edit check,
+ errors.begin_value(edit error,
    name: "signature");
- errors.put_byte(edit check,
+ errors.put_byte(edit error,
    letter: '`');
- put_callee_bytes(edit check, callee);
+ put_callee_bytes(source, edit error,
+   callee);
  mutable first: bool = true;
  mutable child: nodes.node_id =
    item_node.first;
  while not_equal(child,
    nodes.no_node) do
   let here: nodes.node =
-    named.node_of(edit check,
+    named.node_of(source,
     owner: owner.module, place: child);
   if equal(here.kind,
     nodes.node_kind.parameter) then
    if first then
-    errors.put_bytes(edit check,
+    errors.put_bytes(edit error,
       bytes: " takes ");
    else
-    errors.put_bytes(edit check,
+    errors.put_bytes(edit error,
       bytes: ", ");
    end if
    set first to false;
-   put_parameter(edit check,
+   put_parameter(source, names,
+     edit types, edit error,
      owner: owner.module, found: here);
   end if
   set child to here.next;
  end while
- put_ends(edit check,
-   owner: owner.module,
+ put_ends(source, names, edit types,
+   edit error, owner: owner.module,
    first: item_node.first);
- errors.put_byte(edit check,
+ errors.put_byte(edit error,
    letter: '`');
- errors.end_value(edit check);
+ errors.end_value(edit error);
 end function
 
 // Adds a parameter as a signature
 // writes it: `view first: i64`.
 function put_parameter
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view owner: u64,
   view found: nodes.node
  let name: u64 =
-   named.token_in(edit check, owner,
+   named.token_in(source, owner,
    place: found.name);
  let mode: u64 = subtract(name, 1);
- errors.put_run_bytes(edit check,
-   run: program.bytes_at(edit check,
+ errors.put_run_bytes(source,
+   edit error,
+   run: program.bytes_at(source,
    place: mode));
- errors.put_byte(edit check,
+ errors.put_byte(edit error,
    letter: ' ');
- errors.put_run_bytes(edit check,
-   run: program.bytes_at(edit check,
+ errors.put_run_bytes(source,
+   edit error,
+   run: program.bytes_at(source,
    place: name));
- errors.put_bytes(edit check,
+ errors.put_bytes(edit error,
    bytes: ": ");
- put_typed(edit check, owner,
+ put_typed(source, names, edit types,
+   edit error, owner,
    node: found.first);
 end function
 
@@ -381,49 +395,59 @@ end function
 // as rust/src/check.rs func_signature
 // shows it.
 function put_typed
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view owner: u64,
   view node: nodes.node_id
  let type: u64 =
-   written.full_type(edit check, owner,
-   node);
+   written.full_type(source, names,
+   edit types, owner, node);
  if not_equal(type, store.unknown) then
-  type_text.put_type(edit check, type);
+  type_text.put_type(source, names,
+    types, edit error, type);
   return;
  end if
  let found: nodes.node =
-   named.node_of(edit check, owner,
+   named.node_of(source, owner,
    place: node);
- shown.put_token_text(edit check, owner,
+ shown.put_token_text(source,
+   edit error, owner,
    first: found.start,
-   last: shown.type_end(edit check,
-   owner, node));
+   last: shown.type_end(source, owner,
+   node));
 end function
 
 // Adds ` returns T` and ` fails E` of
 // the header whose parts start at
 // first, if it has them.
 function put_ends
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view owner: u64,
   view first: nodes.node_id
  mutable child: nodes.node_id = first;
  while not_equal(child,
    nodes.no_node) do
   let here: nodes.node =
-    named.node_of(edit check, owner,
+    named.node_of(source, owner,
     place: child);
   if equal(here.kind,
     nodes.node_kind.result_type) then
-   errors.put_bytes(edit check,
+   errors.put_bytes(edit error,
      bytes: " returns ");
-   put_typed(edit check, owner,
+   put_typed(source, names, edit types,
+     edit error, owner,
      node: here.first);
   else_if equal(here.kind,
     nodes.node_kind.error_type) then
-   errors.put_bytes(edit check,
+   errors.put_bytes(edit error,
      bytes: " fails ");
-   put_typed(edit check, owner,
+   put_typed(source, names, edit types,
+     edit error, owner,
      node: here.first);
   end if
   set child to here.next;
@@ -434,31 +458,31 @@ end function
 // in words, as rust/src/body.rs count
 // writes them.
 function put_count
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view name: slice of u8,
   view count: u64
- errors.begin_value(edit check, name);
+ errors.begin_value(edit error, name);
  if equal(count, 0) then
-  errors.put_bytes(edit check,
+  errors.put_bytes(edit error,
     bytes: "no arguments");
  else_if equal(count, 1) then
-  errors.put_bytes(edit check,
+  errors.put_bytes(edit error,
     bytes: "1 argument");
  else
-  errors.put_digits(edit check,
+  errors.put_digits(edit error,
     value: count);
-  errors.put_bytes(edit check,
+  errors.put_bytes(edit error,
     bytes: " arguments");
  end if
- errors.end_value(edit check);
+ errors.end_value(edit error);
 end function
 
 // The callee of a call.
 function callee_of
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view found: nodes.node
   returns nodes.node
- return program.node_of(edit check,
+ return program.node_of(source,
    place: found.first);
 end function
 
@@ -467,26 +491,30 @@ end function
 // function takes; if not, reports
 // wrong_arity at the callee.
 public function user_count_fits
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view item: u64, view given: u64
   returns bool
  let wanted: u64 =
-   parameter_count(edit check, item);
+   parameter_count(source, names, item);
  if equal(wanted, given) then
   return true;
  end if
  let callee: nodes.node =
-   callee_of(edit check, found);
- errors.clear(edit check);
- put_name(edit check, callee);
- put_count(edit check, name: "args_n",
+   callee_of(source, found);
+ errors.clear(edit error);
+ put_name(source, edit error, callee);
+ put_count(edit error, name: "args_n",
    count: wanted);
- put_count(edit check, name: "args_m",
+ put_count(edit error, name: "args_m",
    count: given);
- put_user_signature(edit check, callee,
+ put_user_signature(source, names,
+   edit types, edit error, callee,
    item);
- errors.report(edit check,
+ errors.report(source, edit error,
    key: "wrong_arity",
    place: callee.start);
  return false;
@@ -497,7 +525,8 @@ end function
 // arguments; if not, reports
 // wrong_arity at the callee.
 public function built_in_count_fits
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view start: u64, view wanted: u64,
   view given: u64 returns bool
@@ -505,16 +534,16 @@ public function built_in_count_fits
   return true;
  end if
  let callee: nodes.node =
-   callee_of(edit check, found);
- errors.clear(edit check);
- put_name(edit check, callee);
- put_count(edit check, name: "args_n",
+   callee_of(source, found);
+ errors.clear(edit error);
+ put_name(source, edit error, callee);
+ put_count(edit error, name: "args_n",
    count: wanted);
- put_count(edit check, name: "args_m",
+ put_count(edit error, name: "args_m",
    count: given);
- put_built_in_signature(edit check,
+ put_built_in_signature(edit error,
    start);
- errors.report(edit check,
+ errors.report(source, edit error,
    key: "wrong_arity",
    place: callee.start);
  return false;
@@ -523,13 +552,13 @@ end function
 // How many parameters function item
 // place takes.
 function parameter_count
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view item: u64 returns u64
  let owner: program.item =
-   program.item_at(edit check,
-   place: item);
+   program.item_at(names, place: item);
  let item_node: nodes.node =
-   named.item_node(edit check,
+   named.item_node(source, names,
    place: item);
  mutable count: u64 = 0;
  mutable child: nodes.node_id =
@@ -537,7 +566,7 @@ function parameter_count
  while not_equal(child,
    nodes.no_node) do
   let here: nodes.node =
-    named.node_of(edit check,
+    named.node_of(source,
     owner: owner.module, place: child);
   if equal(here.kind,
     nodes.node_kind.parameter) then
@@ -550,10 +579,10 @@ end function
 
 // The value of an argument: its child.
 function value_node
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view argument: nodes.node
   returns nodes.node
- return program.node_of(edit check,
+ return program.node_of(source,
    place: argument.first);
 end function
 
@@ -562,7 +591,7 @@ end function
 // start of its value, `make` included,
 // as motlc's parser keeps it.
 function label_place
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view argument: nodes.node
   returns nodes.token_id
  if not_equal(argument.name,
@@ -570,13 +599,13 @@ function label_place
   return argument.name;
  end if
  let value: nodes.node =
-   value_node(edit check, argument);
+   value_node(source, argument);
  let start: nodes.token_id =
-   program.value_start(edit check,
+   program.value_start(source,
    found: value);
  let made: bool =
-   written.after_word(edit check,
-   owner: check.module, place: start,
+   written.after_word(source,
+   owner: source.module, place: start,
    word: lexer.keyword.make_word);
  if and(made,
    equal(value.kind,
@@ -590,11 +619,11 @@ end function
 // name, with no parts: its token, or
 // no_token.
 function bare_name
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view argument: nodes.node
   returns nodes.token_id
  let value: nodes.node =
-   value_node(edit check, argument);
+   value_node(source, argument);
  if not_equal(value.kind,
    nodes.node_kind.path) then
   return nodes.no_token;
@@ -612,16 +641,18 @@ end function
 // wrong_label.missing where a label is
 // needed.
 public function user_labels
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view found: nodes.node, view item: u64
  let owner: program.item =
-   program.item_at(edit check,
-   place: item);
+   program.item_at(names, place: item);
  let item_node: nodes.node =
-   named.item_node(edit check,
+   named.item_node(source, names,
    place: item);
  let callee: nodes.node =
-   callee_of(edit check, found);
+   callee_of(source, found);
  mutable argument: nodes.node_id =
    callee.next;
  mutable child: nodes.node_id =
@@ -629,7 +660,7 @@ public function user_labels
  while not_equal(child,
    nodes.no_node) do
   let here: nodes.node =
-    named.node_of(edit check,
+    named.node_of(source,
     owner: owner.module, place: child);
   if equal(here.kind,
     nodes.node_kind.parameter) then
@@ -638,14 +669,15 @@ public function user_labels
     return;
    end if
    let given: nodes.node =
-     program.node_of(edit check,
+     program.node_of(source,
      place: argument);
    let name: u64 =
-     named.token_in(edit check,
+     named.token_in(source,
      owner: owner.module,
      place: here.name);
    if not(
-     user_label_fits(edit check, callee,
+     user_label_fits(source, names,
+     edit types, edit error, callee,
      item, given, name)) then
     return;
    end if
@@ -659,7 +691,10 @@ end function
 // name, a token of the whole program;
 // if not, reports it.
 function user_label_fits
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view callee: nodes.node,
   view item: u64,
   view given: nodes.node, view name: u64
@@ -667,46 +702,47 @@ function user_label_fits
  if not_equal(given.name,
    nodes.no_token) then
   let label: u64 =
-    program.whole_token(edit check,
+    program.whole_token(source,
     place: given.name);
-  if program.same_name(edit check,
+  if program.same_name(source,
     one: label, other: name) then
    return true;
   end if
-  errors.clear(edit check);
-  errors.put_token(edit check,
+  errors.clear(edit error);
+  errors.put_token(source, edit error,
     name: "label", place: given.name);
-  errors.put_run(edit check,
+  errors.put_run(source, edit error,
     name: "expected",
-    run: program.bytes_at(edit check,
+    run: program.bytes_at(source,
     place: name));
-  put_user_signature(edit check, callee,
+  put_user_signature(source, names,
+    edit types, edit error, callee,
     item);
-  errors.report(edit check,
+  errors.report(source, edit error,
     key: "wrong_label",
     place: given.name);
   return false;
  end if
  let bare: nodes.token_id =
-   bare_name(edit check,
-   argument: given);
+   bare_name(source, argument: given);
  if not_equal(bare, nodes.no_token) then
-  if program.same_name(edit check,
-    one: program.whole_token(edit check,
+  if program.same_name(source,
+    one: program.whole_token(source,
     place: bare), other: name) then
    return true;
   end if
  end if
- errors.clear(edit check);
- errors.put_run(edit check,
+ errors.clear(edit error);
+ errors.put_run(source, edit error,
    name: "expected",
-   run: program.bytes_at(edit check,
+   run: program.bytes_at(source,
    place: name));
- put_user_signature(edit check, callee,
+ put_user_signature(source, names,
+   edit types, edit error, callee,
    item);
- errors.report(edit check,
+ errors.report(source, edit error,
    key: "wrong_label.missing",
-   place: label_place(edit check,
+   place: label_place(source,
    argument: given));
  return false;
 end function
@@ -717,36 +753,39 @@ end function
 // takes its parameters' names, as for
 // a function.
 public function built_in_labels
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view start: u64
  let operation: bool =
    is_operation(start);
  let callee: nodes.node =
-   callee_of(edit check, found);
+   callee_of(source, found);
  mutable argument: nodes.node_id =
    callee.next;
  mutable place: u64 = 0;
  while not_equal(argument,
    nodes.no_node) do
   let given: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: argument);
   if operation then
    if not_equal(given.name,
      nodes.no_token) then
-    errors.clear(edit check);
-    put_name(edit check, callee);
-    put_built_in_signature(edit check,
+    errors.clear(edit error);
+    put_name(source, edit error,
+      callee);
+    put_built_in_signature(edit error,
       start);
-    errors.report(edit check,
+    errors.report(source, edit error,
       key: "wrong_label.operation",
       place: given.name);
     return;
    end if
   else_if not(
-    built_in_label_fits(edit check,
-    callee, start, place, given)) then
+    built_in_label_fits(source,
+    edit error, callee, start, place,
+    given)) then
    return;
   end if
   set place to add(place, 1);
@@ -758,51 +797,51 @@ end function
 // has the label of parameter number
 // place; if not, reports it.
 function built_in_label_fits
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view callee: nodes.node,
   view start: u64, view place: u64,
   view given: nodes.node returns bool
- if data_files.is_file_label(edit check,
+ if data_files.is_file_label(source,
    callee, given) then
   return true;
  end if
  if not_equal(given.name,
    nodes.no_token) then
-  if label_is(edit check, start, place,
-    name: program.whole_token(
-    edit check, place: given.name)) then
+  if label_is(source, start, place,
+    name: program.whole_token(source,
+    place: given.name)) then
    return true;
   end if
-  errors.clear(edit check);
-  errors.put_token(edit check,
+  errors.clear(edit error);
+  errors.put_token(source, edit error,
     name: "label", place: given.name);
-  put_label(edit check,
+  put_label(edit error,
     name: "expected", start, place);
-  put_built_in_signature(edit check,
+  put_built_in_signature(edit error,
     start);
-  errors.report(edit check,
+  errors.report(source, edit error,
     key: "wrong_label",
     place: given.name);
   return false;
  end if
  let bare: nodes.token_id =
-   bare_name(edit check,
-   argument: given);
+   bare_name(source, argument: given);
  if not_equal(bare, nodes.no_token) then
-  if label_is(edit check, start, place,
-    name: program.whole_token(
-    edit check, place: bare)) then
+  if label_is(source, start, place,
+    name: program.whole_token(source,
+    place: bare)) then
    return true;
   end if
  end if
- errors.clear(edit check);
- put_label(edit check, name: "expected",
+ errors.clear(edit error);
+ put_label(edit error, name: "expected",
    start, place);
- put_built_in_signature(edit check,
+ put_built_in_signature(edit error,
    start);
- errors.report(edit check,
+ errors.report(source, edit error,
    key: "wrong_label.missing",
-   place: label_place(edit check,
+   place: label_place(source,
    argument: given));
  return false;
 end function
@@ -821,71 +860,75 @@ end struct
 
 // Adds the value name: count in digits.
 function put_count_digits
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view name: slice of u8,
   view count: u64
- errors.begin_value(edit check, name);
- errors.put_digits(edit check,
+ errors.begin_value(edit error, name);
+ errors.put_digits(edit error,
    value: count);
- errors.end_value(edit check);
+ errors.end_value(edit error);
 end function
 
 // Adds the value `signature` of what
 // who calls.
 public function put_called_signature
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view who: called
  if not_equal(who.item,
    program.none_here) then
-  put_user_signature(edit check,
-    callee: callee_of(edit check,
+  put_user_signature(source, names,
+    edit types, edit error,
+    callee: callee_of(source,
     found: who.call), item: who.item);
   return;
  end if
- put_built_in_signature(edit check,
+ put_built_in_signature(edit error,
    start: who.entry);
 end function
 
 // Adds the value `name`: the callee of
 // who as written.
 public function put_called_name
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view who: called
- put_name(edit check,
-   callee: callee_of(edit check,
+ put_name(source, edit error,
+   callee: callee_of(source,
    found: who.call));
 end function
 
 // Argument number place of who's call.
 public function argument_at
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view who: called, view place: u64
   returns nodes.node
  let callee: nodes.node =
-   callee_of(edit check,
-   found: who.call);
+   callee_of(source, found: who.call);
  mutable argument: nodes.node_id =
    callee.next;
  mutable count: u64 = 0;
  while less(count, place) do
   let here: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: argument);
   set argument to here.next;
   set count to add(count, 1);
  end while
- return program.node_of(edit check,
+ return program.node_of(source,
    place: argument);
 end function
 
 // The mode an argument is written in:
 // `edit`, `sink`, or with none, `view`.
 public function argument_mode
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view argument: nodes.node
   returns lexer.keyword
  let mode: lexer.token =
-   program.token_of(edit check,
+   program.token_of(source,
    place: argument.start);
  if not_equal(mode.kind,
    lexer.token_kind.keyword) then
@@ -903,7 +946,8 @@ end function
 // The mode of parameter number place of
 // what who calls.
 public function parameter_mode
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view who: called, view place: u64
   returns lexer.keyword
  if equal(who.item,
@@ -912,10 +956,10 @@ public function parameter_mode
     entry: who.form, place);
  end if
  let owner: program.item =
-   program.item_at(edit check,
+   program.item_at(names,
    place: who.item);
  let item_node: nodes.node =
-   named.item_node(edit check,
+   named.item_node(source, names,
    place: who.item);
  mutable count: u64 = 0;
  mutable child: nodes.node_id =
@@ -923,17 +967,17 @@ public function parameter_mode
  while not_equal(child,
    nodes.no_node) do
   let here: nodes.node =
-    named.node_of(edit check,
+    named.node_of(source,
     owner: owner.module, place: child);
   if equal(here.kind,
     nodes.node_kind.parameter) then
    if equal(count, place) then
     let name: u64 =
-      named.token_in(edit check,
+      named.token_in(source,
       owner: owner.module,
       place: here.name);
     let mode: lexer.token =
-      program.token_at(edit check,
+      program.token_at(source,
       place: subtract(name, 1));
     return mode.word;
    end if
@@ -946,30 +990,30 @@ end function
 
 // Adds the value name: a mode's word.
 public function put_mode_word
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view name: slice of u8,
   view mode: lexer.keyword
- put_mode(edit check, name, mode);
+ put_mode(edit error, name, mode);
 end function
 
 // Adds the value name: a mode's word.
 function put_mode
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view name: slice of u8,
   view mode: lexer.keyword
- errors.begin_value(edit check, name);
+ errors.begin_value(edit error, name);
  match mode
   when lexer.keyword.edit_word then
-   errors.put_bytes(edit check,
+   errors.put_bytes(edit error,
      bytes: "edit");
   when lexer.keyword.sink_word then
-   errors.put_bytes(edit check,
+   errors.put_bytes(edit error,
      bytes: "sink");
   else
-   errors.put_bytes(edit check,
+   errors.put_bytes(edit error,
      bytes: "view");
  end match
- errors.end_value(edit check);
+ errors.end_value(edit error);
 end function
 
 // Whether argument number place of
@@ -978,41 +1022,43 @@ end function
 // argument, as rust/src/body.rs
 // mode_check does.
 public function check_mode
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view who: called, view place: u64,
   view wanted: lexer.keyword
  let argument: nodes.node =
-   argument_at(edit check, who, place);
+   argument_at(source, who, place);
  let mode: lexer.keyword =
-   argument_mode(edit check, argument);
+   argument_mode(source, argument);
  if equal(mode, wanted) then
   return;
  end if
- errors.clear(edit check);
- put_count_digits(edit check, name: "i",
+ errors.clear(edit error);
+ put_count_digits(edit error, name: "i",
    count: add(place, 1));
- put_called_name(edit check, who);
+ put_called_name(source, edit error,
+   who);
  if equal(mode,
    lexer.keyword.view_word) then
-  put_mode(edit check, name: "mode",
+  put_mode(edit error, name: "mode",
     mode: wanted);
-  errors.report(edit check,
+  errors.report(source, edit error,
     key: "mode_mismatch.missing",
     place: argument.start);
   return;
  end if
- put_mode(edit check, name: "mode",
+ put_mode(edit error, name: "mode",
    mode);
  if equal(wanted,
    lexer.keyword.view_word) then
-  errors.report(edit check,
+  errors.report(source, edit error,
     key: "mode_mismatch.extra",
     place: argument.start);
   return;
  end if
- put_mode(edit check,
+ put_mode(edit error,
    name: "param_mode", mode: wanted);
- errors.report(edit check,
+ errors.report(source, edit error,
    key: "mode_mismatch.wrong",
    place: argument.start);
 end function
@@ -1021,10 +1067,12 @@ end function
 // in a mode, which an operation never
 // takes, as no_modes checks them.
 public function no_modes
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view who: called, view count: u64
  for place in 0 until count do
-  check_mode(edit check, who, place,
+  check_mode(source, edit error, who,
+    place,
     wanted: lexer.keyword.view_word);
  end for
 end function
@@ -1033,20 +1081,26 @@ end function
 // `expected_bare` and reports key, as
 // for type_mismatch.number.
 function report_numbers
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
+  edit error: program.error_part,
   view key: slice of u8,
   view actual: u64, view declared: u64,
   view place: nodes.token_id
- type_text.put_shown(edit check,
-   name: "expected", type: declared);
- type_text.put_shown(edit check,
-   name: "actual", type: actual);
- errors.begin_value(edit check,
-   name: "expected_bare");
- type_text.put_type(edit check,
+ type_text.put_shown(source, names,
+   types, edit error, name: "expected",
    type: declared);
- errors.end_value(edit check);
- errors.report(edit check, key, place);
+ type_text.put_shown(source, names,
+   types, edit error, name: "actual",
+   type: actual);
+ errors.begin_value(edit error,
+   name: "expected_bare");
+ type_text.put_type(source, names,
+   types, edit error, type: declared);
+ errors.end_value(edit error);
+ errors.report(source, edit error, key,
+   place);
 end function
 
 // type_mismatch.number or .widening, if
@@ -1056,38 +1110,42 @@ end function
 // other is true where the want is a
 // field, an element or `some`.
 public function number_mismatch
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
+  edit error: program.error_part,
   view actual: u64, view declared: u64,
   view other: bool,
   view place: nodes.token_id
   returns bool
- errors.clear(edit check);
+ errors.clear(edit error);
  let integers: bool =
    and(
-   store.is_integer(edit check,
+   store.is_integer(types,
    type: actual),
-   store.is_integer(edit check,
+   store.is_integer(types,
    type: declared));
  let declared_number: bool =
    or(
-   store.is_number_type(edit check,
+   store.is_number_type(types,
    type: actual),
-   store.is_number_type(edit check,
+   store.is_number_type(types,
    type: declared));
  if and(integers, declared_number) then
-  report_numbers(edit check,
+  report_numbers(source, names, types,
+    edit error,
     key: "type_mismatch.number", actual,
     declared, place);
   return true;
  end if
  let numbers: bool =
    and(
-   store.is_number(edit check,
-   type: actual),
-   store.is_number(edit check,
+   store.is_number(types, type: actual),
+   store.is_number(types,
    type: declared));
  if or(numbers, other) then
-  report_numbers(edit check,
+  report_numbers(source, names, types,
+    edit error,
     key: "type_mismatch.widening",
     actual, declared, place);
   return true;
@@ -1100,16 +1158,20 @@ end function
 // declared is wanted and actual doesn't
 // widen to it.
 public function argument_mismatch
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view who: called, view place: u64,
   view actual: u64, view declared: u64,
   view spot: nodes.token_id
- if number_mismatch(edit check, actual,
-   declared, other: false,
-   place: spot) then
+ if number_mismatch(source, names,
+   types, edit error, actual, declared,
+   other: false, place: spot) then
   return;
  end if
- exact_mismatch(edit check, who, place,
+ exact_mismatch(source, names,
+   edit types, edit error, who, place,
    actual, declared, spot);
 end function
 
@@ -1117,20 +1179,27 @@ end function
 // number place of who's call is of
 // actual, not declared.
 public function exact_mismatch
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view who: called, view place: u64,
   view actual: u64, view declared: u64,
   view spot: nodes.token_id
- errors.clear(edit check);
- put_count_digits(edit check, name: "i",
+ errors.clear(edit error);
+ put_count_digits(edit error, name: "i",
    count: add(place, 1));
- put_called_name(edit check, who);
- type_text.put_shown(edit check,
-   name: "expected", type: declared);
- type_text.put_shown(edit check,
-   name: "actual", type: actual);
- put_called_signature(edit check, who);
- errors.report(edit check,
+ put_called_name(source, edit error,
+   who);
+ type_text.put_shown(source, names,
+   types, edit error, name: "expected",
+   type: declared);
+ type_text.put_shown(source, names,
+   types, edit error, name: "actual",
+   type: actual);
+ put_called_signature(source, names,
+   edit types, edit error, who);
+ errors.report(source, edit error,
    key: "type_mismatch.argument",
    place: spot);
 end function
@@ -1140,30 +1209,35 @@ end function
 // of who's call, where declared is
 // wanted and isn't a slice of u8.
 public function text_mismatch
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
+  edit error: program.error_part,
   view who: called, view place: u64,
   view declared: u64,
   view spot: nodes.token_id
- errors.clear(edit check);
- put_count_digits(edit check, name: "i",
+ errors.clear(edit error);
+ put_count_digits(edit error, name: "i",
    count: add(place, 1));
- put_called_name(edit check, who);
+ put_called_name(source, edit error,
+   who);
  if not_equal(declared,
    store.unknown) then
-  type_text.put_shown(edit check,
-    name: "expected", type: declared);
+  type_text.put_shown(source, names,
+    types, edit error, name: "expected",
+    type: declared);
  else
-  errors.begin_value(edit check,
+  errors.begin_value(edit error,
     name: "expected");
-  errors.put_byte(edit check,
+  errors.put_byte(edit error,
     letter: '`');
-  put_parameter_text(edit check, who,
-    place);
-  errors.put_byte(edit check,
+  put_parameter_text(source, names,
+    edit error, who, place);
+  errors.put_byte(edit error,
     letter: '`');
-  errors.end_value(edit check);
+  errors.end_value(edit error);
  end if
- errors.report(edit check,
+ errors.report(source, edit error,
    key: "type_mismatch.string_argument",
    place: spot);
 end function
@@ -1172,17 +1246,19 @@ end function
 // place of the function who calls, as
 // written.
 function put_parameter_text
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view who: called, view place: u64
  if equal(who.item,
    program.none_here) then
   return;
  end if
  let owner: program.item =
-   program.item_at(edit check,
+   program.item_at(names,
    place: who.item);
  let item_node: nodes.node =
-   named.item_node(edit check,
+   named.item_node(source, names,
    place: who.item);
  mutable count: u64 = 0;
  mutable child: nodes.node_id =
@@ -1190,19 +1266,19 @@ function put_parameter_text
  while not_equal(child,
    nodes.no_node) do
   let here: nodes.node =
-    named.node_of(edit check,
+    named.node_of(source,
     owner: owner.module, place: child);
   if equal(here.kind,
     nodes.node_kind.parameter) then
    if equal(count, place) then
     let found: nodes.node =
-      named.node_of(edit check,
+      named.node_of(source,
       owner: owner.module,
       place: here.first);
-    shown.put_token_text(edit check,
-      owner: owner.module,
+    shown.put_token_text(source,
+      edit error, owner: owner.module,
       first: found.start,
-      last: shown.type_end(edit check,
+      last: shown.type_end(source,
       owner: owner.module,
       node: here.first));
     return;
@@ -1216,21 +1292,23 @@ end function
 // Adds the value `i`: argument number
 // place counted from 1.
 public function put_index
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view place: u64
- put_count_digits(edit check, name: "i",
+ put_count_digits(edit error, name: "i",
    count: add(place, 1));
 end function
 
 // type_mismatch.string_argument, with
 // `expected` added already.
 public function report_text
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view who: called, view place: u64,
   view spot: nodes.token_id
- put_index(edit check, place);
- put_called_name(edit check, who);
- errors.report(edit check,
+ put_index(edit error, place);
+ put_called_name(source, edit error,
+   who);
+ errors.report(source, edit error,
    key: "type_mismatch.string_argument",
    place: spot);
 end function
@@ -1239,20 +1317,26 @@ end function
 // operation: argument number place
 // must be of its group, in words.
 public function group_argument
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view who: called, view place: u64,
   view phrase: slice of u8,
   view actual: u64,
   view spot: nodes.token_id
- errors.clear(edit check);
- put_index(edit check, place);
- put_called_name(edit check, who);
- errors.put_value(edit check,
+ errors.clear(edit error);
+ put_index(edit error, place);
+ put_called_name(source, edit error,
+   who);
+ errors.put_value(edit error,
    name: "expected", value: phrase);
- type_text.put_shown(edit check,
-   name: "actual", type: actual);
- put_called_signature(edit check, who);
- errors.report(edit check,
+ type_text.put_shown(source, names,
+   types, edit error, name: "actual",
+   type: actual);
+ put_called_signature(source, names,
+   edit types, edit error, who);
+ errors.report(source, edit error,
    key: "type_mismatch.argument",
    place: spot);
 end function

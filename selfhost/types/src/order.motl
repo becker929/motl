@@ -29,18 +29,27 @@ use units;
 // all are right. If not, check holds
 // the first error.
 public function check_all
-  takes edit check: program.checker,
+  takes edit source: program.source_part,
+  edit names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit walk: program.walk_part,
+  edit graph: program.graph_part,
+  edit error: program.error_part,
   edit entries: table of u8,
   edit glossary: table of u64
   returns bool
- for place in 0 until check.module_count
+ for place in 0 until source.module_count
    do
-  set check.module to place;
-  spelling.spell_module(edit check,
-    edit entries, edit glossary, place);
-  items.list_items(edit check);
+  set source.module to place;
+  spelling.spell_module(source,
+    edit names, edit entries,
+    edit glossary, place);
+  items.list_items(source, edit names);
  end for
- run_steps(edit check) otherwise
+ run_steps(edit source, edit names,
+   edit types, edit proven, edit walk,
+   edit graph, edit error) otherwise
   return false;
  end otherwise
  return true;
@@ -48,51 +57,70 @@ end function
 
 // The steps in order.
 function run_steps
-  takes edit check: program.checker
+  takes edit source: program.source_part,
+  edit names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit walk: program.walk_part,
+  edit graph: program.graph_part,
+  edit error: program.error_part
   fails program.name_error
- body_types.start_types(edit check);
- for place in 0 until check.module_count
+ body_types.start_types(edit types);
+ for place in 0 until source.module_count
    do
-  set check.module to place;
-  uses.check_uses(
-    edit check) otherwise fail;
+  set source.module to place;
+  uses.check_uses(source, edit names,
+    edit error) otherwise fail;
  end for
- uses.check_cycles(
-   edit check) otherwise fail;
- for place in 0 until check.module_count
+ uses.check_cycles(edit source, names,
+   edit error) otherwise fail;
+ for place in 0 until source.module_count
    do
-  set check.module to place;
-  items.check_items(
-    edit check) otherwise fail;
+  set source.module to place;
+  items.check_items(source, names,
+    edit error) otherwise fail;
  end for
- run_declared(
-   edit check) otherwise fail;
- run_units(edit check) otherwise fail;
- uses.check_mentions(
-   edit check) otherwise fail;
- units.check_main(
-   edit check) otherwise fail;
- cycles.check_cycles(
-   edit check) otherwise fail;
+ run_declared(edit source, edit names,
+   edit types, edit proven, edit walk,
+   edit error) otherwise fail;
+ run_units(edit source, edit names,
+   edit types, edit proven, edit walk,
+   edit error) otherwise fail;
+ uses.check_mentions(edit source, names,
+   edit error) otherwise fail;
+ units.check_main(edit source, names,
+   edit error) otherwise fail;
+ cycles.check_cycles(edit source, names,
+   edit types, edit graph,
+   edit error) otherwise fail;
 end function
 
 // Steps 5 and 6, names and types, a
 // module at a time.
 function run_declared
-  takes edit check: program.checker
+  takes edit source: program.source_part,
+  edit names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part
   fails program.name_error
- for place in 0 until check.module_count
+ for place in 0 until source.module_count
    do
-  set check.module to place;
-  run_module_items(
-    edit check) otherwise fail;
+  set source.module to place;
+  run_module_items(source, edit names,
+    edit types, edit proven, edit walk,
+    edit error) otherwise fail;
  end for
- declared.check_holding(
-   edit check) otherwise fail;
- for place in 0 until check.module_count
+ declared.check_holding(edit source,
+   names, edit types,
+   edit error) otherwise fail;
+ for place in 0 until source.module_count
    do
-  set check.module to place;
-  run_both(edit check,
+  set source.module to place;
+  run_both(source, edit names,
+    edit types, edit proven, edit walk,
+    edit error,
     step: step_kind.constants,
     place: 0) otherwise fail;
  end for
@@ -101,13 +129,20 @@ end function
 // Step 5 for the module being checked,
 // an item at a time.
 function run_module_items
-  takes edit check: program.checker
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part
   fails program.name_error
  let own: program.range =
-   program.own_items(edit check);
+   program.own_items(source, names);
  for place in own.first until own.last
    do
-  run_both(edit check,
+  run_both(source, edit names,
+    edit types, edit proven, edit walk,
+    edit error,
     step: step_kind.declared,
     place) otherwise fail;
  end for
@@ -115,27 +150,39 @@ end function
 
 // Step 7, a function or test at a time.
 function run_units
-  takes edit check: program.checker
+  takes edit source: program.source_part,
+  edit names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part
   fails program.name_error
- for module in 0 until check.module_count
+ for module in 0 until source.module_count
    do
-  set check.module to module;
-  run_module_units(
-    edit check) otherwise fail;
+  set source.module to module;
+  run_module_units(source, edit names,
+    edit types, edit proven, edit walk,
+    edit error) otherwise fail;
  end for
 end function
 
 // Step 7 for the module being checked.
 function run_module_units
-  takes edit check: program.checker
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part
   fails program.name_error
  let own: program.range =
-   program.own_items(edit check);
+   program.own_items(source, names);
  for place in own.first until own.last
    do
-  if is_unit(edit check, place) then
-   run_both(edit check,
-     step: step_kind.unit,
+  if is_unit(names, place) then
+   run_both(source, edit names,
+     edit types, edit proven, edit walk,
+     edit error, step: step_kind.unit,
      place) otherwise fail;
   end if
  end for
@@ -144,10 +191,10 @@ end function
 // Whether item place is a function or a
 // test.
 function is_unit
-  takes edit check: program.checker,
+  takes view names: program.name_part,
   view place: u64 returns bool
  let item: program.item =
-   program.item_at(edit check, place);
+   program.item_at(names, place);
  let is_function: bool =
    equal(item.kind,
    nodes.node_kind.function_item);
@@ -168,16 +215,24 @@ end choice
 // place: types, then names. When both
 // find an error, the first is kept.
 function run_both
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view step: step_kind, view place: u64
   fails program.name_error
- run_types(edit check, step,
-   place) otherwise
-  settle(edit check, step,
-    place) otherwise fail;
+ run_types(source, edit names,
+   edit types, edit proven, edit walk,
+   edit error, step, place) otherwise
+  settle(source, edit names, edit types,
+    edit proven, edit walk, edit error,
+    step, place) otherwise fail;
   return;
  end otherwise
- run_names(edit check, step,
+ run_names(source, edit names,
+   edit error, step,
    place) otherwise fail;
 end function
 
@@ -185,74 +240,97 @@ end function
 // names too, and the first error of the
 // two.
 function settle
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view step: step_kind, view place: u64
   fails program.name_error
  let mine: program.error =
-   take_error(edit check);
+   take_error(edit error);
  let names_clean: bool =
-   names_pass(edit check, step, place);
+   names_pass(source, edit names,
+   edit error, step, place);
  if not(names_clean) then
   if not(
-    is_mine_first(edit check, mine,
-    step)) then
+    is_mine_first(source, names, error,
+    mine, step)) then
    fail program.name_error.stopped;
   end if
-  _ = take_error(edit check);
+  _ = take_error(edit error);
  end if
- run_types(edit check, step,
+ run_types(source, edit names,
+   edit types, edit proven, edit walk,
+   edit error, step,
    place) otherwise fail;
 end function
 
 // The type checks of step.
 function run_types
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view step: step_kind, view place: u64
   fails program.name_error
  match step
   when step_kind.declared then
-   declared.check_item_at(edit check,
+   declared.check_item_at(source, names,
+     edit types, edit error,
      place) otherwise fail;
   when step_kind.constants then
-   declared.check_constants(
-     edit check) otherwise fail;
+   declared.check_constants(source,
+     names, edit types, edit proven,
+     edit error) otherwise fail;
   else
-   set check.item to place;
+   set names.item to place;
    let item: program.item =
-     program.item_at(edit check, place);
+     program.item_at(names, place);
    let found: nodes.node =
-     program.node_of(edit check,
+     program.node_of(source,
      place: item.node);
-   units.check_unit(edit check,
-     found) otherwise fail;
+   units.check_unit(source, names,
+     edit types, edit proven, edit walk,
+     edit error, found) otherwise fail;
  end match
 end function
 
 // The name checks of step.
 function run_names
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
   view step: step_kind, view place: u64
   fails program.name_error
  match step
   when step_kind.declared then
-   declarations.check_item(edit check,
+   declarations.check_item(source,
+     edit names, edit error,
      place) otherwise fail;
   when step_kind.constants then
-   functions.check_constants(
-     edit check) otherwise fail;
+   functions.check_constants(source,
+     edit names,
+     edit error) otherwise fail;
   else
-   functions.check_unit(edit check,
+   functions.check_unit(source,
+     edit names, edit error,
      place) otherwise fail;
  end match
 end function
 
 // Whether the name checks of step pass.
 function names_pass
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
   view step: step_kind, view place: u64
   returns bool
- run_names(edit check, step,
-   place) otherwise
+ run_names(source, edit names,
+   edit error, step, place) otherwise
   return false;
  end otherwise
  return true;
@@ -260,14 +338,14 @@ end function
 
 // The error found, which check forgets.
 function take_error
-  takes edit check: program.checker
+  takes edit error: program.error_part
   returns program.error
  let found: program.error =
-   check.problem;
- set check.problem to make program.error(
+   error.problem;
+ set error.problem to make program.error(
    key: program.none_here, rank: 0,
    line: 0, column: 0);
- list_shorten(edit items: check.out,
+ list_shorten(edit items: error.out,
    length: 0);
  return found;
 end function
@@ -295,11 +373,13 @@ constant walk_codes: array of u8 =
 // comes after every type error. Else
 // the earlier place first.
 function is_mine_first
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view error: program.error_part,
   view mine: program.error,
   view step: step_kind returns bool
  let found: program.error =
-   check.problem;
+   error.problem;
  match step
   when step_kind.declared then
    return is_before_item_names(mine,
@@ -307,8 +387,8 @@ function is_mine_first
   when step_kind.unit then
    return is_before_late(mine, found);
   when step_kind.constants then
-   return is_before_constant(edit check,
-     mine, found);
+   return is_before_constant(source,
+     names, mine, found);
  end match
 end function
 
@@ -320,7 +400,8 @@ end function
 // name error in the same value, even
 // one before it.
 function is_before_constant
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view mine: program.error,
   view found: program.error returns bool
  if not(
@@ -330,7 +411,7 @@ function is_before_constant
     other: found);
  end if
  let start: program.error =
-   value_start(edit check, mine);
+   value_start(source, names, mine);
  return not(
    is_before(one: found, other: start));
 end function
@@ -339,22 +420,23 @@ end function
 // holds mine starts, as an error there
 // of mine's key, ranked first.
 function value_start
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view mine: program.error
   returns program.error
  mutable start: program.error =
    make program.error(key: mine.key,
    rank: 0, line: 0, column: 0);
  let own: program.range =
-   program.own_items(edit check);
+   program.own_items(source, names);
  for place in own.first until own.last
    do
   let item: program.item =
-    program.item_at(edit check, place);
+    program.item_at(names, place);
   if equal(item.kind,
     nodes.node_kind.constant_item) then
    let here: program.error =
-     constant_start(edit check, item,
+     constant_start(source, item,
      key: mine.key);
    if not(
      is_before(one: mine,
@@ -370,17 +452,17 @@ end function
 // starts, as an error there of key,
 // ranked first.
 function constant_start
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view item: program.item, view key: u64
   returns program.error
  let found: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: item.node);
  let value: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.last);
  let token: lexer.token =
-   program.token_of(edit check,
+   program.token_of(source,
    place: value.start);
  return make program.error(key, rank: 0,
    line: token.line,

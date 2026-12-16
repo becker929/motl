@@ -4,7 +4,7 @@
 // its name, a local `v_` and its name,
 // and each scalar type by its C type.
 // A local is found among
-// check.local_types, which the emitter
+// types.local_types, which the emitter
 // fills again as it goes.
 use front.lexer;
 use front.nodes;
@@ -31,25 +31,37 @@ constant handle_c_names: array of u8 =
 // where: an integer, a float, or bool.
 // Anything else isn't emitted yet.
 public function put_type
-  takes edit check: program.checker,
+  takes view types: program.type_part,
+  edit output: program.output_part,
   edit out: writing.emitter,
   view where: writing.part,
   view type: u64, view spot: u64
  let kind: u64 =
-   store.integer_kind(edit check, type);
- if not_equal(kind,
-   program.none_here) then
-  put_word(edit check, edit out, where,
-    entries: integer_c_names,
-    place: kind);
+   store.integer_kind(types,
+   type) otherwise
+  put_other_type(types, edit output,
+    edit out, where, type, spot);
   return;
- end if
+ end otherwise
+ put_word(edit output, edit out, where,
+   entries: integer_c_names,
+   place: kind);
+end function
+
+// Adds the C type of type to part
+// where, when it isn't an integer.
+function put_other_type
+  takes view types: program.type_part,
+  edit output: program.output_part,
+  edit out: writing.emitter,
+  view where: writing.part,
+  view type: u64, view spot: u64
  if equal(type, store.bool_type) then
-  writing.put(edit check, edit out,
+  writing.put(edit output, edit out,
     where, bytes: "bool");
   return;
  end if
- match store.form_of(edit check, type)
+ match store.form_of(types, type)
   when program.type_form.handle then
    let index: u64 =
      subtract(type,
@@ -57,27 +69,27 @@ public function put_type
    if greater_or_equal(index, 5) then
     set out.audio to true;
    end if
-   put_word(edit check, edit out, where,
-     entries: handle_c_names,
+   put_word(edit output, edit out,
+     where, entries: handle_c_names,
      place: index);
    return;
   when program.type_form.queue_form then
-   writing.put(edit check, edit out,
+   writing.put(edit output, edit out,
      where, bytes: "motl_queue");
    return;
   when program.type_form.table_form then
-   writing.put(edit check, edit out,
+   writing.put(edit output, edit out,
      where, bytes: "motl_table");
    return;
   else
  end match
  if equal(type, store.f32_type) then
-  writing.put(edit check, edit out,
+  writing.put(edit output, edit out,
     where, bytes: "float");
   return;
  end if
  if equal(type, store.f64_type) then
-  writing.put(edit check, edit out,
+  writing.put(edit output, edit out,
     where, bytes: "double");
   return;
  end if
@@ -88,7 +100,7 @@ end function
 // Adds word place of list, whose words
 // are between spaces.
 public function put_word
-  takes edit check: program.checker,
+  takes edit output: program.output_part,
   edit out: writing.emitter,
   view where: writing.part,
   view entries: slice of u8,
@@ -98,7 +110,7 @@ public function put_word
  let last: u64 =
    words.word_end(entries,
    start: first);
- writing.put(edit check, edit out,
+ writing.put(edit output, edit out,
    where,
    bytes: entries from first until last);
 end function
@@ -107,28 +119,29 @@ end function
 // calls for integer type: `i64`, `u8`
 // and so on.
 public function put_suffix
-  takes edit check: program.checker,
+  takes view types: program.type_part,
+  edit output: program.output_part,
   edit out: writing.emitter,
   view where: writing.part,
   view type: u64, view spot: u64
- let kind: u64 =
-   store.integer_kind(edit check, type);
  if equal(type, store.f32_type) then
-  writing.put(edit check, edit out,
+  writing.put(edit output, edit out,
     where, bytes: "f32");
   return;
  end if
  if equal(type, store.f64_type) then
-  writing.put(edit check, edit out,
+  writing.put(edit output, edit out,
     where, bytes: "f64");
   return;
  end if
- if equal(kind, program.none_here) then
+ let kind: u64 =
+   store.integer_kind(types,
+   type) otherwise
   writing.miss(edit out,
     what: writing.gap.value_gap, spot);
   return;
- end if
- put_word(edit check, edit out, where,
+ end otherwise
+ put_word(edit output, edit out, where,
    entries: store.integer_names,
    place: kind);
 end function
@@ -138,13 +151,14 @@ end function
 // parameter, or a list parameter,
 // reached through a pointer in C.
 public function is_pointer
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view types: program.type_part,
   view declared: u64 returns bool
  if equal(declared, 0) then
   return false;
  end if
  let before: lexer.token =
-   program.token_at(edit check,
+   program.token_at(source,
    place: subtract(declared, 1));
  let keyword: bool =
    equal(before.kind,
@@ -153,11 +167,11 @@ public function is_pointer
   return false;
  end if
  let type: u64 =
-   values.local_type(edit check,
-   name: declared);
+   values.local_or_unknown(source,
+   types, name: declared);
  if equal(before.word,
    lexer.keyword.view_word) then
-  return store.is_form(edit check, type,
+  return store.is_form(types, type,
     form: program.type_form.list_form);
  end if
  if not_equal(before.word,
@@ -165,18 +179,21 @@ public function is_pointer
   return false;
  end if
  return not(
-   store.is_form(edit check, type,
+   store.is_form(types, type,
    form: program.type_form.slice_form));
 end function
 
-// The function item a call names, or
-// none_here: a built-in, a `make`, or
-// a function of a module used.
+// The function item a call names, if
+// it names one: not a built-in or a
+// `make`; perhaps a function of a
+// module used.
 public function called_item
-  takes edit check: program.checker,
-  view found: nodes.node returns u64
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view found: nodes.node
+  returns optional u64
  let before: lexer.token =
-   program.token_of(edit check,
+   program.token_of(source,
    place: wrap_subtract(found.start,
    1));
  let made: bool =
@@ -186,96 +203,104 @@ public function called_item
    equal(before.word,
    lexer.keyword.make_word));
  if made then
-  return program.none_here;
+  return none;
  end if
  let callee: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
- let root: u64 =
-   program.whole_token(edit check,
-   place: callee.start);
- mutable item: u64 = program.none_here;
- if equal(callee.first,
-   nodes.no_node) then
-  set item to named.own_item(edit check,
-    name: root);
- end if
- if not_equal(callee.first,
-   nodes.no_node) then
-  let part: nodes.node =
-    program.node_of(edit check,
-    place: callee.first);
-  let target: u64 =
-    named.used_module(edit check,
-    name: root);
-  if and(
-    equal(part.next, nodes.no_node),
-    not_equal(target,
-    program.none_here)) then
-   set item to named.item_named(
-     edit check, owner: target,
-     name: program.whole_token(
-     edit check, place: part.start));
-  end if
- end if
- if equal(item, program.none_here) then
-  return program.none_here;
- end if
+ let item: u64 =
+   path_item(source, names,
+   callee) otherwise
+  return none;
+ end otherwise
  let named_item: program.item =
-   program.item_at(edit check,
-   place: item);
+   program.item_at(names, place: item);
  if not_equal(named_item.kind,
    nodes.node_kind.function_item) then
-  return program.none_here;
+  return none;
  end if
- return item;
+ return some item;
+end function
+
+// The item the path callee names: an
+// item of the module being checked, or
+// of a module it uses, if there is
+// one.
+function path_item
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view callee: nodes.node
+  returns optional u64
+ let root: u64 =
+   program.whole_token(source,
+   place: callee.start);
+ if equal(callee.first,
+   nodes.no_node) then
+  return named.own_item(source, names,
+    name: root);
+ end if
+ let part: nodes.node =
+   program.node_of(source,
+   place: callee.first);
+ if not_equal(part.next,
+   nodes.no_node) then
+  return none;
+ end if
+ let target: u64 =
+   named.used_module(source, names,
+   name: root) otherwise
+  return none;
+ end otherwise
+ return named.item_named(source, names,
+   owner: target,
+   name: program.whole_token(source,
+   place: part.start));
 end function
 
 // Adds the C name of function item:
 // its module's prefix, then its name.
 public function put_name
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit output: program.output_part,
   edit out: writing.emitter,
   view where: writing.part,
   view item: u64
  let found: program.item =
-   program.item_at(edit check,
-   place: item);
- let module: u64 = check.module;
- set check.module to found.module;
+   program.item_at(names, place: item);
  let here: program.module =
-   program.current(edit check);
- writing.put(edit check, edit out,
+   program.module_at(source,
+   place: found.module);
+ writing.put(edit output, edit out,
    where, bytes: "m_");
  let index: u64 =
    words.find_word(entries: "main",
-   text: check.paths,
+   text: source.paths,
    first: here.path.first,
    last: here.path.last);
  if not_equal(index, 0) then
   for place in here.path.first until here.path.last
     do
    let letter: u8 =
-     check.paths at place otherwise
+     source.paths at place otherwise
     break;
    end otherwise
    if equal(letter, '.') then
-    writing.put(edit check, edit out,
+    writing.put(edit output, edit out,
       where, bytes: "__");
    else
-    writing.put_byte(edit check,
+    writing.put_byte(edit output,
       edit out, where, letter);
    end if
   end for
-  writing.put(edit check, edit out,
+  writing.put(edit output, edit out,
     where, bytes: "__");
  end if
- writing.put_run(edit check, edit out,
-   where,
-   run: program.bytes_at(edit check,
-   place: program.whole_token(
-   edit check, place: found.name)));
- set check.module to module;
+ writing.put_run(source, edit output,
+   edit out, where,
+   run: program.bytes_at(source,
+   place: add(here.tokens,
+   convert found.name to u64)));
 end function
 
 // One for true, zero for false.
@@ -288,28 +313,30 @@ public function bit
 end function
 
 // Whether the local declared at whole
-// token declared is a slice whose
+// token local is a slice whose
 // elements can change: an `edit`
 // parameter's, or a `mutable` one's.
 public function is_changing_slice
-  takes edit check: program.checker,
-  view declared: u64 returns bool
- if or(equal(declared, 0),
-   equal(declared,
-   program.none_here)) then
+  takes view source: program.source_part,
+  view types: program.type_part,
+  view local: optional u64 returns bool
+ let declared: u64 = local otherwise
+  return false;
+ end otherwise
+ if equal(declared, 0) then
   return false;
  end if
  let type: u64 =
-   values.local_type(edit check,
-   name: declared);
+   values.local_or_unknown(source,
+   types, name: declared);
  if not(
-   store.is_form(edit check, type,
+   store.is_form(types, type,
    form: program.type_form.slice_form))
    then
   return false;
  end if
  let before: lexer.token =
-   program.token_at(edit check,
+   program.token_at(source,
    place: subtract(declared, 1));
  if not_equal(before.kind,
    lexer.token_kind.keyword) then
@@ -324,15 +351,19 @@ end function
 
 // A number type's base, or type.
 public function plain
-  takes edit check: program.checker,
+  takes view types: program.type_part,
   view type: u64 returns u64
- if store.is_number_type(edit check,
-   type) then
-  return store.integer_type(
-    kind: store.integer_kind(edit check,
-    type));
+ if not(
+   store.is_number_type(types,
+   type)) then
+  return type;
  end if
- return type;
+ let kind: u64 =
+   store.integer_kind(types,
+   type) otherwise
+  return type;
+ end otherwise
+ return store.integer_type(kind);
 end function
 
 // Whether function item caller reaches
@@ -340,63 +371,67 @@ end function
 // the calls in bodies: what decides
 // that two functions share a cycle.
 // The items seen are flagged in
-// check.cycle_seen, those to visit
-// wait in check.cycle_waiting, and the
-// nodes to visit in check.cycle_nodes.
+// output.cycle_seen, those to visit
+// wait in output.cycle_waiting, and the
+// nodes to visit in output.cycle_nodes.
 public function reaches
-  takes edit check: program.checker,
+  takes edit source: program.source_part,
+  view names: program.name_part,
+  edit output: program.output_part,
   view caller: u64,
   view callee_item: u64 returns bool
- let module: u64 = check.module;
+ let module: u64 = source.module;
  let count: u64 =
-   list_length(items: check.items);
+   list_length(items: names.items);
  list_shorten(
-   edit items: check.cycle_seen,
+   edit items: output.cycle_seen,
    length: 0);
  while less(
-   list_length(items: check.cycle_seen),
-   count) do
-  list_add(edit items: check.cycle_seen,
+   list_length(
+   items: output.cycle_seen), count) do
+  list_add(
+    edit items: output.cycle_seen,
     value: false) otherwise
    trap(
      reason: "no memory for the items seen");
   end otherwise
  end while
  list_shorten(
-   edit items: check.cycle_waiting,
+   edit items: output.cycle_waiting,
    length: 0);
- add_waiting(edit check, item: caller);
+ add_waiting(edit output, item: caller);
  mutable found_it: bool = false;
  while and(
    greater(
    list_length(
-   items: check.cycle_waiting), 0),
+   items: output.cycle_waiting), 0),
    not(found_it)) do
   let top: u64 =
     subtract(
     list_length(
-    items: check.cycle_waiting), 1);
+    items: output.cycle_waiting), 1);
   let item: u64 =
-    check.cycle_waiting at top otherwise
+    output.cycle_waiting at top otherwise
    trap(
      reason: "the items waiting have no top");
   end otherwise
   list_shorten(
-    edit items: check.cycle_waiting,
+    edit items: output.cycle_waiting,
     length: top);
-  set found_it to body_calls(edit check,
+  set found_it to body_calls(
+    edit source, names, edit output,
     item, callee_item);
  end while
- set check.module to module;
+ set source.module to module;
  return found_it;
 end function
 
 // Puts item on the items to visit.
 function add_waiting
-  takes edit check: program.checker,
+  takes edit output: program.output_part,
   view item: u64
  list_add(
-   edit items: check.cycle_waiting,
+   edit items: output.cycle_waiting,
    value: item) otherwise
   trap(
     reason: "no memory for the items waiting");
@@ -408,49 +443,52 @@ end function
 // calls not seen before is seen and
 // waits.
 function body_calls
-  takes edit check: program.checker,
+  takes edit source: program.source_part,
+  view names: program.name_part,
+  edit output: program.output_part,
   view item: u64, view callee_item: u64
   returns bool
  let named_item: program.item =
-   program.item_at(edit check,
-   place: item);
- set check.module to named_item.module;
+   program.item_at(names, place: item);
+ set source.module to named_item.module;
  let node: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: named_item.node);
  list_shorten(
-   edit items: check.cycle_nodes,
+   edit items: output.cycle_nodes,
    length: 0);
- add_node(edit check, node: node.first);
+ add_node(edit output,
+   node: node.first);
  mutable found_it: bool = false;
  while greater(
    list_length(
-   items: check.cycle_nodes), 0) do
+   items: output.cycle_nodes), 0) do
   let top: u64 =
     subtract(
     list_length(
-    items: check.cycle_nodes), 1);
+    items: output.cycle_nodes), 1);
   let place: u64 =
-    check.cycle_nodes at top otherwise
+    output.cycle_nodes at top otherwise
    trap(
      reason: "the nodes to visit have no top");
   end otherwise
   list_shorten(
-    edit items: check.cycle_nodes,
+    edit items: output.cycle_nodes,
     length: top);
   if not_equal(place,
     convert nodes.no_node to u64) then
    let here: nodes.node =
-     program.node_of(edit check,
+     program.node_of(source,
      place: truncate place to nodes.node_id);
-   add_node(edit check,
+   add_node(edit output,
      node: here.next);
-   add_node(edit check,
+   add_node(edit output,
      node: here.first);
    if equal(here.kind,
      nodes.node_kind.call) then
-    if visit_call(edit check,
-      found: here, callee_item) then
+    if visit_call(source, names,
+      edit output, found: here,
+      callee_item) then
      set found_it to true;
     end if
    end if
@@ -461,9 +499,10 @@ end function
 
 // Puts node on the nodes to visit.
 function add_node
-  takes edit check: program.checker,
+  takes edit output: program.output_part,
   view node: nodes.node_id
- list_add(edit items: check.cycle_nodes,
+ list_add(
+   edit items: output.cycle_nodes,
    value: convert node to u64) otherwise
   trap(
     reason: "no memory for the nodes to visit");
@@ -474,27 +513,29 @@ end function
 // if not seen before, is seen and
 // waits: whether it is callee_item.
 function visit_call
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit output: program.output_part,
   view found: nodes.node,
   view callee_item: u64 returns bool
  let callee: u64 =
-   called_item(edit check, found);
- if equal(callee,
-   program.none_here) then
+   called_item(source, names,
+   found) otherwise
   return false;
- end if
+ end otherwise
  let seen: bool =
-   check.cycle_seen at callee otherwise
+   output.cycle_seen at callee otherwise
   trap(
     reason: "the items seen have no such item");
  end otherwise
  if not(seen) then
-  set check.cycle_seen at callee to
+  set output.cycle_seen at callee to
     true otherwise
    trap(
      reason: "the items seen have no such item");
   end otherwise
-  add_waiting(edit check, item: callee);
+  add_waiting(edit output,
+    item: callee);
  end if
  return equal(callee, callee_item);
 end function

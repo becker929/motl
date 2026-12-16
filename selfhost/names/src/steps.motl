@@ -18,7 +18,8 @@ use uses;
 // whether they are all words. If not,
 // check holds the first error.
 public function check_pending
-  takes edit check: program.checker,
+  takes edit source: program.source_part,
+  edit error: program.error_part,
   edit entries: table of u8,
   edit glossary: table of u64,
   view pending: slice of program.pending_name
@@ -27,21 +28,21 @@ public function check_pending
    edit entries) otherwise
   return false;
  end otherwise
- spelling.fill_glossary(edit check,
+ spelling.fill_glossary(source,
    edit glossary) otherwise
   return false;
  end otherwise
  for name in pending do
-  set check.module to name.module;
+  set source.module to name.module;
   let spelled: program.spelling =
-    spelling.spell(edit check,
-    edit entries, edit glossary,
-    run: name.run,
+    spelling.spell(source, edit entries,
+    edit glossary, run: name.run,
     package: name.package);
-  spelling.report_spelling(edit check,
-    spelled, line: name.line,
+  spelling.report_spelling(source,
+    edit error, spelled,
+    line: name.line,
     column: name.column);
-  errors.flush(edit check) otherwise
+  errors.flush(error) otherwise
    return false;
   end otherwise
  end for
@@ -53,24 +54,29 @@ end function
 // check holds the first error. Only
 // steps 3 to 5 run unless with_bodies.
 public function check_names
-  takes edit check: program.checker,
+  takes edit source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
   edit entries: table of u8,
   edit glossary: table of u64,
   view with_bodies: bool returns bool
- for place in 0 until check.module_count
+ for place in 0 until source.module_count
    do
-  set check.module to place;
-  spelling.spell_module(edit check,
-    edit entries, edit glossary, place);
-  items.list_items(edit check);
+  set source.module to place;
+  spelling.spell_module(source,
+    edit names, edit entries,
+    edit glossary, place);
+  items.list_items(source, edit names);
  end for
- run_steps(edit check) otherwise
+ run_steps(edit source, edit names,
+   edit error) otherwise
   return false;
  end otherwise
  if not(with_bodies) then
   return true;
  end if
- run_bodies(edit check) otherwise
+ run_bodies(edit source, edit names,
+   edit error) otherwise
   return false;
  end otherwise
  return true;
@@ -79,59 +85,69 @@ end function
 // Steps 3, 4 and 5, each for every
 // module.
 function run_steps
-  takes edit check: program.checker
+  takes edit source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part
   fails program.name_error
- for place in 0 until check.module_count
+ for place in 0 until source.module_count
    do
-  set check.module to place;
-  uses.check_uses(
-    edit check) otherwise fail;
+  set source.module to place;
+  uses.check_uses(source, edit names,
+    edit error) otherwise fail;
  end for
- uses.check_cycles(
-   edit check) otherwise fail;
- for place in 0 until check.module_count
+ uses.check_cycles(edit source, names,
+   edit error) otherwise fail;
+ for place in 0 until source.module_count
    do
-  set check.module to place;
-  items.check_items(
-    edit check) otherwise fail;
+  set source.module to place;
+  items.check_items(source, names,
+    edit error) otherwise fail;
  end for
- for place in 0 until check.module_count
+ for place in 0 until source.module_count
    do
-  set check.module to place;
+  set source.module to place;
   declarations.check_declarations(
-    edit check) otherwise fail;
+    source, edit names,
+    edit error) otherwise fail;
  end for
 end function
 
 // Steps 6 and 7, each for every module,
 // then step 8.
 function run_bodies
-  takes edit check: program.checker
+  takes edit source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part
   fails program.name_error
- for place in 0 until check.module_count
+ for place in 0 until source.module_count
    do
-  set check.module to place;
-  functions.check_constants(
-    edit check) otherwise fail;
+  set source.module to place;
+  functions.check_constants(source,
+    edit names,
+    edit error) otherwise fail;
  end for
- for place in 0 until check.module_count
+ for place in 0 until source.module_count
    do
-  set check.module to place;
-  functions.check_functions(
-    edit check) otherwise fail;
+  set source.module to place;
+  functions.check_functions(source,
+    edit names,
+    edit error) otherwise fail;
  end for
- uses.check_mentions(
-   edit check) otherwise fail;
+ uses.check_mentions(edit source, names,
+   edit error) otherwise fail;
 end function
 
 // Prints what each name of every module
 // means, module by module.
 public function print_names
-  takes edit check: program.checker
- set check.printing to true;
- for place in 0 until check.module_count
+  takes edit source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part
+ set names.printing to true;
+ for place in 0 until source.module_count
    do
-  set check.module to place;
-  functions.print_module(edit check);
+  set source.module to place;
+  functions.print_module(source,
+    edit names, edit error);
  end for
 end function

@@ -23,56 +23,72 @@ constant tree_depth: u64 = 603;
 
 // Prints the table of every module.
 public function print_table
-  takes edit check: program.checker
- body_types.type_all(edit check);
- for place in 0 until check.module_count
+  takes edit source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part
+ body_types.type_all(edit source, names,
+   edit types, edit proven, edit walk,
+   edit error);
+ for place in 0 until source.module_count
    do
-  set check.module to place;
-  print_module(edit check);
+  set source.module to place;
+  print_module(source, names, types,
+    edit error);
  end for
 end function
 
 // The module being checked.
 function print_module
-  takes edit check: program.checker
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
+  edit error: program.error_part
  let here: program.module =
-   program.current(edit check);
+   program.current(source);
  print(text: "module ");
  print_bytes(
-   bytes: check.paths from here.path.first until here.path.last);
+   bytes: source.paths from here.path.first until here.path.last);
  print(text: "\n");
  let own: program.range =
-   program.own_items(edit check);
+   program.own_items(source, names);
  for place in own.first until own.last
    do
   let item: program.item =
-    program.item_at(edit check, place);
-  print_under(edit check,
-    node: item.node);
+    program.item_at(names, place);
+  print_under(source, names, types,
+    edit error, node: item.node);
  end for
 end function
 
 // The types under node, in order.
 function print_under
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
+  edit error: program.error_part,
   view node: nodes.node_id
   recurses tree_depth
  let found: nodes.node =
-   program.node_of(edit check,
-   place: node);
+   program.node_of(source, place: node);
  mutable child: nodes.node_id =
    found.first;
  while not_equal(child,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: child);
   if is_type(found: here) then
-   print_type(edit check, node: child);
+   print_type(source, names, edit error,
+     node: child);
   else
-   print_value(edit check, node: child,
+   print_value(source, names, types,
+     edit error, node: child,
      found: here);
-   print_under(edit check, node: child);
+   print_under(source, names, types,
+     edit error, node: child);
   end if
   set child to here.next;
  end while
@@ -81,42 +97,47 @@ end function
 // One line for a value: its type, where
 // it starts, after `=`.
 function print_value
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
+  edit error: program.error_part,
   view node: nodes.node_id,
   view found: nodes.node
  let type: u64 =
-   values.noted(edit check, node);
+   values.noted(source, types, node);
  if equal(type, program.none_here) then
   return;
  end if
- put_place(edit check, found);
- errors.put_bytes(edit check,
+ put_place(source, edit error, found);
+ errors.put_bytes(edit error,
    bytes: "= ");
- type_text.put_type(edit check, type);
- errors.put_byte(edit check,
+ type_text.put_type(source, names,
+   types, edit error, type);
+ errors.put_byte(edit error,
    letter: '\n');
  let size: u64 =
-   list_length(items: check.values);
+   list_length(items: error.values);
  print_bytes(
-   bytes: check.values from 0 until size);
+   bytes: error.values from 0 until size);
 end function
 
 // Starts a line: where found starts.
 function put_place
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view found: nodes.node
  let first: lexer.token =
-   program.token_of(edit check,
-   place: program.value_start(
-   edit check, found));
- errors.clear(edit check);
- errors.put_digits(edit check,
+   program.token_of(source,
+   place: program.value_start(source,
+   found));
+ errors.clear(edit error);
+ errors.put_digits(edit error,
    value: first.line);
- errors.put_byte(edit check,
+ errors.put_byte(edit error,
    letter: ':');
- errors.put_digits(edit check,
+ errors.put_digits(edit error,
    value: first.column);
- errors.put_byte(edit check,
+ errors.put_byte(edit error,
    letter: ' ');
 end function
 
@@ -143,29 +164,31 @@ end function
 // constant's value gives is `array of
 // T`.
 function print_type
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view node: nodes.node_id
  let found: nodes.node =
-   program.node_of(edit check,
-   place: node);
- put_place(edit check, found);
+   program.node_of(source, place: node);
+ put_place(source, edit error, found);
  mutable shown_node: nodes.node_id =
    node;
  if is_open_array(found) then
-  errors.put_bytes(edit check,
+  errors.put_bytes(edit error,
     bytes: "array of ");
   set shown_node to found.last;
  end if
- shown.put_bare(edit check,
+ shown.put_bare(source, names,
+   edit error,
    type: typing.written(
-   owner: check.module,
+   owner: source.module,
    node: shown_node));
- errors.put_byte(edit check,
+ errors.put_byte(edit error,
    letter: '\n');
  let size: u64 =
-   list_length(items: check.values);
+   list_length(items: error.values);
  print_bytes(
-   bytes: check.values from 0 until size);
+   bytes: error.values from 0 until size);
 end function
 
 // Whether found is an array type

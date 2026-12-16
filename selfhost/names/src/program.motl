@@ -1,11 +1,14 @@
-// program: what the name checks read
-// and what they learn, in one place.
+// program: what the checks read and
+// what they learn, in parts by job.
 // Every file's bytes, tokens and tree
 // are each in one list for the whole
 // program: a module says where its own
 // begin. The checks keep what they
-// find beside them: the items, each
-// name's words, the first error.
+// find beside them, a part for each
+// job: the names, the types, the
+// proofs, the handle walk, the call
+// graph, the C output and the first
+// error.
 use front.lexer;
 use front.nodes;
 
@@ -14,7 +17,7 @@ public constant none_here: u64 =
   18_446_744_073_709_551_615;
 
 // Why the checks stopped: an error was
-// found, and the checker holds it.
+// found, and the error part holds it.
 public choice name_error
  stopped
 end choice
@@ -233,51 +236,6 @@ public struct local
  changed: bool
 end struct
 
-// The checker: the program it reads,
-// and what it learns.
-// - text, tokens and tree: every file's
-//   bytes, tokens and nodes.
-// - paths: module paths and file names.
-// - packages and modules; single: one
-//   file, not a package.
-// - data: each `bytes_of(file: ...)`
-//   and its file; data_text: the bytes
-//   of the files read.
-// - items: every module's items.
-// - spelled: for each name token, its
-//   words.
-// - values: the values of the next
-//   error's message, a line each; out:
-//   the first error's two lines.
-// - distances: room to compare names.
-// - links: every module's `use` lines.
-// - locals: the locals of the function
-//   being checked; reach: those in
-//   reach, innermost last; holders:
-//   the locals that hold a slice of
-//   another.
-// - item: the function or test being
-//   checked; declaring: the token of the
-//   name a `let` or `mutable` declares,
-//   while its value is checked.
-// - printing: the checks passed, and
-//   each name's meaning is printed.
-// - type_list: the types the type
-//   checks know; node_types: the type
-//   of the value at each node, by its
-//   place in tree; local_types: each
-//   local's name and type, typed_count
-//   of them; result_type, fails_type
-//   and failure_type: the function's
-//   result, its error choice, and the
-//   innermost handler's; loop_count:
-//   how many loops the statement is
-//   in.
-// - module: the module being checked;
-//   problem: the first error found.
-// - constant_value: a constant's value
-//   is checked, where a data file may
-//   be read (SPEC.md section 12.5).
 // A local that holds a slice of
 // another,
 // the root: a `let` slice of it, or a
@@ -511,7 +469,26 @@ public struct together_call
  temp: u64
 end struct
 
-public struct checker
+// The checks keep what they read and
+// what they learn in eight parts, one
+// for each job. A function takes the
+// parts it uses, so its header says
+// what it may change. Each part holds
+// lists or slices, so it is made once,
+// by namer.checking, and passed on.
+// The source: every file's bytes,
+// tokens and nodes, the module paths
+// and file names (paths), the
+// packages, which uses which, and the
+// modules; single: one file, not a
+// package; each `bytes_of(file: ...)`
+// and its file, and the bytes read;
+// main_wanted: the program needs
+// `main`. Its slices only read. module
+// is the module being checked: a
+// function that moves to another
+// module takes the source `edit`.
+public struct source_part
  text: slice of u8
  tokens: slice of lexer.token
  tree: slice of nodes.node
@@ -523,46 +500,109 @@ public struct checker
  single: bool
  data: slice of data_file
  data_text: slice of u8
+ main_wanted: bool
+ module: u64
+end struct
+
+// The names: every module's items and
+// `use` lines (links); for each name
+// token, its words (spelled), and room
+// to compare names (distances); the
+// locals of the function being
+// checked, those in reach, innermost
+// last, and those that hold a slice of
+// another (holders); the function or
+// test being checked (item), and the
+// token of the name a `let` or
+// `mutable` declares while its value
+// is checked (declaring); printing:
+// the checks passed, and each name's
+// meaning is printed; the full path of
+// a `use` line (use_path).
+public struct name_part
  edit items: list of item
  edit spelled: slice of spelling
- edit values: list of u8
- edit out: list of u8
  edit distances: slice of u64
  edit links: list of link
  edit locals: list of local
  edit reach: list of u64
  edit holders: list of slice_holder
  item: u64
- declaring: u64
+ declaring: optional u64
  printing: bool
- module: u64
- problem: error
+ edit use_path: list of u8
+end struct
+
+// The types: those the type checks know
+// (type_list); the type of the value
+// at each node, by its place in the
+// tree; each local's type; the
+// function's result, its error choice
+// and the innermost handler's; how many
+// loops the statement is in; whether a
+// constant's value is checked, where a
+// data file may be read (SPEC.md
+// section 12.5); and the types waiting
+// and seen while a struct's types are
+// followed (holding). The handler of
+// the value at a node is its index's
+// when index_handlers says so (SPEC.md
+// section 8.3), by the node's place in
+// the tree.
+public struct type_part
  edit type_list: list of type_entry
  edit node_types: slice of u64
+ edit index_handlers: slice of bool
  edit local_types: list of typed_local
  result_type: u64
  fails_type: u64
  failure_type: u64
  loop_count: u64
- main_wanted: bool
  constant_value: bool
+ edit holding: list of u64
+ edit holding_seen: list of bool
+end struct
+
+// The proofs: those known, innermost
+// last; those a `let` keeps for later;
+// the path a handler covers, and
+// whether its index is handled.
+public struct proof_part
  edit proofs: list of proof
  edit kept: list of kept_proof
  handled_path: u64
  index_handled: bool
+end struct
+
+// The handle walk (SPEC.md section
+// 11.3): the handles in reach, and the
+// region each local's value comes
+// from.
+public struct walk_part
+ edit handles: list of handle_entry
+ edit roots: list of region_root
+end struct
+
+// The call graph, for the cycles of
+// calls (types.cycles).
+public struct graph_part
  edit call_numbers: list of optional u64
  edit call_starts: list of u64
  edit calls: list of u64
  edit call_flags: list of bool
  edit call_stack: list of u64
- edit handles: list of handle_entry
- edit roots: list of region_root
- edit item_uses: list of item_use
- edit use_waiting: list of u64
- edit use_nodes: list of u64
- edit cycle_seen: list of bool
- edit cycle_waiting: list of u64
- edit cycle_nodes: list of u64
+end struct
+
+// The C output: the C types made and
+// those waiting; the five parts of the
+// C text (emit.writing); the operands
+// of a call's arguments; the jobs of a
+// `together`; what each item is used
+// for, and the items and nodes still
+// to visit; the items seen and waiting
+// while a cycle of calls is found
+// (emit.naming).
+public struct output_part
  edit made_types: list of made_type
  edit type_work: list of type_work
  edit type_text: list of u8
@@ -572,26 +612,39 @@ public struct checker
  edit task_text: list of u8
  edit arguments: list of operand
  edit together_calls: list of together_call
- edit holding: list of u64
- edit holding_seen: list of bool
- edit use_path: list of u8
+ edit item_uses: list of item_use
+ edit use_waiting: list of u64
+ edit use_nodes: list of u64
+ edit cycle_seen: list of bool
+ edit cycle_waiting: list of u64
+ edit cycle_nodes: list of u64
+end struct
+
+// The first error: where it is
+// (problem), the values of the next
+// error's message, a line each, and
+// the first error's two lines (out).
+public struct error_part
+ problem: error
+ edit values: list of u8
+ edit out: list of u8
 end struct
 
 // The module being checked.
 public function current
-  takes edit check: checker
+  takes view source: source_part
   returns module
- return module_at(edit check,
-   place: check.module);
+ return module_at(source,
+   place: source.module);
 end function
 
 // Module place, or the first one past
 // the end.
 public function module_at
-  takes edit check: checker,
+  takes view source: source_part,
   view place: u64 returns module
  let found: module =
-   check.modules at place otherwise
+   source.modules at place otherwise
   let empty: range =
     make range(first: 0, last: 0);
   return make module(path: empty,
@@ -604,9 +657,9 @@ end function
 // Where token place of the module being
 // checked is in the whole program.
 public function whole_token
-  takes edit check: checker,
+  takes view source: source_part,
   view place: nodes.token_id returns u64
- let here: module = current(edit check);
+ let here: module = current(source);
  let offset: u64 = convert place to u64;
  return add(here.tokens, offset);
 end function
@@ -614,21 +667,20 @@ end function
 // Token place of the module being
 // checked: a file end past the end.
 public function token_of
-  takes edit check: checker,
+  takes view source: source_part,
   view place: nodes.token_id
   returns lexer.token
  let whole: u64 =
-   whole_token(edit check, place);
- return token_at(edit check,
-   place: whole);
+   whole_token(source, place);
+ return token_at(source, place: whole);
 end function
 
 // Token place of the whole program.
 public function token_at
-  takes edit check: checker,
+  takes view source: source_part,
   view place: u64 returns lexer.token
  let found: lexer.token =
-   check.tokens at place otherwise
+   source.tokens at place otherwise
   return lexer.plain_token(
     kind: lexer.token_kind.file_end,
     first: 0, last: 0);
@@ -639,11 +691,11 @@ end function
 // Node place of the module being
 // checked.
 public function node_of
-  takes edit check: checker,
+  takes view source: source_part,
   view place: nodes.node_id
   returns nodes.node
- let here: module = current(edit check);
- return node_in(edit check,
+ let here: module = current(source);
+ return node_in(source,
    first: here.nodes, place);
 end function
 
@@ -655,7 +707,7 @@ end function
 // last index; any other value at its
 // start.
 public function value_start
-  takes edit check: checker,
+  takes view source: source_part,
   view found: nodes.node
   returns nodes.token_id
  if not_equal(found.kind,
@@ -667,7 +719,7 @@ public function value_start
    found.first;
  while not_equal(part, nodes.no_node) do
   let one: nodes.node =
-    node_of(edit check, place: part);
+    node_of(source, place: part);
   let field: bool =
     equal(one.kind,
     nodes.node_kind.field_part);
@@ -689,14 +741,14 @@ end function
 // passed by value is a copy on the
 // stack at every call.
 public function node_in
-  takes edit check: checker,
+  takes view source: source_part,
   view first: u64,
   view place: nodes.node_id
   returns nodes.node
  let offset: u64 = convert place to u64;
  let whole: u64 = add(first, offset);
  let found: nodes.node =
-   check.tree at whole otherwise
+   source.tree at whole otherwise
   return nodes.empty_node(
     kind: nodes.node_kind.file,
     start: nodes.no_token);
@@ -707,14 +759,14 @@ end function
 // Where the bytes of token place of
 // the whole program are in text.
 public function bytes_at
-  takes edit check: checker,
+  takes view source: source_part,
   view place: u64 returns range
  let found: lexer.token =
-   token_at(edit check, place);
+   token_at(source, place);
  let index: u64 =
-   module_of(edit check, token: place);
+   module_of(source, token: place);
  let owner: module =
-   module_at(edit check, place: index);
+   module_at(source, place: index);
  let first: u64 =
    add(owner.text.first, found.first);
  let last: u64 =
@@ -725,14 +777,14 @@ end function
 // The module token place of the whole
 // program is in.
 public function module_of
-  takes edit check: checker,
+  takes view source: source_part,
   view token: u64 returns u64
  mutable place: u64 =
-   check.module_count;
+   source.module_count;
  while greater(place, 0) do
   set place to subtract(place, 1);
   let here: module =
-    module_at(edit check, place);
+    module_at(source, place);
   if greater_or_equal(token,
     here.tokens) then
    return place;
@@ -744,7 +796,7 @@ end function
 // Whether two runs of text are the
 // same bytes.
 public function same_text
-  takes edit check: checker,
+  takes view source: source_part,
   view one: range, view other: range
   returns bool
  let size: u64 =
@@ -756,12 +808,12 @@ public function same_text
  end if
  for index in 0 until size do
   let left: u8 =
-    check.text at add(one.first,
+    source.text at add(one.first,
     index) otherwise
    return false;
   end otherwise
   let right: u8 =
-    check.text at add(other.first,
+    source.text at add(other.first,
     index) otherwise
    return false;
   end otherwise
@@ -775,20 +827,20 @@ end function
 // Whether tokens one and other of the
 // whole program are written the same.
 public function same_name
-  takes edit check: checker,
+  takes view source: source_part,
   view one: u64, view other: u64
   returns bool
  let left: range =
-   bytes_at(edit check, place: one);
+   bytes_at(source, place: one);
  let right: range =
-   bytes_at(edit check, place: other);
- return same_text(edit check, one: left,
+   bytes_at(source, place: other);
+ return same_text(source, one: left,
    other: right);
 end function
 
 // Whether a run of text is word.
 public function text_is
-  takes edit check: checker,
+  takes view source: source_part,
   view run: range,
   view word: slice of u8 returns bool
  let size: u64 = length(values: word);
@@ -798,7 +850,7 @@ public function text_is
  end if
  for index in 0 until size do
   let left: u8 =
-    check.text at add(run.first,
+    source.text at add(run.first,
     index) otherwise
    return false;
   end otherwise
@@ -812,38 +864,38 @@ end function
 // Whether token place of the whole
 // program is written as word.
 public function name_is
-  takes edit check: checker,
+  takes view source: source_part,
   view place: u64,
   view word: slice of u8 returns bool
  let run: range =
-   bytes_at(edit check, place);
- return text_is(edit check, run, word);
+   bytes_at(source, place);
+ return text_is(source, run, word);
 end function
 
 // The items of the module being
 // checked: they are listed a module at
 // a time, so they are side by side.
 public function own_items
-  takes edit check: checker
-  returns range
+  takes view source: source_part,
+  view names: name_part returns range
  mutable first: u64 = 0;
  while less(first,
-   list_length(items: check.items)) do
+   list_length(items: names.items)) do
   let found: item =
-    item_at(edit check, place: first);
+    item_at(names, place: first);
   if equal(found.module,
-    check.module) then
+    source.module) then
    break;
   end if
   set first to add(first, 1);
  end while
  mutable last: u64 = first;
  while less(last,
-   list_length(items: check.items)) do
+   list_length(items: names.items)) do
   let found: item =
-    item_at(edit check, place: last);
+    item_at(names, place: last);
   if not_equal(found.module,
-    check.module) then
+    source.module) then
    break;
   end if
   set last to add(last, 1);
@@ -854,10 +906,10 @@ end function
 // The item at place, or the first one
 // past the end.
 public function item_at
-  takes edit check: checker,
+  takes view names: name_part,
   view place: u64 returns item
  let found: item =
-   check.items at place otherwise
+   names.items at place otherwise
   return make item(module: 0,
     node: nodes.no_node,
     kind: nodes.node_kind.file,

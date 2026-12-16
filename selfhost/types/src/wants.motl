@@ -58,7 +58,10 @@ end function
 // The error for a value of actual where
 // declared is wanted as why, at spot.
 public function mismatch
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
+  edit error: program.error_part,
   view actual: u64, view declared: u64,
   view why: want,
   view spot: nodes.token_id
@@ -66,55 +69,61 @@ public function mismatch
    want_kind.nothing) then
   return;
  end if
- if calls.number_mismatch(edit check,
-   actual, declared,
+ if calls.number_mismatch(source, names,
+   types, edit error, actual, declared,
    other: equal(why.kind,
    want_kind.other), place: spot) then
   return;
  end if
- errors.clear(edit check);
- type_text.put_shown(edit check,
-   name: "actual", type: actual);
+ errors.clear(edit error);
+ type_text.put_shown(source, names,
+   types, edit error, name: "actual",
+   type: actual);
  match why.kind
   when want_kind.declaration then
-   errors.put_token(edit check,
+   errors.put_token(source, edit error,
      name: "name", place: why.first);
-   type_text.put_shown(edit check,
-     name: "type", type: declared);
-   errors.report(edit check,
+   type_text.put_shown(source, names,
+     types, edit error, name: "type",
+     type: declared);
+   errors.report(source, edit error,
      key: "type_mismatch.declaration",
      place: spot);
   when want_kind.assignment then
-   put_source(edit check, name: "name",
-     first: why.first, last: why.last);
-   type_text.put_shown(edit check,
-     name: "type", type: declared);
-   errors.report(edit check,
+   put_source(source, edit error,
+     name: "name", first: why.first,
+     last: why.last);
+   type_text.put_shown(source, names,
+     types, edit error, name: "type",
+     type: declared);
+   errors.report(source, edit error,
      key: "type_mismatch.assignment",
      place: spot);
   when want_kind.returned then
-   put_unit(edit check);
-   type_text.put_shown(edit check,
-     name: "type", type: declared);
-   errors.report(edit check,
+   put_unit(source, names, edit error);
+   type_text.put_shown(source, names,
+     types, edit error, name: "type",
+     type: declared);
+   errors.report(source, edit error,
      key: "type_mismatch.return_value",
      place: spot);
   when want_kind.condition then
-   put_condition(edit check,
+   put_condition(source, edit error,
      place: why.first);
-   errors.report(edit check,
+   errors.report(source, edit error,
      key: "type_mismatch.condition",
      place: spot);
   when want_kind.error_value then
-   put_unit(edit check);
-   type_text.put_shown(edit check,
-     name: "type", type: declared);
-   errors.begin_value(edit check,
-     name: "type_bare");
-   type_text.put_type(edit check,
+   put_unit(source, names, edit error);
+   type_text.put_shown(source, names,
+     types, edit error, name: "type",
      type: declared);
-   errors.end_value(edit check);
-   errors.report(edit check,
+   errors.begin_value(edit error,
+     name: "type_bare");
+   type_text.put_type(source, names,
+     types, edit error, type: declared);
+   errors.end_value(edit error);
+   errors.report(source, edit error,
      key: "type_mismatch.fail_value",
      place: spot);
   else
@@ -124,28 +133,31 @@ end function
 // Adds the value `fn`: the name of the
 // function being checked.
 public function put_unit
-  takes edit check: program.checker
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part
  let unit: nodes.node =
-   named.item_node(edit check,
-   place: check.item);
- errors.put_token(edit check,
+   named.item_node(source, names,
+   place: names.item);
+ errors.put_token(source, edit error,
    name: "fn", place: unit.name);
 end function
 
 // Adds the value `kw`: `while` if the
 // token at place is, else `if`.
 function put_condition
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view place: nodes.token_id
  let found: lexer.token =
-   program.token_of(edit check, place);
+   program.token_of(source, place);
  if equal(found.word,
    lexer.keyword.while_word) then
-  errors.put_value(edit check,
+  errors.put_value(edit error,
     name: "kw", value: "while");
   return;
  end if
- errors.put_value(edit check,
+ errors.put_value(edit error,
    name: "kw", value: "if");
 end function
 
@@ -154,36 +166,37 @@ end function
 // through last, spaced as motlc writes
 // source text.
 public function put_source
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view name: slice of u8,
   view first: nodes.token_id,
   view last: nodes.token_id
- errors.begin_value(edit check, name);
+ errors.begin_value(edit error, name);
  let start: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: first);
  let after: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: last);
  for place in start until add(after,
    1) do
   if greater(place, start) then
    let before: lexer.token =
-     program.token_at(edit check,
+     program.token_at(source,
      place: subtract(place, 1));
    let here: lexer.token =
-     program.token_at(edit check,
-     place);
+     program.token_at(source, place);
    if not(joined(before, here)) then
-    errors.put_byte(edit check,
+    errors.put_byte(edit error,
       letter: ' ');
    end if
   end if
-  errors.put_run_bytes(edit check,
-    run: program.bytes_at(edit check,
+  errors.put_run_bytes(source,
+    edit error,
+    run: program.bytes_at(source,
     place));
  end for
- errors.end_value(edit check);
+ errors.end_value(edit error);
 end function
 
 // Whether no space goes between token

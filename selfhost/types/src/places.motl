@@ -43,74 +43,79 @@ constant type_depth: u64 = 201;
 // name it is declared with, or
 // no_token. Errors wait for flush.
 public function check_type
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view node: nodes.node_id,
   view place: type_place,
   view top: bool,
   view owner: nodes.token_id
   recurses type_depth
  let found: nodes.node =
-   program.node_of(edit check,
-   place: node);
+   program.node_of(source, place: node);
  match found.kind
   when nodes.node_kind.named_type then
-   check_named(edit check, node, place,
-     top, owner);
+   check_named(source, names,
+     edit error, node, place, top,
+     owner);
    return;
   when nodes.node_kind.array_type then
-   check_size(edit check, found);
+   check_size(source, edit error,
+     found);
   when nodes.node_kind.slice_type then
-   check_slice(edit check, found, place,
-     top);
+   check_slice(source, edit error,
+     found, place, top);
   when nodes.node_kind.list_type then
-   check_list(edit check, found, place,
-     top);
+   check_list(source, edit error, found,
+     place, top);
   when nodes.node_kind.queue_type,
     nodes.node_kind.table_type then
    // A queue or table of a type not
    // known is not reported: that
    // type's own error is.
    let held: u64 =
-     written.full_type(edit check,
-     owner: check.module,
+     written.full_type(source, names,
+     edit types, owner: source.module,
      node: found.last);
    if not_equal(held,
      store.unknown) then
-    check_handle(edit check, node,
-      place, top, owner);
+    check_handle(source, names,
+      edit error, node, place, top,
+      owner);
    end if
   else
  end match
- check_type(edit check,
-   node: found.last, place, top: false,
-   owner);
+ check_type(source, names, edit types,
+   edit error, node: found.last, place,
+   top: false, owner);
 end function
 
 // An array's length: written, and from
 // 1 to 4294967295.
 function check_size
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view found: nodes.node
  if equal(found.name,
    nodes.no_token) then
-  errors.clear(edit check);
-  errors.report(edit check,
+  errors.clear(edit error);
+  errors.report(source, edit error,
     key: "bad_array_size.missing",
     place: wrap_add(found.start, 1));
   return;
  end if
  let size: u64 =
-   value_of(edit check,
-   place: found.name);
+   value_of(source, place: found.name);
  if and(greater(size, 0),
    less_or_equal(size,
    4_294_967_295)) then
   return;
  end if
- errors.clear(edit check);
- errors.put_token(edit check,
+ errors.clear(edit error);
+ errors.put_token(source, edit error,
    name: "text", place: found.name);
- errors.report(edit check,
+ errors.report(source, edit error,
    key: "bad_array_size",
    place: found.name);
 end function
@@ -119,17 +124,18 @@ end function
 // field's type, or fixed text as a
 // result.
 function check_slice
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view place: type_place, view top: bool
  if top then
-  if is_slice_place(edit check, found,
+  if is_slice_place(source, found,
     place) then
    return;
   end if
  end if
- errors.clear(edit check);
- errors.report(edit check,
+ errors.clear(edit error);
+ errors.report(source, edit error,
    key: "slice_position.type",
    place: found.start);
 end function
@@ -138,7 +144,8 @@ end function
 // field's or `mutable`'s type (SPEC.md
 // section 9.11).
 function check_list
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view place: type_place, view top: bool
  if top then
@@ -150,8 +157,8 @@ function check_list
    else
   end match
  end if
- errors.clear(edit check);
- errors.report(edit check,
+ errors.clear(edit error);
+ errors.report(source, edit error,
    key: "slice_position.list",
    place: found.start);
 end function
@@ -161,7 +168,7 @@ end function
 // field's, or `slice of u8` as a
 // result.
 function is_slice_place
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view found: nodes.node,
   view place: type_place returns bool
  match place
@@ -169,7 +176,7 @@ function is_slice_place
     type_place.field then
    return true;
   when type_place.result then
-   return is_bytes(edit check,
+   return is_bytes(source,
      node: found.last);
   else
  end match
@@ -179,11 +186,10 @@ end function
 // Whether the type at node is `u8`,
 // named without a module.
 function is_bytes
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view node: nodes.node_id returns bool
  let found: nodes.node =
-   program.node_of(edit check,
-   place: node);
+   program.node_of(source, place: node);
  if not_equal(found.kind,
    nodes.node_kind.named_type) then
   return false;
@@ -193,9 +199,9 @@ function is_bytes
   return false;
  end if
  let whole: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: found.start);
- return program.name_is(edit check,
+ return program.name_is(source,
    place: whole, word: "u8");
 end function
 
@@ -203,22 +209,24 @@ end function
 // that holds a slice is allowed in a
 // few places only.
 function check_named
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view node: nodes.node_id,
   view place: type_place,
   view top: bool,
   view owner: nodes.token_id
  let type: program.value_type =
-   typing.written(owner: check.module,
+   typing.written(owner: source.module,
    node);
- if typing.is_handle(edit check,
-   type) then
-  check_handle(edit check, node, place,
-    top, owner);
+ if typing.is_handle(source, type) then
+  check_handle(source, names,
+    edit error, node, place, top,
+    owner);
   return;
  end if
  if not(
-   views.is_holder(edit check,
+   views.is_holder(source, names,
    type)) then
   return;
  end if
@@ -226,12 +234,11 @@ function check_named
   return;
  end if
  let found: nodes.node =
-   program.node_of(edit check,
-   place: node);
- errors.clear(edit check);
- shown.put_plain(edit check,
-   name: "type", type);
- errors.report(edit check,
+   program.node_of(source, place: node);
+ errors.clear(edit error);
+ shown.put_plain(source, names,
+   edit error, name: "type", type);
+ errors.report(source, edit error,
    key: "slice_position.holder",
    place: name_token(found));
 end function
@@ -271,7 +278,9 @@ end function
 // result's, `mutable`'s or conversion's
 // type.
 function check_handle
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view node: nodes.node_id,
   view place: type_place,
   view top: bool,
@@ -280,18 +289,18 @@ function check_handle
   return;
  end if
  let found: nodes.node =
-   program.node_of(edit check,
-   place: node);
+   program.node_of(source, place: node);
  let type: program.value_type =
-   typing.written(owner: check.module,
+   typing.written(owner: source.module,
    node);
- errors.clear(edit check);
- shown.put_quoted(edit check,
-   name: "type", type);
- shown.put_plain(edit check,
-   name: "type_bare", type);
- put_example(edit check, found, owner);
- errors.report(edit check,
+ errors.clear(edit error);
+ shown.put_quoted(source, names,
+   edit error, name: "type", type);
+ shown.put_plain(source, names,
+   edit error, name: "type_bare", type);
+ put_example(source, edit error, found,
+   owner);
+ errors.report(source, edit error,
    key: "handle_in_value",
    place: name_token(found));
 end function
@@ -320,25 +329,26 @@ end function
 // or a table's usual name, else the
 // handle type's own.
 function put_example
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view owner: nodes.token_id
  if not_equal(owner,
    nodes.no_token) then
-  errors.put_token(edit check,
+  errors.put_token(source, edit error,
     name: "example", place: owner);
   return;
  end if
  match found.kind
   when nodes.node_kind.queue_type then
-   errors.put_value(edit check,
+   errors.put_value(edit error,
      name: "example",
      value: "messages");
   when nodes.node_kind.table_type then
-   errors.put_value(edit check,
+   errors.put_value(edit error,
      name: "example", value: "entries");
   else
-   errors.put_token(edit check,
+   errors.put_token(source, edit error,
      name: "example",
      place: found.start);
  end match
@@ -349,16 +359,14 @@ end function
 // decimal, or `0x`, `0o` or `0b` and
 // its digits, with `_` between them.
 public function value_of
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view place: nodes.token_id returns u64
  let whole: u64 =
-   program.whole_token(edit check,
-   place);
+   program.whole_token(source, place);
  let run: program.range =
-   program.bytes_at(edit check,
+   program.bytes_at(source,
    place: whole);
- let base: u64 =
-   base_of(edit check, run);
+ let base: u64 = base_of(source, run);
  mutable first: u64 = run.first;
  if not_equal(base, 10) then
   set first to add(first, 2);
@@ -366,7 +374,7 @@ public function value_of
  mutable total: u64 = 0;
  for index in first until run.last do
   let letter: u8 =
-    check.text at index otherwise
+    source.text at index otherwise
    return total;
   end otherwise
   if not_equal(letter, '_') then
@@ -381,10 +389,10 @@ end function
 // The base the integer at run is
 // written in.
 function base_of
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view run: program.range returns u64
  let second: u8 =
-   check.text at add(run.first,
+   source.text at add(run.first,
    1) otherwise
   return 10;
  end otherwise
@@ -424,24 +432,25 @@ constant value_depth: u64 = 402;
 // in a block: `bytes_of` of no text
 // makes an array of length 0.
 public function check_values
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view node: nodes.node_id
   recurses value_depth
  let found: nodes.node =
-   program.node_of(edit check,
-   place: node);
+   program.node_of(source, place: node);
  if equal(found.kind,
    nodes.node_kind.block) then
   return;
  end if
- check_call(edit check, found);
+ check_call(source, edit error, found);
  mutable child: nodes.node_id =
    found.first;
  while not_equal(child,
    nodes.no_node) do
-  check_values(edit check, node: child);
+  check_values(source, edit error,
+    node: child);
   let here: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: child);
   set child to here.next;
  end while
@@ -450,25 +459,26 @@ end function
 // A call of `bytes_of` whose text is
 // empty makes an array of length 0.
 public function check_call
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view found: nodes.node
  if not_equal(found.kind,
    nodes.node_kind.call) then
   return;
  end if
  let callee: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
  if not(
-   is_named(edit check, path: callee,
+   is_named(source, path: callee,
    word: "bytes_of")) then
   return;
  end if
  let argument: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: callee.next);
  let value: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: argument.first);
  if not_equal(value.kind,
    nodes.node_kind.string) then
@@ -478,43 +488,42 @@ public function check_call
  if not_equal(argument.name,
    nodes.no_token) then
   let label: u64 =
-    program.whole_token(edit check,
+    program.whole_token(source,
     place: argument.name);
-  if program.name_is(edit check,
+  if program.name_is(source,
     place: label, word: "file") then
    return;
   end if
  end if
  if not(
-   is_empty_text(edit check,
+   is_empty_text(source,
    place: value.start)) then
   return;
  end if
- errors.clear(edit check);
- errors.put_value(edit check,
+ errors.clear(edit error);
+ errors.put_value(edit error,
    name: "text", value: "0");
- errors.report(edit check,
+ errors.report(source, edit error,
    key: "bad_array_size",
-   place: program.value_start(
-   edit check, found: value));
+   place: program.value_start(source,
+   found: value));
 end function
 
 // Whether the string at token place of
 // the module being checked is `""`.
 function is_empty_text
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view place: nodes.token_id
   returns bool
  let whole: u64 =
-   program.whole_token(edit check,
-   place);
+   program.whole_token(source, place);
  let run: program.range =
-   program.bytes_at(edit check,
+   program.bytes_at(source,
    place: whole);
  let size: u64 =
    subtract(run.last, run.first);
  let first: u8 =
-   check.text at run.first otherwise
+   source.text at run.first otherwise
   return equal(size, 0);
  end otherwise
  if equal(first, '"') then
@@ -525,7 +534,7 @@ end function
 
 // Whether path is one name, word.
 public function is_named
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view path: nodes.node,
   view word: slice of u8 returns bool
  if not_equal(path.first,
@@ -533,8 +542,8 @@ public function is_named
   return false;
  end if
  let whole: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: path.start);
- return program.name_is(edit check,
+ return program.name_is(source,
    place: whole, word);
 end function

@@ -32,26 +32,30 @@ constant statement_depth: u64 = 1_005;
 // The statements of a block, in a reach
 // of their own.
 public function check_block
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
   view node: nodes.node_id
   fails program.name_error
   recurses statement_depth
  let found: nodes.node =
-   program.node_of(edit check,
-   place: node);
+   program.node_of(source, place: node);
  let kept: u64 =
-   locals.reach_now(edit check);
- check_statements(edit check,
+   locals.reach_now(names);
+ check_statements(source, edit names,
+   edit error,
    first: found.first) otherwise
-  locals.back_to(edit check, kept);
+  locals.back_to(edit names, kept);
   fail program.name_error.stopped;
  end otherwise
- locals.back_to(edit check, kept);
+ locals.back_to(edit names, kept);
 end function
 
 // The statements from first on.
 public function check_statements
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
   view first: nodes.node_id
   fails program.name_error
   recurses statement_depth
@@ -59,10 +63,11 @@ public function check_statements
    first;
  while not_equal(statement,
    nodes.no_node) do
-  check_statement(edit check,
+  check_statement(source, edit names,
+    edit error,
     node: statement) otherwise fail;
   let found: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: statement);
   set statement to found.next;
  end while
@@ -71,46 +76,46 @@ end function
 // One statement, then the blocks it
 // holds.
 function check_statement
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
   view node: nodes.node_id
   fails program.name_error
   recurses statement_depth
  let found: nodes.node =
-   program.node_of(edit check,
-   place: node);
+   program.node_of(source, place: node);
  match found.kind
   when nodes.node_kind.declaration then
-   check_declaration(edit check,
-     found) otherwise fail;
+   check_declaration(source, edit names,
+     edit error, found) otherwise fail;
   when nodes.node_kind.setting then
-   check_setting(edit check,
-     found) otherwise fail;
+   check_setting(source, edit names,
+     edit error, found) otherwise fail;
   when nodes.node_kind.discard,
     nodes.node_kind.call_statement,
     nodes.node_kind.return_statement,
     nodes.node_kind.fail_statement then
-   check_value(edit check,
-     found) otherwise fail;
+   check_value(source, edit names,
+     edit error, found) otherwise fail;
   when nodes.node_kind.if_statement then
-   check_if(edit check,
-     found) otherwise fail;
+   check_if(source, edit names,
+     edit error, found) otherwise fail;
   when nodes.node_kind.while_loop then
-   check_while(edit check,
-     found) otherwise fail;
+   check_while(source, edit names,
+     edit error, found) otherwise fail;
   when nodes.node_kind.for_loop then
-   check_for(edit check,
-     found) otherwise fail;
+   check_for(source, edit names,
+     edit error, found) otherwise fail;
   when nodes.node_kind.match_statement
     then
-   check_match(edit check,
-     found) otherwise fail;
+   check_match(source, edit names,
+     edit error, found) otherwise fail;
   when nodes.node_kind.together_block
     then
-   check_together(edit check,
-     found) otherwise fail;
+   check_together(source, edit names,
+     edit error, found) otherwise fail;
   else
-   errors.flush(
-     edit check) otherwise fail;
+   errors.flush(error) otherwise fail;
  end match
 end function
 
@@ -119,46 +124,49 @@ end function
 // other name in reach. kind says what
 // it names, for reserved_name.
 public function check_name
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view place: nodes.token_id,
   view kind: slice of u8
- spelling.report_words(edit check,
-   place);
+ spelling.report_words(source, names,
+   edit error, place);
  let whole: u64 =
-   program.whole_token(edit check,
-   place);
+   program.whole_token(source, place);
  let run: program.range =
-   program.bytes_at(edit check,
+   program.bytes_at(source,
    place: whole);
- if reserved(edit check, run, place,
-   kind) then
+ if reserved(source, edit error, run,
+   place, kind) then
   return;
  end if
- shadowing(edit check, place);
+ shadowing(source, names, edit error,
+   place);
 end function
 
 // reserved_name, if the name at run,
 // token place, is a type's, a reserved
 // word or a built-in's: whether it is.
 function reserved
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view run: program.range,
   view place: nodes.token_id,
   view kind: slice of u8 returns bool
  let key: items.reserved_kind =
-   items.reserved_of(edit check, run);
+   items.reserved_of(source, run);
  if equal(key,
    items.reserved_kind.none_reserved)
    then
   return false;
  end if
- errors.clear(edit check);
- errors.put_run(edit check,
+ errors.clear(edit error);
+ errors.put_run(source, edit error,
    name: "name", run);
- errors.put_value(edit check,
+ errors.put_value(edit error,
    name: "kind", value: kind);
- items.report_reserved(edit check, key,
-   place);
+ items.report_reserved(source,
+   edit error, key, place);
  return true;
 end function
 
@@ -166,73 +174,83 @@ end function
 // is already an item's, a module's
 // this one uses, or a local's in reach.
 function shadowing
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view place: nodes.token_id
  let whole: u64 =
-   program.whole_token(edit check,
-   place);
+   program.whole_token(source, place);
  let item: u64 =
-   named.own_item(edit check,
-   name: whole);
- if not_equal(item,
-   program.none_here) then
-  shadowing_item(edit check, place,
-    item);
+   named.own_item(source, names,
+   name: whole) otherwise
+  shadowing_other(source, names,
+    edit error, place, whole);
   return;
- end if
- let link: u64 =
-   named.use_named(edit check,
-   owner: check.module, name: whole);
- if not_equal(link,
-   program.none_here) then
-  errors.clear(edit check);
-  errors.put_token(edit check,
+ end otherwise
+ shadowing_item(source, names,
+   edit error, place, item);
+end function
+
+// shadowing, if the name at token place
+// is no item's but a module's this one
+// uses, or a local's in reach.
+function shadowing_other
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
+  view place: nodes.token_id,
+  view whole: u64
+ let link: optional u64 =
+   named.use_named(source, names,
+   owner: source.module, name: whole);
+ if is_some(value: link) then
+  errors.clear(edit error);
+  errors.put_token(source, edit error,
     name: "name", place);
-  errors.report(edit check,
+  errors.report(source, edit error,
     key: "shadowing.module", place);
   return;
  end if
  let local: u64 =
-   locals.visible(edit check,
-   name: whole);
- if equal(local, program.none_here) then
+   locals.visible(source, names,
+   name: whole) otherwise
   return;
- end if
+ end otherwise
  let earlier: program.local =
-   locals.local_at(edit check,
-   place: local);
+   locals.local_at(names, place: local);
  let declared: lexer.token =
-   program.token_at(edit check,
+   program.token_at(source,
    place: earlier.name);
- errors.clear(edit check);
- errors.put_token(edit check,
+ errors.clear(edit error);
+ errors.put_token(source, edit error,
    name: "name", place);
- errors.put_number(edit check,
+ errors.put_number(edit error,
    name: "line", value: declared.line);
- errors.report(edit check,
+ errors.report(source, edit error,
    key: "shadowing.local", place);
 end function
 
 // shadowing.function: the name at token
 // place is item's.
 function shadowing_item
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit error: program.error_part,
   view place: nodes.token_id,
   view item: u64
  let found: program.item =
-   program.item_at(edit check,
-   place: item);
+   program.item_at(names, place: item);
  let first: lexer.token =
-   program.token_of(edit check,
+   program.token_of(source,
    place: found.name);
- errors.clear(edit check);
- errors.put_token(edit check,
+ errors.clear(edit error);
+ errors.put_token(source, edit error,
    name: "name", place);
- items.put_kind(edit check,
+ items.put_kind(edit error,
    kind: found.kind);
- errors.put_number(edit check,
+ errors.put_number(edit error,
    name: "line", value: first.line);
- errors.report(edit check,
+ errors.report(source, edit error,
    key: "shadowing.function", place);
 end function
 
@@ -240,27 +258,28 @@ end function
 // type, the value; then the handler;
 // then the local is in reach.
 function check_declaration
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
   view found: nodes.node
   fails program.name_error
   recurses statement_depth
- check_name(edit check,
+ check_name(source, names, edit error,
    place: found.name, kind: "variable");
  let type_node: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
  _ =
-   types.resolve(edit check,
-   node: found.first);
- set check.declaring to program.whole_token(
-   edit check, place: found.name);
+   types.resolve(source, edit names,
+   edit error, node: found.first);
+ set names.declaring to some program.whole_token(
+   source, place: found.name);
  _ =
-   values.value_of(edit check,
-   node: type_node.next);
- set check.declaring to
-   program.none_here;
+   values.value_of(source, edit names,
+   edit error, node: type_node.next);
+ set names.declaring to none;
  let first: lexer.token =
-   program.token_of(edit check,
+   program.token_of(source,
    place: found.start);
  mutable kind: program.local_kind =
    program.local_kind.fixed;
@@ -270,22 +289,21 @@ function check_declaration
     program.local_kind.changing;
  end if
  let local: u64 =
-   locals.add_local(edit check,
+   locals.add_local(source, edit names,
    name: found.name, kind,
    type: typing.written(
-   owner: check.module,
+   owner: source.module,
    node: found.first));
- views.declared(edit check, found,
-   local);
- errors.flush(
-   edit check) otherwise fail;
+ views.declared(source, edit names,
+   edit error, found, local);
+ errors.flush(error) otherwise fail;
  let value: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: type_node.next);
- check_handler(edit check,
-   node: value.next,
+ check_handler(source, edit names,
+   edit error, node: value.next,
    value: type_node.next) otherwise fail;
- locals.bring(edit check, place: local);
+ locals.bring(edit names, place: local);
 end function
 
 // The handler at node, if there is one,
@@ -294,7 +312,9 @@ end function
 // when the value is a call that can
 // fail.
 function check_handler
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
   view node: nodes.node_id,
   view value: nodes.node_id
   fails program.name_error
@@ -303,12 +323,11 @@ function check_handler
   return;
  end if
  let found: nodes.node =
-   program.node_of(edit check,
-   place: node);
+   program.node_of(source, place: node);
  let kept: u64 =
-   locals.reach_now(edit check);
+   locals.reach_now(names);
  let failing: program.value_type =
-   values.fails_of(edit check,
+   values.fails_of(source, names,
    node: value);
  let known: bool =
    not_equal(failing.shape,
@@ -317,71 +336,73 @@ function check_handler
    not_equal(found.name,
    nodes.no_token)) then
   let local: u64 =
-    locals.add_local(edit check,
+    locals.add_local(source, edit names,
     name: found.name,
     kind: program.local_kind.error_value,
     type: failing);
-  locals.bring(edit check,
+  locals.bring(edit names,
     place: local);
  end if
- check_block(edit check,
+ check_block(source, edit names,
+   edit error,
    node: found.first) otherwise
-  locals.back_to(edit check, kept);
+  locals.back_to(edit names, kept);
   fail program.name_error.stopped;
  end otherwise
- locals.back_to(edit check, kept);
+ locals.back_to(edit names, kept);
 end function
 
 // `set`: the target, then the value;
 // then the handler.
 function check_setting
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
   view found: nodes.node
   fails program.name_error
   recurses statement_depth
  _ =
-   values.target_of(edit check,
-   node: found.first);
+   values.target_of(source, edit names,
+   edit error, node: found.first);
  let target: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
  _ =
-   values.value_of(edit check,
-   node: target.next);
- errors.flush(
-   edit check) otherwise fail;
+   values.value_of(source, edit names,
+   edit error, node: target.next);
+ errors.flush(error) otherwise fail;
  let value: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: target.next);
- check_handler(edit check,
-   node: value.next,
+ check_handler(source, edit names,
+   edit error, node: value.next,
    value: target.next) otherwise fail;
 end function
 
 // `_ =`, a call, `return` or `fail`:
 // the value, if any, then the handler.
 function check_value
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
   view found: nodes.node
   fails program.name_error
   recurses statement_depth
  if equal(found.first,
    nodes.no_node) then
-  errors.flush(
-    edit check) otherwise fail;
+  errors.flush(error) otherwise fail;
   return;
  end if
  _ =
-   values.value_of(edit check,
-   node: found.first);
- returned(edit check, found);
- errors.flush(
-   edit check) otherwise fail;
+   values.value_of(source, edit names,
+   edit error, node: found.first);
+ returned(source, edit names, found);
+ errors.flush(error) otherwise fail;
  let value: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
- check_handler(edit check,
-   node: value.next,
+ check_handler(source, edit names,
+   edit error, node: value.next,
    value: found.first) otherwise fail;
 end function
 
@@ -389,7 +410,8 @@ end function
 // handle is given away, as `sink`
 // gives it.
 function returned
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
   view found: nodes.node
  if not_equal(found.kind,
    nodes.node_kind.return_statement)
@@ -397,7 +419,7 @@ function returned
   return;
  end if
  let value: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
  let path: bool =
    equal(value.kind,
@@ -408,21 +430,22 @@ function returned
   return;
  end if
  let root: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: value.start);
  let local: u64 =
-   locals.visible(edit check,
-   name: root);
+   locals.visible(source, names,
+   name: root) otherwise
+  return;
+ end otherwise
  let held: program.local =
-   locals.local_at(edit check,
-   place: local);
+   locals.local_at(names, place: local);
  if values.is_edit_parameter(
    local: held) then
   return;
  end if
- if typing.is_handle(edit check,
+ if typing.is_handle(source,
    type: held.type) then
-  locals.flag_changed(edit check,
+  locals.flag_changed(edit names,
     place: local);
  end if
 end function
@@ -430,55 +453,61 @@ end function
 // `if`: the condition, the block, then
 // `else_if` or `else`.
 function check_if
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
   view found: nodes.node
   fails program.name_error
   recurses statement_depth
  _ =
-   values.value_of(edit check,
-   node: found.first);
- errors.flush(
-   edit check) otherwise fail;
+   values.value_of(source, edit names,
+   edit error, node: found.first);
+ errors.flush(error) otherwise fail;
  let condition: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
- check_block(edit check,
+ check_block(source, edit names,
+   edit error,
    node: condition.next) otherwise fail;
  let block: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: condition.next);
  if equal(block.next,
    nodes.no_node) then
   return;
  end if
  let rest: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: block.next);
  if equal(rest.kind,
    nodes.node_kind.if_statement) then
-  check_if(edit check,
+  check_if(source, edit names,
+    edit error,
     found: rest) otherwise fail;
   return;
  end if
- check_block(edit check,
+ check_block(source, edit names,
+   edit error,
    node: rest.first) otherwise fail;
 end function
 
 // `while`: the condition, the block.
 function check_while
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
   view found: nodes.node
   fails program.name_error
   recurses statement_depth
  _ =
-   values.value_of(edit check,
-   node: found.first);
- errors.flush(
-   edit check) otherwise fail;
+   values.value_of(source, edit names,
+   edit error, node: found.first);
+ errors.flush(error) otherwise fail;
  let condition: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
- check_block(edit check,
+ check_block(source, edit names,
+   edit error,
    node: condition.next) otherwise fail;
 end function
 
@@ -486,81 +515,84 @@ end function
 // range; then the block, with the
 // variable in reach.
 function check_for
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
   view found: nodes.node
   fails program.name_error
   recurses statement_depth
- check_name(edit check,
+ check_name(source, names, edit error,
    place: found.name, kind: "variable");
  let values_type: program.value_type =
-   values.value_of(edit check,
-   node: found.first);
+   values.value_of(source, edit names,
+   edit error, node: found.first);
  let low: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
  mutable block: nodes.node_id =
    low.next;
  mutable type: program.value_type =
-   typing.element_of(edit check,
+   typing.element_of(source,
    type: values_type);
  let next: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: low.next);
  if equal(next.kind,
    nodes.node_kind.for_until) then
   _ =
-    values.value_of(edit check,
-    node: next.first);
+    values.value_of(source, edit names,
+    edit error, node: next.first);
   set block to next.next;
   set type to make program.value_type(
     shape: program.shape.counter,
-    module: check.module,
+    module: source.module,
     node: found.first);
  end if
  let local: u64 =
-   locals.add_local(edit check,
+   locals.add_local(source, edit names,
    name: found.name,
    kind: program.local_kind.counter,
    type);
- errors.flush(
-   edit check) otherwise fail;
+ errors.flush(error) otherwise fail;
  let kept: u64 =
-   locals.reach_now(edit check);
- locals.bring(edit check, place: local);
- check_block(edit check,
-   node: block) otherwise
-  locals.back_to(edit check, kept);
+   locals.reach_now(names);
+ locals.bring(edit names, place: local);
+ check_block(source, edit names,
+   edit error, node: block) otherwise
+  locals.back_to(edit names, kept);
   fail program.name_error.stopped;
  end otherwise
- locals.back_to(edit check, kept);
+ locals.back_to(edit names, kept);
 end function
 
 // `match`: the value; then each arm.
 function check_match
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
   view found: nodes.node
   fails program.name_error
   recurses statement_depth
  _ =
-   values.value_of(edit check,
-   node: found.first);
- errors.flush(
-   edit check) otherwise fail;
+   values.value_of(source, edit names,
+   edit error, node: found.first);
+ errors.flush(error) otherwise fail;
  let value: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
  mutable arm: nodes.node_id =
    value.next;
  while not_equal(arm, nodes.no_node) do
   let here: nodes.node =
-    program.node_of(edit check,
-    place: arm);
+    program.node_of(source, place: arm);
   if equal(here.kind,
     nodes.node_kind.arm) then
-   check_arm(edit check,
+   check_arm(source, edit names,
+     edit error,
      found: here) otherwise fail;
   else
-   check_block(edit check,
+   check_block(source, edit names,
+     edit error,
      node: here.first) otherwise fail;
   end if
   set arm to here.next;
@@ -571,50 +603,52 @@ end function
 // `as` gives the variant's data, then
 // its block.
 function check_arm
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
   view found: nodes.node
   fails program.name_error
   recurses statement_depth
  mutable child: nodes.node_id =
    found.first;
  mutable here: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: child);
  while is_value(kind: here.kind) do
   _ =
-    values.value_of(edit check,
-    node: child);
+    values.value_of(source, edit names,
+    edit error, node: child);
   set child to here.next;
-  set here to program.node_of(
-    edit check, place: child);
+  set here to program.node_of(source,
+    place: child);
  end while
- errors.flush(
-   edit check) otherwise fail;
+ errors.flush(error) otherwise fail;
  if equal(here.kind,
    nodes.node_kind.block) then
-  check_block(edit check,
+  check_block(source, edit names,
+    edit error,
     node: child) otherwise fail;
   return;
  end if
- check_name(edit check,
+ check_name(source, names, edit error,
    place: here.start, kind: "variable");
  let local: u64 =
-   locals.add_local(edit check,
+   locals.add_local(source, edit names,
    name: here.start,
    kind: program.local_kind.arm,
-   type: arm_data(edit check,
+   type: arm_data(source, names,
    value: found.first));
- errors.flush(
-   edit check) otherwise fail;
+ errors.flush(error) otherwise fail;
  let kept: u64 =
-   locals.reach_now(edit check);
- locals.bring(edit check, place: local);
- check_block(edit check,
+   locals.reach_now(names);
+ locals.bring(edit names, place: local);
+ check_block(source, edit names,
+   edit error,
    node: here.next) otherwise
-  locals.back_to(edit check, kept);
+  locals.back_to(edit names, kept);
   fail program.name_error.stopped;
  end otherwise
- locals.back_to(edit check, kept);
+ locals.back_to(edit names, kept);
 end function
 
 // Whether a child of a `when` of kind
@@ -634,67 +668,63 @@ end function
 // value at node names: unknown if it
 // names none.
 function arm_data
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view value: nodes.node_id
   returns program.value_type
  let found: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: value);
  if not_equal(found.kind,
    nodes.node_kind.path) then
   return locals.unknown_type();
  end if
  let root: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: found.start);
- mutable item: u64 =
-   named.own_item(edit check,
-   name: root);
- mutable part: nodes.node_id =
-   found.first;
  let target: u64 =
-   named.used_module(edit check,
-   name: root);
- if not_equal(target,
-   program.none_here) then
-  let first: nodes.node =
-    program.node_of(edit check,
-    place: found.first);
-  let name: u64 =
-    program.whole_token(edit check,
-    place: first.start);
-  set item to named.item_named(
-    edit check, owner: target, name);
-  set part to first.next;
- end if
- return variant_type(edit check, item,
-   part);
+   named.used_module(source, names,
+   name: root) otherwise
+  return variant_type(source, names,
+    item: named.own_item(source, names,
+    name: root), part: found.first);
+ end otherwise
+ let first: nodes.node =
+   program.node_of(source,
+   place: found.first);
+ let name: u64 =
+   program.whole_token(source,
+   place: first.start);
+ return variant_type(source, names,
+   item: named.item_named(source, names,
+   owner: target, name),
+   part: first.next);
 end function
 
 // The data of the variant named at the
 // path part of choice item: unknown if
 // it isn't one.
 function variant_type
-  takes edit check: program.checker,
-  view item: u64,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view item: optional u64,
   view part: nodes.node_id
   returns program.value_type
- if equal(item, program.none_here) then
+ let choice_item: u64 = item otherwise
   return locals.unknown_type();
- end if
+ end otherwise
  let owner: program.item =
-   program.item_at(edit check,
-   place: item);
+   program.item_at(names,
+   place: choice_item);
  if not_equal(owner.kind,
    nodes.node_kind.choice_item) then
   return locals.unknown_type();
  end if
  let named_part: nodes.node =
-   program.node_of(edit check,
-   place: part);
+   program.node_of(source, place: part);
  let variant: nodes.node_id =
-   values.variant_named(edit check,
-   item, part: named_part);
+   values.variant_named(source, names,
+   item: choice_item, part: named_part);
  if equal(variant, nodes.no_node) then
   return locals.unknown_type();
  end if
@@ -706,15 +736,17 @@ end function
 // `together`: each call is a statement
 // of its own.
 function check_together
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit names: program.name_part,
+  edit error: program.error_part,
   view found: nodes.node
   fails program.name_error
   recurses statement_depth
- errors.flush(
-   edit check) otherwise fail;
+ errors.flush(error) otherwise fail;
  let block: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
- check_statements(edit check,
+ check_statements(source, edit names,
+   edit error,
    first: block.first) otherwise fail;
 end function

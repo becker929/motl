@@ -40,10 +40,11 @@ constant plain_names: array of u8 =
   text: "i8 i16 i32 i64 u8 u16 u32 u64 f32 f64 bool void");
 
 // The entry of the built-in named like
-// the text at run, or none_here.
+// the text at run, if there is one.
 public function entry_named
-  takes edit check: program.checker,
-  view run: program.range returns u64
+  takes view source: program.source_part,
+  view run: program.range
+  returns optional u64
  mutable start: u64 = 0;
  let size: u64 =
    length(
@@ -55,14 +56,14 @@ public function entry_named
     start);
   if words.same_bytes(
     entries: built_ins.built_in_forms,
-    start, after, text: check.text,
+    start, after, text: source.text,
     first: run.first,
     last: run.last) then
-   return start;
+   return some start;
   end if
   set start to entry_end(start);
  end while
- return program.none_here;
+ return none;
 end function
 
 // Where the entry after the one at
@@ -182,17 +183,18 @@ end function
 
 // The type a fixed built-in gives.
 public function fixed_result
-  takes edit check: program.checker,
+  takes edit types: program.type_part,
   view entry: u64 returns u64
- return type_at(edit check,
+ return type_at(edit types,
    start: word_after(start: entry,
    count: 2));
 end function
 
 // The choice a fixed built-in fails
-// with, or none_here.
+// with, if it can fail.
 public function fixed_failure
-  takes view entry: u64 returns u64
+  takes view entry: u64
+  returns optional u64
  let start: u64 =
    word_after(start: entry, count: 3);
  let index: u64 =
@@ -200,9 +202,10 @@ public function fixed_failure
    entries: language.choice_names,
    start);
  if equal(index, words.missing) then
-  return program.none_here;
+  return none;
  end if
- return store.built_in_choice(index);
+ return some store.built_in_choice(
+   index);
 end function
 
 // How many parameters a fixed built-in
@@ -235,12 +238,12 @@ end function
 // The type of parameter place of a
 // fixed built-in.
 public function parameter_type
-  takes edit check: program.checker,
+  takes edit types: program.type_part,
   view entry: u64, view place: u64
   returns u64
  let count: u64 =
    add(5, multiply(place, 2));
- return type_at(edit check,
+ return type_at(edit types,
    start: word_after(start: entry,
    count));
 end function
@@ -271,7 +274,7 @@ constant mode_names: array of u8 =
 
 // The type the word at start names.
 function type_at
-  takes edit check: program.checker,
+  takes edit types: program.type_part,
   view start: u64 returns u64
  let plain: u64 =
    index_in(entries: plain_names,
@@ -297,7 +300,7 @@ function type_at
   return store.built_in_choice(
     index: owner_choice);
  end if
- return made_type(edit check, start);
+ return made_type(edit types, start);
 end function
 
 // The types an entry writes as one
@@ -305,22 +308,22 @@ end function
 // f32, an array of 4 u8 and an
 // optional midi_message.
 function made_type
-  takes edit check: program.checker,
+  takes edit types: program.type_part,
   view start: u64 returns u64
  let index: u64 =
    index_in(entries: made_names, start);
  match index
   when 0 then
-   return store.slice_of(edit check,
+   return store.slice_of(edit types,
      element: store.u8_type);
   when 1 then
-   return store.slice_of(edit check,
+   return store.slice_of(edit types,
      element: store.f32_type);
   when 2 then
-   return store.array_of(edit check,
+   return store.array_of(edit types,
      size: 4, element: store.u8_type);
   when 3 then
-   return store.optional_of(edit check,
+   return store.optional_of(edit types,
      inner: store.message_type);
   else
  end match

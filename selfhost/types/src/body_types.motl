@@ -44,53 +44,81 @@ constant bound_depth: u64 = 201;
 // Finds the type of every value of
 // every module.
 public function type_all
-  takes edit check: program.checker
- start_types(edit check);
- for place in 0 until check.module_count
+  takes edit source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part
+ start_types(edit types);
+ for place in 0 until source.module_count
    do
-  set check.module to place;
-  type_module(edit check);
+  set source.module to place;
+  type_module(source, names, edit types,
+    edit proven, edit walk, edit error);
  end for
 end function
 
 // Forgets every value's type and
 // every type but the plain ones.
 public function start_types
-  takes edit check: program.checker
+  takes edit types: program.type_part
  let size: u64 =
-   length(values: check.node_types);
+   length(values: types.node_types);
  for place in 0 until size do
-  set check.node_types at place to
+  set types.node_types at place to
     program.none_here;
  end for
- store.fill_plain(edit check);
+ let handlers: u64 =
+   length(values: types.index_handlers);
+ for place in 0 until handlers do
+  set types.index_handlers at place to
+    false;
+ end for
+ store.fill_plain(edit types);
 end function
 
 // The items of the module being
 // checked.
 function type_module
-  takes edit check: program.checker
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part
  let own: program.range =
-   program.own_items(edit check);
+   program.own_items(source, names);
  for place in own.first until own.last
    do
-  type_item(edit check, place);
+  type_item(source, names, edit types,
+    edit proven, edit walk, edit error,
+    place);
  end for
 end function
 
 // A constant, a function or a test.
 function type_item
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view place: u64
  let item: program.item =
-   program.item_at(edit check, place);
+   program.item_at(names, place);
  match item.kind
   when nodes.node_kind.constant_item
     then
-   type_constant(edit check, place);
+   type_constant(source, names,
+     edit types, edit proven,
+     edit error, place);
   when nodes.node_kind.function_item,
     nodes.node_kind.test_item then
-   type_unit(edit check, place);
+   type_unit(source, names, edit types,
+     edit proven, edit walk, edit error,
+     place);
   else
  end match
 end function
@@ -98,56 +126,69 @@ end function
 // A constant's value has the
 // constant's type.
 function type_constant
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view place: u64
  let found: nodes.node =
-   named_item(edit check, place);
+   named_item(source, names, place);
  let type_node: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
  let type: u64 =
-   values.constant_type(edit check,
-   item: place);
- set check.constant_value to true;
+   values.constant_type(source, names,
+   edit types, item: place);
+ set types.constant_value to true;
  _ =
-   values.value_of(edit check,
+   values.value_of(source, names,
+   edit types, edit proven, edit error,
    node: type_node.next,
    expected: type);
- set check.constant_value to false;
+ set types.constant_value to false;
 end function
 
 // The node of item place.
 function named_item
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
   view place: u64 returns nodes.node
  let item: program.item =
-   program.item_at(edit check, place);
- return program.node_of(edit check,
+   program.item_at(names, place);
+ return program.node_of(source,
    place: item.node);
 end function
 
 // A function or a test: its parameters
 // are its first locals; then its body.
 function type_unit
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view place: u64
- start_unit(edit check);
+ start_unit(edit types);
  let found: nodes.node =
-   named_item(edit check, place);
+   named_item(source, names, place);
  mutable child: nodes.node_id =
    found.first;
  while not_equal(child,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: child);
   if equal(here.kind,
     nodes.node_kind.block) then
-   type_body(edit check, unit: found,
-     found: here);
+   type_body(source, names, edit types,
+     edit proven, edit walk, edit error,
+     unit: found, found: here);
    return;
   end if
-  header_part(edit check, found: here);
+  header_part(source, names, edit types,
+    found: here);
   set child to here.next;
  end while
 end function
@@ -155,11 +196,17 @@ end function
 // The body of a program that passes
 // its checks: its values' types.
 function type_body
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view unit: nodes.node,
   view found: nodes.node
- check_body(edit check, unit,
-   found) otherwise
+ check_body(source, names, edit types,
+   edit proven, edit walk, edit error,
+   unit, found) otherwise
   return;
  end otherwise
 end function
@@ -167,40 +214,43 @@ end function
 // Starts a function or a test: no
 // locals, no result, no error choice.
 public function start_unit
-  takes edit check: program.checker
- values.typed_back_to(edit check,
+  takes edit types: program.type_part
+ values.typed_back_to(edit types,
    kept: 0);
- set check.result_type to
+ set types.result_type to
    store.void_type;
- set check.fails_type to
+ set types.fails_type to
    program.none_here;
- set check.failure_type to
+ set types.failure_type to
    program.none_here;
- set check.loop_count to 0;
+ set types.loop_count to 0;
 end function
 
 // A parameter, the result or the error
 // choice.
 public function header_part
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
   view found: nodes.node
  match found.kind
   when nodes.node_kind.parameter then
    let type: u64 =
-     written.full_type(edit check,
-     owner: check.module,
+     written.full_type(source, names,
+     edit types, owner: source.module,
      node: found.first);
-   values.add_local(edit check,
-     name: program.whole_token(
-     edit check, place: found.name),
-     type);
+   values.add_local(edit types,
+     name: program.whole_token(source,
+     place: found.name), type);
   when nodes.node_kind.result_type then
-   set check.result_type to written.full_type(
-     edit check, owner: check.module,
+   set types.result_type to written.full_type(
+     source, names, edit types,
+     owner: source.module,
      node: found.first);
   when nodes.node_kind.error_type then
-   set check.fails_type to written.full_type(
-     edit check, owner: check.module,
+   set types.fails_type to written.full_type(
+     source, names, edit types,
+     owner: source.module,
      node: found.first);
   else
  end match
@@ -211,30 +261,35 @@ end function
 // its end, missing_return for a
 // function with a result.
 public function check_body
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit walk: program.walk_part,
+  edit error: program.error_part,
   view unit: nodes.node,
   view found: nodes.node
   fails program.name_error
- proofs.start(edit check);
+ proofs.start(edit proven);
  let ends: bool =
-   check_statements(edit check,
+   check_statements(source, names,
+   edit types, edit proven, edit error,
    first: found.first) otherwise fail;
- errors.flush(
-   edit check) otherwise fail;
- handles.walk_body(edit check, unit,
-   body: found) otherwise fail;
- let result: bool =
-   has_result(edit check);
+ errors.flush(error) otherwise fail;
+ handles.walk_body(source, names,
+   edit types, edit walk, edit error,
+   unit, body: found) otherwise fail;
+ let result: bool = has_result(types);
  if or(ends, not(result)) then
   return;
  end if
- errors.clear(edit check);
- errors.put_token(edit check,
+ errors.clear(edit error);
+ errors.put_token(source, edit error,
    name: "fn", place: unit.name);
- type_text.put_shown(edit check,
-   name: "type",
-   type: check.result_type);
- errors.stop_at(edit check,
+ type_text.put_shown(source, names,
+   types, edit error, name: "type",
+   type: types.result_type);
+ errors.stop_at(source, edit error,
    key: "missing_return",
    place: found.close) otherwise fail;
 end function
@@ -242,9 +297,9 @@ end function
 // Whether the function being checked
 // gives a value of a known type.
 function has_result
-  takes edit check: program.checker
+  takes view types: program.type_part
   returns bool
- let type: u64 = check.result_type;
+ let type: u64 = types.result_type;
  return and(
    not_equal(type, store.void_type),
    not_equal(type, store.unknown));
@@ -255,32 +310,36 @@ end function
 // reach its end. A statement after one
 // that ends can never run.
 function check_statements
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view first: nodes.node_id returns bool
   fails program.name_error
   recurses statement_depth
- let kept: u64 =
-   proofs.end_now(edit check);
+ let kept: u64 = proofs.end_now(proven);
  mutable ends: bool = false;
  mutable statement: nodes.node_id =
    first;
  while not_equal(statement,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: statement);
   if ends then
-   errors.clear(edit check);
-   errors.stop_at(edit check,
+   errors.clear(edit error);
+   errors.stop_at(source, edit error,
      key: "unreachable_code",
      place: here.start) otherwise fail;
   end if
-  set ends to check_statement(
-    edit check,
+  set ends to check_statement(source,
+    names, edit types, edit proven,
+    edit error,
     found: here) otherwise fail;
   set statement to here.next;
  end while
- proofs.restore(edit check,
+ proofs.restore(edit proven,
    place: kept);
  return ends;
 end function
@@ -289,43 +348,52 @@ end function
 // whose locals are in reach until it
 // ends: whether it ends.
 function check_block
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view node: nodes.node_id returns bool
   fails program.name_error
   recurses statement_depth
  let kept: u64 =
-   values.typed_now(edit check);
+   values.typed_now(types);
  let found: nodes.node =
-   program.node_of(edit check,
-   place: node);
+   program.node_of(source, place: node);
  let ends: bool =
-   check_statements(edit check,
+   check_statements(source, names,
+   edit types, edit proven, edit error,
    first: found.first) otherwise
-  values.typed_back_to(edit check,
+  values.typed_back_to(edit types,
     kept);
   fail program.name_error.stopped;
  end otherwise
- values.typed_back_to(edit check, kept);
+ values.typed_back_to(edit types, kept);
  return ends;
 end function
 
 // The body of a loop: one loop deeper.
 function check_loop_block
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view node: nodes.node_id
   fails program.name_error
   recurses statement_depth
- set check.loop_count to
-   add(check.loop_count, 1);
+ set types.loop_count to
+   add(types.loop_count, 1);
  _ =
-   check_block(edit check,
+   check_block(source, names,
+   edit types, edit proven, edit error,
    node) otherwise
-  set check.loop_count to
-    subtract(check.loop_count, 1);
+  set types.loop_count to
+    subtract(types.loop_count, 1);
   fail program.name_error.stopped;
  end otherwise
- set check.loop_count to
-   subtract(check.loop_count, 1);
+ set types.loop_count to
+   subtract(types.loop_count, 1);
 end function
 
 // One statement: what it writes, its
@@ -333,22 +401,30 @@ end function
 // Whether it ends: no statement after
 // it can run.
 function check_statement
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view found: nodes.node returns bool
   fails program.name_error
   recurses statement_depth
- statements.check_own(edit check, found,
-   loops: check.loop_count);
+ statements.check_own(source, names,
+   edit types, edit error, found,
+   loops: types.loop_count);
  match found.kind
   when nodes.node_kind.declaration then
-   check_declaration(edit check,
-     found) otherwise fail;
+   check_declaration(source, names,
+     edit types, edit proven,
+     edit error, found) otherwise fail;
   when nodes.node_kind.setting then
-   check_setting(edit check,
-     found) otherwise fail;
+   check_setting(source, names,
+     edit types, edit proven,
+     edit error, found) otherwise fail;
   when nodes.node_kind.discard then
-   check_handled(edit check,
-     value: found.first,
+   check_handled(source, names,
+     edit types, edit proven,
+     edit error, value: found.first,
      expected: program.none_here,
      why: wants.plain(
      kind: wants.want_kind.nothing),
@@ -357,21 +433,25 @@ function check_statement
      held: results.value_place.other) otherwise fail;
   when nodes.node_kind.call_statement
     then
-   return check_call_statement(
-     edit check, found) otherwise fail;
+   return check_call_statement(source,
+     names, edit types, edit proven,
+     edit error, found) otherwise fail;
   when nodes.node_kind.return_statement
     then
-   check_returned(edit check,
-     found) otherwise fail;
+   check_returned(source, names,
+     edit types, edit proven,
+     edit error, found) otherwise fail;
    return true;
   when nodes.node_kind.fail_statement
     then
-   check_error_statement(edit check,
-     found) otherwise fail;
+   check_error_statement(source, names,
+     edit types, edit proven,
+     edit error, found) otherwise fail;
    return true;
   else
-   return check_other(edit check,
-     found) otherwise fail;
+   return check_other(source, names,
+     edit types, edit proven,
+     edit error, found) otherwise fail;
  end match
  return false;
 end function
@@ -379,31 +459,39 @@ end function
 // A statement that holds blocks, or
 // one with no value.
 function check_other
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view found: nodes.node returns bool
   fails program.name_error
   recurses statement_depth
  match found.kind
   when nodes.node_kind.if_statement then
-   return check_branch(edit check,
-     found) otherwise fail;
+   return check_branch(source, names,
+     edit types, edit proven,
+     edit error, found) otherwise fail;
   when nodes.node_kind.while_loop then
-   check_repeat(edit check,
-     found) otherwise fail;
+   check_repeat(source, names,
+     edit types, edit proven,
+     edit error, found) otherwise fail;
   when nodes.node_kind.for_loop then
-   check_loop(edit check,
+   check_loop(source, names, edit types,
+     edit proven, edit error,
      found) otherwise fail;
   when nodes.node_kind.match_statement
     then
-   return check_match(edit check,
-     found) otherwise fail;
+   return check_match(source, names,
+     edit types, edit proven,
+     edit error, found) otherwise fail;
   when nodes.node_kind.together_block
     then
-   check_together(edit check,
-     found) otherwise fail;
+   check_together(source, names,
+     edit types, edit proven,
+     edit error, found) otherwise fail;
   else
-   errors.flush(
-     edit check) otherwise fail;
+   errors.flush(error) otherwise fail;
    return true;
  end match
  return false;
@@ -412,11 +500,16 @@ end function
 // A call alone: whether it is `exit` or
 // `trap`, which end.
 function check_call_statement
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view found: nodes.node returns bool
   fails program.name_error
   recurses statement_depth
- check_handled(edit check,
+ check_handled(source, names,
+   edit types, edit proven, edit error,
    value: found.first,
    expected: program.none_here,
    why: wants.plain(
@@ -425,36 +518,41 @@ function check_call_statement
    index_target: false,
    held: results.value_place.other) otherwise fail;
  let call: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
  if not_equal(call.next,
    nodes.no_node) then
   return false;
  end if
- return values.is_leaving_call(
-   edit check, owner: check.module,
-   found: call);
+ return values.is_leaving_call(source,
+   owner: source.module, found: call);
 end function
 
 // `let` or `mutable`: the value has the
 // type declared; the local is in reach
 // after the handler.
 function check_declaration
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view found: nodes.node
   fails program.name_error
   recurses statement_depth
  let type: u64 =
-   written.full_type(edit check,
-   owner: check.module,
+   written.full_type(source, names,
+   edit types, owner: source.module,
    node: found.first);
  let type_node: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
  let held: results.value_place =
-   declared_place(edit check, found,
-   type, value: type_node.next);
- check_handled(edit check,
+   declared_place(source, names, types,
+   edit error, found, type,
+   value: type_node.next);
+ check_handled(source, names,
+   edit types, edit proven, edit error,
    value: type_node.next,
    expected: type,
    why: wants.at_token(
@@ -464,12 +562,13 @@ function check_declaration
    index_target: false,
    held) otherwise fail;
  let name: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: found.name);
- values.add_local(edit check, name,
+ values.add_local(edit types, name,
    type);
- keep_facts(edit check, found, type,
-   name, value: type_node.next);
+ keep_facts(source, names, types,
+   edit proven, found, type, name,
+   value: type_node.next);
 end function
 
 // What a `let` keeps for later (SPEC.md
@@ -478,38 +577,41 @@ end function
 // and a bool keeps what its condition
 // says, true or false.
 function keep_facts
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
+  edit proven: program.proof_part,
   view found: nodes.node,
   view type: u64, view name: u64,
   view value: nodes.node_id
  let first: lexer.token =
-   program.token_of(edit check,
+   program.token_of(source,
    place: found.start);
  if equal(first.word,
    lexer.keyword.mutable_word) then
   return;
  end if
  let given: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: value);
  if not_equal(given.next,
    nodes.no_node) then
   return;
  end if
  if equal(type, store.u64_type) then
-  proofs.add_bound(edit check,
-    key: none, node: value,
+  proofs.add_bound(source, types,
+    edit proven, key: none, node: value,
     owner: some name,
     kind: program.kept_kind.bound);
  end if
  if equal(type, store.bool_type) then
-  proofs.add_facts(edit check,
-    node: value, holds: true,
-    owner: some name,
+  proofs.add_facts(source, names, types,
+    edit proven, node: value,
+    holds: true, owner: some name,
     kind: program.kept_kind.when_true);
-  proofs.add_facts(edit check,
-    node: value, holds: false,
-    owner: some name,
+  proofs.add_facts(source, names, types,
+    edit proven, node: value,
+    holds: false, owner: some name,
     kind: program.kept_kind.when_false);
  end if
 end function
@@ -522,70 +624,75 @@ end function
 // slice is made where it is named:
 // slice_position.holder_copy if not.
 function declared_place
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view type: u64,
   view value: nodes.node_id
   returns results.value_place
  let given: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: value);
- if results.holds_slice(edit check,
-   type) then
+ if results.holds_slice(source, names,
+   types, type) then
   let made: bool =
     and(
     equal(given.kind,
     nodes.node_kind.call),
     or(
-    written.after_word(edit check,
-    owner: check.module,
+    written.after_word(source,
+    owner: source.module,
     place: given.start,
     word: lexer.keyword.make_word),
-    values.is_literal_call(edit check,
-    callee: program.node_of(edit check,
+    values.is_literal_call(source,
+    names,
+    callee: program.node_of(source,
     place: given.first))));
   if not(made) then
-   errors.clear(edit check);
-   errors.begin_value(edit check,
+   errors.clear(edit error);
+   errors.begin_value(edit error,
      name: "type");
-   type_text.put_type(edit check, type);
-   errors.end_value(edit check);
-   errors.report(edit check,
+   type_text.put_type(source, names,
+     types, edit error, type);
+   errors.end_value(edit error);
+   errors.report(source, edit error,
      key: "slice_position.holder_copy",
-     place: program.value_start(
-     edit check, found: given));
+     place: program.value_start(source,
+     found: given));
   end if
  end if
  let first: lexer.token =
-   program.token_of(edit check,
+   program.token_of(source,
    place: found.start);
  let changing: bool =
    equal(first.word,
    lexer.keyword.mutable_word);
  let handle: bool =
    and(changing,
-   store.is_handle(edit check, type));
+   store.is_handle(types, type));
  if and(handle,
    not_equal(given.kind,
    nodes.node_kind.call)) then
-  errors.clear(edit check);
-  errors.report(edit check,
+  errors.clear(edit error);
+  errors.report(source, edit error,
     key: "handle_copy.source",
-    place: program.value_start(
-    edit check, found: given));
+    place: program.value_start(source,
+    found: given));
   return results.value_place.owned;
  end if
  if handle then
   return results.value_place.handle_call;
  end if
- if store.is_form(edit check, type,
+ if store.is_form(types, type,
    form: program.type_form.list_form)
    then
-  return list_place(edit check, given,
-    changing);
+  return list_place(source, edit error,
+    given, changing);
  end if
  if not(
-   store.is_form(edit check, type,
+   store.is_form(types, type,
    form: program.type_form.slice_form))
    then
   return results.value_place.declared;
@@ -594,8 +701,8 @@ function declared_place
    lexer.keyword.mutable_word) then
   return results.value_place.viewed;
  end if
- if values.is_call_of(edit check,
-   owner: check.module, found: given,
+ if values.is_call_of(source,
+   owner: source.module, found: given,
    word: "region_take") then
   return results.value_place.taken;
  end if
@@ -608,78 +715,85 @@ end function
 // copy, slice_position.list_copy
 // (SPEC.md section 9.11).
 function list_place
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view given: nodes.node,
   view changing: bool
   returns results.value_place
  if not(changing) then
   return results.value_place.declared;
  end if
- if values.is_call_of(edit check,
-   owner: check.module, found: given,
+ if values.is_call_of(source,
+   owner: source.module, found: given,
    word: "list_create") then
   return results.value_place.listed;
  end if
- errors.clear(edit check);
- errors.report(edit check,
+ errors.clear(edit error);
+ errors.report(source, edit error,
    key: "slice_position.list_copy",
-   place: program.value_start(
-   edit check, found: given));
+   place: program.value_start(source,
+   found: given));
  return results.value_place.declared;
 end function
 
 // `set`: the value has the target's
 // type.
 function check_setting
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view found: nodes.node
   fails program.name_error
   recurses statement_depth
  let target: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
  let given: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: target.next);
  if not_equal(given.next,
    nodes.no_node) then
-  set check.handled_path to
+  set proven.handled_path to
     convert target.start to u64;
-  set check.index_handled to false;
+  set proven.index_handled to false;
  end if
  let type: u64 =
-   values.path_value(edit check,
+   values.path_value(source, names,
+   edit types, edit proven, edit error,
    found: target);
  let target_takes: bool =
-   check.index_handled;
- set check.handled_path to
+   proven.index_handled;
+ set proven.handled_path to
    program.none_here;
- set check.index_handled to false;
- results.check_target(edit check,
+ set proven.index_handled to false;
+ results.check_target(source, names,
+   edit types, edit error,
    node: found.first);
- if store.is_handle(edit check,
-   type) then
+ if store.is_handle(types, type) then
   let after: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: target.next);
-  errors.clear(edit check);
-  errors.put_token(edit check,
+  errors.clear(edit error);
+  errors.put_token(source, edit error,
     name: "name", place: target.start);
-  errors.report(edit check,
+  errors.report(source, edit error,
     key: "handle_copy",
     place: wrap_subtract(after.start,
     1));
  end if
  let value: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: target.next);
  let first: nodes.token_id =
-   program.value_start(edit check,
+   program.value_start(source,
    found: target);
  let after: nodes.token_id =
-   program.value_start(edit check,
+   program.value_start(source,
    found: value);
- check_handled(edit check,
+ check_handled(source, names,
+   edit types, edit proven, edit error,
    value: target.next, expected: type,
    why: make wants.want(
    kind: wants.want_kind.assignment,
@@ -690,7 +804,7 @@ function check_setting
    held: results.value_place.other) otherwise fail;
  if not_equal(value.next,
    nodes.no_node) then
-  check_set_handler(edit check,
+  check_set_handler(source, edit error,
     handler: value.next) otherwise fail;
  end if
 end function
@@ -700,21 +814,22 @@ end function
 // says nothing: silent_handler at the
 // `return` (SPEC.md section 8.3).
 function check_set_handler
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view handler: nodes.node_id
   fails program.name_error
  let held: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: handler);
  let block: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: held.first);
  if equal(block.first,
    nodes.no_node) then
   return;
  end if
  let only: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: block.first);
  if not_equal(only.next,
    nodes.no_node) then
@@ -729,8 +844,8 @@ function check_set_handler
    nodes.no_node) then
   return;
  end if
- errors.clear(edit check);
- errors.stop_at(edit check,
+ errors.clear(edit error);
+ errors.stop_at(source, edit error,
    key: "silent_handler",
    place: only.start) otherwise fail;
 end function
@@ -741,26 +856,31 @@ end function
 // function that gives a slice gives
 // fixed text, which places checks.
 function check_returned
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view found: nodes.node
   fails program.name_error
   recurses statement_depth
- let result: u64 = check.result_type;
+ let result: u64 = types.result_type;
  let void: bool =
    equal(result, store.void_type);
  if equal(found.first,
    nodes.no_node) then
   if not(void) then
-   errors.clear(edit check);
-   wants.put_unit(edit check);
-   type_text.put_shown(edit check,
-     name: "type", type: result);
-   errors.report(edit check,
+   errors.clear(edit error);
+   wants.put_unit(source, names,
+     edit error);
+   type_text.put_shown(source, names,
+     types, edit error, name: "type",
+     type: result);
+   errors.report(source, edit error,
      key: "type_mismatch.return_missing",
      place: found.start);
   end if
-  errors.flush(
-    edit check) otherwise fail;
+  errors.flush(error) otherwise fail;
   return;
  end if
  mutable expected: u64 = result;
@@ -768,37 +888,40 @@ function check_returned
    wants.plain(
    kind: wants.want_kind.returned);
  if void then
-  errors.clear(edit check);
-  wants.put_unit(edit check);
-  errors.report(edit check,
+  errors.clear(edit error);
+  wants.put_unit(source, names,
+    edit error);
+  errors.report(source, edit error,
     key: "type_mismatch.return_extra",
     place: found.start);
   set expected to program.none_here;
   set why to wants.plain(
     kind: wants.want_kind.nothing);
  end if
- if store.is_form(edit check,
-   type: expected,
+ if store.is_form(types, type: expected,
    form: program.type_form.slice_form)
    then
   let value: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: found.first);
   if equal(value.next,
     nodes.no_node) then
-   check_fixed_text(edit check,
+   check_fixed_text(source, names,
+     edit types, edit proven,
+     edit error,
      node: found.first) otherwise fail;
    return;
   end if
-  errors.clear(edit check);
-  errors.report(edit check,
+  errors.clear(edit error);
+  errors.report(source, edit error,
     key: "slice_position.result",
-    place: program.value_start(
-    edit check, found: value));
+    place: program.value_start(source,
+    found: value));
   set expected to store.slice_of(
-    edit check, element: store.u8_type);
+    edit types, element: store.u8_type);
  end if
- check_handled(edit check,
+ check_handled(source, names,
+   edit types, edit proven, edit error,
    value: found.first, expected, why,
    role: results.value_role.plain,
    index_target: false,
@@ -812,35 +935,41 @@ end function
 // as rust/src/body.rs fixed_text
 // checks it.
 function check_fixed_text
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view node: nodes.node_id
   fails program.name_error
  let bytes: u64 =
-   store.slice_of(edit check,
+   store.slice_of(edit types,
    element: store.u8_type);
  let here: nodes.node =
-   program.node_of(edit check,
-   place: node);
+   program.node_of(source, place: node);
  let why: wants.want =
    wants.plain(
    kind: wants.want_kind.returned);
  if equal(here.kind,
    nodes.node_kind.string) then
   _ =
-    values.wanted_value(edit check,
+    values.wanted_value(source, names,
+    edit types, edit proven, edit error,
     node, declared: bytes, why);
-  results.check_held(edit check, node,
+  results.check_held(source, names,
+    edit types, edit error, node,
     role: results.value_role.plain,
     handled: false,
     held: results.value_place.other);
-  errors.flush(
-    edit check) otherwise fail;
+  errors.flush(error) otherwise fail;
   return;
  end if
  let type: u64 =
-   values.value_of(edit check, node,
-   expected: bytes);
- results.check_held(edit check, node,
+   values.value_of(source, names,
+   edit types, edit proven, edit error,
+   node, expected: bytes);
+ results.check_held(source, names,
+   edit types, edit error, node,
    role: results.value_role.plain,
    handled: false,
    held: results.value_place.sliced);
@@ -849,84 +978,66 @@ function check_fixed_text
     and(
     equal(here.kind,
     nodes.node_kind.call),
-    store.is_form(edit check, type,
+    store.is_form(types, type,
     form: program.type_form.slice_form));
   if not(
     or(call,
-    is_constant_path(edit check,
-    found: here))) then
-   errors.clear(edit check);
-   errors.report(edit check,
+    is_constant_path(source, names,
+    types, found: here))) then
+   errors.clear(edit error);
+   errors.report(source, edit error,
      key: "slice_position.result",
-     place: program.value_start(
-     edit check, found: here));
+     place: program.value_start(source,
+     found: here));
   else_if and(not(call),
     not(
-    store.array_passes(edit check, type,
+    store.array_passes(types, type,
     wanted: bytes))) then
-   wants.mismatch(edit check,
-     actual: type, declared: bytes, why,
-     spot: program.value_start(
-     edit check, found: here));
+   wants.mismatch(source, names, types,
+     edit error, actual: type,
+     declared: bytes, why,
+     spot: program.value_start(source,
+     found: here));
   end if
  end if
- errors.flush(
-   edit check) otherwise fail;
+ errors.flush(error) otherwise fail;
 end function
 
 // Whether a path names a constant, or a
 // field of one.
 function is_constant_path
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
   view found: nodes.node returns bool
  if not_equal(found.kind,
    nodes.node_kind.path) then
   return false;
  end if
  let root: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: found.start);
- if not_equal(
-   values.local_type(edit check,
-   name: root), program.none_here) then
+ if values.has_local(source, types,
+   name: root) then
   return false;
  end if
- mutable item: u64 =
-   named.own_item(edit check,
-   name: root);
- mutable part: nodes.node_id =
-   found.first;
- if equal(item, program.none_here) then
-  let target: u64 =
-    named.used_module(edit check,
-    name: root);
-  if or(
-    equal(target, program.none_here),
-    equal(part, nodes.no_node)) then
-   return false;
-  end if
-  let first: nodes.node =
-    program.node_of(edit check,
-    place: part);
-  set item to named.item_named(
-    edit check, owner: target,
-    name: program.whole_token(
-    edit check, place: first.start));
-  set part to first.next;
- end if
- if equal(item, program.none_here) then
+ let named_path: named.path_item =
+   named.item_of_path(source, names,
+   found) otherwise
   return false;
- end if
+ end otherwise
  let root_item: program.item =
-   program.item_at(edit check,
-   place: item);
+   program.item_at(names,
+   place: named_path.item);
+ mutable part: nodes.node_id =
+   named_path.rest;
  if not_equal(root_item.kind,
    nodes.node_kind.constant_item) then
   return false;
  end if
  while not_equal(part, nodes.no_node) do
   let here: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: part);
   if not_equal(here.kind,
     nodes.node_kind.field_part) then
@@ -941,18 +1052,24 @@ end function
 // error choice; with none,
 // type_mismatch.fail_outside.
 function check_error_statement
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view found: nodes.node
   fails program.name_error
   recurses statement_depth
- if equal(check.fails_type,
+ if equal(types.fails_type,
    program.none_here) then
-  errors.clear(edit check);
-  wants.put_unit(edit check);
-  errors.report(edit check,
+  errors.clear(edit error);
+  wants.put_unit(source, names,
+    edit error);
+  errors.report(source, edit error,
     key: "type_mismatch.fail_outside",
     place: found.start);
-  check_handled(edit check,
+  check_handled(source, names,
+    edit types, edit proven, edit error,
     value: found.first,
     expected: program.none_here,
     why: wants.plain(
@@ -962,9 +1079,10 @@ function check_error_statement
     held: results.value_place.other) otherwise fail;
   return;
  end if
- check_handled(edit check,
+ check_handled(source, names,
+   edit types, edit proven, edit error,
    value: found.first,
-   expected: check.fails_type,
+   expected: types.fails_type,
    why: wants.plain(
    kind: wants.want_kind.error_value),
    role: results.value_role.plain,
@@ -976,14 +1094,14 @@ end function
 // wanted as a slice, which a whole
 // array may be named as.
 function is_slice_wanted
-  takes edit check: program.checker,
+  takes view types: program.type_part,
   view type: u64, view why: wants.want
   returns bool
  if not_equal(why.kind,
    wants.want_kind.declaration) then
   return false;
  end if
- return store.is_form(edit check, type,
+ return store.is_form(types, type,
    form: program.type_form.slice_form);
 end function
 
@@ -995,20 +1113,24 @@ end function
 // bad_else.not_fallible, and `failure`
 // means nothing but for an error.
 function check_handler
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view value: nodes.node_id,
   view type: u64,
   view role: results.value_role,
   view index_takes: bool
  let found: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: value);
  let handler: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.next);
  if not_equal(
-   values.failure_of(edit check,
-   node: value), program.none_here) then
+   values.failure_of(source, names,
+   edit types, node: value),
+   program.none_here) then
   return;
  end if
  let used: bool =
@@ -1017,20 +1139,20 @@ function check_handler
  if equal(role,
    results.value_role.alone) then
   let callee: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: found.first);
   let literal: bool =
     and(
-    values.is_literal_call(edit check,
-    callee),
+    values.is_literal_call(source,
+    names, callee),
     not_equal(type, store.unknown));
   let known: bool =
     or(
-    results.is_resolved(edit check,
-    callee), literal);
+    results.is_resolved(source, names,
+    types, callee), literal);
   if known then
-   errors.clear(edit check);
-   errors.report(edit check,
+   errors.clear(edit error);
+   errors.report(source, edit error,
      key: "bad_else.not_fallible",
      place: handler.start);
   end if
@@ -1038,27 +1160,27 @@ function check_handler
  end if
  if index_takes then
   if used then
-   errors.clear(edit check);
-   errors.report(edit check,
+   errors.clear(edit error);
+   errors.report(source, edit error,
      key: "bad_else.binding_on_index",
      place: handler.name);
   end if
   return;
  end if
- if store.is_form(edit check, type,
+ if store.is_form(types, type,
    form: program.type_form.optional_form)
    then
   if used then
-   errors.clear(edit check);
-   errors.report(edit check,
+   errors.clear(edit error);
+   errors.report(source, edit error,
      key: "bad_else.binding_on_optional",
      place: handler.name);
   end if
   return;
  end if
  if not_equal(type, store.unknown) then
-  errors.clear(edit check);
-  errors.report(edit check,
+  errors.clear(edit error);
+  errors.report(source, edit error,
     key: "bad_else.not_fallible",
     place: handler.start);
  end if
@@ -1069,17 +1191,18 @@ end function
 // target's index uses `failure`, which
 // an index has none of.
 function check_no_failure
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view value: nodes.node
  let handler: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: value.next);
  if equal(handler.name,
    nodes.no_token) then
   return;
  end if
- errors.clear(edit check);
- errors.report(edit check,
+ errors.clear(edit error);
+ errors.report(source, edit error,
    key: "bad_else.binding_on_index",
    place: handler.name);
 end function
@@ -1090,7 +1213,10 @@ end function
 // itself, as rust/src/body.rs handled
 // checks it.
 function handled_mismatch
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit error: program.error_part,
   view value: nodes.node_id,
   view type: u64, view expected: u64,
   view why: wants.want,
@@ -1098,27 +1224,28 @@ function handled_mismatch
  mutable given: u64 = type;
  let fallible: bool =
    not_equal(
-   values.failure_of(edit check,
-   node: value), program.none_here);
+   values.failure_of(source, names,
+   edit types, node: value),
+   program.none_here);
  let maybe: bool =
-   store.is_form(edit check, type,
+   store.is_form(types, type,
    form: program.type_form.optional_form);
  if and(and(not(fallible), maybe),
    not(index_takes)) then
   set given to
-    store.inner_of(edit check, type);
+    store.inner_of(types, type);
  end if
- if store.widens(edit check,
-   type: given, wanted: expected) then
+ if store.widens(types, type: given,
+   wanted: expected) then
   return;
  end if
  let found: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: value);
- wants.mismatch(edit check,
-   actual: given, declared: expected,
-   why,
-   spot: program.value_start(edit check,
+ wants.mismatch(source, names, types,
+   edit error, actual: given,
+   declared: expected, why,
+   spot: program.value_start(source,
    found));
 end function
 
@@ -1128,7 +1255,11 @@ end function
 // choice the value fails with. The
 // handler's block must end.
 function check_handled
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view value: nodes.node_id,
   view expected: u64,
   view why: wants.want,
@@ -1138,12 +1269,11 @@ function check_handled
   fails program.name_error
   recurses statement_depth
  if equal(value, nodes.no_node) then
-  errors.flush(
-    edit check) otherwise fail;
+  errors.flush(error) otherwise fail;
   return;
  end if
  let found: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: value);
  let handled: bool =
    not_equal(found.next, nodes.no_node);
@@ -1157,77 +1287,89 @@ function check_handled
  if and(handled, index_target) then
   set held_role to
     results.value_role.set_index;
-  check_no_failure(edit check,
+  check_no_failure(source, edit error,
     value: found);
  end if
  if or(value_handled, not(checked)) then
   if value_handled then
-   set check.handled_path to
+   set proven.handled_path to
      convert found.start to u64;
-   set check.index_handled to false;
+   set proven.index_handled to false;
   end if
   let type: u64 =
-    values.value_of(edit check,
+    values.value_of(source, names,
+    edit types, edit proven, edit error,
     node: value, expected);
   let index_takes: bool =
-    check.index_handled;
-  set check.handled_path to
+    proven.index_handled;
+  set proven.handled_path to
     program.none_here;
-  set check.index_handled to false;
+  set proven.index_handled to false;
+  if value_handled then
+   values.keep_handler(source,
+     edit types, node: value,
+     index_takes);
+  end if
   if and(value_handled, checked) then
-   handled_mismatch(edit check, value,
+   handled_mismatch(source, names,
+     edit types, edit error, value,
      type, expected, why, index_takes);
   end if
   if value_handled then
-   check_handler(edit check, value,
+   check_handler(source, names,
+     edit types, edit error, value,
      type, role, index_takes);
   end if
- else_if is_slice_wanted(edit check,
+ else_if is_slice_wanted(types,
    type: expected, why) then
   _ =
-    values.slice_value(edit check,
+    values.slice_value(source, names,
+    edit types, edit proven, edit error,
     node: value, declared: expected,
     why);
  else
   _ =
-    values.wanted_value(edit check,
+    values.wanted_value(source, names,
+    edit types, edit proven, edit error,
     node: value, declared: expected,
     why);
  end if
- results.check_held(edit check,
-   node: value, role: held_role,
+ results.check_held(source, names,
+   edit types, edit error, node: value,
+   role: held_role,
    handled: value_handled, held);
  if equal(role,
    results.value_role.together_call)
    then
   return;
  end if
- errors.flush(
-   edit check) otherwise fail;
+ errors.flush(error) otherwise fail;
  if not(handled) then
   return;
  end if
  let handler: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.next);
- let kept: u64 = check.failure_type;
- set check.failure_type to values.failure_of(
-   edit check, node: value);
+ let kept: u64 = types.failure_type;
+ set types.failure_type to values.failure_of(
+   source, names, edit types,
+   node: value);
  let ends: bool =
-   check_block(edit check,
+   check_block(source, names,
+   edit types, edit proven, edit error,
    node: handler.first) otherwise
-  set check.failure_type to kept;
+  set types.failure_type to kept;
   fail program.name_error.stopped;
  end otherwise
- set check.failure_type to kept;
+ set types.failure_type to kept;
  if ends then
   return;
  end if
  let block: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: handler.first);
- errors.clear(edit check);
- errors.stop_at(edit check,
+ errors.clear(edit error);
+ errors.stop_at(source, edit error,
    key: "else_not_ending",
    place: block.close) otherwise fail;
 end function
@@ -1236,57 +1378,68 @@ end function
 // `else_if` or `else`: whether every
 // branch ends.
 function check_branch
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view found: nodes.node returns bool
   fails program.name_error
   recurses statement_depth
- check_condition(edit check,
+ check_condition(source, names,
+   edit types, edit proven, edit error,
    found) otherwise fail;
  let condition: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
- let kept: u64 =
-   proofs.end_now(edit check);
- add_condition(edit check,
-   node: found.first, holds: true);
+ let kept: u64 = proofs.end_now(proven);
+ add_condition(source, names, types,
+   edit proven, node: found.first,
+   holds: true);
  let then_ends: bool =
-   check_block(edit check,
+   check_block(source, names,
+   edit types, edit proven, edit error,
    node: condition.next) otherwise fail;
- proofs.restore(edit check,
+ proofs.restore(edit proven,
    place: kept);
- add_condition(edit check,
-   node: found.first, holds: false);
+ add_condition(source, names, types,
+   edit proven, node: found.first,
+   holds: false);
  let block: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: condition.next);
  mutable rest_ends: bool = false;
  if not_equal(block.next,
    nodes.no_node) then
   let rest: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: block.next);
   if equal(rest.kind,
     nodes.node_kind.if_statement) then
-   statements.check_own(edit check,
+   statements.check_own(source, names,
+     edit types, edit error,
      found: rest,
-     loops: check.loop_count);
-   set rest_ends to check_branch(
-     edit check,
+     loops: types.loop_count);
+   set rest_ends to check_branch(source,
+     names, edit types, edit proven,
+     edit error,
      found: rest) otherwise fail;
   else
-   set rest_ends to check_block(
-     edit check,
+   set rest_ends to check_block(source,
+     names, edit types, edit proven,
+     edit error,
      node: rest.first) otherwise fail;
   end if
  end if
  if and(then_ends, not(rest_ends)) then
   return false;
  end if
- proofs.restore(edit check,
+ proofs.restore(edit proven,
    place: kept);
  if and(not(then_ends), rest_ends) then
-  add_condition(edit check,
-    node: found.first, holds: true);
+  add_condition(source, names, types,
+    edit proven, node: found.first,
+    holds: true);
  end if
  return and(then_ends, rest_ends);
 end function
@@ -1294,48 +1447,63 @@ end function
 // Puts in force what the condition at
 // node says where it holds, or doesn't.
 function add_condition
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
+  edit proven: program.proof_part,
   view node: nodes.node_id,
   view holds: bool
- proofs.add_facts(edit check, node,
-   holds, owner: none,
+ proofs.add_facts(source, names, types,
+   edit proven, node, holds,
+   owner: none,
    kind: program.kept_kind.bound);
 end function
 
 // The condition of an `if` or a
 // `while`, a bool.
 function check_condition
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view found: nodes.node
   fails program.name_error
  _ =
-   values.wanted_value(edit check,
+   values.wanted_value(source, names,
+   edit types, edit proven, edit error,
    node: found.first,
    declared: store.bool_type,
    why: wants.at_token(
    kind: wants.want_kind.condition,
    first: found.start));
- results.check_results(edit check,
+ results.check_results(source, names,
+   edit types, edit error,
    node: found.first,
    role: results.value_role.plain,
    handled: false);
- errors.flush(
-   edit check) otherwise fail;
+ errors.flush(error) otherwise fail;
 end function
 
 // `while`: the condition, then the
 // block.
 function check_repeat
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view found: nodes.node
   fails program.name_error
   recurses statement_depth
- check_condition(edit check,
+ check_condition(source, names,
+   edit types, edit proven, edit error,
    found) otherwise fail;
  let condition: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
- check_loop_block(edit check,
+ check_loop_block(source, names,
+   edit types, edit proven, edit error,
    node: condition.next) otherwise fail;
 end function
 
@@ -1344,29 +1512,36 @@ end function
 // its bounds' type. It is in reach in
 // the block only.
 function check_loop
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view found: nodes.node
   fails program.name_error
   recurses statement_depth
  let low: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
  let next: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: low.next);
  mutable block: nodes.node_id =
    low.next;
  mutable type: u64 = store.unknown;
  if equal(next.kind,
    nodes.node_kind.for_until) then
-  set type to range_type(edit check,
+  set type to range_type(source, names,
+    edit types, edit proven, edit error,
     low: found.first, high: next.first);
   set block to next.next;
-  check_range(edit check,
-    low: found.first, high: next.first);
+  check_range(source, names, types,
+    edit error, low: found.first,
+    high: next.first);
  else
-  set type to element_type(edit check,
-    node: found.first);
+  set type to element_type(source,
+    names, edit types, edit proven,
+    edit error, node: found.first);
  end if
  mutable over: results.value_place =
    results.value_place.sliced;
@@ -1374,77 +1549,83 @@ function check_loop
    nodes.node_kind.for_until) then
   set over to results.value_place.other;
  end if
- results.check_held(edit check,
+ results.check_held(source, names,
+   edit types, edit error,
    node: found.first,
    role: results.value_role.plain,
    handled: false, held: over);
  if equal(next.kind,
    nodes.node_kind.for_until) then
-  results.check_results(edit check,
+  results.check_results(source, names,
+    edit types, edit error,
     node: next.first,
     role: results.value_role.plain,
     handled: false);
  end if
- errors.flush(
-   edit check) otherwise fail;
+ errors.flush(error) otherwise fail;
  let kept: u64 =
-   values.typed_now(edit check);
+   values.typed_now(types);
  let name: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: found.name);
- values.add_local(edit check, name,
+ values.add_local(edit types, name,
    type);
- let proven: u64 =
-   proofs.end_now(edit check);
+ let proofs_end: u64 =
+   proofs.end_now(proven);
  if equal(next.kind,
    nodes.node_kind.for_until) then
   let key: program.range =
     make program.range(first: name,
     last: name);
-  proofs.add_bound(edit check,
-    key: some key, node: next.first,
-    owner: none,
+  proofs.add_bound(source, types,
+    edit proven, key: some key,
+    node: next.first, owner: none,
     kind: program.kept_kind.bound);
  end if
- check_loop_block(edit check,
+ check_loop_block(source, names,
+   edit types, edit proven, edit error,
    node: block) otherwise
-  values.typed_back_to(edit check,
+  values.typed_back_to(edit types,
     kept);
   fail program.name_error.stopped;
  end otherwise
- proofs.restore(edit check,
-   place: proven);
- values.typed_back_to(edit check, kept);
+ proofs.restore(edit proven,
+   place: proofs_end);
+ values.typed_back_to(edit types, kept);
 end function
 
 // `together`: each call is a statement
 // of its own.
 function check_together
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view found: nodes.node
   fails program.name_error
   recurses statement_depth
- if results.is_realtime(edit check,
-   unit: named.item_node(edit check,
-   place: check.item)) then
-  errors.clear(edit check);
-  errors.report(edit check,
+ if results.is_realtime(source,
+   unit: named.item_node(source, names,
+   place: names.item)) then
+  errors.clear(edit error);
+  errors.report(source, edit error,
     key: "not_realtime.together",
     place: found.start);
  end if
- errors.flush(
-   edit check) otherwise fail;
+ errors.flush(error) otherwise fail;
  let block: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
  mutable statement: nodes.node_id =
    block.first;
  while not_equal(statement,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: statement);
-  check_handled(edit check,
+  check_handled(source, names,
+    edit types, edit proven, edit error,
     value: here.first,
     expected: program.none_here,
     why: wants.plain(
@@ -1452,10 +1633,10 @@ function check_together
     role: results.value_role.together_call,
     index_target: false,
     held: results.value_place.other) otherwise fail;
-  together_reports(edit check,
-    first: block.first, found: here);
-  errors.flush(
-    edit check) otherwise fail;
+  together_reports(source, names, types,
+    edit error, first: block.first,
+    found: here);
+  errors.flush(error) otherwise fail;
   set statement to here.next;
  end while
 end function
@@ -1473,47 +1654,64 @@ end function
 // `edit`, or one is copied (SPEC.md
 // section 8.7).
 function together_reports
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
+  edit error: program.error_part,
   view first: nodes.node_id,
   view found: nodes.node
  let call: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
  if equal(call.kind,
    nodes.node_kind.call) then
-  together_target(edit check, call);
+  together_target(source, names, types,
+    edit error, call);
   let callee: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: call.first);
   mutable argument: nodes.node_id =
     callee.next;
   while not_equal(argument,
     nodes.no_node) do
    let here: nodes.node =
-     program.node_of(edit check,
+     program.node_of(source,
      place: argument);
-   let root: u64 =
-     values.argument_root(edit check,
-     argument: here);
-   if not_equal(root,
-     program.none_here) then
-    together_list(edit check,
-      argument: here, root);
-    if shared_before(edit check, first,
-      current: found, argument: here,
-      root) then
-     errors.clear(edit check);
-     errors.put_run(edit check,
-       name: "root",
-       run: program.bytes_at(edit check,
-       place: root));
-     errors.report(edit check,
-       key: "exclusive_access.together",
-       place: here.start);
-    end if
-   end if
+   together_argument(source, names,
+     types, edit error, first,
+     current: found, argument: here);
    set argument to here.next;
   end while
+ end if
+end function
+
+// The checks of an argument of a call
+// in `together` whose root is a local.
+function together_argument
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
+  edit error: program.error_part,
+  view first: nodes.node_id,
+  view current: nodes.node,
+  view argument: nodes.node
+ let root: u64 =
+   values.argument_root(source, types,
+   argument) otherwise
+  return;
+ end otherwise
+ together_list(source, names, types,
+   edit error, argument, root);
+ if shared_before(source, names, types,
+   first, current, argument, root) then
+  errors.clear(edit error);
+  errors.put_run(source, edit error,
+    name: "root",
+    run: program.bytes_at(source,
+    place: root));
+  errors.report(source, edit error,
+    key: "exclusive_access.together",
+    place: argument.start);
  end if
 end function
 
@@ -1522,27 +1720,30 @@ end function
 // two threads must never take from one
 // region (SPEC.md section 9.11).
 function together_list
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
+  edit error: program.error_part,
   view argument: nodes.node,
   view root: u64
  if not_equal(
-   calls.argument_mode(edit check,
+   calls.argument_mode(source,
    argument),
    lexer.keyword.edit_word) then
   return;
  end if
  if not(
-   written.can_add(edit check,
-   type: values.noted(edit check,
+   written.can_add(source, names, types,
+   type: values.noted(source, types,
    node: argument.first))) then
   return;
  end if
- errors.clear(edit check);
- errors.put_run(edit check,
+ errors.clear(edit error);
+ errors.put_run(source, edit error,
    name: "name",
-   run: program.bytes_at(edit check,
+   run: program.bytes_at(source,
    place: root));
- errors.report(edit check,
+ errors.report(source, edit error,
    key: "together_call.list",
    place: argument.start);
 end function
@@ -1551,70 +1752,78 @@ end function
 // together_call.builtin for a call in
 // a `together` block.
 function together_target
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
+  edit error: program.error_part,
   view call: nodes.node
  let callee: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: call.first);
  if or(
-   written.after_word(edit check,
-   owner: check.module,
+   written.after_word(source,
+   owner: source.module,
    place: call.start,
    word: lexer.keyword.make_word),
-   values.is_literal_call(edit check,
+   values.is_literal_call(source, names,
    callee)) then
   return;
  end if
  let negative: bool =
    not_equal(
-   values.negative_literal(edit check,
+   values.negative_literal(source,
    found: call), nodes.no_node);
  if and(not(negative),
    not(
-   results.is_resolved(edit check,
-   callee))) then
+   results.is_resolved(source, names,
+   types, callee))) then
   return;
  end if
- let item: u64 =
-   results.called_item(edit check,
+ let item: optional u64 =
+   results.called_item(source, names,
    callee);
  if and(not(negative),
-   not_equal(item,
-   program.none_here)) then
-  if result_or_error(edit check,
+   is_some(value: item)) then
+  if result_or_error(source, names,
     item) then
-   errors.clear(edit check);
-   calls.put_name(edit check, callee);
-   errors.report(edit check,
+   errors.clear(edit error);
+   calls.put_name(source, edit error,
+     callee);
+   errors.report(source, edit error,
      key: "together_call.result",
      place: callee.start);
   end if
   return;
  end if
- errors.clear(edit check);
- calls.put_name(edit check, callee);
- errors.report(edit check,
+ errors.clear(edit error);
+ calls.put_name(source, edit error,
+   callee);
+ errors.report(source, edit error,
    key: "together_call.builtin",
    place: callee.start);
 end function
 
 // Whether the function item place gives
-// a result or fails.
+// a result or fails; false if there is
+// none.
 function result_or_error
-  takes edit check: program.checker,
-  view item: u64 returns bool
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view item: optional u64 returns bool
+ let place: u64 = item otherwise
+  return false;
+ end otherwise
  let owner: program.item =
-   program.item_at(edit check,
-   place: item);
+   program.item_at(names, place);
  let item_node: nodes.node =
-   named.item_node(edit check,
-   place: item);
+   named.item_node(source, names,
+   place);
  mutable child: nodes.node_id =
    item_node.first;
  while not_equal(child,
    nodes.no_node) do
   let here: nodes.node =
-    named.node_of(edit check,
+    named.node_of(source,
     owner: owner.module, place: child);
   match here.kind
    when nodes.node_kind.result_type,
@@ -1632,82 +1841,76 @@ end function
 // the statement first on, has root too,
 // and the two clash.
 function shared_before
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
   view first: nodes.node_id,
   view current: nodes.node,
   view argument: nodes.node,
   view root: u64 returns bool
  let root_queue: bool =
-   is_queue_root(edit check, root);
+   is_queue_root(source, types, root);
  let mode: lexer.keyword =
-   calls.argument_mode(edit check,
+   calls.argument_mode(source,
    argument);
  let copied: bool =
-   values.is_copied(edit check,
-   argument);
+   values.is_copied(source, names,
+   types, argument);
  mutable statement: nodes.node_id =
    first;
  while not_equal(statement,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: statement);
   if equal(here.first,
     current.first) then
    return false;
   end if
   let call: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: here.first);
   if equal(call.kind,
     nodes.node_kind.call) then
    let callee: nodes.node =
-     program.node_of(edit check,
+     program.node_of(source,
      place: call.first);
    mutable other: nodes.node_id =
      callee.next;
    while not_equal(other,
      nodes.no_node) do
     let earlier: nodes.node =
-      program.node_of(edit check,
+      program.node_of(source,
       place: other);
-    let earlier_root: u64 =
-      values.argument_root(edit check,
-      argument: earlier);
-    if not_equal(earlier_root,
-      program.none_here) then
-     if program.same_name(edit check,
-       one: earlier_root,
-       other: root) then
-      let earlier_mode: lexer.keyword =
-        calls.argument_mode(edit check,
-        argument: earlier);
-      let changing: bool =
-        or(
-        not_equal(earlier_mode,
-        lexer.keyword.view_word),
-        not_equal(mode,
-        lexer.keyword.view_word));
-      let both_edit: bool =
-        and(
-        equal(earlier_mode,
-        lexer.keyword.edit_word),
-        equal(mode,
-        lexer.keyword.edit_word));
-      let queues: bool =
-        and(root_queue, both_edit);
-      let one_copied: bool =
-        or(copied,
-        values.is_copied(edit check,
-        argument: earlier));
-      if and(changing,
-        not(
-        or(queues, one_copied))) then
-       if values.places_clash(
-         edit check, one: earlier,
-         other: argument) then
-        return true;
-       end if
+    if same_root(source, types,
+      argument: earlier, root) then
+     let earlier_mode: lexer.keyword =
+       calls.argument_mode(source,
+       argument: earlier);
+     let changing: bool =
+       or(
+       not_equal(earlier_mode,
+       lexer.keyword.view_word),
+       not_equal(mode,
+       lexer.keyword.view_word));
+     let both_edit: bool =
+       and(
+       equal(earlier_mode,
+       lexer.keyword.edit_word),
+       equal(mode,
+       lexer.keyword.edit_word));
+     let queues: bool =
+       and(root_queue, both_edit);
+     let one_copied: bool =
+       or(copied,
+       values.is_copied(source, names,
+       types, argument: earlier));
+     if and(changing,
+       not(or(queues, one_copied))) then
+      if values.places_clash(source,
+        one: earlier,
+        other: argument) then
+       return true;
       end if
      end if
     end if
@@ -1719,14 +1922,31 @@ function shared_before
  return false;
 end function
 
+// Whether the root of argument is a
+// local named like root.
+function same_root
+  takes view source: program.source_part,
+  view types: program.type_part,
+  view argument: nodes.node,
+  view root: u64 returns bool
+ let other: u64 =
+   values.argument_root(source, types,
+   argument) otherwise
+  return false;
+ end otherwise
+ return program.same_name(source,
+   one: other, other: root);
+end function
+
 // Whether the local root names is a
 // queue.
 function is_queue_root
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view types: program.type_part,
   view root: u64 returns bool
- return store.is_form(edit check,
-   type: values.local_type(edit check,
-   name: root),
+ return store.is_form(types,
+   type: values.local_or_unknown(source,
+   types, name: root),
    form: program.type_form.queue_form);
 end function
 
@@ -1734,49 +1954,56 @@ end function
 // node: their element's; else
 // type_mismatch.for_values.
 function element_type
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view node: nodes.node_id returns u64
  let type: u64 =
-   values.value_of(edit check, node,
-   expected: program.none_here);
- let element: u64 =
-   store.element_of(edit check, type);
- if equal(element,
-   program.none_here) then
+   values.value_of(source, names,
+   edit types, edit proven, edit error,
+   node, expected: program.none_here);
+ if not(
+   store.has_elements(types, type)) then
   if not_equal(type, store.unknown) then
    let here: nodes.node =
-     program.node_of(edit check,
+     program.node_of(source,
      place: node);
-   errors.clear(edit check);
-   type_text.put_shown(edit check,
-     name: "actual", type);
-   errors.report(edit check,
+   errors.clear(edit error);
+   type_text.put_shown(source, names,
+     types, edit error, name: "actual",
+     type);
+   errors.report(source, edit error,
      key: "type_mismatch.for_values",
-     place: program.value_start(
-     edit check, found: here));
+     place: program.value_start(source,
+     found: here));
   end if
   return store.unknown;
  end if
- return element;
+ return store.element_of(types, type);
 end function
 
 // type_mismatch.for_range: a bound that
 // isn't an integer, or isn't of the
 // low bound's type.
 function check_range
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
+  edit error: program.error_part,
   view low: nodes.node_id,
   view high: nodes.node_id
  let low_type: u64 =
-   kept_type(edit check, node: low);
+   kept_type(source, types, node: low);
  let high_type: u64 =
-   kept_type(edit check, node: high);
+   kept_type(source, types, node: high);
  if equal(low_type, store.unknown) then
   return;
  end if
  mutable spot: nodes.node_id = low;
  mutable actual: u64 = low_type;
- if store.is_integer(edit check,
+ if store.is_integer(types,
    type: low_type) then
   if equal(high_type,
     store.unknown) then
@@ -1789,24 +2016,25 @@ function check_range
   set actual to high_type;
  end if
  let here: nodes.node =
-   program.node_of(edit check,
-   place: spot);
- errors.clear(edit check);
- type_text.put_shown(edit check,
-   name: "actual", type: actual);
- errors.report(edit check,
+   program.node_of(source, place: spot);
+ errors.clear(edit error);
+ type_text.put_shown(source, names,
+   types, edit error, name: "actual",
+   type: actual);
+ errors.report(source, edit error,
    key: "type_mismatch.for_range",
-   place: program.value_start(
-   edit check, found: here));
+   place: program.value_start(source,
+   found: here));
 end function
 
 // The type kept for the value at node,
 // or unknown.
 function kept_type
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view types: program.type_part,
   view node: nodes.node_id returns u64
  let type: u64 =
-   values.noted(edit check, node);
+   values.noted(source, types, node);
  if equal(type, program.none_here) then
   return store.unknown;
  end if
@@ -1818,44 +2046,52 @@ end function
 // other takes; for two literals, u64,
 // or i64 if either has a `negate`.
 function range_type
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view low: nodes.node_id,
   view high: nodes.node_id returns u64
  if not(
-   values.untyped(edit check,
+   values.untyped(source,
    node: low)) then
   let first: u64 =
-    bound_pair(edit check, first: low,
-    second: high);
-  return integer_or_unknown(edit check,
+    bound_pair(source, names,
+    edit types, edit proven, edit error,
+    first: low, second: high);
+  return integer_or_unknown(types,
     type: first);
  end if
  if not(
-   values.untyped(edit check,
+   values.untyped(source,
    node: high)) then
   _ =
-    bound_pair(edit check, first: high,
-    second: low);
+    bound_pair(source, names,
+    edit types, edit proven, edit error,
+    first: high, second: low);
   let first: u64 =
-    values.noted(edit check, node: low);
-  return integer_or_unknown(edit check,
+    values.noted(source, types,
+    node: low);
+  return integer_or_unknown(types,
     type: first);
  end if
  mutable both: u64 = store.u64_type;
  let negative: bool =
-   has_negate(edit check, node: low);
+   has_negate(source, node: low);
  if or(negative,
-   has_negate(edit check,
-   node: high)) then
+   has_negate(source, node: high)) then
   set both to store.i64_type;
  end if
  let first: u64 =
-   values.value_of(edit check,
+   values.value_of(source, names,
+   edit types, edit proven, edit error,
    node: low, expected: both);
  _ =
-   values.value_of(edit check,
+   values.value_of(source, names,
+   edit types, edit proven, edit error,
    node: high, expected: both);
- return integer_or_unknown(edit check,
+ return integer_or_unknown(types,
    type: first);
 end function
 
@@ -1864,20 +2100,25 @@ end function
 // with first's if it is an integer:
 // first's type.
 function bound_pair
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view first: nodes.node_id,
   view second: nodes.node_id returns u64
  let type: u64 =
-   values.value_of(edit check,
+   values.value_of(source, names,
+   edit types, edit proven, edit error,
    node: first,
    expected: program.none_here);
  mutable hint: u64 = program.none_here;
- if store.is_integer(edit check,
-   type) then
+ if store.is_integer(types, type) then
   set hint to type;
  end if
  _ =
-   values.value_of(edit check,
+   values.value_of(source, names,
+   edit types, edit proven, edit error,
    node: second, expected: hint);
  return type;
 end function
@@ -1885,10 +2126,9 @@ end function
 // type, if it is an integer; else
 // unknown.
 function integer_or_unknown
-  takes edit check: program.checker,
+  takes view types: program.type_part,
   view type: u64 returns u64
- if store.is_integer(edit check,
-   type) then
+ if store.is_integer(types, type) then
   return type;
  end if
  return store.unknown;
@@ -1897,29 +2137,28 @@ end function
 // Whether the value at node has a
 // `negate` in it, at any depth.
 function has_negate
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view node: nodes.node_id returns bool
   recurses bound_depth
  let found: nodes.node =
-   program.node_of(edit check,
-   place: node);
+   program.node_of(source, place: node);
  if not_equal(found.kind,
    nodes.node_kind.call) then
   return false;
  end if
  let callee: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
  let root: u64 =
-   program.whole_token(edit check,
+   program.whole_token(source,
    place: callee.start);
  let run: program.range =
-   program.bytes_at(edit check,
+   program.bytes_at(source,
    place: root);
  let plain: bool =
    equal(callee.first, nodes.no_node);
  if and(plain,
-   program.text_is(edit check, run,
+   program.text_is(source, run,
    word: "negate")) then
   return true;
  end if
@@ -1928,9 +2167,9 @@ function has_negate
  while not_equal(argument,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(edit check,
+    program.node_of(source,
     place: argument);
-  if has_negate(edit check,
+  if has_negate(source,
     node: here.first) then
    return true;
   end if
@@ -1943,47 +2182,52 @@ end function
 // values, which have its type, and
 // block. Whether every arm ends.
 function check_match
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view found: nodes.node returns bool
   fails program.name_error
   recurses statement_depth
  let type: u64 =
-   values.value_of(edit check,
+   values.value_of(source, names,
+   edit types, edit proven, edit error,
    node: found.first,
    expected: program.none_here);
- results.check_results(edit check,
+ results.check_results(source, names,
+   edit types, edit error,
    node: found.first,
    role: results.value_role.plain,
    handled: false);
  let value: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.first);
- arms.check_match_value(edit check,
-   value, type);
- errors.flush(
-   edit check) otherwise fail;
+ arms.check_match_value(source, names,
+   types, edit error, value, type);
+ errors.flush(error) otherwise fail;
  mutable ends: bool = true;
  mutable has_rest: bool = false;
  mutable arm: nodes.node_id =
    value.next;
  while not_equal(arm, nodes.no_node) do
   let here: nodes.node =
-    program.node_of(edit check,
-    place: arm);
+    program.node_of(source, place: arm);
   if not_equal(here.kind,
     nodes.node_kind.arm) then
    set has_rest to true;
   end if
   let arm_ends: bool =
-    check_choice(edit check,
+    check_choice(source, names,
+    edit types, edit proven, edit error,
     found: here, type,
     first: value.next) otherwise fail;
   set ends to and(ends, arm_ends);
   set arm to here.next;
  end while
  if not(has_rest) then
-  arms.check_all(edit check,
-    first: value.next, type,
+  arms.check_all(source, names, types,
+    edit error, first: value.next, type,
     close: found.close) otherwise fail;
  end if
  return ends;
@@ -1992,7 +2236,11 @@ end function
 // A `when` or the `else` of a match:
 // whether it ends.
 function check_choice
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view type: u64,
   view first: nodes.node_id returns bool
@@ -2000,12 +2248,15 @@ function check_choice
   recurses statement_depth
  if equal(found.kind,
    nodes.node_kind.arm) then
-  return check_arm(edit check, found,
-    type, first) otherwise fail;
+  return check_arm(source, names,
+    edit types, edit proven, edit error,
+    found, type, first) otherwise fail;
  end if
- arms.check_last_arm(edit check, first,
+ arms.check_last_arm(source, names,
+   types, edit error, first,
    rest: found, type) otherwise fail;
- return check_block(edit check,
+ return check_block(source, names,
+   edit types, edit proven, edit error,
    node: found.first) otherwise fail;
 end function
 
@@ -2013,7 +2264,11 @@ end function
 // `as` names, then its block: whether
 // it ends.
 function check_arm
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view found: nodes.node,
   view type: u64,
   view first: nodes.node_id returns bool
@@ -2022,43 +2277,46 @@ function check_arm
  mutable child: nodes.node_id =
    found.first;
  mutable here: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: child);
  while arms.is_value(found: here) do
-  arm_value(edit check, node: child,
-    type);
+  arm_value(source, names, edit types,
+    edit proven, edit error,
+    node: child, type);
   set child to here.next;
-  set here to program.node_of(
-    edit check, place: child);
+  set here to program.node_of(source,
+    place: child);
  end while
- errors.flush(
-   edit check) otherwise fail;
- arms.check_twice(edit check, first,
-   found, type) otherwise fail;
+ errors.flush(error) otherwise fail;
+ arms.check_twice(source, names, types,
+   edit error, first, found,
+   type) otherwise fail;
  if equal(here.kind,
    nodes.node_kind.block) then
-  return check_block(edit check,
+  return check_block(source, names,
+    edit types, edit proven, edit error,
     node: child) otherwise fail;
  end if
  let data: u64 =
-   arm_data(edit check,
+   arm_data(source, names, edit types,
    value: found.first, type);
- arms.check_binding(edit check, found,
-   name: here, type,
-   data) otherwise fail;
+ arms.check_binding(source, names,
+   types, edit error, found, name: here,
+   type, data) otherwise fail;
  let kept: u64 =
-   values.typed_now(edit check);
- values.add_local(edit check,
-   name: program.whole_token(edit check,
+   values.typed_now(types);
+ values.add_local(edit types,
+   name: program.whole_token(source,
    place: here.start), type: data);
  let ends: bool =
-   check_block(edit check,
+   check_block(source, names,
+   edit types, edit proven, edit error,
    node: here.next) otherwise
-  values.typed_back_to(edit check,
+  values.typed_back_to(edit types,
     kept);
   fail program.name_error.stopped;
  end otherwise
- values.typed_back_to(edit check, kept);
+ values.typed_back_to(edit types, kept);
  return ends;
 end function
 
@@ -2066,49 +2324,51 @@ end function
 // integer matched, or a variant of the
 // choice matched.
 function arm_value
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit proven: program.proof_part,
+  edit error: program.error_part,
   view node: nodes.node_id,
   view type: u64
  mutable expected: u64 =
    program.none_here;
- if store.is_integer(edit check,
-   type) then
+ if store.is_integer(types, type) then
   set expected to store.void_type;
-  if whole_literal(edit check,
-    node) then
+  if whole_literal(source, node) then
    set expected to type;
   end if
- else_if store.is_form(edit check, type,
+ else_if store.is_form(types, type,
    form: program.type_form.choice_form)
    then
   set expected to type;
  end if
  let got: u64 =
-   values.value_of(edit check, node,
-   expected);
- arms.check_value(edit check, node,
-   type, got);
+   values.value_of(source, names,
+   edit types, edit proven, edit error,
+   node, expected);
+ arms.check_value(source, names, types,
+   edit error, node, type, got);
 end function
 
 // Whether the value at node is a whole
 // number, or `negate` of one.
 function whole_literal
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view node: nodes.node_id returns bool
  let found: nodes.node =
-   program.node_of(edit check,
-   place: node);
+   program.node_of(source, place: node);
  mutable literal: nodes.node_id = node;
  if equal(found.kind,
    nodes.node_kind.call) then
   set literal to values.negative_literal(
-    edit check, found);
+    source, found);
  end if
  if equal(literal, nodes.no_node) then
   return false;
  end if
  let inner: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: literal);
  return equal(inner.kind,
    nodes.node_kind.integer);
@@ -2118,11 +2378,13 @@ end function
 // value at node value names, of the
 // choice type: unknown if it has none.
 function arm_data
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
   view value: nodes.node_id,
   view type: u64 returns u64
  let entry: program.type_entry =
-   store.entry_of(edit check, type);
+   store.entry_of(types, type);
  if not_equal(entry.form,
    program.type_form.choice_form) then
   return store.unknown;
@@ -2132,24 +2394,24 @@ function arm_data
   return store.unknown;
  end if
  let found: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: value);
  if equal(found.last,
    nodes.no_node) then
   return store.unknown;
  end if
  let part: nodes.node =
-   program.node_of(edit check,
+   program.node_of(source,
    place: found.last);
  let variant: nodes.node_id =
-   values.variant_in(edit check,
+   values.variant_in(source, names,
    item: entry.item,
-   name: program.whole_token(edit check,
+   name: program.whole_token(source,
    place: part.start));
  if equal(variant, nodes.no_node) then
   return store.unknown;
  end if
- return store.data_type(edit check,
+ return store.data_type(edit types,
    item: entry.item,
    variant: convert variant to u64);
 end function

@@ -15,17 +15,17 @@ use names.program;
 // callee is `file:` of `bytes_of`, the
 // other form of it.
 public function is_file_label
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view callee: nodes.node,
   view given: nodes.node returns bool
- return is_file_label_in(edit check,
-   owner: check.module, callee, given);
+ return is_file_label_in(source,
+   owner: source.module, callee, given);
 end function
 
 // is_file_label, for a call in module
 // owner.
 function is_file_label_in
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view owner: u64,
   view callee: nodes.node,
   view given: nodes.node returns bool
@@ -38,60 +38,59 @@ function is_file_label_in
   return false;
  end if
  let name: u64 =
-   named.token_in(edit check, owner,
+   named.token_in(source, owner,
    place: callee.start);
  if not(
-   program.name_is(edit check,
-   place: name, word: "bytes_of")) then
+   program.name_is(source, place: name,
+   word: "bytes_of")) then
   return false;
  end if
  let label: u64 =
-   named.token_in(edit check, owner,
+   named.token_in(source, owner,
    place: given.name);
- return program.name_is(edit check,
+ return program.name_is(source,
    place: label, word: "file");
 end function
 
 // Whether the argument of call, a call
 // of `bytes_of`, is labeled `file`.
 public function is_file_call
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view call: nodes.node returns bool
- return is_file_call_in(edit check,
-   owner: check.module, call);
+ return is_file_call_in(source,
+   owner: source.module, call);
 end function
 
 // is_file_call, for a call in module
 // owner.
 public function is_file_call_in
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view owner: u64, view call: nodes.node
   returns bool
  let callee: nodes.node =
-   named.node_of(edit check, owner,
+   named.node_of(source, owner,
    place: call.first);
  if equal(callee.next,
    nodes.no_node) then
   return false;
  end if
  let given: nodes.node =
-   named.node_of(edit check, owner,
+   named.node_of(source, owner,
    place: callee.next);
- return is_file_label_in(edit check,
-   owner, callee, given);
+ return is_file_label_in(source, owner,
+   callee, given);
 end function
 
 // The data file whose path is the
 // string token place of the module
 // being checked.
 public function file_at
-  takes edit check: program.checker,
+  takes view source: program.source_part,
   view place: nodes.token_id
   returns program.data_file
  let whole: u64 =
-   program.whole_token(edit check,
-   place);
- for found in check.data do
+   program.whole_token(source, place);
+ for found in source.data do
   if equal(found.token, whole) then
    return found;
   end if
@@ -105,29 +104,31 @@ end function
 // the string token place, was read; if
 // not, says why.
 public function was_read
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  view types: program.type_part,
+  edit error: program.error_part,
   view place: nodes.token_id
   returns bool
- errors.clear(edit check);
- if not(check.constant_value) then
-  errors.report(edit check,
+ errors.clear(edit error);
+ if not(types.constant_value) then
+  errors.report(source, edit error,
     key: "data_file.place", place);
   return false;
  end if
- if check.single then
-  errors.report(edit check,
+ if source.single then
+  errors.report(source, edit error,
     key: "data_file.single", place);
   return false;
  end if
  let found: program.data_file =
-   file_at(edit check, place);
+   file_at(source, place);
  if equal(found.outcome,
    program.data_outcome.good) then
   return true;
  end if
- put_path(edit check, place);
- errors.report(edit check,
-   key: outcome_key(edit check, found),
+ put_path(source, edit error, place);
+ errors.report(source, edit error,
+   key: outcome_key(edit error, found),
    place);
  return false;
 end function
@@ -135,15 +136,15 @@ end function
 // Adds the value path: the path as the
 // string at token place writes it.
 function put_path
-  takes edit check: program.checker,
+  takes view source: program.source_part,
+  edit error: program.error_part,
   view place: nodes.token_id
  let whole: u64 =
-   program.whole_token(edit check,
-   place);
+   program.whole_token(source, place);
  let quoted: program.range =
-   program.bytes_at(edit check,
+   program.bytes_at(source,
    place: whole);
- errors.put_run(edit check,
+ errors.put_run(source, edit error,
    name: "path",
    run: make program.range(
    first: add(quoted.first, 1),
@@ -153,7 +154,7 @@ end function
 // The key of what went wrong with
 // found, with the values it names.
 function outcome_key
-  takes edit check: program.checker,
+  takes edit error: program.error_part,
   view found: program.data_file
   returns slice of u8
  match found.outcome
@@ -164,14 +165,14 @@ function outcome_key
     then
    return "data_file.not_listed";
   when program.data_outcome.too_big then
-   errors.put_number(edit check,
+   errors.put_number(edit error,
      name: "size", value: found.size);
    return "data_file.too_big";
   when program.data_outcome.not_text
     then
-   errors.put_number(edit check,
+   errors.put_number(edit error,
      name: "line", value: found.line);
-   errors.put_number(edit check,
+   errors.put_number(edit error,
      name: "column",
      value: found.column);
    return "data_file.not_text";
