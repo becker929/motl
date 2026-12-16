@@ -2,6 +2,54 @@
 
 Each row names a choice, the options, and what was decided. Status moves from Open to Leaning to Decided, or to Dropped. The project is early, so a decision can still be reversed if using it shows it is wrong.
 
+## v0.13: what the compiler in MotL says about MotL
+
+**Decided 15 Dec 2026 by Claude, under Anthony's go** ("go autonomously to 0.13"). An outside review held v0.12's compiler in MotL (54,215 lines, 8 packages) to MotL's own commitments, and found five places where it bends them. Each finding was checked on v0.12 before a row was written: 257 words defined in more than one glossary of one program; 691 of 1,233 functions take `edit check: program.checker`; 126 handlers that are only `return;`, two of which drop C output or handle records; 522 uses of `none_here` (u64's largest value as "nothing"), defined twice; lines of 30,060, 21,070 and 10,360 characters in generated tables; a budget of 64 MiB that the namer's stack still overflows on this Mac (87 MB), while SPEC.md section 4.3 caps nesting at 200 levels. Most of these were forced by a rule of the language, so the language changes first and the compiler in MotL is then rewritten to use it. Each row is built with corpus programs `v13_*`, in the Rust compiler, the interpreter and the compiler in MotL, which must still reach its fixed point.
+
+| Decision | Options | Decided | Status |
+| --- | --- | --- | --- |
+| Silent drops | Keep (today); `expect(condition: false)`; a `trap` built-in; make writes fail | A built-in `trap(reason: "...")` that ends the program as other traps do, with `trap: trap at LOCATION: REASON`, and counts as leaving, as `exit` does. A handler on a `set` whose block is only `return;` is an error (`silent_handler`): a dropped write must say so. The compiler in MotL traps or fails where it dropped | Decided |
+| Lists that grow | Guess a size (today: 80 bytes of C a byte of source, in five equal parts); a region's slice that grows; `list of T` | `list of T`, a handle like `table of T`: its own memory, which grows as items are added (like a Python list), released by hand. `list_create`, `list_add` (fails `memory_error`), `list_length`, `list_release`, and a slice of it for reading and setting by index, with the usual proofs. Adding is a visible call, so it is never `realtime`. Nothing may view a list while it is changed: `exclusive_access`, as for any `edit` | Decided |
+| A field of an element | A whole element read, remade and written back (today); `walk at place.closed` (ambiguous: `place.closed` is an index today); `closed of walk at place` | `FIELD of PLACE`, only where `PLACE` ends in `at INDEX`, to read or `set` one field of an element: `set closed of walk at place to token`. Anywhere else the dot stays the one form. v0.6 left this out for speed; it is back for reading | Decided |
+| Lending struct fields separately | Every `edit` field lends its whole root (today); a field lends only itself | Distinct fields of one struct may go to one call, each `edit` or `view`, when no field contains another: `lex(edit tokens: room.tokens, edit work: room.work)`. Settles the open stage 2 row | Decided |
+| One meaning across packages | Glossaries checked only against lexicons (today); checked across the packages a program uses; shared words in a lexicon | A word in the glossaries of two packages of one program must have the same meanings in both: otherwise `word_clash` at the later entry. Words a compiler uses go in a new lexicon, `lexicon/compile.txt` (token, node, callee, statement, emit and the rest), which a package lists in `lexicons` | Decided |
+| Synonyms | Allowed (today: `hex` and `hexadecimal` are both "base sixteen"; `begin: start`) | A definition that is one word in reach, or the same text as another word's definition, is `synonym` (glossaries and lexicons alike). Use the word itself | Decided |
+| Data in source files | Generated `.motl` tables of one long line (today); read at run time; built into the program from a file | `bytes_of(file: "../../lexicon/core.txt")` in a constant: the file's bytes, read when the program is built, as `bytes_of(text: ...)` gives a string's. The file must be printable ASCII and newlines, at most 16 MiB, and in a folder `motl.toml` lists in `data`. A missing or bad file is an error at the call. Nothing is read at run time, so the program is still one file, and its C is the same bytes | Decided |
+| Typed rows from a data file | Later; now | Later: when a second program needs it. The compiler in MotL splits its data files' lines itself | Decided |
+| Recursion limits | Each cycle picks its own (today: 101 to 10,000); one limit from SPEC.md section 4.3 | A cycle over the tree's nesting takes its limit from the 200 levels of section 4.3 and its calls a level, through one named constant. Other cycles say what bounds them | Decided |
+| Loose stack budgets | A budget only has to cover the need (today); a budget near the need | `make check` fails when a package of `selfhost` or a target's solution has a budget more than four times its need. Not a language rule: the need depends on the C compiler | Decided |
+| The checker that holds everything | One struct, `edit check`, in 691 functions (today); parts by job | Parts by job, made possible by the rows above: the tree (read only, `view`), the names, the types, the proofs, the handle walk, the C output. A function takes the parts it uses, so a call says what it may change | Decided |
+| "Nothing" as a number | `none_here`, u64's largest value (today); `optional` | `optional` where a value may be missing, and choices where a number names a kind (`queue_kind = 7`). Records kept as numbers with a stride (`entry_size = 4`) become lists of structs | Decided |
+
+The rows read as code, at 40 columns:
+
+```motl
+// A dropped write says so.
+set check.walk at place to value
+  otherwise
+ trap(reason: "the walk is full");
+end otherwise
+
+// A list that grows.
+mutable out: list of u8 =
+  list_create() otherwise fail;
+list_add(edit out, value: byte)
+  otherwise fail;
+
+// One field of an element.
+set closed of walk at place to token;
+let shut: optional token_id =
+  closed of walk at place;
+
+// Fields lent one by one.
+lexer.lex(edit tokens: room.tokens,
+  edit work: room.work);
+
+// Data from a file, when built.
+public constant messages: array of u8 =
+  bytes_of(file: "data/messages.txt");
+```
+
 ## v0.11: stage 2's walls
 
 **Decided 10 Dec 2026 by Anthony.** Stage 2 reads well: the reading gate passed. He decided the six rows of "Stage 2 friction" below; each is built in v0.11, with corpus programs `v11_*`, and used in `selfhost`.

@@ -124,6 +124,8 @@ Decided 9 Dec. Phases 0 to 6 were epoch 1. It asked whether a strict, wordy lang
 
 **Stage 6, 14 Dec.** The fixed point is reached (`make selfhost-fixed-point`). `motlnames`, built from Rust's C, writes the C of its own package, 5.4 MB. That C, built by clang as tools/motl.py builds any program, gives a second `motlnames`. The second writes the same C for itself, byte for byte, and the same as Rust's. Both generations write the same C for every program of corpus/run. Pull request #69. Epoch 2's stages are done; what is left is Anthony's reading gate, and the switch from the Rust compiler to the MotL one.
 
+**v0.13, after the fixed point (15 Dec).** An outside review held the compiler in MotL to MotL's five commitments and found where it bends them: one word with two meanings across packages, `edit check` in most functions, writes dropped by `otherwise return;`, `none_here` as "nothing", tables of data on lines 30,000 characters long, and loose stack budgets. Most were forced by a rule of the language. v0.13 changes those rules (DECISIONS.md, "v0.13"), then rewrites the compiler in MotL to use them, keeping the fixed point. Data moves out of the source: a constant may take its bytes from a file when the program is built.
+
 **Reading is a gate too.** Every stage keeps the phone form: 40 columns, flat code, inner results named with `let`. Each file opens with a comment saying what it does, in plain words. At the end of each stage, Anthony reads a function or two on his phone. If he can't follow one, it is rewritten.
 
 **What waits.** Warping, plug-in instruments, and comparing `effects` with Live's plug-ins. The engine keeps working; epoch 2 changes the language only where the compiler needs it.
