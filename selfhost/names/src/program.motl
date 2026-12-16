@@ -565,6 +565,8 @@ public struct checker
  edit task_text: list of u8
  edit arguments: list of operand
  edit together_calls: list of together_call
+ edit holding: list of u64
+ edit holding_seen: list of bool
 end struct
 
 // The module being checked.

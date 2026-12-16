@@ -678,16 +678,20 @@ function float_range
   view found: nodes.node,
   view outer: nodes.node,
   view negative: bool, view type: u64
- mutable big: bool = false;
+ mutable line: u64 = 1;
  if equal(type, store.f32_type) then
-  set big to reaches(edit check,
-    place: found.start,
-    limit: float_limit_32);
- else
-  set big to reaches(edit check,
-    place: found.start,
-    limit: float_limit_64);
+  set line to 0;
  end if
+ let first: u64 =
+   words.word_start(
+   entries: float_limits, place: line);
+ let last: u64 =
+   words.word_end(entries: float_limits,
+   start: first);
+ let big: bool =
+   reaches(edit check,
+   place: found.start,
+   limit: float_limits from first until last);
  if not(big) then
   return;
  end if
@@ -711,16 +715,11 @@ function float_range
 end function
 
 // Halfway from f32's largest value to
-// 2 to the 128.
-constant float_limit_32: array of u8 =
+// 2 to the 128, then from f64's to 2
+// to the 1024: a line each, in digits.
+constant float_limits: array of u8 =
   bytes_of(
-  text: "340282356779733661637539395458142568448");
-
-// Halfway from f64's largest value to
-// 2 to the 1024.
-constant float_limit_64: array of u8 =
-  bytes_of(
-  text: "179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497792");
+  file: "data/float_limits.txt");
 
 // Whether the float literal at place is
 // at least limit, a whole number in

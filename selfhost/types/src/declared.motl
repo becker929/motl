@@ -281,23 +281,6 @@ function is_open_array
    nodes.no_token);
 end function
 
-// How many calls the search for a
-// struct that holds itself may make,
-// one inside another. Each struct,
-// choice, array or optional it goes
-// through is one; past this many it
-// stops and finds nothing. It doesn't
-// follow the nesting of the source: a
-// chain of structs and choices can be
-// as long as a program likes, so the
-// search is cut off rather than given
-// the chain's length.
-constant holding_steps: u64 = 1_000;
-
-// How deep that search goes, in calls:
-// holding_steps, and the first call.
-constant holding_depth: u64 = 1_001;
-
 // recursive_type: the first field, in
 // the order structs and variants with
 // data are declared, whose type holds
@@ -390,8 +373,7 @@ function check_holder
     owner: check.module,
     node: here.last);
   if type_reaches(edit check,
-    type: held, target: type,
-    steps: holding_steps) then
+    type: held, target: type) then
    let type_node: nodes.node =
      program.node_of(edit check,
      place: here.last);
@@ -423,53 +405,85 @@ function check_holder
 end function
 
 // Whether a value of type holds a value
-// of the struct type target, by value.
+// of the struct type target, by value:
+// through fields, arrays, optionals and
+// the data of choices. Each type is
+// visited once: the types to visit
+// wait in check.holding, and
+// check.holding_seen flags the types
+// seen.
 function type_reaches
   takes edit check: program.checker,
-  view type: u64, view target: u64,
-  view steps: u64 returns bool
-  recurses holding_depth
- if equal(steps, 0) then
-  return false;
- end if
- let left: u64 = subtract(steps, 1);
+  view type: u64, view target: u64
+  returns bool
+ list_shorten(edit items: check.holding,
+   length: 0);
+ list_shorten(
+   edit items: check.holding_seen,
+   length: 0);
+ push_held(edit check, type);
+ while greater(
+   list_length(items: check.holding),
+   0) do
+  let top: u64 =
+    subtract(
+    list_length(items: check.holding),
+    1);
+  let next: u64 =
+    check.holding at top otherwise
+   trap(
+     reason: "the types to visit have no top");
+  end otherwise
+  list_shorten(
+    edit items: check.holding,
+    length: top);
+  if visit_held(edit check, type: next,
+    target) then
+   return true;
+  end if
+ end while
+ return false;
+end function
+
+// Whether type is target; if not, the
+// types a value of it holds by value
+// are put to visit.
+function visit_held
+  takes edit check: program.checker,
+  view type: u64, view target: u64
+  returns bool
  let entry: program.type_entry =
    store.entry_of(edit check, type);
  match entry.form
   when program.type_form.struct_form,
     program.type_form.data then
-   return data_reaches(edit check, type,
-     target, steps: left);
+   if equal(type, target) then
+    return true;
+   end if
+   push_fields(edit check, entry);
   when program.type_form.array_form,
     program.type_form.optional_form then
-   return type_reaches(edit check,
+   push_held(edit check,
      type: store.inner_of(edit check,
-     type), target, steps: left);
+     type));
   when program.type_form.choice_form
     then
-   if equal(entry.item,
+   if not_equal(entry.item,
      store.none_here) then
-    return false;
+    push_variants(edit check,
+      item: entry.item);
    end if
-   return choice_reaches(edit check,
-     item: entry.item, target,
-     steps: left);
   else
  end match
  return false;
 end function
 
-// Whether a variant's data of the
-// choice item place holds target.
-function choice_reaches
+// Puts the data type of each variant of
+// the choice item, that has data, to
+// visit.
+function push_variants
   takes edit check: program.checker,
-  view item: u64, view target: u64,
-  view steps: u64 returns bool
-  recurses holding_depth
- if equal(steps, 0) then
-  return false;
- end if
- let left: u64 = subtract(steps, 1);
+  view item: u64
  let owner: program.item =
    program.item_at(edit check,
    place: item);
@@ -490,37 +504,24 @@ function choice_reaches
     not_equal(here.first,
     nodes.no_node));
   if with_data then
-   if data_reaches(edit check,
+   push_held(edit check,
      type: store.data_type(edit check,
      item,
-     variant: convert child to u64),
-     target, steps: left) then
-    return true;
-   end if
+     variant: convert child to u64));
   end if
   set child to here.next;
  end while
- return false;
 end function
 
-// Whether the struct type is target, or
-// one of its fields holds target.
-function data_reaches
+// Puts the type of each field of the
+// struct or variant's data entry is of
+// to visit.
+function push_fields
   takes edit check: program.checker,
-  view type: u64, view target: u64,
-  view steps: u64 returns bool
-  recurses holding_depth
- if equal(type, target) then
-  return true;
- end if
- if equal(steps, 0) then
-  return false;
- end if
- let entry: program.type_entry =
-   store.entry_of(edit check, type);
+  view entry: program.type_entry
  if equal(entry.item,
    store.none_here) then
-  return false;
+  return;
  end if
  let owner: program.item =
    program.item_at(edit check,
@@ -546,16 +547,52 @@ function data_reaches
   let here: nodes.node =
     named.node_of(edit check,
     owner: owner.module, place: field);
-  let held: u64 =
-    written.full_type(edit check,
+  push_held(edit check,
+    type: written.full_type(edit check,
     owner: owner.module,
-    node: here.last);
-  if type_reaches(edit check,
-    type: held, target,
-    steps: subtract(steps, 1)) then
-   return true;
-  end if
+    node: here.last));
   set field to here.next;
  end while
- return false;
+end function
+
+// Puts type to visit, unless it was
+// seen before or is no type.
+function push_held
+  takes edit check: program.checker,
+  view type: u64
+ let known: bool =
+   less(type,
+   list_length(items: check.type_list));
+ if not(known) then
+  return;
+ end if
+ while not(
+   less(type,
+   list_length(
+   items: check.holding_seen))) do
+  list_add(
+    edit items: check.holding_seen,
+    value: false) otherwise
+   trap(
+     reason: "no memory for the types seen");
+  end otherwise
+ end while
+ let seen: bool =
+   check.holding_seen at type otherwise
+  trap(
+    reason: "the types seen have no such type");
+ end otherwise
+ if seen then
+  return;
+ end if
+ set check.holding_seen at type to
+   true otherwise
+  trap(
+    reason: "the types seen have no such type");
+ end otherwise
+ list_add(edit items: check.holding,
+   value: type) otherwise
+  trap(
+    reason: "no memory for the types to visit");
+ end otherwise
 end function

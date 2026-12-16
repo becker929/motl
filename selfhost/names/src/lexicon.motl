@@ -15,66 +15,63 @@ public constant lexicon_names: array of u8 =
 // How many lexicons there are.
 public constant lexicon_count: u64 = 8;
 
-// The files, in that order: lexicon_0
-// is core.txt.
-constant lexicon_0: array of u8 =
+// The files, in that order.
+constant core_words: array of u8 =
   bytes_of(
   file: "../../lexicon/core.txt");
 
-constant lexicon_1: array of u8 =
+constant audio_words: array of u8 =
   bytes_of(
   file: "../../lexicon/audio.txt");
 
-constant lexicon_2: array of u8 =
+constant compile_words: array of u8 =
   bytes_of(
   file: "../../lexicon/compile.txt");
 
-constant lexicon_3: array of u8 =
+constant graph_words: array of u8 =
   bytes_of(
   file: "../../lexicon/graph.txt");
 
-constant lexicon_4: array of u8 =
+constant math_words: array of u8 =
   bytes_of(
   file: "../../lexicon/math.txt");
 
-constant lexicon_5: array of u8 =
+constant net_words: array of u8 =
   bytes_of(
   file: "../../lexicon/net.txt");
 
-constant lexicon_6: array of u8 =
+constant parse_words: array of u8 =
   bytes_of(
   file: "../../lexicon/parse.txt");
 
-constant lexicon_7: array of u8 =
+constant time_words: array of u8 =
   bytes_of(
   file: "../../lexicon/time.txt");
 
-// The text of lexicon number place.
+// The text of lexicon number place, in
+// lexicon_names' order: time's past
+// the last.
 public function lexicon_text
   takes view place: u64
   returns slice of u8
- if equal(place, 0) then
-  return lexicon_0;
- end if
- if equal(place, 1) then
-  return lexicon_1;
- end if
- if equal(place, 2) then
-  return lexicon_2;
- end if
- if equal(place, 3) then
-  return lexicon_3;
- end if
- if equal(place, 4) then
-  return lexicon_4;
- end if
- if equal(place, 5) then
-  return lexicon_5;
- end if
- if equal(place, 6) then
-  return lexicon_6;
- end if
- return lexicon_7;
+ match place
+  when 0 then
+   return core_words;
+  when 1 then
+   return audio_words;
+  when 2 then
+   return compile_words;
+  when 3 then
+   return graph_words;
+  when 4 then
+   return math_words;
+  when 5 then
+   return net_words;
+  when 6 then
+   return parse_words;
+  else
+ end match
+ return time_words;
 end function
 
 // Where the first entry of text at or

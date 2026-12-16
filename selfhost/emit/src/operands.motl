@@ -1435,7 +1435,7 @@ end function
 // through runtime_call.
 constant special_names: array of u8 =
   bytes_of(
-  text: "and or equal not_equal less less_or_equal greater greater_or_equal not expect_equal expect trap print print_i64 print_u64 print_bool print_f32 print_f64 exit sleep_milliseconds connection_abort clock_monotonic_nanoseconds print_bytes bytes_of length is_some fill swap_elements region_take queue_create queue_send queue_receive queue_release midi_receive table_create table_put table_find table_release list_create list_add list_length list_shorten");
+  file: "data/special_names.txt");
 
 // The list's built-ins, in list_call's
 // order.
