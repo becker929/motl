@@ -50,20 +50,33 @@ constant literal_depth: u64 = 402;
 public function add_local
   takes edit check: program.checker,
   view name: u64, view type: u64
- let place: u64 =
-   multiply(check.typed_count, 2);
- set check.local_types at place to
-   name otherwise
+ let made: program.typed_local =
+   make program.typed_local(name, type);
+ list_add(edit items: check.local_types,
+   value: made) otherwise
   trap(
-    reason: "the local types are full");
+    reason: "no memory for the local types");
  end otherwise
- set check.local_types at add(place,
-   1) to type otherwise
-  trap(
-    reason: "the local types are full");
- end otherwise
- set check.typed_count to
-   add(check.typed_count, 1);
+end function
+
+// How many locals are listed now: a
+// block keeps it, to forget its own
+// locals when it ends.
+public function typed_now
+  takes edit check: program.checker
+  returns u64
+ return list_length(
+   items: check.local_types);
+end function
+
+// Forgets the locals listed after the
+// first kept.
+public function typed_back_to
+  takes edit check: program.checker,
+  view kept: u64
+ list_shorten(
+   edit items: check.local_types,
+   length: kept);
 end function
 
 // The type of the innermost local
@@ -72,32 +85,21 @@ end function
 public function local_type
   takes edit check: program.checker,
   view name: u64 returns u64
- mutable count: u64 = check.typed_count;
+ mutable count: u64 =
+   list_length(
+   items: check.local_types);
  while greater(count, 0) do
   set count to subtract(count, 1);
-  let place: u64 = multiply(count, 2);
-  let other: u64 =
-    check.local_types at place otherwise
+  let other: program.typed_local =
+    check.local_types at count otherwise
    return store.none_here;
   end otherwise
   if program.same_name(edit check,
-    one: name, other) then
-   return type_at(edit check,
-     place: add(place, 1));
+    one: name, other: other.name) then
+   return other.type;
   end if
  end while
  return store.none_here;
-end function
-
-// The local type kept at place.
-function type_at
-  takes edit check: program.checker,
-  view place: u64 returns u64
- let found: u64 =
-   check.local_types at place otherwise
-  return store.none_here;
- end otherwise
- return found;
 end function
 
 // Keeps type as the type of the value
@@ -1609,15 +1611,15 @@ function guard_second
    word: "and") then
   proofs.add_facts(edit check,
     node: first, holds: true,
-    owner: store.none_here,
-    kind: proofs.kept_kind.bound);
+    owner: none,
+    kind: program.kept_kind.bound);
  else_if is_call_of(edit check,
    owner: check.module, found,
    word: "or") then
   proofs.add_facts(edit check,
     node: first, holds: false,
-    owner: store.none_here,
-    kind: proofs.kept_kind.bound);
+    owner: none,
+    kind: program.kept_kind.bound);
  end if
 end function
 
@@ -2633,12 +2635,13 @@ end function
 public function local_name
   takes edit check: program.checker,
   view name: u64 returns u64
- mutable count: u64 = check.typed_count;
+ mutable count: u64 =
+   list_length(
+   items: check.local_types);
  while greater(count, 0) do
   set count to subtract(count, 1);
-  let place: u64 = multiply(count, 2);
   let other: u64 =
-    check.local_types at place otherwise
+    name of check.local_types at count otherwise
    return store.none_here;
   end otherwise
   if program.same_name(edit check,

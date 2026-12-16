@@ -133,28 +133,6 @@ public function put_suffix
    place: kind);
 end function
 
-// The whole token that declares the
-// innermost local named like whole
-// token name, or none_here.
-public function local_named
-  takes edit check: program.checker,
-  view name: u64 returns u64
- mutable count: u64 = check.typed_count;
- while greater(count, 0) do
-  set count to subtract(count, 1);
-  let other: u64 =
-    check.local_types at multiply(count,
-    2) otherwise
-   return store.none_here;
-  end otherwise
-  if program.same_name(edit check,
-    one: name, other) then
-   return other;
-  end if
- end while
- return store.none_here;
-end function
-
 // Whether the local declared at whole
 // token declared is an `edit`
 // parameter, or a list parameter,

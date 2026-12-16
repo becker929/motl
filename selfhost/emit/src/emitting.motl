@@ -629,7 +629,8 @@ function put_function
  set check.module to found.module;
  set out.temps to 0;
  set check.argument_top to 0;
- set check.typed_count to 0;
+ values.typed_back_to(edit check,
+   kept: 0);
  let spot: u64 =
    program.whole_token(edit check,
    place: found.name);
@@ -886,7 +887,8 @@ function put_test
  set check.module to found.module;
  set out.temps to 0;
  set check.argument_top to 0;
- set check.typed_count to 0;
+ values.typed_back_to(edit check,
+   kept: 0);
  set out.has_failure to false;
  set out.result to store.void_type;
  set out.data_failure to false;

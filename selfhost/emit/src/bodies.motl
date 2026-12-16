@@ -33,7 +33,8 @@ public function put_block
   edit out: writing.emitter,
   view found: nodes.node
   recurses block_depth
- let kept: u64 = check.typed_count;
+ let kept: u64 =
+   values.typed_now(edit check);
  set out.indent to add(out.indent, 1);
  mutable statement: nodes.node_id =
    found.first;
@@ -48,7 +49,7 @@ public function put_block
  end while
  set out.indent to
    subtract(out.indent, 1);
- set check.typed_count to kept;
+ values.typed_back_to(edit check, kept);
 end function
 
 // One statement, on its own line.
@@ -543,13 +544,14 @@ function put_count_loop
  writing.end_line(edit check, edit out);
  set out.indent to
    subtract(out.indent, 1);
- let kept: u64 = check.typed_count;
+ let kept: u64 =
+   values.typed_now(edit check);
  values.add_local(edit check, name,
    type);
  put_block(edit check, edit out,
    found: program.node_of(edit check,
    place: found.last));
- set check.typed_count to kept;
+ values.typed_back_to(edit check, kept);
  put_text_line(edit check, edit out,
    text: "}");
 end function
@@ -760,13 +762,14 @@ function put_each_loop
  writing.end_line(edit check, edit out);
  set out.indent to
    subtract(out.indent, 1);
- let kept: u64 = check.typed_count;
+ let kept: u64 =
+   values.typed_now(edit check);
  values.add_local(edit check, name,
    type);
  put_block(edit check, edit out,
    found: program.node_of(edit check,
    place: found.last));
- set check.typed_count to kept;
+ values.typed_back_to(edit check, kept);
  put_text_line(edit check, edit out,
    text: "}");
 end function
@@ -866,7 +869,8 @@ function put_code_block
  let found: nodes.node =
    program.node_of(edit check,
    place: handler);
- let kept: u64 = check.typed_count;
+ let kept: u64 =
+   values.typed_now(edit check);
  if not_equal(found.name,
    nodes.no_token) then
   set out.indent to add(out.indent, 1);
@@ -908,7 +912,7 @@ function put_code_block
  put_block(edit check, edit out,
    found: program.node_of(edit check,
    place: found.first));
- set check.typed_count to kept;
+ values.typed_back_to(edit check, kept);
  put_text_line(edit check, edit out,
    text: "}");
 end function
@@ -1475,7 +1479,8 @@ function put_arm_block
   view found: nodes.node,
   view value: operands.operand,
   view spot: u64 recurses block_depth
- let kept: u64 = check.typed_count;
+ let kept: u64 =
+   values.typed_now(edit check);
  mutable child: nodes.node_id =
    found.first;
  while not_equal(child,
@@ -1494,7 +1499,7 @@ function put_arm_block
  put_block(edit check, edit out,
    found: program.node_of(edit check,
    place: found.last));
- set check.typed_count to kept;
+ values.typed_back_to(edit check, kept);
 end function
 
 // `T v_name = value.d_variant;`: the

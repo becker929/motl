@@ -614,7 +614,7 @@ public function place_of
   view last: nodes.node_id
   returns operand recurses value_depth
  let declared: u64 =
-   naming.local_named(edit check,
+   values.local_name(edit check,
    name: spot);
  if equal(declared,
    store.none_here) then
@@ -945,7 +945,7 @@ public function slice_argument
    equal(found.first, nodes.no_node)));
  if whole then
   let declared: u64 =
-    naming.local_named(edit check,
+    values.local_name(edit check,
     name: spot);
   if equal(
     naming.is_changing_slice(edit check,

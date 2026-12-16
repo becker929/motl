@@ -168,7 +168,8 @@ end function
 // locals, no result, no error choice.
 public function start_unit
   takes edit check: program.checker
- set check.typed_count to 0;
+ values.typed_back_to(edit check,
+   kept: 0);
  set check.result_type to
    store.void_type;
  set check.fails_type to
@@ -292,17 +293,19 @@ function check_block
   view node: nodes.node_id returns bool
   fails program.name_error
   recurses statement_depth
- let kept: u64 = check.typed_count;
+ let kept: u64 =
+   values.typed_now(edit check);
  let found: nodes.node =
    program.node_of(edit check,
    place: node);
  let ends: bool =
    check_statements(edit check,
    first: found.first) otherwise
-  set check.typed_count to kept;
+  values.typed_back_to(edit check,
+    kept);
   fail program.name_error.stopped;
  end otherwise
- set check.typed_count to kept;
+ values.typed_back_to(edit check, kept);
  return ends;
 end function
 
@@ -495,21 +498,19 @@ function keep_facts
  end if
  if equal(type, store.u64_type) then
   proofs.add_bound(edit check,
-    key: make program.range(
-    first: store.none_here,
-    last: store.none_here), node: value,
-    owner: name,
-    kind: proofs.kept_kind.bound);
+    key: none, node: value,
+    owner: some name,
+    kind: program.kept_kind.bound);
  end if
  if equal(type, store.bool_type) then
   proofs.add_facts(edit check,
     node: value, holds: true,
-    owner: name,
-    kind: proofs.kept_kind.when_true);
+    owner: some name,
+    kind: program.kept_kind.when_true);
   proofs.add_facts(edit check,
     node: value, holds: false,
-    owner: name,
-    kind: proofs.kept_kind.when_false);
+    owner: some name,
+    kind: program.kept_kind.when_false);
  end if
 end function
 
@@ -1296,8 +1297,8 @@ function add_condition
   view node: nodes.node_id,
   view holds: bool
  proofs.add_facts(edit check, node,
-   holds, owner: store.none_here,
-   kind: proofs.kept_kind.bound);
+   holds, owner: none,
+   kind: program.kept_kind.bound);
 end function
 
 // The condition of an `if` or a
@@ -1385,7 +1386,8 @@ function check_loop
  end if
  errors.flush(
    edit check) otherwise fail;
- let kept: u64 = check.typed_count;
+ let kept: u64 =
+   values.typed_now(edit check);
  let name: u64 =
    program.whole_token(edit check,
    place: found.name);
@@ -1395,20 +1397,23 @@ function check_loop
    proofs.end_now(edit check);
  if equal(next.kind,
    nodes.node_kind.for_until) then
+  let key: program.range =
+    make program.range(first: name,
+    last: name);
   proofs.add_bound(edit check,
-    key: make program.range(first: name,
-    last: name), node: next.first,
-    owner: store.none_here,
-    kind: proofs.kept_kind.bound);
+    key: some key, node: next.first,
+    owner: none,
+    kind: program.kept_kind.bound);
  end if
  check_loop_block(edit check,
    node: block) otherwise
-  set check.typed_count to kept;
+  values.typed_back_to(edit check,
+    kept);
   fail program.name_error.stopped;
  end otherwise
  proofs.restore(edit check,
    place: proven);
- set check.typed_count to kept;
+ values.typed_back_to(edit check, kept);
 end function
 
 // `together`: each call is a statement
@@ -2039,17 +2044,19 @@ function check_arm
  arms.check_binding(edit check, found,
    name: here, type,
    data) otherwise fail;
- let kept: u64 = check.typed_count;
+ let kept: u64 =
+   values.typed_now(edit check);
  values.add_local(edit check,
    name: program.whole_token(edit check,
    place: here.start), type: data);
  let ends: bool =
    check_block(edit check,
    node: here.next) otherwise
-  set check.typed_count to kept;
+  values.typed_back_to(edit check,
+    kept);
   fail program.name_error.stopped;
  end otherwise
- set check.typed_count to kept;
+ values.typed_back_to(edit check, kept);
  return ends;
 end function
 

@@ -50,7 +50,8 @@ end struct
 public function check_cycles
   takes edit check: program.checker
   fails program.name_error
- set check.typed_count to 0;
+ values.typed_back_to(edit check,
+   kept: 0);
  let found: graph = layout(edit check);
  if greater(found.end_place,
    length(

@@ -78,21 +78,12 @@ public function check_modules
    count: tree_size) otherwise
   exit(code: 2);
  end otherwise
- mutable local_types: slice of u64 =
-   region_take(edit memory,
-   count: room) otherwise
-  exit(code: 2);
- end otherwise
- mutable proofs: slice of u64 =
-   region_take(edit memory,
-   count: multiply(room, 5)) otherwise
-  exit(code: 2);
- end otherwise
- mutable kept: slice of u64 =
-   region_take(edit memory,
-   count: multiply(room, 6)) otherwise
-  exit(code: 2);
- end otherwise
+ mutable local_types: list of program.typed_local =
+   list_create(edit memory);
+ mutable proofs: list of program.proof =
+   list_create(edit memory);
+ mutable kept: list of program.kept_proof =
+   list_create(edit memory);
  mutable walk: slice of u64 =
    region_take(edit memory,
    count: multiply(room, 8)) otherwise
@@ -147,14 +138,12 @@ public function check_modules
    key: program.none_here, rank: 0,
    line: 0, column: 0), edit type_list,
    edit node_types, edit local_types,
-   typed_count: 0, result_type: 0,
-   fails_type: 0, failure_type: 0,
-   loop_count: 0,
+   result_type: 0, fails_type: 0,
+   failure_type: 0, loop_count: 0,
    main_wanted: and(
    or(is_check_flag(), is_c_flag()),
    runs(read)), constant_value: false,
-   edit proofs, proof_count: 0,
-   edit kept, kept_count: 0,
+   edit proofs, edit kept,
    handled_path: program.none_here,
    index_handled: false, edit walk,
    walk_top: 0, edit slice_roots,

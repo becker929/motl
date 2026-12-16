@@ -336,6 +336,46 @@ public struct type_entry
  inner: u64
 end struct
 
+// What a `let` keeps (types.proofs):
+// what its value bounds, or what its
+// condition says when true or false.
+public choice kept_kind
+ bound
+ when_true
+ when_false
+end choice
+
+// A proof that an index is less than a
+// bound (SPEC.md section 7.3): the
+// tokens that name the index; those
+// that write the path whose length
+// bounds it, if one does; and the
+// bound as a number, if it is one. A
+// bound a `let` keeps has no index
+// until it is used.
+public struct proof
+ index: optional range
+ values: optional range
+ bound: optional u64
+end struct
+
+// A proof a `let` keeps for later: the
+// whole token that names the local,
+// what kind it is, and the proof.
+public struct kept_proof
+ owner: u64
+ kind: kept_kind
+ proof: proof
+end struct
+
+// A local the type checks know: the
+// whole token that names it, and its
+// type.
+public struct typed_local
+ name: u64
+ type: u64
+end struct
+
 public struct checker
  text: slice of u8
  tokens: slice of lexer.token
@@ -363,18 +403,15 @@ public struct checker
  problem: error
  edit type_list: list of type_entry
  edit node_types: slice of u64
- edit local_types: slice of u64
- typed_count: u64
+ edit local_types: list of typed_local
  result_type: u64
  fails_type: u64
  failure_type: u64
  loop_count: u64
  main_wanted: bool
  constant_value: bool
- edit proofs: slice of u64
- proof_count: u64
- edit kept: slice of u64
- kept_count: u64
+ edit proofs: list of proof
+ edit kept: list of kept_proof
  handled_path: u64
  index_handled: bool
  edit walk: slice of u64
