@@ -343,8 +343,8 @@ function take_error
  let found: program.error =
    error.problem;
  set error.problem to make program.error(
-   key: program.none_here, rank: 0,
-   line: 0, column: 0);
+   key: none, rank: 0, line: 0,
+   column: 0);
  list_shorten(edit items: error.out,
    length: 0);
  return found;
@@ -453,7 +453,8 @@ end function
 // ranked first.
 function constant_start
   takes view source: program.source_part,
-  view item: program.item, view key: u64
+  view item: program.item,
+  view key: optional u64
   returns program.error
  let found: nodes.node =
    program.node_of(source,
@@ -566,13 +567,16 @@ end function
 // Whether the error key, by its line
 // in texts.messages, is in list: the
 // whole key, or its code before the
-// dot.
+// dot. No error has no code.
 function has_code
-  takes view key: u64,
+  takes view key: optional u64,
   view entries: slice of u8 returns bool
+ let line: u64 = key otherwise
+  return false;
+ end otherwise
  let first: u64 =
    words.line_start(
-   lines: texts.messages, place: key);
+   lines: texts.messages, place: line);
  let last: u64 =
    words.key_end(lines: texts.messages,
    start: first);

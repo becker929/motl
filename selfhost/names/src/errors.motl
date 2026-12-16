@@ -233,8 +233,7 @@ function is_before
   takes view first: program.error,
   view line: u64, view column: u64,
   view rank: u64 returns bool
- if equal(first.key,
-   program.none_here) then
+ if not(is_some(value: first.key)) then
   return true;
  end if
  if not_equal(line, first.line) then
@@ -276,7 +275,7 @@ public function report_at
   return;
  end if
  set error.problem to make program.error(
-   key: index, rank, line, column);
+   key: some index, rank, line, column);
  write_error(source, edit error,
    in_settings: false);
 end function
@@ -291,8 +290,9 @@ public function stop_in_settings
   fails program.name_error
  let index: u64 = key_index(key);
  set error.problem to make program.error(
-   key: index, rank: rank_of(index),
-   line: 1, column: 1);
+   key: some index,
+   rank: rank_of(index), line: 1,
+   column: 1);
  write_error(source, edit error,
    in_settings: true);
  flush(error) otherwise fail;
@@ -303,8 +303,8 @@ end function
 public function flush
   takes view error: program.error_part
   fails program.name_error
- if not_equal(error.problem.key,
-   program.none_here) then
+ if is_some(
+   value: error.problem.key) then
   fail program.name_error.stopped;
  end if
 end function
@@ -372,7 +372,10 @@ function write_error
   view in_settings: bool
  list_shorten(edit items: error.out,
    length: 0);
- let key: u64 = error.problem.key;
+ let key: u64 =
+   error.problem.key otherwise
+  trap(reason: "no error to write");
+ end otherwise
  let first: u64 =
    words.line_start(
    lines: texts.messages, place: key);

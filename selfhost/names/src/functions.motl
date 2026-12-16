@@ -195,7 +195,7 @@ function check_unused
  for place in 0 until list_length(
    items: names.locals) do
   let found: program.local =
-    locals.local_at(names, place);
+    names.locals at place;
   check_local(source, names, edit error,
     found) otherwise fail;
  end for

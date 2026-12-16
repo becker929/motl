@@ -269,13 +269,12 @@ public function holds_slice
    program.type_form.struct_form) then
   return false;
  end if
- if equal(entry.item,
-   program.none_here) then
+ let item: u64 = entry.item otherwise
   return false;
- end if
+ end otherwise
  return views.is_holder(source, names,
    type: typing.of_item(names,
-   place: entry.item));
+   place: item));
 end function
 
 // The calls inside the target of a
@@ -495,7 +494,8 @@ function check_handle_source
    program.node_of(source,
    place: found.first);
  mutable type: u64 =
-   values.noted(source, types, node);
+   values.noted_type(source, types,
+   node);
  if is_resolved(source, names, types,
    callee) then
   let result: u64 =
@@ -504,9 +504,6 @@ function check_handle_source
   if equal(result, store.void_type) then
    set type to result;
   end if
- end if
- if equal(type, program.none_here) then
-  return;
  end if
  if equal(type, store.unknown) then
   return;
@@ -727,7 +724,8 @@ function check_call
    callee)) then
   if alone then
    let type: u64 =
-     values.noted(source, types, node);
+     values.noted_type(source, types,
+     node);
    if not_equal(type,
      store.unknown) then
     report_call(source, edit error,
@@ -755,17 +753,17 @@ function check_call
  let result: u64 =
    result_of(source, names, edit types,
    node, callee);
- mutable failure_type: u64 =
+ let failed: optional u64 =
    values.failure_of(source, names,
    edit types, node);
- if equal(failure_type,
-   store.unknown) then
-  set failure_type to program.none_here;
- end if
+ let failure_type: u64 =
+   store.or_unknown(type: failed);
+ let fallible: bool =
+   not_equal(failure_type,
+   store.unknown);
  let void: bool =
    equal(result, store.void_type);
- if not_equal(failure_type,
-   program.none_here) then
+ if fallible then
   if top then
    if not(handled) then
     errors.clear(edit error);
@@ -834,8 +832,7 @@ function check_call
   with_result(source, names, types,
     edit error, callee, result,
     key: "unused_result.handle");
- else_if not_equal(failure_type,
-   program.none_here) then
+ else_if fallible then
   with_result(source, names, types,
     edit error, callee, result,
     key: "unused_result.fallible");
@@ -1119,12 +1116,8 @@ function result_of
     run) then
    return store.void_type;
   end if
-  let type: u64 =
-    values.noted(source, types, node);
-  if equal(type, program.none_here) then
-   return store.unknown;
-  end if
-  return type;
+  return values.noted_type(source,
+    types, node);
  end otherwise
  let owner: program.item =
    program.item_at(names, place: item);

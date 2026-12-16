@@ -27,13 +27,15 @@ use unknown;
 use views;
 
 // How deep expressions go, in calls of
-// the functions below: at most four for
+// the functions below: at most five for
 // each
 // level of nesting the parser allows
 // (front's reader.most_level, 200),
 // and a level more. Measured on the
-// corpus/run/v13_nesting_* programs.
-constant expression_depth: u64 = 804;
+// corpus/run/v13_nesting_* programs
+// and on names it doesn't know, as in
+// corpus/fail/v13_nesting_unknown_index.
+constant expression_depth: u64 = 1_005;
 
 // A choice and the node of the part of
 // a path that names its variant.
@@ -125,7 +127,9 @@ function path_value
  rows.print_local(source, names,
    name: root, place: local);
  let held: program.local =
-   locals.local_at(names, place: local);
+   names.locals at local otherwise
+  trap(reason: "no visible local");
+ end otherwise
  return parts(source, edit names,
    edit error, first: found.first,
    type: held.type);
@@ -918,7 +922,9 @@ public function target_of
    edit error, root: local,
    place: found.start);
  let held: program.local =
-   locals.local_at(names, place: local);
+   names.locals at local otherwise
+  trap(reason: "no visible local");
+ end otherwise
  if can_change(source, names,
    edit error, found, held) then
   views.changed(source, names,
@@ -1454,7 +1460,9 @@ function changes
   return;
  end otherwise
  let held: program.local =
-   locals.local_at(names, place: local);
+   names.locals at local otherwise
+  trap(reason: "no visible local");
+ end otherwise
  if not(
    changeable(source, held, mode,
    value)) then

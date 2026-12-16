@@ -84,7 +84,9 @@ public function print_local
  end if
  print_name(source, place: name);
  let found: program.local =
-   locals.local_at(names, place);
+   names.locals at place otherwise
+  trap(reason: "no local to print");
+ end otherwise
  let declared: lexer.token =
    program.token_at(source,
    place: found.name);

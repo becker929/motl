@@ -50,9 +50,21 @@ public function start
    length: 0);
  list_shorten(edit items: proven.kept,
    length: 0);
- set proven.handled_path to
-   program.none_here;
+ set proven.handled_path to none;
  set proven.index_handled to false;
+end function
+
+// Whether a handler covers the path
+// that starts at token first.
+public function is_handled
+  takes view proven: program.proof_part,
+  view first: nodes.token_id
+  returns bool
+ let path: nodes.token_id =
+   proven.handled_path otherwise
+  return false;
+ end otherwise
+ return equal(path, first);
 end function
 
 // Adds a proof: in force, or kept with
@@ -647,12 +659,14 @@ function add_one_bound
  end if
  let here: program.module =
    program.current(source);
- let type: u64 =
+ let kept: optional u64 =
    types.node_types at add(here.nodes,
    convert value to u64) otherwise
   trap(
     reason: "the node types have no such node");
  end otherwise
+ let type: u64 =
+   store.or_unknown(type: kept);
  mutable bound: optional u64 = none;
  if store.is_form(types, type,
    form: program.type_form.array_form)

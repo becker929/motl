@@ -70,7 +70,7 @@ public function nothing
  return make program.operand(
    kind: program.operand_kind.empty_operand,
    count: 0, place: 0,
-   type: store.void_type);
+   type: some store.void_type);
 end function
 
 // The type the types found for the
@@ -79,8 +79,20 @@ public function type_at
   takes view source: program.source_part,
   view types: program.type_part,
   view node: nodes.node_id returns u64
- return values.noted(source, types,
+ return values.noted_type(source, types,
    node);
+end function
+
+// The type of operand found: it is one
+// of MotL's, not a temporary of C
+// alone.
+public function type_of_operand
+  takes view found: program.operand
+  returns u64
+ let type: u64 = found.type otherwise
+  trap(reason: "an operand of C alone");
+ end otherwise
+ return type;
 end function
 
 // Adds operand found to the functions.
@@ -171,7 +183,7 @@ public function put_operand_in
    put_literal_in(source, types,
      edit output, edit out, where,
      node: truncate found.place to nodes.node_id,
-     type: found.type);
+     type: type_of_operand(found));
   when program.operand_kind.text_operand
     then
    writing.put_scratch(edit output,
@@ -251,7 +263,8 @@ public function begin_temp
    where, bytes: " = ");
  return make program.operand(
    kind: program.operand_kind.temp_operand,
-   count: out.temps, place: 0, type);
+   count: out.temps, place: 0,
+   type: some type);
 end function
 
 // Ends a line with `;`.
@@ -563,7 +576,8 @@ public function put_value
    return make program.operand(
      kind: program.operand_kind.literal_operand,
      count: 0,
-     place: convert node to u64, type);
+     place: convert node to u64,
+     type: some type);
   when nodes.node_kind.truth then
    let token: lexer.token =
      program.token_of(source,
@@ -574,7 +588,8 @@ public function put_value
    return make program.operand(
      kind: program.operand_kind.truth_operand,
      count: naming.bit(value: truth),
-     place: 0, type: store.bool_type);
+     place: 0,
+     type: some store.bool_type);
   when nodes.node_kind.path then
    return path_value(edit source, names,
      edit types, edit output, edit out,
@@ -601,7 +616,8 @@ public function put_value
     return make program.operand(
       kind: program.operand_kind.literal_operand,
       count: 0,
-      place: convert node to u64, type);
+      place: convert node to u64,
+      type: some type);
    end if
    return put_call(edit source, names,
      edit types, edit output, edit out,
@@ -625,6 +641,17 @@ end function
 // and a level more. Measured on the
 // corpus/run/v13_nesting_* programs.
 constant value_depth: u64 = 1_005;
+
+// How deep has_call goes, in calls: two
+// for each level of nesting, as a value
+// and its argument are each a node, and
+// a level more.
+constant node_depth: u64 = 402;
+
+// How deep is_zero goes, in calls: one
+// for each level of nesting, a `fill`
+// in a `fill`, and a level more.
+constant fill_depth: u64 = 201;
 
 // A path: a local, then its index
 // parts, each checked against the
@@ -670,13 +697,13 @@ public function place_of
    make program.operand(
    kind: program.operand_kind.local_operand,
    count: 0, place: spot,
-   type: root_type);
+   type: some root_type);
  if c_types.is_pointer(source, names,
    types, declared) then
   set now to make program.operand(
     kind: program.operand_kind.pointer_operand,
     count: 0, place: spot,
-    type: root_type);
+    type: some root_type);
  end if
  mutable part: nodes.node_id =
    found.first;
@@ -726,9 +753,10 @@ function index_of
    node: index);
  let element: u64 =
    store.part_of(types,
-   type: base.type);
+   type: type_of_operand(found: base));
  let is_array: bool =
-   store.is_form(types, type: base.type,
+   store.is_form(types,
+   type: type_of_operand(found: base),
    form: program.type_form.array_form);
  let checked: program.operand =
    begin_temp(source, names, edit types,
@@ -745,7 +773,7 @@ function index_of
  if is_array then
   let size: u64 =
     store.size_of(types,
-    type: base.type);
+    type: type_of_operand(found: base));
   put_operand(source, types,
     edit output, edit out,
     found: count_of(count: size));
@@ -776,7 +804,7 @@ function index_of
  put_text(edit output, edit out,
    bytes: "]");
  return text_from(output, first,
-   type: element);
+   type: some element);
 end function
 
 // The pointer and the length of a slice
@@ -811,7 +839,7 @@ public function parts_of
     begin_temp_written(source,
     edit output, edit out,
     ctype: "const uint8_t *",
-    type: program.none_here);
+    type: none);
   writing.put(edit output, edit out,
     where: writing.part.body_part,
     bytes: "motl_text(");
@@ -846,28 +874,29 @@ public function parts_of
    put_value(edit source, names,
    edit types, edit output, edit out,
    node);
+ let value_type: u64 =
+   type_of_operand(found: value);
  let is_array: bool =
    store.is_form(types,
-   type: value.type,
+   type: value_type,
    form: program.type_form.array_form);
  if is_array then
   return make slice_parts(
     pointer: text_after(source, types,
     edit output, edit out, found: value,
-    bytes: ".e",
-    type: program.none_here),
+    bytes: ".e", type: none),
     count: count_of(
     count: store.size_of(types,
-    type: value.type)));
+    type: value_type)));
  end if
  return make slice_parts(
    pointer: text_after(source, types,
    edit output, edit out, found: value,
-   bytes: ".p",
-   type: program.none_here),
+   bytes: ".p", type: none),
    count: text_after(source, types,
    edit output, edit out, found: value,
-   bytes: ".n", type: store.u64_type));
+   bytes: ".n",
+   type: some store.u64_type));
 end function
 
 // `path from low until high`: the
@@ -909,7 +938,8 @@ function range_parts
     value: high_value, spot);
  end if
  let is_array: bool =
-   store.is_form(types, type: base.type,
+   store.is_form(types,
+   type: type_of_operand(found: base),
    form: program.type_form.array_form);
  let start: program.operand =
    begin_temp(source, names, edit types,
@@ -931,7 +961,7 @@ function range_parts
  if is_array then
   let size: u64 =
     store.size_of(types,
-    type: base.type);
+    type: type_of_operand(found: base));
   put_operand(source, types,
     edit output, edit out,
     found: count_of(count: size));
@@ -978,7 +1008,7 @@ function range_parts
    edit output, edit out, found: start);
  return make slice_parts(
    pointer: text_from(output, first,
-   type: program.none_here), count);
+   type: none), count);
 end function
 
 // A slice argument as the struct a
@@ -1023,7 +1053,8 @@ public function slice_argument
     types, local), changing) then
    return make program.operand(
      kind: program.operand_kind.local_operand,
-     count: 0, place: spot, type);
+     count: 0, place: spot,
+     type: some type);
   end if
  end if
  let parts: slice_parts =
@@ -1080,7 +1111,7 @@ function begin_temp_slice
  return make program.operand(
    kind: program.operand_kind.temp_operand,
    count: numbered, place: 0,
-   type: store.slice_of(edit types,
+   type: some store.slice_of(edit types,
    element));
 end function
 
@@ -1529,7 +1560,7 @@ function built_in_call
     value: text_after(source, types,
     edit output, edit out, found: held,
     bytes: ".has",
-    type: store.bool_type), spot);
+    type: some store.bool_type), spot);
  end if
  if word_is(source, place: spot,
    word: "print_bytes") then
@@ -1711,8 +1742,7 @@ function runtime_call
   let code: program.operand =
     begin_temp_written(source,
     edit output, edit out,
-    ctype: "uint32_t",
-    type: program.none_here);
+    ctype: "uint32_t", type: none);
   put_runtime_call(source, types,
     edit output, edit out, spot,
     entries);
@@ -1841,8 +1871,10 @@ function length_of
    put_value(edit source, names,
    edit types, edit output, edit out,
    node: argument.first);
+ let value_type: u64 =
+   type_of_operand(found: value);
  if store.is_form(types,
-   type: value.type,
+   type: value_type,
    form: program.type_form.array_form)
    then
   writing.begin_line(source,
@@ -1856,14 +1888,15 @@ function length_of
   end_statement(edit output, edit out);
   return count_of(
     count: store.size_of(types,
-    type: value.type));
+    type: value_type));
  end if
  return temp_of(source, names,
    edit types, edit output, edit out,
    type: store.u64_type,
    value: text_after(source, types,
    edit output, edit out, found: value,
-   bytes: ".n", type: store.u64_type),
+   bytes: ".n",
+   type: some store.u64_type),
    spot: program.whole_token(source,
    place: found.start));
 end function
@@ -2009,7 +2042,7 @@ end function
 function is_zero
   takes view source: program.source_part,
   view node: nodes.node_id returns bool
-  recurses value_depth
+  recurses fill_depth
  let found: nodes.node =
    program.node_of(source, place: node);
  let token: lexer.token =
@@ -2800,7 +2833,7 @@ end function
 public function has_call
   takes view source: program.source_part,
   view node: nodes.node_id returns bool
-  recurses value_depth
+  recurses node_depth
  if equal(node, nodes.no_node) then
   return false;
  end if
@@ -2852,7 +2885,8 @@ end function
 // scratch part, of type.
 public function text_from
   takes view output: program.output_part,
-  view first: u64, view type: u64
+  view first: u64,
+  view type: optional u64
   returns program.operand
  return make program.operand(
    kind: program.operand_kind.text_operand,
@@ -2895,7 +2929,8 @@ public function text_after
   edit out: writing.emitter,
   view found: program.operand,
   view bytes: slice of u8,
-  view type: u64 returns program.operand
+  view type: optional u64
+  returns program.operand
  let first: u64 = text_start(output);
  put_text_operand(source, types,
    edit output, edit out, found);
@@ -2910,7 +2945,7 @@ public function count_of
  return make program.operand(
    kind: program.operand_kind.count_operand,
    count, place: 0,
-   type: store.u64_type);
+   type: some store.u64_type);
 end function
 
 // Whether found is written starting
@@ -2935,7 +2970,8 @@ public function starts_plain
   when program.operand_kind.literal_operand
     then
    return store.has_kind(types,
-     type: found.type, kind: 7);
+     type: type_of_operand(found),
+     kind: 7);
   else
  end match
  return false;
@@ -2949,7 +2985,8 @@ public function begin_temp_written
   edit output: program.output_part,
   edit out: writing.emitter,
   view ctype: slice of u8,
-  view type: u64 returns program.operand
+  view type: optional u64
+  returns program.operand
  let where: writing.part =
    writing.part.body_part;
  set out.temps to add(out.temps, 1);
@@ -3168,7 +3205,7 @@ function converted
     edit out, text: "}");
   return make program.operand(
     kind: raw.kind, count: raw.count,
-    place: raw.place, type);
+    place: raw.place, type: some type);
  end if
  let made: program.operand =
    begin_temp(source, names, edit types,
@@ -3248,7 +3285,7 @@ public function begin_temp_pointer
  return make program.operand(
    kind: program.operand_kind.temp_operand,
    count: numbered, place: 0,
-   type: program.none_here);
+   type: none);
 end function
 
 // The mode of parameter place: 0 for
@@ -3288,8 +3325,8 @@ public function mode_at
  return 0;
 end function
 
-// The type of parameter place, or
-// none_here.
+// The type of parameter place: the
+// types checked that the call has it.
 public function type_of_parameter
   takes view source: program.source_part,
   view names: program.name_part,
@@ -3302,7 +3339,7 @@ public function type_of_parameter
  let here: nodes.node =
    parameter_node(source, names, header,
    place) otherwise
-  return program.none_here;
+  trap(reason: "no such parameter");
  end otherwise
  return written.full_type(source, names,
    edit types, owner: found.module,
@@ -3507,10 +3544,11 @@ function field_of
   view found: nodes.node, view spot: u64
   returns program.operand
  let message: bool =
-   equal(base.type, store.message_type);
+   equal(type_of_operand(found: base),
+   store.message_type);
  let own: bool =
    c_types.is_own_struct(types,
-   type: base.type);
+   type: type_of_operand(found: base));
  if and(not(message), not(own)) then
   writing.miss(edit out,
     what: writing.gap.value_gap, spot);
@@ -3521,7 +3559,9 @@ function field_of
    place: found.start);
  let field_type: u64 =
    written.field_type(source, names,
-   edit types, type: base.type, name);
+   edit types,
+   type: type_of_operand(found: base),
+   name);
  // A list field points to the list
  // (SPEC.md section 14.2).
  let listed: bool =
@@ -3552,7 +3592,7 @@ function field_of
     bytes: ")");
  end if
  return text_from(output, first,
-   type: field_type);
+   type: some field_type);
 end function
 
 // `make name(...)` of a struct: each
@@ -3801,8 +3841,8 @@ function item_value
    item);
  mutable now: program.operand =
    text_from(output, first,
-   type: values.constant_type(source,
-   names, edit types, item));
+   type: some values.constant_type(
+   source, names, edit types, item));
  while not_equal(rest, last) do
   let here: nodes.node =
     program.node_of(source,
@@ -3880,7 +3920,8 @@ function variant_value
    value: place);
  put_text(edit output, edit out,
    bytes: ")");
- return text_from(output, first, type);
+ return text_from(output, first,
+   type: some type);
 end function
 
 // The place among choice item's
@@ -3969,8 +4010,7 @@ function failing_call
  let code: program.operand =
    begin_temp_written(source,
    edit output, edit out,
-   ctype: "uint32_t",
-   type: program.none_here);
+   ctype: "uint32_t", type: none);
  naming.put_name(source, names,
    edit output, edit out,
    where: writing.part.body_part, item);
@@ -4076,7 +4116,8 @@ public function put_arm_value
     found: make program.operand(
     kind: program.operand_kind.literal_operand,
     count: 0,
-    place: convert node to u64, type));
+    place: convert node to u64,
+    type: some type));
   return;
  end if
  if c_types.has_data(source, names,
@@ -4238,7 +4279,7 @@ function built_in_variant
    bytes: ")");
  return text_from(output,
    first: first_byte,
-   type: store.built_in_choice(
+   type: some store.built_in_choice(
    index: which_choice));
 end function
 
@@ -4249,15 +4290,15 @@ function variant_count
   view types: program.type_part,
   view type: u64 returns u64
  let item: u64 =
-   c_types.item_of(types, type);
- if equal(item, program.none_here) then
+   c_types.item_of(types,
+   type) otherwise
   let count: u64 =
     language.variant_counts at store.choice_index(
     type) otherwise
    return 0;
   end otherwise
   return count;
- end if
+ end otherwise
  let found: program.item =
    program.item_at(names, place: item);
  let node: nodes.node =
@@ -4320,8 +4361,7 @@ function taken_slice
  let raw: program.operand =
    begin_temp_written(source,
    edit output, edit out,
-   ctype: "void *",
-   type: program.none_here);
+   ctype: "void *", type: none);
  writing.put(edit output, edit out,
    where: writing.part.body_part,
    bytes: "0");
@@ -4329,8 +4369,7 @@ function taken_slice
  let code: program.operand =
    begin_temp_written(source,
    edit output, edit out,
-   ctype: "uint32_t",
-   type: program.none_here);
+   ctype: "uint32_t", type: none);
  writing.put(edit output, edit out,
    where: writing.part.body_part,
    bytes: "motl_region_take(");
@@ -4501,7 +4540,7 @@ function list_add_call
    node: second.first);
  let element: u64 =
    store.inner_of(types,
-   type: items.type);
+   type: type_of_operand(found: items));
  let held: program.operand =
    temp_of(source, names, edit types,
    edit output, edit out, type: element,
@@ -4509,8 +4548,7 @@ function list_add_call
  let moved: program.operand =
    begin_temp_written(source,
    edit output, edit out,
-   ctype: "void *",
-   type: program.none_here);
+   ctype: "void *", type: none);
  writing.put(edit output, edit out,
    where: writing.part.body_part,
    bytes: "0");
@@ -4518,8 +4556,7 @@ function list_add_call
  let code: program.operand =
    begin_temp_written(source,
    edit output, edit out,
-   ctype: "uint32_t",
-   type: program.none_here);
+   ctype: "uint32_t", type: none);
  writing.put(edit output, edit out,
    where: writing.part.body_part,
    bytes: "motl_list_add(");
@@ -5242,7 +5279,7 @@ function depth_argument
     bytes: "UINT32_C(0)");
  end if
  return text_from(output, first,
-   type: program.none_here);
+   type: none);
 end function
 
 // `queue_create` and `table_create`:
@@ -5281,8 +5318,7 @@ function created
  let code: program.operand =
    begin_temp_written(source,
    edit output, edit out,
-   ctype: "uint32_t",
-   type: program.none_here);
+   ctype: "uint32_t", type: none);
  if is_queue then
   writing.put(edit output, edit out,
     where: writing.part.body_part,
@@ -5374,8 +5410,7 @@ function stored
  let code: program.operand =
    begin_temp_written(source,
    edit output, edit out,
-   ctype: "uint32_t",
-   type: program.none_here);
+   ctype: "uint32_t", type: none);
  if is_queue then
   writing.put(edit output, edit out,
     where: writing.part.body_part,

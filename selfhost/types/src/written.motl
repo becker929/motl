@@ -183,17 +183,21 @@ public function item_full
   else
  end match
  let base: u64 =
-   base_kind(source, found);
+   base_kind(source, found) otherwise
+  return store.unknown;
+ end otherwise
  return store.item_type(edit types,
    form: program.type_form.number_form,
    item: place, base);
 end function
 
 // The kind of integer the number type
-// found is made on.
+// found is made on, if its base is an
+// integer type (else number_base).
 function base_kind
   takes view source: program.source_part,
-  view found: program.item returns u64
+  view found: program.item
+  returns optional u64
  let item_node: nodes.node =
    named.node_of(source,
    owner: found.module,
@@ -211,9 +215,9 @@ function base_kind
    text: source.text, first: run.first,
    last: run.last);
  if equal(kind, words.missing) then
-  return program.none_here;
+  return none;
  end if
- return kind;
+ return some kind;
 end function
 
 // The module and first field node of
@@ -227,11 +231,16 @@ public function first_field
   view type: u64 returns program.range
  let found: program.type_entry =
    store.entry_of(types, type);
+ let no_fields: program.range =
+   make program.range(first: 0,
+   last: convert nodes.no_node to u64);
+ let place: u64 = found.item otherwise
+  return no_fields;
+ end otherwise
  if equal(found.form,
    program.type_form.data) then
   let owner_choice: program.item =
-    program.item_at(names,
-    place: found.item);
+    program.item_at(names, place);
   let variant: nodes.node =
     named.node_of(source,
     owner: owner_choice.module,
@@ -240,23 +249,15 @@ public function first_field
     first: owner_choice.module,
     last: convert variant.first to u64);
  end if
- let no_fields: program.range =
-   make program.range(first: 0,
-   last: convert nodes.no_node to u64);
  if not_equal(found.form,
    program.type_form.struct_form) then
   return no_fields;
  end if
- if equal(found.item,
-   program.none_here) then
-  return no_fields;
- end if
  let item: program.item =
-   program.item_at(names,
-   place: found.item);
+   program.item_at(names, place);
  let item_node: nodes.node =
    named.item_node(source, names,
-   place: found.item);
+   place);
  return make program.range(
    first: item.module,
    last: convert item_node.first to u64);

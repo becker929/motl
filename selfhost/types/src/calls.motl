@@ -19,24 +19,25 @@ use type_text;
 use written;
 
 // Where the entry of the built-in named
-// like run starts in built_in_calls, or
-// none_here. An entry is a line: the
+// like run starts in built_in_calls, if
+// it has one. An entry is a line: the
 // name, `: `, then its parts, with `|`
 // between.
 public function call_entry
   takes view source: program.source_part,
-  view run: program.range returns u64
+  view run: program.range
+  returns optional u64
  let entries: slice of u8 =
    built_ins.built_in_calls;
  mutable start: u64 = 0;
  while less(start,
    length(values: entries)) do
   if name_at(source, start, run) then
-   return start;
+   return some start;
   end if
   set start to entry_after(start);
  end while
- return program.none_here;
+ return none;
 end function
 
 // Whether the entry at start is named
@@ -850,17 +851,47 @@ function built_in_label_fits
  return false;
 end function
 
-// A call and what it calls: a function
-// item, or a built-in by its entry in
+// What a call calls: a function item,
+// or a built-in by its entry in
 // built_ins.built_in_calls and in
-// built_ins.built_in_forms. What it
-// doesn't call is none_here.
+// built_ins.built_in_forms.
+public choice call_target
+ user_function with item: u64
+ built_in with entry: u64, form: u64
+end choice
+
+// A call and what it calls.
 public struct called
  call: nodes.node
- item: u64
- entry: u64
- form: u64
+ target: call_target
 end struct
+
+// The function item who calls, if it
+// calls one.
+public function item_of
+  takes view who: called
+  returns optional u64
+ match who.target
+  when call_target.user_function as found
+    then
+   return some found.item;
+  else
+ end match
+ return none;
+end function
+
+// The entry in built_ins.built_in_forms
+// of the built-in who calls.
+public function form_of
+  takes view who: called returns u64
+ match who.target
+  when call_target.built_in as found
+    then
+   return found.form;
+  else
+ end match
+ trap(reason: "a form of no built-in");
+end function
 
 // Adds the value name: count in digits.
 function put_count_digits
@@ -881,16 +912,19 @@ public function put_called_signature
   edit types: program.type_part,
   edit error: program.error_part,
   view who: called
- if not_equal(who.item,
-   program.none_here) then
-  put_user_signature(source, names,
-    edit types, edit error,
-    callee: callee_of(source,
-    found: who.call), item: who.item);
-  return;
- end if
- put_built_in_signature(edit error,
-   start: who.entry);
+ match who.target
+  when call_target.user_function as found
+    then
+   put_user_signature(source, names,
+     edit types, edit error,
+     callee: callee_of(source,
+     found: who.call),
+     item: found.item);
+  when call_target.built_in as found
+    then
+   put_built_in_signature(edit error,
+     start: found.entry);
+ end match
 end function
 
 // Adds the value `name`: the callee of
@@ -954,17 +988,15 @@ public function parameter_mode
   view names: program.name_part,
   view who: called, view place: u64
   returns lexer.keyword
- if equal(who.item,
-   program.none_here) then
+ let item: u64 = item_of(who) otherwise
   return forms.parameter_mode(
-    entry: who.form, place);
- end if
+    entry: form_of(who), place);
+ end otherwise
  let owner: program.item =
-   program.item_at(names,
-   place: who.item);
+   program.item_at(names, place: item);
  let item_node: nodes.node =
    named.item_node(source, names,
-   place: who.item);
+   place: item);
  mutable count: u64 = 0;
  mutable child: nodes.node_id =
    item_node.first;
@@ -1254,16 +1286,14 @@ function put_parameter_text
   view names: program.name_part,
   edit error: program.error_part,
   view who: called, view place: u64
- if equal(who.item,
-   program.none_here) then
+ let item: u64 = item_of(who) otherwise
   return;
- end if
+ end otherwise
  let owner: program.item =
-   program.item_at(names,
-   place: who.item);
+   program.item_at(names, place: item);
  let item_node: nodes.node =
    named.item_node(source, names,
-   place: who.item);
+   place: item);
  mutable count: u64 = 0;
  mutable child: nodes.node_id =
    item_node.first;
