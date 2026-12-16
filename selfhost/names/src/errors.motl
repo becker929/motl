@@ -13,7 +13,7 @@
 // reported (SPEC.md section 11.1).
 use front.lexer;
 use front.nodes;
-use front.words;
+use helpers.words;
 use program;
 use texts;
 
@@ -171,13 +171,26 @@ public function put_number
  end_value(edit check);
 end function
 
-// The place of key in texts.keys.
+// The place of key in texts.messages.
+// A key with no text there is a bug of
+// this program: it says which key, and
+// traps.
 function key_index
   takes view key: slice of u8
   returns u64
- return words.find_word(
-   list: texts.keys, text: key,
-   first: 0, last: length(values: key));
+ let index: u64 =
+   words.find_key(lines: texts.messages,
+   text: key, first: 0,
+   last: length(values: key));
+ if not_equal(index, words.missing) then
+  return index;
+ end if
+ print_error(
+   text: "the texts have no error key ");
+ print_error(text: key);
+ print_error(text: "\n");
+ trap(
+   reason: "an error key has no text");
 end function
 
 // The rank of the code that key number
@@ -186,31 +199,31 @@ end function
 function rank_of takes view index: u64
   returns u64
  let first: u64 =
-   words.word_start(list: texts.keys,
-   place: index);
+   words.line_start(
+   lines: texts.messages, place: index);
  let last: u64 = code_end(first);
  let rank: u64 =
    words.find_word(list: texts.ranks,
-   text: texts.keys, first, last);
+   text: texts.messages, first, last);
  if equal(rank, words.missing) then
   return 1_000;
  end if
  return rank;
 end function
 
-// Where the code of the key that starts
-// at first in texts.keys ends: at a
-// `.` or a space.
+// Where the code of the key whose line
+// of texts.messages starts at first
+// ends: at a `.` or a `:`.
 function code_end takes view first: u64
   returns u64
  mutable last: u64 = first;
  while less(last,
-   length(values: texts.keys)) do
+   length(values: texts.messages)) do
   let letter: u8 =
-    texts.keys at last otherwise
+    texts.messages at last otherwise
    return last;
   end otherwise
-  if or(equal(letter, ' '),
+  if or(equal(letter, ':'),
     equal(letter, '.')) then
    return last;
   end if
@@ -369,12 +382,12 @@ function write_error
  set check.out_size to 0;
  let key: u64 = check.problem.key;
  let first: u64 =
-   words.word_start(list: texts.keys,
-   place: key);
+   words.line_start(
+   lines: texts.messages, place: key);
  let last: u64 = code_end(first);
  put_out(edit check, bytes: "error: ");
  put_out(edit check,
-   bytes: texts.keys from first until last);
+   bytes: texts.messages from first until last);
  put_out(edit check, bytes: " at ");
  if in_settings then
   put_out(edit check,
@@ -389,12 +402,12 @@ function write_error
  put_out_number(edit check,
    value: check.problem.column);
  put_out(edit check, bytes: ": ");
- let message: u64 = multiply(key, 2);
- put_text(edit check, place: message);
+ put_text(edit check,
+   lines: texts.messages, key);
  put_out(edit check,
    bytes: "\n  help: ");
  put_text(edit check,
-   place: add(message, 1));
+   lines: texts.helps, key);
  put_out(edit check, bytes: "\n");
 end function
 
@@ -413,50 +426,57 @@ function put_file
  put_out(edit check, bytes: ":");
 end function
 
-// Adds text number place of
-// texts.texts, filled.
+// Adds the value of key's line of
+// lines, filled.
 function put_text
   takes edit check: program.checker,
-  view place: u64
- let first: u32 =
-   texts.starts at place otherwise
-  trap(
-    reason: "the texts have no such start");
- end otherwise
- let last: u32 =
-   texts.starts at add(place,
-   1) otherwise
-  trap(
-    reason: "the texts have no such start");
- end otherwise
- mutable here: u64 =
-   convert first to u64;
- let after: u64 = convert last to u64;
+  view lines: slice of u8, view key: u64
+ let first: u64 =
+   words.line_start(lines, place: key);
+ let start: u64 =
+   words.value_start(lines,
+   start: first);
+ let after: u64 =
+   words.line_end(lines, start: first);
+ put_template(edit check,
+   template: lines from start until after);
+end function
+
+// Adds template, with each `${NAME}` in
+// it filled.
+function put_template
+  takes edit check: program.checker,
+  view template: slice of u8
+ let after: u64 =
+   length(values: template);
+ mutable here: u64 = 0;
  while less(here, after) do
   let opens: u64 =
-    name_start(place: here, after);
+    name_start(template, place: here);
   put_out(edit check,
-    bytes: texts.texts from here until opens);
+    bytes: template from here until opens);
   if equal(opens, after) then
    return;
   end if
   let close: u64 =
-    name_end(place: opens, after);
-  put_named(edit check,
+    name_end(template, place: opens);
+  put_named(edit check, template,
     name: add(opens, 2), close);
   set here to add(close, 1);
  end while
 end function
 
-// Where the next `${` in texts.texts
-// starts, from place: after if none
+// Where the next `${` in template
+// starts, from place: its end if none
 // does.
 function name_start
-  takes view place: u64, view after: u64
-  returns u64
+  takes view template: slice of u8,
+  view place: u64 returns u64
+ let after: u64 =
+   length(values: template);
  for here in place until after do
-  if starts_name(place: here,
-    after) then
+  if starts_name(template,
+    place: here) then
    return here;
   end if
  end for
@@ -464,21 +484,16 @@ function name_start
 end function
 
 // Whether `${` starts at place in
-// texts.texts, before after.
+// template.
 function starts_name
-  takes view place: u64, view after: u64
-  returns bool
- let next: u64 = add(place, 1);
- if not(less(next, after)) then
-  return false;
- end if
+  takes view template: slice of u8,
+  view place: u64 returns bool
  let first: u8 =
-   texts.texts at place otherwise
+   template at place otherwise
   return false;
  end otherwise
  let second: u8 =
-   texts.texts at add(place,
-   1) otherwise
+   template at add(place, 1) otherwise
   return false;
  end otherwise
  return and(equal(first, '$'),
@@ -488,12 +503,14 @@ end function
 // Where the `}` of the name that starts
 // at place is.
 function name_end
-  takes view place: u64, view after: u64
-  returns u64
+  takes view template: slice of u8,
+  view place: u64 returns u64
+ let after: u64 =
+   length(values: template);
  mutable here: u64 = place;
  while less(here, after) do
   let letter: u8 =
-    texts.texts at here otherwise
+    template at here otherwise
    return after;
   end otherwise
   if equal(letter, '}') then
@@ -504,10 +521,11 @@ function name_end
  return after;
 end function
 
-// Adds the value named by texts.texts
-// from name until close.
+// Adds the value named by template from
+// name until close.
 function put_named
   takes edit check: program.checker,
+  view template: slice of u8,
   view name: u64, view close: u64
  mutable line: u64 = 0;
  while less(line, check.value_size) do
@@ -516,8 +534,8 @@ function put_named
   let space: u64 =
     space_after(edit check, start: line,
     ends);
-  if names_match(edit check, line,
-    space, name, close) then
+  if names_match(edit check, template,
+    line, space, name, close) then
    put_value_run(edit check,
      first: add(space, 1), last: ends);
    return;
@@ -566,10 +584,11 @@ function space_after
 end function
 
 // Whether the values from line until
-// space are texts.texts from name
-// until close.
+// space are template from name until
+// close.
 function names_match
   takes edit check: program.checker,
+  view template: slice of u8,
   view line: u64, view space: u64,
   view name: u64, view close: u64
   returns bool
@@ -585,7 +604,7 @@ function names_match
    return false;
   end otherwise
   let other: u8 =
-    texts.texts at add(name,
+    template at add(name,
     index) otherwise
    return false;
   end otherwise

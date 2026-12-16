@@ -117,7 +117,8 @@ public struct spelling
 end struct
 
 // The first error found so far in a
-// statement: its key in texts.keys and
+// statement: its line in texts.messages
+// and
 // rank, and where it is. key is
 // none_here when there is none.
 public struct error

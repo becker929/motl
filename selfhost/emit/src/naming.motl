@@ -8,7 +8,7 @@
 // fills again as it goes.
 use front.lexer;
 use front.nodes;
-use front.words;
+use helpers.words;
 use names.named;
 use names.program;
 use types.store;

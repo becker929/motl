@@ -12,7 +12,7 @@
 // names, and step 9, types.
 use front.lexer;
 use front.nodes;
-use front.words;
+use helpers.words;
 use names.declarations;
 use names.functions;
 use names.items;
@@ -480,21 +480,22 @@ function is_before
  return less(one.rank, other.rank);
 end function
 
-// Whether the error key, by its place
-// in texts.keys, is in list: the whole
-// key, or its code before the dot.
+// Whether the error key, by its line
+// in texts.messages, is in list: the
+// whole key, or its code before the
+// dot.
 function has_code
   takes view key: u64,
   view list: slice of u8 returns bool
  let first: u64 =
-   words.word_start(list: texts.keys,
-   place: key);
+   words.line_start(
+   lines: texts.messages, place: key);
  let last: u64 =
-   words.word_end(list: texts.keys,
+   words.key_end(lines: texts.messages,
    start: first);
  let whole: u64 =
    words.find_word(list,
-   text: texts.keys, first, last);
+   text: texts.messages, first, last);
  if not_equal(whole, words.missing) then
   return true;
  end if
@@ -502,20 +503,20 @@ function has_code
    code_end(first, last);
  let index: u64 =
    words.find_word(list,
-   text: texts.keys, first,
+   text: texts.messages, first,
    last: code_last);
  return not_equal(index, words.missing);
 end function
 
 // Where the code of the key from first
-// until last in texts.keys ends: at its
-// dot, if it has one.
+// until last in texts.messages ends: at
+// its dot, if it has one.
 function code_end
   takes view first: u64, view last: u64
   returns u64
  for place in first until last do
   let letter: u8 =
-    texts.keys at place otherwise
+    texts.messages at place otherwise
    return last;
   end otherwise
   if equal(letter, '.') then

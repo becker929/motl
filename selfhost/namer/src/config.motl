@@ -6,7 +6,7 @@
 // the load, and motlc names says only
 // its code. The name, the lexicons
 // and the folders used are kept.
-use front.words;
+use helpers.words;
 use names.lexicon;
 use names.program;
 

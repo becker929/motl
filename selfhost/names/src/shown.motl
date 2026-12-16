@@ -5,7 +5,7 @@
 // rust/src/check.rs shows it.
 use front.lexer;
 use front.nodes;
-use front.words;
+use helpers.words;
 use errors;
 use language;
 use named;

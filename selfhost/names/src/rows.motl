@@ -7,7 +7,7 @@
 // MODULE.NAME` or `built-in`. Rows are
 // printed only once the checks pass.
 use front.lexer;
-use front.words;
+use helpers.words;
 use language;
 use locals;
 use named;

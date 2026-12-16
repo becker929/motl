@@ -1,0 +1,197 @@
+unknown_word.lexicon: `${word}` is a word of the `${lexicon}` lexicon, which this package doesn't use.
+unknown_word.repeated: `${word}` is not a word.
+unknown_word.file: `${word}` is not a word in MotL's lexicon.
+unknown_word.package: `${word}` is not a word in MotL's lexicon or this package's glossary.
+reserved_name.builtin: `${name}` is the name of a built-in operation, so it can't name a ${kind}.
+reserved_name.future: `${name}` is reserved, so it can't name a ${kind}.
+reserved_name.type: `${name}` is a type name, so it can't name a ${kind}.
+unknown_type.foreign: `${name}` is not a MotL type.
+unknown_type.suggest: `${name}` is not a type.
+unknown_type.nested_optional: An optional can't hold ${type}, another optional.
+struct_needs_make: `${name}(...)` makes a struct value, so it needs `make` before it.
+variant_data.missing: `${variant}` carries data, so its value is built with `make`.
+variant_data.none: `${variant}` carries no data, so it has no fields to fill in.
+make_not_struct: `make` builds a struct value, but `${name}` is not a struct.
+unknown_type.not_struct: `${name}` is not a struct, so it has no fields to fill in.
+unknown_type: `${name}` is not a type.
+duplicate_function: A function named `${name}` already exists, on line ${line}.
+duplicate_name: `${name}` is already the name of a ${kind}, on line ${line}.
+duplicate_test: This module already has a test called "${desc}", on line ${line}.
+shadowing.function: `${name}` is already the name of a ${kind}, on line ${line}.
+shadowing.module: `${name}` is already the name of a module this file uses.
+shadowing.local: `${name}` is already declared on line ${line}, and is still in reach here.
+unknown_name.function_as_value: `${name}` is a function, not a value.
+unknown_name.own_declaration: `${name}` can't be used in its own declaration.
+unknown_name.before_declaration: `${name}` is used before it is declared, on line ${line}.
+unknown_name.out_of_scope: `${name}` was declared inside a block on line ${line}, and that block has ended.
+unknown_name.suggest: Nothing named `${name}` exists here.
+unknown_name.assign_target: Nothing named `${name}` exists here.
+unknown_name.value: Nothing named `${name}` exists here.
+unknown_name.call_variable: `${name}` is a variable, so it can't be called.
+unknown_name.call_suggest: There is no function named `${name}`.
+unknown_name.call: There is no function named `${name}`.
+unknown_name.in_module_suggest: The module `${module}` has nothing named `${name}`.
+unknown_name.in_module: The module `${module}` has nothing named `${name}`.
+unused_variable.parameter: The parameter `${name}` is never used.
+unused_variable.handle_parameter: The parameter `${name}` is never used.
+unused_variable.write_only: `${name}` is changed, but its value is never read.
+unused_variable.local: `${name}` is never used.
+var_never_assigned: `${name}` is a `mutable`, but it never changes.
+not_assignable.let: `${name}` was declared with `let` on line ${line}, so it can't change.
+not_assignable.let_slice: `${name}` is a slice named with `let` on line ${line}, so nothing can change through it.
+not_assignable.parameter: `${name}` is a parameter, and parameters can't change unless they are `edit`.
+not_assignable.function: `${name}` is a function, so it can't be assigned.
+not_assignable.constant: `${name}` is a constant, so it can't change.
+not_assignable.for_variable: `${name}` is the counter of a `for` loop, so it can't change.
+not_assignable.binding: `${name}` holds an error from `otherwise`, so it can't change.
+not_assignable.slice: `${name}` holds memory taken from a region, so it can't be set to another slice.
+not_assignable.slice_parameter: `${name}` is an `edit` slice, so its elements can change, but it can't be set to another slice.
+not_assignable.named_slice: `${name}` can't change while `${slice}`, a slice of it named on line ${line}, is visible.
+not_assignable.holder_root: `${name}` can't change while `${holder}`, made on line ${line} with `${name}` passed into it by `view`, is visible.
+not_assignable.slice_field: `${field}` is a slice field of `${struct}`, so it can't be set to another slice.
+not_assignable.holder_field: `${field}` is a slice field of `${struct}` without `edit`, so its elements can't change through it.
+not_assignable.arm_binding: `${name}` is the data of the variant this `when` matched, so it can't change.
+wrong_arity: `${name}` takes ${args_n}, but this call gives ${args_m}.
+wrong_label: Expected the label `${expected}` here, found `${label}`.
+wrong_label.missing: This argument needs the label `${expected}`.
+wrong_label.operation: `${name}` takes its arguments without labels.
+wrong_label.field: This value needs the name of its field in `${struct}`.
+type_mismatch.print_argument: Argument 1 of `print` must be a string, but this is ${actual}.
+type_mismatch.string_argument: Argument ${i} of `${name}` must be ${expected}, but this is a string.
+type_mismatch.operands: Argument ${i} of `${name}` is ${actual}, but argument 1 is ${expected}.
+type_mismatch.int_for_float: `${text}` is a whole number, but ${expected} is expected here.
+type_mismatch.float_for_int: `${text}` is a float, but ${expected} is expected here.
+type_mismatch.index: An index must be `u64`, but this is ${actual}.
+type_mismatch.not_comparable: `${name}` can't compare ${actual} values.
+type_mismatch.widening: ${expected} is expected here, but this is ${actual}.
+type_mismatch.number: ${expected} is expected here, but this is ${actual}.
+type_mismatch.fail_outside: `${fn}` has no error type, so it can't `fail`.
+type_mismatch.fail_value: `${fn}` fails with ${type}, but this is ${actual}.
+type_mismatch.fails_type: The error type after `fails` must be a choice, but ${type} is not.
+type_mismatch.arm_value: Each `when` value must be ${expected}, but this is ${actual}.
+type_mismatch.match_value: `match` works on integers and choices, but this is ${actual}.
+type_mismatch.for_values: `for` with no `until` goes over an array or slice, but this is ${actual}.
+type_mismatch.for_range: The range of `for` must be two integers of the same type, but this is ${actual}.
+type_mismatch.argument: Argument ${i} of `${name}` must be ${expected}, but this is ${actual}.
+type_mismatch.string: A string can only be bytes where a `slice of u8` is expected, or the argument of `print` or `bytes_of`.
+type_mismatch.condition: The condition of `${kw}` must be `bool`, but this is ${actual}.
+type_mismatch.declaration: `${name}` is declared ${type}, but its value is ${actual}.
+type_mismatch.assignment: `${name}` is ${type}, but the new value is ${actual}.
+type_mismatch.return_value: `${fn}` returns ${type}, but this value is ${actual}.
+type_mismatch.return_missing: `${fn}` returns ${type}, so `return` needs a value.
+type_mismatch.return_extra: `${fn}` has no result type, so `return` can't carry a value.
+void_value.discard: `_ =` discards a value, but `${name}` gives none.
+void_value: `${name}` gives no value, so it can't be used here.
+unused_result: The result of `${name}` is thrown away.
+unused_result.fallible: The result of `${name}` is thrown away.
+unused_result.handle: The `${t}` that `${name}` gives is thrown away.
+literal_range: `${text}` doesn't fit in ${type}.
+no_type_context: The type of ${what} isn't known here.
+no_type_context.queue: The type of the messages `queue_create` makes room for isn't known here.
+no_type_context.table: The type of the values `table_create` makes room for isn't known here.
+array_length: This array has ${n} elements, but ${type} needs ${m}.
+missing_field: The value of `${struct}` is missing the field `${field}`.
+field_order: The field `${field}` is out of order.
+duplicate_field: The field `${field}` is given twice.
+duplicate_variant: The variant `${variant}` is listed twice.
+unknown_field.not_struct: ${type} has no fields, so it has no field named `${field}`.
+unknown_field: `${struct}` has no field named `${field}`.
+unknown_variant: `${enum}` has no variant named `${variant}`.
+bad_conversion: `${kw}` can't convert ${from} to ${to}.
+not_callable: Only functions can be called, and this is ${actual}.
+unproven_index: Nothing shows that `${index}` is less than the length of `${values}`.
+unproven_index.expression: Nothing shows that `${index}` is less than the length of `${values}`.
+unproven_index.constant: Nothing shows that `${index}` is less than the length of `${values}`.
+unproven_index.changeable: Nothing shows that `${index}` is less than the length of `${values}`.
+not_indexable: Only arrays and slices can be indexed, and this is ${actual}.
+mode_mismatch.missing: Argument ${i} of `${name}` is `${mode}`, so the call must say so.
+mode_mismatch.extra: Argument ${i} of `${name}` is read-only, so it can't be passed as `${mode}`.
+mode_mismatch.wrong: Argument ${i} of `${name}` is `${param_mode}`, not `${mode}`.
+mode_mismatch.field: A field of `${struct}` takes a value, not `${mode}`.
+mode_mismatch.field_missing: The field `${field}` of `${struct}` is `edit`, so the `make` must say so.
+mode_mismatch.field_edit: Only a slice field can be `edit`, and `${field}` is not a slice.
+mode_mismatch.sink_param: Only handles can be `sink` parameters, and ${type} is not a handle.
+mode_mismatch.handle_param: The handle parameter `${name}` must be `edit` or `sink`.
+not_a_place.edit: An `edit` argument must be a variable you can change, and this is not.
+not_a_place.field: An `edit` field must be given a variable you can change, and this is not.
+not_a_place.sink: A `sink` argument must be a handle variable, like `sink connection`.
+exclusive_access: `${root}` is passed twice in this call, and one of them can change it.
+exclusive_access.together: `${root}` is passed to two calls in this `together` block, and one of them can change it.
+exclusive_access.lent: `${name}` was passed into `${holder}` by `edit` on line ${line}, so it can't be named while `${holder}` is visible.
+exclusive_access.holder: `${root}` is given to an `edit` field here, so no other field may name it.
+slice_position.type: A slice type can only be the type of a parameter, a struct's field, a `let`, a `mutable` that takes memory from a region, or `slice of u8` as a function's result.
+slice_position.value: A slice can only be made as an argument of a call, a slice field of a `make`, or the value of a `let` declared `slice of T`.
+slice_position.take: `region_take` gives memory that only a `mutable` declared `slice of T` can hold.
+slice_position.result: A function that returns `slice of u8` returns fixed text only: a string, a constant, or what another such function returns.
+slice_position.holder: `${type}` holds a slice, so it can only be the type of a parameter, a `let` or a `mutable`.
+slice_position.make: `${struct}` holds a slice, so it can only be made as the value of a `let` or `mutable`.
+slice_position.holder_copy: `${type}` holds a slice, so it can't be copied: a `let` or `mutable` of it takes a `make`.
+bad_array_size: An array's length must be from 1 to 4294967295, and this is `${text}`.
+bad_array_size.missing: This array type has no length.
+bad_array_size.not_inferred: This constant's length can't be read from its value.
+handle_in_value: ${type} is a handle, so it can't be stored here.
+number_base: The base of `${name}` must be an integer type, but `${base}` isn't one.
+recursive_type: `${struct}` contains itself, through the field `${field}`.
+not_constant: A constant's value must be written out, and this is computed.
+data_file.place: A data file can only be read as a constant's value.
+data_file.single: Only a package can read a data file, and this is a single file.
+data_file.bad_path: `${path}` is not a path to a data file.
+data_file.not_listed: `${path}` is not in a folder listed in `data`.
+data_file.missing: There is no file `${path}` to read.
+data_file.too_big: `${path}` has ${size} bytes, more than the 16777216 a data file may have.
+data_file.not_text: `${path}` has a byte that is not plain text at line ${line}, column ${column}.
+data_file.final_newline: `${path}` doesn't end with a newline.
+unhandled_error.nested: `${name}` can fail, so it can't be used inside another expression.
+unhandled_error.nested_void: `${name}` can fail, so it can't be used inside another expression.
+unhandled_error.set_index: `${name}` can fail with ${type}, and the `otherwise` here handles the index, not this call.
+unhandled_error: `${name}` can fail with ${type}, and this call doesn't handle it.
+bad_else.not_fallible: This value can't fail and isn't optional, so it has nothing for `otherwise` to handle.
+bad_else.binding_on_index: An index out of range has no error, so `failure` means nothing here.
+bad_else.binding_on_optional: An optional has no error, so `failure` means nothing here.
+else_not_ending: This `otherwise` block can reach its end.
+silent_handler: This handler drops the write and returns as if nothing went wrong.
+handle_copy: `${name}` is a handle, so it can't be copied.
+handle_copy.source: A handle variable can only be set by the call that opens it.
+handle_used_after_close: `${name}` was already closed, on line ${line}.
+handle_used_after_close.slice: `${name}` was taken from `${region}`, which was released on line ${line}.
+handle_used_after_close.holder: `${name}` holds memory taken from `${region}`, which was released on line ${line}.
+handle_not_closed: `${name}` is still open here, where it goes out of reach.
+handle_maybe_closed: `${name}` is closed on one branch but not the other.
+handle_maybe_closed.short_circuit: `${name}` is closed in the second argument of `${op}`, which runs only when the first doesn't decide the result.
+handle_closed_in_loop: `${name}` is opened outside this loop, and closed inside it.
+unknown_module: There is no module named `${module}`.
+unknown_module.self: A module can't use itself.
+unknown_module.single_file: A single file has no other modules to use.
+duplicate_use: Another `use` already makes `${module}` available, on line ${line}.
+module_cycle: These modules use each other in a circle: ${path}.
+unused_use: This file uses `${module}`, but never mentions anything from it.
+not_public: `${module}.${name}` is not `public`.
+unreachable_code: This statement can never run.
+break_outside: `${kw}` can only be used inside a loop.
+missing_arm: This `match` doesn't handle `${enum}.${variant}`.
+duplicate_arm: `${value}` is already handled, on line ${line}.
+arm_binding.no_data: `${variant}` carries no data for `${name}` to name.
+arm_binding.several: `as ${name}` names the data of one variant, but this `when` lists several.
+arm_binding.not_choice: `as ${name}` names a variant's data, but this `match` is on ${actual}.
+match_else.enum: This `else` catches no variant: every variant of `${enum}` has its own `when`.
+match_else.missing: A `match` on a number needs `else` for the values it doesn't list.
+missing_return: `${fn}` can reach its end without returning ${type}.
+missing_main: This program has no `main` function.
+bad_main.parameters: `main` can't have parameters.
+bad_main.result: `main` can't return a value.
+bad_main.fails: `main` can't fail.
+not_realtime: `${name}` can't be called in a realtime function: it can wait for the system, and an audio thread must never wait.
+not_realtime.memory: `${name}` can't be called in a realtime function: taking or giving back memory can wait for the system.
+not_realtime.device: `${name}` can't be called in a realtime function: opening or closing a device can wait for the system.
+not_realtime.together: A realtime function can't start threads: starting a thread can wait for the system.
+together_call.builtin: `${name}` is a built-in, and a `together` block runs only functions you write.
+together_call.result: `${name}` returns a value or can fail, so it can't run in a `together` block.
+not_realtime.function: `${name}` isn't declared `realtime`, so a realtime function can't call it.
+recursion.self: `${fn}` calls itself, but doesn't say how deep it may go.
+recursion.cycle: `${fn}` calls `${callee}`, which leads back to `${fn}`, but `${fn}` doesn't say how deep it may go.
+recursion.unneeded: `${fn}` says `recurses ${text}`, but it never leads back to itself.
+bad_depth: `recurses ${text}` is out of range.
+bad_depth.constant: `recurses ${text}` is out of range: `${text}` is ${value}.
+bad_depth.name: `recurses ${text}` needs a constant, but `${text}` isn't a constant of this module.
+bad_depth.type: `recurses ${text}` needs a whole number, but `${text}` is ${type}.
+not_realtime.recurses: A realtime function can't recurse.

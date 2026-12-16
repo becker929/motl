@@ -7,6 +7,7 @@
 // an optional, a queue, a table and an
 // item's type are listed when first
 // met.
+use helpers.words;
 use names.language;
 use names.program;
 
@@ -610,7 +611,7 @@ function find_in
  let size: u64 = length(values: list);
  while less(start, size) do
   let after: u64 =
-    word_end(list, start);
+    words.word_end(list, start);
   if same_word(edit check, list, start,
     after, run) then
    return index;
@@ -619,25 +620,6 @@ function find_in
   set start to add(after, 1);
  end while
  return none_here;
-end function
-
-// Where the word of list at start ends.
-function word_end
-  takes view list: slice of u8,
-  view start: u64 returns u64
- mutable after: u64 = start;
- while less(after,
-   length(values: list)) do
-  let letter: u8 =
-    list at after otherwise
-   return after;
-  end otherwise
-  if equal(letter, ' ') then
-   return after;
-  end if
-  set after to add(after, 1);
- end while
- return after;
 end function
 
 // Whether the word of list from start

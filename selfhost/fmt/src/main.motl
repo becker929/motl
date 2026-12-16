@@ -21,7 +21,7 @@ use front.parser;
 use front.problem;
 use front.reader;
 use front.report;
-use front.words;
+use helpers.words;
 use helpers.files;
 use printer;
 use source;

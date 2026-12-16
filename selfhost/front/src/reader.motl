@@ -14,7 +14,7 @@
 use lexer;
 use problem;
 use nodes;
-use words;
+use helpers.words;
 
 // The deepest level a statement, value
 // or type may have (SPEC.md section

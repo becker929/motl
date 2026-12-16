@@ -2,3 +2,5 @@ name = "front"
 kind = "library"
 stack_budget = 262144
 lexicons = ["compile", "graph", "math", "parse"]
+uses = ["../helpers"]
+data = ["data"]

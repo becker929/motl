@@ -1,0 +1,160 @@
+not_utf8: Save it as UTF-8. MotL source is plain ASCII text.
+not_nfc: Save it normalized to NFC (most editors can). MotL source is plain ASCII text, so it is always NFC.
+bad_whitespace.final_newline: Add a newline after the last line.
+bad_whitespace.trailing_space: Delete the trailing spaces. Many editors can trim them when you save.
+bad_whitespace.tab: Indent with spaces, so the code looks the same in every editor.
+bad_whitespace.carriage_return: Save the file with plain newline line endings.
+ascii_operator.plus: Operations are written as calls: `add(count, 1)`, not `count + 1`.
+ascii_operator.minus: Write `subtract(total, 1)` to subtract. For a negative number, write `negate(5)`.
+ascii_operator.star: Write `multiply(width, height)` to multiply.
+ascii_operator.slash: Write `divide_truncate(total, count)` to divide rounding toward zero, or `divide_floor(total, count)` to round down. Comments start with `//`.
+ascii_operator.percent: Write `remainder(total, count)` for a remainder with the sign of `total`, or `modulo(total, count)` for one with the sign of `count`.
+ascii_operator.less: Write `less(count, 10)` for less than, or `less_or_equal(count, 10)` for less than or equal.
+ascii_operator.greater: Write `greater(count, 10)` for greater than, or `greater_or_equal(count, 10)` for greater than or equal.
+ascii_operator.equal_equal: Write `equal(count, 10)` to compare. A single `=` gives a new name its first value.
+ascii_operator.bang: Write `not(ready)`, or `not_equal(count, 10)` for not equal.
+ascii_operator.ampersand: Write `and(ready, open)`. The second argument is evaluated only when the first is `true`.
+ascii_operator.bar: Write `or(ready, open)`. The second argument is evaluated only when the first is `false`.
+ascii_operator.bits: Bit operations are named calls on unsigned integers: `bit_exclusive_or(flags, mask)` for `^`, `bit_not(flags)` for `~`.
+ascii_operator.hash: Comments start with `//`.
+ascii_operator.other: Delete it. MotL code uses letters, digits and a few punctuation marks.
+ascii_operator.bracket: MotL writes arrays with words: the type `array 4 of u8`, the value `array(1, 2, 3, 4)`, and `items at 0` for an element.
+ascii_operator.brace: Blocks are written with words: `if ready then`, the statements on the lines after it, then `end if`. A struct value starts with `make`: `make point(east: 1, north: 2)`.
+ascii_operator.question: An optional type is written `optional i64`, and a value in it `some count`.
+ascii_operator.dot_dot: A range is written `low until high`: `for index in 0 until 10 do`. A slice is `items from low until high`.
+illegal_character.non_ascii: Names and code use ASCII only. Inside a string, write this character as `\u{${hex}}`.
+illegal_character.control: Delete it. Only spaces and newlines may separate code.
+bad_number.leading_zero: Write `${stripped}`. For an octal number, write `0o${stripped}`.
+bad_number.uppercase_prefix: Write `${lower}`.
+bad_number.uppercase_hex: Write `${lower}`.
+bad_number.hex: After `0x`, use the digits `0` to `9` and the lowercase letters `a` to `f`.
+bad_number.octal: After `0o`, use only the digits `0` to `7`.
+bad_number.binary: After `0b`, use only the digits `0` and `1`.
+bad_number.decimal_point: A float has digits on both sides of its point and no exponent, like `1.0` or `0.25`. A whole number has no point: `${before}`.
+bad_number.grouping: Group digits from the right, by threes in decimal and octal and by fours in hex and binary: `${grouped}`. Or write them with no `_` at all.
+bad_number.letters: Names start with a letter, and numbers stand alone. Separate them with a space or a comma.
+bad_identifier.uppercase: Write `${lower}`.
+bad_identifier.leading_underscore: Names start with a letter. Write `${trimmed}`. A lone `_` is only for discarding a value.
+bad_identifier.underscores: Write `_ = value;` to discard a value, or use a name that starts with a letter.
+bad_identifier.too_short: A single letter is easy to misread. Use a whole word that says what it holds, like `count` or `index`.
+bad_identifier.too_long: Shorten it.
+bad_identifier.double_underscore: Use single underscores between words: `${collapsed}`.
+bad_identifier.trailing_underscore: Write `${trimmed}`.
+bad_string.unclosed: A string ends on the line it starts. Add `"` at its end. For a line break in the text, write `\n`.
+bad_string.non_ascii: Write `\u{${hex}}`. Strings spell every character outside printable ASCII as an escape, so each string has one spelling.
+bad_string.tab: Write `\t`.
+bad_string.control: Write it as `\u{${hex}}`.
+bad_string.unknown_escape: The escapes are `\n`, `\t`, `\\`, `\"` and `\u{...}`.
+bad_string.escape_no_brace: Write it like `\u{e9}`.
+bad_string.escape_no_digits: Write it like `\u{e9}`.
+bad_string.escape_uppercase: Write `\u{${lower}}`.
+bad_string.escape_leading_zero: Write `\u{${hex}}`.
+bad_string.escape_quote: Each character has exactly one spelling in a string.
+bad_string.escape_backslash: Each character has exactly one spelling in a string.
+bad_string.escape_printable: Write `${c}`. Each character has exactly one spelling in a string.
+bad_string.escape_tab: Each character has exactly one spelling in a string.
+bad_string.escape_newline: Each character has exactly one spelling in a string.
+bad_string.escape_return: Each character has exactly one spelling in a string.
+bad_string.escape_surrogate: Use the character's own code point.
+bad_string.escape_too_big: Check the code point.
+bad_string.not_nfc: Write the combined character as one code point instead: `\u{e9}`, not `e\u{301}`.
+bad_char.empty: Write one character between single quotes, like `'0'`, or an escape: `'\n'`, `'\''`. Strings use double quotes: `"text"`.
+bad_char.unclosed: A character literal is one character between single quotes, like `'0'`. For more than one, use a string: `"text"`.
+bad_char.non_ascii: A character literal is one ASCII character, a `u8`. For other characters, use a string: `"\u{${hex}}"`.
+bad_char.control: Write it as `'\u{${hex}}'`.
+bad_char.escape_double_quote: Each character has exactly one spelling. Only `'` needs a backslash between single quotes: `'\''`.
+literal_overflow: The largest integer type is `u64`, up to 18446744073709551615.
+nesting_too_deep: Move the inner part into a function, or name an inner value with `let` first. Each block, each value or type inside another, and each `else_if` is one level.
+syntax.program_foreign: Write `function main` to start the main function, and `end function` to end it.
+syntax.old_keyword: Keywords are whole words: `function`, `public`, `constant`, `choice` and `mutable`.
+syntax.program_use_late: Move every `use` line to the top of the file.
+syntax.program: Code goes inside functions, and every program starts in `main`. Write `function main` before your code and `end function` after it. At the top level you can also declare `struct`, `choice`, `constant` and `test`.
+syntax.pub_item: `public` makes a declaration visible to other modules: `public function parse takes view text: slice of u8`.
+syntax.use_name: Name a module by its path under `src`, with dots: `use net.http;` for `src/net/http.motl`.
+syntax.use_after: A `use` names one module and ends with `;`: `use net.http;`.
+syntax.fn_name: Function names are lowercase words like `greet` or `add_total`.
+syntax.recurses_depth: `recurses` says how many calls deep the function may go: `recurses 200`, or `recurses tree_depth` for a constant of the module.
+syntax.fn_paren: Write `function ${name} takes view width: i64, view height: i64`, or just `function ${name}` when it has none.
+syntax.param_first: Each parameter is a mode, a name and a type, separated by commas: `function area takes view width: i64, view height: i64 returns i64`. The mode is `view`, `edit` or `sink`.
+syntax.param_next: Each parameter is a mode, a name and a type, separated by commas: `function area takes view width: i64, view height: i64 returns i64`. The mode is `view`, `edit` or `sink`.
+syntax.param_mode: The mode comes first, then the parameter: `${kw} buffer: array 64 of u8`.
+syntax.param_colon: Each parameter has a type: `${name}: i64` or `${name}: bool`.
+mode_missing: Every parameter starts with how the function uses it: `view ${name}` when it only looks at it, `edit ${name}` when it changes the caller's value, or `sink ${name}` when it takes a handle over.
+syntax.type: Types are names like `i64`, `u8`, `f64` and `bool`, arrays like `array 16 of u8`, slices like `slice of u8` (parameters only), optionals like `optional i64`, queues like `queue of u64`, and tables like `table of u32`.
+syntax.array_size: An array type gives its length as a number, then its element type: `array 16 of u8`.
+syntax.array_of: Write the length, then `of` and the element type: `array 16 of u8`.
+syntax.slice_of: A slice type names its element type: `slice of u8`.
+syntax.queue_of: A queue type names the type of its messages: `queue of u64`.
+syntax.table_of: A table type names the type of its values, which are found by byte keys: `table of u32`.
+syntax.type_after_dot: A type from another module is written `module.name`, like `http.request`.
+syntax.struct_name: A struct lists one field per line and closes with `end struct`: `struct point`, then `east: i64`, then `end struct`.
+syntax.field_first: Each field is on its own line, written `name: type`. A struct has at least one field.
+syntax.field_next: Each field is on its own line, written `name: type`, with no commas. Close the struct with `end struct`.
+syntax.field_colon: Each field has a type: `${name}: i64`.
+syntax.enum_name: A choice lists one variant per line and closes with `end choice`: `choice color`, then `red`, `green` and `blue`, then `end choice`.
+syntax.variant_first: Each variant is a name on its own line. A choice has at least one.
+syntax.variant_next: Each variant is a name on its own line, with no commas between variants. Data follows `with`: `kick with pitch: f64`. Close the choice with `end choice`.
+syntax.variant_field: A variant's data is fields, each with its type: `${name} with pitch: f64, decay: f64`.
+syntax.const_name: Write `constant limit: u32 = 100;`.
+syntax.number_name: A number type names its base integer type: `number node_id is u32`.
+syntax.number_is: A number type names its base integer type: `number ${name} is u32`.
+syntax.number_base: The base is one of `i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32` and `u64`: `number ${name} is u32`.
+syntax.const_colon: Every constant has a type: `constant ${name}: u32 = 100;`.
+syntax.const_equals: Every constant has a value: `constant ${name}: ${type} = ...;`.
+syntax.test_name: Write `test "adds two numbers"`, then the test's statements, then `end test`.
+syntax.end_word: Each block closes with `end` and the word that opened it: `end ${word}`.
+syntax.block_eof: Close it with `end ${word}`. Every block closes with `end` and its word.
+syntax.realtime_item: `realtime` marks a function that may run on an audio thread: `realtime function next_sample takes view phase: f64 returns f64`. Only a function can be real-time.
+syntax.block_fn: Functions can't be nested. Close the block with `end ${word}` first.
+syntax.block_item: Declarations like this go at the top level of the file, outside every function.
+syntax.local_const: Inside a function, use `let` for a value that never changes: `let limit: i64 = 10;`.
+syntax.statement: A statement is a `let`, `mutable`, `set`, `if`, `while`, `for`, `match`, `together`, `return`, `break`, `continue` or call, such as `print(text: "hi\n");`. A block closes with `end`.
+syntax.foreign_loop: Loops are written `while condition do` or `for count in 0 until 10 do`, and close with `end while` or `end for`.
+syntax.foreign_switch: Use `match value`, with `when 1 then` for each case, or `if`, `else_if` and `else`.
+syntax.foreign_const: Use `let` for a value that never changes: `let limit: i64 = 10;`.
+syntax.foreign_type: Write `let count: i64 = 0;`. Use `mutable` instead of `let` if it will change.
+syntax.foreign_elif: Write `else_if condition then`, inside the `if`.
+syntax.old_assign: Write `set ${name} to value;`. A single `=` only gives a new name its first value.
+syntax.after_builtin: Calls always have parentheses around their arguments, even `print`: `${name}(...);`.
+syntax.after_name: To call a function, put its arguments in parentheses: `${name}(...);`. To change a variable, write `set ${name} to value;`.
+syntax.after_dot: A dot is followed by a field, a choice variant or a module's item: `point.east`, `color.red`, `http.parse`.
+syntax.index: An index is a number, a name or a call: `items at 0`, `items at index`. To index by anything else, name it first with `let`.
+syntax.slice_to: A slice is written `items from low until high`, and stops before `high`.
+syntax.decl_name: Write `${kw} name: type = value;`, with a lowercase name like `count`.
+syntax.decl_colon: Every variable has a type: `${kw} ${name}: i64 = 0;`.
+syntax.decl_equals: Every variable starts with a value: `${kw} ${name}: ${type} = ...;`.
+syntax.decl_end: A declaration ends with `;`. If the value can fail, handle it with `otherwise`: `${kw} ${name}: ${type} = ... otherwise`.
+syntax.set_target: Write `set count to value;`. The variable must be a `mutable`, or an `edit` parameter.
+syntax.set_to: Write `set ${name} to value;`.
+syntax.discard_equals: `_ = value;` discards a value you don't need.
+syntax.semicolon: Every statement ends with `;`, except those that hold other statements: `if`, `while`, `for`, `match`, `together`, and those with an `otherwise` handler.
+syntax.call_end: A call statement ends with `;`. If the call can fail, handle it with `otherwise`: `${name}(...) otherwise`.
+syntax.together_call: A `together` block holds only calls, each run on its own thread: `together`, then lines like `play(edit notes);`, then `end together`.
+syntax.together_end: A call in a `together` block ends with `;` and has no handler: the function it calls can't fail. Handle failures inside that function.
+syntax.cond_then: Write `${kw} done then`, with the statements on the lines after it.
+syntax.cond_do: Write `while running do`, with the statements on the lines after it, and close it with `end while`.
+syntax.for_name: Write `for count in 0 until 10 do`.
+syntax.for_in: Write `for ${name} in 0 until 10 do`.
+syntax.for_range: A range is `low until high`, and stops before `high`: `for ${name} in 0 until 10 do`.
+syntax.for_do: Write `for ${name} in 0 until 10 do`, with the statements on the lines after it, and close it with `end for`.
+syntax.match_open: Each case is `when value then`, on its own line, followed by its statements. For numbers, end with `else`. Close the match with `end match`.
+syntax.arm_after: List values with commas, then `then`: `when 1, 2 then`.
+syntax.arm_as: `as` names the variant's data: `when sound.kick as drum then`.
+syntax.arm_after_as: `as NAME` comes last, right before `then`: `when sound.kick as drum then`.
+syntax.return: Write `return;` to leave a function, or `return value;` to give a value back.
+syntax.fail: Write `fail` and a variant of the function's error type: `fail parse_error.too_long;`.
+syntax.value_paren: Parentheses only hold a call's arguments. Conditions need none: `if less(count, 10) then`.
+syntax.argument: An argument is a value, or a parameter's name and a value: `add(count, 1)`, `area(width: 3, height: 4)`. Pass a variable to be changed with `edit`: `swap_elements(edit values, first: 0, second: 1)`.
+syntax.mode_value: Write `${kw}` before the variable you pass: `fill_buffer(${kw} buffer: bytes);`.
+syntax.mode_after_label: Write `${kw} ${label}: value`. The mode comes first, as in a parameter: `${kw} ${label}: buffer`.
+view_outside_header: Pass the value with no mode: it goes to a `view` parameter. A call writes only `edit` and `sink`, the modes that can change the caller's variable.
+view_outside_header.field: Write the field `name: type`. A field isn't a parameter: only a slice field its struct changes says a mode, `edit`.
+syntax.call_after: Separate arguments with commas and close the call with `)`.
+syntax.convert_to: Write the value, then the type: `${kw} count to u8`.
+syntax.array_paren: An array value lists its elements in parentheses: `array(1, 2, 3)`.
+syntax.array_after: Separate elements with commas and close the array with `)`: `array(1, 2, 3)`.
+syntax.failure_outside: In `call(...) otherwise ... end otherwise`, `failure` holds the error the call failed with.
+syntax.make_name: Write `make` and the struct's name, then its fields: `make point(east: 1, north: 2)`.
+syntax.make_paren: List the fields in parentheses: `make ${name}(field: value)`.
+syntax.value: A value is a number like `42` or `1.5`, `true` or `false`, a variable name, a call like `add(1, 2)`, or an array like `array(1, 2, 3)`.
+internal_error: This is a compiler bug, not a mistake in your program. Report it with the program that caused it.

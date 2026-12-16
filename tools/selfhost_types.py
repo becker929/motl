@@ -5,7 +5,7 @@ written in every program and package, and the first error, as the hidden
     python3 -I tools/selfhost_types.py              # build, compare, report
     python3 -I tools/selfhost_types.py --codes      # and the count of each key
     python3 -I tools/selfhost_types.py --seed N     # other mutated inputs
-    python3 -I tools/selfhost_types.py --built-ins  # print selfhost/types/src/built_ins.motl
+    python3 -I tools/selfhost_types.py --built-ins  # write selfhost/types/data/ forms.txt and the rest
 
 It builds `motlnames` (selfhost/namer) and runs `motlnames --types`, which
 runs the name checks of selfhost/names and the type checks of
@@ -45,6 +45,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import motlkit  # noqa: E402
+import selfhost_data  # noqa: E402
 import selfhost_fmt  # noqa: E402
 import selfhost_front  # noqa: E402
 import selfhost_names  # noqa: E402
@@ -205,13 +206,19 @@ def differs(motlnames, path, theirs):
 
 
 def built_ins():
-    """selfhost/types/src/built_ins.motl: what each built-in takes and gives.
+    """The data files of selfhost/types/src/built_ins.motl: what each
+    built-in takes and gives.
 
-    One entry a built-in, each ended by `;`: its name, then `shared`, the
+    In forms.txt, a line `name: ...` a built-in: `shared`, the
     group its arguments are of, how many it takes and what it gives
     (`same`, `bool` or `void`); or `fixed`, what it gives, the choice it
     fails with (or `none`), and a mode and a type for each parameter; or
-    `special`. A type is one word: `slice_u8` for `slice of u8`."""
+    `special`. A type is one word: `slice_u8` for `slice of u8`. In
+    calls.txt, a line `name: KIND|LABELS|SIGNATURE` a built-in, from the
+    hidden `motlc built-ins`: `operation` or `call`, its arguments'
+    labels joined by `,`, and its signature as messages write it. Then
+    the built-ins a realtime function may call (SPEC.md section 8.6) and
+    those of the audio device and MIDI, one a line."""
     code = open(os.path.join(ROOT, 'rust', 'src', 'builtins.rs'), encoding='utf-8').read()
     data = open(os.path.join(ROOT, 'rust', 'src', 'builtins_data.rs'), encoding='utf-8').read()
     names = re.findall(r'"([a-z0-9_]+)"', re.search(r'pub const BUILTIN_NAMES.*?\n\];', data, re.S).group(0))
@@ -249,35 +256,20 @@ def built_ins():
         result = one_word(found.group(2)) if found.group(2) else 'void'
         fails = found.group(3) or 'none'
         entries.append(' '.join(['%s fixed %s %s' % (name, result, fails)] + params))
-    text = ('// built_ins: what each built-in takes\n// and gives. tools/selfhost_types.py\n'
-            '// --built-ins makes it. Do not change\n// it by hand.\n\n')
-    text += ('// One entry a built-in, ended by `;`:\n'
-             '// its name, then `shared`, its\n// arguments\' group, how many it\n'
-             '// takes and what it gives; or `fixed`,\n// what it gives, the choice it fails\n'
-             '// with or `none`, and each\n// parameter\'s mode and type; or\n'
-             '// `special`. A type is one word.\n')
-    text += 'public constant built_in_forms: array of u8 = bytes_of(text: %s);\n' % selfhost_front.quoted(
-        ' ; '.join(entries) + ' ;')
     lines = subprocess.run([MOTLC, 'built-ins'], capture_output=True, text=True, check=True).stdout.split('\n')
-    calls = ''.join(line + ';' for line in lines if line)
-    text += ('\n// One entry a built-in, ended by `;`:\n// its name, `|`, `operation` or `call`,\n'
-             '// `|`, its arguments\' labels joined by\n// `,`, `|`, and its signature as\n'
-             '// messages write it. From the hidden\n// `motlc built-ins`.\n')
-    text += 'public constant built_in_calls: array of u8 = bytes_of(text: %s);\n' % selfhost_front.quoted(calls)
-    text += ('\n// The built-ins a realtime function may\n// call (SPEC.md section 8.6). From\n'
-             '// rust/src/builtins_data.rs REALTIME.\n')
-    text += 'public constant realtime_names: array of u8 = bytes_of(text: %s);\n' % selfhost_front.quoted(
-        ' '.join(selfhost_names.rust_list('builtins_data.rs', 'REALTIME')))
-    text += ('\n// The built-ins of the audio device and\n// MIDI (SPEC.md sections 9.8 and\n'
-             '// 9.9). From AUDIO_RUNTIME.\n')
-    text += 'public constant device_names: array of u8 = bytes_of(text: %s);\n' % selfhost_front.quoted(
-        ' '.join(selfhost_names.rust_list('builtins_data.rs', 'AUDIO_RUNTIME')))
-    return selfhost_names.formatted(text)
+    calls = [line.split('|', 1) for line in lines if line]
+    folder = 'selfhost/types/data/'
+    return {
+        folder + 'forms.txt': selfhost_data.pairs(entry.split(' ', 1) for entry in entries),
+        folder + 'calls.txt': selfhost_data.pairs(calls),
+        folder + 'realtime.txt': selfhost_data.lines(selfhost_names.rust_list('builtins_data.rs', 'REALTIME')),
+        folder + 'devices.txt': selfhost_data.lines(selfhost_names.rust_list('builtins_data.rs', 'AUDIO_RUNTIME')),
+    }
 
 
 def main(argv):
     if '--built-ins' in argv:
-        sys.stdout.write(built_ins())
+        selfhost_data.write(built_ins())
         return 0
     seed = int(argv[argv.index('--seed') + 1]) if '--seed' in argv else SEED
     motlnames = selfhost_names.build()

@@ -4,7 +4,7 @@
 // test header an error's place is
 // moved with.
 use front.lexer;
-use front.words;
+use helpers.words;
 
 constant format_off: array of u8 =
   bytes_of(text: "\n// format: off\n");

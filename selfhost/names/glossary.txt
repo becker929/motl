@@ -41,3 +41,4 @@ lends: whether an argument passes its root by edit
 given: passed in, as an argument, or named before
 stop: end a run, as at an error
 discard: throw a value away, or a statement that does
+template: a message text with ${name} holes in it

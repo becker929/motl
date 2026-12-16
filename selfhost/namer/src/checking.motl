@@ -3,7 +3,7 @@
 // each name means or the first error,
 // as motlc names prints them.
 use front.report;
-use front.words;
+use helpers.words;
 use config;
 use names.errors;
 use names.listing;

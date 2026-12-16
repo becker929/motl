@@ -5,7 +5,7 @@
 // them. motlc names says only the code,
 // so these say only whether one is
 // there.
-use front.words;
+use helpers.words;
 use config;
 use names.lexicon;
 use names.program;
@@ -195,36 +195,30 @@ function is_listed
   view run: program.range,
   view found: config.settings,
   view part: program.range returns bool
- let index: u64 =
-   words.find_word(list: lexicon.words,
-   text, first: part.first,
-   last: part.last);
+ let owner: u64 =
+   lexicon.lexicon_of(text,
+   first: part.first, last: part.last);
  let listed: bool =
-   not_equal(index, words.missing);
+   not_equal(owner, words.missing);
  if and(listed,
-   is_used(found, index)) then
+   is_used(found, owner)) then
   return true;
  end if
  return in_glossary(text, run,
    word: part);
 end function
 
-// Whether the lexicon of word number
-// index is used by the package: core,
-// or a lexicon it lists.
+// Whether lexicon number owner is used
+// by the package: core, or a lexicon
+// it lists.
 function is_used
   takes view found: config.settings,
-  view index: u64 returns bool
- let owner: u8 =
-   lexicon.lexicon_of at index otherwise
-  return false;
- end otherwise
+  view owner: u64 returns bool
  if equal(owner, 0) then
   return true;
  end if
- let place: u64 = convert owner to u64;
  let used: bool =
-   found.lexicons at place otherwise
+   found.lexicons at owner otherwise
   return false;
  end otherwise
  return used;
@@ -303,109 +297,96 @@ function same_in_lexicon
   takes view text: slice of u8,
   view found: config.settings,
   view one: entry returns bool
- let size: u64 =
-   length(values: lexicon.meanings);
- mutable start: u64 = 0;
- mutable line: u64 = 0;
+ for place in 0 until lexicon.lexicon_count
+   do
+  if is_used(found, owner: place) then
+   let lines: slice of u8 =
+     lexicon.lexicon_text(place);
+   if same_in(text, one, lines) then
+    return true;
+   end if
+  end if
+ end for
+ return false;
+end function
+
+// Whether another word of lines, the
+// text of a lexicon, has one's
+// meaning.
+function same_in
+  takes view text: slice of u8,
+  view one: entry,
+  view lines: slice of u8 returns bool
+ let size: u64 = length(values: lines);
+ mutable start: u64 =
+   lexicon.next_entry(text: lines,
+   start: 0);
  while less(start, size) do
-  let after: u64 = line_end(start);
-  let same: bool =
-    words.same_bytes(
-    list: lexicon.meanings, start,
-    after, text,
-    first: one.meaning.first,
-    last: one.meaning.last);
-  if and(same,
-    is_other_word(text, found, one,
-    line)) then
+  if is_other_same_in(text, one, lines,
+    start) then
    return true;
   end if
-  set start to add(after, 1);
-  set line to add(line, 1);
+  set start to lexicon.entry_after(
+    text: lines, start);
  end while
  return false;
 end function
 
-// Where the line of lexicon.meanings at
-// start ends: at its line break.
-function line_end takes view start: u64
-  returns u64
- let size: u64 =
-   length(values: lexicon.meanings);
- mutable after: u64 = start;
- while less(after, size) do
-  let letter: u8 =
-    lexicon.meanings at after otherwise
-   return size;
-  end otherwise
-  if equal(letter, '\n') then
-   return after;
-  end if
-  set after to add(after, 1);
- end while
- return size;
-end function
-
-// Whether line of lexicon.meanings is
-// the meaning of a word other than
-// one's, in a lexicon the package uses,
-// and not of a plural of a word of the
-// lexicons.
-function is_other_word
+// Whether the entry of lines at start
+// has one's meaning, for a word other
+// than one's that is not the plural of
+// a word of the lexicons.
+function is_other_same_in
   takes view text: slice of u8,
-  view found: config.settings,
-  view one: entry, view line: u64
-  returns bool
- let place: u16 =
-   lexicon.meaning_words at line otherwise
-  return false;
- end otherwise
- let index: u64 = convert place to u64;
- if not(is_used(found, index)) then
+  view one: entry,
+  view lines: slice of u8,
+  view start: u64 returns bool
+ let meaning: u64 =
+   words.value_start(lines, start);
+ let after: u64 =
+   words.line_end(lines, start);
+ if not(
+   words.same_bytes(list: lines,
+   start: meaning, after, text,
+   first: one.meaning.first,
+   last: one.meaning.last)) then
   return false;
  end if
- let start: u64 =
-   words.word_start(list: lexicon.words,
-   place: index);
- let after: u64 =
-   words.word_end(list: lexicon.words,
-   start);
- let same: bool =
-   words.same_bytes(list: lexicon.words,
-   start, after, text,
+ let word_end: u64 =
+   words.key_end(lines, start);
+ if words.same_bytes(list: lines, start,
+   after: word_end, text,
    first: one.word.first,
-   last: one.word.last);
- if same then
+   last: one.word.last) then
   return false;
  end if
  return not(
-   is_lexicon_plural(start, after));
+   is_lexicon_plural(
+   word: lines from start until word_end));
 end function
 
-// Whether the word of lexicon.words
-// from
-// start until after is a word of it and
-// `s`, the word two letters or more.
+// Whether word, of a lexicon, is a word
+// of the lexicons and `s`, the word two
+// letters or more.
 function is_lexicon_plural
-  takes view start: u64, view after: u64
+  takes view word: slice of u8
   returns bool
- if less(subtract(after, start), 3) then
+ let size: u64 = length(values: word);
+ if less(size, 3) then
   return false;
  end if
- let stem_last: u64 =
-   subtract(after, 1);
+ let stem_last: u64 = subtract(size, 1);
  let letter: u8 =
-   lexicon.words at stem_last otherwise
+   word at stem_last otherwise
   return false;
  end otherwise
  if not_equal(letter, 's') then
   return false;
  end if
- let index: u64 =
-   words.find_word(list: lexicon.words,
-   text: lexicon.words, first: start,
-   last: stem_last);
- return not_equal(index, words.missing);
+ let owner: u64 =
+   lexicon.lexicon_of(text: word,
+   first: 0, last: stem_last);
+ return not_equal(owner, words.missing);
 end function
 
 // Whether a word of the glossary at run

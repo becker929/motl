@@ -4,6 +4,7 @@
 // of another module with that module's
 // name, a literal's kind in words.
 use front.nodes;
+use helpers.words;
 use names.errors;
 use names.language;
 use names.named;
@@ -171,16 +172,12 @@ public function put_word
   takes edit check: program.checker,
   view list: slice of u8,
   view place: u64
- mutable index: u64 = 0;
- for here in 0 until length(
-   values: list) do
-  let letter: u8 = list at here;
-  if equal(letter, ' ') then
-   set index to add(index, 1);
-  else_if equal(index, place) then
-   errors.put_byte(edit check, letter);
-  end if
- end for
+ let first: u64 =
+   words.word_start(list, place);
+ let last: u64 =
+   words.word_end(list, start: first);
+ errors.put_bytes(edit check,
+   bytes: list from first until last);
 end function
 
 // Adds the value name: type's text as

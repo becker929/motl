@@ -6,7 +6,7 @@
 use lexer;
 use problem;
 use unicode;
-use words;
+use helpers.words;
 
 // The problem at place, where no token
 // could be read. points and work are

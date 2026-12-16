@@ -6,9 +6,8 @@ byte.
     python3 -I tools/selfhost_names.py              # build, compare, report
     python3 -I tools/selfhost_names.py --codes      # and the count of each code
     python3 -I tools/selfhost_names.py --seed N     # other mutated inputs
-    python3 -I tools/selfhost_names.py --texts      # print selfhost/names/src/texts.motl
-    python3 -I tools/selfhost_names.py --language   # print selfhost/names/src/language.motl
-    python3 -I tools/selfhost_names.py --lexicon    # print selfhost/names/src/lexicon.motl
+    python3 -I tools/selfhost_names.py --texts      # write selfhost/names/data/ messages.txt and the rest
+    python3 -I tools/selfhost_names.py --language   # write selfhost/names/data/ built_ins.txt and the rest
 
 It builds `motlnames` (selfhost/namer). Given a file or a package folder,
 both load it as motlc does (motl.toml, glossary.txt, the modules under
@@ -49,6 +48,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lexicon  # noqa: E402
 import motlkit  # noqa: E402
+import selfhost_data  # noqa: E402
 import selfhost_fmt  # noqa: E402
 import selfhost_front  # noqa: E402
 
@@ -70,22 +70,6 @@ PROOF_CODES = ('unproven_index', 'not_realtime', 'exclusive_access', 'handle_not
                'together_call')
 
 
-def formatted(text):
-    run = subprocess.run([MOTLC, 'fmt', '--fill', '--print', '-'], input=text.encode(), capture_output=True,
-                         check=True)
-    return run.stdout.decode()
-
-
-def header(name, what, flag):
-    return ('// %s: %s\n// tools/selfhost_names.py %s makes it.\n// Do not change it by hand.\n\n'
-            % (name, what, flag))
-
-
-def words_constant(comment, name, words):
-    return ('// %s\npublic constant %s: array of u8 = bytes_of(text: %s);\n\n'
-            % (comment, name, selfhost_front.quoted(' '.join(words))))
-
-
 def ranks():
     """The codes of SPEC.md section 11.1 step 7.2, in rank order."""
     data = open(os.path.join(ROOT, 'rust', 'src', 'check.rs'), encoding='utf-8').read()
@@ -94,9 +78,10 @@ def ranks():
 
 
 def texts():
-    """selfhost/names/src/texts.motl: the messages of the name errors
-    and of the type errors (rust/src/typed.rs), which selfhost/types
-    reports through the same errors module."""
+    """The data files of selfhost/names/src/texts.motl: a line
+    `key: message` and a line `key: help` for each name error, type
+    error (rust/src/typed.rs) and proof, which selfhost/types reports
+    through the same errors module; and the codes of step 7.2's ranks."""
     lines = open(os.path.join(ROOT, 'MESSAGES.md'), encoding='utf-8').read().split('\n')
     found, current = [], None
     for line in lines:
@@ -110,20 +95,12 @@ def texts():
             current[2] = line[3:]
     codes = CODES + tuple(rust_list('typed.rs', 'TYPE_CODES')) + PROOF_CODES
     kept = [e for e in found if e[1] is not None and e[0].split('.')[0] in codes]
-    parts, starts = [], [0]
-    for _, message, help_text in kept:
-        for part in (message, help_text):
-            parts.append(part)
-            starts.append(starts[-1] + len(part.encode('utf-8')))
-    text = header('texts', 'the message and help of every\n// name error, type error and proof,\n// from MESSAGES.md.', '--texts')
-    text += words_constant('Each key.', 'keys', [e[0] for e in kept])
-    text += ("// Each key's message, then its help.\n"
-             'public constant texts: array of u8 = bytes_of(text: %s);\n\n' % selfhost_front.quoted(''.join(parts)))
-    text += ('// Where each text starts in texts, and where the last one ends.\n'
-             'public constant starts: array of u32 = array(%s);\n\n' % ', '.join(map(str, starts)))
-    text += words_constant('The codes of SPEC.md section 11.1 step 7.2: among errors at one place, the first in '
-                           'this list is reported.', 'ranks', ranks())
-    return formatted(text)
+    folder = 'selfhost/names/data/'
+    return {
+        folder + 'messages.txt': selfhost_data.pairs((e[0], e[1]) for e in kept),
+        folder + 'helps.txt': selfhost_data.pairs((e[0], e[2]) for e in kept),
+        folder + 'ranks.txt': selfhost_data.lines(ranks()),
+    }
 
 
 def rust_list(path, constant):
@@ -132,8 +109,22 @@ def rust_list(path, constant):
     return re.findall(r'"([a-z0-9_]+)"', found.group(1))
 
 
+# The handle types among the built-in types.
+HANDLES = ('file', 'file_table', 'listener', 'connection', 'region', 'audio', 'midi')
+
+
+def variant_counts():
+    """How many variants each built-in choice has, in order."""
+    types = open(os.path.join(ROOT, 'rust', 'src', 'types.rs'), encoding='utf-8').read()
+    enums = re.search(r'pub const BUILTIN_ENUMS: &\[\(&str, &\[&str\]\)\] = &\[(.*?)\n\];', types, re.S).group(1)
+    choices = re.findall(r'\(\s*"([a-z_]+)",\s*&\[(.*?)\],?\s*\)', enums, re.S)
+    return [len(re.findall(r'"([a-z_]+)"', v)) for _, v in choices]
+
+
 def language():
-    """selfhost/names/src/language.motl: the names the language gives."""
+    """The data files of selfhost/names/src/language.motl: the names the
+    language gives, one a line, and the built-in each alias stands for
+    and the choice each failing built-in fails with, `key: value`."""
     types = open(os.path.join(ROOT, 'rust', 'src', 'types.rs'), encoding='utf-8').read()
     enums = re.search(r'pub const BUILTIN_ENUMS: &\[\(&str, &\[&str\]\)\] = &\[(.*?)\n\];', types, re.S).group(1)
     choices = re.findall(r'\(\s*"([a-z_]+)",\s*&\[(.*?)\],?\s*\)', enums, re.S)
@@ -151,50 +142,18 @@ def language():
     failing = [(name, re.search(r' fails ([a-z_]+)', sig).group(1)) for name, sig in signatures if ' fails ' in sig]
     if 'region_take' not in [n for n, _ in failing]:
         failing.append(('region_take', 'memory_error'))
-    text = header('language', 'the names MotL gives: built-ins,\n// types, choices, and more.', '--language')
-    text += words_constant('The built-in operations and runtime functions.', 'built_in_names',
-                           rust_list('builtins_data.rs', 'BUILTIN_NAMES'))
-    text += words_constant('The words reserved for later (SPEC.md section 7.1).', 'future_names', future)
-    text += words_constant('The built-in types.', 'type_names', rust_list('types.rs', 'BUILTIN_TYPE_NAMES'))
-    text += words_constant('The handle types among them.', 'handle_names',
-                           ['file', 'file_table', 'listener', 'connection', 'region', 'audio', 'midi'])
-    text += words_constant('The built-in choices: the error choices (SPEC.md section 9.4), then path_kind.', 'choice_names',
-                           [name for name, _ in choices])
     groups = [re.findall(r'"([a-z_]+)"', v) for _, v in choices]
-    text += words_constant("Their variants, one choice's after another.", 'variant_names',
-                           [v for group in groups for v in group])
-    text += ("// How many variants each choice has.\n"
-             'public constant variant_counts: array of u64 = array(%s);\n\n' % ', '.join(str(len(g)) for g in groups))
-    text += words_constant('The fields of midi_message, the built-in struct.', 'message_fields',
-                           ['status', 'first', 'second'])
-    text += words_constant('Names other languages give, for a call.', 'alias_names', [a for a, _ in pairs])
-    text += words_constant("Each one's built-in.", 'alias_targets', [b for _, b in pairs])
-    text += words_constant('The built-ins that can fail.', 'failing_names', [n for n, _ in failing])
-    text += words_constant("The choice each one fails with.", 'failing_choices', [c for _, c in failing])
-    return formatted(text)
-
-
-def lexicon_text():
-    """selfhost/names/src/lexicon.motl: the words of lexicon/."""
-    words = lexicon.load()
-    names = lexicon.names()
-    ordered = sorted(words)
-    text = header('lexicon', 'the words of the files in\n// lexicon/ (SPEC.md section 7.5).', '--lexicon')
-    text += words_constant('The lexicons: core first.', 'lexicon_names', names)
-    text += words_constant('Every word, in byte order.', 'words', ordered)
-    text += ('// The lexicon of each word, by its place in lexicon_names.\n'
-             'public constant lexicon_of: array of u8 = array(%s);\n\n'
-             % ', '.join(str(names.index(words[w][0])) for w in ordered))
-    meanings = lexicon.meanings()
-    joined = ''.join(d + '\n' for _, _, _, d in meanings)
-    text += ('// What each word means: a line for each\n// meaning, by word, for the synonyms\n'
-             '// of glossaries (SPEC.md section 12.3).\n'
-             'public constant meanings: array of u8 = bytes_of(text: %s);\n\n'
-             % selfhost_front.quoted(joined).replace('\\u{a}', '\\n'))
-    text += ('// The word of each line of meanings, by\n// its place in words.\n'
-             'public constant meaning_words: array of u16 = array(%s);\n'
-             % ', '.join(str(ordered.index(w)) for w, _, _, _ in meanings))
-    return formatted(text)
+    folder = 'selfhost/names/data/'
+    return {
+        folder + 'built_ins.txt': selfhost_data.lines(rust_list('builtins_data.rs', 'BUILTIN_NAMES')),
+        folder + 'future.txt': selfhost_data.lines(future),
+        folder + 'types.txt': selfhost_data.lines(rust_list('types.rs', 'BUILTIN_TYPE_NAMES')),
+        folder + 'handles.txt': selfhost_data.lines(HANDLES),
+        folder + 'choices.txt': selfhost_data.lines(name for name, _ in choices),
+        folder + 'variants.txt': selfhost_data.lines(v for group in groups for v in group),
+        folder + 'aliases.txt': selfhost_data.pairs(pairs),
+        folder + 'failing.txt': selfhost_data.pairs(failing),
+    }
 
 
 def build():
@@ -505,9 +464,9 @@ def differs(mine, theirs, path):
 
 
 def main(argv):
-    for flag, make in (('--texts', texts), ('--language', language), ('--lexicon', lexicon_text)):
+    for flag, make in (('--texts', texts), ('--language', language)):
         if flag in argv:
-            sys.stdout.write(make())
+            selfhost_data.write(make())
             return 0
     seed = int(argv[argv.index('--seed') + 1]) if '--seed' in argv else SEED
     motlnames = build()

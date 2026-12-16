@@ -11,7 +11,7 @@
 // spelled later, in the order motlc
 // spells them, as pending checks.
 use front.lexer;
-use front.words;
+use helpers.words;
 use config;
 use meanings;
 use names.program;

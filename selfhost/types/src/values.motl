@@ -9,7 +9,7 @@
 // types, the innermost last.
 use front.lexer;
 use front.nodes;
-use front.words;
+use helpers.words;
 use names.language;
 use names.named;
 use names.typing;
@@ -5322,25 +5322,27 @@ function built_in_failure
   takes edit check: program.checker,
   view run: program.range returns u64
  let index: u64 =
-   words.find_word(
-   list: language.failing_names,
+   words.find_key(
+   lines: language.failing_lines,
    text: check.text, first: run.first,
    last: run.last);
  if equal(index, words.missing) then
   return store.none_here;
  end if
  let start: u64 =
-   words.word_start(
-   list: language.failing_choices,
-   place: index);
+   words.value_start(
+   lines: language.failing_lines,
+   start: words.line_start(
+   lines: language.failing_lines,
+   place: index));
  let after: u64 =
-   words.word_end(
-   list: language.failing_choices,
+   words.line_end(
+   lines: language.failing_lines,
    start);
  let owner_choice: u64 =
    words.find_word(
    list: language.choice_names,
-   text: language.failing_choices,
+   text: language.failing_lines,
    first: start, last: after);
  return store.built_in_choice(
    index: owner_choice);

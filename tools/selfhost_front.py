@@ -3,8 +3,8 @@ syntax tree of every program, and every error it finds, byte for byte.
 
     python3 -I tools/selfhost_front.py              # build, compare, report
     python3 -I tools/selfhost_front.py --seed N     # other mutated inputs
-    python3 -I tools/selfhost_front.py --messages   # print selfhost/front/src/messages.motl
-    python3 -I tools/selfhost_front.py --language   # print selfhost/front/src/language.motl
+    python3 -I tools/selfhost_front.py --messages   # write selfhost/front/data/ messages.txt and the rest
+    python3 -I tools/selfhost_front.py --language   # write selfhost/front/data/ built_ins.txt, operations.txt
 
 It builds `motltree` (selfhost/tree), which prints a file's syntax tree as
 `motlc tree FILE` does (rust/src/tree.rs), or its first error: a file check
@@ -25,6 +25,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import motlkit  # noqa: E402
+import selfhost_data  # noqa: E402
 import selfhost_fmt  # noqa: E402
 
 ROOT = motlkit.ROOT
@@ -72,57 +73,35 @@ def quoted(text):
 
 
 def messages():
-    """selfhost/front/src/messages.motl."""
+    """The data files of selfhost/front/src/messages.motl: a line
+    `key: message` for each key, a line `key: help` for each, the keys
+    whose help names a keyword, and that help."""
     kept, keyword_help = entries()
-    texts, starts = [], [0]
-    for _, message, help_text, _ in kept:
-        for part in (message, help_text):
-            texts.append(part)
-            starts.append(starts[-1] + len(part.encode('utf-8')))
-    text = ('// messages: the text of every error\n'
-            '// the front end reports, from\n'
-            '// MESSAGES.md. tools/selfhost_front.py\n'
-            '// --messages makes it. Do not change\n'
-            '// it by hand.\n\n'
-            '// Each key, with a space between.\n'
-            'public constant keys: array of u8 = bytes_of(text: %s);\n\n'
-            "// Each key's message, then its help.\n"
-            'public constant texts: array of u8 = bytes_of(text: %s);\n\n'
-            '// Where each text starts in texts, and\n'
-            '// where the last one ends.\n'
-            'public constant starts: array of u32 = array(%s);\n\n'
-            '// Whether a keyword found changes a\n'
-            "// key's help: `(name)` in MESSAGES.md.\n"
-            'public constant names: array of bool = array(%s);\n\n'
-            '// The help then.\n'
-            'public constant keyword_help: array of u8 = bytes_of(text: %s);\n'
-            % (quoted(' '.join(e[0] for e in kept)), quoted(''.join(texts)),
-               ', '.join(map(str, starts)), ', '.join('true' if e[3] else 'false' for e in kept),
-               quoted(keyword_help)))
-    run = subprocess.run([MOTLC, 'fmt', '--fill', '--print', '-'], input=text.encode(), capture_output=True, check=True)
-    return run.stdout.decode()
+    folder = 'selfhost/front/data/'
+    return {
+        folder + 'messages.txt': selfhost_data.pairs((e[0], e[1]) for e in kept),
+        folder + 'helps.txt': selfhost_data.pairs((e[0], e[2]) for e in kept),
+        folder + 'named.txt': selfhost_data.lines(e[0] for e in kept if e[3]),
+        folder + 'keyword_help.txt': selfhost_data.lines([keyword_help]),
+    }
+
+
+def builtins_names(constant):
+    """The names of a list in rust/src/builtins_data.rs."""
+    data = open(os.path.join(ROOT, 'rust', 'src', 'builtins_data.rs'), encoding='utf-8').read()
+    found = re.search(r'pub const %s: &\[&str\] = &\[(.*?)\];' % constant, data, re.S)
+    return re.findall(r'"([a-z0-9_]+)"', found.group(1))
 
 
 def language():
-    """selfhost/front/src/language.motl: the names of the built-ins and of
-    the operations, from rust/src/builtins_data.rs."""
-    data = open(os.path.join(ROOT, 'rust', 'src', 'builtins_data.rs'), encoding='utf-8').read()
-
-    def names(constant):
-        found = re.search(r'pub const %s: &\[&str\] = &\[(.*?)\];' % constant, data, re.S)
-        return re.findall(r'"([a-z0-9_]+)"', found.group(1))
-    text = ('// language: the names of the built-ins\n'
-            '// and of the operations among them, from\n'
-            '// rust/src/builtins_data.rs.\n'
-            '// tools/selfhost_front.py --language\n'
-            '// makes it. Do not change it by hand.\n\n'
-            '// The built-ins, with a space between.\n'
-            'public constant built_in_names: array of u8 = bytes_of(text: %s);\n\n'
-            '// The operations (SPEC.md section 6).\n'
-            'public constant operation_names: array of u8 = bytes_of(text: %s);\n'
-            % (quoted(' '.join(names('BUILTIN_NAMES'))), quoted(' '.join(names('OPERATIONS')))))
-    run = subprocess.run([MOTLC, 'fmt', '--fill', '--print', '-'], input=text.encode(), capture_output=True, check=True)
-    return run.stdout.decode()
+    """The data files of selfhost/front/src/language.motl: the names of
+    the built-ins and of the operations, one a line, from
+    rust/src/builtins_data.rs."""
+    folder = 'selfhost/front/data/'
+    return {
+        folder + 'built_ins.txt': selfhost_data.lines(builtins_names('BUILTIN_NAMES')),
+        folder + 'operations.txt': selfhost_data.lines(builtins_names('OPERATIONS')),
+    }
 
 
 def build():
@@ -201,10 +180,10 @@ def nested(scratch):
 
 def main(argv):
     if '--messages' in argv:
-        sys.stdout.write(messages())
+        selfhost_data.write(messages())
         return 0
     if '--language' in argv:
-        sys.stdout.write(language())
+        selfhost_data.write(language())
         return 0
     seed = int(argv[argv.index('--seed') + 1]) if '--seed' in argv else SEED
     motltree = build()

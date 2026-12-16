@@ -6,6 +6,7 @@
 // label of each, left to right.
 use front.lexer;
 use front.nodes;
+use helpers.words;
 use names.errors;
 use names.named;
 use names.program;
@@ -19,7 +20,9 @@ use written;
 
 // Where the entry of the built-in named
 // like run starts in built_in_calls, or
-// none_here.
+// none_here. An entry is a line: the
+// name, `: `, then its parts, with `|`
+// between.
 public function call_entry
   takes edit check: program.checker,
   view run: program.range returns u64
@@ -66,28 +69,18 @@ function name_at
    entries at add(start, size) otherwise
   return false;
  end otherwise
- return equal(after, '|');
+ return equal(after, ':');
 end function
 
 // Where the entry after the one at
-// start starts: past its `;`.
+// start starts: past its line.
 function entry_after
   takes view start: u64 returns u64
- let entries: slice of u8 =
-   built_ins.built_in_calls;
- mutable place: u64 = start;
- while less(place,
-   length(values: entries)) do
-  let letter: u8 =
-    entries at place otherwise
-   return place;
-  end otherwise
-  set place to add(place, 1);
-  if equal(letter, ';') then
-   return place;
-  end if
- end while
- return place;
+ let after: u64 =
+   words.line_end(
+   lines: built_ins.built_in_calls,
+   start);
+ return add(after, 1);
 end function
 
 // Whether the built-in whose entry
@@ -97,9 +90,11 @@ public function is_operation
   takes view start: u64 returns bool
  let entries: slice of u8 =
    built_ins.built_in_calls;
+ let kind: u64 =
+   words.value_start(lines: entries,
+   start);
  let letter: u8 =
-   entries at part_after(
-   place: start) otherwise
+   entries at kind otherwise
   return false;
  end otherwise
  return equal(letter, 'o');
@@ -113,8 +108,7 @@ public function label_count
  let entries: slice of u8 =
    built_ins.built_in_calls;
  let first: u64 =
-   part_after(
-   place: part_after(place: start));
+   part_after(place: start);
  let last: u64 =
    subtract(part_after(place: first),
    1);
@@ -164,8 +158,7 @@ function label_run
  let entries: slice of u8 =
    built_ins.built_in_calls;
  mutable here: u64 =
-   part_after(
-   place: part_after(place: start));
+   part_after(place: start);
  mutable index: u64 = 0;
  mutable first: u64 = here;
  while less(here,
@@ -259,13 +252,12 @@ function put_built_in_signature
  let entries: slice of u8 =
    built_ins.built_in_calls;
  let labels: u64 =
-   part_after(
-   place: part_after(place: start));
+   part_after(place: start);
  let first: u64 =
    part_after(place: labels);
  let last: u64 =
-   subtract(entry_after(start: first),
-   1);
+   words.line_end(lines: entries,
+   start: first);
  errors.begin_value(edit check,
    name: "signature");
  errors.put_bytes(edit check,
