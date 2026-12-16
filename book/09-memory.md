@@ -145,7 +145,7 @@ So the rules of `edit` cover it. `list_add` takes the list by `edit`, so nothing
 
 ## Structs that hold slices
 
-A struct can hold a slice or a list. So one value can carry a job's whole state: its input, its results and its settings.
+A struct can hold a slice or a list. So one value can carry a job's input, results and settings.
 
 ```motl
 struct picked
