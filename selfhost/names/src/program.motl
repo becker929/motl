@@ -739,6 +739,8 @@ public function type_word
    return "queue of ";
   when nodes.node_kind.table_type then
    return "table of ";
+  when nodes.node_kind.list_type then
+   return "list of ";
   else
    return "";
  end match

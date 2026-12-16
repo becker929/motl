@@ -243,7 +243,8 @@ public function field_type
 end function
 
 // The type of an element of type, an
-// array or a slice; else unknown.
+// array, a slice or a list; else
+// unknown.
 public function element_of
   takes edit check: program.checker,
   view type: program.value_type
@@ -262,7 +263,11 @@ public function element_of
  let open_size: bool =
    equal(found.kind,
    nodes.node_kind.slice_type);
- if or(fixed_size, open_size) then
+ let listed: bool =
+   equal(found.kind,
+   nodes.node_kind.list_type);
+ if or(or(fixed_size, open_size),
+   listed) then
   return written(owner: type.module,
     node: found.last);
  end if
@@ -276,6 +281,15 @@ public function is_slice
   returns bool
  return written_kind(edit check, type,
    kind: nodes.node_kind.slice_type);
+end function
+
+// Whether type is written as a list.
+public function is_list
+  takes edit check: program.checker,
+  view type: program.value_type
+  returns bool
+ return written_kind(edit check, type,
+   kind: nodes.node_kind.list_type);
 end function
 
 // Whether type is written as an array.

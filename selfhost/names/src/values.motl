@@ -923,6 +923,21 @@ function can_change
    type: held.type);
  let whole_slice: bool =
    and(whole, open_size);
+ // a list changes through its built-ins
+ // and its elements (SPEC.md section
+ // 9.11)
+ let changing: bool =
+   or(
+   equal(held.kind,
+   program.local_kind.changing),
+   is_edit_parameter(local: held));
+ if and(and(whole, changing),
+   typing.is_list(edit check,
+   type: held.type)) then
+  refuse(edit check, found, held,
+    key: "not_assignable.list");
+  return false;
+ end if
  match held.kind
   when program.local_kind.changing then
    return changing_slice(edit check,
