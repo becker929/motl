@@ -519,7 +519,7 @@ function put_prototype
   set child to here.next;
  end while
  if not_equal(header.depth,
-   store.none_here) then
+   program.none_here) then
   if greater(count, 0) then
    writing.put(edit check, edit out,
      where, bytes: ", ");
@@ -714,7 +714,7 @@ function put_function
  end if
  set out.current to item;
  set out.deep to not_equal(header.depth,
-   store.none_here);
+   program.none_here);
  if out.deep then
   put_depth_entry(edit check, edit out,
     header, body);

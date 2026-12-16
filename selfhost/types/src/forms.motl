@@ -62,7 +62,7 @@ public function entry_named
   end if
   set start to entry_end(start);
  end while
- return store.none_here;
+ return program.none_here;
 end function
 
 // Where the entry after the one at
@@ -200,7 +200,7 @@ public function fixed_failure
    entries: language.choice_names,
    start);
  if equal(index, words.missing) then
-  return store.none_here;
+  return program.none_here;
  end if
  return store.built_in_choice(index);
 end function

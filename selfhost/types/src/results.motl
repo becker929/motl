@@ -249,7 +249,7 @@ public function holds_slice
   return false;
  end if
  if equal(entry.item,
-   store.none_here) then
+   program.none_here) then
   return false;
  end if
  return views.is_holder(edit check,
@@ -283,7 +283,7 @@ function check_variant
    place: path.start);
  if not_equal(
    values.local_type(edit check,
-   name: root), store.none_here) then
+   name: root), program.none_here) then
   return;
  end if
  let first: nodes.node =
@@ -293,11 +293,12 @@ function check_variant
    named.own_item(edit check,
    name: root);
  mutable part: nodes.node = first;
- if equal(item, store.none_here) then
+ if equal(item, program.none_here) then
   let target: u64 =
     named.used_module(edit check,
     name: root);
-  if or(equal(target, store.none_here),
+  if or(
+    equal(target, program.none_here),
     equal(first.next,
     nodes.no_node)) then
    return;
@@ -309,7 +310,7 @@ function check_variant
   set part to program.node_of(
     edit check, place: first.next);
  end if
- if equal(item, store.none_here) then
+ if equal(item, program.none_here) then
   return;
  end if
  let owner: program.item =
@@ -467,7 +468,7 @@ function check_handle_source
    set type to result;
   end if
  end if
- if equal(type, store.none_here) then
+ if equal(type, program.none_here) then
   return;
  end if
  if equal(type, store.unknown) then
@@ -496,7 +497,7 @@ function check_handle_copy
  let type: u64 =
    values.local_type(edit check,
    name: root);
- if equal(type, store.none_here) then
+ if equal(type, program.none_here) then
   return;
  end if
  if not(
@@ -630,7 +631,7 @@ function slice_allowed
    edit check, place: callee.start));
  let entry: u64 =
    forms.entry_named(edit check, run);
- if equal(entry, store.none_here) then
+ if equal(entry, program.none_here) then
   return true;
  end if
  if not_equal(forms.kind_of(entry),
@@ -705,12 +706,12 @@ function check_call
    values.failure_of(edit check, node);
  if equal(failure_type,
    store.unknown) then
-  set failure_type to store.none_here;
+  set failure_type to program.none_here;
  end if
  let void: bool =
    equal(result, store.void_type);
  if not_equal(failure_type,
-   store.none_here) then
+   program.none_here) then
   if top then
    if not(handled) then
     errors.clear(edit check);
@@ -777,7 +778,7 @@ function check_call
     result,
     key: "unused_result.handle");
  else_if not_equal(failure_type,
-   store.none_here) then
+   program.none_here) then
   with_result(edit check, callee,
     result,
     key: "unused_result.fallible");
@@ -828,7 +829,7 @@ function check_realtime
  let item: u64 =
    called_item(edit check, callee);
  if not_equal(item,
-   store.none_here) then
+   program.none_here) then
   let target: program.item =
     program.item_at(edit check,
     place: item);
@@ -971,12 +972,13 @@ public function is_resolved
   let target: u64 =
     named.used_module(edit check,
     name: root);
-  if equal(target, store.none_here) then
+  if equal(target,
+    program.none_here) then
    return false;
   end if
   if not_equal(
     values.local_type(edit check,
-    name: root), store.none_here) then
+    name: root), program.none_here) then
    return false;
   end if
   let part: nodes.node =
@@ -996,7 +998,7 @@ public function is_resolved
    named.own_item(edit check,
    name: root);
  if not_equal(item,
-   store.none_here) then
+   program.none_here) then
   return is_function(edit check, item);
  end if
  let run: program.range =
@@ -1004,14 +1006,14 @@ public function is_resolved
    place: root);
  return not_equal(
    forms.entry_named(edit check, run),
-   store.none_here);
+   program.none_here);
 end function
 
 // Whether item place is a function.
 function is_function
   takes edit check: program.checker,
   view item: u64 returns bool
- if equal(item, store.none_here) then
+ if equal(item, program.none_here) then
   return false;
  end if
  let found: program.item =
@@ -1047,7 +1049,7 @@ function result_of
     name: program.whole_token(
     edit check, place: part.start));
  end if
- if equal(item, store.none_here) then
+ if equal(item, program.none_here) then
   let run: program.range =
     program.bytes_at(edit check,
     place: root);
@@ -1056,7 +1058,7 @@ function result_of
   end if
   let type: u64 =
     values.noted(edit check, node);
-  if equal(type, store.none_here) then
+  if equal(type, program.none_here) then
    return store.unknown;
   end if
   return type;

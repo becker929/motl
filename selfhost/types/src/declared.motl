@@ -469,7 +469,7 @@ function visit_held
   when program.type_form.choice_form
     then
    if not_equal(entry.item,
-     store.none_here) then
+     program.none_here) then
     push_variants(edit check,
       item: entry.item);
    end if
@@ -520,7 +520,7 @@ function push_fields
   takes edit check: program.checker,
   view entry: program.type_entry
  if equal(entry.item,
-   store.none_here) then
+   program.none_here) then
   return;
  end if
  let owner: program.item =

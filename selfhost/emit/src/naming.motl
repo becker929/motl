@@ -38,7 +38,7 @@ public function put_type
  let kind: u64 =
    store.integer_kind(edit check, type);
  if not_equal(kind,
-   store.none_here) then
+   program.none_here) then
   put_word(edit check, edit out, where,
     entries: integer_c_names,
     place: kind);
@@ -123,7 +123,7 @@ public function put_suffix
     where, bytes: "f64");
   return;
  end if
- if equal(kind, store.none_here) then
+ if equal(kind, program.none_here) then
   writing.miss(edit out,
     what: writing.gap.value_gap, spot);
   return;
@@ -296,7 +296,7 @@ public function is_changing_slice
   view declared: u64 returns bool
  if or(equal(declared, 0),
    equal(declared,
-   store.none_here)) then
+   program.none_here)) then
   return false;
  end if
  let type: u64 =

@@ -11,10 +11,6 @@ use helpers.words;
 use names.language;
 use names.program;
 
-// Not a type: past every list.
-public constant none_here: u64 =
-  18_446_744_073_709_551_615;
-
 // A type already reported as an error:
 // it fits everywhere, so it causes no
 // more errors.
@@ -151,7 +147,7 @@ function add_entry
   view size: u64
  let made: program.type_entry =
    make program.type_entry(form,
-   item: none_here, size,
+   item: program.none_here, size,
    inner: unknown);
  put_entry(edit check, made);
 end function
@@ -215,7 +211,7 @@ public function entry_of
    check.type_list at type otherwise
   return make program.type_entry(
     form: program.type_form.unknown,
-    item: none_here, size: 0,
+    item: program.none_here, size: 0,
     inner: unknown);
  end otherwise
  return found;
@@ -242,7 +238,8 @@ public function holding
  end if
  let made: program.type_entry =
    make program.type_entry(form,
-   item: none_here, size: 0, inner);
+   item: program.none_here, size: 0,
+   inner);
  return type_of_entry(edit check, made);
 end function
 
@@ -275,7 +272,7 @@ public function array_of
  let made: program.type_entry =
    make program.type_entry(
    form: program.type_form.array_form,
-   item: none_here, size,
+   item: program.none_here, size,
    inner: element);
  return type_of_entry(edit check, made);
 end function
@@ -396,7 +393,7 @@ public function integer_kind
   view type: u64 returns u64
  if not(
    is_integer(edit check, type)) then
-  return none_here;
+  return program.none_here;
  end if
  let found: program.type_entry =
    entry_of(edit check, type);
@@ -524,7 +521,7 @@ public function element_of
    return found.inner;
   else
  end match
- return none_here;
+ return program.none_here;
 end function
 
 // The element of an array, a slice or a
@@ -606,8 +603,8 @@ public function named_in
   view first: u64 returns u64
  let place: u64 =
    find_in(edit check, entries, run);
- if equal(place, none_here) then
-  return none_here;
+ if equal(place, program.none_here) then
+  return program.none_here;
  end if
  return add(first, place);
 end function
@@ -632,7 +629,7 @@ function find_in
   set index to add(index, 1);
   set start to add(after, 1);
  end while
- return none_here;
+ return program.none_here;
 end function
 
 // Whether the word of list from start
@@ -676,19 +673,22 @@ public function built_in_named
    named_in(edit check,
    entries: integer_names, run,
    first: first_integer);
- if not_equal(integer, none_here) then
+ if not_equal(integer,
+   program.none_here) then
   return integer;
  end if
  let other: u64 =
    named_in(edit check,
    entries: other_names, run,
    first: f32_type);
- if not_equal(other, none_here) then
+ if not_equal(other,
+   program.none_here) then
   return other;
  end if
  let handle: u64 =
    handle_named(edit check, run);
- if not_equal(handle, none_here) then
+ if not_equal(handle,
+   program.none_here) then
   return handle;
  end if
  if program.text_is(edit check, run,

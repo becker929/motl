@@ -119,7 +119,8 @@ function put_variant
    named.own_item(edit check,
    name: spot);
  let is_choice: bool =
-   and(not_equal(item, store.none_here),
+   and(
+   not_equal(item, program.none_here),
    not_equal(found.first,
    nodes.no_node));
  if not(is_choice) then

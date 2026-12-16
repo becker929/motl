@@ -100,7 +100,7 @@ public function key_of
  let name: u64 =
    variant_token(edit check,
    path: found);
- if equal(name, store.none_here) then
+ if equal(name, program.none_here) then
   return empty;
  end if
  return make key(kind: key_kind.variant,
@@ -120,24 +120,24 @@ function variant_token
    place: path.start);
  if not_equal(
    values.local_type(edit check,
-   name: root), store.none_here) then
-  return store.none_here;
+   name: root), program.none_here) then
+  return program.none_here;
  end if
  if equal(path.first,
    nodes.no_node) then
-  return store.none_here;
+  return program.none_here;
  end if
  let item: u64 =
    named.own_item(edit check,
    name: root);
  if not_equal(item,
-   store.none_here) then
+   program.none_here) then
   let owner: program.item =
     program.item_at(edit check,
     place: item);
   if not_equal(owner.kind,
     nodes.node_kind.choice_item) then
-   return store.none_here;
+   return program.none_here;
   end if
  end if
  mutable part: nodes.node_id =
@@ -153,7 +153,7 @@ function variant_token
  end while
  if not_equal(last.kind,
    nodes.node_kind.field_part) then
-  return store.none_here;
+  return program.none_here;
  end if
  return program.whole_token(edit check,
    place: last.start);
@@ -480,7 +480,7 @@ public function check_last_arm
  end if
  if not_equal(
    first_missing(edit check, first,
-   type), store.none_here) then
+   type), program.none_here) then
   return;
  end if
  errors.clear(edit check);
@@ -518,7 +518,8 @@ public function check_all
  let missing: u64 =
    first_missing(edit check, first,
    type);
- if equal(missing, store.none_here) then
+ if equal(missing,
+   program.none_here) then
   return;
  end if
  errors.clear(edit check);
@@ -550,7 +551,7 @@ function first_missing
    return place;
   end if
  end for
- return store.none_here;
+ return program.none_here;
 end function
 
 // Whether a `when` from the arm first
@@ -605,7 +606,7 @@ function variant_count
  let entry: program.type_entry =
    store.entry_of(edit check, type);
  if equal(entry.item,
-   store.none_here) then
+   program.none_here) then
   let count: u64 =
     language.variant_counts at store.choice_index(
     type) otherwise
@@ -648,7 +649,7 @@ function variant_text
  let entry: program.type_entry =
    store.entry_of(edit check, type);
  if equal(entry.item,
-   store.none_here) then
+   program.none_here) then
   mutable first: u64 = 0;
   for index in 0 until store.choice_index(
     type) do
@@ -714,7 +715,7 @@ function variant_is
  let entry: program.type_entry =
    store.entry_of(edit check, type);
  if equal(entry.item,
-   store.none_here) then
+   program.none_here) then
   return words.same_bytes(
     entries: language.variant_names,
     start: run.first, after: run.last,
@@ -743,7 +744,7 @@ function put_variant
  errors.begin_value(edit check,
    name: "variant");
  if equal(entry.item,
-   store.none_here) then
+   program.none_here) then
   errors.put_bytes(edit check,
     bytes: language.variant_names from run.first until run.last);
  else
@@ -827,7 +828,7 @@ function carries_data
  let entry: program.type_entry =
    store.entry_of(edit check, type);
  if equal(entry.item,
-   store.none_here) then
+   program.none_here) then
   return false;
  end if
  let variant: nodes.node_id =

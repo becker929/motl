@@ -327,7 +327,7 @@ public function is_own_struct
    equal(found.form,
    program.type_form.struct_form),
    not_equal(found.item,
-   store.none_here));
+   program.none_here));
 end function
 
 // Whether a choice has a variant with
@@ -338,7 +338,7 @@ public function has_data
  let found: program.type_entry =
    store.entry_of(edit check, type);
  if equal(found.item,
-   store.none_here) then
+   program.none_here) then
   return false;
  end if
  let item: program.item =

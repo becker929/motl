@@ -154,7 +154,7 @@ function named_full
  let plain: u64 =
    store.built_in_named(edit check,
    run);
- if equal(plain, store.none_here) then
+ if equal(plain, program.none_here) then
   return store.unknown;
  end if
  return plain;
@@ -207,7 +207,7 @@ function base_kind
    text: check.text, first: run.first,
    last: run.last);
  if equal(kind, words.missing) then
-  return store.none_here;
+  return program.none_here;
  end if
  return kind;
 end function
@@ -242,7 +242,7 @@ public function first_field
   return no_fields;
  end if
  if equal(found.item,
-   store.none_here) then
+   program.none_here) then
   return no_fields;
  end if
  let item: program.item =

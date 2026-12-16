@@ -51,7 +51,7 @@ public function start
  list_shorten(edit items: check.kept,
    length: 0);
  set check.handled_path to
-   store.none_here;
+   program.none_here;
  set check.index_handled to false;
 end function
 
@@ -200,7 +200,7 @@ function constant_parts
    named.own_item(edit check,
    name: root);
  mutable taken: u64 = 0;
- if equal(item, store.none_here) then
+ if equal(item, program.none_here) then
   if equal(path.first,
     nodes.no_node) then
    return none;
@@ -208,7 +208,8 @@ function constant_parts
   let target: u64 =
     named.used_module(edit check,
     name: root);
-  if equal(target, store.none_here) then
+  if equal(target,
+    program.none_here) then
    return none;
   end if
   let part: nodes.node =
@@ -220,7 +221,7 @@ function constant_parts
     edit check, place: part.start));
   set taken to 1;
  end if
- if equal(item, store.none_here) then
+ if equal(item, program.none_here) then
   return none;
  end if
  let found: program.item =

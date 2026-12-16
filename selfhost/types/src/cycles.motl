@@ -14,7 +14,6 @@ use front.nodes;
 use names.errors;
 use names.named;
 use names.program;
-use store;
 use values;
 
 // How deep a tree goes, in calls of
@@ -207,7 +206,7 @@ function add_calls
   let callee: u64 =
     called(edit check, found);
   if not_equal(callee,
-    store.none_here) then
+    program.none_here) then
    let function_place: u64 =
      function_of(edit check,
      item: callee);
@@ -237,7 +236,7 @@ function called
   takes edit check: program.checker,
   view found: nodes.node returns u64
  if is_made(edit check, found) then
-  return store.none_here;
+  return program.none_here;
  end if
  let callee: nodes.node =
    program.node_of(edit check,
@@ -245,7 +244,7 @@ function called
  let root: u64 =
    program.whole_token(edit check,
    place: callee.start);
- mutable item: u64 = store.none_here;
+ mutable item: u64 = program.none_here;
  if equal(callee.first,
    nodes.no_node) then
   set item to named.own_item(edit check,
@@ -256,33 +255,34 @@ function called
     place: callee.first);
   if not_equal(part.next,
     nodes.no_node) then
-   return store.none_here;
+   return program.none_here;
   end if
   if not_equal(
     values.local_type(edit check,
-    name: root), store.none_here) then
-   return store.none_here;
+    name: root), program.none_here) then
+   return program.none_here;
   end if
   let target: u64 =
     named.used_module(edit check,
     name: root);
-  if equal(target, store.none_here) then
-   return store.none_here;
+  if equal(target,
+    program.none_here) then
+   return program.none_here;
   end if
   set item to named.item_named(
     edit check, owner: target,
     name: program.whole_token(
     edit check, place: part.start));
  end if
- if equal(item, store.none_here) then
-  return store.none_here;
+ if equal(item, program.none_here) then
+  return program.none_here;
  end if
  let named_item: program.item =
    program.item_at(edit check,
    place: item);
  if not_equal(named_item.kind,
    nodes.node_kind.function_item) then
-  return store.none_here;
+  return program.none_here;
  end if
  return item;
 end function
@@ -358,7 +358,7 @@ function first_unbounded
   let callee: u64 =
     called(edit check, found: here);
   if not_equal(callee,
-    store.none_here) then
+    program.none_here) then
    let callee_number: u64 =
      function_of(edit check,
      item: callee);
