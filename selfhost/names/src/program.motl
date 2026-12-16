@@ -291,12 +291,13 @@ public choice type_form
 end choice
 
 // A type the type checks know: its
-// form, the item it is (or none_here),
-// a size (a length, a kind, a place or
-// a node), and the type inside it.
+// form, the item it is if it is one
+// (a built-in type is none), a size (a
+// length, a kind, a place or a node),
+// and the type inside it.
 public struct type_entry
  form: type_form
- item: u64
+ item: optional u64
  size: u64
  inner: u64
 end struct

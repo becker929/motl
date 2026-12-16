@@ -427,11 +427,12 @@ public function is_own_struct
    program.type_form.data) then
   return true;
  end if
+ let item: bool =
+   is_some(value: found.item);
  return and(
    equal(found.form,
    program.type_form.struct_form),
-   not_equal(found.item,
-   program.none_here));
+   item);
 end function
 
 // Whether a `view` parameter of type
@@ -544,16 +545,14 @@ public function has_data
   view type: u64 returns bool
  let found: program.type_entry =
    store.entry_of(types, type);
- if equal(found.item,
-   program.none_here) then
+ let place: u64 = found.item otherwise
   return false;
- end if
+ end otherwise
  let item: program.item =
-   program.item_at(names,
-   place: found.item);
+   program.item_at(names, place);
  let node: nodes.node =
    named.item_node(source, names,
-   place: found.item);
+   place);
  mutable variant: nodes.node_id =
    node.first;
  while not_equal(variant,
@@ -850,7 +849,7 @@ function put_type_name
      where, bytes: "struct ");
    naming.put_name(source, names,
      edit output, edit out, where,
-     item: item_of(types, type));
+     item: declared_item(types, type));
    return;
   end if
   writing.put(edit output, edit out,
@@ -973,13 +972,28 @@ function define_changing
    key);
 end function
 
-// The item a struct or choice type is.
+// The item a struct or choice type is,
+// if it isn't built in.
 public function item_of
+  takes view types: program.type_part,
+  view type: u64 returns optional u64
+ let found: program.type_entry =
+   store.entry_of(types, type);
+ return found.item;
+end function
+
+// The item a struct or choice type is,
+// where the caller knows it isn't built
+// in.
+function declared_item
   takes view types: program.type_part,
   view type: u64 returns u64
  let found: program.type_entry =
    store.entry_of(types, type);
- return found.item;
+ let item: u64 = found.item otherwise
+  trap(reason: "a built-in type here");
+ end otherwise
+ return item;
 end function
 
 // Whether type is a variant's data: a
@@ -1003,7 +1017,8 @@ function push_data_parts
   view type: u64
  let first: u64 =
    list_length(items: output.type_work);
- let item: u64 = item_of(types, type);
+ let item: u64 =
+   declared_item(types, type);
  let found: program.item =
    program.item_at(names, place: item);
  let node: nodes.node =
@@ -1046,7 +1061,8 @@ function define_choice
   view type: u64, view spot: u64
  let where: writing.part =
    writing.part.types_part;
- let item: u64 = item_of(types, type);
+ let item: u64 =
+   declared_item(types, type);
  let found: program.item =
    program.item_at(names, place: item);
  let node: nodes.node =
@@ -1112,9 +1128,10 @@ function put_data_name
   view type: u64
  let found: program.type_entry =
    store.entry_of(types, type);
+ let item: u64 =
+   declared_item(types, type);
  let owner: program.item =
-   program.item_at(names,
-   place: found.item);
+   program.item_at(names, place: item);
  let variant: nodes.node =
    named.node_of(source,
    owner: owner.module,
@@ -1122,8 +1139,7 @@ function put_data_name
  writing.put(edit output, edit out,
    where, bytes: "struct ");
  naming.put_name(source, names,
-   edit output, edit out, where,
-   item: found.item);
+   edit output, edit out, where, item);
  writing.put(edit output, edit out,
    where, bytes: "_0");
  let name: u64 =
@@ -1161,5 +1177,5 @@ function put_struct_name
    where, bytes: "struct ");
  naming.put_name(source, names,
    edit output, edit out, where,
-   item: item_of(types, type));
+   item: declared_item(types, type));
 end function

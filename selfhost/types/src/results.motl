@@ -269,13 +269,12 @@ public function holds_slice
    program.type_form.struct_form) then
   return false;
  end if
- if equal(entry.item,
-   program.none_here) then
+ let item: u64 = entry.item otherwise
   return false;
- end if
+ end otherwise
  return views.is_holder(source, names,
    type: typing.of_item(names,
-   place: entry.item));
+   place: item));
 end function
 
 // The calls inside the target of a

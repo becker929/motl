@@ -4260,15 +4260,15 @@ function variant_count
   view types: program.type_part,
   view type: u64 returns u64
  let item: u64 =
-   c_types.item_of(types, type);
- if equal(item, program.none_here) then
+   c_types.item_of(types,
+   type) otherwise
   let count: u64 =
     language.variant_counts at store.choice_index(
     type) otherwise
    return 0;
   end otherwise
   return count;
- end if
+ end otherwise
  let found: program.item =
    program.item_at(names, place: item);
  let node: nodes.node =

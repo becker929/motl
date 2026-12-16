@@ -642,21 +642,19 @@ function variant_count
   view type: u64 returns u64
  let entry: program.type_entry =
    store.entry_of(types, type);
- if equal(entry.item,
-   program.none_here) then
+ let item: u64 = entry.item otherwise
   let count: u64 =
     language.variant_counts at store.choice_index(
     type) otherwise
    return 0;
   end otherwise
   return count;
- end if
+ end otherwise
  let owner: program.item =
-   program.item_at(names,
-   place: entry.item);
+   program.item_at(names, place: item);
  let item_node: nodes.node =
    named.item_node(source, names,
-   place: entry.item);
+   place: item);
  mutable count: u64 = 0;
  mutable child: nodes.node_id =
    item_node.first;
@@ -687,8 +685,7 @@ function variant_text
   returns program.range
  let entry: program.type_entry =
    store.entry_of(types, type);
- if equal(entry.item,
-   program.none_here) then
+ let item: u64 = entry.item otherwise
   mutable first: u64 = 0;
   for index in 0 until store.choice_index(
     type) do
@@ -708,13 +705,12 @@ function variant_text
     last: words.word_end(
     entries: language.variant_names,
     start));
- end if
+ end otherwise
  let owner: program.item =
-   program.item_at(names,
-   place: entry.item);
+   program.item_at(names, place: item);
  let item_node: nodes.node =
    named.item_node(source, names,
-   place: entry.item);
+   place: item);
  mutable count: u64 = 0;
  mutable child: nodes.node_id =
    item_node.first;
@@ -755,8 +751,7 @@ function variant_is
    place: name);
  let entry: program.type_entry =
    store.entry_of(types, type);
- if equal(entry.item,
-   program.none_here) then
+ if not(is_some(value: entry.item)) then
   return words.same_bytes(
     entries: language.variant_names,
     start: run.first, after: run.last,
@@ -787,8 +782,7 @@ function put_variant
    store.entry_of(types, type);
  errors.begin_value(edit error,
    name: "variant");
- if equal(entry.item,
-   program.none_here) then
+ if not(is_some(value: entry.item)) then
   errors.put_bytes(edit error,
     bytes: language.variant_names from run.first until run.last);
  else
@@ -874,19 +868,17 @@ function carries_data
  end if
  let entry: program.type_entry =
    store.entry_of(types, type);
- if equal(entry.item,
-   program.none_here) then
+ let item: u64 = entry.item otherwise
   return false;
- end if
+ end otherwise
  let variant: nodes.node_id =
    values.variant_in(source, names,
-   item: entry.item, name: one.value);
+   item, name: one.value);
  if equal(variant, nodes.no_node) then
   return false;
  end if
  let owner: program.item =
-   program.item_at(names,
-   place: entry.item);
+   program.item_at(names, place: item);
  let found: nodes.node =
    named.node_of(source,
    owner: owner.module, place: variant);

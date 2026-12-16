@@ -137,21 +137,20 @@ function put_named
   view names: program.name_part,
   edit error: program.error_part,
   view found: program.type_entry
- if not_equal(found.item,
-   program.none_here) then
-  shown.put_item(source, names,
-    edit error, place: found.item);
+ let place: u64 = found.item otherwise
+  if equal(found.form,
+    program.type_form.struct_form) then
+   errors.put_bytes(edit error,
+     bytes: "midi_message");
+   return;
+  end if
+  put_word(edit error,
+    entries: language.choice_names,
+    place: found.size);
   return;
- end if
- if equal(found.form,
-   program.type_form.struct_form) then
-  errors.put_bytes(edit error,
-    bytes: "midi_message");
-  return;
- end if
- put_word(edit error,
-   entries: language.choice_names,
-   place: found.size);
+ end otherwise
+ shown.put_item(source, names,
+   edit error, place);
 end function
 
 // A variant's data: its choice and its
@@ -161,13 +160,16 @@ function put_data
   view names: program.name_part,
   edit error: program.error_part,
   view found: program.type_entry
+ let place: u64 = found.item otherwise
+  trap(
+    reason: "a variant of no choice");
+ end otherwise
  shown.put_item(source, names,
-   edit error, place: found.item);
+   edit error, place);
  errors.put_byte(edit error,
    letter: '.');
  let item: program.item =
-   program.item_at(names,
-   place: found.item);
+   program.item_at(names, place);
  let variant: nodes.node =
    named.node_of(source,
    owner: item.module,

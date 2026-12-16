@@ -2396,10 +2396,9 @@ function arm_data
    program.type_form.choice_form) then
   return store.unknown;
  end if
- if equal(entry.item,
-   program.none_here) then
+ let item: u64 = entry.item otherwise
   return store.unknown;
- end if
+ end otherwise
  let found: nodes.node =
    program.node_of(source,
    place: value);
@@ -2412,13 +2411,13 @@ function arm_data
    place: found.last);
  let variant: nodes.node_id =
    values.variant_in(source, names,
-   item: entry.item,
+   item,
    name: program.whole_token(source,
    place: part.start));
  if equal(variant, nodes.no_node) then
   return store.unknown;
  end if
  return store.data_type(edit types,
-   item: entry.item,
+   item,
    variant: convert variant to u64);
 end function

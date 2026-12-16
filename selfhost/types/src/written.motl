@@ -227,11 +227,16 @@ public function first_field
   view type: u64 returns program.range
  let found: program.type_entry =
    store.entry_of(types, type);
+ let no_fields: program.range =
+   make program.range(first: 0,
+   last: convert nodes.no_node to u64);
+ let place: u64 = found.item otherwise
+  return no_fields;
+ end otherwise
  if equal(found.form,
    program.type_form.data) then
   let owner_choice: program.item =
-    program.item_at(names,
-    place: found.item);
+    program.item_at(names, place);
   let variant: nodes.node =
     named.node_of(source,
     owner: owner_choice.module,
@@ -240,23 +245,15 @@ public function first_field
     first: owner_choice.module,
     last: convert variant.first to u64);
  end if
- let no_fields: program.range =
-   make program.range(first: 0,
-   last: convert nodes.no_node to u64);
  if not_equal(found.form,
    program.type_form.struct_form) then
   return no_fields;
  end if
- if equal(found.item,
-   program.none_here) then
-  return no_fields;
- end if
  let item: program.item =
-   program.item_at(names,
-   place: found.item);
+   program.item_at(names, place);
  let item_node: nodes.node =
    named.item_node(source, names,
-   place: found.item);
+   place);
  return make program.range(
    first: item.module,
    last: convert item_node.first to u64);

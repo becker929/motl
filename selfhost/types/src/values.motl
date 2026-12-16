@@ -1249,13 +1249,21 @@ function is_variant
    program.type_form.choice_form) then
   return true;
  end if
- if not_equal(entry.item,
-   program.none_here) then
-  return not_equal(
-    variant_in(source, names,
-    item: entry.item, name),
-    nodes.no_node);
- end if
+ let item: u64 = entry.item otherwise
+  return is_built_in_variant(source,
+    type, name);
+ end otherwise
+ return not_equal(
+   variant_in(source, names, item,
+   name), nodes.no_node);
+end function
+
+// Whether whole token name names a
+// variant of the built-in choice type.
+function is_built_in_variant
+  takes view source: program.source_part,
+  view type: u64, view name: u64
+  returns bool
  let index: u64 =
    store.choice_index(type);
  mutable first: u64 = 0;
@@ -3348,9 +3356,12 @@ function holds_slice
    program.type_form.struct_form) then
   return false;
  end if
+ let item: u64 = entry.item otherwise
+  return false;
+ end otherwise
  return views.is_holder(source, names,
    type: typing.of_item(names,
-   place: entry.item));
+   place: item));
 end function
 
 // Whether an argument with no mode is a
@@ -3410,8 +3421,11 @@ function is_viewed_field
  end if
  let entry: program.type_entry =
    store.entry_of(types, type: root);
+ let item: u64 = entry.item otherwise
+  return false;
+ end otherwise
  return viewed_slice_field(source,
-   names, item: entry.item,
+   names, item,
    name: program.whole_token(source,
    place: first.start));
 end function
@@ -3784,16 +3798,14 @@ function has_data
    program.type_form.choice_form) then
   return false;
  end if
- if equal(entry.item,
-   program.none_here) then
+ let item: u64 = entry.item otherwise
   return false;
- end if
+ end otherwise
  let owner: program.item =
-   program.item_at(names,
-   place: entry.item);
+   program.item_at(names, place: item);
  let item_node: nodes.node =
    named.item_node(source, names,
-   place: entry.item);
+   place: item);
  mutable child: nodes.node_id =
    item_node.first;
  while not_equal(child,
@@ -5377,16 +5389,14 @@ function field_nodes
  let empty: program.range =
    make program.range(first: 0,
    last: convert nodes.no_node to u64);
- if equal(entry.item,
-   program.none_here) then
+ let item: u64 = entry.item otherwise
   return empty;
- end if
+ end otherwise
  let owner: program.item =
-   program.item_at(names,
-   place: entry.item);
+   program.item_at(names, place: item);
  let item_node: nodes.node =
    named.item_node(source, names,
-   place: entry.item);
+   place: item);
  match entry.form
   when program.type_form.struct_form
     then

@@ -516,24 +516,24 @@ function visit_held
      type: store.inner_of(types, type));
   when program.type_form.choice_form
     then
-   if not_equal(entry.item,
-     program.none_here) then
-    push_variants(source, names,
-      edit types, item: entry.item);
-   end if
+   push_variants(source, names,
+     edit types, entry);
   else
  end match
  return false;
 end function
 
 // Puts the data type of each variant of
-// the choice item, that has data, to
-// visit.
+// the choice type of entry, that has
+// data, to visit.
 function push_variants
   takes view source: program.source_part,
   view names: program.name_part,
   edit types: program.type_part,
-  view item: u64
+  view entry: program.type_entry
+ let item: u64 = entry.item otherwise
+  return;
+ end otherwise
  let owner: program.item =
    program.item_at(names, place: item);
  let item_node: nodes.node =
@@ -570,13 +570,11 @@ function push_fields
   view names: program.name_part,
   edit types: program.type_part,
   view entry: program.type_entry
- if equal(entry.item,
-   program.none_here) then
+ let item: u64 = entry.item otherwise
   return;
- end if
+ end otherwise
  let owner: program.item =
-   program.item_at(names,
-   place: entry.item);
+   program.item_at(names, place: item);
  mutable first: nodes.node_id =
    nodes.no_node;
  if equal(entry.form,
@@ -589,7 +587,7 @@ function push_fields
  else
   let item_node: nodes.node =
     named.item_node(source, names,
-    place: entry.item);
+    place: item);
   set first to item_node.first;
  end if
  mutable field: nodes.node_id = first;

@@ -147,8 +147,7 @@ function add_entry
   view size: u64
  let made: program.type_entry =
    make program.type_entry(form,
-   item: program.none_here, size,
-   inner: unknown);
+   item: none, size, inner: unknown);
  put_entry(edit types, made);
 end function
 
@@ -192,13 +191,29 @@ function same_entry
  if not_equal(one.form, other.form) then
   return false;
  end if
- if not_equal(one.item, other.item) then
-  return false;
- end if
  if not_equal(one.size, other.size) then
   return false;
  end if
- return equal(one.inner, other.inner);
+ if not_equal(one.inner,
+   other.inner) then
+  return false;
+ end if
+ return same_item(one: one.item,
+   other: other.item);
+end function
+
+// Whether two types are the same item,
+// or both no item.
+function same_item
+  takes view one: optional u64,
+  view other: optional u64 returns bool
+ let first: u64 = one otherwise
+  return not(is_some(value: other));
+ end otherwise
+ let second: u64 = other otherwise
+  return false;
+ end otherwise
+ return equal(first, second);
 end function
 
 // The entry of type: unknown's past the
@@ -211,7 +226,7 @@ public function entry_of
    types.type_list at type otherwise
   return make program.type_entry(
     form: program.type_form.unknown,
-    item: program.none_here, size: 0,
+    item: none, size: 0,
     inner: unknown);
  end otherwise
  return found;
@@ -238,8 +253,7 @@ public function holding
  end if
  let made: program.type_entry =
    make program.type_entry(form,
-   item: program.none_here, size: 0,
-   inner);
+   item: none, size: 0, inner);
  return type_of_entry(edit types, made);
 end function
 
@@ -272,8 +286,7 @@ public function array_of
  let made: program.type_entry =
    make program.type_entry(
    form: program.type_form.array_form,
-   item: program.none_here, size,
-   inner: element);
+   item: none, size, inner: element);
  return type_of_entry(edit types, made);
 end function
 
@@ -287,8 +300,9 @@ public function item_type
   view item: u64, view base: u64
   returns u64
  let made: program.type_entry =
-   make program.type_entry(form, item,
-   size: base, inner: unknown);
+   make program.type_entry(form,
+   item: some item, size: base,
+   inner: unknown);
  return type_of_entry(edit types, made);
 end function
 
@@ -301,8 +315,9 @@ public function data_type
   returns u64
  let made: program.type_entry =
    make program.type_entry(
-   form: program.type_form.data, item,
-   size: variant, inner: unknown);
+   form: program.type_form.data,
+   item: some item, size: variant,
+   inner: unknown);
  return type_of_entry(edit types, made);
 end function
 
