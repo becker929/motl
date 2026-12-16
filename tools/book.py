@@ -20,6 +20,11 @@ it names. An ```output block right after a file block runs the package as
 it stands (`motlc run PACKAGE`), and ```output test runs its tests
 (`motlc run --test PACKAGE`). Every .motl file must be in the stored form.
 
+A ```spoken block is the last ```motl block above it read aloud
+(tools/read_aloud.py), on one line. A ```view block, its fence naming an
+indent and a width such as ```view 4x80, is that block as an editor shows
+it (`motlc fmt --indent 4 --width 80`).
+
 Each ```c block right after a program is part of the C that the compiler
 writes for it (`motlc main.motl -o main.c`): its lines must appear in that
 C, together and in order.
@@ -81,6 +86,29 @@ def emitted(program):
         return open(os.path.join(scratch, 'main.c')).read()
 
 
+def spoken(code):
+    """The block read aloud, by tools/read_aloud.py."""
+    with tempfile.TemporaryDirectory() as scratch:
+        path = os.path.join(scratch, 'main.motl')
+        with open(path, 'w') as f:
+            f.write(code)
+        done = subprocess.run([sys.executable, '-I', os.path.join(ROOT, 'tools', 'read_aloud.py'),
+                               path], capture_output=True, text=True)
+    return done.stdout + done.stderr
+
+
+def viewed(code, shape):
+    """The block laid out at an indent and a width, such as 4x80."""
+    indent, width = shape.split('x')
+    with tempfile.TemporaryDirectory() as scratch:
+        path = os.path.join(scratch, 'main.motl')
+        with open(path, 'w') as f:
+            f.write(code)
+        done = subprocess.run([MOTLC, 'fmt', '--indent', indent, '--width', width,
+                               '--print', path], capture_output=True, text=True)
+    return done.stdout + done.stderr
+
+
 def write_package(files, folder):
     for name, body in files.items():
         path = os.path.join(folder, name)
@@ -120,8 +148,21 @@ def check(path):
         problems.append('%s: %s' % (name, (fmt.stdout + fmt.stderr).strip()))
     found = blocks(open(path).read())
     package = None
+    above = None
     for index, (kind, where, body, line) in enumerate(found):
         after = found[index + 1] if index + 1 < len(found) else None
+        if kind in ('spoken', 'view'):
+            if above is None:
+                problems.append('%s:%d: no ```motl block above it' % (name, line))
+            elif kind == 'spoken' and spoken(above) != body:
+                problems.append('%s:%d: the spoken block says\n%s\nbut the code reads\n%s'
+                                % (name, line, body, spoken(above)))
+            elif kind == 'view' and viewed(above, where or '1x40') != body:
+                problems.append('%s:%d: the view block says\n%s\nbut the code shows\n%s'
+                                % (name, line, body, viewed(above, where or '1x40')))
+            continue
+        if kind == 'motl' and where is None:
+            above = body
         if where is not None and kind != 'output':
             if where == 'motl.toml':
                 package = {}
