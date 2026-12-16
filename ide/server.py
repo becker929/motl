@@ -132,7 +132,7 @@ def read_text(full):
         return {'error': 'This file isn\'t UTF-8 text.'}
 
 
-TOML = 'name = "%s"\nkind = "%s"\nstack_budget = 262144\nlexicons = [%s]\n'
+TOML = 'name = "%s"\nkind = "%s"\nstack_budget = 65536\nlexicons = [%s]\n'
 # A package named after a target program starts with that target's lexicons.
 TARGET_LEXICONS = {'http_server': ['net'], 'graph_search': ['graph'], 'game_loop': ['time'],
                    'mp3_to_wav': ['audio'], 'wav_tools': ['audio', 'math'],

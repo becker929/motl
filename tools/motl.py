@@ -32,6 +32,7 @@ import motlkit  # noqa: E402
 
 RESERVE = 16384           # SPEC.md 15.1: for the C library under the runtime
 SINGLE_FILE_BUDGET = 1048576
+LOOSE = 4                 # a budget at most four times the need (DECISIONS v0.13)
 OPT = {False: ['-O2'], True: ['-O0', '-g']}
 
 
@@ -194,10 +195,21 @@ def depth_limits(src):
 
 def stack_bound(c_path, su_path, rt_su, budget, roots, audio_su=None):
     """Returns None if within budget, else (need, path, dynamic_fn,
-    cycle_fn). With audio_su, motl_audio.c is linked too, and counts as the
-    runtime does. Two static functions of one name in different files count
-    as one, with the calls of both and the larger frame. A cycle of calls
-    counts as one step (SPEC.md section 15.1)."""
+    cycle_fn)."""
+    need, path, dynamic, cycle = stack_need(c_path, su_path, rt_su, roots, audio_su)
+    if dynamic or cycle or need > budget:
+        return need, path, dynamic, cycle
+    return None
+
+
+def stack_need(c_path, su_path, rt_su, roots, audio_su=None):
+    """(need, path, dynamic_fn, cycle_fn): the stack the deepest path from
+    the roots needs, reserve included, and that path; or the function whose
+    frame isn't fixed, or that is in a cycle with no depth limit. With
+    audio_su, motl_audio.c is linked too, and counts as the runtime does.
+    Two static functions of one name in different files count as one, with
+    the calls of both and the larger frame. A cycle of calls counts as one
+    step (SPEC.md section 15.1)."""
     names = RUNTIME_SOURCES + (AUDIO_SOURCES if audio_su else ())
     graph = {}
     for src in [c_path] + [os.path.join(motlkit.RUNTIME, n) for n in names]:
@@ -250,10 +262,20 @@ def stack_bound(c_path, su_path, rt_su, budget, roots, audio_su=None):
         n, p = worst(root)
         if n > need:
             need, path = n, p
-    need += RESERVE
-    if need > budget:
-        return need, path, None, None
-    return None
+    return need + RESERVE, path, None, None
+
+
+def loose_budget(target, need):
+    """The error text when the budget of package target is more than LOOSE
+    times need, else ''. Not a rule of the language, since the need depends
+    on the C compiler: make check holds the compiler in MotL to it, and
+    targets/check.py the target solutions (DECISIONS v0.13, "Loose stack
+    budgets")."""
+    budget = read_budget(target)
+    if budget <= LOOSE * need:
+        return ''
+    return messages.error('stack_budget.loose', 'stack_budget', os.path.join(target, 'motl.toml'), need=need,
+                          budget=budget, most=LOOSE * need)
 
 
 def task_roots(c_path):
@@ -369,9 +391,8 @@ def build(target, compiler=motlkit.DEFAULT, mode='build', debug=False, exe=None,
             f.write(key + '\n' + file_hash(exe) + '\n')
     result['stage'] = 'stack'
     budget = read_budget(target) if is_pkg else SINGLE_FILE_BUDGET
-    over = stack_bound(c_path, obj[:-2] + '.su', rt_su, budget, ['main'] + task_roots(c_path), audio_su)
-    if over:
-        need, path, dynamic, cycle = over
+    need, path, dynamic, cycle = stack_need(c_path, obj[:-2] + '.su', rt_su, ['main'] + task_roots(c_path), audio_su)
+    if dynamic or cycle or need > budget:
         if dynamic:
             result['error'] = messages.error('stack_budget.dynamic', 'stack_budget', exe, fn=dynamic)
         elif cycle:
@@ -380,7 +401,7 @@ def build(target, compiler=motlkit.DEFAULT, mode='build', debug=False, exe=None,
             shown = ' → '.join('`%s`' % f for f in path)
             result['error'] = messages.error('stack_budget', 'stack_budget', exe, need=need, budget=budget, path=shown)
         return result
-    result['stack'] = None
+    result['stack'] = need
     result['stage'] = 'done'
     result['ok'] = True
     return result

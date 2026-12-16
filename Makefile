@@ -49,9 +49,10 @@ rust-check: rust
 # compiler written in MotL (tools/selfhost_data.py), the grammar (LL(1),
 # and the same as SPEC.md's), the stored form of every program and document,
 # the reading-aloud test, the examples of The Mot Language Book
-# (tools/book.py), the language server (tools/lsp_check.py), and the
-# corpus two ways: compiled to C, and in the reference interpreter
-# (`motlc run`), which must agree.
+# (tools/book.py), the language server (tools/lsp_check.py), the stack
+# budgets of the compiler in MotL, each at most four times its need
+# (tools/stack_budgets.py), and the corpus two ways: compiled to C, and in
+# the reference interpreter (`motlc run`), which must agree.
 check-steps: rust-check
 	python3 -I tools/lexicon.py
 	python3 -I tools/test_lexicon.py
@@ -63,6 +64,7 @@ check-steps: rust-check
 	python3 -I tools/book.py
 	python3 -I tools/lsp_check.py
 	python3 -I tools/test_build_cache.py
+	python3 -I tools/stack_budgets.py
 	python3 -I tools/run_corpus.py rust interp
 
 # motlfmt, the formatter written in MotL (selfhost/fmt), against motlc fmt:
