@@ -10,6 +10,7 @@
 // local never used (step 7.5) comes
 // after every type error. Then step 8,
 // names, and step 9, types.
+use front.lexer;
 use front.nodes;
 use front.words;
 use names.declarations;
@@ -304,10 +305,85 @@ function is_mine_first
      found);
   when step_kind.unit then
    return is_before_late(mine, found);
-  else
+  when step_kind.constants then
+   return is_before_constant(edit check,
+     mine, found);
  end match
- return is_before(one: mine,
-   other: found);
+end function
+
+// In step 6: whether the type error
+// mine comes before the name error
+// found. motlc finds a value that is
+// computed before it reads the value's
+// names, so not_constant comes before a
+// name error in the same value, even
+// one before it.
+function is_before_constant
+  takes edit check: program.checker,
+  view mine: program.error,
+  view found: program.error returns bool
+ if not(
+   has_code(key: mine.key,
+   list: "not_constant")) then
+  return is_before(one: mine,
+    other: found);
+ end if
+ let start: program.error =
+   value_start(edit check, mine);
+ return not(
+   is_before(one: found, other: start));
+end function
+
+// Where the value of the constant that
+// holds mine starts, as an error there
+// of mine's key, ranked first.
+function value_start
+  takes edit check: program.checker,
+  view mine: program.error
+  returns program.error
+ mutable start: program.error =
+   make program.error(key: mine.key,
+   rank: 0, line: 0, column: 0);
+ let own: program.range =
+   program.own_items(edit check);
+ for place in own.first until own.last
+   do
+  let item: program.item =
+    program.item_at(edit check, place);
+  if equal(item.kind,
+    nodes.node_kind.constant_item) then
+   let here: program.error =
+     constant_start(edit check, item,
+     key: mine.key);
+   if not(
+     is_before(one: mine,
+     other: here)) then
+    set start to here;
+   end if
+  end if
+ end for
+ return start;
+end function
+
+// Where the value of the constant item
+// starts, as an error there of key,
+// ranked first.
+function constant_start
+  takes edit check: program.checker,
+  view item: program.item, view key: u64
+  returns program.error
+ let found: nodes.node =
+   program.node_of(edit check,
+   place: item.node);
+ let value: nodes.node =
+   program.node_of(edit check,
+   place: found.last);
+ let token: lexer.token =
+   program.token_of(edit check,
+   place: value.start);
+ return make program.error(key, rank: 0,
+   line: token.line,
+   column: token.column);
 end function
 
 // In step 7: whether the type error

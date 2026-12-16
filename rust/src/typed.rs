@@ -60,6 +60,7 @@ pub const TYPE_CODES: &[&str] = &[
     "slice_position",
     "handle_in_value",
     "number_base",
+    "data_file",
     "missing_main",
     "bad_main",
     "recursion",

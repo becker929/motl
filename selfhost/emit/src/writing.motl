@@ -603,6 +603,31 @@ public function put_string_bytes
  end if
 end function
 
+// Adds the bytes of a data file, at
+// run of check.data_text, as decimal
+// numbers between commas, as
+// put_string_bytes adds a string's.
+public function put_data_bytes
+  takes edit check: program.checker,
+  edit out: emitter, view where: part,
+  view run: program.range
+ set out.as_numbers to true;
+ let before: u64 = used(out, where);
+ for here in run.first until run.last do
+  let letter: u8 =
+    check.data_text at here otherwise
+   break;
+  end otherwise
+  put_c_byte(edit check, edit out,
+    where, letter);
+ end for
+ set out.as_numbers to false;
+ if greater(used(out, where),
+   before) then
+  shrink(edit out, where, count: 2);
+ end if
+end function
+
 // Takes count bytes off the end of
 // part.
 function shrink

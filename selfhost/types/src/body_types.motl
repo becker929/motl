@@ -108,10 +108,12 @@ function type_constant
  let type: u64 =
    values.constant_type(edit check,
    item: place);
+ set check.constant_value to true;
  _ =
    values.value_of(edit check,
    node: type_node.next,
    expected: type);
+ set check.constant_value to false;
 end function
 
 // The node of item place.

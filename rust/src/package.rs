@@ -636,8 +636,9 @@ impl Loader<'_> {
 
     /// The bytes of the data file at `path`, written in a module of the
     /// package `k` (SPEC.md section 12.5), or why they can't be read.
-    fn data_file(&self, k: usize, path: &str) -> std::result::Result<Vec<u8>, DataError> {
-        let shown = || vec![("path", path.to_string())];
+    /// `written` is the path as the string is written, for errors.
+    fn data_file(&self, k: usize, path: &str, written: &str) -> std::result::Result<Vec<u8>, DataError> {
+        let shown = || vec![("path", written.to_string())];
         if !data_path(path) {
             return Err(("data_file.bad_path", shown()));
         }
@@ -652,7 +653,7 @@ impl Loader<'_> {
             match std::fs::metadata(&file) {
                 Ok(m) if m.is_dir() => return Err(("data_file.missing", shown())),
                 Ok(m) if m.len() > DATA_FILE_ROOM => {
-                    return Err(("data_file.too_big", vec![("path", path.to_string()), ("size", m.len().to_string())]));
+                    return Err(("data_file.too_big", vec![("path", written.to_string()), ("size", m.len().to_string())]));
                 }
                 Ok(_) => {}
                 Err(_) => return Err(("data_file.missing", shown())),
@@ -661,12 +662,12 @@ impl Loader<'_> {
         let Ok(bytes) = read(&file, self.source) else { return Err(("data_file.missing", shown())) };
         let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
         if size > DATA_FILE_ROOM {
-            return Err(("data_file.too_big", vec![("path", path.to_string()), ("size", size.to_string())]));
+            return Err(("data_file.too_big", vec![("path", written.to_string()), ("size", size.to_string())]));
         }
         let (mut line, mut column) = (1u64, 1u64);
         for &b in &bytes {
             if b != b'\n' && !(32..=126).contains(&b) {
-                let at = vec![("path", path.to_string()), ("line", line.to_string()), ("column", column.to_string())];
+                let at = vec![("path", written.to_string()), ("line", line.to_string()), ("column", column.to_string())];
                 return Err(("data_file.not_text", at));
             }
             if b == b'\n' {
@@ -692,8 +693,10 @@ impl Loader<'_> {
                 data_calls(&mut c.value, &mut found);
             }
         }
-        for (id, text) in found {
-            let outcome = match self.data_file(k, text) {
+        for (id, text, written) in found {
+            // an escape is no part of a path, so the path is as written
+            let path = if *text == written { written.as_str() } else { "\\" };
+            let outcome = match self.data_file(k, path, &written) {
                 Ok(bytes) => {
                     *text = String::from_utf8_lossy(&bytes).into_owned();
                     None
@@ -734,8 +737,9 @@ fn data_path(path: &str) -> bool {
 }
 
 /// The path strings of every `bytes_of(file: "...")` in `e`, a constant's
-/// value, with their ids.
-fn data_calls<'a>(e: &'a mut Expr, found: &mut Vec<(ExprId, &'a mut String)>) {
+/// value: each one's id, its value, and its text as written, inside the
+/// quotes.
+fn data_calls<'a>(e: &'a mut Expr, found: &mut Vec<(ExprId, &'a mut String, String)>) {
     match &mut e.kind {
         ExprKind::Call { callee, args, .. } => {
             let bytes_of = callee.root == "bytes_of" && callee.parts.is_empty();
@@ -745,7 +749,8 @@ fn data_calls<'a>(e: &'a mut Expr, found: &mut Vec<(ExprId, &'a mut String)>) {
                 if !(file && matches!(arg.expr.kind, ExprKind::Str(_))) {
                     data_calls(&mut arg.expr, found);
                 } else if let ExprKind::Str(text) = &mut arg.expr.kind {
-                    found.push((id, text));
+                    let written = arg.expr.text.strip_prefix('"').and_then(|t| t.strip_suffix('"')).unwrap_or("");
+                    found.push((id, text, written.to_string()));
                 }
             }
         }

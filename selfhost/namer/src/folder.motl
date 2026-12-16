@@ -12,6 +12,7 @@ use front.problem;
 use front.reader;
 use checking;
 use config;
+use data;
 use package;
 use names.program;
 
@@ -181,7 +182,7 @@ function after_load
    paths, edit modules,
    packages: packages from 0 until package_count,
    pending: pending from 0 until now.check_count,
-   count,
+   count, base: now.base,
    ended: make checking.outcome(stopped,
    problem: 0));
 end function
@@ -255,6 +256,7 @@ function parse_all
   view packages: slice of program.package,
   view pending: slice of program.pending_name,
   view count: u64,
+  view base: program.range,
   view ended: checking.outcome
   returns u64
  let size: u64 = length(values: text);
@@ -285,15 +287,62 @@ function parse_all
    count: checking.message_room) otherwise
   exit(code: 2);
  end otherwise
+ mutable parsed: u64 = 0;
+ if equal(done.ended.stopped,
+   config.stop.none_stop) then
+  set parsed to count;
+ end if
+ let source: data.sources =
+   make data.sources(text, paths,
+   tokens: tokens from 0 until done.tokens,
+   modules, module_count: parsed,
+   packages, base);
+ let call_count: u64 =
+   data.call_count(source);
+ mutable calls: slice of program.data_file =
+   region_take(edit memory,
+   count: call_count) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable data_text: slice of u8 =
+   region_take(edit memory,
+   count: data_room(
+   count: call_count)) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable path: slice of u8 =
+   region_take(edit memory,
+   count: path_room) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable read_data: data.calls_read =
+   make data.calls_read(
+   edit found: calls, count: 0,
+   edit text: data_text, size: 0);
+ data.read_calls(source,
+   edit done: read_data, edit path);
  let read: program.loaded =
    make program.loaded(text,
    tokens: tokens from 0 until done.tokens,
    tree, paths, packages, modules,
-   module_count: count, single: false);
+   module_count: count, single: false,
+   data: read_data.found from 0 until read_data.count,
+   data_text: read_data.text from 0 until read_data.size);
  return checking.check_modules(
    edit memory, read,
    room: add(done.tokens, 1), edit out,
    pending, ended: done.ended);
+end function
+
+// Room for the bytes of the data files
+// of count calls: none if there are
+// none.
+function data_room takes view count: u64
+  returns u64
+ if equal(count, 0) then
+  return 0;
+ end if
+ return data.text_room;
 end function
 
 // Lexes and parses each module, with

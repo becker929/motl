@@ -8,6 +8,7 @@ use front.lexer;
 use front.nodes;
 use names.named;
 use names.program;
+use types.data_files;
 use types.store;
 use types.values;
 use types.written;
@@ -150,6 +151,32 @@ function put_variant
    where, bytes: ")");
 end function
 
+// The bytes of `bytes_of` with text, a
+// string: its own, or those of the data
+// file it names.
+function put_text_bytes
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view call: nodes.node,
+  view text: nodes.node
+ let where: writing.part =
+   writing.part.scratch_part;
+ let whole: u64 =
+   program.whole_token(edit check,
+   place: text.start);
+ if data_files.is_file_call(edit check,
+   call) then
+  let found: program.data_file =
+    data_files.file_at(edit check,
+    place: text.start);
+  writing.put_data_bytes(edit check,
+    edit out, where, run: found.bytes);
+  return;
+ end if
+ writing.put_string_bytes(edit check,
+   edit out, where, place: whole);
+end function
+
 // A call in a constant: `negate` of a
 // literal, `bytes_of` a string, or a
 // struct made of constant values.
@@ -193,10 +220,8 @@ function put_call_value
   end if
   writing.put(edit check, edit out,
     where, bytes: "{{ ");
-  writing.put_string_bytes(edit check,
-    edit out, where,
-    place: program.whole_token(
-    edit check, place: text.start));
+  put_text_bytes(edit check, edit out,
+    call: found, text);
   writing.put(edit check, edit out,
     where, bytes: " }}");
   return;

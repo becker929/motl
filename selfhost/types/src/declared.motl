@@ -248,6 +248,7 @@ function check_constant
  let declared_type: u64 =
    values.constant_type(edit check,
    item: place);
+ set check.constant_value to true;
  _ =
    values.wanted_value(edit check,
    node: found.last,
@@ -255,6 +256,7 @@ function check_constant
    why: wants.at_token(
    kind: wants.want_kind.declaration,
    first: found.name));
+ set check.constant_value to false;
  results.check_results(edit check,
    node: found.last,
    role: results.value_role.plain,
