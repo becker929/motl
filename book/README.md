@@ -29,7 +29,7 @@ The code is in the stored form. It is 40 columns wide, with one space for each l
 5. [Flow](05-flow.md): `if`, loops and `match`.
 6. [Structs, arrays and choices](06-structs.md): values put together, and copied, never shared.
 7. [Nothing and failure](07-failure.md): optionals, errors, handlers and `trap`.
-8. Slices and proofs: why an index must be proven.
+8. [Slices and proofs](08-slices.md): views of arrays, and why an index must be proven.
 9. Memory: regions, structs that hold slices, and lists.
 10. Handles: files and other things closed exactly once.
 11. Packages, modules, tests and data files.
