@@ -210,11 +210,11 @@ function after_load
   set count to
     list_length(items: now.files);
  end if
+ let check_count: u64 =
+   list_length(items: now.checks);
  mutable pending: slice of program.pending_name =
    region_take(edit memory,
-   count: add(
-   list_length(items: now.checks),
-   1)) otherwise
+   count: add(check_count, 1)) otherwise
   exit(code: 2);
  end otherwise
  pend(edit modules, edit pending, now,

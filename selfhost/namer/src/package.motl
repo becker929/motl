@@ -1032,9 +1032,10 @@ function keep_part
    run: part, word: "..");
  if and(up,
    after_name(paths, kept)) then
+  let count: u64 =
+    list_length(items: kept);
   list_shorten(edit items: kept,
-    length: subtract(
-    list_length(items: kept), 1));
+    length: subtract(count, 1));
   return;
  end if
  list_add(edit items: kept,

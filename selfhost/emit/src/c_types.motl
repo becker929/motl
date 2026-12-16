@@ -785,12 +785,14 @@ function define_struct
   end if
   writing.put(edit output, edit out,
     where, bytes: "v_");
+  let name: u64 =
+    named.token_in(source,
+    owner: start.first,
+    place: found.name);
   writing.put_run(source, edit output,
     edit out, where,
     run: program.bytes_at(source,
-    place: named.token_in(source,
-    owner: start.first,
-    place: found.name)));
+    place: name));
   writing.put(edit output, edit out,
     where, bytes: ";");
   set field to found.next;
@@ -805,11 +807,12 @@ public function is_edit_field
   takes view source: program.source_part,
   view owner: u64,
   view found: nodes.node returns bool
+ let name: u64 =
+   named.token_in(source, owner,
+   place: found.name);
  let first: lexer.token =
    program.token_at(source,
-   place: subtract(
-   named.token_in(source, owner,
-   place: found.name), 1));
+   place: subtract(name, 1));
  return and(
    equal(first.kind,
    lexer.token_kind.keyword),
@@ -1080,12 +1083,14 @@ function define_choice
      where, type: data, spot);
    writing.put(edit output, edit out,
      where, bytes: " d_");
+   let name: u64 =
+     named.token_in(source,
+     owner: found.module,
+     place: here.name);
    writing.put_run(source, edit output,
      edit out, where,
      run: program.bytes_at(source,
-     place: named.token_in(source,
-     owner: found.module,
-     place: here.name)));
+     place: name));
    writing.put(edit output, edit out,
      where, bytes: ";");
   end if
@@ -1121,12 +1126,14 @@ function put_data_name
    item: found.item);
  writing.put(edit output, edit out,
    where, bytes: "_0");
+ let name: u64 =
+   named.token_in(source,
+   owner: owner.module,
+   place: variant.name);
  writing.put_run(source, edit output,
    edit out, where,
    run: program.bytes_at(source,
-   place: named.token_in(source,
-   owner: owner.module,
-   place: variant.name)));
+   place: name));
 end function
 
 // The C name of a struct or of a

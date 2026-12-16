@@ -218,8 +218,9 @@ function put_declaration
    lexer.keyword.mutable_word);
  let handled: bool =
    not_equal(value.next, nodes.no_node);
- if and(and(is_slice, not(changing)),
-   handled) then
+ let fixed_slice: bool =
+   and(is_slice, not(changing));
+ if and(fixed_slice, handled) then
   writing.miss(edit out,
     what: writing.gap.statement_gap,
     spot);
@@ -292,15 +293,17 @@ function put_setting
    place: target.next);
  let handled: bool =
    not_equal(value.next, nodes.no_node);
- let on_target: bool =
-   and(
+ mutable on_target: bool =
    and(handled,
    ends_in_index(source,
-   found: target)),
-   not(
-   is_handled_value(source, names,
-   edit types, node: target.next,
-   target: found.first)));
+   found: target));
+ if on_target then
+  let value_handled: bool =
+    is_handled_value(source, names,
+    edit types, node: target.next,
+    target: found.first);
+  set on_target to not(value_handled);
+ end if
  mutable place: program.operand =
    operands.nothing();
  if on_target then
@@ -907,8 +910,10 @@ public function handled_value
  let index_takes: bool =
    values.is_index_handler(source,
    types, node);
+ let plain_optional: bool =
+   and(not(failing), optional_form);
  let maybe_none: bool =
-   and(and(not(failing), optional_form),
+   and(plain_optional,
    not(index_takes));
  if and(ends_in_index(source, found),
    not(maybe_none)) then
@@ -1145,16 +1150,19 @@ function is_handled_value
    program.node_of(source, place: node);
  let maybe: program.type_form =
    program.type_form.optional_form;
+ let target_type: u64 =
+   place_type(source, names, edit types,
+   node: target);
  let plain_target: bool =
    not(
    store.is_form(types,
-   type: place_type(source, names,
-   edit types, node: target),
-   form: maybe));
+   type: target_type, form: maybe));
+ let given_type: u64 =
+   operands.type_at(source, types,
+   node);
  if and(plain_target,
    store.is_form(types,
-   type: operands.type_at(source, types,
-   node), form: maybe)) then
+   type: given_type, form: maybe)) then
   return true;
  end if
  if not_equal(found.kind,
@@ -1250,11 +1258,13 @@ function checked_place
    where: writing.part.body_part,
    bytes: " < ");
  if is_array then
+  let size: u64 =
+    store.size_of(types,
+    type: base.type);
   operands.put_operand(source, types,
     edit output, edit out,
     found: operands.count_of(
-    count: store.size_of(types,
-    type: base.type)));
+    count: size));
  else
   operands.put_operand(source, types,
     edit output, edit out, found: base);
@@ -1476,10 +1486,12 @@ function statement_ends
     let here: nodes.node =
       program.node_of(source,
       place: arm);
+    let last: nodes.node =
+      program.node_of(source,
+      place: here.last);
     if not(
       block_ends(source,
-      block: program.node_of(source,
-      place: here.last))) then
+      block: last)) then
      return false;
     end if
     set arm to here.next;
@@ -1570,9 +1582,10 @@ function put_match
    put_text_line(source, edit output,
      edit out, text: "}");
   else
+   let choice_left: bool =
+     and(not(has_default), is_choice);
    let last_arm: bool =
-     and(
-     and(not(has_default), is_choice),
+     and(choice_left,
      equal(here.next, nodes.no_node));
    if last_arm then
     put_text_line(source, edit output,
@@ -1719,13 +1732,15 @@ function put_arm_binding
  writing.put(edit output, edit out,
    where: writing.part.body_part,
    bytes: ".d_");
+ let variant_name: u64 =
+   named.token_in(source,
+   owner: owner.module,
+   place: variant_found.name);
  writing.put_run(source, edit output,
    edit out,
    where: writing.part.body_part,
    run: program.bytes_at(source,
-   place: named.token_in(source,
-   owner: owner.module,
-   place: variant_found.name)));
+   place: variant_name));
  operands.end_statement(edit output,
    edit out);
  set out.indent to
@@ -2243,12 +2258,14 @@ function put_parameter_name
    named.node_of(source,
    owner: found.module,
    place: parameter);
+ let name: u64 =
+   named.token_in(source,
+   owner: found.module,
+   place: here.name);
  writing.put_run(source, edit output,
    edit out, where,
    run: program.bytes_at(source,
-   place: named.token_in(source,
-   owner: found.module,
-   place: here.name)));
+   place: name));
 end function
 
 // The task function of job: it takes

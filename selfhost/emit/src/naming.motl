@@ -259,11 +259,13 @@ public function put_name
   writing.put(edit output, edit out,
     where, bytes: "__");
  end if
+ let name: u64 =
+   add(here.tokens,
+   convert found.name to u64);
  writing.put_run(source, edit output,
    edit out, where,
    run: program.bytes_at(source,
-   place: add(here.tokens,
-   convert found.name to u64)));
+   place: name));
 end function
 
 // One for true, zero for false.
@@ -364,10 +366,7 @@ public function reaches
    length: 0);
  add_waiting(edit output, item: caller);
  mutable found_it: bool = false;
- while and(
-   greater(
-   list_length(
-   items: output.cycle_waiting), 0),
+ while and(has_waiting(output),
    not(found_it)) do
   let top: u64 =
     subtract(
@@ -387,6 +386,16 @@ public function reaches
  end while
  set source.module to module;
  return found_it;
+end function
+
+// Whether an item waits to be visited.
+function has_waiting
+  takes view output: program.output_part
+  returns bool
+ let count: u64 =
+   list_length(
+   items: output.cycle_waiting);
+ return greater(count, 0);
 end function
 
 // Puts item on the items to visit.

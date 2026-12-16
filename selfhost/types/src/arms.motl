@@ -425,11 +425,11 @@ public function check_binding
  let first_value: nodes.node =
    program.node_of(source,
    place: found.first);
+ let next_value: nodes.node =
+   program.node_of(source,
+   place: first_value.next);
  let one_value: bool =
-   not(
-   is_value(
-   found: program.node_of(source,
-   place: first_value.next)));
+   not(is_value(found: next_value));
  let choice_value: bool =
    store.is_form(types, type,
    form: program.type_form.choice_form);

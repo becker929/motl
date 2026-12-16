@@ -418,20 +418,24 @@ function check_holder
    errors.clear(edit error);
    errors.begin_value(edit error,
      name: "struct");
+   let first_token: u64 =
+     program.whole_token(source,
+     place: name_first);
    errors.put_run_bytes(source,
      edit error,
      run: program.bytes_at(source,
-     place: program.whole_token(source,
-     place: name_first)));
+     place: first_token));
    if not_equal(name_first,
      name_last) then
     errors.put_byte(edit error,
       letter: '.');
+    let last_token: u64 =
+      program.whole_token(source,
+      place: name_last);
     errors.put_run_bytes(source,
       edit error,
       run: program.bytes_at(source,
-      place: program.whole_token(source,
-      place: name_last)));
+      place: last_token));
    end if
    errors.end_value(edit error);
    errors.put_token(source, edit error,
@@ -603,6 +607,16 @@ function push_fields
  end while
 end function
 
+// Whether the seen flags reach type.
+function is_seen
+  takes view types: program.type_part,
+  view type: u64 returns bool
+ let count: u64 =
+   list_length(
+   items: types.holding_seen);
+ return less(type, count);
+end function
+
 // Puts type to visit, unless it was
 // seen before or is no type.
 function push_held
@@ -614,10 +628,7 @@ function push_held
  if not(known) then
   return;
  end if
- while not(
-   less(type,
-   list_length(
-   items: types.holding_seen))) do
+ while not(is_seen(types, type)) do
   list_add(
     edit items: types.holding_seen,
     value: false) otherwise

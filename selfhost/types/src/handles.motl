@@ -1541,11 +1541,11 @@ function walk_argument
    and(keyword,
    equal(mode.word,
    lexer.keyword.sink_word));
- let gives: bool =
-   or(closing,
+ let changes: bool =
    and(keyword,
    equal(mode.word,
-   lexer.keyword.edit_word)));
+   lexer.keyword.edit_word));
+ let gives: bool = or(closing, changes);
  let bare: bool =
    and(
    equal(value.kind,

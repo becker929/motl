@@ -148,6 +148,8 @@ public function check_modules
    list_create(edit memory);
  mutable task_text: list of u8 =
    list_create(edit memory);
+ let flag_wanted: bool =
+   or(is_check_flag(), is_c_flag());
  mutable source: program.source_part =
    make program.source_part(
    text: read.text, tokens: read.tokens,
@@ -158,8 +160,7 @@ public function check_modules
    module_count: read.module_count,
    single: read.single, data: read.data,
    data_text: read.data_text,
-   main_wanted: and(
-   or(is_check_flag(), is_c_flag()),
+   main_wanted: and(flag_wanted,
    runs(read)), module: 0);
  mutable names: program.name_part =
    make program.name_part(edit items,

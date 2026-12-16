@@ -656,8 +656,9 @@ function put_parameter
     edit types, edit output, edit out,
     where, type, spot: name);
  end if
- if or(and(changes, not(is_slice)),
-   pointer) then
+ let changed_place: bool =
+   and(changes, not(is_slice));
+ if or(changed_place, pointer) then
   writing.put(edit output, edit out,
     where, bytes: " *");
  else
@@ -774,10 +775,10 @@ function put_function
  bodies.put_block(edit source, names,
    edit types, edit output, edit out,
    found: body);
+ let ends_leaving: bool =
+   bodies.ends_in_leaving(source, body);
  if and(or(gives, header.has_failure),
-   not(
-   bodies.ends_in_leaving(source,
-   body))) then
+   not(ends_leaving)) then
   set out.line to writing.line_of(
     source,
     place: program.whole_token(source,
@@ -786,9 +787,9 @@ function put_function
   let ends: bool =
     bodies.block_ends(source,
     block: body);
-  if and(
-    and(header.has_failure, not(gives)),
-    not(ends)) then
+  let only_fails: bool =
+    and(header.has_failure, not(gives));
+  if and(only_fails, not(ends)) then
    bodies.put_text_line(source,
      edit output, edit out,
      text: "return 0;");

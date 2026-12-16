@@ -628,18 +628,22 @@ function list_change
   errors.clear(edit error);
   errors.begin_value(edit error,
     name: "name");
+  let root_token: u64 =
+    program.whole_token(source,
+    place: found.start);
   errors.put_run_bytes(source,
     edit error,
     run: program.bytes_at(source,
-    place: program.whole_token(source,
-    place: found.start)));
+    place: root_token));
   errors.put_byte(edit error,
     letter: '.');
+  let part_token: u64 =
+    program.whole_token(source,
+    place: part.start);
   errors.put_run_bytes(source,
     edit error,
     run: program.bytes_at(source,
-    place: program.whole_token(source,
-    place: part.start)));
+    place: part_token));
   errors.end_value(edit error);
   errors.report(source, edit error,
     key: "not_assignable.list",

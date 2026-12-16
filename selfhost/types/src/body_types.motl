@@ -637,19 +637,21 @@ function declared_place
    place: value);
  if results.holds_slice(source, names,
    types, type) then
-  let made: bool =
-    and(
+  mutable made: bool =
     equal(given.kind,
-    nodes.node_kind.call),
-    or(
-    written.after_word(source,
-    owner: source.module,
-    place: given.start,
-    word: lexer.keyword.make_word),
-    values.is_literal_call(source,
-    names,
-    callee: program.node_of(source,
-    place: given.first))));
+    nodes.node_kind.call);
+  if made then
+   let callee: nodes.node =
+     program.node_of(source,
+     place: given.first);
+   set made to or(
+     written.after_word(source,
+     owner: source.module,
+     place: given.start,
+     word: lexer.keyword.make_word),
+     values.is_literal_call(source,
+     names, callee));
+  end if
   if not(made) then
    errors.clear(edit error);
    errors.begin_value(edit error,
@@ -980,19 +982,20 @@ function check_fixed_text
     nodes.node_kind.call),
     store.is_form(types, type,
     form: program.type_form.slice_form));
-  if not(
-    or(call,
+  let constant_path: bool =
     is_constant_path(source, names,
-    types, found: here))) then
+    types, found: here);
+  let passes: bool =
+    store.array_passes(types, type,
+    wanted: bytes);
+  if not(or(call, constant_path)) then
    errors.clear(edit error);
    errors.report(source, edit error,
      key: "slice_position.result",
      place: program.value_start(source,
      found: here));
   else_if and(not(call),
-    not(
-    store.array_passes(types, type,
-    wanted: bytes))) then
+    not(passes)) then
    wants.mismatch(source, names, types,
      edit error, actual: type,
      declared: bytes, why,
@@ -1230,7 +1233,9 @@ function handled_mismatch
  let maybe: bool =
    store.is_form(types, type,
    form: program.type_form.optional_form);
- if and(and(not(fallible), maybe),
+ let plain_maybe: bool =
+   and(not(fallible), maybe);
+ if and(plain_maybe,
    not(index_takes)) then
   set given to
     store.inner_of(types, type);
@@ -1732,10 +1737,12 @@ function together_list
    lexer.keyword.edit_word) then
   return;
  end if
+ let argument_type: u64 =
+   values.noted(source, types,
+   node: argument.first);
  if not(
    written.can_add(source, names, types,
-   type: values.noted(source, types,
-   node: argument.first))) then
+   type: argument_type)) then
   return;
  end if
  errors.clear(edit error);
@@ -1773,10 +1780,11 @@ function together_target
    not_equal(
    values.negative_literal(source,
    found: call), nodes.no_node);
- if and(not(negative),
-   not(
+ let resolved: bool =
    results.is_resolved(source, names,
-   types, callee))) then
+   types, callee);
+ if and(not(negative),
+   not(resolved)) then
   return;
  end if
  let item: optional u64 =
@@ -1905,8 +1913,9 @@ function shared_before
        or(copied,
        values.is_copied(source, names,
        types, argument: earlier));
-     if and(changing,
-       not(or(queues, one_copied))) then
+     let allowed: bool =
+       or(queues, one_copied);
+     if and(changing, not(allowed)) then
       if values.places_clash(source,
         one: earlier,
         other: argument) then

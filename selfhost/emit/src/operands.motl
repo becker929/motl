@@ -415,7 +415,9 @@ public function put_integer_in
  let wide: bool =
    or(equal(place, 3), equal(place, 2));
  if not(wide) then
-  if and(and(negative, equal(place, 1)),
+  let short_negative: bool =
+    and(negative, equal(place, 1));
+  if and(short_negative,
     equal(value, 32_768)) then
    writing.put(edit output, edit out,
      where, bytes: "(-32767 - 1)");
@@ -505,10 +507,11 @@ function is_negative_literal
    nodes.no_node) then
   return false;
  end if
+ let name: u64 =
+   program.whole_token(source,
+   place: callee.start);
  if not(
-   word_is(source,
-   place: program.whole_token(source,
-   place: callee.start),
+   word_is(source, place: name,
    word: "negate")) then
   return false;
  end if
@@ -740,11 +743,12 @@ function index_of
    where: writing.part.body_part,
    bytes: ", ");
  if is_array then
+  let size: u64 =
+    store.size_of(types,
+    type: base.type);
   put_operand(source, types,
     edit output, edit out,
-    found: count_of(
-    count: store.size_of(types,
-    type: base.type)));
+    found: count_of(count: size));
  else
   put_operand(source, types,
     edit output, edit out, found: base);
@@ -925,11 +929,12 @@ function range_parts
    where: writing.part.body_part,
    bytes: ", ");
  if is_array then
+  let size: u64 =
+    store.size_of(types,
+    type: base.type);
   put_operand(source, types,
     edit output, edit out,
-    found: count_of(
-    count: store.size_of(types,
-    type: base.type)));
+    found: count_of(count: size));
  else
   put_operand(source, types,
     edit output, edit out, found: base);
@@ -999,14 +1004,16 @@ public function slice_argument
    type_at(source, types, node);
  let element: u64 =
    store.element_of(types, type);
+ let bare_path: bool =
+   and(
+   equal(found.kind,
+   nodes.node_kind.path),
+   equal(found.first, nodes.no_node));
  let whole: bool =
    and(
    store.is_form(types, type,
    form: program.type_form.slice_form),
-   and(
-   equal(found.kind,
-   nodes.node_kind.path),
-   equal(found.first, nodes.no_node)));
+   bare_path);
  if whole then
   let local: optional u64 =
     values.local_name(source, types,
@@ -1911,13 +1918,13 @@ function filled
    edit output, edit out,
    type: store.u64_type,
    value: count_of(count: 0), spot);
+ let size: u64 =
+   store.size_of(types, type);
  let limit: program.operand =
    temp_of(source, names, edit types,
    edit output, edit out,
    type: store.u64_type,
-   value: count_of(
-   count: store.size_of(types, type)),
-   spot);
+   value: count_of(count: size), spot);
  put_fixed_line(source, edit output,
    edit out, text: "while (1) {");
  set out.indent to add(out.indent, 1);
@@ -2040,12 +2047,13 @@ function is_zero
    let callee: nodes.node =
      program.node_of(source,
      place: found.first);
+   let name: u64 =
+     program.whole_token(source,
+     place: callee.start);
    let fills: bool =
      and(
      equal(callee.first, nodes.no_node),
-     word_is(source,
-     place: program.whole_token(source,
-     place: callee.start),
+     word_is(source, place: name,
      word: "fill"));
    if not(fills) then
     return false;
@@ -2271,27 +2279,30 @@ function printing
   end_call(edit output, edit out);
   return nothing();
  end if
- let simple: bool =
-   or(
+ let integer_print: bool =
    or(
    word_is(source, place: spot,
    word: "print_i64"),
    word_is(source, place: spot,
-   word: "print_u64")),
-   or(
+   word: "print_u64"));
+ let other_print: bool =
    or(
    word_is(source, place: spot,
    word: "print_bool"),
    word_is(source, place: spot,
-   word: "exit")),
-   or(
+   word: "exit"));
+ let float_print: bool =
    or(
    word_is(source, place: spot,
    word: "print_f32"),
    word_is(source, place: spot,
-   word: "print_f64")),
+   word: "print_f64"));
+ let sleeps: bool =
    word_is(source, place: spot,
-   word: "sleep_milliseconds"))));
+   word: "sleep_milliseconds");
+ let simple: bool =
+   or(or(integer_print, other_print),
+   or(float_print, sleeps));
  if not(simple) then
   fail writing.gap.call_gap;
  end if
@@ -3497,10 +3508,10 @@ function field_of
   returns program.operand
  let message: bool =
    equal(base.type, store.message_type);
- if and(not(message),
-   not(
+ let own: bool =
    c_types.is_own_struct(types,
-   type: base.type))) then
+   type: base.type);
+ if and(not(message), not(own)) then
   writing.miss(edit out,
     what: writing.gap.value_gap, spot);
   return nothing();
@@ -4016,14 +4027,17 @@ public function put_zero
   edit out: writing.emitter,
   view where: writing.part,
   view type: u64
+ let is_choice: bool =
+   store.is_form(types, type,
+   form: program.type_form.choice_form);
+ let with_data: bool =
+   c_types.has_data(source, names,
+   types, type);
+ let plain_choice: bool =
+   and(is_choice, not(with_data));
  let simple: bool =
    or(store.is_integer(types, type),
-   and(
-   store.is_form(types, type,
-   form: program.type_form.choice_form),
-   not(
-   c_types.has_data(source, names,
-   types, type))));
+   plain_choice);
  if simple then
   writing.put(edit output, edit out,
     where, bytes: "0");
@@ -5203,16 +5217,23 @@ function depth_argument
   edit out: writing.emitter,
   view item: u64 returns program.operand
  let first: u64 = text_start(output);
- let same: bool =
+ mutable same: bool =
    and(out.deep,
-   or(equal(item, out.current),
-   and(
-   naming.reaches(edit source, names,
-   edit output, caller: out.current,
-   callee_item: item),
-   naming.reaches(edit source, names,
-   edit output, caller: item,
-   callee_item: out.current))));
+   equal(item, out.current));
+ let other: bool =
+   and(out.deep, not(same));
+ if other then
+  let callee_reaches: bool =
+    naming.reaches(edit source, names,
+    edit output, caller: out.current,
+    callee_item: item);
+  if callee_reaches then
+   set same to naming.reaches(
+     edit source, names, edit output,
+     caller: item,
+     callee_item: out.current);
+  end if
+ end if
  if same then
   put_text(edit output, edit out,
     bytes: "t_0deep");

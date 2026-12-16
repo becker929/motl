@@ -621,12 +621,13 @@ function add_one_bound
  end if
  // `list_length(items: L)` is a bound
  // of L too (SPEC.md section 9.11).
- if not(
+ let lengths: bool =
    or(
    is_built_in(source, types, found,
    word: "length"),
    is_built_in(source, types, found,
-   word: "list_length"))) then
+   word: "list_length"));
+ if not(lengths) then
   return;
  end if
  if not_equal(
@@ -807,17 +808,20 @@ public function add_facts
     kind);
   return;
  end if
- let both: bool =
-   or(
-   and(holds,
+ let is_and: bool =
    is_built_in(source, types, found,
-   word: "and")),
-   and(not(holds),
+   word: "and");
+ let is_or: bool =
    is_built_in(source, types, found,
-   word: "or")));
- if and(both,
-   equal(arguments_given(source, found),
-   2)) then
+   word: "or");
+ mutable both: bool =
+   and(holds, is_and);
+ if not(holds) then
+  set both to is_or;
+ end if
+ let given: u64 =
+   arguments_given(source, found);
+ if and(both, equal(given, 2)) then
   add_facts(source, names, types,
     edit proven,
     node: argument_value(source, found,
@@ -828,11 +832,10 @@ public function add_facts
     place: 1), holds, owner, kind);
   return;
  end if
- if and(
+ let is_not: bool =
    is_built_in(source, types, found,
-   word: "not"),
-   equal(arguments_given(source, found),
-   1)) then
+   word: "not");
+ if and(is_not, equal(given, 1)) then
   add_facts(source, names, types,
     edit proven,
     node: argument_value(source, found,
