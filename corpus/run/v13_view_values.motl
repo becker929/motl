@@ -1,0 +1,194 @@
+// expect: exit 0
+// A view of a struct, an array, an
+// optional or a choice with data is a
+// pointer in C (SPEC.md section 14.2),
+// and still a value: a call's result, a
+// make, a constant or a variant goes in
+// a temporary first. A later argument
+// that changes the variable runs after
+// a copy is taken. The callee returns
+// it, stores it in a make, matches on
+// it and passes it on, in a cycle too.
+struct pair
+ left: i64
+ right: i64
+end struct
+
+struct box
+ inner: pair
+ level: i64
+end struct
+
+choice shape
+ empty
+ full with inner: pair
+end choice
+
+// A struct that holds a slice.
+struct holder
+ text: slice of u8
+ inner: pair
+end struct
+
+constant start: pair =
+  make pair(left: 3, right: 4);
+
+// Prints both's numbers and count.
+function show
+  takes view both: pair, view count: i64
+ print_i64(value: both.left);
+ print(text: " ");
+ print_i64(value: both.right);
+ print(text: " ");
+ print_i64(value: count);
+ print(text: "\n");
+end function
+
+// Adds 10 to both's left, and gives
+// it.
+function bump takes edit both: pair
+  returns i64
+ set both.left to add(both.left, 10);
+ return both.left;
+end function
+
+// A pair of left and right.
+function pair_of
+  takes view left: i64, view right: i64
+  returns pair
+ return make pair(left, right);
+end function
+
+// both itself, as a result.
+function copy_of takes view both: pair
+  returns pair
+ return both;
+end function
+
+// both in a box.
+function box_of takes view both: pair
+  returns box
+ return make box(inner: both, level: 1);
+end function
+
+// The sum of the values.
+function total
+  takes view values: array 3 of i64
+  returns i64
+ mutable sum: i64 = 0;
+ for value in values do
+  set sum to add(sum, value);
+ end for
+ return sum;
+end function
+
+// The left of a full shape, or 0.
+function left_of takes view kind: shape
+  returns i64
+ match kind
+  when shape.full as found then
+   return found.inner.left;
+  when shape.empty then
+   return 0;
+ end match
+end function
+
+// The right of both, or minus one.
+function right_of
+  takes view both: optional pair
+  returns i64
+ let found: pair = both otherwise
+  return negate(1);
+ end otherwise
+ return found.right;
+end function
+
+// both's left plus the step, counted
+// down by recursion through two
+// functions, passing both on whole and
+// its parts.
+function count_down
+  takes view both: box, view step: u64
+  returns i64 recurses 20
+ if equal(step, 0) then
+  return both.level;
+ end if
+ return count_again(both,
+   inner: both.inner,
+   step: subtract(step, 1));
+end function
+
+// count_down again.
+function count_again
+  takes view both: box,
+  view inner: pair, view step: u64
+  returns i64 recurses 20
+ let below: i64 =
+   count_down(both, step);
+ return add(below, inner.left);
+end function
+
+// The left of both, on an audio thread.
+realtime function left_now
+  takes view both: pair returns i64
+ return both.left;
+end function
+
+// The length of now's text plus its
+// pair's left.
+function holder_sum
+  takes view now: holder returns i64
+ let size: i64 =
+   convert length(
+   values: now.text) to i64;
+ return add(size, now.inner.left);
+end function
+
+function main
+ mutable both: pair =
+   make pair(left: 1, right: 2);
+ show(both, count: bump(edit both));
+ show(both, count: 0);
+ show(both: pair_of(left: 5, right: 6),
+   count: 1);
+ show(
+   both: make pair(left: 7, right: 8),
+   count: 2);
+ show(both: start, count: 3);
+ show(both: copy_of(both: start),
+   count: 4);
+ let held: box = box_of(both);
+ show(both: held.inner,
+   count: held.level);
+ let values: array 3 of i64 =
+   fill(value: 2);
+ print_i64(value: total(values));
+ print(text: " ");
+ print_i64(
+   value: total(
+   values: fill(value: 3)));
+ print(text: "\n");
+ let full: shape =
+   make shape.full(inner: both);
+ print_i64(value: left_of(kind: full));
+ print(text: " ");
+ print_i64(
+   value: left_of(kind: shape.empty));
+ print(text: " ");
+ print_i64(
+   value: right_of(both: some both));
+ print(text: " ");
+ print_i64(value: right_of(both: none));
+ print(text: "\n");
+ print_i64(
+   value: count_down(both: held,
+   step: 4));
+ print(text: " ");
+ print_i64(value: left_now(both));
+ print(text: " ");
+ let now: holder =
+   make holder(text: "four",
+   inner: both);
+ print_i64(value: holder_sum(now));
+ print(text: "\n");
+end function

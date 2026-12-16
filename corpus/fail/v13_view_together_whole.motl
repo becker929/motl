@@ -1,0 +1,31 @@
+// expect: error exclusive_access 29:8
+// A variable one thread may change goes
+// to no other thread, not even as a
+// view: a view is a pointer in C, and
+// the threads run at once. Only a
+// copied part may go beside it.
+struct pair
+ left: i64
+ right: i64
+end struct
+
+// Changes both.
+function change_both
+  takes edit both: pair
+ set both.left to 7;
+end function
+
+// Prints both's left.
+function show takes view both: pair
+ print_i64(value: both.left);
+ print(text: "\n");
+end function
+
+function main
+ mutable both: pair =
+   make pair(left: 1, right: 2);
+ together
+  change_both(edit both);
+  show(both);
+ end together
+end function

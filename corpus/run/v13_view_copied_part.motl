@@ -1,0 +1,122 @@
+// expect: exit 0
+// A view of a struct, an array, an
+// optional or a choice with data is a
+// pointer in C (SPEC.md section 14.2).
+// A copied part goes beside edit of its
+// root, and the callee changes the
+// root before it reads the view. The
+// view still holds what it held at the
+// call: a field, an element of an array
+// or a list, a field of an element, a
+// part of an edit parameter.
+struct pair
+ left: i64
+ right: i64
+end struct
+
+struct room
+ inner: pair
+ rows: array 2 of pair
+ count: i64
+end struct
+
+// Changes now's inner pair, then shows
+// before.
+function change_inner
+  takes edit now: room,
+  view before: pair
+ set now.inner.left to 100;
+ set now.inner to
+   make pair(left: 7, right: 8);
+ show(both: before);
+end function
+
+// Changes the first row, then shows
+// before.
+function change_row
+  takes edit now: room,
+  view before: pair
+ set now.rows at 0 to
+   make pair(left: 9, right: 9);
+ show(both: before);
+end function
+
+// Changes the first item, adds one,
+// then shows before.
+function change_item
+  takes edit items: list of pair,
+  view before: pair
+ set items at 0 to make pair(left: 5,
+   right: 5) otherwise
+  trap(reason: "items is empty");
+ end otherwise
+ let more: pair =
+   make pair(left: 6, right: 6);
+ list_add(edit items,
+   value: more) otherwise
+  trap(reason: "no room for items");
+ end otherwise
+ show(both: before);
+end function
+
+// Changes the first row's left, then
+// shows before.
+function change_left
+  takes edit now: room, view before: i64
+ set left of now.rows at 0 to 50;
+ print_i64(value: before);
+ print(text: "\n");
+end function
+
+// Passes a part of now beside now, as
+// its caller did.
+function pass_on takes edit now: room
+ change_inner(edit now,
+   before: now.inner);
+end function
+
+// Prints both's numbers.
+function show takes view both: pair
+ print_i64(value: both.left);
+ print(text: " ");
+ print_i64(value: both.right);
+ print(text: "\n");
+end function
+
+function main
+ let first: pair =
+   make pair(left: 1, right: 2);
+ mutable now: room =
+   make room(inner: first,
+   rows: fill(value: first), count: 0);
+ change_inner(edit now,
+   before: now.inner);
+ show(both: now.inner);
+ change_row(edit now,
+   before: now.rows at 0);
+ show(both: now.rows at 0);
+ set now.rows at 0 to first;
+ change_left(edit now,
+   before: left of now.rows at 0);
+ show(both: now.rows at 0);
+ set now.inner to first;
+ pass_on(edit now);
+ show(both: now.inner);
+ mutable memory: region =
+   region_create(bytes: 4_096) otherwise
+  exit(code: 1);
+ end otherwise
+ mutable items: list of pair =
+   list_create(edit memory);
+ list_add(edit items,
+   value: first) otherwise
+  exit(code: 1);
+ end otherwise
+ let place: u64 = 0;
+ if less(place, list_length(items)) then
+  change_item(edit items,
+    before: items at place);
+  show(both: items at place);
+ end if
+ region_release(sink memory);
+end function
