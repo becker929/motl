@@ -13,13 +13,6 @@ use items;
 use named;
 use program;
 
-// A module path, as a `use` line
-// writes it: its bytes and how many.
-struct path_text
- bytes: array 256 of u8
- size: u64
-end struct
-
 // Step 3 for the module being checked:
 // each `use` line names a module, and
 // no two the same name.
@@ -59,10 +52,8 @@ function check_use
     key: "unknown_module.single_file",
     place: found.start) otherwise fail;
  end if
- let written: path_text =
-   text_of(edit check, found);
- let own: u64 =
-   own_module(edit check, written);
+ text_of(edit check, found);
+ let own: u64 = own_module(edit check);
  if equal(own, check.module) then
   errors.stop_at(edit check,
     key: "unknown_module.self",
@@ -70,12 +61,11 @@ function check_use
  end if
  mutable target: u64 = own;
  if equal(own, program.none_here) then
-  set target to
-    used_module(edit check, written);
+  set target to used_module(edit check);
  end if
  if equal(target,
    program.none_here) then
-  no_module(edit check, written,
+  no_module(edit check,
     place: found.start) otherwise fail;
  end if
  check_name(edit check,
@@ -84,14 +74,14 @@ function check_use
 end function
 
 // The text of the path of a `use` line
-// found: its names joined by dots.
+// found, its names joined by dots, into
+// check.use_path.
 function text_of
   takes edit check: program.checker,
   view found: nodes.node
-  returns path_text
- mutable written: path_text =
-   make path_text(bytes: fill(value: 0),
-   size: 0);
+ list_shorten(
+   edit items: check.use_path,
+   length: 0);
  let first: u64 =
    program.whole_token(edit check,
    place: found.start);
@@ -102,16 +92,14 @@ function text_of
    1) do
   let run: program.range =
     program.bytes_at(edit check, place);
-  put_bytes(edit check, edit written,
-    run);
+  put_bytes(edit check, run);
  end for
- return written;
 end function
 
-// Adds the bytes of run to written.
+// Adds the bytes of run to
+// check.use_path.
 function put_bytes
   takes edit check: program.checker,
-  edit written: path_text,
   view run: program.range
  for place in run.first until run.last
    do
@@ -120,22 +108,21 @@ function put_bytes
    trap(
      reason: "the text has no such byte");
   end otherwise
-  set written.bytes at written.size to
-    letter otherwise
+  list_add(edit items: check.use_path,
+    value: letter) otherwise
    trap(
-     reason: "the written bytes have no room");
+     reason: "no memory for the path");
   end otherwise
-  set written.size to
-    add(written.size, 1);
  end for
 end function
 
 // The module of the package of the
 // module being checked whose path
-// there is written, or none_here.
+// there is check.use_path, or
+// none_here.
 function own_module
-  takes edit check: program.checker,
-  view written: path_text returns u64
+  takes edit check: program.checker
+  returns u64
  let here: program.module =
    program.current(edit check);
  for place in 0 until check.module_count
@@ -146,8 +133,8 @@ function own_module
   let same: bool =
     equal(other.package, here.package);
   if and(same,
-    short_path_is(edit check, other,
-    written)) then
+    short_path_is(edit check,
+    other)) then
    return place;
   end if
  end for
@@ -156,10 +143,11 @@ end function
 
 // The module of a package the module
 // being checked's package uses whose
-// full path is written, or none_here.
+// full path is check.use_path, or
+// none_here.
 function used_module
-  takes edit check: program.checker,
-  view written: path_text returns u64
+  takes edit check: program.checker
+  returns u64
  let here: program.module =
    program.current(edit check);
  for place in 0 until check.module_count
@@ -172,8 +160,8 @@ function used_module
     origin: here.package,
     package: other.package);
   if and(reached,
-    full_path_is(edit check, other,
-    written)) then
+    full_path_is(edit check,
+    other)) then
    return place;
   end if
  end for
@@ -185,15 +173,15 @@ public function uses_package
   takes edit check: program.checker,
   view origin: u64, view package: u64
   returns bool
- let found: program.package =
-   check.packages at origin otherwise
-  return false;
- end otherwise
- let used: bool =
-   found.used at package otherwise
-  return false;
- end otherwise
- return used;
+ for found in check.package_uses do
+  let both: bool =
+    and(equal(found.package, origin),
+    equal(found.used, package));
+  if both then
+   return true;
+  end if
+ end for
+ return false;
 end function
 
 // The path of module other, without
@@ -217,47 +205,48 @@ public function short_start
 end function
 
 // Whether other's path, without its
-// package's name, is written.
+// package's name, is check.use_path.
 function short_path_is
   takes edit check: program.checker,
-  view other: program.module,
-  view written: path_text returns bool
+  view other: program.module
+  returns bool
  let first: u64 =
    short_start(edit check, other);
  return paths_match(edit check, first,
-   last: other.path.last, written);
+   last: other.path.last);
 end function
 
-// Whether other's full path is written.
+// Whether other's full path is
+// check.use_path.
 function full_path_is
   takes edit check: program.checker,
-  view other: program.module,
-  view written: path_text returns bool
+  view other: program.module
+  returns bool
  return paths_match(edit check,
    first: other.path.first,
-   last: other.path.last, written);
+   last: other.path.last);
 end function
 
 // Whether paths from first until last
-// holds the bytes written.
+// holds the bytes of check.use_path.
 function paths_match
   takes edit check: program.checker,
-  view first: u64, view last: u64,
-  view written: path_text returns bool
+  view first: u64, view last: u64
+  returns bool
+ let size: u64 =
+   list_length(items: check.use_path);
  if not_equal(subtract(last, first),
-   written.size) then
+   size) then
   return false;
  end if
- for place in 0 until written.size do
+ for place in 0 until size do
   let one: u8 =
     check.paths at add(first,
     place) otherwise
    return false;
   end otherwise
   let other: u8 =
-    written.bytes at place otherwise
-   return false;
-  end otherwise
+    check.use_path at place;
   if not_equal(one, other) then
    return false;
   end if
@@ -265,16 +254,22 @@ function paths_match
  return true;
 end function
 
-// unknown_module: no module is written.
+// unknown_module: no module is
+// check.use_path.
 function no_module
   takes edit check: program.checker,
-  view written: path_text,
   view place: nodes.token_id
   fails program.name_error
  errors.clear(edit check);
- errors.put_value(edit check,
-   name: "module",
-   value: written.bytes from 0 until written.size);
+ errors.begin_value(edit check,
+   name: "module");
+ for index in 0 until list_length(
+   items: check.use_path) do
+  let letter: u8 =
+    check.use_path at index;
+  errors.put_byte(edit check, letter);
+ end for
+ errors.end_value(edit check);
  put_modules(edit check);
  errors.stop_at(edit check,
    key: "unknown_module",

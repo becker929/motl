@@ -20,11 +20,14 @@ use helpers.files;
 // How deep packages use packages, in
 // calls: three for each package of a
 // chain (load_package, load_uses,
-// use_folder), and the loader holds at
-// most 32 folders (loader.folders), so
-// three for each of 33. It doesn't
-// follow the nesting of the source.
-constant package_depth: u64 = 99;
+// use_folder), for a chain of 1,000
+// packages, each using the next. That
+// is the one limit on packages: there
+// may be any number, and a longer
+// chain traps `depth`, as a nesting
+// past 200 is refused; nothing is
+// dropped.
+constant package_depth: u64 = 3_003;
 
 // A package found: its folder from the
 // first one and its name, in paths;
@@ -35,8 +38,6 @@ public struct folder
  name: program.range
  settings: config.settings
  glossary: program.range
- used: array 16 of u64
- used_count: u64
 end struct
 
 // A module file of a package: its path
@@ -65,15 +66,14 @@ public struct loader
  edit paths: slice of u8
  edit entries: slice of u8
  base: program.range
- folders: array 32 of folder
- folder_count: u64
- loading: array 32 of u64
- loading_count: u64
- files: array 1_024 of module_file
- file_count: u64
- checks: array 1_024 of program.pending_name
- check_files: array 1_024 of program.range
- check_count: u64
+ edit folders: list of folder
+ edit loading: list of u64
+ edit files: list of module_file
+ edit checks: list of program.pending_name
+ edit check_files: list of program.range
+ edit uses: list of program.package_use
+ edit left: list of program.range
+ edit parts: list of program.range
  stopped: config.stop
  problem: u64
  text_size: u64
@@ -213,8 +213,8 @@ function read_into
  let last: u64 = add(first, size);
  if greater(last,
    length(values: now.text)) then
-  files.close_read(sink handle);
-  fail config.stop.bad_config;
+  trap(
+    reason: "the package's files pass 16 MiB");
  end if
  let done: u64 =
    files.read_all(edit handle,
@@ -351,12 +351,10 @@ function read_glossary
    run: glossary, found) then
   fail config.stop.synonym;
  end if
- for place in 0 until now.folder_count
-   do
+ for place in 0 until list_length(
+   items: now.folders) do
   let other: folder =
-    now.folders at place otherwise
-   fail config.stop.bad_config;
-  end otherwise
+    now.folders at place;
   if meanings.clashes(text: now.text,
     run: glossary,
     other: other.glossary) then
@@ -373,19 +371,21 @@ function add_folder
   view found: config.settings,
   view glossary: program.range
   returns u64
- let index: u64 = now.folder_count;
+ let index: u64 =
+   list_length(items: now.folders);
  let first: u64 = now.path_size;
  copy_text(edit now, run: found.name);
  let name: program.range =
    make program.range(first,
    last: now.path_size);
- set now.folders at index to make folder(
-   relative, name, settings: found,
-   glossary, used: fill(value: 0),
-   used_count: 0) otherwise
-  return index;
+ let made: folder =
+   make folder(relative, name,
+   settings: found, glossary);
+ list_add(edit items: now.folders,
+   value: made) otherwise
+  trap(
+    reason: "no memory for the folders");
  end otherwise
- set now.folder_count to add(index, 1);
  return index;
 end function
 
@@ -417,25 +417,17 @@ function add_check
   takes edit now: loader,
   view made: program.pending_name,
   view file_run: program.range
- set now.check_files at now.check_count to file_run otherwise
+ list_add(edit items: now.check_files,
+   value: file_run) otherwise
   trap(
-    reason: "the names to spell are full");
+    reason: "no memory for the names to spell");
  end otherwise
- set now.checks at now.check_count to
-   made otherwise
+ list_add(edit items: now.checks,
+   value: made) otherwise
   trap(
-    reason: "the names to spell are full");
+    reason: "no memory for the names to spell");
  end otherwise
- set now.check_count to
-   add(now.check_count, 1);
 end function
-
-// The folders under src still to list,
-// by their path from src, in paths.
-struct folders_left
- runs: array 256 of program.range
- count: u64
-end struct
 
 // Lists the `.motl` files under the src
 // folder of package index, in any
@@ -447,19 +439,23 @@ function collect
    make program.range(
    first: now.path_size,
    last: now.path_size);
- mutable left: folders_left =
-   make folders_left(
-   runs: fill(value: start), count: 1);
- while greater(left.count, 0) do
-  set left.count to
-    subtract(left.count, 1);
+ list_shorten(edit items: now.left,
+   length: 0);
+ add_left(edit now, run: start);
+ while greater(
+   list_length(items: now.left), 0) do
+  let top: u64 =
+    subtract(
+    list_length(items: now.left), 1);
   let folder_run: program.range =
-    left.runs at left.count otherwise
+    now.left at top otherwise
    trap(
-     reason: "the folders to list have no such place");
+     reason: "the folders to list have no top");
   end otherwise
-  list_folder(edit now, edit left,
-    index, folder_run);
+  list_shorten(edit items: now.left,
+    length: top);
+  list_folder(edit now, index,
+    folder_run);
  end while
 end function
 
@@ -468,7 +464,6 @@ end function
 // its `.motl` files are kept.
 function list_folder
   takes edit now: loader,
-  edit left: folders_left,
   view index: u64,
   view folder_run: program.range
  let path: program.range =
@@ -491,8 +486,7 @@ function list_folder
   let child: program.range =
     child_of(edit now, folder_run,
     name);
-  keep_child(edit now, edit left, index,
-    child);
+  keep_child(edit now, index, child);
   set start to add(after, 1);
  end while
 end function
@@ -551,17 +545,11 @@ end function
 // keep, or neither.
 function keep_child
   takes edit now: loader,
-  edit left: folders_left,
   view index: u64,
   view child: program.range
  if is_folder(edit now, index,
    run: child) then
-  set left.runs at left.count to
-    child otherwise
-   trap(
-     reason: "the folders to list are full");
-  end otherwise
-  set left.count to add(left.count, 1);
+  add_left(edit now, run: child);
   return;
  end if
  if ends_motl(paths: now.paths,
@@ -622,19 +610,19 @@ function add_file
   put_byte(edit now, letter);
   put_text_byte(edit now, letter);
  end for
- set now.files at now.file_count to make module_file(
-   package: index,
+ let made: module_file =
+   make module_file(package: index,
    path: make program.range(
    first: path_first,
    last: now.path_size), file: file_run,
    spelled: make program.range(
    first: text_first,
-   last: now.text_size)) otherwise
+   last: now.text_size));
+ list_add(edit items: now.files,
+   value: made) otherwise
   trap(
-    reason: "the module file table is full");
+    reason: "no memory for the module files");
  end otherwise
- set now.file_count to
-   add(now.file_count, 1);
 end function
 
 // letter, with `.` for `/`.
@@ -669,13 +657,10 @@ function check_modules
  let first: u64 =
    first_file(edit now, index);
  sort_files(edit now, first);
- for place in first until now.file_count
-   do
+ for place in first until list_length(
+   items: now.files) do
   let found: module_file =
-    now.files at place otherwise
-   trap(
-     reason: "the module file table has no such file");
-  end otherwise
+    now.files at place;
   if not(
     good_parts(paths: now.paths,
     run: found.path)) then
@@ -690,7 +675,8 @@ end function
 function first_file
   takes edit now: loader,
   view index: u64 returns u64
- mutable first: u64 = now.file_count;
+ mutable first: u64 =
+   list_length(items: now.files);
  while greater(first, 0) do
   let found: module_file =
     now.files at subtract(first,
@@ -711,13 +697,12 @@ end function
 function sort_files
   takes edit now: loader,
   view first: u64
- for place in first until now.file_count
-   do
+ for place in first until list_length(
+   items: now.files) do
   mutable here: u64 = place;
   while file_out_of_order(edit now,
     here, first) do
-   swap_elements(edit values: now.files,
-     first: here,
+   swap_files(edit now, first: here,
      second: subtract(here, 1));
    set here to subtract(here, 1);
   end while
@@ -877,13 +862,13 @@ function load_uses
   trap(
     reason: "the folder table has no such package");
  end otherwise
- set now.loading at now.loading_count to
-   index otherwise
+ let depth: u64 =
+   list_length(items: now.loading);
+ list_add(edit items: now.loading,
+   value: index) otherwise
   trap(
-    reason: "the packages to load are full");
+    reason: "no memory for the packages to load");
  end otherwise
- set now.loading_count to
-   add(now.loading_count, 1);
  for place in 0 until here.settings.use_count
    do
   let written: program.range =
@@ -898,8 +883,8 @@ function load_uses
   add_used(edit now, index,
     used) otherwise fail;
  end for
- set now.loading_count to
-   subtract(now.loading_count, 1);
+ list_shorten(edit items: now.loading,
+   length: depth);
 end function
 
 // The package in folder relative: one
@@ -928,12 +913,10 @@ function folder_at
   takes edit now: loader,
   view relative: program.range
   returns u64
- for place in 0 until now.folder_count
-   do
+ for place in 0 until list_length(
+   items: now.folders) do
   let found: folder =
-    now.folders at place otherwise
-   return words.missing;
-  end otherwise
+    now.folders at place;
   if config.same_run(text: now.paths,
     one: found.relative,
     another: relative) then
@@ -949,12 +932,9 @@ end function
 function is_loading
   takes edit now: loader,
   view index: u64 returns bool
- for place in 0 until now.loading_count
-   do
-  let found: u64 =
-    now.loading at place otherwise
-   return false;
-  end otherwise
+ for place in 0 until list_length(
+   items: now.loading) do
+  let found: u64 = now.loading at place;
   if equal(found, index) then
    return true;
   end if
@@ -977,13 +957,10 @@ function add_used
  if found.settings.runs then
   fail config.stop.bad_config;
  end if
- for place in 0 until now.folder_count
-   do
+ for place in 0 until list_length(
+   items: now.folders) do
   let other: folder =
-    now.folders at place otherwise
-   trap(
-     reason: "the folder table has no such package");
-  end otherwise
+    now.folders at place;
   let named_alike: bool =
     config.same_run(text: now.paths,
     one: other.name,
@@ -993,31 +970,15 @@ function add_used
    fail config.stop.bad_config;
   end if
  end for
- mutable here: folder =
-   now.folders at index otherwise
+ let made: program.package_use =
+   make program.package_use(
+   package: index, used);
+ list_add(edit items: now.uses,
+   value: made) otherwise
   trap(
-    reason: "the folder table has no such package");
- end otherwise
- set here.used at here.used_count to
-   used otherwise
-  trap(
-    reason: "the used packages are full");
- end otherwise
- set here.used_count to
-   add(here.used_count, 1);
- set now.folders at index to
-   here otherwise
-  trap(
-    reason: "the folder table has no such package");
+    reason: "no memory for the packages used");
  end otherwise
 end function
-
-// The parts of a folder path, while it
-// is made tidy.
-struct parts_kept
- runs: array 64 of program.range
- count: u64
-end struct
 
 // `BASE/written`, tidy: no empty or `.`
 // parts, and each `..` after a name
@@ -1035,21 +996,21 @@ function tidy
    make program.range(
    first: joined.first,
    last: now.path_size);
- mutable kept: parts_kept =
-   make parts_kept(
-   runs: fill(value: whole), count: 0);
+ list_shorten(edit items: now.parts,
+   length: 0);
  mutable start: u64 = whole.first;
  while less(start, whole.last) do
   let after: u64 =
     config.part_end(text: now.paths,
     start, last: whole.last,
     letter: '/');
-  keep_part(paths: now.paths, edit kept,
+  keep_part(paths: now.paths,
+    edit kept: now.parts,
     part: make program.range(
     first: start, last: after));
   set start to add(after, 1);
  end while
- return join_parts(edit now, kept);
+ return join_parts(edit now);
 end function
 
 // Keeps one part of a folder path: none
@@ -1057,7 +1018,7 @@ end function
 // takes the name away.
 function keep_part
   takes view paths: slice of u8,
-  edit kept: parts_kept,
+  edit kept: list of program.range,
   view part: program.range
  let empty: bool =
    equal(part.first, part.last);
@@ -1071,29 +1032,31 @@ function keep_part
    run: part, word: "..");
  if and(up,
    after_name(paths, kept)) then
-  set kept.count to
-    subtract(kept.count, 1);
+  list_shorten(edit items: kept,
+    length: subtract(
+    list_length(items: kept), 1));
   return;
  end if
- set kept.runs at kept.count to
-   part otherwise
+ list_add(edit items: kept,
+   value: part) otherwise
   trap(
-    reason: "the path has too many parts");
+    reason: "no memory for the path's parts");
  end otherwise
- set kept.count to add(kept.count, 1);
 end function
 
 // Whether the last part kept is a name,
 // not `..`.
 function after_name
   takes view paths: slice of u8,
-  view kept: parts_kept returns bool
- if equal(kept.count, 0) then
+  view kept: list of program.range
+  returns bool
+ let count: u64 =
+   list_length(items: kept);
+ if equal(count, 0) then
   return false;
  end if
  let last: program.range =
-   kept.runs at subtract(kept.count,
-   1) otherwise
+   kept at subtract(count, 1) otherwise
   return false;
  end otherwise
  return not(
@@ -1104,16 +1067,13 @@ end function
 // The parts kept, joined by `/`, in
 // paths.
 function join_parts
-  takes edit now: loader,
-  view kept: parts_kept
+  takes edit now: loader
   returns program.range
  let first: u64 = now.path_size;
- for place in 0 until kept.count do
+ for place in 0 until list_length(
+   items: now.parts) do
   let part: program.range =
-    kept.runs at place otherwise
-   return make program.range(first,
-     last: now.path_size);
-  end otherwise
+    now.parts at place;
   if greater(place, 0) then
    put_byte(edit now, letter: '/');
   end if
@@ -1129,12 +1089,10 @@ end function
 public function check_clashes
   takes edit now: loader
   fails config.stop
- for place in 0 until now.file_count do
+ for place in 0 until list_length(
+   items: now.files) do
   let found: module_file =
-    now.files at place otherwise
-   trap(
-     reason: "the module file table has no such file");
-  end otherwise
+    now.files at place;
   if equal(found.package, 0) then
    check_clash(edit now,
      found) otherwise fail;
@@ -1156,13 +1114,10 @@ function check_clash
    make program.range(
    first: found.path.first,
    last: after);
- for place in 1 until now.folder_count
-   do
+ for place in 1 until list_length(
+   items: now.folders) do
   let other: folder =
-    now.folders at place otherwise
-   trap(
-     reason: "the folder table has no such package");
-  end otherwise
+    now.folders at place;
   if config.same_run(text: now.paths,
     one: other.name, another: part) then
    fail config.stop.bad_config;
@@ -1178,7 +1133,8 @@ public function order_modules
   takes edit now: loader,
   edit modules: slice of program.module
   returns u64 fails config.stop
- for place in 0 until now.file_count do
+ for place in 0 until list_length(
+   items: now.files) do
   let module_made: program.module =
     module_of(edit now, place);
   set modules at place to
@@ -1187,12 +1143,15 @@ public function order_modules
   end otherwise
  end for
  sort_modules(paths: now.paths,
-   edit modules, count: now.file_count);
- for place in 0 until now.file_count do
+   edit modules,
+   count: list_length(
+   items: now.files));
+ for place in 0 until list_length(
+   items: now.files) do
   read_module(edit now, edit modules,
     place) otherwise fail;
  end for
- return now.file_count;
+ return list_length(items: now.files);
 end function
 
 // Module file place, its text not read
@@ -1317,19 +1276,17 @@ public function list_packages
   takes view now: loader,
   edit packages: slice of program.package
   returns u64
- for place in 0 until now.folder_count
-   do
+ for place in 0 until list_length(
+   items: now.folders) do
   let found: folder =
-    now.folders at place otherwise
-   return place;
-  end otherwise
+    now.folders at place;
   set packages at place to package_of(
     found,
     first: equal(place, 0)) otherwise
    return place;
   end otherwise
  end for
- return now.folder_count;
+ return list_length(items: now.folders);
 end function
 
 // A package found, as the checks need
@@ -1338,40 +1295,12 @@ function package_of
   takes view found: folder,
   view first: bool
   returns program.package
- mutable used: array 32 of bool =
-   fill(value: false);
- for place in 0 until found.used_count
-   do
-  let index: u64 =
-    found.used at place otherwise
-   return make program.package(
-     lexicons: found.settings.lexicons,
-     first, runs: found.settings.runs,
-     budget: found.settings.budget,
-     name: found.name,
-     glossary: found.glossary, used,
-     folder: found.relative,
-     data: found.settings.data,
-     data_count: found.settings.data_count);
-  end otherwise
-  set used at index to true otherwise
-   return make program.package(
-     lexicons: found.settings.lexicons,
-     first, runs: found.settings.runs,
-     budget: found.settings.budget,
-     name: found.name,
-     glossary: found.glossary, used,
-     folder: found.relative,
-     data: found.settings.data,
-     data_count: found.settings.data_count);
-  end otherwise
- end for
  return make program.package(
    lexicons: found.settings.lexicons,
    first, runs: found.settings.runs,
    budget: found.settings.budget,
    name: found.name,
-   glossary: found.glossary, used,
+   glossary: found.glossary,
    folder: found.relative,
    data: found.settings.data,
    data_count: found.settings.data_count);
@@ -1387,8 +1316,7 @@ public function no_folder returns folder
    run: empty);
  return make folder(relative: empty,
    name: empty, settings: none_found,
-   glossary: empty,
-   used: fill(value: 0), used_count: 0);
+   glossary: empty);
 end function
 
 // A module file not found yet.
@@ -1400,4 +1328,42 @@ public function no_file
  return make module_file(package: 0,
    path: empty, file: empty,
    spelled: empty);
+end function
+
+// Swaps module files first and second.
+function swap_files
+  takes edit now: loader,
+  view first: u64, view second: u64
+ let one: module_file =
+   now.files at first otherwise
+  trap(
+    reason: "the module files have no such file");
+ end otherwise
+ let other: module_file =
+   now.files at second otherwise
+  trap(
+    reason: "the module files have no such file");
+ end otherwise
+ set now.files at first to
+   other otherwise
+  trap(
+    reason: "the module files have no such file");
+ end otherwise
+ set now.files at second to
+   one otherwise
+  trap(
+    reason: "the module files have no such file");
+ end otherwise
+end function
+
+// Puts the folder at run under src on
+// the folders to list.
+function add_left
+  takes edit now: loader,
+  view run: program.range
+ list_add(edit items: now.left,
+   value: run) otherwise
+  trap(
+    reason: "no memory for the folders to list");
+ end otherwise
 end function

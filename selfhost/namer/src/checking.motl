@@ -126,6 +126,8 @@ public function check_modules
    list_create(edit memory);
  mutable holding_seen: list of bool =
    list_create(edit memory);
+ mutable use_path: list of u8 =
+   list_create(edit memory);
  // The C text, for `--c`: its five
  // parts (emit.writing), each a list
  // that grows as it is written.
@@ -144,6 +146,7 @@ public function check_modules
    tokens: read.tokens, tree: read.tree,
    paths: read.paths,
    packages: read.packages,
+   package_uses: read.package_uses,
    modules: read.modules,
    module_count: read.module_count,
    single: read.single, data: read.data,
@@ -178,7 +181,8 @@ public function check_modules
    edit top_text, edit body_text,
    edit scratch_text, edit task_text,
    edit arguments, edit together_calls,
-   edit holding, edit holding_seen);
+   edit holding, edit holding_seen,
+   edit use_path);
  return run_checks(edit check, pending,
    ended);
 end function

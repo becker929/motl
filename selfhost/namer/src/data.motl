@@ -16,7 +16,10 @@ use helpers.files;
 constant file_room: u64 = 16_777_216;
 
 // The most bytes all data files may
-// have together, here.
+// have together, here: one file's most
+// (SPEC.md section 12.5). The bytes go
+// to one slice that can't grow; past
+// it the read traps, it drops nothing.
 public constant text_room: u64 =
   16_777_216;
 

@@ -16,19 +16,19 @@ use data;
 use package;
 use names.program;
 
-// Room for every file's bytes.
+// Room for every file's bytes: the
+// sources and motl.toml files of all
+// the packages together. It is a slice
+// the loader lends out whole, so it
+// can't grow; 16 MiB is many times the
+// compiler's own sources, and past it
+// the load traps, it drops nothing.
 constant text_room: u64 = 16_777_216;
 
 // Room for paths, and for a folder's
-// names.
+// names: 1 MiB, past it a trap, as for
+// text_room.
 constant path_room: u64 = 1_048_576;
-
-// Room for modules, and for the names
-// spelled before the checks.
-constant module_room: u64 = 2_049;
-
-// Room for packages.
-constant package_room: u64 = 32;
 
 // How far lexing and parsing went: the
 // tokens used, and why they stopped,
@@ -96,52 +96,65 @@ public function check_folder
    count: path_room) otherwise
   exit(code: 2);
  end otherwise
- mutable modules: slice of program.module =
-   region_take(edit memory,
-   count: module_room) otherwise
-  exit(code: 2);
- end otherwise
  let empty: program.range =
    make program.range(first: 0,
    last: 0);
- let no_folder: package.folder =
-   package.no_folder();
- let no_file: package.module_file =
-   package.no_file();
- let no_check: program.pending_name =
-   make program.pending_name(run: empty,
-   package: 0, module: 0, line: 0,
-   column: 0);
+ mutable folders: list of package.folder =
+   list_create(edit memory);
+ mutable loading: list of u64 =
+   list_create(edit memory);
+ mutable files: list of package.module_file =
+   list_create(edit memory);
+ mutable pending_names: list of program.pending_name =
+   list_create(edit memory);
+ mutable check_files: list of program.range =
+   list_create(edit memory);
+ mutable uses: list of program.package_use =
+   list_create(edit memory);
+ mutable left: list of program.range =
+   list_create(edit memory);
+ mutable parts: list of program.range =
+   list_create(edit memory);
  mutable now: package.loader =
    make package.loader(edit text,
    edit paths, edit entries,
-   base: empty,
-   folders: fill(value: no_folder),
-   folder_count: 0,
-   loading: fill(value: 0),
-   loading_count: 0,
-   files: fill(value: no_file),
-   file_count: 0,
-   checks: fill(value: no_check),
-   check_files: fill(value: empty),
-   check_count: 0,
+   base: empty, edit folders,
+   edit loading, edit files,
+   edit checks: pending_names,
+   edit check_files, edit uses,
+   edit left, edit parts,
    stopped: config.stop.none_stop,
    problem: 0, text_size: 0,
    path_size: 0);
  package.begin(edit now, base: path);
- let stopped: config.stop =
-   load_all(edit now, edit modules);
+ mutable stopped: config.stop =
+   load_all(edit now);
+ // A module for each file, then one
+ // for each name pending.
+ let module_count: u64 =
+   add(list_length(items: now.files),
+   list_length(items: now.checks));
+ mutable modules: slice of program.module =
+   region_take(edit memory,
+   count: add(module_count,
+   1)) otherwise
+  exit(code: 2);
+ end otherwise
+ if equal(stopped,
+   config.stop.none_stop) then
+  set stopped to
+    order_all(edit now, edit modules);
+ end if
  return after_load(edit memory,
    text: now.text from 0 until now.text_size,
    paths: now.paths from 0 until now.path_size,
    edit modules, now, stopped);
 end function
 
-// Loads every package and module:
+// Loads every package and module file:
 // what stopped it, if anything.
 function load_all
-  takes edit now: package.loader,
-  edit modules: slice of program.module
+  takes edit now: package.loader
   returns config.stop
  let root: program.range =
    make program.range(first: 0,
@@ -155,6 +168,15 @@ function load_all
    edit now) otherwise
   return failure;
  end otherwise
+ return config.stop.none_stop;
+end function
+
+// Puts the modules in order and reads
+// them: what stopped it, if anything.
+function order_all
+  takes edit now: package.loader,
+  edit modules: slice of program.module
+  returns config.stop
  _ =
    package.order_modules(edit now,
    edit modules) otherwise
@@ -175,7 +197,8 @@ function after_load
   view stopped: config.stop returns u64
  mutable packages: slice of program.package =
    region_take(edit memory,
-   count: package_room) otherwise
+   count: list_length(
+   items: now.folders)) otherwise
   exit(code: 2);
  end otherwise
  let package_count: u64 =
@@ -184,11 +207,13 @@ function after_load
  mutable count: u64 = 0;
  if equal(stopped,
    config.stop.none_stop) then
-  set count to now.file_count;
+  set count to
+    list_length(items: now.files);
  end if
  mutable pending: slice of program.pending_name =
    region_take(edit memory,
-   count: add(now.check_count,
+   count: add(
+   list_length(items: now.checks),
    1)) otherwise
   exit(code: 2);
  end otherwise
@@ -197,8 +222,11 @@ function after_load
  return parse_all(edit memory, text,
    paths, edit modules,
    packages: packages from 0 until package_count,
-   pending: pending from 0 until now.check_count,
-   count, base: now.base,
+   package_uses: now.uses from 0 until list_length(
+   items: now.uses),
+   pending: pending from 0 until list_length(
+   items: now.checks), count,
+   base: now.base,
    ended: make checking.outcome(stopped,
    problem: 0));
 end function
@@ -214,12 +242,10 @@ function pend
  let empty: program.range =
    make program.range(first: 0,
    last: 0);
- for place in 0 until now.check_count do
+ for place in 0 until list_length(
+   items: now.checks) do
   mutable name: program.pending_name =
-    now.checks at place otherwise
-   trap(
-     reason: "the names to spell have no such place");
-  end otherwise
+    now.checks at place;
   let file_run: program.range =
     now.check_files at place otherwise
    trap(
@@ -270,6 +296,7 @@ function parse_all
   view paths: slice of u8,
   edit modules: slice of program.module,
   view packages: slice of program.package,
+  view package_uses: slice of program.package_use,
   view pending: slice of program.pending_name,
   view count: u64,
   view base: program.range,
@@ -334,8 +361,9 @@ function parse_all
    make program.loaded(text,
    tokens: tokens from 0 until done.tokens,
    tree: tree from 0 until nodes_made,
-   paths, packages, modules,
-   module_count: count, single: false,
+   paths, packages, package_uses,
+   modules, module_count: count,
+   single: false,
    data: read_data.found from 0 until read_data.count,
    data_text: read_data.text from 0 until read_data.size);
  return checking.check_modules(

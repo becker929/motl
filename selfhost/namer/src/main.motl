@@ -207,13 +207,15 @@ function check_file
    nodes: 0, package: 0));
  let all_lexicons: array 8 of bool =
    fill(value: true);
- let used: array 32 of bool =
-   fill(value: false);
+ let no_uses: array 1 of program.package_use =
+   fill(
+   value: make program.package_use(
+   package: 0, used: 0));
  let package_made: program.package =
    make program.package(
    lexicons: all_lexicons, first: true,
    runs: true, budget: 1_048_576,
-   name: empty, glossary: empty, used,
+   name: empty, glossary: empty,
    folder: empty, data: empty,
    data_count: 0);
  let packages: array 1 of program.package =
@@ -228,6 +230,7 @@ function check_file
  let read: program.loaded =
    make program.loaded(text, tokens,
    tree, paths: "main", packages,
+   package_uses: no_uses from 0 until 0,
    modules, module_count: 1,
    single: true,
    data: none_read from 0 until 0,
