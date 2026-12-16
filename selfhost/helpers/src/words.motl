@@ -1,0 +1,198 @@
+// words: lists of words, as the lexer
+// and the messages keep them, and the
+// lines of a data file. In a list each
+// word ends at a space, a newline or
+// the list's end, so a file of one
+// word a line is a list too. A line of
+// `key: value` is found by its key.
+// No place: past every list.
+public constant missing: u64 =
+  18_446_744_073_709_551_615;
+
+// The index of the word text from first
+// until last in list, or missing.
+public function find_word
+  takes view list: slice of u8,
+  view text: slice of u8,
+  view first: u64, view last: u64
+  returns u64
+ mutable index: u64 = 0;
+ mutable start: u64 = 0;
+ while less(start,
+   length(values: list)) do
+  let after: u64 =
+    word_end(list, start);
+  if same_bytes(list, start, after,
+    text, first, last) then
+   return index;
+  end if
+  set index to add(index, 1);
+  set start to add(after, 1);
+ end while
+ return missing;
+end function
+
+// Where word number place of list
+// starts.
+public function word_start
+  takes view list: slice of u8,
+  view place: u64 returns u64
+ mutable start: u64 = 0;
+ for count in 0 until place do
+  _ = count;
+  let after: u64 =
+    word_end(list, start);
+  set start to add(after, 1);
+ end for
+ return start;
+end function
+
+// Where the word of list at start ends:
+// at a space, a newline or list's end.
+public function word_end
+  takes view list: slice of u8,
+  view start: u64 returns u64
+ mutable after: u64 = start;
+ while less(after,
+   length(values: list)) do
+  let letter: u8 =
+    letter_at(text: list, place: after);
+  if or(equal(letter, ' '),
+    equal(letter, '\n')) then
+   return after;
+  end if
+  set after to add(after, 1);
+ end while
+ return after;
+end function
+
+// Where line number place of lines, a
+// data file's text, starts.
+public function line_start
+  takes view lines: slice of u8,
+  view place: u64 returns u64
+ mutable start: u64 = 0;
+ for count in 0 until place do
+  _ = count;
+  let after: u64 =
+    line_end(lines, start);
+  set start to add(after, 1);
+ end for
+ return start;
+end function
+
+// Where the line of lines at start
+// ends: at its newline, or lines' end.
+public function line_end
+  takes view lines: slice of u8,
+  view start: u64 returns u64
+ mutable after: u64 = start;
+ while less(after,
+   length(values: lines)) do
+  let letter: u8 =
+    letter_at(text: lines,
+    place: after);
+  if equal(letter, '\n') then
+   return after;
+  end if
+  set after to add(after, 1);
+ end while
+ return after;
+end function
+
+// Where the key of the line of lines at
+// start ends: at `: `, or at the line's
+// end.
+public function key_end
+  takes view lines: slice of u8,
+  view start: u64 returns u64
+ let after: u64 =
+   line_end(lines, start);
+ for place in start until after do
+  let letter: u8 =
+    letter_at(text: lines, place);
+  let next: u8 =
+    letter_at(text: lines,
+    place: add(place, 1));
+  if and(equal(letter, ':'),
+    equal(next, ' ')) then
+   return place;
+  end if
+ end for
+ return after;
+end function
+
+// Where the value of the line of lines
+// at start starts: after `: `.
+public function value_start
+  takes view lines: slice of u8,
+  view start: u64 returns u64
+ let after: u64 =
+   line_end(lines, start);
+ let key: u64 = key_end(lines, start);
+ return minimum(add(key, 2), after);
+end function
+
+// The index of the line of lines whose
+// key is text from first until last, or
+// missing.
+public function find_key
+  takes view lines: slice of u8,
+  view text: slice of u8,
+  view first: u64, view last: u64
+  returns u64
+ mutable index: u64 = 0;
+ mutable start: u64 = 0;
+ while less(start,
+   length(values: lines)) do
+  let after: u64 =
+    key_end(lines, start);
+  if same_bytes(list: lines, start,
+    after, text, first, last) then
+   return index;
+  end if
+  let line_after: u64 =
+    line_end(lines, start);
+  set index to add(index, 1);
+  set start to add(line_after, 1);
+ end while
+ return missing;
+end function
+
+// Whether list from start until after
+// is text from first until last.
+public function same_bytes
+  takes view list: slice of u8,
+  view start: u64, view after: u64,
+  view text: slice of u8,
+  view first: u64, view last: u64
+  returns bool
+ if not_equal(subtract(after, start),
+   subtract(last, first)) then
+  return false;
+ end if
+ for index in 0 until subtract(after,
+   start) do
+  let one: u8 =
+    letter_at(text: list,
+    place: add(start, index));
+  let other: u8 =
+    letter_at(text,
+    place: add(first, index));
+  if not_equal(one, other) then
+   return false;
+  end if
+ end for
+ return true;
+end function
+
+// The byte at place, or 0 past the end.
+function letter_at
+  takes view text: slice of u8,
+  view place: u64 returns u8
+ if less(place,
+   length(values: text)) then
+  return text at place;
+ end if
+ return 0;
+end function

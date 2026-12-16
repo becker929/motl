@@ -1,0 +1,9 @@
+loop
+repeat
+foreach
+switch
+case
+select
+elif
+elsif
+elseif

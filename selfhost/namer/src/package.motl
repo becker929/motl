@@ -11,7 +11,7 @@
 // spelled later, in the order motlc
 // spells them, as pending checks.
 use front.lexer;
-use front.words;
+use helpers.words;
 use config;
 use meanings;
 use names.program;
@@ -247,6 +247,8 @@ public function load_package
    config.stop.none_stop) then
   fail found.stopped;
  end if
+ check_data(edit now, relative,
+   found) otherwise fail;
  let glossary: program.range =
    read_glossary(edit now, relative,
    found) otherwise fail;
@@ -260,6 +262,44 @@ public function load_package
  load_uses(edit now, edit list,
    index) otherwise fail;
  return index;
+end function
+
+// Each folder of data files motl.toml
+// lists must be there, and a folder
+// (SPEC.md section 12.1).
+function check_data
+  takes edit now: loader,
+  view relative: program.range,
+  view found: config.settings
+  fails config.stop
+ for place in 0 until found.data_count
+   do
+  let folder_run: program.range =
+    found.data at place otherwise
+   fail config.stop.bad_config;
+  end otherwise
+  let first: u64 = now.path_size;
+  if greater(relative.last,
+    relative.first) then
+   copy_path(edit now, run: relative);
+   put_byte(edit now, letter: '/');
+  end if
+  copy_text(edit now, run: folder_run);
+  let path: program.range =
+    os_path(edit now,
+    file_run: make program.range(first,
+    last: now.path_size));
+  set now.path_size to first;
+  let kind: path_kind =
+    path_kind_of(
+    path: now.paths from path.first until path.last) otherwise
+   fail config.stop.bad_config;
+  end otherwise
+  if not_equal(kind,
+    path_kind.folder) then
+   fail config.stop.bad_config;
+  end if
+ end for
 end function
 
 // Reads glossary.txt, if the package at
@@ -1294,7 +1334,10 @@ function package_of
      first, runs: found.settings.runs,
      budget: found.settings.budget,
      name: found.name,
-     glossary: found.glossary, used);
+     glossary: found.glossary, used,
+     folder: found.relative,
+     data: found.settings.data,
+     data_count: found.settings.data_count);
   end otherwise
   set used at index to true otherwise
    return make program.package(
@@ -1302,7 +1345,10 @@ function package_of
      first, runs: found.settings.runs,
      budget: found.settings.budget,
      name: found.name,
-     glossary: found.glossary, used);
+     glossary: found.glossary, used,
+     folder: found.relative,
+     data: found.settings.data,
+     data_count: found.settings.data_count);
   end otherwise
  end for
  return make program.package(
@@ -1310,7 +1356,10 @@ function package_of
    first, runs: found.settings.runs,
    budget: found.settings.budget,
    name: found.name,
-   glossary: found.glossary, used);
+   glossary: found.glossary, used,
+   folder: found.relative,
+   data: found.settings.data,
+   data_count: found.settings.data_count);
 end function
 
 // A package not found yet.

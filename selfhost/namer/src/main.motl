@@ -217,14 +217,26 @@ function check_file
    make program.package(
    lexicons: all_lexicons, first: true,
    runs: true, budget: 1_048_576,
-   name: empty, glossary: empty, used);
+   name: empty, glossary: empty, used,
+   folder: empty,
+   data: fill(value: empty),
+   data_count: 0);
  let packages: array 1 of program.package =
    fill(value: package_made);
+ let no_data: program.data_file =
+   make program.data_file(token: 0,
+   outcome: program.data_outcome.missing,
+   bytes: empty, size: 0, line: 0,
+   column: 0);
+ let none_read: array 1 of program.data_file =
+   fill(value: no_data);
  let read: program.loaded =
    make program.loaded(text, tokens,
    tree, paths: "main", packages,
    modules, module_count: 1,
-   single: true);
+   single: true,
+   data: none_read from 0 until 0,
+   data_text: "");
  let none_pending: array 1 of program.pending_name =
    fill(
    value: make program.pending_name(

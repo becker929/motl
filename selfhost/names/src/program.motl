@@ -45,7 +45,9 @@ end struct
 // whether it is the first package; its
 // name in paths, its glossary's lines
 // in text, and the packages it uses, a
-// flag each.
+// flag each; its folder from the first
+// package's, in paths, and the folders
+// its `data` lists, in text.
 public struct package
  lexicons: array 8 of bool
  first: bool
@@ -54,6 +56,36 @@ public struct package
  name: range
  glossary: range
  used: array 32 of bool
+ folder: range
+ data: array 16 of range
+ data_count: u64
+end struct
+
+// What came of a data file's path
+// (SPEC.md section 12.5): it was read
+// whole, or why not.
+public choice data_outcome
+ good
+ bad_path
+ not_listed
+ missing
+ too_big
+ not_text
+ open_line
+end choice
+
+// A `bytes_of(file: ...)` and its file:
+// the path's token in the whole
+// program, what came of it, the bytes
+// read, the file's size, and where the
+// first byte that isn't text is.
+public struct data_file
+ token: u64
+ outcome: data_outcome
+ bytes: range
+ size: u64
+ line: u64
+ column: u64
 end struct
 
 // An item of a module: what kind of
@@ -85,7 +117,8 @@ public struct spelling
 end struct
 
 // The first error found so far in a
-// statement: its key in texts.keys and
+// statement: its line in texts.messages
+// and
 // rank, and where it is. key is
 // none_here when there is none.
 public struct error
@@ -99,7 +132,8 @@ end struct
 // tokens and nodes, the module paths
 // and file names, the packages and the
 // modules, and whether it is one file,
-// not a package.
+// not a package; the data files, and
+// their bytes.
 public struct loaded
  text: slice of u8
  tokens: slice of lexer.token
@@ -109,6 +143,8 @@ public struct loaded
  modules: slice of module
  module_count: u64
  single: bool
+ data: slice of data_file
+ data_text: slice of u8
 end struct
 
 // A name of a package or a module to
@@ -197,6 +233,9 @@ end struct
 // - paths: module paths and file names.
 // - packages and modules; single: one
 //   file, not a package.
+// - data: each `bytes_of(file: ...)`
+//   and its file; data_text: the bytes
+//   of the files read.
 // - items: every module's items.
 // - spelled: for each name token, its
 //   words.
@@ -229,6 +268,9 @@ end struct
 //   in.
 // - module: the module being checked;
 //   problem: the first error found.
+// - constant_value: a constant's value
+//   is checked, where a data file may
+//   be read (SPEC.md section 12.5).
 // A local that holds a slice of
 // another,
 // the root: a `let` slice of it, or a
@@ -302,6 +344,8 @@ public struct checker
  modules: slice of module
  module_count: u64
  single: bool
+ data: slice of data_file
+ data_text: slice of u8
  edit items: slice of item
  item_count: u64
  edit spelled: slice of spelling
@@ -333,6 +377,7 @@ public struct checker
  failure_type: u64
  loop_count: u64
  main_wanted: bool
+ constant_value: bool
  edit proofs: slice of u64
  proof_count: u64
  edit kept: slice of u64

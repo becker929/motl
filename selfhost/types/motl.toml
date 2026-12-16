@@ -2,4 +2,5 @@ name = "types"
 kind = "library"
 stack_budget = 262144
 lexicons = ["compile", "graph", "math", "parse"]
-uses = ["../names", "../front"]
+uses = ["../names", "../front", "../helpers"]
+data = ["data"]

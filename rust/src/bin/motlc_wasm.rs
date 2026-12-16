@@ -17,7 +17,10 @@
 //! A package comes as each of its files in turn: the file's path in the
 //! package, a newline, its length in bytes, a newline, then its bytes. The
 //! paths are `motl.toml`, `glossary.txt` and the modules under `src/`, such
-//! as `src/net/http.motl`, with `/` between parts.
+//! as `src/net/http.motl`, with `/` between parts, and the files of the
+//! folders `data` lists, by their paths from the first package, such as
+//! `data/words.txt` or `../../lexicon/core.txt` (SPEC.md section 12.5). It
+//! reads no disk, so a data file not sent can't be read.
 
 #![forbid(unsafe_code)]
 

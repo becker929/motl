@@ -449,6 +449,17 @@ public function check_call
    nodes.node_kind.string) then
   return;
  end if
+ // `bytes_of(file: "")` names no file
+ if not_equal(argument.name,
+   nodes.no_token) then
+  let label: u64 =
+    program.whole_token(edit check,
+    place: argument.name);
+  if program.name_is(edit check,
+    place: label, word: "file") then
+   return;
+  end if
+ end if
  if not(
    is_empty_text(edit check,
    place: value.start)) then

@@ -1,0 +1,4 @@
+// motl.toml's data is not a list.
+function main
+ print(text: "hi\n");
+end function

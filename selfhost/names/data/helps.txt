@@ -1,0 +1,197 @@
+unknown_word.lexicon: Add it to `lexicons` in `motl.toml`, like `lexicons = ["${lexicon}"]`.
+unknown_word.repeated: Names are made of whole words, joined by `_`. Say what it holds, like `index`, `count` or `total`.
+unknown_word.file: Names are made of words from the files in `lexicon/`, joined by `_`. For words of your own, make the program a package and define them in its `glossary.txt`.
+unknown_word.package: Names are made of words from the files in `lexicon/`, joined by `_`. To add a word, define it in `glossary.txt`: `${word}: what it means`.
+reserved_name.builtin: Pick another name, made of words that say what this ${kind} is for.
+reserved_name.future: MotL may use this word one day. Pick another name.
+reserved_name.type: Pick another name.
+unknown_type.foreign: MotL's types say their size: `i8` to `i64` and `u8` to `u64` for integers, `f32` and `f64` for floats, and `bool`. Text is bytes: `slice of u8`.
+unknown_type.suggest: Did you mean `${s}`?
+unknown_type.nested_optional: Write ${type}, with one `optional`. To tell two kinds of nothing apart, declare a choice.
+struct_needs_make: Write `make ${name}(...)`. The word tells a struct value from a call.
+variant_data.missing: Write `make ${variant}(...)`, with a value for each field: ${fields}.
+variant_data.none: Write it without `make` and without parentheses: `${variant}`.
+make_not_struct: To call a function, leave out `make`: `${name}(...)`.
+unknown_type.not_struct: A struct value is written with `make`, with a label for each field: `make point(east: 1, north: 2)`.
+unknown_type: The built-in types are `i8`-`i64`, `u8`-`u64`, `f32`, `f64` and `bool`. Declare your own with `struct` or `choice`.
+duplicate_function: Each function needs its own name.
+duplicate_name: Each declaration in a module needs its own name.
+duplicate_test: Give each test its own description, so a failure says which one broke.
+shadowing.function: A name means one thing. Pick another name for this one.
+shadowing.module: A name means one thing. Pick another name for this one.
+shadowing.local: While a name is in reach it means one thing. Pick another name, or move this into a block of its own after the first one ends.
+unknown_name.function_as_value: Call it to get its result: `${name}(...)`.
+unknown_name.own_declaration: A variable exists only after its declaration. Start it with a different value.
+unknown_name.before_declaration: Move the declaration above this line.
+unknown_name.out_of_scope: Declare it before the block to use it after the block.
+unknown_name.suggest: Did you mean `${s}`?
+unknown_name.assign_target: Declare it first with `mutable`: `mutable ${name}: i64 = 0;`.
+unknown_name.value: Declare it first: `let ${name}: i64 = 0;`.
+unknown_name.call_variable: Only functions are called. Operations are functions too, like `add(count, 1)`.
+unknown_name.call_suggest: Did you mean `${s}`?
+unknown_name.call: Define it with `function ${name}`, or check the list of operations.
+unknown_name.in_module_suggest: Did you mean `${module}.${s}`?
+unknown_name.in_module: Check the module's file. Only its `public` declarations can be used from here.
+unused_variable.parameter: Every parameter must be read. Use it, remove it, or write `_ = ${name};` to ignore it on purpose.
+unused_variable.handle_parameter: Every parameter must be read. `${name}` is a handle, so `_ =` can't take it: use it, or remove the parameter.
+unused_variable.write_only: Every variable must be read. Use it, remove it, or write `_ = ${name};` to ignore it on purpose.
+unused_variable.local: Every variable must be read. Use it, remove it, or write `_ = ${name};` to ignore it on purpose.
+var_never_assigned: If it should change, change it somewhere, like `set ${name} to ...;`. If it shouldn't, declare it with `let`: `let ${name}: ${t} = ...;`.
+not_assignable.let: To change it, declare it with `mutable`: `mutable ${name}: ${t} = ...;`.
+not_assignable.let_slice: A named slice only reads. Set the array it reads by the array's own name, after the block that holds `${name}` ends, or pass the array `edit` to a function.
+not_assignable.parameter: Copy it into a variable first: `mutable current: ${t} = ${name};`. To change the caller's value, declare it `edit ${name}: ${t}`.
+not_assignable.function: Only variables declared with `mutable` can change.
+not_assignable.constant: Copy it into a variable first: `mutable current: ${t} = ${name};`.
+not_assignable.for_variable: `for` sets it on every pass. To count by hand, use `mutable` and `while`.
+not_assignable.binding: Copy it into a variable if you need to change it.
+not_assignable.slice: Set its elements one at a time: `set ${name} at index to value;`.
+not_assignable.slice_parameter: Set its elements one at a time: `set ${name} at index to value;`.
+not_assignable.named_slice: A named slice keeps what it held when it was named. Change `${name}` after the block that holds `${slice}` ends, or move the work with `${slice}` into a function.
+not_assignable.holder_root: `${name}` was passed into `${holder}` by `view`, and a struct can never outlive what was passed into it by `view` or `edit`. Change `${name}` after the block that holds `${holder}` ends. Or pass it into an `edit` field.
+not_assignable.slice_field: Make a new `${struct}` in a block of its own. Or, for an `edit` field, set its elements: `set ${name}.${field} at index to value;`.
+not_assignable.holder_field: Declare the field `edit ${field}: ...` and give it with `edit` in the `make`.
+not_assignable.arm_binding: Copy the field you need into a variable first: `mutable value: f64 = ${name}.field;`.
+wrong_arity: It is written ${signature}.
+wrong_label: Each argument is labeled with its parameter's name, in order: ${signature}.
+wrong_label.missing: Write `${expected}: value`. A label is left out only when the value is a variable named `${expected}`. The call is ${signature}.
+wrong_label.operation: Write the values in order: ${signature}.
+wrong_label.field: Write `field: value`. The name is left out only when the value is a variable named like its field.
+type_mismatch.print_argument: `print` prints text. For a signed number use `print_i64(value: ...)`, for an unsigned one `print_u64(value: ...)`, for a bool `print_bool(value: ...)` and for bytes `print_bytes(bytes: ...)`.
+type_mismatch.string_argument: A string stands for bytes only where a `slice of u8` is expected: `print_bytes(bytes: "hi")`. For an array of bytes, use `bytes_of(text: "hello")`.
+type_mismatch.operands: Both sides of an operation must have the same type. Convert one with `convert value to ${expected_bare}`.
+type_mismatch.int_for_float: Write a float with a point: `${float}`.
+type_mismatch.float_for_int: Integers have no point. To convert a float, use `truncate value to ${expected_bare}`.
+type_mismatch.index: Indexes count from 0 and are never negative. Convert with `convert value to u64`.
+type_mismatch.not_comparable: `equal` and `not_equal` compare numbers, bools and choices with no data. Compare arrays and structs part by part, and `match` a choice with data.
+type_mismatch.widening: MotL only converts by itself when nothing can be lost, like `u8` to `u32`. Here write `convert value to ${expected_bare}`, which traps if the value doesn't fit, or `truncate value to ${expected_bare}`.
+type_mismatch.number: A number type mixes with nothing, not even its base. Write `convert value to ${expected_bare}`.
+type_mismatch.fail_outside: Declare what it fails with: `function ${fn} ... fails parse_error`, after its parameters and result.
+type_mismatch.fail_value: `fail` takes a variant of the error type: `fail ${type_bare}.something;`.
+type_mismatch.fails_type: Declare the errors as a choice: `choice parse_error`, then `too_long` and `bad_digit` on their own lines, then `end choice`.
+type_mismatch.arm_value: A `when` lists fixed values: choice variants like `color.red`, or numbers like `1`.
+type_mismatch.match_value: For a bool, use `if`.
+type_mismatch.for_values: Write `for value in values do` over an array or slice, or `for index in 0 until 10 do` to count.
+type_mismatch.for_range: Write `for count in 0 until 10 do`, or with a variable bound, `for index in 0 until length(values: items) do`.
+type_mismatch.argument: It is written ${signature}.
+type_mismatch.string: Text as data is bytes. Name it as a slice, `let word: slice of u8 = "hello";`, or keep it in an array: `let word: array 5 of u8 = bytes_of(text: "hello");`.
+type_mismatch.condition: MotL doesn't treat numbers as true or false. Compare instead, as in `not_equal(count, 0)`.
+type_mismatch.declaration: Change the type or the value so they match.
+type_mismatch.assignment: A variable keeps the type it was declared with.
+type_mismatch.return_value: The returned value must match the function's result type.
+type_mismatch.return_missing: Write `return` followed by a value, then `;`.
+type_mismatch.return_extra: To return a value, declare its type: `function ${fn} returns i64`. Otherwise write `return;`.
+void_value.discard: Call it on its own instead: `${name}(...);`.
+void_value: It only does something. Call it as its own statement: `${name}(...);`.
+unused_result: Use it, or discard it on purpose with `_ = ${name}(...);`.
+unused_result.fallible: `${name}` can fail, so discard it with a handler: `_ = ${name}(...) otherwise ... end otherwise`.
+unused_result.handle: A handle is kept until it's closed. Keep it in a `mutable`, like `mutable value: ${t} = ${name}(...) otherwise ...`, and close it on every path.
+literal_range: ${type} holds ${range}.
+no_type_context: Give it a declared type, like `let empty: optional i64 = none;` or `mutable buffer: array 64 of u8 = fill(value: 0);`.
+no_type_context.queue: Hold the queue in a `mutable` declared with its type, like `mutable notes: queue of u64 = queue_create(capacity: 64) otherwise ... end otherwise`, or return it from a function whose result is a queue.
+no_type_context.table: Hold the table in a `mutable` declared with its type, like `mutable names: table of u32 = table_create(capacity: 64) otherwise ... end otherwise`, or return it from a function whose result is a table.
+array_length: Give exactly ${m} values, or use `fill(value: ...)` to repeat one.
+missing_field: A struct value gives every field, in order: ${fields}.
+field_order: Give the fields in the order they were declared: ${fields}.
+duplicate_field: Each field appears once.
+duplicate_variant: Each variant of a choice appears once.
+unknown_field.not_struct: Only a struct has fields. A choice's variants are written `color.red`, on the choice's name.
+unknown_field: Its fields are ${fields}.
+unknown_variant: Its variants are ${variants}.
+bad_conversion: ${conversion_help}
+not_callable: Call a function by its name: `name(...)` or `module.name(...)`. To index, put the index after `at`.
+unproven_index: Handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`. Or prove it: loop `for ${index} in 0 until length(values: ${values}) do`, check first with `if less(${index}, length(values: ${values})) then`, or leave first with `if not(less(${index}, length(values: ${values}))) then return; end if`.
+unproven_index.expression: Name it first, `let place: u64 = ${index};`, then check `if less(place, length(values: ${values})) then`. Or handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`.
+unproven_index.constant: Check first with `if less(${index}, length(values: ${values})) then`, or leave first with `if not(less(${index}, length(values: ${values}))) then return; end if`. Or handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`.
+unproven_index.changeable: `${index}` can change, so checking it proves nothing. Copy it first, `let place: u64 = ${index};`, then check `if less(place, length(values: ${values})) then`. Or handle it: `let value: T = ${values} at ${index} otherwise ... end otherwise`.
+not_indexable: Indexing is written `items at index`.
+mode_mismatch.missing: Write `${mode}` before the value, like `${mode} buffer`. Then everyone reading the call sees it can change.
+mode_mismatch.extra: Remove `${mode}`.
+mode_mismatch.wrong: Write `${param_mode}` instead.
+mode_mismatch.field: Remove `${mode}`. A struct value copies the values it is given.
+mode_mismatch.field_missing: Write `edit ${field}: name`. Then the reader sees that the struct can change what `name` holds.
+mode_mismatch.field_edit: Remove `edit`. A field that isn't a slice changes when the struct does.
+mode_mismatch.sink_param: Values are copied when passed. Use `edit` to change the caller's value.
+mode_mismatch.handle_param: Use `edit ${name}: ${t}` to use the handle, or `sink ${name}: ${t}` to take it over and close it.
+not_a_place.edit: Pass a `mutable`, an `edit` parameter, or part of one: `edit buffer`, `edit point.east`, `edit buffer from 0 until 16`.
+not_a_place.field: Give it a `mutable` array or an `edit` parameter: `edit tree: nodes`.
+not_a_place.sink: `sink` hands the handle over, so the name can't be used afterwards.
+exclusive_access: While a call may change a variable, nothing else in the call may see it. A field or element passed without a mode is copied first, so it may go along: `step(edit ${root}, place: ${root}.next)`. To swap two elements, use `swap_elements(edit ${root}, index, place)`.
+exclusive_access.together: The calls run at the same time, so a variable that one of them may change can't go to another. Give each call its own variable. Threads pass values through a queue: several calls may take the same queue `edit`.
+exclusive_access.lent: Reach it through the struct, like `${holder}.field`. Or name `${name}` after the block that holds `${holder}` ends.
+exclusive_access.holder: What was passed into a struct by `edit` is reached only through that struct while it is visible. Read `${root}` through that field.
+slice_position.type: A slice is part of an array, reached in place. Name one with `let`: `let window: slice of u8 = buffer from 0 until 4;`. Store data in an array, `array 64 of u8`, or take it from a region: `mutable samples: slice of f32 = region_take(edit memory, count: 64) otherwise ...`.
+slice_position.value: Pass it straight to a function, `parse(text: buffer from 0 until count)`, or name it: `let text: slice of u8 = buffer from 0 until count;`. To keep the data, copy it into an array.
+slice_position.take: Take it into a variable first: `mutable samples: slice of f32 = region_take(edit memory, count: 64) otherwise ...`. Then pass `samples`.
+slice_position.result: Return a string, `return "kick";`, or a constant, `return greeting;`, with no handler. Text made while the program runs goes to an `edit` parameter: `takes edit out: slice of u8`.
+slice_position.holder: A struct can never outlive what was passed into it by `view` or `edit`. Pass it to a function, or keep the values in a struct without slices.
+slice_position.make: Name it first: `mutable now: ${struct} = make ${struct}(...);`. Then pass `now`.
+slice_position.holder_copy: Pass the struct itself to the function that needs it. Or make a new one from the same slices.
+bad_array_size: Write a positive whole number: `array 16 of u8`.
+bad_array_size.missing: Write its length: `array 16 of u8`. Only a constant may leave it out, and then its value gives it.
+bad_array_size.not_inferred: Leave the length out only when the value is `array(...)` or `bytes_of(text: "...")`. Otherwise write it: `array 16 of u8`.
+handle_in_value: A handle lives in one `mutable` and is closed exactly once, so it can't be copied into other values. Declare it `mutable ${example}: ${type_bare} = ...`.
+number_base: A number type is an integer type of its own: `number ${name} is u32`. Its base is one of `i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32` and `u64`.
+recursive_type: A value can't contain itself, or it would be infinitely big. Store an index into an array instead.
+not_constant: Constants hold literals: numbers, `true`/`false`, choice variants, `bytes_of(text: "...")`, `bytes_of(file: "...")`, and arrays and structs of these. Compute values inside a function instead.
+data_file.place: The file is read when the program is built. Name its bytes once, at the top of a module: `constant words: array of u8 = bytes_of(file: "data/words.txt");`.
+data_file.single: Make a package: a folder with `motl.toml` and `src/main.motl`. List the folder of data files in it: `data = ["data"]`.
+data_file.bad_path: Name the file from the package's folder, like `"data/words.txt"`: lowercase letters, digits, `_`, `-` and `.`, with `/` between folders. Any `..`, for the folder above, comes first: `"../../lexicon/core.txt"`.
+data_file.not_listed: List its folder in `motl.toml`, like `data = ["data"]`. A package reads only the folders it lists, and the folders inside them.
+data_file.missing: Check the path: it starts from the folder of this package's `motl.toml`.
+data_file.too_big: Split the data into smaller files, each with its own constant.
+data_file.not_text: A data file holds printable ASCII and newlines only. Write a tab as spaces, save the file with `\n` line ends, and spell other characters out.
+data_file.final_newline: End the file's last line with a newline, as a source file's.
+unhandled_error.nested: Call it on its own and handle the error: `let value: ${t} = ${name}(...) otherwise ...`.
+unhandled_error.nested_void: It gives no value. Call it as a statement of its own and handle the error: `${name}(...) otherwise ...`.
+unhandled_error.set_index: When nothing proves the target's index in range, a `set`'s handler is the index's. Handle the call first, `let value: ${t} = ${name}(...) otherwise ... end otherwise`, then set the target to `value`. Or prove the index, and the handler is the call's.
+unhandled_error: Every error is handled where it happens: `${name}(...) otherwise ...`. The handler must leave: `return`, `fail`, `break`, `continue`, `exit` or `trap`.
+bad_else.not_fallible: Remove the `otherwise` block.
+bad_else.binding_on_index: The handler runs when the index is past the end. There is nothing more to know.
+bad_else.binding_on_optional: When an optional is `none`, there is nothing more to know. To say why something failed, make the function `fails` with a choice.
+else_not_ending: The code after it runs only when nothing went wrong, so the block must leave: end it with `return`, `fail`, `break`, `continue`, `exit(code: ...)` or `trap(reason: "...")`.
+silent_handler: A dropped write must say so. End the program and say why, `trap(reason: "the list is full");`, or `fail` with an error the caller handles, or handle it.
+handle_copy: A handle is used only as `edit ${name}` and closed with `sink ${name}`. One variable holds it for its whole life.
+handle_copy.source: Open it in the declaration: `mutable document: file = file_open_read(path: name) otherwise ...`.
+handle_used_after_close: After `sink ${name}`, the handle is gone. Use it before you close it.
+handle_used_after_close.slice: A slice's memory goes with its region. Use `${name}` before releasing `${region}`, and never pass both to one call.
+handle_used_after_close.holder: A struct's slices go with their region. Use `${name}` before releasing `${region}`, and never pass both to one call.
+handle_not_closed: Close every handle on every path: ${close}. Even when leaving early on an error.
+handle_maybe_closed: After an `if` or `match`, each handle must be either open or closed on every path. Close it in both branches, or after them.
+handle_maybe_closed.short_circuit: Close it in a statement of its own, before or after the `${op}`.
+handle_closed_in_loop: The loop could run again and use it after it's closed. Close it after the loop, or open it inside.
+unknown_module: A module is a file under `src`: `use net.http;` means `src/net/http.motl`. ${modules}
+unknown_module.self: Everything in this file is already visible here.
+unknown_module.single_file: To split code across files, make a package: a folder with `motl.toml` and `src/main.motl`.
+duplicate_use: Each module is named by the last part of its path, so two modules ending in `${module}` can't both be used in one file.
+module_cycle: Move what they share into a module that both use.
+unused_use: Remove the `use`.
+not_public: Only `public` declarations can be used from other modules. Mark it `public` in its file.
+unreachable_code: The code before it always leaves, by `return`, `fail`, `break`, `continue`, `exit` or `trap`. Delete it or move it above.
+break_outside: `break` leaves the innermost `while` or `for`, and `continue` starts its next pass.
+missing_arm: A `match` on a choice lists every variant, or ends with an `else` for the rest. Add `when ${enum}.${variant} then`, or `else` after the last `when`.
+duplicate_arm: Each value appears in one `when`.
+arm_binding.no_data: Leave out `as ${name}`. Only a variant declared with `with` carries data.
+arm_binding.several: Give the variant its own `when`: `when sound.kick as ${name} then`.
+arm_binding.not_choice: Only a `match` on a choice has variants with data. Leave out `as ${name}`.
+match_else.enum: Leave out the `else`. Then a variant added to `${enum}` later is `missing_arm` here, and shows this place to update.
+match_else.missing: Add `else` as the last case, before `end match`.
+missing_return: Every path through it must end in `return`. Add a `return` before this `}`.
+missing_main: Every program starts in `main`. Add `function main`, then `print(text: "hello\n");`, then `end function`.
+bad_main.parameters: Write `function main`. A program reads its arguments with `argument_copy` and its input with `read_standard_input`.
+bad_main.result: Write `function main`. To end with a status code, call `exit(code: 1);`.
+bad_main.fails: Handle every error inside `main`. To end with a status code, call `exit(code: 1);`.
+not_realtime: A realtime function calls only realtime functions, built-in operations and the real-time runtime functions listed in SPEC.md section 8.6. Call `${name}` before or after the real-time work, outside the realtime function.
+not_realtime.memory: Take all the memory the real-time work needs before it starts, outside the realtime function, and pass it in as parameters: slices from `region_take`, and queues from `queue_create`.
+not_realtime.device: Open the device before the real-time work and close it after, outside the realtime function. Pass it in as a parameter: `realtime function play takes edit device: audio, edit input: midi`.
+not_realtime.together: Start the threads outside the realtime function, then call it from one of them: a function that runs on its own thread may call a realtime function.
+together_call.builtin: Each call in a `together` block runs a function of yours on its own thread. Put the work in a function with no result and no `fails`, and call that function in the block.
+together_call.result: A thread has nowhere to give a result or a failure. Call a function with no `returns` and no `fails`, and have it send what it finds through a queue: `queue_send(edit messages: results, message: total) otherwise ... end otherwise`.
+not_realtime.function: If it does only what a realtime function may, declare it `realtime function ${name}`. Then the compiler checks its body too.
+recursion.self: Add `recurses` and a limit to its header, after `takes`, `returns` and `fails`: `recurses 200`. A call deeper than the limit stops the program, so its stack use is still known.
+recursion.cycle: Every function in a cycle of calls says `recurses` and a limit in its header: `recurses 200`. A call deeper than the limit stops the program, so its stack use is still known.
+recursion.unneeded: Delete `recurses ${text}`. Only a function that calls itself, directly or through others, says it.
+bad_depth: A function recurses from 1 to 10000 levels deep. Say how deep its input can go, like `recurses 200`.
+bad_depth.constant: A function recurses from 1 to 10000 levels deep. Give `${text}` a value in that range.
+bad_depth.name: Declare it at the top level, `constant ${text}: u64 = 200;`, or write the number: `recurses 200`.
+bad_depth.type: Give `${text}` an integer type: `constant ${text}: u64 = 200;`.
+not_realtime.recurses: Real-time code takes a fixed time for each block, and a trap on the audio thread stops the sound. Write the walk with a loop and a stack of your own, or do it outside the realtime function.

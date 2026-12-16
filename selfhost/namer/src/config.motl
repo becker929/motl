@@ -6,7 +6,7 @@
 // the load, and motlc names says only
 // its code. The name, the lexicons
 // and the folders used are kept.
-use front.words;
+use helpers.words;
 use names.lexicon;
 use names.program;
 
@@ -25,8 +25,9 @@ end choice
 // What motl.toml says: whether the
 // package is a program, its name in
 // text and where it is, the lexicons it
-// uses, a flag each, and the folders
-// it uses, in text.
+// uses, a flag each, the folders it
+// uses, and the folders of data files
+// it may read, in text.
 public struct settings
  stopped: stop
  runs: bool
@@ -36,14 +37,17 @@ public struct settings
  uses: array 16 of program.range
  use_count: u64
  budget: u64
+ data: array 16 of program.range
+ data_count: u64
 end struct
 
 // The keys of motl.toml, in order.
 constant keys: array of u8 =
   bytes_of(
-  text: "name kind stack_budget lexicons uses");
+  text: "name kind stack_budget lexicons uses data");
 
-// How many keys must be given.
+// How many keys must be given: the
+// last two may be left out.
 constant required_keys: u64 = 4;
 
 // One line of a file: where it starts
@@ -73,7 +77,9 @@ public function read_settings
    name: run, line: 0,
    lexicons: fill(value: false),
    uses: fill(value: run), use_count: 0,
-   budget: 1_048_576);
+   budget: 1_048_576,
+   data: fill(value: run),
+   data_count: 0);
  if has_byte(text, run,
    letter: '\t') then
   set found.stopped to
@@ -165,7 +171,11 @@ public function is_setting
 end function
 
 // One `key = value` line: the key must
-// be the next one, and its value right.
+// be the next one, or a later one once
+// the keys that must be given are,
+// and its value right. seen is the
+// place of the first key that may come
+// next.
 function read_line
   takes view text: slice of u8,
   view line: line_at,
@@ -179,16 +189,32 @@ function read_line
    words.find_word(list: keys, text,
    first: split.key.first,
    last: split.key.last);
- if not_equal(index, seen) then
+ if not(in_order(index, seen)) then
   set found.stopped to stop.bad_config;
   return;
  end if
- set seen to add(seen, 1);
+ set seen to add(index, 1);
  read_value(text, index, split,
    edit found);
  if equal(index, 0) then
   set found.line to line.count;
  end if
+end function
+
+// Whether key number index may come
+// when seen is the first that may: it
+// is seen, or a later one once the keys
+// that must be given are.
+function in_order
+  takes view index: u64, view seen: u64
+  returns bool
+ if equal(index, words.missing) then
+  return false;
+ end if
+ if less(seen, required_keys) then
+  return equal(index, seen);
+ end if
+ return greater_or_equal(index, seen);
 end function
 
 // The key and the value of a line: the
@@ -274,8 +300,10 @@ function read_value
   when 3 then
    read_lexicons(text, value,
      edit found);
-  else
+  when 4 then
    read_uses(text, value, edit found);
+  else
+   read_data(text, value, edit found);
  end match
 end function
 
@@ -704,6 +732,70 @@ function add_use
  end otherwise
  set found.use_count to
    add(found.use_count, 1);
+ return true;
+end function
+
+// `data = [...]`: each a folder, once.
+function read_data
+  takes view text: slice of u8,
+  view value: program.range,
+  edit found: settings
+ if not(is_list(text, value)) then
+  set found.stopped to stop.bad_config;
+  return;
+ end if
+ mutable start: u64 =
+   add(value.first, 1);
+ mutable done: bool =
+   equal(start,
+   subtract(value.last, 1));
+ while not(done) do
+  let entry: entry_at =
+    entry_from(text, value, start,
+    folders: true);
+  if not(
+    add_data(text, entry,
+    edit found)) then
+   set found.stopped to stop.bad_config;
+   return;
+  end if
+  set start to entry.next;
+  set done to entry.last;
+ end while
+end function
+
+// Keeps the folder of data files entry
+// names: whether it is well made and
+// new.
+function add_data
+  takes view text: slice of u8,
+  view entry: entry_at,
+  edit found: settings returns bool
+ if not(entry.good) then
+  return false;
+ end if
+ if not(
+   good_folder(text,
+   run: entry.run)) then
+  return false;
+ end if
+ for place in 0 until found.data_count
+   do
+  let other: program.range =
+    found.data at place otherwise
+   return false;
+  end otherwise
+  if same_run(text, one: other,
+    another: entry.run) then
+   return false;
+  end if
+ end for
+ set found.data at found.data_count to
+   entry.run otherwise
+  return false;
+ end otherwise
+ set found.data_count to
+   add(found.data_count, 1);
  return true;
 end function
 

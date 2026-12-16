@@ -8,7 +8,7 @@
 // closest name in reach.
 use front.lexer;
 use front.nodes;
-use front.words;
+use helpers.words;
 use closest;
 use errors;
 use language;
@@ -435,23 +435,27 @@ function alias_help
    program.bytes_at(edit check,
    place: whole);
  let index: u64 =
-   words.find_word(
-   list: language.alias_names,
+   words.find_key(
+   lines: language.alias_lines,
    text: check.text, first: run.first,
    last: run.last);
  if equal(index, words.missing) then
   return false;
  end if
- let first: u64 =
-   words.word_start(
-   list: language.alias_targets,
+ let line: u64 =
+   words.line_start(
+   lines: language.alias_lines,
    place: index);
+ let first: u64 =
+   words.value_start(
+   lines: language.alias_lines,
+   start: line);
  let last: u64 =
-   words.word_end(
-   list: language.alias_targets,
-   start: first);
+   words.line_end(
+   lines: language.alias_lines,
+   start: line);
  errors.put_value(edit check, name: "s",
-   value: language.alias_targets from first until last);
+   value: language.alias_lines from first until last);
  errors.report(edit check,
    key: "unknown_name.call_suggest",
    place);

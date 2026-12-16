@@ -9,7 +9,7 @@
 // types, the innermost last.
 use front.lexer;
 use front.nodes;
-use front.words;
+use helpers.words;
 use names.language;
 use names.named;
 use names.typing;
@@ -20,6 +20,7 @@ use names.errors;
 use type_text;
 use wants;
 use calls;
+use data_files;
 use places;
 use proofs;
 use forms;
@@ -1358,6 +1359,32 @@ public function inferred_length
  let whole: u64 =
    named.token_in(edit check, owner,
    place: value.start);
+ if data_files.is_file_call_in(
+   edit check, owner, call: found) then
+  return file_length(edit check, whole);
+ end if
+ return text_length(edit check,
+   place: whole);
+end function
+
+// The length of the data file whose
+// path is token whole, when it was
+// read: else of the path, as
+// rust/src/body.rs inferred_length
+// has it, so that the error is the
+// file's.
+function file_length
+  takes edit check: program.checker,
+  view whole: u64 returns u64
+ for found in check.data do
+  let good: bool =
+    equal(found.outcome,
+    program.data_outcome.good);
+  if and(equal(found.token, whole),
+    good) then
+   return found.size;
+  end if
+ end for
  return text_length(edit check,
    place: whole);
 end function
@@ -4164,6 +4191,11 @@ function bytes_value
  end if
  keep_type(edit check, node: value,
    type: store.text_type);
+ if data_files.is_file_call(edit check,
+   call: who.call) then
+  return file_value(edit check,
+    place: here.start);
+ end if
  let whole: u64 =
    program.whole_token(edit check,
    place: here.start);
@@ -4174,6 +4206,25 @@ function bytes_value
   return store.unknown;
  end if
  return store.array_of(edit check, size,
+   element: store.u8_type);
+end function
+
+// `bytes_of(file: "...")`: an array of
+// the bytes of the data file whose
+// path is the string token place.
+function file_value
+  takes edit check: program.checker,
+  view place: nodes.token_id returns u64
+ if not(
+   data_files.was_read(edit check,
+   place)) then
+  return store.unknown;
+ end if
+ let found: program.data_file =
+   data_files.file_at(edit check,
+   place);
+ return store.array_of(edit check,
+   size: found.size,
    element: store.u8_type);
 end function
 
@@ -5271,25 +5322,27 @@ function built_in_failure
   takes edit check: program.checker,
   view run: program.range returns u64
  let index: u64 =
-   words.find_word(
-   list: language.failing_names,
+   words.find_key(
+   lines: language.failing_lines,
    text: check.text, first: run.first,
    last: run.last);
  if equal(index, words.missing) then
   return store.none_here;
  end if
  let start: u64 =
-   words.word_start(
-   list: language.failing_choices,
-   place: index);
+   words.value_start(
+   lines: language.failing_lines,
+   start: words.line_start(
+   lines: language.failing_lines,
+   place: index));
  let after: u64 =
-   words.word_end(
-   list: language.failing_choices,
+   words.line_end(
+   lines: language.failing_lines,
    start);
  let owner_choice: u64 =
    words.find_word(
    list: language.choice_names,
-   text: language.failing_choices,
+   text: language.failing_lines,
    first: start, last: after);
  return store.built_in_choice(
    index: owner_choice);

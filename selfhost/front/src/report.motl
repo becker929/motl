@@ -8,7 +8,7 @@ use lexer;
 use messages;
 use nodes;
 use problem;
-use words;
+use helpers.words;
 
 // A point that stands for no character.
 constant nothing: u32 = 4_294_967_295;
@@ -34,10 +34,8 @@ public function print_problem
  put_number(edit out, edit size,
    value: found.column);
  put(edit out, edit size, bytes: ": ");
- let message: u64 =
-   multiply(found.key, 2);
  put_text(text, tokens, found, edit out,
-   edit size, place: message);
+   edit size, lines: messages.messages);
  put(edit out, edit size,
    bytes: "\n  help: ");
  put_help(text, tokens, found, edit out,
@@ -52,11 +50,12 @@ end function
 public function print_code
   takes view key: u64
  let first: u64 =
-   words.word_start(list: messages.keys,
+   words.line_start(
+   lines: messages.messages,
    place: key);
  let last: u64 = code_end(first);
  let code: slice of u8 =
-   messages.keys from first until last;
+   messages.messages from first until last;
  if words.same_bytes(list: code,
    start: 0,
    after: length(values: code),
@@ -68,17 +67,19 @@ public function print_code
  print_bytes(bytes: code);
 end function
 
-// Where the code of the key that starts
-// at first ends.
+// Where the code of the key whose line
+// of messages starts at first ends: at
+// `.` or `:`.
 function code_end takes view first: u64
   returns u64
  mutable last: u64 = first;
  while less(last,
-   length(values: messages.keys)) do
+   length(values: messages.messages)) do
   let letter: u8 =
-    lexer.byte_at(text: messages.keys,
+    lexer.byte_at(
+    text: messages.messages,
     place: last);
-  if or(equal(letter, ' '),
+  if or(equal(letter, ':'),
     equal(letter, '.')) then
    return last;
   end if
@@ -92,11 +93,12 @@ function put_code
   takes edit out: slice of u8,
   edit size: u64, view key: u64
  let first: u64 =
-   words.word_start(list: messages.keys,
+   words.line_start(
+   lines: messages.messages,
    place: key);
  let last: u64 = code_end(first);
  let code: slice of u8 =
-   messages.keys from first until last;
+   messages.messages from first until last;
  if words.same_bytes(list: code,
    start: 0,
    after: length(values: code),
@@ -118,51 +120,65 @@ function put_help
   view found: problem.problem,
   edit out: slice of u8, edit size: u64
  let names: bool =
-   messages.names at found.key otherwise
-  trap(
-    reason: "the messages have no such key");
- end otherwise
+   is_named(key: found.key);
  let token: lexer.token =
    token_of(tokens, place: found.found);
  let keyword: bool =
    equal(token.kind,
    lexer.token_kind.keyword);
  if and(names, keyword) then
+  let help_end: u64 =
+    words.line_end(
+    lines: messages.keyword_help,
+    start: 0);
   put_template(text, tokens, found,
     edit out, edit size,
-    template: messages.keyword_help);
+    template: messages.keyword_help from 0 until help_end);
   return;
  end if
- let help: u64 =
-   add(multiply(found.key, 2), 1);
  put_text(text, tokens, found, edit out,
-   edit size, place: help);
+   edit size, lines: messages.helps);
 end function
 
-// Puts text number place of messages,
-// filled.
+// Whether the help of key is the
+// keyword help when what was found is a
+// keyword.
+function is_named takes view key: u64
+  returns bool
+ let first: u64 =
+   words.line_start(
+   lines: messages.messages,
+   place: key);
+ let last: u64 =
+   words.key_end(
+   lines: messages.messages,
+   start: first);
+ let place: u64 =
+   words.find_word(list: messages.named,
+   text: messages.messages, first,
+   last);
+ return not_equal(place, words.missing);
+end function
+
+// Puts the value of the line of lines
+// for found's key, filled.
 function put_text
   takes view text: slice of u8,
   view tokens: slice of lexer.token,
   view found: problem.problem,
   edit out: slice of u8, edit size: u64,
-  view place: u64
- let first: u32 =
-   messages.starts at place otherwise
-  trap(
-    reason: "the texts have no such start");
- end otherwise
- let last: u32 =
-   messages.starts at add(place,
-   1) otherwise
-  trap(
-    reason: "the texts have no such start");
- end otherwise
- let start: u64 = convert first to u64;
- let after: u64 = convert last to u64;
+  view lines: slice of u8
+ let first: u64 =
+   words.line_start(lines,
+   place: found.key);
+ let start: u64 =
+   words.value_start(lines,
+   start: first);
+ let after: u64 =
+   words.line_end(lines, start: first);
  put_template(text, tokens, found,
    edit out, edit size,
-   template: messages.texts from start until after);
+   template: lines from start until after);
 end function
 
 // Puts template, with each `${NAME}` in

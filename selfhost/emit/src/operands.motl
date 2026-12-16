@@ -7,7 +7,7 @@
 // writes in its place.
 use front.lexer;
 use front.nodes;
-use front.words;
+use helpers.words;
 use names.language;
 use names.named;
 use names.program;
@@ -1694,40 +1694,29 @@ function put_runtime_name
  let run: program.range =
    program.bytes_at(edit check,
    place: spot);
- mutable index: u64 = 0;
- mutable renamed: bool = false;
- while true do
-  let first: u64 =
-    words.word_start(
-    list: runtime.c_names,
-    place: index);
-  if greater_or_equal(first,
-    length(
-    values: runtime.c_names)) then
-   break;
-  end if
-  let last: u64 =
-    words.word_end(
-    list: runtime.c_names,
-    start: first);
-  if words.same_bytes(
-    list: runtime.c_names, start: first,
-    after: last, text: check.text,
-    first: run.first,
-    last: run.last) then
-   naming.put_word(edit check, edit out,
-     where: writing.part.body_part,
-     list: runtime.c_names,
-     place: add(index, 1));
-   set renamed to true;
-   break;
-  end if
-  set index to add(index, 2);
- end while
- if not(renamed) then
+ let index: u64 =
+   words.find_key(
+   lines: runtime.c_names,
+   text: check.text, first: run.first,
+   last: run.last);
+ if equal(index, words.missing) then
   writing.put_run(edit check, edit out,
     where: writing.part.body_part, run);
+  return;
  end if
+ let line: u64 =
+   words.line_start(
+   lines: runtime.c_names,
+   place: index);
+ let first: u64 =
+   words.value_start(
+   lines: runtime.c_names, start: line);
+ let last: u64 =
+   words.line_end(
+   lines: runtime.c_names, start: line);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: runtime.c_names from first until last);
 end function
 
 // `length(values: v)`: a range's

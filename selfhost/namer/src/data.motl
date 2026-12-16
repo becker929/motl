@@ -1,0 +1,548 @@
+// data: reads the data file of each
+// `bytes_of(file: "PATH")` of the
+// program, as rust/src/package.rs does
+// (SPEC.md section 12.5), once every
+// module is parsed. Each call is found
+// by its tokens. What came of it is
+// kept for the type checks, which say
+// it at the call; the bytes read go to
+// one list, for the emitter.
+use front.lexer;
+use config;
+use names.program;
+use helpers.files;
+
+// The most bytes a data file may have.
+constant file_room: u64 = 16_777_216;
+
+// The most bytes all data files may
+// have together, here.
+public constant text_room: u64 =
+  16_777_216;
+
+// The token of the path of each call,
+// to read: where the calls go, how many
+// were found, and how much of text was
+// used.
+public struct calls_read
+ edit found: slice of program.data_file
+ count: u64
+ edit text: slice of u8
+ size: u64
+end struct
+
+// What the calls are read with: every
+// file's bytes, the paths, the tokens,
+// the modules and packages, and the
+// folder given.
+public struct sources
+ text: slice of u8
+ paths: slice of u8
+ tokens: slice of lexer.token
+ modules: slice of program.module
+ module_count: u64
+ packages: slice of program.package
+ base: program.range
+end struct
+
+// How many calls of `bytes_of(file:
+// ...)` there are in the first count
+// modules.
+public function call_count
+  takes view source: sources returns u64
+ mutable count: u64 = 0;
+ for place in 0 until source.module_count
+   do
+  let last: u64 =
+    tokens_end(source, place);
+  let here: program.module =
+    module_at(source, place);
+  for token in here.tokens until last do
+   if is_call(source, owner: here,
+     place: token) then
+    set count to add(count, 1);
+   end if
+  end for
+ end for
+ return count;
+end function
+
+// Reads the file of each call into
+// done, with path, a buffer, to open
+// each.
+public function read_calls
+  takes view source: sources,
+  edit done: calls_read,
+  edit path: slice of u8
+ for place in 0 until source.module_count
+   do
+  let last: u64 =
+    tokens_end(source, place);
+  let here: program.module =
+    module_at(source, place);
+  for token in here.tokens until last do
+   if is_call(source, owner: here,
+     place: token) then
+    read_call(source, edit done,
+      edit path, owner: here,
+      token: add(token, 4));
+   end if
+  end for
+ end for
+end function
+
+// The module at place.
+function module_at
+  takes view source: sources,
+  view place: u64 returns program.module
+ let found: program.module =
+   source.modules at place otherwise
+  trap(
+    reason: "the module table has no such module");
+ end otherwise
+ return found;
+end function
+
+// Where the tokens of module place end:
+// at the next module's first.
+function tokens_end
+  takes view source: sources,
+  view place: u64 returns u64
+ let next: u64 = add(place, 1);
+ if less(next, source.module_count) then
+  let after: program.module =
+    module_at(source, place: next);
+  return after.tokens;
+ end if
+ return length(values: source.tokens);
+end function
+
+// The token at place, or a file end.
+function token_at
+  takes view source: sources,
+  view place: u64 returns lexer.token
+ let found: lexer.token =
+   source.tokens at place otherwise
+  return lexer.plain_token(
+    kind: lexer.token_kind.file_end,
+    first: 0, last: 0);
+ end otherwise
+ return found;
+end function
+
+// Where token place of module owner is
+// in text.
+function run_of
+  takes view source: sources,
+  view owner: program.module,
+  view place: u64 returns program.range
+ let found: lexer.token =
+   token_at(source, place);
+ return make program.range(
+   first: add(owner.text.first,
+   found.first),
+   last: add(owner.text.first,
+   found.last));
+end function
+
+// Whether the tokens from place on are
+// `bytes_of ( file : "..."`.
+function is_call
+  takes view source: sources,
+  view owner: program.module,
+  view place: u64 returns bool
+ if not(
+   is_name(source, owner, place,
+   word: "bytes_of")) then
+  return false;
+ end if
+ if not(
+   is_mark(source, place: add(place, 1),
+   sign: lexer.mark.open)) then
+  return false;
+ end if
+ if not(
+   is_name(source, owner,
+   place: add(place, 2),
+   word: "file")) then
+  return false;
+ end if
+ if not(
+   is_mark(source, place: add(place, 3),
+   sign: lexer.mark.colon)) then
+  return false;
+ end if
+ let path: lexer.token =
+   token_at(source,
+   place: add(place, 4));
+ return equal(path.kind,
+   lexer.token_kind.text);
+end function
+
+// Whether token place is the name word.
+function is_name
+  takes view source: sources,
+  view owner: program.module,
+  view place: u64,
+  view word: slice of u8 returns bool
+ let found: lexer.token =
+   token_at(source, place);
+ if not_equal(found.kind,
+   lexer.token_kind.name) then
+  return false;
+ end if
+ let run: program.range =
+   run_of(source, owner, place);
+ return config.text_is(
+   text: source.text, run, word);
+end function
+
+// Whether token place is the mark sign.
+function is_mark
+  takes view source: sources,
+  view place: u64, view sign: lexer.mark
+  returns bool
+ let found: lexer.token =
+   token_at(source, place);
+ if not_equal(found.kind,
+   lexer.token_kind.mark) then
+  return false;
+ end if
+ return equal(found.sign, sign);
+end function
+
+// Reads the file of the path at token
+// of module owner, and keeps what came
+// of it.
+function read_call
+  takes view source: sources,
+  edit done: calls_read,
+  edit path: slice of u8,
+  view owner: program.module,
+  view token: u64
+ let quoted: program.range =
+   run_of(source, owner, place: token);
+ let inside: program.range =
+   make program.range(
+   first: add(quoted.first, 1),
+   last: subtract(quoted.last, 1));
+ let empty: program.range =
+   make program.range(first: done.size,
+   last: done.size);
+ mutable found: program.data_file =
+   make program.data_file(token,
+   outcome: program.data_outcome.good,
+   bytes: empty, size: 0, line: 0,
+   column: 0);
+ if not(
+   good_path(text: source.text,
+   run: inside)) then
+  set found.outcome to
+    program.data_outcome.bad_path;
+ else_if not(
+   is_listed(source, owner,
+   run: inside)) then
+  set found.outcome to
+    program.data_outcome.not_listed;
+ else
+  let size: u64 =
+    path_of(source, owner, run: inside,
+    edit path);
+  read_file(edit done, edit found,
+    path: path from 0 until size);
+ end if
+ set done.found at done.count to
+   found otherwise
+  trap(
+    reason: "the data calls are full");
+ end otherwise
+ set done.count to add(done.count, 1);
+end function
+
+// Whether run is a data file's path:
+// parts separated by `/`, any `..`
+// first, then at least one name.
+function good_path
+  takes view text: slice of u8,
+  view run: program.range returns bool
+ mutable start: u64 = run.first;
+ mutable names: u64 = 0;
+ while less(start, run.last) do
+  let after: u64 =
+    config.part_end(text, start,
+    last: run.last, letter: '/');
+  let part: program.range =
+    make program.range(first: start,
+    last: after);
+  let up: bool =
+    config.text_is(text, run: part,
+    word: "..");
+  if and(up, greater(names, 0)) then
+   return false;
+  end if
+  let named: bool =
+    is_file_name(text, run: part);
+  if not(or(up, named)) then
+   return false;
+  end if
+  if not(up) then
+   set names to add(names, 1);
+  end if
+  set start to add(after, 1);
+ end while
+ let divider_end: bool =
+   config.byte_is(text,
+   place: subtract(run.last, 1),
+   letter: '/');
+ let good_end: bool = not(divider_end);
+ return and(greater(names, 0),
+   good_end);
+end function
+
+// Whether run is a name in a data
+// file's path: lowercase letters,
+// digits, `_`, `-` and `.`, a letter
+// or a digit first.
+function is_file_name
+  takes view text: slice of u8,
+  view run: program.range returns bool
+ if equal(run.first, run.last) then
+  return false;
+ end if
+ let first_letter: u8 =
+   config.byte_of(text,
+   place: run.first);
+ let lower: bool =
+   config.is_lower(
+   letter: first_letter);
+ let digit: bool =
+   config.is_digit(
+   letter: first_letter);
+ if not(or(lower, digit)) then
+  return false;
+ end if
+ for place in run.first until run.last
+   do
+  let letter: u8 =
+    config.byte_of(text, place);
+  if not(is_path_letter(letter)) then
+   return false;
+  end if
+ end for
+ return true;
+end function
+
+// Whether letter may be in a name of a
+// data file's path.
+function is_path_letter
+  takes view letter: u8 returns bool
+ let lower: bool =
+   config.is_lower(letter);
+ let digit: bool =
+   config.is_digit(letter);
+ if or(lower, digit) then
+  return true;
+ end if
+ let line: bool = equal(letter, '_');
+ let minus: bool = equal(letter, '-');
+ let dot: bool = equal(letter, '.');
+ return or(line, or(minus, dot));
+end function
+
+// Whether run starts with a folder of
+// the `data` of owner's package, then
+// `/`.
+function is_listed
+  takes view source: sources,
+  view owner: program.module,
+  view run: program.range returns bool
+ let found: program.package =
+   source.packages at owner.package otherwise
+  return false;
+ end otherwise
+ for place in 0 until found.data_count
+   do
+  let folder_run: program.range =
+    found.data at place otherwise
+   return false;
+  end otherwise
+  let size: u64 =
+    subtract(folder_run.last,
+    folder_run.first);
+  let start_end: u64 =
+    add(run.first, size);
+  let start_run: program.range =
+    make program.range(first: run.first,
+    last: minimum(run.last, start_end));
+  let divider: bool =
+    config.byte_is(text: source.text,
+    place: start_run.last, letter: '/');
+  let same: bool =
+    config.same_run(text: source.text,
+    one: start_run,
+    another: folder_run);
+  if and(divider, same) then
+   return true;
+  end if
+ end for
+ return false;
+end function
+
+// The path to open for run, in path:
+// the folder given, the package's
+// folder and run, with `/` between.
+// How many bytes it takes.
+function path_of
+  takes view source: sources,
+  view owner: program.module,
+  view run: program.range,
+  edit path: slice of u8 returns u64
+ let found: program.package =
+   source.packages at owner.package otherwise
+  trap(
+    reason: "the package table has no such package");
+ end otherwise
+ mutable size: u64 =
+   put_run(edit path, start: 0,
+   text: source.paths,
+   run: source.base);
+ set size to
+   put_divider(edit path, start: size);
+ if greater(found.folder.last,
+   found.folder.first) then
+  set size to put_run(edit path,
+    start: size, text: source.paths,
+    run: found.folder);
+  set size to
+    put_divider(edit path, start: size);
+ end if
+ return put_run(edit path, start: size,
+   text: source.text, run);
+end function
+
+// Puts the bytes of run of text into
+// path at start: where they end.
+function put_run
+  takes edit path: slice of u8,
+  view start: u64,
+  view text: slice of u8,
+  view run: program.range returns u64
+ mutable here: u64 = start;
+ for place in run.first until run.last
+   do
+  let letter: u8 =
+    config.byte_of(text, place);
+  set path at here to letter otherwise
+   trap(reason: "the path has no room");
+  end otherwise
+  set here to add(here, 1);
+ end for
+ return here;
+end function
+
+// Puts `/` into path at start: where it
+// ends.
+function put_divider
+  takes edit path: slice of u8,
+  view start: u64 returns u64
+ set path at start to '/' otherwise
+  trap(reason: "the path has no room");
+ end otherwise
+ return add(start, 1);
+end function
+
+// Reads the file at path into done's
+// text, and keeps in found what came
+// of it.
+function read_file
+  takes edit done: calls_read,
+  edit found: program.data_file,
+  view path: slice of u8
+ set found.outcome to
+   program.data_outcome.missing;
+ let kind: path_kind =
+   path_kind_of(path) otherwise
+  return;
+ end otherwise
+ if equal(kind, path_kind.folder) then
+  return;
+ end if
+ mutable handle: file =
+   file_open_read(path) otherwise
+  return;
+ end otherwise
+ let size: u64 =
+   file_size(edit handle) otherwise
+  files.close_read(sink handle);
+  return;
+ end otherwise
+ set found.size to size;
+ if greater(size, file_room) then
+  files.close_read(sink handle);
+  set found.outcome to
+    program.data_outcome.too_big;
+  return;
+ end if
+ let first: u64 = done.size;
+ let last: u64 = add(first, size);
+ if greater(last,
+   length(values: done.text)) then
+  trap(
+    reason: "the data files have no room");
+ end if
+ let count: u64 =
+   files.read_all(edit handle,
+   edit bytes: done.text from first until last) otherwise
+  files.close_read(sink handle);
+  return;
+ end otherwise
+ files.close_read(sink handle);
+ set done.size to add(first, count);
+ set found.size to count;
+ set found.bytes to make program.range(
+   first, last: done.size);
+ set found.outcome to text_outcome(
+   text: done.text, edit found);
+end function
+
+// Whether the bytes found are text:
+// printable ASCII and newlines, a
+// newline last. Where the first other
+// byte is goes in found.
+function text_outcome
+  takes view text: slice of u8,
+  edit found: program.data_file
+  returns program.data_outcome
+ mutable line: u64 = 1;
+ mutable column: u64 = 1;
+ for place in found.bytes.first until found.bytes.last
+   do
+  let letter: u8 =
+    config.byte_of(text, place);
+  if equal(letter, '\n') then
+   set line to add(line, 1);
+   set column to 1;
+  else_if or(less(letter, 32),
+    greater(letter, 126)) then
+   set found.line to line;
+   set found.column to column;
+   return program.data_outcome.not_text;
+  else
+   set column to add(column, 1);
+  end if
+ end for
+ let size: u64 =
+   subtract(found.bytes.last,
+   found.bytes.first);
+ if equal(size, 0) then
+  return program.data_outcome.open_line;
+ end if
+ let last_letter: u8 =
+   config.byte_of(text,
+   place: subtract(found.bytes.last,
+   1));
+ if not_equal(last_letter, '\n') then
+  return program.data_outcome.open_line;
+ end if
+ return program.data_outcome.good;
+end function

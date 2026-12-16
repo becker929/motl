@@ -10,7 +10,7 @@
 // they never look a word up again.
 use front.lexer;
 use front.nodes;
-use front.words;
+use helpers.words;
 use errors;
 use lexicon;
 use program;
@@ -22,25 +22,35 @@ use program;
 public function fill_words
   takes edit entries: table of u8
   fails program.name_error
- mutable start: u64 = 0;
- mutable index: u64 = 0;
- let size: u64 =
-   length(values: lexicon.words);
+ for place in 0 until lexicon.lexicon_count
+   do
+  fill_lexicon(edit entries,
+    place) otherwise fail;
+ end for
+end function
+
+// Puts each word of lexicon number
+// place into entries, with place.
+function fill_lexicon
+  takes edit entries: table of u8,
+  view place: u64
+  fails program.name_error
+ let text: slice of u8 =
+   lexicon.lexicon_text(place);
+ let size: u64 = length(values: text);
+ let owner: u8 = convert place to u8;
+ mutable start: u64 =
+   lexicon.next_entry(text, start: 0);
  while less(start, size) do
   let after: u64 =
-    words.word_end(list: lexicon.words,
-    start);
-  let owner: u8 =
-    lexicon.lexicon_of at index otherwise
-   fail program.name_error.stopped;
-  end otherwise
+    words.key_end(lines: text, start);
   table_put(edit entries,
-    key: lexicon.words from start until after,
+    key: text from start until after,
     value: owner) otherwise
    fail program.name_error.stopped;
   end otherwise
-  set index to add(index, 1);
-  set start to add(after, 1);
+  set start to
+    lexicon.entry_after(text, start);
  end while
 end function
 

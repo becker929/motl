@@ -5,7 +5,7 @@
 // ASCII, and every position before the
 // first error is too.
 use unicode;
-use words;
+use helpers.words;
 
 // What a token is.
 public choice token_kind

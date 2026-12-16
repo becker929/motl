@@ -1,0 +1,184 @@
+// data_files: `bytes_of(file: "PATH")`
+// (SPEC.md section 12.5). The namer
+// read the file of each call when it
+// loaded the program. Here each call
+// finds its file by the path's token,
+// and what went wrong is said at the
+// path, as rust/src/body.rs
+// data_file_read says it.
+use front.nodes;
+use names.errors;
+use names.named;
+use names.program;
+
+// Whether argument given of a call of
+// callee is `file:` of `bytes_of`, the
+// other form of it.
+public function is_file_label
+  takes edit check: program.checker,
+  view callee: nodes.node,
+  view given: nodes.node returns bool
+ return is_file_label_in(edit check,
+   owner: check.module, callee, given);
+end function
+
+// is_file_label, for a call in module
+// owner.
+function is_file_label_in
+  takes edit check: program.checker,
+  view owner: u64,
+  view callee: nodes.node,
+  view given: nodes.node returns bool
+ if not_equal(callee.first,
+   nodes.no_node) then
+  return false;
+ end if
+ if equal(given.name,
+   nodes.no_token) then
+  return false;
+ end if
+ let name: u64 =
+   named.token_in(edit check, owner,
+   place: callee.start);
+ if not(
+   program.name_is(edit check,
+   place: name, word: "bytes_of")) then
+  return false;
+ end if
+ let label: u64 =
+   named.token_in(edit check, owner,
+   place: given.name);
+ return program.name_is(edit check,
+   place: label, word: "file");
+end function
+
+// Whether the argument of call, a call
+// of `bytes_of`, is labeled `file`.
+public function is_file_call
+  takes edit check: program.checker,
+  view call: nodes.node returns bool
+ return is_file_call_in(edit check,
+   owner: check.module, call);
+end function
+
+// is_file_call, for a call in module
+// owner.
+public function is_file_call_in
+  takes edit check: program.checker,
+  view owner: u64, view call: nodes.node
+  returns bool
+ let callee: nodes.node =
+   named.node_of(edit check, owner,
+   place: call.first);
+ if equal(callee.next,
+   nodes.no_node) then
+  return false;
+ end if
+ let given: nodes.node =
+   named.node_of(edit check, owner,
+   place: callee.next);
+ return is_file_label_in(edit check,
+   owner, callee, given);
+end function
+
+// The data file whose path is the
+// string token place of the module
+// being checked.
+public function file_at
+  takes edit check: program.checker,
+  view place: nodes.token_id
+  returns program.data_file
+ let whole: u64 =
+   program.whole_token(edit check,
+   place);
+ for found in check.data do
+  if equal(found.token, whole) then
+   return found;
+  end if
+ end for
+ trap(
+   reason: "a data file was not read");
+end function
+
+// Whether the data file of
+// `bytes_of(file: ...)`, whose path is
+// the string token place, was read; if
+// not, says why.
+public function was_read
+  takes edit check: program.checker,
+  view place: nodes.token_id
+  returns bool
+ errors.clear(edit check);
+ if not(check.constant_value) then
+  errors.report(edit check,
+    key: "data_file.place", place);
+  return false;
+ end if
+ if check.single then
+  errors.report(edit check,
+    key: "data_file.single", place);
+  return false;
+ end if
+ let found: program.data_file =
+   file_at(edit check, place);
+ if equal(found.outcome,
+   program.data_outcome.good) then
+  return true;
+ end if
+ put_path(edit check, place);
+ errors.report(edit check,
+   key: outcome_key(edit check, found),
+   place);
+ return false;
+end function
+
+// Adds the value path: the path as the
+// string at token place writes it.
+function put_path
+  takes edit check: program.checker,
+  view place: nodes.token_id
+ let whole: u64 =
+   program.whole_token(edit check,
+   place);
+ let quoted: program.range =
+   program.bytes_at(edit check,
+   place: whole);
+ errors.put_run(edit check,
+   name: "path",
+   run: make program.range(
+   first: add(quoted.first, 1),
+   last: subtract(quoted.last, 1)));
+end function
+
+// The key of what went wrong with
+// found, with the values it names.
+function outcome_key
+  takes edit check: program.checker,
+  view found: program.data_file
+  returns slice of u8
+ match found.outcome
+  when program.data_outcome.bad_path
+    then
+   return "data_file.bad_path";
+  when program.data_outcome.not_listed
+    then
+   return "data_file.not_listed";
+  when program.data_outcome.too_big then
+   errors.put_number(edit check,
+     name: "size", value: found.size);
+   return "data_file.too_big";
+  when program.data_outcome.not_text
+    then
+   errors.put_number(edit check,
+     name: "line", value: found.line);
+   errors.put_number(edit check,
+     name: "column",
+     value: found.column);
+   return "data_file.not_text";
+  when program.data_outcome.open_line
+    then
+   return "data_file.final_newline";
+  else
+   return "data_file.missing";
+ end match
+end function

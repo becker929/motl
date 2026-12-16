@@ -1,0 +1,10 @@
+// A file that is there, but in a
+// folder motl.toml doesn't list in
+// data.
+constant words: array of u8 =
+  bytes_of(
+  file: "../v13_data_place/data/words.txt");
+
+function main
+ print_bytes(bytes: words);
+end function

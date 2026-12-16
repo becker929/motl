@@ -1,0 +1,8 @@
+// A file whose last line has no
+// newline.
+constant words: array of u8 =
+  bytes_of(file: "data/words.txt");
+
+function main
+ print_bytes(bytes: words);
+end function

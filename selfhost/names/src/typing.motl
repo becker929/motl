@@ -6,7 +6,7 @@
 // node of its module, and resolved
 // only when a field is named.
 use front.nodes;
-use front.words;
+use helpers.words;
 use language;
 use locals;
 use named;

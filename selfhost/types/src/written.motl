@@ -4,7 +4,7 @@
 // of a struct or of a variant's data.
 use front.lexer;
 use front.nodes;
-use front.words;
+use helpers.words;
 use names.named;
 use names.program;
 use names.typing;

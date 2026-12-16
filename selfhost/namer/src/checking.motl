@@ -3,7 +3,7 @@
 // each name means or the first error,
 // as motlc names prints them.
 use front.report;
-use front.words;
+use helpers.words;
 use config;
 use names.errors;
 use names.listing;
@@ -143,15 +143,16 @@ public function check_modules
    packages: read.packages,
    modules: read.modules,
    module_count: read.module_count,
-   single: read.single, edit items,
-   item_count: 0, edit spelled,
-   edit values, value_size: 0, edit out,
-   out_size: 0, edit distances,
-   edit links, link_count: 0,
-   edit locals, local_count: 0,
-   edit reach, reach_count: 0,
-   edit holders, holder_count: 0,
-   item: 0,
+   single: read.single, data: read.data,
+   data_text: read.data_text,
+   edit items, item_count: 0,
+   edit spelled, edit values,
+   value_size: 0, edit out, out_size: 0,
+   edit distances, edit links,
+   link_count: 0, edit locals,
+   local_count: 0, edit reach,
+   reach_count: 0, edit holders,
+   holder_count: 0, item: 0,
    declaring: program.none_here,
    printing: false, module: 0,
    problem: make program.error(
@@ -163,9 +164,9 @@ public function check_modules
    failure_type: 0, loop_count: 0,
    main_wanted: and(
    or(is_check_flag(), is_c_flag()),
-   runs(read)), edit proofs,
-   proof_count: 0, edit kept,
-   kept_count: 0,
+   runs(read)), constant_value: false,
+   edit proofs, proof_count: 0,
+   edit kept, kept_count: 0,
    handled_path: program.none_here,
    index_handled: false, edit walk,
    walk_top: 0, edit slice_roots,

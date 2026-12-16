@@ -7,7 +7,7 @@
 // can't share a description.
 use front.lexer;
 use front.nodes;
-use front.words;
+use helpers.words;
 use errors;
 use language;
 use program;

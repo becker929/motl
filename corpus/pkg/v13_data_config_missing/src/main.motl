@@ -1,0 +1,6 @@
+// motl.toml lists a folder that isn't
+// there.
+function main
+ print(text: "hi
+");
+end function

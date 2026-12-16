@@ -1,0 +1,10 @@
+// expect: error data_file 6:18
+// A single file has no motl.toml, so
+// no folder of data files to read
+// from.
+constant words: array of u8 =
+  bytes_of(file: "data/words.txt");
+
+function main
+ print_bytes(bytes: words);
+end function

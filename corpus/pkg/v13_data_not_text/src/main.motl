@@ -1,0 +1,7 @@
+// A file with a tab.
+constant words: array of u8 =
+  bytes_of(file: "data/words.txt");
+
+function main
+ print_bytes(bytes: words);
+end function

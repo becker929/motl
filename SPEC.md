@@ -454,7 +454,7 @@ In the table, `int` is any integer type, `sint` any signed integer type, `uint` 
 | `not` | bool | bool | none |
 | `length` | an array or slice | `u64` | none |
 | `fill` | one value | the expected array type, every element that value | none |
-| `bytes_of` | a string literal | `array N of u8`, the string's UTF-8 bytes | none. `bytes_of(text: "")` is `bad_array_size` at the string |
+| `bytes_of` | a string literal, or with `file:` a data file's path (section 12.5) | `array N of u8`, the string's UTF-8 bytes or the file's bytes | none. `bytes_of(text: "")` is `bad_array_size` at the string |
 | `is_some` | an optional | bool | none |
 | `swap_elements` | `edit` array or slice, `u64`, `u64` | void | `bounds` |
 | `copy_bytes` | `edit slice of u8`, `u64` position, `slice of u8` | `u64` count copied, `fails format_error` | none |
@@ -482,6 +482,8 @@ In the table, `int` is any integer type, `sint` any signed integer type, `uint` 
 
 
 **`trap(reason: "...")`** ends the program at once, as any trap does (section 10), and says why: `trap: trap at 12:2: the walk is full`. Its reason is a string literal, and nothing else: a name, even a constant's, is `type_mismatch` at it, as for `bytes_of`. The reason is written as its bytes, as `print` writes them. Use it where the program can't go on and no caller could do better: a write with no room, a state that can't happen. A `trap` call statement ends, as `exit` does (section 8.4), so it may close a handler, and nothing may follow it in its block.
+
+**`bytes_of(file: "data/words.txt")`** is the other form of `bytes_of`: the bytes of a file of the package, read when the program is built (section 12.5). Its argument is labeled `file` instead of `text`, and is a string literal too. It may only be a constant's value, or part of one.
 
 A string literal is the argument of `print`, `bytes_of` or `trap`, or stands for its UTF-8 bytes where a `slice of u8` is expected. That is an argument to a `view` parameter of type `slice of u8`: `print_bytes(bytes: "hi\n")`, `file_open_read(path: "notes.txt")`, or a function of the program's own. The bytes are a read-only slice, so a string given to an `edit` parameter is `not_a_place`. `""` is a slice of length 0. As an argument anywhere else: `type_mismatch` at the string (`type_mismatch.string_argument`). Anywhere else at all: `type_mismatch` at the string, with the string's own message (`type_mismatch.string`) rather than the place's, as in `match "one"`. A string is never an array: `bytes_of` makes one.
 
@@ -659,9 +661,9 @@ The compilers take the lexicons from these files when they are built, the way th
 
 ### 8.5 Constants
 
-`constant name: T = value;` at module level. The value is a literal: an integer, float, `true`/`false`, a choice variant, `negate` of a numeric literal, `bytes_of(text: "...")`, or an array, struct or variant literal made of these. Anything else, including another constant's name: `not_constant` at the first part of the value that isn't. Constants are read-only values; indexing and field access work on them.
+`constant name: T = value;` at module level. The value is a literal: an integer, float, `true`/`false`, a choice variant, `negate` of a numeric literal, `bytes_of(text: "...")`, `bytes_of(file: "...")` (section 12.5), or an array, struct or variant literal made of these. Anything else, including another constant's name: `not_constant` at the first part of the value that isn't. Constants are read-only values; indexing and field access work on them.
 
-A constant's type may leave out an array's length, `array of T`, when the value is `array(...)` or `bytes_of(text: "...")`: the length is the number of elements or of bytes. `constant greeting: array of u8 = bytes_of(text: "hi\n");` is `array 3 of u8`. With any other value: `bad_array_size` at the `of`. Outside a constant's type, an array type with no length is `bad_array_size` at the `of`.
+A constant's type may leave out an array's length, `array of T`, when the value is `array(...)`, `bytes_of(text: "...")` or `bytes_of(file: "...")`: the length is the number of elements or of bytes. `constant greeting: array of u8 = bytes_of(text: "hi\n");` is `array 3 of u8`. With any other value: `bad_array_size` at the `of`. Outside a constant's type, an array type with no length is `bad_array_size` at the `of`.
 
 ### 8.6 Real-time functions
 
@@ -960,10 +962,10 @@ The compiler stops at the first error, in this order:
 3. `use` declarations, for each module in module order, in source order: `unknown_module`, `duplicate_use`, `reserved_name`. Then `module_cycle`.
 4. Item names, for each module in module order, in source order: `reserved_name`, then `unknown_word`, then `duplicate_function` / `duplicate_name`; then `duplicate_test` for tests, across the package in check order.
 5. Struct, choice and number declarations, each module in order, in source order: for a number type, its base (`number_base`); for a struct or choice, each field or variant in order, with `unknown_word` and then `duplicate_field` or `duplicate_variant` (`reserved_name` does not apply), then field types (`unknown_type`, `not_public`, `slice_position`, `handle_in_value`, `bad_array_size`). Then `recursive_type`.
-6. Constants, each module in order, in source order: the type (as in step 5), then the value (`not_constant`, then the value's type rules).
+6. Constants, each module in order, in source order: the type (as in step 5), then the value (`not_constant`, then the value's type rules, among them `data_file`, section 12.5).
 7. Each function and test, in module order, in source order:
     1. Its signature, left to right: each parameter's name (`reserved_name`, `unknown_word`, `shadowing`), mode and type (`unknown_type`, `not_public`, `bad_array_size`, `handle_in_value`, `mode_mismatch`), then the result type, then the `fails` type (must be a choice: `type_mismatch` at it), then `recurses`: `not_realtime.recurses` at the keyword, then `bad_depth` at its number or name.
-    2. Its body, one statement at a time in source order. For `if`, `while`, `for` and `match`, the statement is the keyword and its header (condition, range, value); the statements inside its blocks, and its arms, are checked afterwards in order. For `together`, the statement is the keyword, where `not_realtime` is checked; then each call is a statement of its own, in order, and `exclusive_access.together` belongs to the later call. For a statement with a handler, the statement is everything before the handler's statements, including `otherwise`; the block's statements are checked afterwards, then, on a `set`, `silent_handler`, then `else_not_ending`. **Of all the errors in one statement, report the one at the smallest position.** When several share a position, report the first in this list: `unreachable_code`, `break_outside`, `unknown_name`, `unknown_module`, `not_public`, `unknown_field`, `unknown_variant`, `reserved_name`, `unknown_word`, `shadowing`, `unknown_type`, `bad_array_size`, `slice_position`, `handle_in_value`, `together_call`, `wrong_arity`, `wrong_label`, `not_callable`, `not_realtime`, `not_indexable`, `unproven_index`, `mode_mismatch`, `not_a_place`, `not_assignable`, `exclusive_access`, `handle_copy`, `unhandled_error`, `bad_else`, `void_value`, `unused_result`, `no_type_context`, `variant_data`, `array_length`, `missing_field`, `duplicate_field`, `field_order`, `bad_conversion`, `literal_range`, `type_mismatch`.
+    2. Its body, one statement at a time in source order. For `if`, `while`, `for` and `match`, the statement is the keyword and its header (condition, range, value); the statements inside its blocks, and its arms, are checked afterwards in order. For `together`, the statement is the keyword, where `not_realtime` is checked; then each call is a statement of its own, in order, and `exclusive_access.together` belongs to the later call. For a statement with a handler, the statement is everything before the handler's statements, including `otherwise`; the block's statements are checked afterwards, then, on a `set`, `silent_handler`, then `else_not_ending`. **Of all the errors in one statement, report the one at the smallest position.** When several share a position, report the first in this list: `unreachable_code`, `break_outside`, `unknown_name`, `unknown_module`, `not_public`, `unknown_field`, `unknown_variant`, `reserved_name`, `unknown_word`, `shadowing`, `unknown_type`, `bad_array_size`, `slice_position`, `handle_in_value`, `together_call`, `wrong_arity`, `wrong_label`, `not_callable`, `not_realtime`, `not_indexable`, `unproven_index`, `mode_mismatch`, `not_a_place`, `not_assignable`, `exclusive_access`, `handle_copy`, `unhandled_error`, `bad_else`, `void_value`, `unused_result`, `no_type_context`, `variant_data`, `array_length`, `missing_field`, `duplicate_field`, `field_order`, `bad_conversion`, `literal_range`, `type_mismatch`, `data_file`.
     3. `match` arm rules (`duplicate_arm`, `arm_binding`, `missing_arm`, `match_else`) are checked with the arms, after the arm's values and before its block.
     4. The handle walk (section 11.3).
     5. `unused_variable` and `var_never_assigned`, in declaration order (parameters first).
@@ -983,7 +985,7 @@ The compiler stops at the first error, in this order:
 | lexing | `bad_whitespace` `illegal_character` `ascii_operator` `bad_number` `bad_identifier` `bad_string` `bad_char` |
 | parsing | `syntax_error` `literal_overflow` `nesting_too_deep` `mode_missing` `view_outside_header` |
 | modules | `unknown_module` `duplicate_use` `module_cycle` `unused_use` `not_public` |
-| declarations | `reserved_name` `duplicate_function` `duplicate_name` `duplicate_test` `duplicate_field` `duplicate_variant` `recursive_type` `not_constant` `bad_array_size` `slice_position` `handle_in_value` `number_base` |
+| declarations | `reserved_name` `duplicate_function` `duplicate_name` `duplicate_test` `duplicate_field` `duplicate_variant` `recursive_type` `not_constant` `bad_array_size` `slice_position` `handle_in_value` `number_base` `data_file` |
 | names | `unknown_word` `unknown_type` `unknown_name` `unknown_field` `unknown_variant` `shadowing` `unused_variable` `var_never_assigned` `not_assignable` |
 | values | `wrong_arity` `wrong_label` `type_mismatch` `void_value` `unused_result` `literal_range` `no_type_context` `array_length` `missing_field` `field_order` `bad_conversion` `not_callable` `not_indexable` `unproven_index` `variant_data` |
 | modes | `mode_mismatch` `not_a_place` `exclusive_access` `not_realtime` `together_call` |
@@ -1014,7 +1016,7 @@ For each function and test, walk the body in source order, keeping a state (live
 
 ### 12.1 motl.toml
 
-A package is a directory with a `motl.toml` file and a `src` directory. `motl.toml` has exactly these lines, in this order, each `key = value` with one space on each side of `=`, followed by `\n`. The last, `uses`, may be left out. Blank lines and lines starting with `#` may appear anywhere.
+A package is a directory with a `motl.toml` file and a `src` directory. `motl.toml` has exactly these lines, in this order, each `key = value` with one space on each side of `=`, followed by `\n`. The last two, `uses` and `data`, may each be left out. Blank lines and lines starting with `#` may appear anywhere.
 
 ```
 name = "http_server"
@@ -1029,6 +1031,7 @@ lexicons = ["net"]
 - `lexicons`: the lexicons the package uses besides `core` (section 7.5), as `[]` or a list of names in quotes, separated by `, `: `["net"]`, `["audio", "time"]`. Each name is a lowercase letter followed by lowercase letters and digits. A value of any other shape: `bad_config` at the value. Then, left to right, a name that isn't a lexicon file other than `core`, or a name listed twice: `bad_config` at that name's opening quote.
 
 - `uses`: the packages this one uses (section 12.4), as `[]` or a list of folders in quotes, separated by `, `: `["../front"]`. Each is a path relative to this package's folder, made of names that match the `ident` pattern, separated by `/`, each but the last possibly `..`. Left out, it is `[]`. A value of any other shape: `bad_config` at the value. A folder listed twice: `bad_config` at the second's opening quote.
+- `data`: the folders of data files the package may read (section 12.5), in the shape of `uses`: `["data"]`, `["data", "../../lexicon"]`. Left out, it is `[]`. A value of any other shape: `bad_config` at the value. Then, left to right, at each entry's opening quote: a folder listed twice, written the same way, is `bad_config`; a folder that isn't there is `bad_config`; and so is a path that is there but is not a folder.
 
 Anything else (a missing, repeated or extra key, a bad value, a missing file) is `bad_config` at the position of the problem in `motl.toml` (1:1 if the file is missing or empty). `motlc build` on a library is `bad_config` at the `kind` value.
 
@@ -1071,6 +1074,23 @@ A package may use other packages, each a folder on this disk, named in its `uses
 - **Tests.** `motlc test` runs the first package's tests only. A used package's tests are checked, and run when that package is tested itself.
 - The check order (section 11.1) treats every module of every package as one list, in module order: the byte order of the full module paths.
 - In C, a used package's module `front.parser` has the prefix `m_front__parser__` (section 14.2).
+
+### 12.5 Data files
+
+A table a program needs, such as a list of words, may live in a file of its own instead of in a long string. `bytes_of(file: "PATH")` as a constant's value gives the file's bytes, read when the program is built: `public constant words: array of u8 = bytes_of(file: "data/words.txt");`. Its type is `array N of u8`, with `N` the file's length, or `array of u8`, which takes that length (section 8.5). Nothing is read when the program runs, so the program is still one file of C. The C is the same as for `bytes_of(text: "...")` with the same bytes, so moving a table from a string into a file changes no byte of it.
+
+`PATH` names the file from the folder of the `motl.toml` of the package whose module holds the call, and its folder must be listed in that package's `data` (section 12.1). The checks go in this order, and each failure is `data_file` at the path, the string:
+
+1. The call is a constant's value, or part of one (section 8.5). Anywhere else: `data_file.place`.
+2. The program is a package. A single file has no `motl.toml`, so no folder to read: `data_file.single`.
+3. `PATH` is parts separated by `/`: any number of `..` first, then at least one name. A name is lowercase letters, digits, `_`, `-` and `.`, and starts with a letter or a digit. Otherwise: `data_file.bad_path`. So `data/../words.txt` is not a path: write `words.txt`.
+4. `PATH` starts with a folder of `data`, as written there, then `/`. So the file is directly in a listed folder or below it, and `..` climbs only as far as a listed folder does. Otherwise: `data_file.not_listed`. Links are not looked at here: the paths are compared as written.
+5. There is a file there that can be read: `data_file.missing` if not, for a folder too.
+6. It has at most 16 MiB, 16,777,216 bytes: `data_file.too_big` if not.
+7. Each byte is printable ASCII, 32 to 126, or a newline, 10. The first other byte, a tab or a carriage return among them, is `data_file.not_text`, which names its line and column, counting bytes from 1.
+8. It ends with a newline: `data_file.final_newline` if not, as for an empty file.
+
+The file's bytes are part of the program: a tool that keeps a build must build again when they change. `tools/motl.py` keeps a build by its C, which holds them. The WebAssembly build (rust/README.md, "WebAssembly") reads no disk: a page sends the data files with the package's other files, each by its path from the first package. A file it didn't send is `data_file.missing`.
 
 ## 13. Tests
 

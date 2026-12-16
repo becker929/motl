@@ -3,6 +3,7 @@ byte: stage 5 of self-hosting (ROADMAP.md, epoch 2).
 
     python3 -I tools/selfhost_c.py            # build, compare, report
     python3 -I tools/selfhost_c.py --gaps     # and where each stops
+    python3 -I tools/selfhost_c.py --runtime-names   # write selfhost/emit/data/c_names.txt
 
 It builds `motlnames` (selfhost/namer) and runs `motlnames --c INPUT`, which
 makes every check, then prints the C program as `motlc INPUT -o OUT.c` (or
@@ -25,6 +26,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import motlkit  # noqa: E402
+import selfhost_data  # noqa: E402
 import selfhost_names  # noqa: E402
 
 ROOT = motlkit.ROOT
@@ -95,24 +97,18 @@ def compare(motlnames, item, scratch):
 
 
 def runtime_names():
-    """selfhost/emit/src/runtime.motl: each built-in whose runtime
-    function has another name, then that name, from C_NAMES in
-    rust/src/builtins_data.rs."""
+    """The data file of selfhost/emit/src/runtime.motl: a line
+    `built-in: name` for each built-in whose runtime function has another
+    name, from C_NAMES in rust/src/builtins_data.rs."""
     data = open(os.path.join(ROOT, 'rust', 'src', 'builtins_data.rs'), encoding='utf-8').read()
     block = re.search(r'pub const C_NAMES.*?\n\];', data, re.S).group(0)
     pairs = re.findall(r'\("([a-z0-9_]+)", "([a-z0-9_]+)"\)', block)
-    text = ' '.join('%s %s' % pair for pair in pairs)
-    lines = ['// runtime: the built-ins whose', '// runtime function has another name,',
-             '// each followed by that name, from', '// C_NAMES in rust/src/builtins_data.rs.',
-             '// tools/selfhost_c.py --runtime-names', '// makes it. Do not change it by hand.',
-             'public constant c_names: array of u8 =', '  bytes_of(', '  text: "%s");' % text, '']
-    return '\n'.join(lines)
+    return {'selfhost/emit/data/c_names.txt': selfhost_data.pairs(pairs)}
 
 
 def main(argv):
     if '--runtime-names' in argv:
-        path = os.path.join(ROOT, 'selfhost', 'emit', 'src', 'runtime.motl')
-        open(path, 'w', encoding='utf-8').write(runtime_names())
+        selfhost_data.write(runtime_names())
         return 0
     motlnames = selfhost_names.build()
     found = inputs()

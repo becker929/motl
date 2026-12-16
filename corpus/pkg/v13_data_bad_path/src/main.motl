@@ -1,0 +1,7 @@
+// A path with a capital letter.
+constant words: array of u8 =
+  bytes_of(file: "data/Words.txt");
+
+function main
+ print_bytes(bytes: words);
+end function

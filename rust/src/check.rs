@@ -35,7 +35,15 @@ pub struct ModInfo {
     /// The names of the packages its package uses, whose modules it may
     /// `use` by their full paths.
     pub used_packages: Vec<String>,
+    /// What came of each `bytes_of(file: ...)` in its constants, by the
+    /// path string's id (SPEC.md section 12.5): `None` when the file was
+    /// read, and the string now holds its bytes; otherwise the error.
+    pub data: HashMap<crate::ast::ExprId, Option<DataError>>,
 }
+
+/// Why a data file can't be read: the key of the error at the call, and
+/// the values of its message.
+pub type DataError = (&'static str, Vec<(&'static str, String)>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemRef {
@@ -262,7 +270,7 @@ const RANKS: &[&str] = &[
     "handle_in_value", "together_call", "wrong_arity", "wrong_label", "not_callable", "not_realtime", "not_indexable", "unproven_index", "mode_mismatch", "not_a_place",
     "not_assignable", "exclusive_access", "handle_copy", "unhandled_error", "bad_else", "void_value",
     "unused_result", "no_type_context", "variant_data", "array_length", "missing_field", "duplicate_field", "field_order",
-    "bad_conversion", "literal_range", "type_mismatch",
+    "bad_conversion", "literal_range", "type_mismatch", "data_file",
 ];
 
 pub fn rank(code: &str) -> usize {

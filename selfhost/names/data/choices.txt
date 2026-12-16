@@ -1,0 +1,11 @@
+io_error
+file_error
+net_error
+format_error
+argument_error
+memory_error
+queue_error
+input_error
+audio_error
+midi_error
+path_kind

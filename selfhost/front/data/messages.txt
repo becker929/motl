@@ -1,0 +1,160 @@
+not_utf8: This file isn't valid UTF-8 text.
+not_nfc: This file isn't in Unicode NFC form.
+bad_whitespace.final_newline: The file doesn't end with a newline.
+bad_whitespace.trailing_space: This line ends with a space.
+bad_whitespace.tab: Tabs aren't allowed in MotL source.
+bad_whitespace.carriage_return: This line ends with a carriage return, as Windows files do.
+ascii_operator.plus: `+` is not an operator in MotL.
+ascii_operator.minus: `-` is not an operator in MotL.
+ascii_operator.star: `*` is not an operator in MotL.
+ascii_operator.slash: `/` is not an operator in MotL.
+ascii_operator.percent: `%` is not an operator in MotL.
+ascii_operator.less: `<` is not an operator in MotL.
+ascii_operator.greater: `>` is not an operator in MotL.
+ascii_operator.equal_equal: `==` is not an operator in MotL.
+ascii_operator.bang: `!` is not an operator in MotL.
+ascii_operator.ampersand: `&` is not an operator in MotL.
+ascii_operator.bar: `|` is not an operator in MotL.
+ascii_operator.bits: `${ch}` is not an operator in MotL.
+ascii_operator.hash: `#` has no meaning in MotL.
+ascii_operator.other: `${ch}` has no meaning in MotL.
+ascii_operator.bracket: `${ch}` has no meaning in MotL.
+ascii_operator.brace: `${ch}` has no meaning in MotL.
+ascii_operator.question: `?` has no meaning in MotL.
+ascii_operator.dot_dot: `..` has no meaning in MotL.
+illegal_character.non_ascii: MotL code is plain ASCII, and this character is ${U}.
+illegal_character.control: This file contains an invisible control character, ${U}.
+bad_number.leading_zero: Numbers don't start with `0`: `${run}`.
+bad_number.uppercase_prefix: Number prefixes are lowercase: `0x`, `0o` and `0b`.
+bad_number.uppercase_hex: Hex digits are lowercase: `${run}`.
+bad_number.hex: `${run}` is not a valid hex number.
+bad_number.octal: `${run}` is not a valid octal number.
+bad_number.binary: `${run}` is not a valid binary number.
+bad_number.decimal_point: `${run}` is not a valid number.
+bad_number.grouping: The digits of `${run}` are grouped wrongly.
+bad_number.letters: A number can't run straight into letters: `${run}`.
+bad_identifier.uppercase: Names use lowercase letters only: `${run}`.
+bad_identifier.leading_underscore: Names can't start with `_`: `${run}`.
+bad_identifier.underscores: `${run}` is not a name.
+bad_identifier.too_short: Names need at least 2 characters: `${run}`.
+bad_identifier.too_long: Names can be at most 31 characters long, and this one has ${len}.
+bad_identifier.double_underscore: Names can't contain `__`: `${run}`.
+bad_identifier.trailing_underscore: Names can't end with `_`: `${run}`.
+bad_string.unclosed: This string has no closing `"` on its line.
+bad_string.non_ascii: The character `${c}` must be written as an escape in a string.
+bad_string.tab: A tab inside a string must be written as an escape.
+bad_string.control: This string contains an invisible control character, ${U}.
+bad_string.unknown_escape: `\${c}` is not an escape.
+bad_string.escape_no_brace: `\u` needs braces around its hex digits.
+bad_string.escape_no_digits: `\u{` needs hex digits and a closing `}`.
+bad_string.escape_uppercase: Escapes use lowercase hex digits: `\u{${digits}}`.
+bad_string.escape_leading_zero: Escapes don't use leading zeros: `\u{${digits}}`.
+bad_string.escape_quote: Write a quote as `\"`, not as `\u{22}`.
+bad_string.escape_backslash: Write a backslash as `\\`, not as `\u{5c}`.
+bad_string.escape_printable: `\u{${hex}}` is the character `${c}`, which is written directly.
+bad_string.escape_tab: Write a tab as `\t`, not as `\u{9}`.
+bad_string.escape_newline: Write a newline as `\n`, not as `\u{a}`.
+bad_string.escape_return: Write a carriage return as `\r`, not as `\u{d}`.
+bad_string.escape_surrogate: `\u{${hex}}` is a surrogate, not a character.
+bad_string.escape_too_big: `\u{${hex}}` is past the last Unicode character, U+10FFFF.
+bad_string.not_nfc: This string isn't in NFC form: ${U} combines with what comes before it.
+bad_char.empty: A character literal holds exactly one character.
+bad_char.unclosed: This character literal has no closing `'` after its one character.
+bad_char.non_ascii: `${c}` is not one byte, so it can't be a character literal.
+bad_char.control: This character literal contains an invisible control character, ${U}.
+bad_char.escape_double_quote: Write a double quote as `'"'`, not as `'\"'`.
+literal_overflow: The number `${text}` is too big for any integer type.
+nesting_too_deep: This is nested more than 200 levels deep.
+syntax.program_foreign: MotL functions start with `function`, not `${name}`.
+syntax.old_keyword: MotL writes `${name}` as `${keyword}`.
+syntax.program_use_late: `use` must come before everything else in the file.
+syntax.program: Expected `function` to start a function, found ${found}.
+syntax.pub_item: Expected `function`, `realtime`, `struct`, `choice`, `number` or `constant` after `public`, found ${found}.
+syntax.use_name: Expected a module name, found ${found}.
+syntax.use_after: Expected `.` or `;` in the `use`, found ${found}.
+syntax.fn_name: Expected a function name after `function`, found ${found}.
+syntax.recurses_depth: Expected a number or a constant's name after `recurses`, found ${found}.
+syntax.fn_paren: MotL lists parameters after `takes`, without parentheses.
+syntax.param_first: Expected a parameter after `takes`, found ${found}.
+syntax.param_next: Expected a parameter after `,`, found ${found}.
+syntax.param_mode: Expected a parameter name after `${kw}`, found ${found}.
+syntax.param_colon: Expected `:` after the parameter `${name}`, found ${found}.
+mode_missing: The parameter `${name}` doesn't say its mode.
+syntax.type: Expected a type, found ${found}.
+syntax.array_size: Expected the array's length after `array`, found ${found}.
+syntax.array_of: Expected `of` after the array's length, found ${found}.
+syntax.slice_of: Expected `of` after `slice`, found ${found}.
+syntax.queue_of: Expected `of` after `queue`, found ${found}.
+syntax.table_of: Expected `of` after `table`, found ${found}.
+syntax.type_after_dot: Expected a type name after `.`, found ${found}.
+syntax.struct_name: Expected a struct name after `struct`, found ${found}.
+syntax.field_first: Expected a field name after `struct ${name}`, found ${found}.
+syntax.field_next: Expected a field name or `end`, found ${found}.
+syntax.field_colon: Expected `:` after the field `${name}`, found ${found}.
+syntax.enum_name: Expected a choice name after `choice`, found ${found}.
+syntax.variant_first: Expected a variant name after `choice ${name}`, found ${found}.
+syntax.variant_next: Expected a variant name or `end`, found ${found}.
+syntax.variant_field: Expected a field name after `with`, found ${found}.
+syntax.const_name: Expected a name after `constant`, found ${found}.
+syntax.number_name: Expected a type name after `number`, found ${found}.
+syntax.number_is: Expected `is` after `number ${name}`, found ${found}.
+syntax.number_base: Expected an integer type after `number ${name} is`, found ${found}.
+syntax.const_colon: Expected `:` and a type after `constant ${name}`, found ${found}.
+syntax.const_equals: Expected `=` and a value after `constant ${name}: ${type}`, found ${found}.
+syntax.test_name: Expected a description in quotes after `test`, found ${found}.
+syntax.end_word: Expected `${word}` after `end`, to close the `${word}` on line ${line}; found ${found}.
+syntax.block_eof: The file ended inside the `${word}` that starts on line ${line}.
+syntax.realtime_item: Expected `function` after `realtime`, found ${found}.
+syntax.block_fn: Found `function` inside the `${word}` that starts on line ${line}.
+syntax.block_item: Found ${found} inside the `${word}` that starts on line ${line}.
+syntax.local_const: `constant` declares constants at the top level, outside functions.
+syntax.statement: Expected a statement or `end`, found ${found}.
+syntax.foreign_loop: MotL has no `${name}` loop.
+syntax.foreign_switch: MotL has no `${name}` statement.
+syntax.foreign_const: MotL has no `${name}`.
+syntax.foreign_type: In MotL the type comes after the name, not before it.
+syntax.foreign_elif: MotL writes `${name}` as `else_if`.
+syntax.old_assign: MotL changes a variable with `set`, not `=`.
+syntax.after_builtin: Expected `(` after `${name}`, found ${found}.
+syntax.after_name: Expected `(` after `${name}`, found ${found}.
+syntax.after_dot: Expected a name after `.`, found ${found}.
+syntax.index: Expected an index after `at`, found ${found}.
+syntax.slice_to: Expected `until` in the slice, found ${found}.
+syntax.decl_name: Expected a name after `${kw}`, found ${found}.
+syntax.decl_colon: Expected `:` and a type after `${kw} ${name}`, found ${found}.
+syntax.decl_equals: Expected `=` and a starting value after `${kw} ${name}: ${type}`, found ${found}.
+syntax.decl_end: Expected `;` to end the declaration of `${name}`, found ${found}.
+syntax.set_target: Expected a variable after `set`, found ${found}.
+syntax.set_to: Expected `to` after `set ${name}`, found ${found}.
+syntax.discard_equals: Expected `=` after `_`, found ${found}.
+syntax.semicolon: Expected `;` to end the statement, found ${found}.
+syntax.call_end: Expected `;` after the call to `${name}`, found ${found}.
+syntax.together_call: Expected a call in the `together` block, found ${found}.
+syntax.together_end: Expected `;` after the call to `${name}`, found ${found}.
+syntax.cond_then: Expected `then` after the condition of `${kw}`, found ${found}.
+syntax.cond_do: Expected `do` after the condition of `while`, found ${found}.
+syntax.for_name: Expected a name after `for`, found ${found}.
+syntax.for_in: Expected `in` after `for ${name}`, found ${found}.
+syntax.for_range: Expected `until` in the range of `for ${name}`, found ${found}.
+syntax.for_do: Expected `do` after the range of `for ${name}`, found ${found}.
+syntax.match_open: Expected `when` after the value of `match`, found ${found}.
+syntax.arm_after: Expected `,` or `then` after the value in `when`, found ${found}.
+syntax.arm_as: Expected a name after `as`, found ${found}.
+syntax.arm_after_as: Expected `then` after the name, found ${found}.
+syntax.return: Expected `;` or a value after `return`, found ${found}.
+syntax.fail: Expected an error value after `fail`, found ${found}.
+syntax.value_paren: Expected a value, found `(`.
+syntax.argument: Expected an argument in the call to `${name}`, found ${found}.
+syntax.mode_value: Expected a variable after `${kw}`, found ${found}.
+syntax.mode_after_label: `${kw}` goes before the label, not after it.
+view_outside_header: `view` is written only in a function's header, not in a call or a `make`.
+view_outside_header.field: A struct's field takes no `view`.
+syntax.call_after: Expected `,` or `)` in the call to `${name}`, found ${found}.
+syntax.convert_to: Expected `to` after the value in `${kw}`, found ${found}.
+syntax.array_paren: Expected `(` after `array`, found ${found}.
+syntax.array_after: Expected `,` or `)` in the array, found ${found}.
+syntax.failure_outside: `failure` is only known inside an `otherwise` handler.
+syntax.make_name: Expected a struct's name after `make`, found ${found}.
+syntax.make_paren: Expected `(` after `make ${name}`, found ${found}.
+syntax.value: Expected a value, found ${found}.
+internal_error: The compiler found a bug in itself, at `${where}`.
