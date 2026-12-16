@@ -396,8 +396,9 @@ function first_unbounded
  end while
 end function
 
-// cycle_call, if the function call
-// names can reach caller again.
+// recursion.self or recursion.cycle,
+// if the function call names can reach
+// caller again.
 function cycle_at
   takes view source: program.source_part,
   view names: program.name_part,
