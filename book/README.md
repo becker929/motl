@@ -30,7 +30,7 @@ The code is in the stored form. It is 40 columns wide, with one space for each l
 6. [Structs, arrays and choices](06-structs.md): values put together, and copied, never shared.
 7. [Nothing and failure](07-failure.md): optionals, errors, handlers and `trap`.
 8. [Slices and proofs](08-slices.md): views of arrays, and why an index must be proven.
-9. Memory: regions, structs that hold slices, and lists.
+9. [Memory](09-memory.md): regions, lists, and structs that hold slices.
 10. Handles: files and other things closed exactly once.
 11. Packages, modules, tests and data files.
 12. Real time and threads.
