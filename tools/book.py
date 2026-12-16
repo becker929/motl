@@ -4,7 +4,8 @@
     python3 -I tools/book.py 02         # chapters whose file name contains 02
 
 A ```motl block that declares `function main` is a whole program. The
-reference interpreter (`motlc run`) runs it. If an ```output block follows
+reference interpreter (`motlc run`) runs it; one with a `together` block
+is compiled to C and run, since the interpreter has no threads. If an ```output block follows
 it, the run must print exactly that: standard output for a program that
 ends well; for one that doesn't, what it printed before it stopped, then
 the two error lines or the trap line it wrote to standard error. Every
@@ -50,13 +51,18 @@ def shown(done):
 
 
 def run(program):
-    """What a one-file program shows."""
+    """What a one-file program shows. The interpreter runs no threads, so a
+    program with a `together` block is compiled to C and run (tools/motl.py)."""
     with tempfile.TemporaryDirectory() as scratch:
         path = os.path.join(scratch, 'main.motl')
         with open(path, 'w') as f:
             f.write(program)
-        return shown(subprocess.run([MOTLC, 'run', path], capture_output=True,
-                                    text=True, timeout=60))
+        command = [MOTLC, 'run', path]
+        if re.search(r'^ *together$', program, re.M):
+            command = [sys.executable, '-I', os.path.join(ROOT, 'tools', 'motl.py'),
+                       'run', path]
+        return shown(subprocess.run(command, capture_output=True, text=True,
+                                    timeout=120))
 
 
 def write_package(files, folder):

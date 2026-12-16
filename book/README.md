@@ -33,7 +33,7 @@ The code is in the stored form. It is 40 columns wide, with one space for each l
 9. [Memory](09-memory.md): regions, lists, and structs that hold slices.
 10. [Handles](10-handles.md): files, tables and regions, each closed exactly once.
 11. [Packages](11-packages.md): modules, public names, tests, glossaries and data files.
-12. Real time and threads.
+12. [Threads and real time](12-threads.md): `together`, queues, and functions that never wait.
 13. Recursion and the stack.
 14. From MotL to C.
 15. A tour of the compiler written in MotL.
