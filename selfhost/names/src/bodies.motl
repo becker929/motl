@@ -200,7 +200,7 @@ function shadowing_other
   edit error: program.error_part,
   view place: nodes.token_id,
   view whole: u64
- let link: optional u64 =
+ let link: optional program.link =
    named.use_named(source, names,
    owner: source.module, name: whole);
  if is_some(value: link) then
@@ -217,7 +217,10 @@ function shadowing_other
   return;
  end otherwise
  let earlier: program.local =
-   locals.local_at(names, place: local);
+   names.locals at local otherwise
+  trap(
+    reason: "no local at the place found");
+ end otherwise
  let declared: lexer.token =
    program.token_at(source,
    place: earlier.name);
@@ -438,7 +441,10 @@ function returned
   return;
  end otherwise
  let held: program.local =
-   locals.local_at(names, place: local);
+   names.locals at local otherwise
+  trap(
+    reason: "no local at the place found");
+ end otherwise
  if values.is_edit_parameter(
    local: held) then
   return;

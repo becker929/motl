@@ -68,23 +68,6 @@ public function bring
  end otherwise
 end function
 
-// The local at place, or one named by
-// no token.
-public function local_at
-  takes view names: program.name_part,
-  view place: u64 returns program.local
- let found: program.local =
-   names.locals at place otherwise
-  return make program.local(
-    name: program.none_here,
-    kind: program.local_kind.fixed,
-    mode: lexer.keyword.view_word,
-    type: unknown_type(), read: true,
-    changed: true);
- end otherwise
- return found;
-end function
-
 // A type nothing is known of.
 public function unknown_type
   returns program.value_type
@@ -148,7 +131,9 @@ function same_local_name
   view index: u64, view name: u64,
   view error_name: bool returns bool
  let found: program.local =
-   local_at(names, place: index);
+   names.locals at index otherwise
+  trap(reason: "no local in reach");
+ end otherwise
  let is_error: bool =
    equal(found.kind,
    program.local_kind.error_value);

@@ -179,8 +179,7 @@ public function check_modules
    edit holding, edit holding_seen);
  mutable proven: program.proof_part =
    make program.proof_part(edit proofs,
-   edit kept,
-   handled_path: program.none_here,
+   edit kept, handled_path: none,
    index_handled: false);
  mutable walk: program.walk_part =
    make program.walk_part(edit handles,
@@ -203,9 +202,8 @@ public function check_modules
  mutable error: program.error_part =
    make program.error_part(
    problem: make program.error(
-   key: program.none_here, rank: 0,
-   line: 0, column: 0), edit values,
-   edit out);
+   key: none, rank: 0, line: 0,
+   column: 0), edit values, edit out);
  return run_checks(edit source,
    edit names, edit types, edit proven,
    edit walk, edit graph, edit output,

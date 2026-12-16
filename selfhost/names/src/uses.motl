@@ -426,17 +426,14 @@ function check_name
  let name: u64 =
    program.whole_token(source,
    place: found.close);
- let found_earlier: optional u64 =
+ let found_earlier: optional program.link =
    named.use_named(source, names,
    owner: source.module, name);
  if is_some(value: found_earlier) then
-  let earlier: u64 =
+  let link: program.link =
     found_earlier otherwise
    trap(reason: "no earlier use");
   end otherwise
-  let link: program.link =
-    named.link_at(names,
-    place: earlier);
   let line: lexer.token =
     program.token_at(source,
     place: link.first);
@@ -511,7 +508,7 @@ public function check_cycles
  for place in 0 until list_length(
    items: names.links) do
   let link: program.link =
-    named.link_at(names, place);
+    names.links at place;
   let found: search =
     search_from(names, link);
   if reaches(found,
@@ -557,7 +554,7 @@ function visit
  for place in 0 until list_length(
    items: names.links) do
   let link: program.link =
-    named.link_at(names, place);
+    names.links at place;
   let own: bool =
     equal(link.module, origin);
   let reached: bool =
@@ -694,7 +691,7 @@ public function check_mentions
  for place in 0 until list_length(
    items: names.links) do
   let link: program.link =
-    named.link_at(names, place);
+    names.links at place;
   set source.module to link.module;
   if not(
     is_mentioned(source,

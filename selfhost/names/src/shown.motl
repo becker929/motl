@@ -214,7 +214,10 @@ function put_data
   view type: program.value_type
  let owner_choice: u64 =
    choice_of_variant(source, names,
-   type);
+   type) otherwise
+  trap(
+    reason: "a variant of no choice");
+ end otherwise
  put_item(source, names, edit error,
    place: owner_choice);
  errors.put_bytes(edit error,
@@ -240,7 +243,7 @@ public function choice_of_variant
   takes view source: program.source_part,
   view names: program.name_part,
   view type: program.value_type
-  returns u64
+  returns optional u64
  let own: program.range =
    named.items_of(names,
    owner: type.module);
@@ -250,10 +253,10 @@ public function choice_of_variant
     program.item_at(names, place);
   if holds_variant(source, found,
     variant: type.node) then
-   return place;
+   return some place;
   end if
  end for
- return program.none_here;
+ return none;
 end function
 
 // Whether item found is a choice with
@@ -298,69 +301,64 @@ public function put_owner
  if equal(owner, source.module) then
   return;
  end if
- let link: u64 =
-   first_link(source, names, owner);
- if not_equal(link,
-   program.none_here) then
-  let found: program.link =
-    named.link_at(names, place: link);
-  let run: program.range =
-    program.bytes_at(source,
-    place: found.name);
-  errors.put_run_bytes(source,
-    edit error, run);
+ let found: program.link =
+   first_link(source, names,
+   owner) otherwise
+  put_last_part(source, edit error,
+    owner);
   errors.put_bytes(edit error,
     bytes: ".");
   return;
- end if
- put_last_part(source, edit error,
-   owner);
+ end otherwise
+ let run: program.range =
+   program.bytes_at(source,
+   place: found.name);
+ errors.put_run_bytes(source,
+   edit error, run);
  errors.put_bytes(edit error,
    bytes: ".");
 end function
 
 // The `use` line of the module being
 // checked that means owner, the first
-// by name, or none_here.
+// by name, if there is one.
 function first_link
   takes view source: program.source_part,
   view names: program.name_part,
-  view owner: u64 returns u64
- mutable best: u64 = program.none_here;
+  view owner: u64
+  returns optional program.link
+ mutable best: optional program.link =
+   none;
  for place in 0 until list_length(
    items: names.links) do
   let found: program.link =
-    named.link_at(names, place);
+    names.links at place;
   let own_link: bool =
     equal(found.module, source.module);
   let to_owner: bool =
     equal(found.target, owner);
   let earlier: bool =
-    earlier_name(source, names, place,
+    earlier_name(source, one: found,
     best);
   if and(own_link,
     and(to_owner, earlier)) then
-   set best to place;
+   set best to some found;
   end if
  end for
  return best;
 end function
 
-// Whether link place's name comes
-// before link best's, or there is no
-// best yet.
+// Whether link one's name comes before
+// link best's, or there is no best yet.
 function earlier_name
   takes view source: program.source_part,
-  view names: program.name_part,
-  view place: u64, view best: u64
+  view one: program.link,
+  view best: optional program.link
   returns bool
- if equal(best, program.none_here) then
-  return true;
- end if
- let one: program.link =
-   named.link_at(names, place);
  let other: program.link =
-   named.link_at(names, place: best);
+   best otherwise
+  return true;
+ end otherwise
  let left: program.range =
    program.bytes_at(source,
    place: one.name);

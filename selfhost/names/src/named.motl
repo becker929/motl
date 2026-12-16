@@ -164,13 +164,11 @@ public function used_module
   takes view source: program.source_part,
   view names: program.name_part,
   view name: u64 returns optional u64
- let link: u64 =
+ let found: program.link =
    use_named(source, names,
    owner: source.module, name) otherwise
   return none;
  end otherwise
- let found: program.link =
-   link_at(names, place: link);
  return some found.target;
 end function
 
@@ -181,32 +179,18 @@ public function use_named
   takes view source: program.source_part,
   view names: program.name_part,
   view owner: u64, view name: u64
-  returns optional u64
+  returns optional program.link
  for place in 0 until list_length(
    items: names.links) do
   let found: program.link =
-    link_at(names, place);
+    names.links at place;
   if and(equal(found.module, owner),
     program.same_name(source, one: name,
     other: found.name)) then
-   return some place;
+   return some found;
   end if
  end for
  return none;
-end function
-
-// The `use` line at place, or one that
-// means no module.
-public function link_at
-  takes view names: program.name_part,
-  view place: u64 returns program.link
- let found: program.link =
-   names.links at place otherwise
-  return make program.link(
-    module: program.none_here, first: 0,
-    name: 0, target: program.none_here);
- end otherwise
- return found;
 end function
 
 // The item at place, as a node of its

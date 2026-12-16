@@ -112,13 +112,11 @@ public function type_item
   end otherwise
   return only_type(names, place: own);
  end if
- let link: u64 =
+ let used: program.link =
    named.use_named(source, names, owner,
    name: start) otherwise
   return none;
  end otherwise
- let used: program.link =
-   named.link_at(names, place: link);
  let name: u64 =
    named.token_in(source, owner,
    place: found.name);

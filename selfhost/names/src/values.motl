@@ -127,7 +127,9 @@ function path_value
  rows.print_local(source, names,
    name: root, place: local);
  let held: program.local =
-   locals.local_at(names, place: local);
+   names.locals at local otherwise
+  trap(reason: "no visible local");
+ end otherwise
  return parts(source, edit names,
    edit error, first: found.first,
    type: held.type);
@@ -920,7 +922,9 @@ public function target_of
    edit error, root: local,
    place: found.start);
  let held: program.local =
-   locals.local_at(names, place: local);
+   names.locals at local otherwise
+  trap(reason: "no visible local");
+ end otherwise
  if can_change(source, names,
    edit error, found, held) then
   views.changed(source, names,
@@ -1456,7 +1460,9 @@ function changes
   return;
  end otherwise
  let held: program.local =
-   locals.local_at(names, place: local);
+   names.locals at local otherwise
+  trap(reason: "no visible local");
+ end otherwise
  if not(
    changeable(source, held, mode,
    value)) then

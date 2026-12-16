@@ -27,7 +27,9 @@ public function declared
   view found: nodes.node,
   view local: u64
  let held: program.local =
-   locals.local_at(names, place: local);
+   names.locals at local otherwise
+  trap(reason: "no local declared");
+ end otherwise
  let type_node: nodes.node =
    program.node_of(source,
    place: found.first);
@@ -256,7 +258,10 @@ function holds_elements
   return false;
  end otherwise
  let held: program.local =
-   locals.local_at(names, place: root);
+   names.locals at root otherwise
+  trap(
+    reason: "no local at the place found");
+ end otherwise
  mutable type: program.value_type =
    held.type;
  mutable part: nodes.node_id =
@@ -366,7 +371,10 @@ public function changed
  held_root(source, names, edit error,
    root, place: found.start);
  let held: program.local =
-   locals.local_at(names, place: root);
+   names.locals at root otherwise
+  trap(
+    reason: "no local at the place found");
+ end otherwise
  field_change(source, names, edit error,
    held, found, whole_set);
 end function
@@ -387,8 +395,10 @@ public function check_lent
   return;
  end otherwise
  let holding: program.local =
-   locals.local_at(names,
-   place: holder);
+   names.locals at holder otherwise
+  trap(
+    reason: "no local at the place found");
+ end otherwise
  errors.clear(edit error);
  errors.put_token(source, edit error,
    name: "name", place);
@@ -418,8 +428,10 @@ function held_root
   return;
  end otherwise
  let holding: program.local =
-   locals.local_at(names,
-   place: holder);
+   names.locals at holder otherwise
+  trap(
+    reason: "no local at the place found");
+ end otherwise
  errors.clear(edit error);
  errors.put_token(source, edit error,
    name: "name", place);

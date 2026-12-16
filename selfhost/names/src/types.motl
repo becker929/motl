@@ -289,7 +289,7 @@ function qualified
  let module_name: u64 =
    program.whole_token(source,
    place: found.start);
- let link: u64 =
+ let used: program.link =
    named.use_named(source, names,
    owner: source.module,
    name: module_name) otherwise
@@ -302,8 +302,6 @@ function qualified
     place: found.start);
   return found_type.unknown;
  end otherwise
- let used: program.link =
-   named.link_at(names, place: link);
  let name: u64 =
    program.whole_token(source,
    place: found.name);

@@ -151,8 +151,9 @@ function suggest_local
    items: names.reach) do
   let local: u64 = names.reach at index;
   let found: program.local =
-    locals.local_at(names,
-    place: local);
+    names.locals at local otherwise
+   trap(reason: "no local in reach");
+  end otherwise
   let name: program.range =
     program.bytes_at(source,
     place: found.name);

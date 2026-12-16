@@ -758,7 +758,7 @@ function check_setting
  if not_equal(given.next,
    nodes.no_node) then
   set proven.handled_path to
-    convert target.start to u64;
+    some target.start;
   set proven.index_handled to false;
  end if
  let type: u64 =
@@ -767,8 +767,7 @@ function check_setting
    found: target);
  let target_takes: bool =
    proven.index_handled;
- set proven.handled_path to
-   program.none_here;
+ set proven.handled_path to none;
  set proven.index_handled to false;
  results.check_target(source, names,
    edit types, edit error,
@@ -1298,7 +1297,7 @@ function check_handled
  if or(value_handled, not(checked)) then
   if value_handled then
    set proven.handled_path to
-     convert found.start to u64;
+     some found.start;
    set proven.index_handled to false;
   end if
   let type: u64 =
@@ -1307,8 +1306,7 @@ function check_handled
     node: value, expected);
   let index_takes: bool =
     proven.index_handled;
-  set proven.handled_path to
-    program.none_here;
+  set proven.handled_path to none;
   set proven.index_handled to false;
   if value_handled then
    values.keep_handler(source,

@@ -1330,14 +1330,14 @@ function named_root
  let item: u64 =
    named.own_item(source, names,
    name: root) otherwise
-  let link: u64 =
+  let used: program.link =
     named.use_named(source, names,
     owner: source.module,
     name: root) otherwise
    return built_in_root(source, root);
   end otherwise
   return used_root(source, names,
-    edit types, found, link);
+    edit types, found, used);
  end otherwise
  return item_root(source, names,
    edit types, item, count: 0);
@@ -1420,16 +1420,15 @@ function item_root
 end function
 
 // A root that names a module the module
-// being checked uses at link: its
-// first part names the item.
+// being checked uses, by its `use` line
+// used: its first part names the item.
 function used_root
   takes view source: program.source_part,
   view names: program.name_part,
   edit types: program.type_part,
-  view found: nodes.node, view link: u64
+  view found: nodes.node,
+  view used: program.link
   returns program.range
- let used: program.link =
-   named.link_at(names, place: link);
  let part: nodes.node =
    program.node_of(source,
    place: found.first);
@@ -1865,8 +1864,8 @@ function check_index
    only_fields(source,
    first: found.next);
  let handled: bool =
-   equal(proven.handled_path,
-   convert path.start to u64);
+   proofs.is_handled(proven,
+   first: path.start);
  if and(last, handled) then
   set proven.index_handled to true;
   return;

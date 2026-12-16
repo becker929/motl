@@ -127,10 +127,10 @@ end struct
 // The first error found so far in a
 // statement: its line in texts.messages
 // and
-// rank, and where it is. key is
-// none_here when there is none.
+// rank, and where it is. key is none
+// when there is none.
 public struct error
- key: u64
+ key: optional u64
  rank: u64
  line: u64
  column: u64
@@ -565,12 +565,13 @@ end struct
 
 // The proofs: those known, innermost
 // last; those a `let` keeps for later;
-// the path a handler covers, and
+// the first token of the path a
+// handler covers, if one does, and
 // whether its index is handled.
 public struct proof_part
  edit proofs: list of proof
  edit kept: list of kept_proof
- handled_path: u64
+ handled_path: optional nodes.token_id
  index_handled: bool
 end struct
 
