@@ -6,9 +6,9 @@
 // walking each function's tree, in the
 // order motlc checks them; whether one
 // leads back is a search of the graph
-// of calls, kept in check.node_types,
-// which the types fill again before
-// they print the table.
+// of calls, kept in the checker's
+// call_numbers, call_starts, calls,
+// call_flags and call_stack.
 use front.lexer;
 use front.nodes;
 use names.errors;
@@ -26,22 +26,6 @@ use values;
 // corpus/run/v13_nesting_* programs.
 constant tree_depth: u64 = 603;
 
-// Where the graph lies in
-// check.node_types: for each item, its
-// function's number or none_here; then
-// for each function, where its calls
-// start; then the calls; then a flag
-// for each function, and a stack.
-struct graph
- items: u64
- functions: u64
- starts: u64
- calls: u64
- flags: u64
- stack: u64
- end_place: u64
-end struct
-
 // Step 10: an error at the first call
 // that leads back to a function that
 // doesn't say `recurses`, else at the
@@ -52,14 +36,8 @@ public function check_cycles
   fails program.name_error
  values.typed_back_to(edit check,
    kept: 0);
- let found: graph = layout(edit check);
- if greater(found.end_place,
-   length(
-   values: check.node_types)) then
-  return;
- end if
- number_functions(edit check, found);
- fill_calls(edit check, found);
+ number_functions(edit check);
+ fill_calls(edit check);
  for module in 0 until check.module_count
    do
   set check.module to module;
@@ -76,9 +54,9 @@ public function check_cycles
      let item_node: nodes.node =
        program.node_of(edit check,
        place: item.node);
-     first_unbounded(edit check, found,
+     first_unbounded(edit check,
        caller: function_of(edit check,
-       found, item: place), item_node,
+       item: place), item_node,
        node: item.node) otherwise fail;
     end if
    end if
@@ -97,10 +75,10 @@ public function check_cycles
      nodes.node_kind.function_item) then
     if has_depth(edit check, item) then
      let function_place: u64 =
-       function_of(edit check, found,
+       function_of(edit check,
        item: place);
      if not(
-       in_cycle(edit check, found,
+       in_cycle(edit check,
        function_place)) then
       unneeded(edit check,
         item) otherwise fail;
@@ -111,94 +89,71 @@ public function check_cycles
  end for
 end function
 
-// Where each part of the graph lies.
-function layout
-  takes edit check: program.checker
-  returns graph
- mutable functions: u64 = 0;
- for place in 0 until list_length(
-   items: check.items) do
-  let item: program.item =
-    program.item_at(edit check, place);
-  if equal(item.kind,
-    nodes.node_kind.function_item) then
-   set functions to add(functions, 1);
-  end if
- end for
- let starts: u64 =
-   list_length(items: check.items);
- let call_list: u64 =
-   add(starts, add(functions, 1));
- let flags: u64 = call_list;
- return make graph(
-   items: list_length(
-   items: check.items), functions,
-   starts, calls: call_list, flags,
-   stack: flags, end_place: flags);
-end function
-
-// Numbers each function, in item order.
+// Numbers each function, in item order:
+// call_numbers holds each item's
+// function number, if it is a
+// function.
 function number_functions
-  takes edit check: program.checker,
-  view found: graph
+  takes edit check: program.checker
+ list_shorten(
+   edit items: check.call_numbers,
+   length: 0);
  mutable count: u64 = 0;
- for place in 0 until found.items do
+ let items: u64 =
+   list_length(items: check.items);
+ for place in 0 until items do
   let item: program.item =
     program.item_at(edit check, place);
-  mutable value: u64 = store.none_here;
+  mutable value: optional u64 = none;
   if equal(item.kind,
     nodes.node_kind.function_item) then
-   set value to count;
+   set value to some count;
    set count to add(count, 1);
   end if
-  put(edit check, place, value);
+  list_add(
+    edit items: check.call_numbers,
+    value) otherwise
+   trap(
+     reason: "no memory for the call graph");
+  end otherwise
  end for
 end function
 
-// Keeps value at place of
-// check.node_types.
-function put
-  takes edit check: program.checker,
-  view place: u64, view value: u64
- set check.node_types at place to
-   value otherwise
-  trap(
-    reason: "the node types have no such node");
- end otherwise
-end function
-
-// The value at place of
-// check.node_types.
-function got
-  takes edit check: program.checker,
-  view place: u64 returns u64
- let value: u64 =
-   check.node_types at place otherwise
-  return store.none_here;
- end otherwise
- return value;
-end function
-
-// The number of the function item
-// place, or none_here.
+// The number of the function item.
 function function_of
   takes edit check: program.checker,
-  view found: graph, view item: u64
-  returns u64
- if not(less(item, found.items)) then
-  return store.none_here;
+  view item: u64 returns u64
+ if not(
+   less(item,
+   list_length(
+   items: check.call_numbers))) then
+  trap(
+    reason: "the call graph has no such item");
  end if
- return got(edit check, place: item);
+ let found_place: optional u64 =
+   check.call_numbers at item;
+ let place: u64 = found_place otherwise
+  trap(
+    reason: "the item is not a function");
+ end otherwise
+ return place;
 end function
 
 // Each function's calls of functions,
-// in its tree's order, after where
-// each function's start.
+// in its tree's order, in calls; and
+// where each function's calls start,
+// in call_starts, and where the last
+// one's end.
 function fill_calls
-  takes edit check: program.checker,
-  view found: graph
- mutable next: u64 = found.calls;
- mutable function_place: u64 = 0;
+  takes edit check: program.checker
+ list_shorten(
+   edit items: check.call_starts,
+   length: 0);
+ list_shorten(edit items: check.calls,
+   length: 0);
+ list_shorten(
+   edit items: check.call_flags,
+   length: 0);
  for module in 0 until check.module_count
    do
   set check.module to module;
@@ -210,33 +165,43 @@ function fill_calls
      program.item_at(edit check, place);
    if equal(item.kind,
      nodes.node_kind.function_item) then
-    put(edit check,
-      place: add(found.starts,
-      function_place), value: next);
-    set next to add_calls(edit check,
-      node: item.node, next);
-    set function_place to
-      add(function_place, 1);
+    start_calls(edit check);
+    add_calls(edit check,
+      node: item.node);
    end if
   end for
  end for
- put(edit check,
-   place: add(found.starts,
-   function_place), value: next);
+ start_calls(edit check);
+end function
+
+// Notes where the calls of the next
+// function start, after those listed,
+// and gives it a flag.
+function start_calls
+  takes edit check: program.checker
+ let next: u64 =
+   list_length(items: check.calls);
+ list_add(edit items: check.call_starts,
+   value: next) otherwise
+  trap(
+    reason: "no memory for the call graph");
+ end otherwise
+ list_add(edit items: check.call_flags,
+   value: false) otherwise
+  trap(
+    reason: "no memory for the call graph");
+ end otherwise
 end function
 
 // Lists the functions the tree at node
-// calls caller next on: where the list
-// ends.
+// calls.
 function add_calls
   takes edit check: program.checker,
-  view node: nodes.node_id,
-  view next: u64 returns u64
+  view node: nodes.node_id
   recurses tree_depth
  let found: nodes.node =
    program.node_of(edit check,
    place: node);
- mutable after: u64 = next;
  if equal(found.kind,
    nodes.node_kind.call) then
   let callee: u64 =
@@ -244,28 +209,25 @@ function add_calls
   if not_equal(callee,
     store.none_here) then
    let function_place: u64 =
-     got(edit check, place: callee);
-   if less(after,
-     length(
-     values: check.node_types)) then
-    put(edit check, place: after,
-      value: function_place);
-   end if
-   set after to add(after, 1);
+     function_of(edit check,
+     item: callee);
+   list_add(edit items: check.calls,
+     value: function_place) otherwise
+    trap(
+      reason: "no memory for the call graph");
+   end otherwise
   end if
  end if
  mutable child: nodes.node_id =
    found.first;
  while not_equal(child,
    nodes.no_node) do
-  set after to add_calls(edit check,
-    node: child, next: after);
+  add_calls(edit check, node: child);
   let here: nodes.node =
     program.node_of(edit check,
     place: child);
   set child to here.next;
  end while
- return after;
 end function
 
 // The function item a call names, or
@@ -383,7 +345,7 @@ end function
 // leads back to from.
 function first_unbounded
   takes edit check: program.checker,
-  view found: graph, view caller: u64,
+  view caller: u64,
   view item_node: nodes.node,
   view node: nodes.node_id
   fails program.name_error
@@ -398,8 +360,9 @@ function first_unbounded
   if not_equal(callee,
     store.none_here) then
    let callee_number: u64 =
-     got(edit check, place: callee);
-   if reaches(edit check, found,
+     function_of(edit check,
+     item: callee);
+   if reaches(edit check,
      start: callee_number,
      goal: caller) then
     report_cycle(edit check, item_node,
@@ -412,8 +375,8 @@ function first_unbounded
    here.first;
  while not_equal(child,
    nodes.no_node) do
-  first_unbounded(edit check, found,
-    caller, item_node,
+  first_unbounded(edit check, caller,
+    item_node,
     node: child) otherwise fail;
   let next: nodes.node =
     program.node_of(edit check,
@@ -490,19 +453,21 @@ end function
 // to it.
 function in_cycle
   takes edit check: program.checker,
-  view found: graph,
   view function_place: u64 returns bool
  let first: u64 =
-   got(edit check,
-   place: add(found.starts,
-   function_place));
+   call_start(edit check,
+   function_place);
  let last: u64 =
-   got(edit check,
-   place: add(found.starts,
-   add(function_place, 1)));
+   call_start(edit check,
+   function_place: add(function_place,
+   1));
  for place in first until last do
-  if reaches(edit check, found,
-    start: got(edit check, place),
+  let start: u64 =
+    check.calls at place otherwise
+   trap(
+     reason: "the call graph has no such call");
+  end otherwise
+  if reaches(edit check, start,
     goal: function_place) then
    return true;
   end if
@@ -510,64 +475,103 @@ function in_cycle
  return false;
 end function
 
+// Where the calls of function number
+// function_place start, or the last
+// one's end.
+function call_start
+  takes edit check: program.checker,
+  view function_place: u64 returns u64
+ let first: u64 =
+   check.call_starts at function_place otherwise
+  trap(
+    reason: "the call graph has no such function");
+ end otherwise
+ return first;
+end function
+
 // Whether function goal can be reached
-// caller function start along the
-// calls.
+// from function start along the calls:
+// a search with a flag for each
+// function met, and a stack of those
+// to go on from.
 function reaches
   takes edit check: program.checker,
-  view found: graph, view start: u64,
-  view goal: u64 returns bool
- let calls_end: u64 =
-   got(edit check,
-   place: add(found.starts,
-   found.functions));
- let flags: u64 = calls_end;
- let stack: u64 =
-   add(flags, found.functions);
- if greater(add(stack, found.functions),
-   length(
-   values: check.node_types)) then
-  return false;
- end if
- for place in 0 until found.functions do
-  put(edit check,
-    place: add(flags, place), value: 0);
+  view start: u64, view goal: u64
+  returns bool
+ let functions: u64 =
+   subtract(
+   list_length(
+   items: check.call_starts), 1);
+ for place in 0 until functions do
+  set check.call_flags at place to
+    false otherwise
+   trap(
+     reason: "the call graph has no such function");
+  end otherwise
  end for
- put(edit check, place: stack,
-   value: start);
- put(edit check,
-   place: add(flags, start), value: 1);
- mutable size: u64 = 1;
- while greater(size, 0) do
-  set size to subtract(size, 1);
+ list_shorten(
+   edit items: check.call_stack,
+   length: 0);
+ visit(edit check,
+   function_place: start);
+ while greater(
+   list_length(items: check.call_stack),
+   0) do
+  let top: u64 =
+    subtract(
+    list_length(
+    items: check.call_stack), 1);
   let here: u64 =
-    got(edit check,
-    place: add(stack, size));
+    check.call_stack at top otherwise
+   trap(
+     reason: "the call stack has no top");
+  end otherwise
+  list_shorten(
+    edit items: check.call_stack,
+    length: top);
   if equal(here, goal) then
    return true;
   end if
   let first: u64 =
-    got(edit check,
-    place: add(found.starts, here));
+    call_start(edit check,
+    function_place: here);
   let last: u64 =
-    got(edit check,
-    place: add(found.starts,
-    add(here, 1)));
+    call_start(edit check,
+    function_place: add(here, 1));
   for place in first until last do
    let next: u64 =
-     got(edit check, place);
-   if equal(
-     got(edit check,
-     place: add(flags, next)), 0) then
-    put(edit check,
-      place: add(flags, next),
-      value: 1);
-    put(edit check,
-      place: add(stack, size),
-      value: next);
-    set size to add(size, 1);
-   end if
+     check.calls at place otherwise
+    trap(
+      reason: "the call graph has no such call");
+   end otherwise
+   visit(edit check,
+     function_place: next);
   end for
  end while
  return false;
+end function
+
+// Flags function number function_place
+// as seen and puts it on the stack, if
+// it wasn't seen before.
+function visit
+  takes edit check: program.checker,
+  view function_place: u64
+ let seen: bool =
+   check.call_flags at function_place otherwise
+  trap(
+    reason: "the call graph has no such function");
+ end otherwise
+ if seen then
+  return;
+ end if
+ set check.call_flags at function_place to true otherwise
+  trap(
+    reason: "the call graph has no such function");
+ end otherwise
+ list_add(edit items: check.call_stack,
+   value: function_place) otherwise
+  trap(
+    reason: "no memory for the call graph");
+ end otherwise
 end function

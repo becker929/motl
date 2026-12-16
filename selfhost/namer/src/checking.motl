@@ -84,6 +84,16 @@ public function check_modules
    list_create(edit memory);
  mutable kept: list of program.kept_proof =
    list_create(edit memory);
+ mutable call_numbers: list of optional u64 =
+   list_create(edit memory);
+ mutable call_starts: list of u64 =
+   list_create(edit memory);
+ mutable calls: list of u64 =
+   list_create(edit memory);
+ mutable call_flags: list of bool =
+   list_create(edit memory);
+ mutable call_stack: list of u64 =
+   list_create(edit memory);
  mutable walk: slice of u64 =
    region_take(edit memory,
    count: multiply(room, 8)) otherwise
@@ -145,7 +155,10 @@ public function check_modules
    runs(read)), constant_value: false,
    edit proofs, edit kept,
    handled_path: program.none_here,
-   index_handled: false, edit walk,
+   index_handled: false,
+   edit call_numbers, edit call_starts,
+   edit calls, edit call_flags,
+   edit call_stack, edit walk,
    walk_top: 0, edit slice_roots,
    root_count: 0, edit type_text,
    edit top_text, edit body_text,

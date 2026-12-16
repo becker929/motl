@@ -414,6 +414,11 @@ public struct checker
  edit kept: list of kept_proof
  handled_path: u64
  index_handled: bool
+ edit call_numbers: list of optional u64
+ edit call_starts: list of u64
+ edit calls: list of u64
+ edit call_flags: list of bool
+ edit call_stack: list of u64
  edit walk: slice of u64
  walk_top: u64
  edit slice_roots: slice of u64
