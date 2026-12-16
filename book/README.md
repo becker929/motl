@@ -26,7 +26,7 @@ The code is in the stored form. It is 40 columns wide, with one space for each l
 2. [Names are words](02-words.md): the lexicon, and why `cnt` is not a name.
 3. [Values](03-values.md): numbers, operations written as calls, and what overflow does.
 4. [Functions and modes](04-functions.md): `view`, `edit` and `sink`.
-5. Flow: `if`, loops and `match`.
+5. [Flow](05-flow.md): `if`, loops and `match`.
 6. Structs, arrays and choices.
 7. Nothing and failure: optionals, errors, handlers and `trap`.
 8. Slices and proofs: why an index must be proven.
