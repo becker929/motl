@@ -118,6 +118,8 @@ function path_value
    locals.visible(check, name: root);
  if not_equal(local,
    program.none_here) then
+  views.check_lent(edit check,
+    root: local, place: found.start);
   locals.mark_read(edit check,
     place: local);
   rows.print_local(check, name: root,
@@ -806,6 +808,8 @@ public function target_of
   quiet(edit check, first: found.first);
   return locals.unknown_type();
  end if
+ views.check_lent(edit check,
+   root: local, place: found.start);
  let held: program.local =
    locals.local_at(check, place: local);
  if can_change(edit check, found,

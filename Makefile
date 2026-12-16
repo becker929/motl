@@ -1,7 +1,7 @@
 # MotL: the Rust compiler, one corpus, the runtime, the IDE.
 # C and OCaml were frozen at v0.2 and live in git history (ROADMAP.md, phase 2).
 
-.PHONY: all rust rust-target rust-check check check-steps selfhost-fmt selfhost-front selfhost-names selfhost-types test-long test-long-steps test fuzz-rust fuzz-interp kernel threads threads-tsan audio audio-device play stop lexicon wasm check-wasm profile-test
+.PHONY: all rust rust-target rust-check check check-steps selfhost-fmt selfhost-front selfhost-names selfhost-types selfhost-proofs selfhost-c selfhost-fixed-point test-long test-long-steps test fuzz-rust fuzz-interp kernel threads threads-tsan audio audio-device play stop lexicon wasm check-wasm profile-test
 
 all: rust
 
@@ -87,6 +87,26 @@ selfhost-names: rust
 # check-steps.
 selfhost-types: rust
 	python3 -I tools/selfhost_types.py
+
+# The proofs written in MotL (selfhost/types), through motlnames --check,
+# against the hidden `motlc check`: the first error of a build, on every
+# program, package and mutated copy; every `.err` file of the corpus is
+# the gate. About a minute with its build, so not in check-steps.
+selfhost-proofs: rust
+	python3 -I tools/selfhost_proofs.py
+
+# The C emitter written in MotL (selfhost/emit), through motlnames --c
+# and --c-test, against motlc's C, byte for byte: every program of
+# corpus/run and corpus/trap and every program package, and every test
+# file and package's tests.
+selfhost-c: rust
+	python3 -I tools/selfhost_c.py
+
+# Stage 6, the fixed point: motlnames compiles itself, and the C the
+# compiler it builds writes for itself is the C it wrote, byte for byte
+# (and Rust's). About a minute and a half.
+selfhost-fixed-point: rust
+	python3 -I tools/selfhost_fixed_point.py
 
 # The long tier: the unit tests marked #[ignore] and 20,000 more fuzz cases.
 test-long-steps: all

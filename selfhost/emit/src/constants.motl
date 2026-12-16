@@ -1,0 +1,370 @@
+// constants: a constant's value as C
+// writes it, as rust/src/emitter.rs
+// `const_init` does: a literal, a
+// truth, a variant's place, the bytes
+// of `bytes_of`, an array or a struct
+// of those; anything else `0`.
+use front.lexer;
+use front.nodes;
+use names.named;
+use names.program;
+use types.store;
+use types.values;
+use types.written;
+use c_types;
+use operands;
+use writing;
+
+// How deep a constant's value goes.
+constant initial_depth: u64 = 201;
+
+// Adds the value at node of a constant
+// of type to the scratch part.
+public function put_initial
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view node: nodes.node_id,
+  view type: u64 recurses initial_depth
+ let where: writing.part =
+   writing.part.scratch_part;
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ match found.kind
+  when nodes.node_kind.integer,
+    nodes.node_kind.float then
+   operands.put_operand_in(edit check,
+     edit out, where,
+     found: make operands.operand(
+     kind: operands.operand_kind.literal_operand,
+     count: 0,
+     place: convert node to u64, type));
+  when nodes.node_kind.truth then
+   let token: lexer.token =
+     program.token_of(check,
+     place: found.start);
+   if equal(token.word,
+     lexer.keyword.true_word) then
+    writing.put(edit check, edit out,
+      where, bytes: "true");
+   else
+    writing.put(edit check, edit out,
+      where, bytes: "false");
+   end if
+  when nodes.node_kind.path then
+   if c_types.has_data(check, type) then
+    let named_one: program.range =
+      operands.named_variant(check,
+      found);
+    put_variant_initial(edit check,
+      edit out, item: named_one.first,
+      ordinal: named_one.last,
+      first: nodes.no_node);
+   else
+    put_variant(edit check, edit out,
+      found);
+   end if
+  when nodes.node_kind.array_value then
+   writing.put(edit check, edit out,
+     where, bytes: "{{ ");
+   let element: u64 =
+     store.element_of(check, type);
+   mutable value: nodes.node_id =
+     found.first;
+   while not_equal(value,
+     nodes.no_node) do
+    let here: nodes.node =
+      program.node_of(check,
+      place: value);
+    put_initial(edit check, edit out,
+      node: value, type: element);
+    if not_equal(here.next,
+      nodes.no_node) then
+     writing.put(edit check, edit out,
+       where, bytes: ", ");
+    end if
+    set value to here.next;
+   end while
+   writing.put(edit check, edit out,
+     where, bytes: " }}");
+  when nodes.node_kind.call then
+   put_call_value(edit check, edit out,
+     found, node, type);
+  else
+   writing.put(edit check, edit out,
+     where, bytes: "0");
+ end match
+end function
+
+// A path in a constant: a variant of a
+// choice with no data, else `0`.
+function put_variant
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node
+ let where: writing.part =
+   writing.part.scratch_part;
+ let spot: u64 =
+   program.whole_token(check,
+   place: found.start);
+ let item: u64 =
+   named.own_item(check, name: spot);
+ let is_choice: bool =
+   and(not_equal(item, store.none_here),
+   not_equal(found.first,
+   nodes.no_node));
+ if not(is_choice) then
+  writing.put(edit check, edit out,
+    where, bytes: "0");
+  return;
+ end if
+ let named_item: program.item =
+   program.item_at(check, place: item);
+ if not_equal(named_item.kind,
+   nodes.node_kind.choice_item) then
+  writing.put(edit check, edit out,
+    where, bytes: "0");
+  return;
+ end if
+ let part: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ writing.put(edit check, edit out,
+   where, bytes: "UINT32_C(");
+ writing.put_number(edit check,
+   edit out, where,
+   value: operands.variant_place(check,
+   item,
+   name: program.whole_token(check,
+   place: part.start)));
+ writing.put(edit check, edit out,
+   where, bytes: ")");
+end function
+
+// A call in a constant: `negate` of a
+// literal, `bytes_of` a string, or a
+// struct made of constant values.
+function put_call_value
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view found: nodes.node,
+  view node: nodes.node_id,
+  view type: u64 recurses initial_depth
+ let where: writing.part =
+   writing.part.scratch_part;
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ let spot: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ if operands.word_is(check, place: spot,
+   word: "negate") then
+  operands.put_operand_in(edit check,
+    edit out, where,
+    found: make operands.operand(
+    kind: operands.operand_kind.literal_operand,
+    count: 0,
+    place: convert node to u64, type));
+  return;
+ end if
+ if operands.word_is(check, place: spot,
+   word: "bytes_of") then
+  let argument: nodes.node =
+    program.node_of(check,
+    place: callee.next);
+  let text: nodes.node =
+    program.node_of(check,
+    place: argument.first);
+  if not_equal(text.kind,
+    nodes.node_kind.string) then
+   writing.put(edit check, edit out,
+     where, bytes: "{0}");
+   return;
+  end if
+  writing.put(edit check, edit out,
+    where, bytes: "{{ ");
+  writing.put_string_bytes(edit check,
+    edit out, where,
+    place: program.whole_token(check,
+    place: text.start));
+  writing.put(edit check, edit out,
+    where, bytes: " }}");
+  return;
+ end if
+ if store.is_form(check, type,
+   form: program.type_form.choice_form)
+   then
+  let named_one: program.range =
+    operands.named_variant(check,
+    found: callee);
+  put_variant_initial(edit check,
+    edit out, item: named_one.first,
+    ordinal: named_one.last,
+    first: callee.next);
+  return;
+ end if
+ if equal(type, store.message_type) then
+  writing.put(edit check, edit out,
+    where, bytes: "{ ");
+  mutable argument: nodes.node_id =
+    callee.next;
+  while not_equal(argument,
+    nodes.no_node) do
+   let here: nodes.node =
+     program.node_of(check,
+     place: argument);
+   put_initial(edit check, edit out,
+     node: here.first,
+     type: store.u8_type);
+   if not_equal(here.next,
+     nodes.no_node) then
+    writing.put(edit check, edit out,
+      where, bytes: ", ");
+   end if
+   set argument to here.next;
+  end while
+  writing.put(edit check, edit out,
+    where, bytes: " }");
+  return;
+ end if
+ if not(
+   c_types.is_own_struct(check,
+   type)) then
+  writing.miss(edit out,
+    what: writing.gap.value_gap, spot);
+  return;
+ end if
+ let start: program.range =
+   written.first_field(check, type);
+ mutable field: nodes.node_id =
+   truncate start.last to nodes.node_id;
+ mutable argument: nodes.node_id =
+   callee.next;
+ writing.put(edit check, edit out,
+   where, bytes: "{ ");
+ while and(
+   not_equal(argument, nodes.no_node),
+   not_equal(field, nodes.no_node)) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: argument);
+  let declared: nodes.node =
+    named.node_of(check,
+    owner: start.first, place: field);
+  put_initial(edit check, edit out,
+    node: here.first,
+    type: written.full_type(edit check,
+    owner: start.first,
+    node: declared.last));
+  if not_equal(here.next,
+    nodes.no_node) then
+   writing.put(edit check, edit out,
+     where, bytes: ", ");
+  end if
+  set argument to here.next;
+  set field to declared.next;
+ end while
+ writing.put(edit check, edit out,
+   where, bytes: " }");
+ _ = values.noted(check, node);
+end function
+
+// A constant of a choice with data: the
+// tag, then each data variant's struct,
+// the fields given for variant ordinal
+// from first on, `{0}` for the others.
+function put_variant_initial
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view item: u64, view ordinal: u64,
+  view first: nodes.node_id
+  recurses initial_depth
+ let where: writing.part =
+   writing.part.scratch_part;
+ writing.put(edit check, edit out,
+   where, bytes: "{ UINT32_C(");
+ writing.put_number(edit check,
+   edit out, where, value: ordinal);
+ writing.put(edit check, edit out,
+   where, bytes: ")");
+ let found: program.item =
+   program.item_at(check, place: item);
+ let node: nodes.node =
+   named.item_node(check, place: item);
+ mutable count: u64 = 0;
+ mutable variant: nodes.node_id =
+   node.first;
+ while not_equal(variant,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(check,
+    owner: found.module,
+    place: variant);
+  if equal(here.kind,
+    nodes.node_kind.variant) then
+   if not_equal(here.first,
+     nodes.no_node) then
+    let given: bool =
+      and(equal(count, ordinal),
+      not_equal(first, nodes.no_node));
+    if given then
+     writing.put(edit check, edit out,
+       where, bytes: ", { ");
+     put_fields_initial(edit check,
+       edit out, first,
+       type: store.data_type(edit check,
+       item,
+       variant: convert variant to u64));
+     writing.put(edit check, edit out,
+       where, bytes: " }");
+    else
+     writing.put(edit check, edit out,
+       where, bytes: ", {0}");
+    end if
+   end if
+   set count to add(count, 1);
+  end if
+  set variant to here.next;
+ end while
+ writing.put(edit check, edit out,
+   where, bytes: " }");
+end function
+
+// The arguments from first on, each a
+// field of type, between commas.
+function put_fields_initial
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view first: nodes.node_id,
+  view type: u64 recurses initial_depth
+ let where: writing.part =
+   writing.part.scratch_part;
+ let start: program.range =
+   written.first_field(check, type);
+ mutable field: nodes.node_id =
+   truncate start.last to nodes.node_id;
+ mutable argument: nodes.node_id =
+   first;
+ while and(
+   not_equal(argument, nodes.no_node),
+   not_equal(field, nodes.no_node)) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: argument);
+  let declared: nodes.node =
+    named.node_of(check,
+    owner: start.first, place: field);
+  put_initial(edit check, edit out,
+    node: here.first,
+    type: written.full_type(edit check,
+    owner: start.first,
+    node: declared.last));
+  if not_equal(here.next,
+    nodes.no_node) then
+   writing.put(edit check, edit out,
+     where, bytes: ", ");
+  end if
+  set argument to here.next;
+  set field to declared.next;
+ end while
+end function

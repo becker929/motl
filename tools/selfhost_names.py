@@ -62,6 +62,12 @@ CODES = ('unknown_word', 'unknown_type', 'unknown_name', 'unknown_field', 'unkno
          'duplicate_test', 'duplicate_field', 'duplicate_variant')
 
 
+# The codes of the proofs of stage 4, which selfhost/types reports too.
+PROOF_CODES = ('unproven_index', 'not_realtime', 'exclusive_access', 'handle_not_closed',
+               'handle_used_after_close', 'handle_maybe_closed', 'handle_closed_in_loop', 'handle_copy',
+               'together_call')
+
+
 def formatted(text):
     run = subprocess.run([MOTLC, 'fmt', '--fill', '--print', '-'], input=text.encode(), capture_output=True,
                          check=True)
@@ -100,14 +106,14 @@ def texts():
             current[1] = line[3:]
         elif current and line.startswith('H: ') and current[2] is None:
             current[2] = line[3:]
-    codes = CODES + tuple(rust_list('typed.rs', 'TYPE_CODES'))
+    codes = CODES + tuple(rust_list('typed.rs', 'TYPE_CODES')) + PROOF_CODES
     kept = [e for e in found if e[1] is not None and e[0].split('.')[0] in codes]
     parts, starts = [], [0]
     for _, message, help_text in kept:
         for part in (message, help_text):
             parts.append(part)
             starts.append(starts[-1] + len(part.encode('utf-8')))
-    text = header('texts', 'the message and help of every\n// name error and type error, from\n// MESSAGES.md.', '--texts')
+    text = header('texts', 'the message and help of every\n// name error, type error and proof,\n// from MESSAGES.md.', '--texts')
     text += words_constant('Each key.', 'keys', [e[0] for e in kept])
     text += ("// Each key's message, then its help.\n"
              'public constant texts: array of u8 = bytes_of(text: %s);\n\n' % selfhost_front.quoted(''.join(parts)))

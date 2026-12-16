@@ -1,0 +1,1075 @@
+// proofs: what proves an index in range
+// (SPEC.md section 7.3), as
+// rust/src/body.rs proven, guard, facts
+// and bound find it. A proof says an
+// index, known by the tokens that name
+// it, is less than the length of a
+// path, written as tokens, or than a
+// number. The proofs in force are a
+// stack in check.proofs; what a `let`
+// keeps for later is in check.kept,
+// under the token that names the
+// local.
+use front.lexer;
+use front.nodes;
+use names.errors;
+use names.named;
+use names.program;
+use store;
+use wants;
+
+// How many numbers make a proof: the
+// first and last token of the index,
+// the first and last token of the path
+// whose length bounds it, or none_here,
+// and the bound as a number, or
+// none_here.
+constant proof_size: u64 = 5;
+
+// How many make a proof kept: its owner
+// first, then a proof.
+constant kept_size: u64 = 6;
+
+// How deep a condition or a bound
+// goes.
+constant fact_depth: u64 = 201;
+
+// What a `let` keeps: what its value
+// bounds, or what its condition says
+// when true or false.
+public choice kept_kind
+ bound
+ when_true
+ when_false
+end choice
+
+// Where the proofs in force end now.
+public function mark
+  takes view check: program.checker
+  returns u64
+ return check.proof_count;
+end function
+
+// Ends the proofs made since place.
+public function restore
+  takes edit check: program.checker,
+  view place: u64
+ set check.proof_count to place;
+end function
+
+// Starts a function or test: no proofs,
+// nothing kept.
+public function start
+  takes edit check: program.checker
+ set check.proof_count to 0;
+ set check.kept_count to 0;
+ set check.handled_path to
+   store.none_here;
+ set check.index_handled to false;
+end function
+
+// Keeps value at place of list.
+function put
+  takes edit list: slice of u64,
+  view place: u64, view value: u64
+ set list at place to value otherwise
+  return;
+ end otherwise
+end function
+
+// The value at place of list, or
+// none_here.
+function got
+  takes view list: slice of u64,
+  view place: u64 returns u64
+ let value: u64 =
+   list at place otherwise
+  return store.none_here;
+ end otherwise
+ return value;
+end function
+
+// Adds a proof, in force, or kept for
+// owner with kind when owner isn't
+// none_here.
+function add_proof
+  takes edit check: program.checker,
+  view owner: u64, view kind: kept_kind,
+  view index_first: u64,
+  view index_last: u64,
+  view values_first: u64,
+  view values_last: u64,
+  view bound_number: u64
+ if equal(owner, store.none_here) then
+  let at_place: u64 =
+    multiply(check.proof_count,
+    proof_size);
+  if greater(add(at_place, proof_size),
+    length(values: check.proofs)) then
+   return;
+  end if
+  put(edit list: check.proofs,
+    place: at_place,
+    value: index_first);
+  put(edit list: check.proofs,
+    place: add(at_place, 1),
+    value: index_last);
+  put(edit list: check.proofs,
+    place: add(at_place, 2),
+    value: values_first);
+  put(edit list: check.proofs,
+    place: add(at_place, 3),
+    value: values_last);
+  put(edit list: check.proofs,
+    place: add(at_place, 4),
+    value: bound_number);
+  set check.proof_count to
+    add(check.proof_count, 1);
+  return;
+ end if
+ let at_place: u64 =
+   multiply(check.kept_count,
+   kept_size);
+ if greater(add(at_place, kept_size),
+   length(values: check.kept)) then
+  return;
+ end if
+ put(edit list: check.kept,
+   place: at_place,
+   value: add(multiply(owner, 4),
+   kind_number(kind)));
+ put(edit list: check.kept,
+   place: add(at_place, 1),
+   value: index_first);
+ put(edit list: check.kept,
+   place: add(at_place, 2),
+   value: index_last);
+ put(edit list: check.kept,
+   place: add(at_place, 3),
+   value: values_first);
+ put(edit list: check.kept,
+   place: add(at_place, 4),
+   value: values_last);
+ put(edit list: check.kept,
+   place: add(at_place, 5),
+   value: bound_number);
+ set check.kept_count to
+   add(check.kept_count, 1);
+end function
+
+// A kind as a number, 1 to 3.
+function kind_number
+  takes view kind: kept_kind returns u64
+ match kind
+  when kept_kind.bound then
+   return 1;
+  when kept_kind.when_true then
+   return 2;
+  else
+ end match
+ return 3;
+end function
+
+// Adds what the local named at whole
+// token owner keeps of kind, for the
+// index from index_first to index_last,
+// to the proofs of target_owner with
+// target_kind.
+function copy_kept
+  takes edit check: program.checker,
+  view owner: u64, view kind: kept_kind,
+  view index_first: u64,
+  view index_last: u64,
+  view target_owner: u64,
+  view target_kind: kept_kind
+ let tag: u64 =
+   add(multiply(owner, 4),
+   kind_number(kind));
+ let count: u64 = check.kept_count;
+ for entry in 0 until count do
+  let at_place: u64 =
+    multiply(entry, kept_size);
+  if equal(
+    got(list: check.kept,
+    place: at_place), tag) then
+   mutable first: u64 =
+     got(list: check.kept,
+     place: add(at_place, 1));
+   mutable last: u64 =
+     got(list: check.kept,
+     place: add(at_place, 2));
+   if equal(kind, kept_kind.bound) then
+    set first to index_first;
+    set last to index_last;
+   end if
+   add_proof(edit check,
+     owner: target_owner,
+     kind: target_kind,
+     index_first: first,
+     index_last: last,
+     values_first: got(list: check.kept,
+     place: add(at_place, 3)),
+     values_last: got(list: check.kept,
+     place: add(at_place, 4)),
+     bound_number: got(list: check.kept,
+     place: add(at_place, 5)));
+  end if
+ end for
+end function
+
+// Whether the local named at whole
+// token owner keeps anything of kind.
+function keeps
+  takes view check: program.checker,
+  view owner: u64, view kind: kept_kind
+  returns bool
+ let tag: u64 =
+   add(multiply(owner, 4),
+   kind_number(kind));
+ for entry in 0 until check.kept_count
+   do
+  if equal(
+    got(list: check.kept,
+    place: multiply(entry, kept_size)),
+    tag) then
+   return true;
+  end if
+ end for
+ return false;
+end function
+
+// The whole token of the innermost
+// local named like whole token name, or
+// none_here.
+public function local_named
+  takes view check: program.checker,
+  view name: u64 returns u64
+ mutable count: u64 = check.typed_count;
+ while greater(count, 0) do
+  set count to subtract(count, 1);
+  let other: u64 =
+    got(list: check.local_types,
+    place: multiply(count, 2));
+  if program.same_name(check, one: name,
+    other) then
+   return other;
+  end if
+ end while
+ return store.none_here;
+end function
+
+// The keyword before the name of the
+// local declared at whole token local:
+// `let`, `mutable`, `for`, a mode, or
+// `as`; function_word if none.
+public function local_word
+  takes view check: program.checker,
+  view local: u64 returns lexer.keyword
+ if equal(local, 0) then
+  return lexer.keyword.function_word;
+ end if
+ let before: lexer.token =
+   program.token_at(check,
+   place: subtract(local, 1));
+ if not_equal(before.kind,
+   lexer.token_kind.keyword) then
+  return lexer.keyword.function_word;
+ end if
+ return before.word;
+end function
+
+// Whether a path's root names no local
+// and is a constant: of this module,
+// or `module.constant`; then how many
+// of its parts the root takes.
+function constant_parts
+  takes view check: program.checker,
+  view path: nodes.node returns u64
+ let root: u64 =
+   program.whole_token(check,
+   place: path.start);
+ mutable item: u64 =
+   named.own_item(check, name: root);
+ mutable taken: u64 = 0;
+ if equal(item, store.none_here) then
+  if equal(path.first,
+    nodes.no_node) then
+   return store.none_here;
+  end if
+  let target: u64 =
+    named.used_module(check,
+    name: root);
+  if equal(target, store.none_here) then
+   return store.none_here;
+  end if
+  let part: nodes.node =
+    program.node_of(check,
+    place: path.first);
+  set item to named.item_named(check,
+    owner: target,
+    name: program.whole_token(check,
+    place: part.start));
+  set taken to 1;
+ end if
+ if equal(item, store.none_here) then
+  return store.none_here;
+ end if
+ let found: program.item =
+   program.item_at(check, place: item);
+ if not_equal(found.kind,
+   nodes.node_kind.constant_item) then
+  return store.none_here;
+ end if
+ return taken;
+end function
+
+// Whether every part of a path is a
+// field.
+function all_fields
+  takes view check: program.checker,
+  view path: nodes.node returns bool
+ mutable part: nodes.node_id =
+   path.first;
+ while not_equal(part, nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check, place: part);
+  if not_equal(here.kind,
+    nodes.node_kind.field_part) then
+   return false;
+  end if
+  set part to here.next;
+ end while
+ return true;
+end function
+
+// Whether a path names a constant, or a
+// field of one.
+public function is_constant_path
+  takes view check: program.checker,
+  view path: nodes.node returns bool
+ if not_equal(
+   local_named(check,
+   name: program.whole_token(check,
+   place: path.start)),
+   store.none_here) then
+  return false;
+ end if
+ if equal(constant_parts(check, path),
+   store.none_here) then
+  return false;
+ end if
+ return all_fields(check, path);
+end function
+
+// The tokens a proof knows an index by,
+// from first to last, when the path
+// found names a value that can't
+// change: a `let`, a `for` variable or
+// a `view` parameter, alone; or a
+// constant, or a field of one. Else
+// first is none_here.
+public function fixed_key
+  takes view check: program.checker,
+  view found: nodes.node
+  returns program.range
+ let no_key: program.range =
+   make program.range(
+   first: store.none_here,
+   last: store.none_here);
+ if not_equal(found.kind,
+   nodes.node_kind.path) then
+  return no_key;
+ end if
+ let root: u64 =
+   program.whole_token(check,
+   place: found.start);
+ let local: u64 =
+   local_named(check, name: root);
+ if not_equal(local,
+   store.none_here) then
+  if not_equal(found.first,
+    nodes.no_node) then
+   return no_key;
+  end if
+  match local_word(check, local)
+   when lexer.keyword.let_word,
+     lexer.keyword.for_word,
+     lexer.keyword.view_word then
+    return make program.range(
+      first: root, last: root);
+   else
+  end match
+  return no_key;
+ end if
+ if not(
+   is_constant_path(check,
+   path: found)) then
+  return no_key;
+ end if
+ return make program.range(first: root,
+   last: program.whole_token(check,
+   place: last_token(check, found)));
+end function
+
+// The last token of a value.
+public function last_token
+  takes view check: program.checker,
+  view found: nodes.node
+  returns nodes.token_id
+  recurses fact_depth
+ match found.kind
+  when nodes.node_kind.call,
+    nodes.node_kind.array_value,
+    nodes.node_kind.some_value then
+   return found.close;
+  when nodes.node_kind.path then
+   if equal(found.last,
+     nodes.no_node) then
+    return found.start;
+   end if
+   let part: nodes.node =
+     program.node_of(check,
+     place: found.last);
+   if equal(part.kind,
+     nodes.node_kind.field_part) then
+    return part.start;
+   end if
+   return last_token(check,
+     found: program.node_of(check,
+     place: part.last));
+  when nodes.node_kind.conversion then
+   let type_node: nodes.node =
+     program.node_of(check,
+     place: found.last);
+   if equal(type_node.close,
+     nodes.no_token) then
+    return type_node.start;
+   end if
+   return type_node.close;
+  else
+ end match
+ return found.start;
+end function
+
+// Whether a call is of the built-in
+// named word, with no parts, and no
+// local named so.
+function is_built_in
+  takes view check: program.checker,
+  view found: nodes.node,
+  view word: slice of u8 returns bool
+ if not_equal(found.kind,
+   nodes.node_kind.call) then
+  return false;
+ end if
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ if not_equal(callee.first,
+   nodes.no_node) then
+  return false;
+ end if
+ let root: u64 =
+   program.whole_token(check,
+   place: callee.start);
+ if not(
+   program.name_is(check, place: root,
+   word)) then
+  return false;
+ end if
+ return equal(
+   local_named(check, name: root),
+   store.none_here);
+end function
+
+// The value of argument place of a
+// call, or no_node.
+function argument_value
+  takes view check: program.checker,
+  view found: nodes.node,
+  view place: u64 returns nodes.node_id
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ mutable argument: nodes.node_id =
+   callee.next;
+ mutable count: u64 = 0;
+ while not_equal(argument,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: argument);
+  if equal(count, place) then
+   return here.first;
+  end if
+  set count to add(count, 1);
+  set argument to here.next;
+ end while
+ return nodes.no_node;
+end function
+
+// How many arguments a call gives.
+function arguments_given
+  takes view check: program.checker,
+  view found: nodes.node returns u64
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ mutable argument: nodes.node_id =
+   callee.next;
+ mutable count: u64 = 0;
+ while not_equal(argument,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: argument);
+  set count to add(count, 1);
+  set argument to here.next;
+ end while
+ return count;
+end function
+
+// Whether argument place of a call is
+// written with a mode.
+function has_mode
+  takes view check: program.checker,
+  view found: nodes.node,
+  view place: u64 returns bool
+ let callee: nodes.node =
+   program.node_of(check,
+   place: found.first);
+ mutable argument: nodes.node_id =
+   callee.next;
+ mutable count: u64 = 0;
+ while not_equal(argument,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check,
+    place: argument);
+  if equal(count, place) then
+   let value: nodes.node =
+     program.node_of(check,
+     place: here.first);
+   return not_equal(here.start,
+     value.start);
+  end if
+  set count to add(count, 1);
+  set argument to here.next;
+ end while
+ return false;
+end function
+
+// Adds the proofs that the index known
+// by key is less than the value at
+// node, for owner with kind: for
+// `minimum(A, B)`, those of A and B;
+// for a `let` that keeps a bound, what
+// it keeps; for `length(values: V)` or
+// a number, one.
+public function add_bound
+  takes edit check: program.checker,
+  view key: program.range,
+  view node: nodes.node_id,
+  view owner: u64, view kind: kept_kind
+  recurses fact_depth
+ if equal(node, nodes.no_node) then
+  return;
+ end if
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ if is_built_in(check, found,
+   word: "minimum") then
+  let count: u64 =
+    arguments_given(check, found);
+  for place in 0 until count do
+   if not(
+     has_mode(check, found, place)) then
+    add_bound(edit check, key,
+      node: argument_value(check, found,
+      place), owner, kind);
+   end if
+  end for
+  return;
+ end if
+ if and(
+   equal(found.kind,
+   nodes.node_kind.path),
+   equal(found.first,
+   nodes.no_node)) then
+  let local: u64 =
+    local_named(check,
+    name: program.whole_token(check,
+    place: found.start));
+  if not_equal(local,
+    store.none_here) then
+   if keeps(check, owner: local,
+     kind: kept_kind.bound) then
+    copy_kept(edit check, owner: local,
+      kind: kept_kind.bound,
+      index_first: key.first,
+      index_last: key.last,
+      target_owner: owner,
+      target_kind: kind);
+    return;
+   end if
+  end if
+ end if
+ add_one_bound(edit check, key, found,
+   owner, kind);
+end function
+
+// The proof that the index known by key
+// is less than found: a whole number,
+// or `length(values: V)`.
+function add_one_bound
+  takes edit check: program.checker,
+  view key: program.range,
+  view found: nodes.node,
+  view owner: u64, view kind: kept_kind
+ if equal(found.kind,
+   nodes.node_kind.integer) then
+  add_proof(edit check, owner, kind,
+    index_first: key.first,
+    index_last: key.last,
+    values_first: store.none_here,
+    values_last: store.none_here,
+    bound_number: literal_value(check,
+    found));
+  return;
+ end if
+ if not(
+   is_built_in(check, found,
+   word: "length")) then
+  return;
+ end if
+ if not_equal(
+   arguments_given(check, found),
+   1) then
+  return;
+ end if
+ let value: nodes.node_id =
+   argument_value(check, found,
+   place: 0);
+ let path: nodes.node =
+   program.node_of(check, place: value);
+ if not_equal(path.kind,
+   nodes.node_kind.path) then
+  return;
+ end if
+ mutable part: nodes.node_id =
+   path.first;
+ while not_equal(part, nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(check, place: part);
+  if equal(here.kind,
+    nodes.node_kind.slice_part) then
+   return;
+  end if
+  set part to here.next;
+ end while
+ mutable bound_number: u64 =
+   store.none_here;
+ let here: program.module =
+   program.current(check);
+ let type: u64 =
+   got(list: check.node_types,
+   place: add(here.nodes,
+   convert value to u64));
+ if store.is_form(check, type,
+   form: program.type_form.array_form)
+   then
+  set bound_number to
+    store.size_of(check, type);
+ end if
+ add_proof(edit check, owner, kind,
+   index_first: key.first,
+   index_last: key.last,
+   values_first: program.whole_token(
+   check, place: path.start),
+   values_last: program.whole_token(
+   check,
+   place: last_token(check,
+   found: path)), bound_number);
+end function
+
+// The number a whole number literal
+// gives: a character's byte, else its
+// digits.
+function literal_value
+  takes view check: program.checker,
+  view found: nodes.node returns u64
+ let first: lexer.token =
+   program.token_of(check,
+   place: found.start);
+ if equal(first.kind,
+   lexer.token_kind.character) then
+  return store.none_here;
+ end if
+ return digits_value(check,
+   place: found.start);
+end function
+
+// The value of the integer token at
+// place: decimal, or after `0x`, `0o`
+// or `0b`, with `_` between groups.
+function digits_value
+  takes view check: program.checker,
+  view place: nodes.token_id returns u64
+ let run: program.range =
+   program.bytes_at(check,
+   place: program.whole_token(check,
+   place));
+ mutable base: u64 = 10;
+ mutable first: u64 = run.first;
+ if greater(
+   subtract(run.last, run.first),
+   2) then
+  let second: u8 =
+    check.text at add(run.first,
+    1) otherwise
+   return 0;
+  end otherwise
+  match second
+   when 'x' then
+    set base to 16;
+    set first to add(run.first, 2);
+   when 'o' then
+    set base to 8;
+    set first to add(run.first, 2);
+   when 'b' then
+    set base to 2;
+    set first to add(run.first, 2);
+   else
+  end match
+ end if
+ mutable value: u64 = 0;
+ for index in first until run.last do
+  let letter: u8 =
+    check.text at index otherwise
+   return value;
+  end otherwise
+  if not_equal(letter, '_') then
+   mutable digit: u64 = 0;
+   if less_or_equal(letter, '9') then
+    set digit to convert subtract(
+      letter, '0') to u64;
+   else
+    set digit to add(
+      convert subtract(letter,
+      'a') to u64, 10);
+   end if
+   set value to wrap_add(
+     wrap_multiply(value, base), digit);
+  end if
+ end for
+ return value;
+end function
+
+// Adds what the condition at node says
+// where it is known to be holds, for
+// owner with kind: `less(index, B)`
+// true is a guard; `and` true and `or`
+// false say what both their conditions
+// say; `not` turns true to false; a
+// `let` of a condition says what it
+// keeps.
+public function add_facts
+  takes edit check: program.checker,
+  view node: nodes.node_id,
+  view holds: bool, view owner: u64,
+  view kind: kept_kind
+  recurses fact_depth
+ if equal(node, nodes.no_node) then
+  return;
+ end if
+ let found: nodes.node =
+   program.node_of(check, place: node);
+ if equal(found.kind,
+   nodes.node_kind.path) then
+  if not_equal(found.first,
+    nodes.no_node) then
+   return;
+  end if
+  let local: u64 =
+    local_named(check,
+    name: program.whole_token(check,
+    place: found.start));
+  if equal(local, store.none_here) then
+   return;
+  end if
+  mutable what_kind: kept_kind =
+    kept_kind.when_false;
+  if holds then
+   set what_kind to kept_kind.when_true;
+  end if
+  copy_kept(edit check, owner: local,
+    kind: what_kind,
+    index_first: store.none_here,
+    index_last: store.none_here,
+    target_owner: owner,
+    target_kind: kind);
+  return;
+ end if
+ let both: bool =
+   or(
+   and(holds,
+   is_built_in(check, found,
+   word: "and")),
+   and(not(holds),
+   is_built_in(check, found,
+   word: "or")));
+ if and(both,
+   equal(arguments_given(check, found),
+   2)) then
+  add_facts(edit check,
+    node: argument_value(check, found,
+    place: 0), holds, owner, kind);
+  add_facts(edit check,
+    node: argument_value(check, found,
+    place: 1), holds, owner, kind);
+  return;
+ end if
+ if and(
+   is_built_in(check, found,
+   word: "not"),
+   equal(arguments_given(check, found),
+   1)) then
+  add_facts(edit check,
+    node: argument_value(check, found,
+    place: 0), holds: not(holds), owner,
+    kind);
+  return;
+ end if
+ if holds then
+  add_guard(edit check, found, owner,
+    kind);
+ end if
+end function
+
+// The proofs `less(index, B)` gives
+// inside what it guards, when index
+// can't change and B is a bound.
+function add_guard
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view owner: u64, view kind: kept_kind
+ if not(
+   is_built_in(check, found,
+   word: "less")) then
+  return;
+ end if
+ if not_equal(
+   arguments_given(check, found),
+   2) then
+  return;
+ end if
+ let index: nodes.node =
+   program.node_of(check,
+   place: argument_value(check, found,
+   place: 0));
+ let key: program.range =
+   fixed_key(check, found: index);
+ if equal(key.first,
+   store.none_here) then
+  return;
+ end if
+ add_bound(edit check, key,
+   node: argument_value(check, found,
+   place: 1), owner, kind);
+end function
+
+// Whether the tokens from one_first to
+// one_last are written as those from
+// other_first to other_last.
+function same_tokens
+  takes view check: program.checker,
+  view one_first: u64,
+  view one_last: u64,
+  view other_first: u64,
+  view other_last: u64 returns bool
+ if or(
+   equal(one_first, store.none_here),
+   equal(other_first,
+   store.none_here)) then
+  return false;
+ end if
+ let size: u64 =
+   subtract(one_last, one_first);
+ if not_equal(size,
+   subtract(other_last,
+   other_first)) then
+  return false;
+ end if
+ for index in 0 until add(size, 1) do
+  let one: program.range =
+    program.bytes_at(check,
+    place: add(one_first, index));
+  let other: program.range =
+    program.bytes_at(check,
+    place: add(other_first, index));
+  if not(
+    program.same_text(check, one,
+    other)) then
+   return false;
+  end if
+ end for
+ return true;
+end function
+
+// Whether the index at node is proven
+// less than the length of the path
+// written from values_first to
+// values_last, of type: a literal less
+// than an array's length, or a proof in
+// force.
+public function is_proven
+  takes view check: program.checker,
+  view node: nodes.node_id,
+  view values_first: u64,
+  view values_last: u64, view type: u64
+  returns bool
+ let index: nodes.node =
+   program.node_of(check, place: node);
+ mutable size: u64 = store.none_here;
+ if store.is_form(check, type,
+   form: program.type_form.array_form)
+   then
+  set size to
+    store.size_of(check, type);
+ end if
+ if equal(index.kind,
+   nodes.node_kind.integer) then
+  if equal(size, store.none_here) then
+   return false;
+  end if
+  let first: lexer.token =
+    program.token_of(check,
+    place: index.start);
+  if equal(first.kind,
+    lexer.token_kind.character) then
+   return false;
+  end if
+  return less(
+    digits_value(check,
+    place: index.start), size);
+ end if
+ let key: program.range =
+   fixed_key(check, found: index);
+ if equal(key.first,
+   store.none_here) then
+  return false;
+ end if
+ for entry in 0 until check.proof_count
+   do
+  let at_place: u64 =
+    multiply(entry, proof_size);
+  if same_tokens(check,
+    one_first: key.first,
+    one_last: key.last,
+    other_first: got(list: check.proofs,
+    place: at_place),
+    other_last: got(list: check.proofs,
+    place: add(at_place, 1))) then
+   if same_tokens(check,
+     one_first: values_first,
+     one_last: values_last,
+     other_first: got(
+     list: check.proofs,
+     place: add(at_place, 2)),
+     other_last: got(list: check.proofs,
+     place: add(at_place, 3))) then
+    return true;
+   end if
+   let bound_number: u64 =
+     got(list: check.proofs,
+     place: add(at_place, 4));
+   if and(
+     not_equal(bound_number,
+     store.none_here),
+     not_equal(size,
+     store.none_here)) then
+    if less_or_equal(bound_number,
+      size) then
+     return true;
+    end if
+   end if
+  end if
+ end for
+ return false;
+end function
+
+// unproven_index at the `at` of the
+// part found, whose index is at node,
+// in the path written from
+// values_first to values_last:
+// .constant for a constant's index,
+// .changeable for a variable that can
+// change, .expression for no name.
+public function report_unproven
+  takes edit check: program.checker,
+  view found: nodes.node,
+  view node: nodes.node_id,
+  view values_first: u64,
+  view values_last: u64
+ let index: nodes.node =
+   program.node_of(check, place: node);
+ let bare: bool =
+   and(
+   equal(index.kind,
+   nodes.node_kind.path),
+   equal(index.first, nodes.no_node));
+ mutable changeable: bool = false;
+ if bare then
+  let local: u64 =
+    local_named(check,
+    name: program.whole_token(check,
+    place: index.start));
+  if not_equal(local,
+    store.none_here) then
+   let word: lexer.keyword =
+     local_word(check, local);
+   set changeable to or(
+     equal(word,
+     lexer.keyword.mutable_word),
+     equal(word,
+     lexer.keyword.edit_word));
+  end if
+ end if
+ mutable of_constant: bool = false;
+ if equal(index.kind,
+   nodes.node_kind.path) then
+  set of_constant to is_constant_path(
+    check, path: index);
+ end if
+ errors.clear(edit check);
+ let here: program.module =
+   program.current(check);
+ wants.put_source(edit check,
+   name: "values",
+   first: truncate subtract(
+   values_first,
+   here.tokens) to nodes.token_id,
+   last: truncate subtract(values_last,
+   here.tokens) to nodes.token_id);
+ wants.put_source(edit check,
+   name: "index", first: index.start,
+   last: last_token(check,
+   found: index));
+ if of_constant then
+  errors.report(edit check,
+    key: "unproven_index.constant",
+    place: found.start);
+ else_if and(bare, changeable) then
+  errors.report(edit check,
+    key: "unproven_index.changeable",
+    place: found.start);
+ else_if bare then
+  errors.report(edit check,
+    key: "unproven_index",
+    place: found.start);
+ else
+  errors.report(edit check,
+    key: "unproven_index.expression",
+    place: found.start);
+ end if
+end function

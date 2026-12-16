@@ -38,8 +38,8 @@ public function declared
  if and(fixed,
    typing.is_slice(check,
    type: held.type)) then
-  hold(edit check, holder: local,
-    value);
+  hold(edit check, holder: local, value,
+    lent: false);
  end if
  if is_holder(check,
    type: held.type) then
@@ -49,11 +49,13 @@ end function
 
 // Lists holder as holding a slice of
 // the local value's path starts with,
-// if it is one in reach.
+// if it is one in reach; lent if it
+// was passed by `edit`.
 function hold
   takes edit check: program.checker,
   view holder: u64,
-  view value: nodes.node
+  view value: nodes.node,
+  view lent: bool
  if not_equal(value.kind,
    nodes.node_kind.path) then
   return;
@@ -67,7 +69,7 @@ function hold
   return;
  end if
  set check.holders at check.holder_count to make program.slice_holder(
-   holder, root) otherwise
+   holder, root, lent) otherwise
   return;
  end otherwise
  set check.holder_count to
@@ -77,7 +79,10 @@ end function
 // A struct that holds slices, made at
 // value for local: each argument passed
 // by `view` that is a slice or an array
-// makes local hold its root.
+// makes local hold its root, and each
+// passed by `edit` lends its root.
+// exclusive_access.holder if a root
+// lent is named by another argument.
 function made_holder
   takes edit check: program.checker,
   view local: u64,
@@ -99,17 +104,95 @@ function made_holder
   let given: nodes.node =
     program.node_of(check,
     place: found.first);
-  let not_edit: bool =
-    not(
-    is_edit(check, argument: found));
-  if and(not_edit,
-    holds_elements(check,
-    value: given)) then
+  if is_held(check,
+    argument: found) then
+   if named_before(check,
+     first: callee.next, last: argument,
+     given,
+     lends: is_edit(check,
+     argument: found)) then
+    report_holder(edit check, given);
+   end if
    hold(edit check, holder: local,
-     value: given);
+     value: given,
+     lent: is_edit(check,
+     argument: found));
   end if
   set argument to found.next;
  end while
+end function
+
+// Whether an argument to a struct that
+// holds slices holds its root: passed
+// by `edit`, or a slice or an array.
+function is_held
+  takes view check: program.checker,
+  view argument: nodes.node returns bool
+ let given: nodes.node =
+   program.node_of(check,
+   place: argument.first);
+ if is_edit(check, argument) then
+  return equal(given.kind,
+    nodes.node_kind.path);
+ end if
+ return holds_elements(check,
+   value: given);
+end function
+
+// Whether an argument from first until
+// last holds the root given names, one
+// of the two passed by `edit`.
+function named_before
+  takes view check: program.checker,
+  view first: nodes.node_id,
+  view last: nodes.node_id,
+  view given: nodes.node,
+  view lends: bool returns bool
+ let root: u64 =
+   locals.visible(check,
+   name: program.whole_token(check,
+   place: given.start));
+ if equal(root, program.none_here) then
+  return false;
+ end if
+ mutable argument: nodes.node_id =
+   first;
+ while not_equal(argument, last) do
+  let found: nodes.node =
+    program.node_of(check,
+    place: argument);
+  let earlier: nodes.node =
+    program.node_of(check,
+    place: found.first);
+  let lent: bool =
+    or(lends,
+    is_edit(check, argument: found));
+  if and(lent,
+    is_held(check,
+    argument: found)) then
+   let other: u64 =
+     locals.visible(check,
+     name: program.whole_token(check,
+     place: earlier.start));
+   if equal(other, root) then
+    return true;
+   end if
+  end if
+  set argument to found.next;
+ end while
+ return false;
+end function
+
+// exclusive_access.holder at given.
+function report_holder
+  takes edit check: program.checker,
+  view given: nodes.node
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "root", place: given.start);
+ errors.report(edit check,
+   key: "exclusive_access.holder",
+   place: given.start);
 end function
 
 // Whether an argument is written with
@@ -249,6 +332,37 @@ public function changed
    whole_set);
 end function
 
+// exclusive_access.lent if local root,
+// named at token place, is lent to a
+// struct in reach (SPEC.md section
+// 5.4).
+public function check_lent
+  takes edit check: program.checker,
+  view root: u64,
+  view place: nodes.token_id
+ let holder: u64 =
+   holder_of(check, root, lent: true);
+ if equal(holder,
+   program.none_here) then
+  return;
+ end if
+ let holding: program.local =
+   locals.local_at(check,
+   place: holder);
+ errors.clear(edit check);
+ errors.put_token(edit check,
+   name: "name", place);
+ put_name(edit check, name: "holder",
+   place: holding.name);
+ let line: lexer.token =
+   program.token_at(check,
+   place: holding.name);
+ errors.put_number(edit check,
+   name: "line", value: line.line);
+ errors.report(edit check,
+   key: "exclusive_access.lent", place);
+end function
+
 // not_assignable.named_slice or
 // holder_root, if a holder of root is
 // in reach.
@@ -257,7 +371,7 @@ function held_root
   view root: u64,
   view place: nodes.token_id
  let holder: u64 =
-   holder_of(check, root);
+   holder_of(check, root, lent: false);
  if equal(holder,
    program.none_here) then
   return;
@@ -301,10 +415,12 @@ function put_name
 end function
 
 // The first holder of root still in
-// reach, or none_here.
+// reach that it is lent to, or that
+// views it; or none_here.
 function holder_of
   takes view check: program.checker,
-  view root: u64 returns u64
+  view root: u64, view lent: bool
+  returns u64
  for place in 0 until check.holder_count
    do
   let found: program.slice_holder =
@@ -314,8 +430,10 @@ function holder_of
   let in_reach: bool =
     is_in_reach(check,
     local: found.holder);
-  if and(equal(found.root, root),
-    in_reach) then
+  let same: bool =
+    and(equal(found.root, root),
+    equal(found.lent, lent));
+  if and(same, in_reach) then
    return found.holder;
   end if
  end for

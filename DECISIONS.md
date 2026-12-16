@@ -113,6 +113,64 @@ Stage 3 began the type checks in MotL (`selfhost/types`, 10 Dec): part 1, the ty
 | A keyword in a module name | `table` is a keyword, so the module that prints the table of types is `shown_types`; `listing` was taken by names, and two `use` lines can't end in one name | Keep; the help for `bad_module_name` names the keyword | Open |
 | A label for a node named otherwise | `is_type(here)` is `wrong_label` because the parameter is `found`: loops name the node `here`, so every such call writes `found: here` | Keep: the label says which node it is | Open |
 
+### Stage 3 defaults
+
+**Taken 13 Dec 2026.** Anthony asked Claude to finish self-hosting (ROADMAP epoch 2) on its own defaults, recorded here. Each stage lands as its own branch and pull request, stacked on the one before; Anthony merges.
+
+| Decision | Options | Default | Status |
+| --- | --- | --- | --- |
+| Where selfhost/types learns each built-in's labels and signature | Copy them into MotL by hand; generate them from motlc | Generate. A hidden `motlc built-ins` prints `NAME\|KIND\|LABELS\|SIGNATURE` a line, from `rust/src/builtins.rs`; `tools/selfhost_types.py --built-ins` writes it into `built_ins.built_in_calls`. One source, so the two can't drift | Built |
+| How a constant's value is checked | When the table is printed; in step 6 | In step 6, then stop at its first error, as `rust/src/body.rs` `constants_in` does. Before, an error in a constant's value was printed after the table | Built |
+| A queue or table of a type not known | Report `handle_in_value` too; only the unknown type | Only the unknown type, as `rust/src/check.rs` `resolve` does. This was a difference left from part 2, found by `--seed 3` | Built |
+| A type in a signature that didn't resolve | Show `unknown`; show it as written | As written, as `func_signature` does. `shown.put_token_text` adds the tokens to a value begun | Built |
+| What kind of local an argument's root is | Keep each local's kind beside its type; read it from the token before the local's name | Read it: the token before a name is `let`, `mutable`, `for` or a parameter's mode, so `local_types` stays a list of pairs. Used for `not_a_place.edit` and `.sink` | Built |
+| `exclusive_access` | Check it with the argument checks in stage 3; with the proofs in stage 4 | Stage 4. `rust/src/typed.rs` counts it with the proofs, so `motlc types` doesn't print it. The MotL for it is written and waits for stage 4 | Decided |
+| How a float literal too big for its type is found | Parse it as a float; compare its digits | Compare digits: the whole part against the halfway point from the type's largest value to the next power of two, where rounding goes to infinity. Literals have no exponent, so this is exact and needs no float parsing | Built |
+| Where Rust's `Want` lives | Pass the message's values down; a `wants.want` naming the kind and its tokens | A `wants.want`: a choice of kind and the tokens a message names, so one `wants.mismatch` writes every `type_mismatch` of a value, as `mismatch` does in Rust | Built |
+| Where a call learns if it stands alone, after `_ =`, at the top of a statement or nested | Pass Rust's `Ex` flags down through every value; walk each statement's value after it is typed | Walk it: `results.check_results` takes the statement's value and its role, and every call inside is nested, as every argument and part in Rust gets `Ex::default()`. The value checks stay as they were | Built |
+| A `set` whose handler belongs to the target's index | Decide it in stage 3; with the index proofs | With the proofs, in stage 4: only a proof says whose handler it is, so `unhandled_error.set_index` waits | Decided |
+| Whose handler it is when a value ends in an index | Wait for the proofs; take the index's until a proof says it is in range | The index's, for now: with no proofs yet, an index is never proven, so a handler after `values at index` handles the index. `bad_else.not_fallible` for a proven index waits for stage 4 | Built |
+| Where the special built-ins check their arguments | One function each, as now; one table-driven check | One function each, as `rust/src/body.rs` `special` and `queue_call` have them, so a difference points at one place. `region_take` and the queue and table calls go through `argument_checked`, as Rust's go through `fixed_args` | Built |
+
+### Stage 4 defaults
+
+**Taken 14 Dec 2026.** These continue the stage 3 defaults: Claude's own choices, recorded so Anthony can read and overturn them.
+
+| Decision | Options | Default | Status |
+| --- | --- | --- | --- |
+| What stage 4's gate compares against | The `.err` files alone; motlc too | Both. A hidden `motlc check INPUT` prints a build's first error, or nothing. `motlnames --check` does the same in MotL. `tools/selfhost_proofs.py` compares the two on every program, package and mutated copy, and counts the `.err` files as the gate | Built |
+| Whether a single file needs `main` | Only for a build; for every check | Only for a build, as `motlc check` does. `motlc types` and `motlnames --types` still take a file without `main`. A package needs `main` when its `motl.toml` says `kind = "program"`. With no main module, the error is at `motl.toml:1:1`, as in Rust | Built |
+| Where the index proofs live | In the checker, as Rust keeps them; rebuilt from the tree for each index | In the checker: a stack of proofs in `check.proofs`, and what each `let` keeps in `check.kept`. A block marks the stack and restores it at its end | Built |
+| How the handle walk keeps its state | A tree of states; one list, copied for each branch | One list in `check.walk`, four numbers a handle. A branch walks a copy at the end of the list, and the branch that wins is copied back. This is how `rust/src/handles.rs` clones its `Vec`, so the two walk in the same order | Built |
+| Where the walk runs | Inside the statement checks; after them | After them, as in Rust: the walk runs once a body's statements pass. So a walk error loses to any name error in the same function, except an unused local, which comes later | Built |
+| Lends to a struct that holds slices | Their own list; a flag on the views list | A `lent` flag on `program.slice_holder`. `exclusive_access.lent` and `.holder` come from the names pass, as `not_assignable.named_slice` does | Built |
+| A parse or package error under `--check` | Print it in full; hand it back as `not a name error: CODE` | Hand it back, as `--types` does. The front packages' own harnesses check those errors in full, so `selfhost_proofs.py` compares only the code | Built |
+
+### Stage 5 defaults
+
+**Taken 14 Dec 2026.** Claude's choices for the C emitter written in MotL, recorded so Anthony can read and overturn them.
+
+| Decision | Options | Default | Status |
+| --- | --- | --- | --- |
+| Where the emitter lives | In selfhost/types; a package of its own | A package of its own, `selfhost/emit`, used by `motlnames`. `motlnames --c INPUT` writes a program's C and `--c-test INPUT` its tests' C, to standard output | Built |
+| The header comment | Say the C comes from MotL; keep Rust's | Keep `/* Generated by motlc (Rust). */`, so the two compilers' C is the same, byte for byte. It changes when the MotL compiler replaces the Rust one | Built |
+| How a value is passed between the parts that write it | Strings, as Rust does; operands | Operands: a temporary's number, a local, a literal, a count, or a run of text in a scratch part. The lines a value needs are written first, then the line that uses it writes the operand | Built |
+| Where the C is held | One buffer; parts | Five parts of one buffer in the checker, `check.c_out`: the types, the prototypes, the functions, scratch text (operands and constants), and `together`'s task functions. They get 80 bytes for each byte of MotL source | Built |
+| Value types | Type each value again as it is written; read what the type checks kept | Read what they kept: after the checks, the types run once more (`body_types.type_all`) and `values.noted` gives each value's type | Built |
+| C type names | Copy Rust's numbering rules; name types another way | Copy them exactly: each array, optional, slice, struct and choice is defined innermost first and counted as Rust's `type_names` counts, so `struct t_0a3` is the same type in both | Built |
+| The runtime's names for built-ins | Copy them by hand; generate them | Generate them: `tools/selfhost_c.py --runtime-names` writes `selfhost/emit/src/runtime.motl` from `C_NAMES` in `rust/src/builtins_data.rs` | Built |
+| Two functions in one cycle | Keep the cycles step 10 finds; search the call graph | Search the call graph when a call needs it: two functions share a cycle when each reaches the other (`naming.reaches`) | Built |
+| Who owns a `set`'s handler | Keep the proofs of stage 4; decide from the statement | Decide from the statement: the target's, when the target ends in an index and the value can't fail and isn't optional; else the value's. Every corpus program agrees with Rust | Built |
+| The gate | Programs; programs, tests and packages | All of them: every program of corpus/run and corpus/trap and every program package, built as a program, and every test file and package, built as tests. That is 212 inputs, all the same byte for byte. The 64 motlc refuses are the corpus's error packages | Built |
+
+### Stage 6 defaults
+
+| Decision | Options | Default | Status |
+| --- | --- | --- | --- |
+| What compiles itself | A new compiler binary; `motlnames` | `motlnames`, which checks a program as motlc does (stages 2 to 4) and writes its C (stage 5). It is the MotL compiler | Built |
+| How a generation is built | A script of its own; tools/motl.py | tools/motl.py, with the previous generation as the compiler through a small wrapper. The C passes the same emitted-C checks, clang flags and stack checks as any program | Built |
+| The gate | C1 is C2; and generation 1 behaves as generation 0 | Both. `make selfhost-fixed-point` builds generation 1 from generation 0's C, checks that its C for itself is generation 0's (and Rust's), and that both generations write the same C for every program of corpus/run | Built |
+
 ## v0.7: phase 6, retiring Live
 
 **Taken 9 Dec 2026.** Anthony asked Claude to go on through the plan on its own defaults (ROADMAP.md). Every v0.7 row below is Claude's default. Phase 6 asks for one zpkt track made end to end without Live. A survey of zpkt (9 Dec) ranked what its seven steps still need from Live: audio clips (step I, collage, and step III, arrange), insert effects with groups, buses and sidechain (steps IV and V), warping, a chain on the main (step VI), real instruments, each pad's own processing, more automation targets, larger limits, and resampling.

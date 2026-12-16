@@ -1,0 +1,246 @@
+// wants: what a value is wanted as, and
+// the error when it is of another type,
+// as rust/src/body.rs Want and mismatch
+// have them.
+use front.lexer;
+use front.nodes;
+use names.errors;
+use names.named;
+use names.program;
+use calls;
+use type_text;
+
+// What a value is wanted as: nothing to
+// check, as a discard or a call alone;
+// a declaration's value, its name at
+// first; a `set`'s value, its target
+// from first through last; a returned
+// value; a condition, its `if` or
+// `while` at first; a `fail`'s value;
+// or a field, an element or `some`.
+public choice want_kind
+ nothing
+ declaration
+ assignment
+ returned
+ condition
+ error_value
+ other
+end choice
+
+// What a value is wanted as, and the
+// tokens of the module being checked
+// that say where.
+public struct want
+ kind: want_kind
+ first: nodes.token_id
+ last: nodes.token_id
+end struct
+
+// A want of kind with no tokens.
+public function plain
+  takes view kind: want_kind
+  returns want
+ return make want(kind,
+   first: nodes.no_token,
+   last: nodes.no_token);
+end function
+
+// A want of kind at token first.
+public function at_token
+  takes view kind: want_kind,
+  view first: nodes.token_id
+  returns want
+ return make want(kind, first,
+   last: first);
+end function
+
+// The error for a value of actual where
+// declared is wanted as why, at spot.
+public function mismatch
+  takes edit check: program.checker,
+  view actual: u64, view declared: u64,
+  view why: want,
+  view spot: nodes.token_id
+ if equal(why.kind,
+   want_kind.nothing) then
+  return;
+ end if
+ if calls.number_mismatch(edit check,
+   actual, declared,
+   other: equal(why.kind,
+   want_kind.other), place: spot) then
+  return;
+ end if
+ errors.clear(edit check);
+ type_text.put_shown(edit check,
+   name: "actual", type: actual);
+ match why.kind
+  when want_kind.declaration then
+   errors.put_token(edit check,
+     name: "name", place: why.first);
+   type_text.put_shown(edit check,
+     name: "type", type: declared);
+   errors.report(edit check,
+     key: "type_mismatch.declaration",
+     place: spot);
+  when want_kind.assignment then
+   put_source(edit check, name: "name",
+     first: why.first, last: why.last);
+   type_text.put_shown(edit check,
+     name: "type", type: declared);
+   errors.report(edit check,
+     key: "type_mismatch.assignment",
+     place: spot);
+  when want_kind.returned then
+   put_unit(edit check);
+   type_text.put_shown(edit check,
+     name: "type", type: declared);
+   errors.report(edit check,
+     key: "type_mismatch.return_value",
+     place: spot);
+  when want_kind.condition then
+   put_condition(edit check,
+     place: why.first);
+   errors.report(edit check,
+     key: "type_mismatch.condition",
+     place: spot);
+  when want_kind.error_value then
+   put_unit(edit check);
+   type_text.put_shown(edit check,
+     name: "type", type: declared);
+   errors.begin_value(edit check,
+     name: "type_bare");
+   type_text.put_type(edit check,
+     type: declared);
+   errors.end_value(edit check);
+   errors.report(edit check,
+     key: "type_mismatch.fail_value",
+     place: spot);
+  else
+ end match
+end function
+
+// Adds the value `fn`: the name of the
+// function being checked.
+public function put_unit
+  takes edit check: program.checker
+ let unit: nodes.node =
+   named.item_node(check,
+   place: check.item);
+ errors.put_token(edit check,
+   name: "fn", place: unit.name);
+end function
+
+// Adds the value `kw`: `while` if the
+// token at place is, else `if`.
+function put_condition
+  takes edit check: program.checker,
+  view place: nodes.token_id
+ let found: lexer.token =
+   program.token_of(check, place);
+ if equal(found.word,
+   lexer.keyword.while_word) then
+  errors.put_value(edit check,
+    name: "kw", value: "while");
+  return;
+ end if
+ errors.put_value(edit check,
+   name: "kw", value: "if");
+end function
+
+// Adds the value name: the tokens of
+// the module being checked from first
+// through last, spaced as motlc writes
+// source text.
+public function put_source
+  takes edit check: program.checker,
+  view name: slice of u8,
+  view first: nodes.token_id,
+  view last: nodes.token_id
+ errors.begin_value(edit check, name);
+ let start: u64 =
+   program.whole_token(check,
+   place: first);
+ let after: u64 =
+   program.whole_token(check,
+   place: last);
+ for place in start until add(after,
+   1) do
+  if greater(place, start) then
+   let before: lexer.token =
+     program.token_at(check,
+     place: subtract(place, 1));
+   let here: lexer.token =
+     program.token_at(check, place);
+   if not(joined(before, here)) then
+    errors.put_byte(edit check,
+      letter: ' ');
+   end if
+  end if
+  errors.put_run_bytes(edit check,
+    run: program.bytes_at(check,
+    place));
+ end for
+ errors.end_value(edit check);
+end function
+
+// Whether no space goes between token
+// before and token here, as
+// rust/src/lexer.rs no_space has it.
+function joined
+  takes view before: lexer.token,
+  view here: lexer.token returns bool
+ let integer: bool =
+   equal(before.kind,
+   lexer.token_kind.integer);
+ if and(integer,
+   is_mark(token: here,
+   sign: lexer.mark.dot)) then
+  return false;
+ end if
+ if equal(here.kind,
+   lexer.token_kind.mark) then
+  match here.sign
+   when lexer.mark.comma,
+     lexer.mark.semicolon,
+     lexer.mark.colon, lexer.mark.close,
+     lexer.mark.dot then
+    return true;
+   else
+  end match
+ end if
+ if equal(before.kind,
+   lexer.token_kind.mark) then
+  match before.sign
+   when lexer.mark.open,
+     lexer.mark.dot then
+    return true;
+   else
+  end match
+ end if
+ if not(
+   is_mark(token: here,
+   sign: lexer.mark.open)) then
+  return false;
+ end if
+ if equal(before.kind,
+   lexer.token_kind.name) then
+  return true;
+ end if
+ return and(
+   equal(before.kind,
+   lexer.token_kind.keyword),
+   equal(before.word,
+   lexer.keyword.array_word));
+end function
+
+// Whether token is the mark sign.
+function is_mark
+  takes view token: lexer.token,
+  view sign: lexer.mark returns bool
+ return and(
+   equal(token.kind,
+   lexer.token_kind.mark),
+   equal(token.sign, sign));
+end function

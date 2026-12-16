@@ -7,7 +7,9 @@
 //! passes, it prints each type written in the program, resolved, as
 //! messages show it: for each module, in module order, a line for each
 //! type a declaration, a parameter, a result, `fails`, a constant, a
-//! field or a conversion names, by position. When the first error is a
+//! field or a conversion names, and a line `= TYPE` for each value the
+//! checks gave a type (`Annot::ty`), by position; at one position a
+//! type written comes before a value. When the first error is a
 //! name error or a type error (`TYPE_CODES`), it prints that error, as
 //! `motlc` does. Any other first error, a parse error or one of the
 //! proofs (index proofs, handles, `realtime`, threads), isn't a type
@@ -75,10 +77,12 @@ pub fn table(p: &Program) -> String {
     let mut out = String::new();
     for (m, module) in p.modules.iter().enumerate() {
         out.push_str(&format!("module {}\n", module.path));
-        let mut lines = Lines { p, m, rows: Vec::new(), inner: Vec::new() };
+        let mut lines = Lines { p, m, rows: Vec::new(), inner: Vec::new(), values: Vec::new() };
         crate::walk::read::module(&mut lines, &module.ast);
         let inner = lines.inner;
         let mut rows: Vec<(Pos, String)> = lines.rows.into_iter().filter(|row| !inner.contains(&row.0)).collect();
+        rows.extend(lines.values);
+        // a stable sort: at one place, a type written before a value
         rows.sort_by_key(|row| row.0);
         for (pos, shown) in rows {
             out.push_str(&format!("{}:{} {shown}\n", pos.line, pos.col));
@@ -93,6 +97,8 @@ struct Lines<'a> {
     rows: Vec<(Pos, String)>,
     /// Where the types inside other types are.
     inner: Vec<Pos>,
+    /// The type of each value, by its place: `= TYPE`.
+    values: Vec<(Pos, String)>,
 }
 
 impl Lines<'_> {
@@ -125,5 +131,12 @@ impl crate::walk::read::Visit for Lines<'_> {
         }
         let shown = self.shown(t);
         self.rows.push((t.pos, shown));
+    }
+
+    fn expr(&mut self, e: &Expr) {
+        if let Some(t) = self.p.annot.ty.get(e.id) {
+            let shown = self.p.show_bare(t, self.m);
+            self.values.push((e.pos, format!("= {shown}")));
+        }
     }
 }

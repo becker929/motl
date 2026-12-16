@@ -265,7 +265,24 @@ public function report_at
  end if
  set check.problem to make program.error(
    key: index, rank, line, column);
- write_error(edit check);
+ write_error(edit check,
+   in_settings: false);
+end function
+
+// Reports the error key at the start of
+// the package's motl.toml, and stops:
+// what no module holds.
+public function stop_in_settings
+  takes edit check: program.checker,
+  view key: slice of u8
+  fails program.name_error
+ let index: u64 = key_index(key);
+ set check.problem to make program.error(
+   key: index, rank: rank_of(index),
+   line: 1, column: 1);
+ write_error(edit check,
+   in_settings: true);
+ flush(edit check) otherwise fail;
 end function
 
 // Stops if this statement found an
@@ -339,9 +356,11 @@ function put_out_number
 end function
 
 // Writes the first error's two lines,
-// from its key and the values given.
+// from its key and the values given;
+// in motl.toml if in_settings.
 function write_error
-  takes edit check: program.checker
+  takes edit check: program.checker,
+  view in_settings: bool
  set check.out_size to 0;
  let key: u64 = check.problem.key;
  let first: u64 =
@@ -352,7 +371,13 @@ function write_error
  put_out(edit check,
    bytes: texts.keys from first until last);
  put_out(edit check, bytes: " at ");
- put_file(edit check);
+ if in_settings then
+  put_out(edit check,
+    bytes: "motl.toml:");
+ end if
+ if not(in_settings) then
+  put_file(edit check);
+ end if
  put_out_number(edit check,
    value: check.problem.line);
  put_out(edit check, bytes: ":");

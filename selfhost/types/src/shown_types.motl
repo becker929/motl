@@ -9,6 +9,9 @@ use names.errors;
 use names.program;
 use names.shown;
 use names.typing;
+use body_types;
+use type_text;
+use values;
 
 // How deep the tree goes: as deep as
 // the parser lets it.
@@ -17,6 +20,7 @@ constant tree_depth: u64 = 2_048;
 // Prints the table of every module.
 public function print_table
   takes edit check: program.checker
+ body_types.type_all(edit check);
  for place in 0 until check.module_count
    do
   set check.module to place;
@@ -61,10 +65,51 @@ function print_under
   if is_type(found: here) then
    print_type(edit check, node: child);
   else
+   print_value(edit check, node: child,
+     found: here);
    print_under(edit check, node: child);
   end if
   set child to here.next;
  end while
+end function
+
+// One line for a value: its type, where
+// it starts, after `=`.
+function print_value
+  takes edit check: program.checker,
+  view node: nodes.node_id,
+  view found: nodes.node
+ let type: u64 =
+   values.noted(check, node);
+ if equal(type, program.none_here) then
+  return;
+ end if
+ put_place(edit check, found);
+ errors.put_bytes(edit check,
+   bytes: "= ");
+ type_text.put_type(edit check, type);
+ errors.put_byte(edit check,
+   letter: '\n');
+ print_bytes(
+   bytes: check.values from 0 until check.value_size);
+end function
+
+// Starts a line: where found starts.
+function put_place
+  takes edit check: program.checker,
+  view found: nodes.node
+ let first: lexer.token =
+   program.token_of(check,
+   place: found.start);
+ errors.clear(edit check);
+ errors.put_digits(edit check,
+   value: first.line);
+ errors.put_byte(edit check,
+   letter: ':');
+ errors.put_digits(edit check,
+   value: first.column);
+ errors.put_byte(edit check,
+   letter: ' ');
 end function
 
 // Whether found is a type.
@@ -93,18 +138,7 @@ function print_type
   view node: nodes.node_id
  let found: nodes.node =
    program.node_of(check, place: node);
- let first: lexer.token =
-   program.token_of(check,
-   place: found.start);
- errors.clear(edit check);
- errors.put_digits(edit check,
-   value: first.line);
- errors.put_byte(edit check,
-   letter: ':');
- errors.put_digits(edit check,
-   value: first.column);
- errors.put_byte(edit check,
-   letter: ' ');
+ put_place(edit check, found);
  mutable shown_node: nodes.node_id =
    node;
  if is_open_array(found) then

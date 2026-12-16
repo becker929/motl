@@ -1,0 +1,819 @@
+// c_types: the C type of each MotL
+// type, as rust/src/emitter.rs `cty`
+// makes it. An array, an optional or a
+// slice is a C struct, defined once,
+// innermost first, and named by how
+// many types were defined before it:
+// `struct t_0a3`. The ones defined are
+// kept in check.slice_roots, three
+// numbers each: the kind of key, the
+// type it is for, and the numbered in
+// its name.
+use front.lexer;
+use front.nodes;
+use names.named;
+use names.program;
+use types.store;
+use types.written;
+use naming;
+use writing;
+
+// The kinds of key, as Rust's
+// `type_key` numbers them: a slice's
+// key is its element; a slice an
+// `edit` parameter can change is 4.
+constant array_key: u64 = 0;
+
+constant optional_key: u64 = 1;
+
+constant slice_key: u64 = 2;
+
+constant struct_key: u64 = 3;
+
+constant changing_key: u64 = 4;
+
+constant choice_key: u64 = 5;
+
+// How deep a type's definitions go.
+constant type_depth: u64 = 101;
+
+// How many numbers an entry takes.
+constant entry_size: u64 = 3;
+
+// The kind of key type has, or
+// none_here for a type with no C
+// definition.
+function key_kind
+  takes view check: program.checker,
+  view type: u64 returns u64
+ match store.form_of(check, type)
+  when program.type_form.array_form then
+   return array_key;
+  when program.type_form.optional_form
+    then
+   return optional_key;
+  when program.type_form.slice_form then
+   return slice_key;
+  when program.type_form.struct_form,
+    program.type_form.data then
+   return struct_key;
+  when program.type_form.choice_form
+    then
+   return choice_key;
+  else
+ end match
+ return store.none_here;
+end function
+
+// The key of type, of kind.
+function key_of
+  takes view check: program.checker,
+  view type: u64, view kind: u64
+  returns u64
+ if equal(kind, slice_key) then
+  return store.element_of(check, type);
+ end if
+ return type;
+end function
+
+// The numbered in the name of the type
+// defined for kind and key, or
+// none_here.
+function number_of
+  takes view check: program.checker,
+  view out: writing.emitter,
+  view kind: u64, view key: u64
+  returns u64
+ for entry in 0 until out.type_count do
+  let base: u64 =
+    multiply(entry, entry_size);
+  let found_kind: u64 =
+    check.slice_roots at base otherwise
+   return store.none_here;
+  end otherwise
+  let found_key: u64 =
+    check.slice_roots at add(base,
+    1) otherwise
+   return store.none_here;
+  end otherwise
+  if and(equal(found_kind, kind),
+    equal(found_key, key)) then
+   let numbered: u64 =
+     check.slice_roots at add(base,
+     2) otherwise
+    return store.none_here;
+   end otherwise
+   return numbered;
+  end if
+ end for
+ return store.none_here;
+end function
+
+// Notes a type defined for kind and
+// key: the numbered in its name.
+function add_entry
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view kind: u64, view key: u64
+  returns u64
+ let base: u64 =
+   multiply(out.type_count, entry_size);
+ let numbered: u64 =
+   add(out.type_count, 1);
+ set check.slice_roots at base to
+   kind otherwise
+  return numbered;
+ end otherwise
+ set check.slice_roots at add(base,
+   1) to key otherwise
+  return numbered;
+ end otherwise
+ set check.slice_roots at add(base,
+   2) to numbered otherwise
+  return numbered;
+ end otherwise
+ set out.type_count to numbered;
+ return numbered;
+end function
+
+// Adds the C type of type to part
+// where, defining each type it needs
+// first.
+public function put_c_type
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view where: writing.part,
+  view type: u64, view spot: u64
+  recurses type_depth
+ define_all(edit check, edit out, type,
+   spot);
+ put_type_name(edit check, edit out,
+   where, type, spot);
+end function
+
+// Defines type and every type it needs,
+// innermost first, from a list kept in
+// check.walk past the emitter's marks.
+function define_all
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view type: u64, view spot: u64
+  recurses type_depth
+ let base: u64 =
+   multiply(check.item_count, 2);
+ mutable count: u64 = 0;
+ push_work(edit check, base, count,
+   type, done: false);
+ set count to 1;
+ while greater(count, 0) do
+  set count to subtract(count, 1);
+  let place: u64 =
+    add(base, multiply(count, 2));
+  let next: u64 =
+    check.walk at place otherwise
+   return;
+  end otherwise
+  let done: u64 =
+    check.walk at add(place,
+    1) otherwise
+   return;
+  end otherwise
+  let kind: u64 =
+    key_kind(check, type: next);
+  let fresh: bool =
+    and(
+    not_equal(kind, store.none_here),
+    equal(
+    number_of(check, out, kind,
+    key: key_of(check, type: next,
+    kind)), store.none_here));
+  if fresh then
+   if equal(done, 1) then
+    define(edit check, edit out,
+      type: next, kind, spot);
+   else
+    push_work(edit check, base, count,
+      type: next, done: true);
+    set count to add(count, 1);
+    set count to push_parts(edit check,
+      edit out, base, count, type: next,
+      kind, spot);
+   end if
+  end if
+ end while
+end function
+
+// Puts type on the work list at count.
+function push_work
+  takes edit check: program.checker,
+  view base: u64, view count: u64,
+  view type: u64, view done: bool
+ let place: u64 =
+   add(base, multiply(count, 2));
+ set check.walk at place to
+   type otherwise
+  return;
+ end otherwise
+ set check.walk at add(place, 1) to
+   naming.bit(value: done) otherwise
+  return;
+ end otherwise
+end function
+
+// Puts the types the definition of
+// type names on the work list from
+// count, the first last so it is
+// defined first: an array's, a slice's
+// or an optional's element, a struct's
+// fields. How many are on the list
+// after.
+function push_parts
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view base: u64, view count: u64,
+  view type: u64, view kind: u64,
+  view spot: u64 returns u64
+ if equal(kind, choice_key) then
+  if has_data(check, type) then
+   return push_data_parts(edit check,
+     base, count, type);
+  end if
+  return count;
+ end if
+ if not_equal(kind, struct_key) then
+  push_work(edit check, base, count,
+    type: store.inner_of(check, type),
+    done: false);
+  return add(count, 1);
+ end if
+ if equal(type, store.message_type) then
+  set out.audio to true;
+  return count;
+ end if
+ if not(is_own_struct(check, type)) then
+  writing.miss(edit out,
+    what: writing.gap.value_gap, spot);
+  return count;
+ end if
+ let start: program.range =
+   written.first_field(check, type);
+ mutable field: nodes.node_id =
+   truncate start.last to nodes.node_id;
+ mutable now: u64 = count;
+ while not_equal(field,
+   nodes.no_node) do
+  let found: nodes.node =
+    named.node_of(check,
+    owner: start.first, place: field);
+  push_work(edit check, base,
+    count: now,
+    type: written.full_type(edit check,
+    owner: start.first,
+    node: found.last), done: false);
+  set now to add(now, 1);
+  set field to found.next;
+ end while
+ reverse_work(edit check, base,
+   first: count, last: now);
+ return now;
+end function
+
+// Reverses the work list from first
+// until last.
+function reverse_work
+  takes edit check: program.checker,
+  view base: u64, view first: u64,
+  view last: u64
+ mutable low: u64 = first;
+ mutable high: u64 = last;
+ while greater(high, add(low, 1)) do
+  set high to subtract(high, 1);
+  let one: u64 =
+    add(base, multiply(low, 2));
+  let other: u64 =
+    add(base, multiply(high, 2));
+  let kept: u64 =
+    check.walk at one otherwise
+   return;
+  end otherwise
+  let moved: u64 =
+    check.walk at other otherwise
+   return;
+  end otherwise
+  set check.walk at one to
+    moved otherwise
+   return;
+  end otherwise
+  set check.walk at other to
+    kept otherwise
+   return;
+  end otherwise
+  set low to add(low, 1);
+ end while
+end function
+
+// Whether type is a struct the program
+// declares, not a built-in one or a
+// variant's data.
+public function is_own_struct
+  takes view check: program.checker,
+  view type: u64 returns bool
+ let found: program.type_entry =
+   store.entry_of(check, type);
+ if equal(found.form,
+   program.type_form.data) then
+  return true;
+ end if
+ return and(
+   equal(found.form,
+   program.type_form.struct_form),
+   not_equal(found.item,
+   store.none_here));
+end function
+
+// Whether a choice has a variant with
+// data, which makes it a C struct.
+public function has_data
+  takes view check: program.checker,
+  view type: u64 returns bool
+ let found: program.type_entry =
+   store.entry_of(check, type);
+ if equal(found.item,
+   store.none_here) then
+  return false;
+ end if
+ let item: program.item =
+   program.item_at(check,
+   place: found.item);
+ let node: nodes.node =
+   named.item_node(check,
+   place: found.item);
+ mutable variant: nodes.node_id =
+   node.first;
+ while not_equal(variant,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(check,
+    owner: item.module, place: variant);
+  if and(
+    equal(here.kind,
+    nodes.node_kind.variant),
+    not_equal(here.first,
+    nodes.no_node)) then
+   return true;
+  end if
+  set variant to here.next;
+ end while
+ return false;
+end function
+
+// Writes the C definition of type,
+// whose parts are defined already.
+function define
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view type: u64, view kind: u64,
+  view spot: u64 recurses type_depth
+ let where: writing.part =
+   writing.part.types_part;
+ let inner: u64 =
+   store.inner_of(check, type);
+ if equal(kind, array_key) then
+  writing.put(edit check, edit out,
+    where, bytes: "struct t_0a");
+  writing.put_number(edit check,
+    edit out, where,
+    value: add(out.type_count, 1));
+  writing.put(edit check, edit out,
+    where, bytes: " { ");
+  put_type_name(edit check, edit out,
+    where, type: inner, spot);
+  writing.put(edit check, edit out,
+    where, bytes: " e[");
+  writing.put_number(edit check,
+    edit out, where,
+    value: store.size_of(check, type));
+  writing.put(edit check, edit out,
+    where, bytes: "]; };\n");
+ end if
+ if equal(kind, optional_key) then
+  writing.put(edit check, edit out,
+    where, bytes: "struct t_0o");
+  writing.put_number(edit check,
+    edit out, where,
+    value: add(out.type_count, 1));
+  writing.put(edit check, edit out,
+    where, bytes: " { bool has; ");
+  put_type_name(edit check, edit out,
+    where, type: inner, spot);
+  writing.put(edit check, edit out,
+    where, bytes: " value; };\n");
+ end if
+ if equal(kind, slice_key) then
+  writing.put(edit check, edit out,
+    where, bytes: "struct t_0s");
+  writing.put_number(edit check,
+    edit out, where,
+    value: add(out.type_count, 1));
+  writing.put(edit check, edit out,
+    where, bytes: " { const ");
+  put_type_name(edit check, edit out,
+    where, type: inner, spot);
+  writing.put(edit check, edit out,
+    where,
+    bytes: " *p; uint64_t n; };\n");
+ end if
+ if and(equal(kind, struct_key),
+   not_equal(type,
+   store.message_type)) then
+  define_struct(edit check, edit out,
+    type, spot);
+ end if
+ if equal(kind, choice_key) then
+  if has_data(check, type) then
+   define_choice(edit check, edit out,
+     type, spot);
+  end if
+ end if
+ _ =
+   add_entry(edit check, edit out, kind,
+   key: key_of(check, type, kind));
+end function
+
+// A struct's definition: each field's C
+// type and `v_` name. A slice field
+// passed by `edit` has a slice type of
+// its own, defined first.
+function define_struct
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view type: u64, view spot: u64
+  recurses type_depth
+ let start: program.range =
+   written.first_field(check, type);
+ let mark: u64 = out.scratch_size;
+ mutable field: nodes.node_id =
+   truncate start.last to nodes.node_id;
+ while not_equal(field,
+   nodes.no_node) do
+  let found: nodes.node =
+    named.node_of(check,
+    owner: start.first, place: field);
+  let field_type: u64 =
+    written.full_type(edit check,
+    owner: start.first,
+    node: found.last);
+  if is_edit_field(check,
+    owner: start.first, found) then
+   put_slice_type(edit check, edit out,
+     where: writing.part.scratch_part,
+     element: store.element_of(check,
+     type: field_type), changing: true,
+     spot);
+  end if
+  set field to found.next;
+ end while
+ set out.scratch_size to mark;
+ let where: writing.part =
+   writing.part.types_part;
+ put_struct_name(edit check, edit out,
+   where, type);
+ writing.put(edit check, edit out,
+   where, bytes: " {");
+ set field to
+   truncate start.last to nodes.node_id;
+ while not_equal(field,
+   nodes.no_node) do
+  let found: nodes.node =
+    named.node_of(check,
+    owner: start.first, place: field);
+  let field_type: u64 =
+    written.full_type(edit check,
+    owner: start.first,
+    node: found.last);
+  writing.put(edit check, edit out,
+    where, bytes: " ");
+  if is_edit_field(check,
+    owner: start.first, found) then
+   put_slice_type(edit check, edit out,
+     where,
+     element: store.element_of(check,
+     type: field_type), changing: true,
+     spot);
+  else
+   put_type_name(edit check, edit out,
+     where, type: field_type, spot);
+  end if
+  writing.put(edit check, edit out,
+    where, bytes: " v_");
+  writing.put_run(edit check, edit out,
+    where,
+    run: program.bytes_at(check,
+    place: named.token_in(check,
+    owner: start.first,
+    place: found.name)));
+  writing.put(edit check, edit out,
+    where, bytes: ";");
+  set field to found.next;
+ end while
+ writing.put(edit check, edit out,
+   where, bytes: " };\n");
+end function
+
+// Whether field found, of module owner,
+// is a slice passed by `edit`.
+public function is_edit_field
+  takes view check: program.checker,
+  view owner: u64,
+  view found: nodes.node returns bool
+ let first: lexer.token =
+   program.token_at(check,
+   place: subtract(
+   named.token_in(check, owner,
+   place: found.name), 1));
+ return and(
+   equal(first.kind,
+   lexer.token_kind.keyword),
+   equal(first.word,
+   lexer.keyword.edit_word));
+end function
+
+// Adds the C name of type, whose
+// definition exists if it needs one.
+function put_type_name
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view where: writing.part,
+  view type: u64, view spot: u64
+ let kind: u64 = key_kind(check, type);
+ if equal(kind, store.none_here) then
+  naming.put_type(edit check, edit out,
+    where, type, spot);
+  return;
+ end if
+ if equal(kind, struct_key) then
+  put_struct_name(edit check, edit out,
+    where, type);
+  return;
+ end if
+ if equal(kind, choice_key) then
+  if has_data(check, type) then
+   writing.put(edit check, edit out,
+     where, bytes: "struct ");
+   naming.put_name(edit check, edit out,
+     where, item: item_of(check, type));
+   return;
+  end if
+  writing.put(edit check, edit out,
+    where, bytes: "uint32_t");
+  return;
+ end if
+ let numbered: u64 =
+   number_of(check, out, kind,
+   key: key_of(check, type, kind));
+ if equal(numbered,
+   store.none_here) then
+  writing.miss(edit out,
+    what: writing.gap.value_gap, spot);
+  return;
+ end if
+ if equal(kind, array_key) then
+  writing.put(edit check, edit out,
+    where, bytes: "struct t_0a");
+ end if
+ if equal(kind, optional_key) then
+  writing.put(edit check, edit out,
+    where, bytes: "struct t_0o");
+ end if
+ if equal(kind, slice_key) then
+  writing.put(edit check, edit out,
+    where, bytes: "struct t_0s");
+ end if
+ writing.put_number(edit check,
+   edit out, where, value: numbered);
+end function
+
+// Adds the C type of a slice of
+// element: one whose elements an
+// `edit` parameter can change if
+// changing, defined first if need be.
+public function put_slice_type
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view where: writing.part,
+  view element: u64,
+  view changing: bool, view spot: u64
+  recurses type_depth
+ if not(changing) then
+  put_c_type(edit check, edit out,
+    where,
+    type: store.slice_of(edit check,
+    element), spot);
+  return;
+ end if
+ mutable numbered: u64 =
+   number_of(check, out,
+   kind: changing_key, key: element);
+ if equal(numbered,
+   store.none_here) then
+  define_all(edit check, edit out,
+    type: element, spot);
+  let types: writing.part =
+    writing.part.types_part;
+  writing.put(edit check, edit out,
+    where: types, bytes: "struct t_0m");
+  writing.put_number(edit check,
+    edit out, where: types,
+    value: add(out.type_count, 1));
+  writing.put(edit check, edit out,
+    where: types, bytes: " { ");
+  put_type_name(edit check, edit out,
+    where: types, type: element, spot);
+  writing.put(edit check, edit out,
+    where: types,
+    bytes: " *p; uint64_t n; };\n");
+  set numbered to add_entry(edit check,
+    edit out, kind: changing_key,
+    key: element);
+ end if
+ writing.put(edit check, edit out,
+   where, bytes: "struct t_0m");
+ writing.put_number(edit check,
+   edit out, where, value: numbered);
+end function
+
+// The item a struct or choice type is.
+public function item_of
+  takes view check: program.checker,
+  view type: u64 returns u64
+ let found: program.type_entry =
+   store.entry_of(check, type);
+ return found.item;
+end function
+
+// Whether type is a variant's data: a
+// struct of its own.
+public function is_data
+  takes view check: program.checker,
+  view type: u64 returns bool
+ return equal(
+   store.form_of(check, type),
+   program.type_form.data);
+end function
+
+// The data type of each variant of
+// choice type that has data, in order,
+// each passed to visit through the work
+// list: how many there are on it after.
+function push_data_parts
+  takes edit check: program.checker,
+  view base: u64, view count: u64,
+  view type: u64 returns u64
+ let item: u64 = item_of(check, type);
+ let found: program.item =
+   program.item_at(check, place: item);
+ let node: nodes.node =
+   named.item_node(check, place: item);
+ mutable now: u64 = count;
+ mutable variant: nodes.node_id =
+   node.first;
+ while not_equal(variant,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(check,
+    owner: found.module,
+    place: variant);
+  let with_data: bool =
+    and(
+    equal(here.kind,
+    nodes.node_kind.variant),
+    not_equal(here.first,
+    nodes.no_node));
+  if with_data then
+   push_work(edit check, base,
+     count: now,
+     type: store.data_type(edit check,
+     item,
+     variant: convert variant to u64),
+     done: false);
+   set now to add(now, 1);
+  end if
+  set variant to here.next;
+ end while
+ reverse_work(edit check, base,
+   first: count, last: now);
+ return now;
+end function
+
+// A choice with data: its tag, then
+// each variant's data as `d_variant`.
+function define_choice
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view type: u64, view spot: u64
+ let where: writing.part =
+   writing.part.types_part;
+ let item: u64 = item_of(check, type);
+ let found: program.item =
+   program.item_at(check, place: item);
+ let node: nodes.node =
+   named.item_node(check, place: item);
+ writing.put(edit check, edit out,
+   where, bytes: "struct ");
+ naming.put_name(edit check, edit out,
+   where, item);
+ writing.put(edit check, edit out,
+   where, bytes: " { uint32_t tag;");
+ mutable variant: nodes.node_id =
+   node.first;
+ while not_equal(variant,
+   nodes.no_node) do
+  let here: nodes.node =
+    named.node_of(check,
+    owner: found.module,
+    place: variant);
+  let with_data: bool =
+    and(
+    equal(here.kind,
+    nodes.node_kind.variant),
+    not_equal(here.first,
+    nodes.no_node));
+  if with_data then
+   writing.put(edit check, edit out,
+     where, bytes: " ");
+   put_type_name(edit check, edit out,
+     where,
+     type: store.data_type(edit check,
+     item,
+     variant: convert variant to u64),
+     spot);
+   writing.put(edit check, edit out,
+     where, bytes: " d_");
+   writing.put_run(edit check, edit out,
+     where,
+     run: program.bytes_at(check,
+     place: named.token_in(check,
+     owner: found.module,
+     place: here.name)));
+   writing.put(edit check, edit out,
+     where, bytes: ";");
+  end if
+  set variant to here.next;
+ end while
+ writing.put(edit check, edit out,
+   where, bytes: " };\n");
+end function
+
+// The C name of a variant's data:
+// `struct m_choice_0variant`.
+function put_data_name
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view where: writing.part,
+  view type: u64
+ let found: program.type_entry =
+   store.entry_of(check, type);
+ let owner: program.item =
+   program.item_at(check,
+   place: found.item);
+ let variant: nodes.node =
+   named.node_of(check,
+   owner: owner.module,
+   place: truncate found.size to nodes.node_id);
+ writing.put(edit check, edit out,
+   where, bytes: "struct ");
+ naming.put_name(edit check, edit out,
+   where, item: found.item);
+ writing.put(edit check, edit out,
+   where, bytes: "_0");
+ writing.put_run(edit check, edit out,
+   where,
+   run: program.bytes_at(check,
+   place: named.token_in(check,
+   owner: owner.module,
+   place: variant.name)));
+end function
+
+// The C name of a struct or of a
+// variant's data.
+function put_struct_name
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view where: writing.part,
+  view type: u64
+ if equal(type, store.message_type) then
+  set out.audio to true;
+  writing.put(edit check, edit out,
+    where, bytes: "motl_midi_message");
+  return;
+ end if
+ if is_data(check, type) then
+  put_data_name(edit check, edit out,
+    where, type);
+  return;
+ end if
+ writing.put(edit check, edit out,
+   where, bytes: "struct ");
+ naming.put_name(edit check, edit out,
+   where, item: item_of(check, type));
+end function

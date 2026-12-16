@@ -115,3 +115,15 @@ mentioned: named by a path or a type
 waiting: found but not yet looked at
 reached: found by following `use` lines
 pending: waiting to be done later
+form: what a type is made of, like an array or a struct
+fraction: a float literal that has no type yet
+truth: the type bool, true or false
+typed: having a type of its own
+proof: a fact that shows an index is in range
+proofs: facts that show an index is in range
+handled: taken care of by a handler
+lent: given to a struct by edit, so reached only through it
+lends: whether an argument passes its root by edit
+walk: go over a body's statements in order, as the handle checks do
+c: the language C, which MotL compiles to
+budget: the stack a package's motl.toml gives its threads

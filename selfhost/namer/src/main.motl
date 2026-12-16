@@ -8,13 +8,18 @@
 // of error, only its code. With
 // `--types`, the type checks of
 // selfhost/types run after the names,
-// as `motlc types INPUT`.
+// as `motlc types INPUT`; with
+// `--check`, every check through the
+// proofs, as the hidden `motlc check
+// INPUT`, which prints nothing or the
+// first error in full.
 use front.checks;
 use front.lexer;
 use front.nodes;
 use front.parser;
 use front.problem;
 use front.reader;
+use front.report;
 use checking;
 use config;
 use folder;
@@ -31,7 +36,7 @@ function main
  if or(less(count, 1),
    greater(count, 2)) then
   print_error(
-    text: "usage: motlnames [--declarations | --types] INPUT\n");
+    text: "usage: motlnames [--declarations | --types | --check] INPUT\n");
   exit(code: 2);
  end if
  let size: u64 =
@@ -143,7 +148,9 @@ function parse_file
    edit points, edit work);
  if not_equal(checked.key,
    problem.no_key) then
-  return stopped_at(found: checked);
+  return stopped_at(text,
+    tokens: tokens from 0 until 0,
+    found: checked, edit out);
  end if
  mutable comments: slice of lexer.comment =
    region_take(edit memory,
@@ -169,8 +176,9 @@ function parse_file
    parser.parse(text, edit tokens,
    edit tree, count, stopped);
  if parsed.failed then
-  return stopped_at(
-    found: parsed.problem);
+  return stopped_at(text,
+    tokens: tokens from 0 until count,
+    found: parsed.problem, edit out);
  end if
  return check_file(edit memory, text,
    tokens: tokens from 0 until count,
@@ -208,6 +216,7 @@ function check_file
  let package_made: program.package =
    make program.package(
    lexicons: all_lexicons, first: true,
+   runs: true, budget: 1_048_576,
    name: empty, glossary: empty, used);
  let packages: array 1 of program.package =
    fill(value: package_made);
@@ -231,10 +240,19 @@ function check_file
 end function
 
 // The code of a problem, as motlc names
-// prints it: exit status 3.
+// prints it: exit status 3. With
+// `--check`, the problem in full: exit
+// status 1.
 function stopped_at
-  takes view found: problem.problem
-  returns u64
+  takes view text: slice of u8,
+  view tokens: slice of lexer.token,
+  view found: problem.problem,
+  edit out: slice of u8 returns u64
+ if checking.is_check_flag() then
+  report.print_problem(text, tokens,
+    found, edit out);
+  return 1;
+ end if
  checking.print_stop(
    ended: make checking.outcome(
    stopped: config.stop.problem,

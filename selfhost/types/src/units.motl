@@ -2,8 +2,7 @@
 // for types written in functions and
 // tests, in order: each parameter's
 // type and mode, the result, `fails`
-// and `recurses`, then the types the
-// body's statements write.
+// and `recurses`, then the body.
 use front.lexer;
 use front.nodes;
 use front.words;
@@ -11,9 +10,10 @@ use names.errors;
 use names.program;
 use names.shown;
 use names.typing;
+use body_types;
 use depths;
 use places;
-use statements;
+use results;
 
 // Step 7 for the module being checked.
 public function check_units
@@ -48,20 +48,25 @@ public function check_unit
  if not(unit) then
   return;
  end if
+ body_types.start_unit(edit check);
  mutable part: nodes.node_id =
    found.first;
  while not_equal(part, nodes.no_node) do
   let here: nodes.node =
     program.node_of(check, place: part);
-  check_part(edit check,
+  check_part(edit check, unit: found,
     found: here) otherwise fail;
+  body_types.header_part(edit check,
+    found: here);
   set part to here.next;
  end while
 end function
 
-// One part of a function or test.
+// One part of the function or test
+// unit.
 function check_part
   takes edit check: program.checker,
+  view unit: nodes.node,
   view found: nodes.node
   fails program.name_error
  match found.kind
@@ -79,11 +84,19 @@ function check_part
    check_error_type(edit check,
      found) otherwise fail;
   when nodes.node_kind.depth_limit then
+   if results.is_realtime(check,
+     unit) then
+    errors.clear(edit check);
+    errors.stop_at(edit check,
+      key: "not_realtime.recurses",
+      place: wrap_subtract(found.start,
+      1)) otherwise fail;
+   end if
    depths.check_depth(edit check,
      found) otherwise fail;
   when nodes.node_kind.block then
-   statements.check_block(edit check,
-     found, loops: 0) otherwise fail;
+   body_types.check_body(edit check,
+     unit, found) otherwise fail;
   else
  end match
 end function
@@ -209,8 +222,14 @@ public function check_main
   if is_main_module(check) then
    check_main_function(
      edit check) otherwise fail;
+   return;
   end if
  end for
+ if check.main_wanted then
+  errors.clear(edit check);
+  errors.stop_in_settings(edit check,
+    key: "missing_main") otherwise fail;
+ end if
 end function
 
 // Whether the module being checked is
@@ -245,8 +264,38 @@ function check_main_function
   if is_main(check, found) then
    check_header(edit check,
      found) otherwise fail;
+   return;
   end if
  end for
+ if not(check.main_wanted) then
+  return;
+ end if
+ errors.clear(edit check);
+ errors.stop_at(edit check,
+   key: "missing_main",
+   place: last_token(
+   check)) otherwise fail;
+end function
+
+// The last token of the module being
+// checked: where its text ends.
+function last_token
+  takes view check: program.checker
+  returns nodes.token_id
+ let here: program.module =
+   program.current(check);
+ let after: program.module =
+   program.module_at(check,
+   place: add(check.module, 1));
+ mutable last: u64 =
+   length(values: check.tokens);
+ if less(check.module,
+   subtract(check.module_count, 1)) then
+  set last to after.tokens;
+ end if
+ return truncate subtract(
+   subtract(last, here.tokens),
+   1) to nodes.token_id;
 end function
 
 // Whether found is a function named

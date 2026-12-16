@@ -19,7 +19,9 @@ use names.program;
 use names.texts;
 use names.spelling;
 use names.uses;
+use body_types;
 use declared;
+use cycles;
 use units;
 
 // Every check of every module: whether
@@ -47,6 +49,7 @@ end function
 function run_steps
   takes edit check: program.checker
   fails program.name_error
+ body_types.start_types(edit check);
  for place in 0 until check.module_count
    do
   set check.module to place;
@@ -68,6 +71,8 @@ function run_steps
    edit check) otherwise fail;
  units.check_main(
    edit check) otherwise fail;
+ cycles.check_cycles(
+   edit check) otherwise fail;
 end function
 
 // Steps 5 and 6, names and types, a
@@ -81,6 +86,8 @@ function run_declared
   run_module_items(
     edit check) otherwise fail;
  end for
+ declared.check_holding(
+   edit check) otherwise fail;
  for place in 0 until check.module_count
    do
   set check.module to place;
@@ -209,6 +216,7 @@ function run_types
    declared.check_constants(
      edit check) otherwise fail;
   else
+   set check.item to place;
    let item: program.item =
      program.item_at(check, place);
    let found: nodes.node =
@@ -268,6 +276,12 @@ constant late_codes: array of u8 =
   bytes_of(
   text: "unused_variable var_never_assigned");
 
+// The codes of the handle walk, which
+// runs once every statement passes.
+constant walk_codes: array of u8 =
+  bytes_of(
+  text: "handle_not_closed handle_used_after_close handle_maybe_closed handle_closed_in_loop");
+
 // Whether the type error mine comes
 // before the name error check holds. In
 // step 5 an item's names come first,
@@ -289,16 +303,56 @@ function is_mine_first
    return is_before_item_names(mine,
      found);
   when step_kind.unit then
-   let late: bool =
-     has_code(key: found.key,
-     list: late_codes);
-   return or(late,
-     is_before(one: mine,
-     other: found));
+   return is_before_late(mine, found);
   else
  end match
  return is_before(one: mine,
    other: found);
+end function
+
+// In step 7: whether the type error
+// mine comes before the name error
+// found. A local never used (step 7.5)
+// comes after every type error but
+// missing_return, which is last. The
+// handle walk comes after every other
+// name error.
+function is_before_late
+  takes view mine: program.error,
+  view found: program.error returns bool
+ let late: bool =
+   has_code(key: found.key,
+   list: late_codes);
+ if is_handler_use(mine, found) then
+  return true;
+ end if
+ if has_code(key: mine.key,
+   list: walk_codes) then
+  return late;
+ end if
+ if not(late) then
+  return is_before(one: mine,
+    other: found);
+ end if
+ return not(
+   has_code(key: mine.key,
+   list: "missing_return"));
+end function
+
+// Whether mine is bad_else at the use
+// of `failure` that found, a name
+// error, is at: motlc stops the
+// statement at its handler, before it
+// reads the handler's block.
+function is_handler_use
+  takes view mine: program.error,
+  view found: program.error returns bool
+ let same: bool =
+   and(equal(mine.line, found.line),
+   equal(mine.column, found.column));
+ return and(same,
+   has_code(key: mine.key,
+   list: "bad_else"));
 end function
 
 // In step 5: whether the type error

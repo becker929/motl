@@ -152,6 +152,20 @@ pub fn names(input: &str, declarations: bool) -> Result<Result<String, String>, 
     }
 }
 
+/// Each built-in's argument labels and signature, as messages write
+/// them: one line each, `NAME|KIND|LABEL,LABEL|SIGNATURE`, where KIND
+/// is `operation` for an operation (labels never written) or `call`. The hidden
+/// `motlc built-ins`, which tools/selfhost_types.py --built-ins reads
+/// for selfhost/types.
+pub fn built_in_calls() -> String {
+    let mut out = String::new();
+    for name in builtins::BUILTIN_NAMES {
+        let kind = if builtins::is_operation(name) { "operation" } else { "call" };
+        out.push_str(&format!("{name}|{kind}|{}|{}\n", builtins::labels(name).join(","), builtins::signature(name)));
+    }
+    out
+}
+
 /// `motlc types INPUT`: a file or a package checked as `motlc test`
 /// checks it, and the type of each value in it (`typed.rs`). `Ok` holds the
 /// table, or for a first error that is neither a name error nor a type
@@ -165,16 +179,29 @@ pub fn types(input: &str) -> Result<Result<String, String>, CompileError> {
     }
 }
 
+/// A file or a package checked through every step but building, as the
+/// hidden `motlc check` does for tools/selfhost_proofs.py: `Ok(())`, or the
+/// first error. `None` when the file can't be read.
+pub fn check_only(input: &str) -> Option<Result<(), CompileError>> {
+    checked_as(input, false, false).map(|r| r.map(|_| ()))
+}
+
 /// A file or a package checked as `motlc test` checks it, or with
 /// `declarations` only to step 5; `None` when the file can't be read.
 fn checked(input: &str, declarations: bool) -> Option<Result<check::Program, CompileError>> {
+    checked_as(input, declarations, true)
+}
+
+/// As `checked`, and with `testing` false, as a build checks it: a file
+/// needs `main`.
+fn checked_as(input: &str, declarations: bool, testing: bool) -> Option<Result<check::Program, CompileError>> {
     let checked = if std::path::Path::new(input).is_dir() {
         words::reset();
         package::load(input, false).and_then(|(cfg, modules)| {
             if declarations {
                 check::check_declarations(modules, false)
             } else {
-                check::check(modules, false, cfg.program, true)
+                check::check(modules, false, cfg.program, testing)
             }
         })
     } else {
@@ -188,7 +215,7 @@ fn checked(input: &str, declarations: bool) -> Option<Result<check::Program, Com
             if declarations {
                 check::check_declarations(vec![module], true)
             } else {
-                check::check(vec![module], true, true, true)
+                check::check(vec![module], true, true, testing)
             }
         })
     };

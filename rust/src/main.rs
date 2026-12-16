@@ -82,6 +82,12 @@ fn main() -> ExitCode {
             return ExitCode::from(motlc::lsp());
         }
     }
+    if let [first] = args.as_slice() {
+        if first == "built-ins" {
+            print!("{}", motlc::built_in_calls());
+            return ExitCode::SUCCESS;
+        }
+    }
     if let [first, input] = args.as_slice() {
         if first == "tree" {
             return tree(input.clone());
@@ -91,6 +97,9 @@ fn main() -> ExitCode {
         }
         if first == "types" {
             return types(input.clone());
+        }
+        if first == "check" {
+            return check_only(input.clone());
         }
     }
     if let [first, flag, input] = args.as_slice() {
@@ -217,6 +226,22 @@ fn types(input: String) -> ExitCode {
             ExitCode::from(3)
         }
         Some(Err(e)) => report(Failure::Error(e)),
+        None => report(Failure::Error(panicked())),
+    }
+}
+
+/// `motlc check INPUT`: nothing with status 0 when every check passes, or
+/// the first error on standard error with status 1. Hidden: for
+/// tools/selfhost_proofs.py.
+fn check_only(input: String) -> ExitCode {
+    let shown = input.clone();
+    match motlc::on_big_stack(move || motlc::check_only(&input)) {
+        Some(Some(Ok(()))) => ExitCode::SUCCESS,
+        Some(Some(Err(e))) => report(Failure::Error(e)),
+        Some(None) => {
+            eprintln!("motlc: cannot read {shown}");
+            ExitCode::from(2)
+        }
         None => report(Failure::Error(panicked())),
     }
 }

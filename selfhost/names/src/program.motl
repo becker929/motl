@@ -49,6 +49,8 @@ end struct
 public struct package
  lexicons: array 8 of bool
  first: bool
+ runs: bool
+ budget: u64
  name: range
  glossary: range
  used: array 32 of bool
@@ -214,6 +216,17 @@ end struct
 //   while its value is checked.
 // - printing: the checks passed, and
 //   each name's meaning is printed.
+// - type_list: the types the type
+//   checks know; node_types: the type
+//   of the value at each node, by its
+//   place in tree; local_types: each
+//   local's name and type, typed_count
+//   of them; result_type, fails_type
+//   and failure_type: the function's
+//   result, its error choice, and the
+//   innermost handler's; loop_count:
+//   how many loops the statement is
+//   in.
 // - module: the module being checked;
 //   problem: the first error found.
 // A local that holds a slice of
@@ -222,10 +235,62 @@ end struct
 // struct made with it passed by `view`
 // (SPEC.md sections 5.4 and 7.3). While
 // the holder is in reach, the root
-// can't change.
+// can't change. Lent: passed into the
+// struct by `edit`, so the root can't
+// be named at all.
 public struct slice_holder
  holder: u64
  root: u64
+ lent: bool
+end struct
+
+// What a type is made of, for the type
+// checks: unknown; an integer, its
+// kind by place among i8 to u64; a
+// float, of 32 or 64 bits; bool; void;
+// a literal with no type yet: a
+// string, a whole number, a float,
+// `none` or `fill(...)`; a handle, by
+// place; an array, a slice, an
+// optional, a queue or a table of the
+// type inside; a struct or a choice
+// (an item, or a built-in one by
+// place); a number type, an item with
+// its base's kind; the data of a
+// variant, a choice item with the
+// variant's node.
+public choice type_form
+ unknown
+ integer
+ float
+ truth
+ nothing
+ text
+ whole
+ fraction
+ none_value
+ filled
+ handle
+ array_form
+ slice_form
+ optional_form
+ queue_form
+ table_form
+ struct_form
+ choice_form
+ number_form
+ data
+end choice
+
+// A type the type checks know: its
+// form, the item it is (or none_here),
+// a size (a length, a kind, a place or
+// a node), and the type inside it.
+public struct type_entry
+ form: type_form
+ item: u64
+ size: u64
+ inner: u64
 end struct
 
 public struct checker
@@ -258,6 +323,27 @@ public struct checker
  printing: bool
  module: u64
  problem: error
+ edit type_list: slice of type_entry
+ type_count: u64
+ edit node_types: slice of u64
+ edit local_types: slice of u64
+ typed_count: u64
+ result_type: u64
+ fails_type: u64
+ failure_type: u64
+ loop_count: u64
+ main_wanted: bool
+ edit proofs: slice of u64
+ proof_count: u64
+ edit kept: slice of u64
+ kept_count: u64
+ handled_path: u64
+ index_handled: bool
+ edit walk: slice of u64
+ walk_top: u64
+ edit slice_roots: slice of u64
+ root_count: u64
+ edit c_out: slice of u8
 end struct
 
 // The module being checked.

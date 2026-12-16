@@ -1243,19 +1243,25 @@ function package_of
     found.used at place otherwise
    return make program.package(
      lexicons: found.settings.lexicons,
-     first, name: found.name,
+     first, runs: found.settings.runs,
+     budget: found.settings.budget,
+     name: found.name,
      glossary: found.glossary, used);
   end otherwise
   set used at index to true otherwise
    return make program.package(
      lexicons: found.settings.lexicons,
-     first, name: found.name,
+     first, runs: found.settings.runs,
+     budget: found.settings.budget,
+     name: found.name,
      glossary: found.glossary, used);
   end otherwise
  end for
  return make program.package(
    lexicons: found.settings.lexicons,
-   first, name: found.name,
+   first, runs: found.settings.runs,
+   budget: found.settings.budget,
+   name: found.name,
    glossary: found.glossary, used);
 end function
 

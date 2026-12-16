@@ -500,6 +500,20 @@ public function put_tokens
   view first: nodes.token_id,
   view last: nodes.token_id
  errors.begin_value(edit check, name);
+ put_token_text(edit check, owner,
+   first, last);
+ errors.end_value(edit check);
+end function
+
+// Adds to the value begun the text of
+// the tokens of module owner from first
+// through last, as put_tokens writes
+// it.
+public function put_token_text
+  takes edit check: program.checker,
+  view owner: u64,
+  view first: nodes.token_id,
+  view last: nodes.token_id
  let start: u64 =
    named.token_in(check, owner,
    place: first);
@@ -515,7 +529,6 @@ public function put_tokens
     program.bytes_at(check, place);
   errors.put_run_bytes(edit check, run);
  end for
- errors.end_value(edit check);
 end function
 
 // A space before token place, unless
