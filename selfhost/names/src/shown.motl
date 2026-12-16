@@ -132,7 +132,8 @@ function put_size
    do
   let letter: u8 =
     check.text at place otherwise
-   return;
+   trap(
+     reason: "the text has no such byte");
   end otherwise
   if not_equal(letter, '_') then
    errors.put_byte(edit check, letter);
@@ -384,7 +385,8 @@ function put_last_part
    do
   let letter: u8 =
     check.paths at place otherwise
-   return;
+   trap(
+     reason: "the paths have no such byte");
   end otherwise
   if equal(letter, '.') then
    set first to add(place, 1);

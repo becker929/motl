@@ -946,11 +946,13 @@ function mark_comment
   view place: u64, view index: u64
  mutable before: lexer.token =
    tokens at place otherwise
-  return;
+  trap(
+    reason: "the token table has no such token");
  end otherwise
  set before.comment to index;
  set tokens at place to before otherwise
-  return;
+  trap(
+    reason: "the token table has no such token");
  end otherwise
 end function
 
@@ -1023,7 +1025,8 @@ public function print_file
     place: add(place, 1), last);
   let found: lexer.token =
     tokens at place otherwise
-   return;
+   trap(
+     reason: "the token table has no such token");
   end otherwise
   if and(found.item,
     greater(done.lines, 0)) then
@@ -1121,7 +1124,8 @@ function print_line
   view last: u64
  let start: lexer.token =
    tokens at first otherwise
-  return;
+  trap(
+    reason: "the token table has no such token");
  end otherwise
  let lead: u64 = start.depth;
  let count: u64 =
@@ -1134,7 +1138,8 @@ function print_line
    piece_at(tokens, pieces, place: 0);
  let lead_index: u64 =
    pieces at 0 otherwise
-  return;
+  trap(
+    reason: "the pieces have no such place");
  end otherwise
  own_comments(text, tokens, comments,
    edit out, edit done,

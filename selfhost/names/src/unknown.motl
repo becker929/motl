@@ -145,7 +145,8 @@ function suggest_local
    do
   let local: u64 =
     check.reach at index otherwise
-   return;
+   trap(
+     reason: "the locals in reach have no such place");
   end otherwise
   let found: program.local =
     locals.local_at(edit check,

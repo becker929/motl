@@ -102,7 +102,8 @@ function put_byte
   view letter: u8
  set now.paths at now.path_size to
    letter otherwise
-  return;
+  trap(
+    reason: "the paths have no room");
  end otherwise
  set now.path_size to
    add(now.path_size, 1);
@@ -339,7 +340,8 @@ function pend_name
   view found: config.settings
  let here: folder =
    now.folders at index otherwise
-  return;
+  trap(
+    reason: "the folder table has no such package");
  end otherwise
  let file_run: program.range =
    under(edit now,
@@ -359,11 +361,13 @@ function add_check
   view made: program.pending_name,
   view file_run: program.range
  set now.check_files at now.check_count to file_run otherwise
-  return;
+  trap(
+    reason: "the names to spell are full");
  end otherwise
  set now.checks at now.check_count to
    made otherwise
-  return;
+  trap(
+    reason: "the names to spell are full");
  end otherwise
  set now.check_count to
    add(now.check_count, 1);
@@ -395,7 +399,8 @@ function collect
     subtract(left.count, 1);
   let folder_run: program.range =
     left.runs at left.count otherwise
-   return;
+   trap(
+     reason: "the folders to list have no such place");
   end otherwise
   list_folder(edit now, edit list,
     edit left, index, folder_run);
@@ -495,7 +500,8 @@ function keep_child
    run: child) then
   set left.runs at left.count to
     child otherwise
-   return;
+   trap(
+     reason: "the folders to list are full");
   end otherwise
   set left.count to add(left.count, 1);
   return;
@@ -566,7 +572,8 @@ function add_file
    spelled: make program.range(
    first: text_first,
    last: now.text_size)) otherwise
-  return;
+  trap(
+    reason: "the module file table is full");
  end otherwise
  set now.file_count to
    add(now.file_count, 1);
@@ -587,7 +594,7 @@ function put_text_byte
   view letter: u8
  set now.text at now.text_size to
    letter otherwise
-  return;
+  trap(reason: "the text has no room");
  end otherwise
  set now.text_size to
    add(now.text_size, 1);
@@ -608,7 +615,8 @@ function check_modules
    do
   let found: module_file =
     now.files at place otherwise
-   return;
+   trap(
+     reason: "the module file table has no such file");
   end otherwise
   if not(
     good_parts(paths: now.paths,
@@ -753,7 +761,8 @@ function pend_parts
   view found: module_file
  let here: folder =
    now.folders at found.package otherwise
-  return;
+  trap(
+    reason: "the folder table has no such package");
  end otherwise
  let tail: program.range =
    under(edit now,
@@ -807,11 +816,13 @@ function load_uses
   recurses package_depth
  let here: folder =
    now.folders at index otherwise
-  return;
+  trap(
+    reason: "the folder table has no such package");
  end otherwise
  set now.loading at now.loading_count to
    index otherwise
-  return;
+  trap(
+    reason: "the packages to load are full");
  end otherwise
  set now.loading_count to
    add(now.loading_count, 1);
@@ -819,7 +830,8 @@ function load_uses
    do
   let written: program.range =
     here.settings.uses at place otherwise
-   return;
+   trap(
+     reason: "the uses have no such place");
   end otherwise
   let relative: program.range =
     tidy(edit now, base: here.relative,
@@ -904,7 +916,8 @@ function add_used
   fails config.stop
  let found: folder =
    now.folders at used otherwise
-  return;
+  trap(
+    reason: "the folder table has no such package");
  end otherwise
  if found.settings.runs then
   fail config.stop.bad_config;
@@ -913,7 +926,8 @@ function add_used
    do
   let other: folder =
     now.folders at place otherwise
-   return;
+   trap(
+     reason: "the folder table has no such package");
   end otherwise
   let named_alike: bool =
     config.same_run(text: now.paths,
@@ -926,17 +940,20 @@ function add_used
  end for
  mutable here: folder =
    now.folders at index otherwise
-  return;
+  trap(
+    reason: "the folder table has no such package");
  end otherwise
  set here.used at here.used_count to
    used otherwise
-  return;
+  trap(
+    reason: "the used packages are full");
  end otherwise
  set here.used_count to
    add(here.used_count, 1);
  set now.folders at index to
    here otherwise
-  return;
+  trap(
+    reason: "the folder table has no such package");
  end otherwise
 end function
 
@@ -1005,7 +1022,8 @@ function keep_part
  end if
  set kept.runs at kept.count to
    part otherwise
-  return;
+  trap(
+    reason: "the path has too many parts");
  end otherwise
  set kept.count to add(kept.count, 1);
 end function
@@ -1059,7 +1077,8 @@ public function check_clashes
  for place in 0 until now.file_count do
   let found: module_file =
     now.files at place otherwise
-   return;
+   trap(
+     reason: "the module file table has no such file");
   end otherwise
   if equal(found.package, 0) then
    check_clash(edit now,
@@ -1086,7 +1105,8 @@ function check_clash
    do
   let other: folder =
     now.folders at place otherwise
-   return;
+   trap(
+     reason: "the folder table has no such package");
   end otherwise
   if config.same_run(text: now.paths,
     one: other.name, another: part) then

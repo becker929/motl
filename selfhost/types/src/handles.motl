@@ -183,7 +183,7 @@ function put_word
   view place: u64, view value: u64
  set check.walk at place to
    value otherwise
-  return;
+  trap(reason: "the walk has no room");
  end otherwise
 end function
 
@@ -727,7 +727,8 @@ function walk_handler
 end function
 
 // A call alone: none_here if it is
-// `exit` with no handler, which ends.
+// `exit` or `trap` with no handler,
+// which end.
 function walk_call_statement
   takes edit check: program.checker,
   view found: nodes.node,
@@ -741,9 +742,9 @@ function walk_call_statement
  let alone: bool =
    equal(call.next, nodes.no_node);
  if and(alone,
-   values.is_call_of(edit check,
-   owner: check.module, found: call,
-   word: "exit")) then
+   values.is_leaving_call(edit check,
+   owner: check.module,
+   found: call)) then
   return store.none_here;
  end if
  walk_then_handler(edit check,
@@ -1588,7 +1589,8 @@ function forget
    set check.slice_roots at multiply(
      place,
      root_size) to store.none_here otherwise
-    return;
+    trap(
+      reason: "the slice roots have no such place");
    end otherwise
   end if
  end for
@@ -1604,15 +1606,18 @@ function add_root
    root_size);
  set check.slice_roots at base to
    name otherwise
-  return;
+  trap(
+    reason: "the slice roots are full");
  end otherwise
  set check.slice_roots at add(base,
    1) to source otherwise
-  return;
+  trap(
+    reason: "the slice roots are full");
  end otherwise
  set check.slice_roots at add(base,
    2) to bit(value: holder) otherwise
-  return;
+  trap(
+    reason: "the slice roots are full");
  end otherwise
  set check.root_count to
    add(check.root_count, 1);

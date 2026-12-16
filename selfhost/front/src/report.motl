@@ -119,7 +119,8 @@ function put_help
   edit out: slice of u8, edit size: u64
  let names: bool =
    messages.names at found.key otherwise
-  return;
+  trap(
+    reason: "the messages have no such key");
  end otherwise
  let token: lexer.token =
    token_of(tokens, place: found.found);
@@ -148,12 +149,14 @@ function put_text
   view place: u64
  let first: u32 =
    messages.starts at place otherwise
-  return;
+  trap(
+    reason: "the texts have no such start");
  end otherwise
  let last: u32 =
    messages.starts at add(place,
    1) otherwise
-  return;
+  trap(
+    reason: "the texts have no such start");
  end otherwise
  let start: u64 = convert first to u64;
  let after: u64 = convert last to u64;
@@ -614,7 +617,8 @@ function put_point
    truncate lead_shift to u32);
  let mark: u32 =
    marks at count otherwise
-  return;
+  trap(
+    reason: "the marks have no such place");
  end otherwise
  put_letter(edit out, edit size,
    letter: truncate bit_or(lead,
@@ -887,7 +891,8 @@ function put_number
  let count: u64 =
    format_u64(edit buffer: out,
    position: size, value) otherwise
-  return;
+  trap(
+    reason: "the message has no room");
  end otherwise
  set size to add(size, count);
 end function
@@ -908,7 +913,8 @@ function put_letter
   takes edit out: slice of u8,
   edit size: u64, view letter: u8
  set out at size to letter otherwise
-  return;
+  trap(
+    reason: "the message has no room");
  end otherwise
  set size to add(size, 1);
 end function

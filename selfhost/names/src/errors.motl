@@ -29,7 +29,8 @@ public function put_byte
   view letter: u8
  set check.values at check.value_size to
    letter otherwise
-  return;
+  trap(
+    reason: "the values of the error have no room");
  end otherwise
  set check.value_size to
    add(check.value_size, 1);
@@ -45,7 +46,8 @@ public function put_bytes
    edit destination: check.values,
    position: check.value_size,
    source: bytes) otherwise
-  return;
+  trap(
+    reason: "the values of the error have no room");
  end otherwise
  set check.value_size to
    add(check.value_size, count);
@@ -321,7 +323,8 @@ function put_letter
   view letter: u8
  set check.out at check.out_size to
    letter otherwise
-  return;
+  trap(
+    reason: "the lines of the error have no room");
  end otherwise
  set check.out_size to
    add(check.out_size, 1);
@@ -337,7 +340,8 @@ function put_out
    edit destination: check.out,
    position: check.out_size,
    source: bytes) otherwise
-  return;
+  trap(
+    reason: "the lines of the error have no room");
  end otherwise
  set check.out_size to
    add(check.out_size, count);
@@ -416,12 +420,14 @@ function put_text
   view place: u64
  let first: u32 =
    texts.starts at place otherwise
-  return;
+  trap(
+    reason: "the texts have no such start");
  end otherwise
  let last: u32 =
    texts.starts at add(place,
    1) otherwise
-  return;
+  trap(
+    reason: "the texts have no such start");
  end otherwise
  mutable here: u64 =
    convert first to u64;
@@ -598,7 +604,8 @@ function put_value_run
  for place in first until last do
   let letter: u8 =
     check.values at place otherwise
-   return;
+   trap(
+     reason: "the values of the error have no such byte");
   end otherwise
   put_letter(edit check, letter);
  end for

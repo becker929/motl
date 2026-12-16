@@ -154,6 +154,8 @@ public function put
    position: add(base_of(out, where),
    used(out, where)),
    source: bytes) otherwise
+  miss(edit out, what: gap.room_gap,
+    spot: 0);
   return;
  end otherwise
  grow(edit out, where, count);
@@ -170,6 +172,8 @@ public function put_byte
     base_of(out, where),
     used(out,
     where)) to letter otherwise
+   miss(edit out, what: gap.room_gap,
+     spot: 0);
    return;
   end otherwise
   grow(edit out, where, count: 1);
@@ -192,7 +196,8 @@ public function put_number
   set digits at count to add('0',
     truncate remainder(left,
     10) to u8) otherwise
-   return;
+   trap(
+     reason: "a u64 has at most 20 digits");
   end otherwise
   set count to add(count, 1);
   set left to divide_truncate(left, 10);
@@ -204,7 +209,8 @@ public function put_number
   set count to subtract(count, 1);
   let digit: u8 =
     digits at count otherwise
-   return;
+   trap(
+     reason: "the digits have no such place");
   end otherwise
   put_byte(edit check, edit out, where,
     letter: digit);
@@ -225,7 +231,8 @@ public function put_scratch
   let letter: u8 =
     check.c_out at add(base,
     place) otherwise
-   return;
+   trap(
+     reason: "the C text has no such byte");
   end otherwise
   put_byte(edit check, edit out, where,
     letter);
@@ -271,7 +278,8 @@ public function put_run
    do
   let letter: u8 =
     check.text at place otherwise
-   return;
+   trap(
+     reason: "the text has no such byte");
   end otherwise
   put_byte(edit check, edit out, where,
     letter);
@@ -631,7 +639,8 @@ function put_module_file
   let last: u8 =
     out.line_path at subtract(size,
     1) otherwise
-   return;
+   trap(
+     reason: "the line path has no such byte");
   end otherwise
   set ends_with_separator to
     equal(last, '/');
@@ -646,7 +655,8 @@ function put_module_file
    do
   let letter: u8 =
     check.paths at place otherwise
-   return;
+   trap(
+     reason: "the paths have no such byte");
   end otherwise
   if or(equal(letter, '"'),
     equal(letter, '\\')) then

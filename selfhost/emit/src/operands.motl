@@ -1516,7 +1516,7 @@ end function
 // through runtime_call.
 constant special_names: array of u8 =
   bytes_of(
-  text: "and or equal not_equal less less_or_equal greater greater_or_equal not expect_equal expect print print_i64 print_u64 print_bool print_f32 print_f64 exit sleep_milliseconds connection_abort clock_monotonic_nanoseconds print_bytes bytes_of length is_some fill swap_elements region_take queue_create queue_send queue_receive queue_release midi_receive table_create table_put table_find table_release");
+  text: "and or equal not_equal less less_or_equal greater greater_or_equal not expect_equal expect trap print print_i64 print_u64 print_bool print_f32 print_f64 exit sleep_milliseconds connection_abort clock_monotonic_nanoseconds print_bytes bytes_of length is_some fill swap_elements region_take queue_create queue_send queue_receive queue_release midi_receive table_create table_put table_find table_release");
 
 // Whether the built-in at whole token
 // spot is written by name.
@@ -2117,7 +2117,7 @@ function either
  return result;
 end function
 
-// `print` of a string, and the
+// `print` of a string, `trap`, and the
 // built-ins
 // that print a number or a bool or
 // exit.
@@ -2127,6 +2127,11 @@ function printing
   view callee: nodes.node,
   view spot: u64 returns operand
   fails writing.gap recurses value_depth
+ if word_is(edit check, place: spot,
+   word: "trap") then
+  return put_trap(edit check, edit out,
+    callee, spot) otherwise fail;
+ end if
  if word_is(edit check, place: spot,
    word: "print") then
   let argument: nodes.node =
@@ -2199,6 +2204,52 @@ function printing
    bytes: "(");
  put_operand(edit check, edit out,
    found: value);
+ end_call(edit check, edit out);
+ return nothing();
+end function
+
+// `trap(reason: "...")`: the reason as
+// `print` writes it, then where the
+// call is, as `expect` writes it.
+function put_trap
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view callee: nodes.node,
+  view spot: u64 returns operand
+  fails writing.gap
+ let argument: nodes.node =
+   program.node_of(edit check,
+   place: callee.next);
+ let value: nodes.node =
+   program.node_of(edit check,
+   place: argument.first);
+ if not_equal(value.kind,
+   nodes.node_kind.string) then
+  fail writing.gap.call_gap;
+ end if
+ writing.begin_line(edit check,
+   edit out);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "motl_trap_reason(");
+ let count: u64 =
+   writing.put_string(edit check,
+   edit out,
+   where: writing.part.body_part,
+   place: program.whole_token(
+   edit check, place: value.start));
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ", ");
+ writing.put_number(edit check,
+   edit out,
+   where: writing.part.body_part,
+   value: count);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ", ");
+ put_location(edit check, edit out,
+   spot);
  end_call(edit check, edit out);
  return nothing();
 end function

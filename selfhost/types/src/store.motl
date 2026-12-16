@@ -158,7 +158,8 @@ function put_entry
   takes edit check: program.checker,
   view made: program.type_entry
  set check.type_list at check.type_count to made otherwise
-  return;
+  trap(
+    reason: "the type table is full");
  end otherwise
  set check.type_count to
    add(check.type_count, 1);

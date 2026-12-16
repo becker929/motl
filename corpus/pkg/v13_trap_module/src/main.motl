@@ -1,0 +1,13 @@
+// A trap in another module names its
+// file.
+use counts;
+
+function main
+ mutable count: u64 = 0;
+ while true do
+  set count to
+    counts.count_up(count, limit: 3);
+  print_u64(value: count);
+  print(text: "\n");
+ end while
+end function

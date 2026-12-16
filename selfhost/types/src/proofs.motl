@@ -77,7 +77,7 @@ function put
   takes edit list: slice of u64,
   view place: u64, view value: u64
  set list at place to value otherwise
-  return;
+  trap(reason: "the list has no room");
  end otherwise
 end function
 

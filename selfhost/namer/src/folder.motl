@@ -200,22 +200,26 @@ function pend
  for place in 0 until now.check_count do
   mutable name: program.pending_name =
     now.checks at place otherwise
-   return;
+   trap(
+     reason: "the names to spell have no such place");
   end otherwise
   let file_run: program.range =
     now.check_files at place otherwise
-   return;
+   trap(
+     reason: "the names to spell have no such place");
   end otherwise
   let index: u64 = add(count, place);
   set name.module to index;
   set pending at place to name otherwise
-   return;
+   trap(
+     reason: "the pending names are full");
   end otherwise
   set modules at index to make program.module(
     path: empty, file: file_run,
     text: empty, tokens: 0, nodes: 0,
     package: name.package) otherwise
-   return;
+   trap(
+     reason: "the module table is full");
   end otherwise
  end for
 end function
@@ -346,7 +350,8 @@ function parse_module
   view place: u64, edit done: parsing
  mutable here: program.module =
    modules at place otherwise
-  return;
+  trap(
+    reason: "the module table has no such module");
  end otherwise
  let source: slice of u8 =
    text from here.text.first until here.text.last;
@@ -397,7 +402,8 @@ function parse_module
  set here.tokens to first;
  set here.nodes to node_first;
  set modules at place to here otherwise
-  return;
+  trap(
+    reason: "the module table has no such module");
  end otherwise
  set done.tokens to add(first, count);
  set done.nodes to node_end;

@@ -1075,7 +1075,7 @@ end function
 // nothing.
 constant void_names: array of u8 =
   bytes_of(
-  text: "print swap_elements queue_send queue_release table_put table_release");
+  text: "print swap_elements queue_send queue_release table_put table_release trap");
 
 // key, with the value `name`: the
 // callee, at the callee.

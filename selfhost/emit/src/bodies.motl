@@ -1190,12 +1190,18 @@ function statement_ends
    let callee: nodes.node =
      program.node_of(edit check,
      place: call.first);
-   return and(
-     equal(callee.first, nodes.no_node),
+   if not_equal(callee.first,
+     nodes.no_node) then
+    return false;
+   end if
+   let spot: u64 =
+     program.whole_token(edit check,
+     place: callee.start);
+   return or(
      operands.word_is(edit check,
-     place: program.whole_token(
-     edit check, place: callee.start),
-     word: "exit"));
+     place: spot, word: "exit"),
+     operands.word_is(edit check,
+     place: spot, word: "trap"));
   when nodes.node_kind.if_statement then
    let condition: nodes.node =
      program.node_of(edit check,
@@ -1599,6 +1605,9 @@ function put_together
    return;
   end otherwise
   set held at count to temp otherwise
+   writing.miss(edit out,
+     what: writing.gap.statement_gap,
+     spot);
    return;
   end otherwise
   set count to add(count, 1);
@@ -1794,11 +1803,13 @@ function put_job_field_type
   view place: u64, view spot: u64
  let mode: u64 =
    header.modes at place otherwise
-  return;
+  trap(
+    reason: "the header has no such parameter");
  end otherwise
  let type: u64 =
    header.types at place otherwise
-  return;
+  trap(
+    reason: "the header has no such parameter");
  end otherwise
  let is_slice: bool =
    store.is_form(edit check, type,

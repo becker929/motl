@@ -847,6 +847,7 @@ function drop
  set found.dropped to true;
  set now.tokens at place to
    found otherwise
-  return;
+  trap(
+    reason: "the token table has no such token");
  end otherwise
 end function
