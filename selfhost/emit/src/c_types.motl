@@ -59,7 +59,8 @@ function key_kind
  return none;
 end function
 
-// The key of type, of kind.
+// The key of type, of kind. It holds
+// no number types, only their bases.
 function key_of
   takes edit check: program.checker,
   view type: u64,
@@ -67,15 +68,103 @@ function key_of
   returns u64
  if equal(kind,
    program.key_kind.slice_key) then
-  return store.element_of(edit check,
-    type);
+  let element: u64 =
+    store.element_of(edit check, type);
+  return plain_key(edit check,
+    type: element);
  end if
  if equal(kind,
    program.key_kind.list_key) then
-  return store.inner_of(edit check,
-    type);
+  let inner: u64 =
+    store.inner_of(edit check, type);
+  return plain_key(edit check,
+    type: inner);
  end if
- return type;
+ return plain_key(edit check, type);
+end function
+
+// Type with each number type in it made
+// its base, as rust/src/types.rs
+// `plain` makes it. A key is plain, so
+// `list of place_id` is one C type
+// wherever it is written. Arrays,
+// slices, optionals, lists, queues and
+// tables hold one type each, so a
+// number type deep in them is at the
+// bottom of a chain. The chain is made
+// again from the bottom up.
+function plain_key
+  takes edit check: program.checker,
+  view type: u64 returns u64
+ mutable depth: u64 = 0;
+ mutable bottom: u64 = type;
+ while holds_one(edit check,
+   type: bottom) do
+  set bottom to store.inner_of(
+    edit check, type: bottom);
+  set depth to add(depth, 1);
+ end while
+ if not(
+   store.is_number_type(edit check,
+   type: bottom)) then
+  return type;
+ end if
+ mutable made: u64 =
+   naming.plain(edit check,
+   type: bottom);
+ while greater(depth, 0) do
+  set depth to subtract(depth, 1);
+  mutable outer: u64 = type;
+  mutable step: u64 = 0;
+  while less(step, depth) do
+   set outer to store.inner_of(
+     edit check, type: outer);
+   set step to add(step, 1);
+  end while
+  set made to hold_again(edit check,
+    outer, inner: made);
+ end while
+ return made;
+end function
+
+// Whether type holds one type inside
+// it: an array, a slice, an optional, a
+// list, a queue or a table.
+function holds_one
+  takes edit check: program.checker,
+  view type: u64 returns bool
+ match store.form_of(edit check, type)
+  when program.type_form.array_form,
+    program.type_form.slice_form,
+    program.type_form.optional_form,
+    program.type_form.list_form,
+    program.type_form.queue_form,
+    program.type_form.table_form then
+   return true;
+  else
+ end match
+ return false;
+end function
+
+// The type outer is, holding inner in
+// place of what it holds.
+function hold_again
+  takes edit check: program.checker,
+  view outer: u64, view inner: u64
+  returns u64
+ let form: program.type_form =
+   store.form_of(edit check,
+   type: outer);
+ if equal(form,
+   program.type_form.array_form) then
+  let size: u64 =
+    store.size_of(edit check,
+    type: outer);
+  return store.array_of(edit check,
+    size, element: inner);
+ end if
+ return store.holding(edit check, form,
+   inner);
 end function
 
 // The index in the name of the type
@@ -678,10 +767,12 @@ public function put_slice_type
     element), spot);
   return;
  end if
+ let key: u64 =
+   plain_key(edit check, type: element);
  let known: optional u64 =
    number_of(edit check,
    kind: program.key_kind.changing_key,
-   key: element);
+   key);
  mutable numbered: u64 = 0;
  if is_some(value: known) then
   set numbered to known otherwise
@@ -723,9 +814,11 @@ function define_changing
  writing.put(edit check, edit out,
    where: types,
    bytes: " *p; uint64_t n; };\n");
+ let key: u64 =
+   plain_key(edit check, type: element);
  return add_entry(edit check,
    kind: program.key_kind.changing_key,
-   key: element);
+   key);
 end function
 
 // The item a struct or choice type is.
