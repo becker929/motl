@@ -678,7 +678,7 @@ function index_of
    put_value(edit check, edit out,
    node: index);
  let element: u64 =
-   store.element_of(edit check,
+   store.part_of(edit check,
    type: base.type);
  let is_array: bool =
    store.is_form(edit check,
@@ -1431,6 +1431,15 @@ function built_in_call
   return taken_slice(edit check,
     edit out, callee, type, spot);
  end if
+ let list_place: u64 =
+   words_place(edit check, spot,
+   entries: list_names);
+ if not_equal(list_place,
+   store.none_here) then
+  return list_call(edit check, edit out,
+    callee, type, spot,
+    kind: list_place);
+ end if
  if word_is(edit check, place: spot,
    word: "swap_elements") then
   swapped(edit check, edit out, callee,
@@ -1517,7 +1526,13 @@ end function
 // through runtime_call.
 constant special_names: array of u8 =
   bytes_of(
-  text: "and or equal not_equal less less_or_equal greater greater_or_equal not expect_equal expect trap print print_i64 print_u64 print_bool print_f32 print_f64 exit sleep_milliseconds connection_abort clock_monotonic_nanoseconds print_bytes bytes_of length is_some fill swap_elements region_take queue_create queue_send queue_receive queue_release midi_receive table_create table_put table_find table_release");
+  text: "and or equal not_equal less less_or_equal greater greater_or_equal not expect_equal expect trap print print_i64 print_u64 print_bool print_f32 print_f64 exit sleep_milliseconds connection_abort clock_monotonic_nanoseconds print_bytes bytes_of length is_some fill swap_elements region_take queue_create queue_send queue_receive queue_release midi_receive table_create table_put table_find table_release list_create list_add list_length list_shorten");
+
+// The list's built-ins, in list_call's
+// order.
+constant list_names: array of u8 =
+  bytes_of(
+  text: "list_create list_add list_length list_shorten");
 
 // Whether the built-in at whole token
 // spot is written by name.
@@ -2446,8 +2461,9 @@ end function
 
 // An argument by its parameter's mode
 // and type: a slice as the struct the
-// function takes, by `edit` the address
-// of its place, else its value.
+// function takes, by `edit` or as a
+// list the address of its place, else
+// its value.
 function argument_of
   takes edit check: program.checker,
   edit out: writing.emitter,
@@ -2466,7 +2482,13 @@ function argument_of
  let value: operand =
    put_value(edit check, edit out,
    node: found.first);
- if equal(mode, 1) then
+ // A list goes in place, in any mode
+ // (SPEC.md section 9.11).
+ let listed: bool =
+   store.is_form(edit check,
+   type: parameter_type,
+   form: program.type_form.list_form);
+ if or(equal(mode, 1), listed) then
   return text_before(edit check,
     edit out, bytes: "&", found: value);
  end if
@@ -3147,7 +3169,17 @@ function field_of
  let field_type: u64 =
    written.field_type(edit check,
    type: base.type, name);
+ // A list field points to the list
+ // (SPEC.md section 14.2).
+ let listed: bool =
+   store.is_form(edit check,
+   type: field_type,
+   form: program.type_form.list_form);
  let first: u64 = text_start(out);
+ if listed then
+  put_text(edit check, edit out,
+    bytes: "(*");
+ end if
  put_text_operand(edit check, edit out,
    found: base);
  if message then
@@ -3161,6 +3193,10 @@ function field_of
    where: writing.part.scratch_part,
    run: program.bytes_at(edit check,
    place: name));
+ if listed then
+  put_text(edit check, edit out,
+    bytes: ")");
+ end if
  return text_from(out, first,
    type: field_type);
 end function
@@ -3248,6 +3284,14 @@ function struct_literal
       changing: c_types.is_edit_field(
       edit check, owner: start.first,
       found: declared));
+   else_if store.is_form(edit check,
+     type: field_type,
+     form: program.type_form.list_form)
+     then
+    set value to text_before(edit check,
+      edit out, bytes: "&",
+      found: put_value(edit check,
+      edit out, node: here.first));
    else
     set value to snapshot(edit check,
       edit out,
@@ -3884,6 +3928,183 @@ function taken_slice
  set out.code_type to
    store.built_in_choice(index: 5);
  return made;
+end function
+
+// The list's built-ins, by kind, as
+// Rust's `call` writes them (SPEC.md
+// section 9.11): list_create, an empty
+// list of type with the region's
+// address; list_add; list_length, its
+// `n`; list_shorten, `n` set by the
+// runtime's check.
+function list_call
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view callee: nodes.node,
+  view type: u64, view spot: u64,
+  view kind: u64 returns operand
+  recurses value_depth
+ let first: nodes.node =
+   program.node_of(edit check,
+   place: callee.next);
+ let items: operand =
+   put_value(edit check, edit out,
+   node: first.first);
+ if equal(kind, 0) then
+  let memory: operand =
+    text_before(edit check, edit out,
+    bytes: "&", found: items);
+  let made: operand =
+    begin_temp(edit check, edit out,
+    type, spot);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: "{ 0, UINT64_C(0), UINT64_C(0), ");
+  put_operand(edit check, edit out,
+    found: memory);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: " }");
+  end_statement(edit check, edit out);
+  return made;
+ end if
+ if equal(kind, 1) then
+  return list_add_call(edit check,
+    edit out, items, first, spot);
+ end if
+ if equal(kind, 2) then
+  let total: operand =
+    begin_temp(edit check, edit out,
+    type: store.u64_type, spot);
+  put_operand(edit check, edit out,
+    found: items);
+  writing.put(edit check, edit out,
+    where: writing.part.body_part,
+    bytes: ".n");
+  end_statement(edit check, edit out);
+  return total;
+ end if
+ let second: nodes.node =
+   program.node_of(edit check,
+   place: first.next);
+ let kept_length: operand =
+   put_value(edit check, edit out,
+   node: second.first);
+ writing.begin_line(edit check,
+   edit out);
+ put_operand(edit check, edit out,
+   found: items);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ".n = motl_list_shorten(");
+ put_operand(edit check, edit out,
+   found: kept_length);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ", ");
+ put_operand(edit check, edit out,
+   found: items);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ".n");
+ end_call(edit check, edit out);
+ return nothing();
+end function
+
+// `list_add(edit items, value)`: the
+// value held in a temporary of the
+// list's type, which widens it; the
+// runtime copies it in, moving the
+// values to a new piece of the region
+// when the list is full, and gives
+// back where they are now. It fails
+// with memory_error.
+function list_add_call
+  takes edit check: program.checker,
+  edit out: writing.emitter,
+  view items: operand,
+  view first: nodes.node, view spot: u64
+  returns operand recurses value_depth
+ let second: nodes.node =
+   program.node_of(edit check,
+   place: first.next);
+ let given: operand =
+   put_value(edit check, edit out,
+   node: second.first);
+ let element: u64 =
+   store.inner_of(edit check,
+   type: items.type);
+ let held: operand =
+   temp_of(edit check, edit out,
+   type: element, value: given, spot);
+ let moved: operand =
+   begin_temp_written(edit check,
+   edit out, ctype: "void *",
+   type: store.none_here);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "0");
+ end_statement(edit check, edit out);
+ let code: operand =
+   begin_temp_written(edit check,
+   edit out, ctype: "uint32_t",
+   type: store.none_here);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "motl_list_add(");
+ put_operand(edit check, edit out,
+   found: items);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ".memory, ");
+ put_operand(edit check, edit out,
+   found: items);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ".p, &");
+ put_operand(edit check, edit out,
+   found: items);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ".n, &");
+ put_operand(edit check, edit out,
+   found: items);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ".room, &");
+ put_operand(edit check, edit out,
+   found: held);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ", sizeof(");
+ c_types.put_c_type(edit check,
+   edit out,
+   where: writing.part.body_part,
+   type: element, spot);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: "), &");
+ put_operand(edit check, edit out,
+   found: moved);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ")");
+ end_statement(edit check, edit out);
+ writing.begin_line(edit check,
+   edit out);
+ put_operand(edit check, edit out,
+   found: items);
+ writing.put(edit check, edit out,
+   where: writing.part.body_part,
+   bytes: ".p = ");
+ put_operand(edit check, edit out,
+   found: moved);
+ end_statement(edit check, edit out);
+ set out.code to code.count;
+ set out.code_data to 0;
+ set out.code_type to
+   store.built_in_choice(index: 5);
+ return nothing();
 end function
 
 // `swap_elements(edit values, first,
@@ -4806,7 +5027,7 @@ end function
 // can fail.
 constant failing_specials: array of u8 =
   bytes_of(
-  text: "region_take queue_create queue_send table_create table_put");
+  text: "region_take queue_create queue_send table_create table_put list_add");
 
 // Whether the call found can fail: a
 // function with an error choice, or a

@@ -1059,7 +1059,7 @@ function place_type
      edit check, place: here.start));
   else
    set type to
-     store.element_of(edit check, type);
+     store.part_of(edit check, type);
   end if
   set part to here.next;
  end while
@@ -1147,7 +1147,7 @@ function checked_place
    bytes: "]");
  let element: operands.operand =
    operands.text_from(out, first,
-   type: store.element_of(edit check,
+   type: store.part_of(edit check,
    type: base.type));
  return operands.fields_of(edit check,
    edit out, base: element,
@@ -1910,9 +1910,16 @@ function put_job_field_type
     where, bytes: " ");
   return;
  end if
+ let listed: bool =
+   store.is_form(edit check, type,
+   form: program.type_form.list_form);
+ if and(equal(mode, 0), listed) then
+  writing.put(edit check, edit out,
+    where, bytes: "const ");
+ end if
  c_types.put_c_type(edit check,
    edit out, where, type, spot);
- if equal(mode, 1) then
+ if or(equal(mode, 1), listed) then
   writing.put(edit check, edit out,
     where, bytes: " *");
  else

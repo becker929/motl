@@ -1,7 +1,8 @@
 // c_types: the C type of each MotL
 // type, as rust/src/emitter.rs `cty`
-// makes it. An array, an optional or a
-// slice is a C struct, defined once,
+// makes it. An array, an optional, a
+// slice or a list is a C struct,
+// defined once,
 // innermost first, and named by how
 // many types were defined before it:
 // `struct t_0a3`. The ones defined are
@@ -20,8 +21,9 @@ use writing;
 
 // The kinds of key, as Rust's
 // `type_key` numbers them: a slice's
-// key is its element; a slice an
-// `edit` parameter can change is 4.
+// or a list's key is its element; a
+// slice an `edit` parameter can change
+// is 4.
 constant array_key: u64 = 0;
 
 constant optional_key: u64 = 1;
@@ -33,6 +35,8 @@ constant struct_key: u64 = 3;
 constant changing_key: u64 = 4;
 
 constant choice_key: u64 = 5;
+
+constant list_key: u64 = 6;
 
 // How deep a type's definitions go, in
 // calls. It doesn't follow the nesting
@@ -71,6 +75,8 @@ function key_kind
   when program.type_form.choice_form
     then
    return choice_key;
+  when program.type_form.list_form then
+   return list_key;
   else
  end match
  return store.none_here;
@@ -83,6 +89,10 @@ function key_of
   returns u64
  if equal(kind, slice_key) then
   return store.element_of(edit check,
+    type);
+ end if
+ if equal(kind, list_key) then
+  return store.inner_of(edit check,
     type);
  end if
  return type;
@@ -446,6 +456,23 @@ function define
     where,
     bytes: " *p; uint64_t n; };\n");
  end if
+ if equal(kind, list_key) then
+  // Its values, its length, its room
+  // and its region (SPEC.md section
+  // 14.2).
+  writing.put(edit check, edit out,
+    where, bytes: "struct t_0l");
+  writing.put_number(edit check,
+    edit out, where,
+    value: add(out.type_count, 1));
+  writing.put(edit check, edit out,
+    where, bytes: " { ");
+  put_type_name(edit check, edit out,
+    where, type: inner, spot);
+  writing.put(edit check, edit out,
+    where,
+    bytes: " *p; uint64_t n; uint64_t room; motl_region *memory; };\n");
+ end if
  if and(equal(kind, struct_key),
    not_equal(type,
    store.message_type)) then
@@ -487,8 +514,14 @@ function define_struct
     written.full_type(edit check,
     owner: start.first,
     node: found.last);
-  if is_edit_field(edit check,
-    owner: start.first, found) then
+  let listed: bool =
+    store.is_form(edit check,
+    type: field_type,
+    form: program.type_form.list_form);
+  if and(
+    is_edit_field(edit check,
+    owner: start.first, found),
+    not(listed)) then
    put_slice_type(edit check, edit out,
      where: writing.part.scratch_part,
      element: store.element_of(
@@ -517,19 +550,39 @@ function define_struct
     node: found.last);
   writing.put(edit check, edit out,
     where, bytes: " ");
-  if is_edit_field(edit check,
-    owner: start.first, found) then
+  let changing_field: bool =
+    is_edit_field(edit check,
+    owner: start.first, found);
+  if store.is_form(edit check,
+    type: field_type,
+    form: program.type_form.list_form)
+    then
+   // A list field points to the list
+   // (SPEC.md section 14.2).
+   if not(changing_field) then
+    writing.put(edit check, edit out,
+      where, bytes: "const ");
+   end if
+   put_type_name(edit check, edit out,
+     where, type: field_type, spot);
+   writing.put(edit check, edit out,
+     where, bytes: " *");
+  else_if changing_field then
    put_slice_type(edit check, edit out,
      where,
      element: store.element_of(
      edit check, type: field_type),
      changing: true, spot);
+   writing.put(edit check, edit out,
+     where, bytes: " ");
   else
    put_type_name(edit check, edit out,
      where, type: field_type, spot);
+   writing.put(edit check, edit out,
+     where, bytes: " ");
   end if
   writing.put(edit check, edit out,
-    where, bytes: " v_");
+    where, bytes: "v_");
   writing.put_run(edit check, edit out,
     where,
     run: program.bytes_at(edit check,
@@ -614,6 +667,10 @@ function put_type_name
  if equal(kind, slice_key) then
   writing.put(edit check, edit out,
     where, bytes: "struct t_0s");
+ end if
+ if equal(kind, list_key) then
+  writing.put(edit check, edit out,
+    where, bytes: "struct t_0l");
  end if
  writing.put_number(edit check,
    edit out, where, value: numbered);

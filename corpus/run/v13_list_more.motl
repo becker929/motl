@@ -1,0 +1,85 @@
+// expect: exit 0
+// More list uses: a list made from an
+// `edit` region, passed on, sliced,
+// set, read by threads.
+struct holder
+ values: list of u64
+end struct
+
+function main
+ mutable memory: region =
+   region_create(bytes: 1_024) otherwise
+  exit(code: 2);
+ end otherwise
+ mutable numbers: list of u64 =
+   list_create(edit memory);
+ fill_up(edit memory, edit numbers);
+ set numbers at 1 to 40 otherwise
+  exit(code: 4);
+ end otherwise
+ print_u64(
+   value: total(
+   values: numbers from 0 until 3));
+ print(text: "\n");
+ together
+  show(numbers);
+  show(numbers);
+ end together
+ if true then
+  let kept: holder =
+    make holder(values: numbers);
+  show(numbers: kept.values);
+ end if
+ list_shorten(edit items: numbers,
+   length: 1);
+ show(numbers);
+ region_release(sink memory);
+end function
+
+// Adds five values, through another
+// function.
+function fill_up
+  takes edit memory: region,
+  edit numbers: list of u64
+ mutable other: list of u8 =
+   list_create(edit memory);
+ list_add(edit items: other,
+   value: 3) otherwise
+  return;
+ end otherwise
+ for place in 0 until 5 do
+  add_one(edit numbers, value: place);
+ end for
+ print_u64(
+   value: list_length(items: other));
+ print(text: "\n");
+end function
+
+// Adds one value.
+function add_one
+  takes edit numbers: list of u64,
+  view value: u64
+ list_add(edit items: numbers,
+   value: multiply(value, 10)) otherwise
+  return;
+ end otherwise
+end function
+
+// The sum of values.
+function total
+  takes view values: slice of u64
+  returns u64
+ mutable sum_now: u64 = 0;
+ for value in values do
+  set sum_now to add(sum_now, value);
+ end for
+ return sum_now;
+end function
+
+// Prints how many values there are.
+function show
+  takes view numbers: list of u64
+ print_u64(
+   value: list_length(items: numbers));
+ print(text: "\n");
+end function

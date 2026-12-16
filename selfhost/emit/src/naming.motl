@@ -157,8 +157,8 @@ end function
 
 // Whether the local declared at whole
 // token declared is an `edit`
-// parameter, reached through a pointer
-// in C.
+// parameter, or a list parameter,
+// reached through a pointer in C.
 public function is_pointer
   takes edit check: program.checker,
   view declared: u64 returns bool
@@ -171,15 +171,21 @@ public function is_pointer
  let keyword: bool =
    equal(before.kind,
    lexer.token_kind.keyword);
- if not(
-   and(keyword,
-   equal(before.word,
-   lexer.keyword.edit_word))) then
+ if not(keyword) then
   return false;
  end if
  let type: u64 =
    values.local_type(edit check,
    name: declared);
+ if equal(before.word,
+   lexer.keyword.view_word) then
+  return store.is_form(edit check, type,
+    form: program.type_form.list_form);
+ end if
+ if not_equal(before.word,
+   lexer.keyword.edit_word) then
+  return false;
+ end if
  return not(
    store.is_form(edit check, type,
    form: program.type_form.slice_form));

@@ -1759,6 +1759,8 @@ impl<'a> Em<'a> {
             for (k, (arg, (mode, name, pty))) in args.iter().zip(&info.params).enumerate() {
                 let c = match (mode, pty) {
                     (Mode::Edit, Type::Slice(e)) => self.slice_cty(e, true),
+                    // a list goes in place, as to the function itself
+                    (Mode::View, Type::List(_)) => format!("const {} *", self.cty(pty)),
                     (Mode::Edit, _) => format!("{} *", self.cty(pty)),
                     (Mode::View | Mode::Sink, _) => self.cty(pty),
                 };

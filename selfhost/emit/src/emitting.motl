@@ -543,7 +543,7 @@ function put_prototype
 end function
 
 // A parameter: its C type, a pointer
-// for `edit`, and its name.
+// for `edit` or a list, and its name.
 function put_parameter
   takes edit check: program.checker,
   edit out: writing.emitter,
@@ -569,6 +569,9 @@ function put_parameter
  let is_slice: bool =
    store.is_form(edit check, type,
    form: program.type_form.slice_form);
+ let listed: bool =
+   store.is_form(edit check, type,
+   form: program.type_form.list_form);
  if and(changes, is_slice) then
   c_types.put_slice_type(edit check,
     edit out, where,
@@ -576,10 +579,17 @@ function put_parameter
     edit check, type), changing: true,
     spot: name);
  else
+  // A list is always in place, fixed
+  // for `view` (SPEC.md section 14.2).
+  if and(listed, not(changes)) then
+   writing.put(edit check, edit out,
+     where, bytes: "const ");
+  end if
   c_types.put_c_type(edit check,
     edit out, where, type, spot: name);
  end if
- if and(changes, not(is_slice)) then
+ if or(and(changes, not(is_slice)),
+   listed) then
   writing.put(edit check, edit out,
     where, bytes: " *");
  else
