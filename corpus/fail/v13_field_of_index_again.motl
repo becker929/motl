@@ -1,0 +1,20 @@
+// expect: error not_indexable 19:32
+// A field of an element can't be
+// indexed again: name it first.
+struct entry
+ key: u64
+ value: i64
+end struct
+
+struct holder
+ keys: array 2 of u64
+end struct
+
+function main
+ let holders: array 2 of holder =
+   fill(
+   value: make holder(
+   keys: fill(value: 1)));
+ print_u64(
+   value: keys of holders at 0 at 1);
+end function

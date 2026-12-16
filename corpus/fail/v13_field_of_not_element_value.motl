@@ -1,0 +1,18 @@
+// expect: error field_of 17:23
+// A field of a field is written with
+// dots: `of` needs an element, and
+// `entry.inner` is not one.
+struct entry
+ key: u64
+ value: i64
+end struct
+
+struct holder
+ inner: entry
+end struct
+
+function main
+ let held: holder = make holder(
+   inner: make entry(key: 1, value: 2));
+ print_u64(value: key of held.inner);
+end function

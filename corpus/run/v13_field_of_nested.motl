@@ -1,0 +1,58 @@
+// expect: exit 0
+// Fields of elements of arrays of
+// arrays, and of an array that is a
+// field: the place before `of` may
+// index more than once, and may have
+// fields before its `at`.
+struct point
+ east: i64
+ north: i64
+end struct
+
+struct line
+ first: point
+ last: point
+end struct
+
+struct shape
+ lines: array 2 of line
+ size: u64
+end struct
+
+function main
+ mutable grid: array 2 of array 3 of point =
+   fill(
+   value: fill(
+   value: make point(east: 0,
+   north: 0)));
+ for row in 0 until 2 do
+  for column in 0 until 3 do
+   set east of grid at row at column to
+     convert column to i64;
+   set north of grid at row at column to
+     convert row to i64;
+  end for
+ end for
+ print_i64(
+   value: east of grid at 1 at 2);
+ print(text: " ");
+ print_i64(
+   value: north of grid at 1 at 2);
+ print(text: "\n");
+ let zero: point =
+   make point(east: 0, north: 0);
+ mutable box: shape =
+   make shape(
+   lines: fill(
+   value: make line(first: zero,
+   last: zero)), size: 2);
+ set last.north of box.lines at 1 to 8;
+ set first.east of box.lines at 0 to
+   add(last.north of box.lines at 1, 1);
+ print_i64(
+   value: first.east of box.lines at 0);
+ print(text: " ");
+ print_i64(
+   value: last.north of box.lines at 1);
+ print(text: "\n");
+end function

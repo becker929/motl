@@ -1,0 +1,15 @@
+// expect: error not_assignable 13:13
+// A field of an element of a `let` is
+// fixed, as the element is.
+struct entry
+ key: u64
+ value: i64
+end struct
+
+function main
+ let entries: array 2 of entry =
+   fill(
+   value: make entry(key: 1, value: 2));
+ set key of entries at 0 to 3;
+ print_u64(value: key of entries at 0);
+end function

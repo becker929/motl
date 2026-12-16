@@ -1,0 +1,2 @@
+error: not_indexable at 19:32: Only arrays and slices can be indexed, and this is `holder`.
+  help: Indexing is written `items at index`.

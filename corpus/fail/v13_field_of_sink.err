@@ -1,0 +1,2 @@
+error: not_a_place at 14:17: A `sink` argument must be a handle variable, like `sink connection`.
+  help: `sink` hands the handle over, so the name can't be used afterwards.

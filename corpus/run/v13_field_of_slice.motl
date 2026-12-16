@@ -1,0 +1,58 @@
+// expect: exit 0
+// A field of an element of a slice: an
+// `edit` slice parameter sets one field
+// of the caller's element, a `view` one
+// reads it, and so does a named slice.
+struct entry
+ key: u64
+ value: i64
+end struct
+
+function mark
+  takes edit entries: slice of entry,
+  view key: u64
+ for place in 0 until length(
+   values: entries) do
+  set key of entries at place to key;
+ end for
+end function
+
+function total
+  takes view entries: slice of entry
+  returns i64
+ mutable sum: i64 = 0;
+ for place in 0 until length(
+   values: entries) do
+  set sum to
+    add(sum, value of entries at place);
+ end for
+ return sum;
+end function
+
+function main
+ mutable entries: array 4 of entry =
+   fill(
+   value: make entry(key: 0, value: 2));
+ set value of entries at 3 to 10;
+ mark(
+   edit entries: entries from 1 until 3,
+   key: 7);
+ for place in 0 until length(
+   values: entries) do
+  print_u64(
+    value: key of entries at place);
+  print(text: " ");
+ end for
+ print(text: "\n");
+ print_i64(value: total(entries));
+ print(text: "\n");
+ let window: slice of entry =
+   entries from 2 until 4;
+ let last: u64 = 1;
+ if less(last,
+   length(values: window)) then
+  print_i64(
+    value: value of window at last);
+ end if
+ print(text: "\n");
+end function

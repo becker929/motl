@@ -1,0 +1,2 @@
+error: field_of at 13:19: A field of an element is written before it, with `of`, not after `entries at 0`.
+  help: Write the field first: `place of points at 0` is the field `place` of the element `points at 0`.

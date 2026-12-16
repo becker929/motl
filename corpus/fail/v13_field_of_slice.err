@@ -1,0 +1,2 @@
+error: field_of at 12:21: A slice has no fields: `of` takes a field of one element.
+  help: Name one element with `at`: `key of values at index`.

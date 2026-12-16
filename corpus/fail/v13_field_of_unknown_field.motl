@@ -1,0 +1,14 @@
+// expect: error unknown_field 13:19
+// The name before `of` must be a field
+// of the element.
+struct entry
+ key: u64
+ value: i64
+end struct
+
+function main
+ let entries: array 2 of entry =
+   fill(
+   value: make entry(key: 1, value: 2));
+ print_u64(value: size of entries at 0);
+end function

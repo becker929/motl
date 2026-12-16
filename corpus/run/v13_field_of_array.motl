@@ -1,0 +1,56 @@
+// expect: exit 0
+// One field of an element of an array,
+// read and set with `of`: a field's
+// name, or a field of a field, before
+// the element (SPEC.md section 7.3).
+struct line
+ first: u64
+ last: u64
+end struct
+
+struct row
+ line: line
+ closed: optional u64
+ count: u64
+end struct
+
+constant starts: array 2 of line =
+  array(make line(first: 1, last: 2),
+  make line(first: 3, last: 4));
+
+function bump takes edit value: u64
+ set value to add(value, 1);
+end function
+
+function main
+ mutable rows: array 3 of row =
+   fill(
+   value: make row(
+   line: make line(first: 0, last: 0),
+   closed: none, count: 0));
+ set line.first of rows at 1 to 5;
+ set closed of rows at 2 to some 9;
+ for index in 0 until length(
+   values: rows) do
+  set count of rows at index to index;
+  bump(
+    edit value: count of rows at index);
+ end for
+ print_u64(
+   value: line.first of rows at 1);
+ print(text: "\n");
+ print_u64(value: count of rows at 2);
+ print(text: "\n");
+ let ended: optional u64 =
+   closed of rows at 2;
+ let found: u64 = ended otherwise
+  trap(reason: "no row is closed");
+ end otherwise
+ print_u64(value: found);
+ print(text: "\n");
+ print_u64(value: last of starts at 1);
+ print(text: "\n");
+ let whole: line = line of rows at 1;
+ print_u64(value: whole.first);
+ print(text: "\n");
+end function

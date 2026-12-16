@@ -746,6 +746,30 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "syntax.of_place",
+        message: r#"Expected a place after `of`, found ${found}."#,
+        help: r#"`of` takes a field of one element: `closed of walk at place` is the field `closed` of the element `walk at place`."#,
+        names: true,
+    },
+    Template {
+        key: "field_of.not_element",
+        message: r#"`of` takes a field of one element, but `${name}` doesn't end in `at` and an index."#,
+        help: r#"A field of anything else is written after a dot: `${name}.${field}`."#,
+        names: false,
+    },
+    Template {
+        key: "field_of.slice",
+        message: r#"A slice has no fields: `of` takes a field of one element."#,
+        help: r#"Name one element with `at`: `${field} of values at index`."#,
+        names: false,
+    },
+    Template {
+        key: "field_of.after_index",
+        message: r#"A field of an element is written before it, with `of`, not after `${name}`."#,
+        help: r#"Write the field first: `place of points at 0` is the field `place` of the element `points at 0`."#,
+        names: false,
+    },
+    Template {
         key: "syntax.decl_name",
         message: r#"Expected a name after `${kw}`, found ${found}."#,
         help: r#"Write `${kw} name: type = value;`, with a lowercase name like `count`."#,

@@ -1,0 +1,16 @@
+// expect: error type_mismatch 13:31
+// The new value of a field of an
+// element has the field's type.
+struct entry
+ key: u64
+ value: i64
+end struct
+
+function main
+ mutable entries: array 2 of entry =
+   fill(
+   value: make entry(key: 1, value: 2));
+ set value of entries at 1 to true;
+ print_i64(
+   value: value of entries at 1);
+end function

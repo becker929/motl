@@ -1,0 +1,2 @@
+error: unproven_index at 12:21: Nothing shows that `place` is less than the length of `entries`.
+  help: Handle it: `let value: T = entries at place otherwise ... end otherwise`. Or prove it: loop `for place in 0 until length(values: entries) do`, check first with `if less(place, length(values: entries)) then`, or leave first with `if not(less(place, length(values: entries))) then return; end if`.

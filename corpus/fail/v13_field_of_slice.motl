@@ -1,0 +1,14 @@
+// expect: error field_of 12:21
+// A slice has no fields: `of` takes a
+// field of one element.
+struct entry
+ key: u64
+ value: i64
+end struct
+
+function main
+ mutable entries: array 2 of entry =
+   fill(value: make entry(key: 1, value: 2));
+ set key of entries from 0 until 1 to 3;
+ print_u64(value: key of entries at 0);
+end function

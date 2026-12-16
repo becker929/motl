@@ -1,0 +1,15 @@
+// expect: error field_of 13:19
+// A field after an index is written
+// before it, with `of`: `.` right after
+// an index is an error.
+struct entry
+ key: u64
+ value: i64
+end struct
+
+function main
+ mutable entries: array 2 of entry =
+   fill(value: make entry(key: 1, value: 2));
+ set entries at 0 .key to 3;
+ print_u64(value: key of entries at 0);
+end function

@@ -1,0 +1,2 @@
+error: not_assignable at 13:13: `entries` was declared with `let` on line 10, so it can't change.
+  help: To change it, declare it with `mutable`: `mutable entries: array 2 of entry = ...;`.
