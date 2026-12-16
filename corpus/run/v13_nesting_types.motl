@@ -1,0 +1,683 @@
+// expect: exit 0
+// Types nested 200 levels deep, the
+// most SPEC.md section 4.3 allows, in
+// parameters, fields, variants and
+// results. One more level is
+// nesting_too_deep.
+function deep
+  returns array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of i64
+ return fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: 9))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))));
+end function
+
+struct holder
+ grid: array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of i64
+end struct
+
+function first
+  takes view grid: array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of i64
+  returns i64
+ return grid at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0;
+end function
+
+function first_4
+  takes view rows: slice of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of i64
+  returns u64
+ return length(values: rows);
+end function
+
+choice holder_5
+ kept with grid: array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of i64
+ rest
+end choice
+
+function first_one
+ let grid: array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of i64 =
+   fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: 4))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))));
+ print_i64(
+   value: grid at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0);
+ print(text: "\n");
+end function
+
+function first_two
+ let grid: array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of i64 =
+   deep();
+ print_i64(
+   value: grid at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0);
+ print(text: "\n");
+end function
+
+function first_three
+ let kept: holder =
+   make holder(
+   grid: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: fill(
+   value: 2))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))));
+ print_i64(
+   value: kept.grid at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0);
+ print(text: "\n");
+end function
+
+function first_six
+end function
+
+function first_seven
+end function
+
+function second_one
+ let found: holder_5 = holder_5.rest;
+ match found
+  when holder_5.kept then
+   print(text: "kept\n");
+  when holder_5.rest then
+   print(text: "rest\n");
+ end match
+end function
+
+function second_two
+ let maybe: optional array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of i64 =
+   none;
+ print_bool(
+   value: is_some(value: maybe));
+ print(text: "\n");
+end function
+
+function main
+ first_one();
+ first_two();
+ first_three();
+ first_six();
+ first_seven();
+ second_one();
+ second_two();
+end function
