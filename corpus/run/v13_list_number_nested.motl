@@ -1,0 +1,65 @@
+// expect: exit 0
+// A number type deep inside other
+// types: an array of optionals of it
+// and a list of arrays of it are one C
+// type each, in a field, in a body and
+// in a parameter, beside the same
+// types of its base.
+number place_id is u32
+
+struct record
+ pairs: array 2 of optional place_id
+end struct
+
+function main
+ mutable memory: region =
+   region_create(bytes: 0) otherwise
+  exit(code: 2);
+ end otherwise
+ let pairs: array 2 of optional place_id =
+   array(some 3, none);
+ let now: record = make record(pairs);
+ mutable rows: list of array 2 of place_id =
+   list_create(edit memory);
+ list_add(edit items: rows,
+   value: array(1, 2)) otherwise
+  exit(code: 3);
+ end otherwise
+ let other: array 2 of optional u32 =
+   array(none, some 4);
+ show(pairs: now.pairs);
+ show_rows(rows);
+ let last: optional u32 = other at 1;
+ print_bool(
+   value: is_some(value: last));
+ print(text: "\n");
+ region_release(sink memory);
+end function
+
+// Prints whether each pair has a value.
+function show
+  takes view pairs: array 2 of optional place_id
+ for pair in pairs do
+  print_bool(
+    value: is_some(value: pair));
+  print(text: " ");
+ end for
+ print(text: "\n");
+end function
+
+// Prints how many rows there are and
+// the sum of the first.
+function show_rows
+  takes view rows: list of array 2 of place_id
+ print_u64(
+   value: list_length(items: rows));
+ print(text: " ");
+ let first: array 2 of place_id =
+   rows at 0 otherwise
+  trap(reason: "no row");
+ end otherwise
+ let sum: place_id =
+   add(first at 0, first at 1);
+ print_u64(value: convert sum to u64);
+ print(text: "\n");
+end function
