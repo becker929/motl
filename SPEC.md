@@ -583,7 +583,14 @@ Each line is blank, a comment starting with `#`, or an entry: a word, `: `, and 
 
 **Plurals.** A part that is a word followed by `s`, where the word has at least two letters, is a word too, with the same lexicon: `items`, `values`, `packets`. Other inflections (`indices`, `bodies`) are words only when they are listed. A lexicon file follows the source file rules of section 2.
 
-`lexicon/core.txt` always applies. It holds the language's own words, such as the parts of the built-in names, and general programming words. The other files are domains, such as `net` or `audio`. A single file uses every lexicon. A package uses `core` and the lexicons listed in its `motl.toml` (section 12.1).
+**No synonyms.** A definition says what a word means in words of its own; it doesn't point at another word. So in the lexicon files, two kinds of definition are synonyms:
+
+- a definition that is one word (a lowercase letter followed by lowercase letters and digits) that is a word of a lexicon file, or a plural of one by the rule above: `begin: start`
+- a definition whose text is the same, byte for byte, as a definition of another word in a lexicon file: `hex: base sixteen` and `hexadecimal: base sixteen`
+
+`tools/lexicon.py` refuses both. Keep one of the two words and use it everywhere. Only the plural rule makes an inflection a word here: `checked: tested` is a synonym only where `tested` is listed. An entry for a plural of a listed word (`comments`, where `comment` is listed) means what the word means, so it is left out of both checks: it isn't checked, and no definition is compared with its own. The word's entry is checked. A glossary follows the same rule (section 12.3).
+
+`lexicon/core.txt` always applies. It holds the language's own words, such as the parts of the built-in names, and general programming words. The other files are domains, such as `net` or `audio`. `lexicon/compile.txt` holds the words of programs that read programs: compilers, formatters and their tools (`token` is in `parse`, `callee` and `statement` are in `compile`). A single file uses every lexicon. A package uses `core` and the lexicons listed in its `motl.toml` (section 12.1).
 
 The compilers take the lexicons from these files when they are built, the way they take the Unicode tables (section 2.1). `tools/lexicon.py` checks the files.
 
@@ -942,7 +949,7 @@ trap: expect_equal at src/parse.motl:12:2: got 4, expected 5
 
 The compiler stops at the first error, in this order:
 
-1. Package: `motl.toml` (section 12.1), then `glossary.txt` (section 12.3), then the package name's words (`unknown_word`), then module names in module order (section 12.2), each with `bad_module_name` and then `unknown_word`. Then each entry of `uses` in order (section 12.4): a cycle, then the folder, then the used package's own step 1, depth first, then its kind and its name; last, the first package's module names against the used packages' names.
+1. Package: `motl.toml` (section 12.1), then `glossary.txt` (section 12.3: its lines, then `synonym`, then `word_clash` against the glossaries of the packages checked before it), then the package name's words (`unknown_word`), then module names in module order (section 12.2), each with `bad_module_name` and then `unknown_word`. Then each entry of `uses` in order (section 12.4): a cycle, then the folder, then the used package's own step 1, depth first, then its kind and its name; last, the first package's module names against the used packages' names.
 2. Each file, in module order (section 12.2): file checks, then lexing, then parsing. Within a file, the first error is the one with the smallest position.
 3. `use` declarations, for each module in module order, in source order: `unknown_module`, `duplicate_use`, `reserved_name`. Then `module_cycle`.
 4. Item names, for each module in module order, in source order: `reserved_name`, then `unknown_word`, then `duplicate_function` / `duplicate_name`; then `duplicate_test` for tests, across the package in check order.
@@ -965,7 +972,7 @@ The compiler stops at the first error, in this order:
 
 | Phase | Codes |
 |---|---|
-| package | `bad_config` `bad_module_name` |
+| package | `bad_config` `bad_module_name` `synonym` `word_clash` |
 | file | `not_utf8` `not_nfc` `bad_whitespace` |
 | lexing | `bad_whitespace` `illegal_character` `ascii_operator` `bad_number` `bad_identifier` `bad_string` `bad_char` |
 | parsing | `syntax_error` `literal_overflow` `nesting_too_deep` `mode_missing` `view_outside_header` |
@@ -1039,6 +1046,8 @@ A package may have a file `glossary.txt` next to `motl.toml`. It defines the pac
 - A line that isn't blank, a comment or an entry: `bad_config` at the line's first character.
 - A word that is in a lexicon file adds a meaning to it, and the package may use it even if it doesn't use that lexicon.
 - A word with several meanings has one entry for each, on adjacent lines. A word defined again on a later, non-adjacent line: `bad_config` at that entry's first character.
+- **Synonyms** (section 7.5). Once every line is checked, each entry in file order. An entry for a plural of a word of the package (a word listed in a lexicon it uses or in its glossary, and `s`) is left out, as is an entry of a lexicon for a plural of a word of the lexicon files. A definition that is one word, where that word is a word of the package (in `core`, a lexicon the package lists, or its glossary, or a plural of one of these): `synonym.word`. A definition whose text is the same as the definition of another word, on another line of the glossary: `synonym.same`; or in a lexicon the package uses: `synonym.lexicon`. Each is at the definition's first character.
+- **One meaning in a program.** A word in the glossaries of two packages of one program (section 12.4) must have the same meanings in both: the same set of definitions, each the same text, in any order. Once the synonyms are checked, each word of the glossary in file order is compared with the glossaries of the packages checked before it (section 11.1 step 1). A word whose meanings differ: `word_clash` at its first entry, naming both packages and both meanings. To fix it, give the word the same definitions in both, rename it in one package, or move it to a lexicon file that both list.
 
 No `glossary.txt` means no words of the package's own.
 

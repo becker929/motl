@@ -427,6 +427,10 @@ public function print_stop
    print(text: "bad_whitespace");
   when config.stop.bad_module_name then
    print(text: "bad_module_name");
+  when config.stop.synonym then
+   print(text: "synonym");
+  when config.stop.word_clash then
+   print(text: "word_clash");
   when config.stop.problem then
    report.print_code(
      key: ended.problem);

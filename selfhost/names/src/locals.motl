@@ -154,8 +154,8 @@ function same_local_name
    one: name, other: found.name);
 end function
 
-// Marks local place read.
-public function mark_read
+// Flags local place as read.
+public function flag_read
   takes edit check: program.checker,
   view place: u64
  mutable found: program.local =
@@ -167,8 +167,8 @@ public function mark_read
  end otherwise
 end function
 
-// Marks local place changed.
-public function mark_changed
+// Flags local place as changed.
+public function flag_changed
   takes edit check: program.checker,
   view place: u64
  mutable found: program.local =
@@ -183,14 +183,14 @@ end function
 // How many locals are in reach: a block
 // keeps it, to put the reach back when
 // it ends.
-public function mark
+public function reach_now
   takes edit check: program.checker
   returns u64
  return check.reach_count;
 end function
 
 // Ends a block: the locals in reach go
-// back to those kept by mark.
+// back to those kept by reach_now.
 public function back_to
   takes edit check: program.checker,
   view kept: u64

@@ -44,13 +44,15 @@ rust-check: rust
 	cargo test --manifest-path rust/Cargo.toml --quiet
 	rust/target/release/motlc_fuzz --cases 2000 --seed 1 corpus
 
-# The fast tier: the Rust compiler's checks, the lexicons and the tables built
-# from them, the grammar (LL(1), and the same as SPEC.md's), the stored form of
-# every program and document, the reading-aloud test, the language server
-# (tools/lsp_check.py), and the corpus two ways: compiled to C, and in the
-# reference interpreter (`motlc run`), which must agree.
+# The fast tier: the Rust compiler's checks, the lexicons (and the tests of
+# their synonym rule) and the tables built from them, the grammar (LL(1),
+# and the same as SPEC.md's), the stored form of every program and document,
+# the reading-aloud test, the language server (tools/lsp_check.py), and the
+# corpus two ways: compiled to C, and in the reference interpreter
+# (`motlc run`), which must agree.
 check-steps: rust-check
 	python3 -I tools/lexicon.py
+	python3 -I tools/test_lexicon.py
 	python3 -I tools/grammar.py
 	rust/target/release/motlc fmt --check corpus selfhost
 	rust/target/release/motlc fmt --check --markdown README.md SPEC.md targets/http_server/TUTORIAL.md

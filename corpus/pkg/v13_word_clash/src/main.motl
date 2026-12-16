@@ -1,0 +1,10 @@
+// Uses a library that defines gizmo in
+// its glossary, as this package does.
+use gizmo_parts.counter;
+
+function main
+ let gizmo_total: u64 =
+   counter.gizmo_count();
+ print_u64(value: gizmo_total);
+ print(text: "\n");
+end function

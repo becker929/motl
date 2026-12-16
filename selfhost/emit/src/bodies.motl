@@ -58,7 +58,8 @@ function put_statement
   view found: nodes.node
   recurses block_depth
  let saved: u64 = out.line;
- let mark: u64 = out.scratch_size;
+ let scratch_saved: u64 =
+   out.scratch_size;
  let spot: u64 =
    program.whole_token(edit check,
    place: found.start);
@@ -67,7 +68,7 @@ function put_statement
  put_kind(edit check, edit out, found,
    spot);
  set out.line to saved;
- set out.scratch_size to mark;
+ set out.scratch_size to scratch_saved;
 end function
 
 // A statement by its kind.
@@ -1676,7 +1677,8 @@ function put_job
  let header: operands.function_header =
    operands.header_of(edit check,
    edit out, item, spot);
- let mark: u64 = out.scratch_size;
+ let scratch_saved: u64 =
+   out.scratch_size;
  for place in 0 until minimum(
    header.count, 16) do
   put_job_field_type(edit check,
@@ -1684,7 +1686,7 @@ function put_job
     where: writing.part.scratch_part,
     header, place, spot);
  end for
- set out.scratch_size to mark;
+ set out.scratch_size to scratch_saved;
  let types: writing.part =
    writing.part.types_part;
  writing.put(edit check, edit out,

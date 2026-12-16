@@ -430,12 +430,12 @@ public function reaches
      end if
      if not_equal(callee,
        program.none_here) then
-      let mark: u64 =
+      let flag: u64 =
         check.walk at add(base,
         callee) otherwise
        break;
       end otherwise
-      if equal(mark, 0) then
+      if equal(flag, 0) then
        set check.walk at add(base,
          callee) to 1 otherwise
         break;

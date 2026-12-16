@@ -1,129 +1,43 @@
 alias: another name for the same thing
-begin: start something, like a value of an error message
 best: the closest found so far
-built: made by the language itself, not by a program
-candidate: one that might be chosen
-change: one letter put in place of another
-checker: what the name checks read and learn
 closest: the fewest edits away
 consider: weigh as a candidate
 cost: the edits one step adds to a distance
-declaration: a line that names an item, a field or a variant
-earlier: before this one
-edit: one letter added, removed or changed
-failing: giving up with an error
-field: one named part of a struct
 flush: end a statement's checks, reporting the first error found
-foreign: from another language
 future: kept for later
-given: named already, as given before
-glossary: a package's own words, in glossary.txt
-known: in a lexicon or a glossary
-language: what MotL itself names: its built-ins and operations
-lexicon: a list of words names may use
-listed: in a list
 listing: the lines that say what each name means
 loaded: read from files
-named: having a name
-own: of the module being checked
-owner: what something belongs to
-plural: ending in s, for more than one
-program: every module the checks read
-range: the entries from a first until a last
 rank: which error comes first at one place
 repeated: written again
 reserved: kept by MotL, so it can't name an item
 resolve: find what a name means
-single: one file, not a package
 spell: find a name's words
-spelled: written as these letters
 spelling: what is wrong with a name's words, if anything
-stem: a word without its last letter
-stop: end the checks at an error
-stopped: ended by a problem
-string: text, as other languages name its type
-struct: a type made of named fields
-used: taken into use, as a package uses a lexicon
-variant: one of a choice's options
 visible: marked public, so other modules can use it
 wording: whether a name is made of words
-wrong: not as it should be
-bodies: the statements of functions and tests
 locals: the parameters and variables of a function
-shown: written into an error message
 typing: what the name checks know of a value's type
-statement: one step of a block, ended by a semicolon or `end`
 shadowing: naming a local like something already in reach
-handler: the `otherwise` block after a call that can fail
-setting: a `set` statement
-returned: given back by `return`
-if: the keyword if
-while: the keyword while
-for: the keyword for
-arm: one `when` of a match
-unit: a function or a test: what has a body
-parameter: a name a function takes
-local: a parameter or a variable of a function
 bring: put a local in reach
-mark: how many locals are in reach, kept to go back to
-changed: given a new value, or passed to be changed
-link: one `use` line: which module uses which
-quoted: in backticks
-plain: without backticks
-bare: with nothing around it
-written: as the program writes it
 between: in the middle of two
-normal: with names followed to what they mean
-only: no more than
-element: one value of an array or a slice
-declared: named by `let`, `mutable` or a parameter
-help: the line of an error that says how to fix it
 suggest: offer a name that might have been meant
 declares: names a local
-call: a use of a function
-callee: the function a call names
 children: the nodes under a node
 quiet: checked without reporting a name
-can: is able to
-refuse: report that something can't be done
-made: built by `make`, or put together here
-mode: how an argument is passed: view, edit or sink
-changeable: that a call may change
-literal: a value written out in the program
 fails: can give up with an error
-fail: give up with an error
-fixed: declared with `let`
-changing: declared with `mutable`
-reach: the locals a name can mean here
 declaring: the local whose value is being checked
-printing: printing what each name means, once the checks pass
 
 assign: give a variable a value with `set`
-meaning: what a name stands for
-keyword: a word the language keeps, like `let`
 negated: with its sign turned around
-sink: pass a handle on, so the caller can't use it again
-alone: with nothing after it
 views: what a held slice keeps from changing
-holding: keeping a slice of another local
 qualified: with a module's name before it
 usable: that a `use` line may name
-reaches: leads to, through `use` lines
 reversed: in the other order
 mentions: names, as a path or a type does
 mentioned: named by a path or a type
-waiting: found but not yet looked at
 reached: found by following `use` lines
-pending: waiting to be done later
-form: what a type is made of, like an array or a struct
-fraction: a float literal that has no type yet
-truth: the type bool, true or false
-typed: having a type of its own
-proof: a fact that shows an index is in range
-proofs: facts that show an index is in range
-handled: taken care of by a handler
 lent: given to a struct by edit, so reached only through it
 lends: whether an argument passes its root by edit
-walk: go over a body's statements in order, as the handle checks do
-c: the language C, which MotL compiles to
-budget: the stack a package's motl.toml gives its threads
+given: passed in, as an argument, or named before
+stop: end a run, as at an error
+discard: throw a value away, or a statement that does

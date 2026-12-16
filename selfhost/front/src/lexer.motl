@@ -558,10 +558,10 @@ function name_at
    is_lower(letter: first_letter)) then
   return missing;
  end if
- let final: u8 =
+ let last_byte: u8 =
    byte_at(text,
    place: subtract(last, 1));
- if equal(final, '_') then
+ if equal(last_byte, '_') then
   return missing;
  end if
  mutable previous: u8 = 0;
@@ -1170,10 +1170,10 @@ function end_token
  if equal(size, 0) then
   return found;
  end if
- let final: u8 =
+ let last_byte: u8 =
    byte_at(text,
    place: subtract(size, 1));
- if not_equal(final, 10) then
+ if not_equal(last_byte, 10) then
   set found.column to
     subtract(now.column, 1);
   return found;

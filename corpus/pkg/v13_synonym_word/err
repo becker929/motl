@@ -1,0 +1,2 @@
+error: synonym at glossary.txt:2:11: `commence` is defined as `start`, which is a word already.
+  help: Use `start` in names instead of `commence`, and take this line out. If `commence` means something more, say what in a few words.

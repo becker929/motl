@@ -1,0 +1,4 @@
+# One of the library's two meanings:
+# the word means other things in the
+# two packages.
+gizmo: a small device

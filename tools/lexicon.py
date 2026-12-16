@@ -1,8 +1,8 @@
 """The lexicons of SPEC.md section 7.5: read them, and check them.
 
-    python3 -I tools/lexicon.py          check lexicon/*.txt, the compilers'
-                                         generated tables, and the MotL code
-                                         in the docs
+    python3 -I tools/lexicon.py          check lexicon/*.txt (synonyms too),
+                                         the compilers' generated tables, and
+                                         the MotL code in the docs
 
 The compilers' generators import load() from here, so every compiler gets
 the same words."""
@@ -21,9 +21,9 @@ class LexiconError(Exception):
     pass
 
 
-def names():
+def names(directory=LEXICON_DIR):
     """The lexicon names, `core` first, then the rest in byte order."""
-    found = sorted(f[:-4] for f in os.listdir(LEXICON_DIR) if f.endswith('.txt'))
+    found = sorted(f[:-4] for f in os.listdir(directory) if f.endswith('.txt'))
     if 'core' not in found:
         raise LexiconError('lexicon/core.txt is missing')
     return ['core'] + [n for n in found if n != 'core']
@@ -54,14 +54,15 @@ def read_entries(path):
     return out
 
 
-def load():
-    """{word: (lexicon name, definition)}, checking every rule of section 7.5."""
+def load(directory=LEXICON_DIR):
+    """{word: (lexicon name, definition)}, checking every rule of section 7.5
+    but synonyms (synonyms() below)."""
     words = {}
-    for name in names():
+    for name in names(directory):
         if not WORD.fullmatch(name):
             raise LexiconError('lexicon/%s.txt: the name must be a lowercase word' % name)
         previous = None
-        for n, word, definition in read_entries(os.path.join(LEXICON_DIR, name + '.txt')):
+        for n, word, definition in read_entries(os.path.join(directory, name + '.txt')):
             if previous is not None and word < previous:
                 raise LexiconError('lexicon/%s.txt:%d: `%s` is out of order' % (name, n, word))
             if word == previous:
@@ -73,6 +74,40 @@ def load():
                 raise LexiconError('lexicon/%s.txt:%d: `%s` is already in lexicon/%s.txt' % (name, n, word, words[word][0]))
             words[word] = (name, definition)
     return words
+
+
+def meanings(directory=LEXICON_DIR):
+    """[(word, lexicon name, line, definition)]: every entry of every
+    lexicon file, sorted by word, a word's meanings in file order."""
+    found = []
+    for name in names(directory):
+        for n, word, definition in read_entries(os.path.join(directory, name + '.txt')):
+            found.append((word, name, n, definition))
+    return sorted(found, key=lambda e: e[0].encode())
+
+
+def is_word(words, part):
+    """Whether part is a word of words, or a plural of one (section 7.5)."""
+    return part in words or (len(part) > 2 and part.endswith('s') and part[:-1] in words)
+
+
+def synonyms(directory=LEXICON_DIR):
+    """The synonyms of section 7.5 in the lexicon files: a definition that
+    is one word of a lexicon, or the same text as another word's."""
+    words = load(directory)
+    problems, first = [], {}
+    for word, name, n, definition in sorted(meanings(directory), key=lambda e: (names(directory).index(e[1]), e[2])):
+        where = 'lexicon/%s.txt:%d' % (name, n)
+        if len(word) > 2 and word.endswith('s') and word[:-1] in words:
+            continue  # a plural: its word's entry is checked
+        if WORD.fullmatch(definition) and is_word(words, definition):
+            problems.append('%s: `%s` is defined as `%s`, which is a word already' % (where, word, definition))
+            continue
+        other = first.get(definition)
+        if other and other[0] != word:
+            problems.append('%s: `%s` means the same as `%s` (%s): "%s"' % (where, word, other[0], other[1], definition))
+        first.setdefault(definition, (word, where))
+    return problems
 
 
 # MotL code in the docs: every part of every identifier must be a word.
@@ -125,7 +160,7 @@ def main():
     except LexiconError as e:
         print('lexicon: ' + str(e))
         return 1
-    problems = doc_problems(words) + stale_tables()
+    problems = synonyms() + doc_problems(words) + stale_tables()
     for p in problems:
         print('lexicon: ' + p)
     counts = {}

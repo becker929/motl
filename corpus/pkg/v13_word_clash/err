@@ -1,0 +1,2 @@
+error: word_clash at ../v13_glossary_library/glossary.txt:4:1: `gizmo` means "a small device; a tool that counts" in `gizmo_parts`, but "a small device" in `gizmo_other`.
+  help: A word has one meaning in a program. Give `gizmo` the same definitions in both glossaries, rename it in one of the two packages, or move it to a file in `lexicon/` that both list in `lexicons`.

@@ -1,126 +1,47 @@
-emit: write out the C a program compiles to
 emitter: what writes the C a program compiles to
-emitting: writing out the C a program compiles to
 writing: putting text down, as the C is
-c: the language C, which MotL compiles to
-single: one file alone, not a package
-program: what MotL compiles: its modules and their items
 live: reached from main, so its C is written
-mark: a flag kept for each item
 calls: the calls a body makes
 prototype: a C function's head, written before the functions
-statement: one step of a body
-call: a use of a function with its arguments
-alone: by itself, as a call that is a whole statement
 gap: a part the emitter can't write yet
 miss: note a part the emitter can't write yet
-used: how much is taken
 grow: become bigger
-begin: start
-string: a text written between quotes
-escape: a backslash and what follows it in a string
-hex: base sixteen
-hexadecimal: base sixteen
-indent: how far a line starts in, four spaces a step
 temps: the temporaries made in a function
-own: belonging to the module being checked
-waiting: still to be visited
-fresh: not yet seen
-made: written with make, so a struct's value, not a call
-callee: the function a call names
-named: called by a name
-where: the part of the C text written to
 saved: kept to put back later
-what: which part is missing
 escaped: written with a backslash in a string
-printable: shown as itself in a C string
-special: needing a backslash in a C string
-bodies: the blocks of statements of functions
-naming: what the C calls things
-declaration: a statement that makes a local
-setting: a set statement
-discard: a statement that throws a value away
-parameter: a value a function takes
 suffix: the end of a runtime call's name, naming its type
-local: a variable of a function
 pointer: a C address, for a value given by edit
-checked: done by the runtime, which traps on overflow
 runtime: the C library MotL programs run with
 comparison: a test of two values, like less
 temp: a temporary, short for it in the C
-literal: a value written as itself, like 3
 macro: a C name for a constant, like INT64_C
-built: made in, as a built-in
-either: one of two, like and or or
-printing: writing to standard output
-user: written by the program, not built in
-snapshot: a copy kept of how a value was
-truth: a value true or false
-given: passed in
-leaving: going out of a function, as by return
-branches: the ways an if can go
 operands: the values an operation works on
 operand: a value an operation works on
-bound: the end a loop counts up to
-handled: with a handler after it
-mode: how a value is passed: view, edit or sink
-keyword: a word of the language, which can't name anything
 gives: has a result
-declared: made by a statement or a header
 bit: one or zero
 compared: which comparison a call makes
-each: every one of a list, in turn
-struct: a C or MotL record of fields
-changing: whose elements can change, as an edit slice's
 define: write the C definition of a type
-work: what is still to do
-plain: a number type's base
-range: the elements from one index until another
-fixed: written out, not computed
-written: as it appears in the C
 converted: turned into another type
 numbered: the number in a C type's name
-element: one value of an array or a slice
 changes: can change what it is given, as edit
 ctype: a C type written out, like const uint8_t *
 among: in a list of siblings
 math: the functions of numbers, like sine and square root
-operation: a built-in that computes a value, like add
 reverse: turn the other way round
-edit: passed so it can change
-field: one named value of a struct
-moved: taken from one place to another
-variant: one of a choice's values
-owner: the module a node or token is in
 initial: the value a constant starts with
 shrink: make smaller
-handler: the otherwise block after a value that may fail
-failing: that can fail
-on: about, or at
-arm: one when of a match, with its block
-can: is able to
-stop: end with an error
-longer: with one more
 renamed: called by another name
-opened: begun and not yet closed
 holds: whether a value is one of an arm's
-default: the arm a match takes when no other does
 which: the one meant
 ordinal: a variant's place among its choice's
-taken: given out from a region
 swapped: traded places
 expecting: checking what a test expects
 ranged: written as a range of indexes
-binding: a name an arm gives its variant's data
 init: the C value a struct starts with
 matched: the type a match is on
 tagged: with its tag added, as a code
-reaches: leads to, through calls
-caller: the function a call is in
 it: the one sought
-deep: in a cycle of calls, so its depth is counted
 created: made new, as a queue or a table
-stored: put in a queue or a table
 fetched: taken out of a queue or a table
 fetches: takes out of a queue or a table
 stores: puts in a queue or a table
@@ -129,7 +50,9 @@ releases: gives back, as a queue or a table
 released: given back
 job: the arguments of one call in a together block
 task: a function that runs one call of a together block on its own thread
-budget: the stack a package's motl.toml gives its threads
 reserve: room kept back, as the stack's
 separator: the / between parts of a path
 testing: writing the C of the tests, as motlc test does
+given: passed in, as an argument, or named before
+stop: end a run, as at an error
+discard: throw a value away, or a statement that does

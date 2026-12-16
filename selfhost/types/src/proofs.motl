@@ -48,7 +48,7 @@ public choice kept_kind
 end choice
 
 // Where the proofs in force end now.
-public function mark
+public function end_now
   takes edit check: program.checker
   returns u64
  return check.proof_count;

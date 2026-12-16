@@ -1,0 +1,2 @@
+error: synonym at glossary.txt:2:8: `gizmo` means the same as `widget`, on line 3: "a small device".
+  help: Keep one of the two words, use it in names, and take the other's line out. If they differ, say how in their definitions.

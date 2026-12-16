@@ -4,18 +4,37 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 
 use crate::error::{CompileError, Pos};
-use crate::lexicon_data::{NAMES, WORDS};
+use crate::lexicon_data::{MEANINGS, NAMES, WORDS};
 
-/// One package's words: the lexicons it lists and its glossary.
+/// One package's words: the lexicons it lists and its glossary, with
+/// each glossary word's meanings, and the package's name.
 #[derive(Clone)]
 struct Words {
     used: Vec<bool>,
     glossary: HashSet<String>,
+    meanings: Vec<(String, Vec<String>)>,
+    name: String,
 }
 
 impl Words {
     fn new() -> Self {
-        Words { used: vec![false; NAMES.len()], glossary: HashSet::new() }
+        Words { used: vec![false; NAMES.len()], glossary: HashSet::new(), meanings: Vec::new(), name: String::new() }
+    }
+
+    /// Whether `part` is listed in a lexicon this package uses or in its
+    /// glossary (SPEC.md section 7.5), plurals aside.
+    fn listed(&self, part: &str, single_file: bool) -> bool {
+        let glossary = !single_file && self.glossary.contains(part);
+        match lexicon_of(part) {
+            Some(l) => l == 0 || single_file || self.used.get(l).copied().unwrap_or(false) || glossary,
+            None => glossary,
+        }
+    }
+
+    /// Whether `part` is a word here: listed, or a plural of a listed word.
+    fn is_word(&self, part: &str, single_file: bool) -> bool {
+        let stem = part.strip_suffix('s').filter(|stem| stem.len() > 1);
+        self.listed(part, single_file) || stem.is_some_and(|stem| self.listed(stem, single_file))
     }
 }
 
@@ -91,6 +110,84 @@ pub fn add_glossary_word(word: &str) {
     });
 }
 
+/// Names the package whose glossary is read now, for `word_clash`.
+pub fn name_package(name: &str) {
+    STATE.with(|s| {
+        if let Some(w) = s.borrow_mut().words_mut() {
+            w.name = name.to_string();
+        }
+    });
+}
+
+/// The name of the package checked now.
+pub fn package_name() -> String {
+    STATE.with(|s| s.borrow().words().map(|w| w.name.clone()).unwrap_or_default())
+}
+
+/// Whether `part` is listed in a lexicon the package checked now uses
+/// or in its glossary: plurals of such a word aren't checked for
+/// synonyms (SPEC.md section 12.3).
+pub fn is_listed(part: &str) -> bool {
+    STATE.with(|s| {
+        let s = s.borrow();
+        let empty = Words::new();
+        s.words().unwrap_or(&empty).listed(part, s.single_file)
+    })
+}
+
+/// Whether `part` is a word of the package checked now, as a name part
+/// is (SPEC.md section 7.5): for `synonym.word`.
+pub fn is_word(part: &str) -> bool {
+    STATE.with(|s| {
+        let s = s.borrow();
+        let empty = Words::new();
+        s.words().unwrap_or(&empty).is_word(part, s.single_file)
+    })
+}
+
+/// Another word whose meaning in a lexicon the package uses is
+/// `meaning`, and that lexicon's name: for `synonym.lexicon`.
+pub fn lexicon_synonym(word: &str, meaning: &str) -> Option<(&'static str, &'static str)> {
+    STATE.with(|s| {
+        let s = s.borrow();
+        let empty = Words::new();
+        let own = s.words().unwrap_or(&empty);
+        MEANINGS.iter().find_map(|&(other, text)| {
+            let lexicon = lexicon_of(other)?;
+            // an entry for a plural of a lexicon word is left out
+            if other.strip_suffix('s').filter(|stem| stem.len() > 1).is_some_and(|stem| lexicon_of(stem).is_some()) {
+                return None;
+            }
+            let applies = lexicon == 0 || own.used.get(lexicon).copied().unwrap_or(false);
+            (applies && other != word && text == meaning).then(|| (other, NAMES.get(lexicon).copied().unwrap_or("")))
+        })
+    })
+}
+
+/// Keeps a glossary word's meanings, after its checks.
+pub fn add_glossary_meanings(word: &str, meanings: Vec<String>) {
+    STATE.with(|s| {
+        if let Some(w) = s.borrow_mut().words_mut() {
+            w.meanings.push((word.to_string(), meanings));
+        }
+    });
+}
+
+/// The first package checked before this one whose glossary gives `word`
+/// other meanings than `meanings` (SPEC.md section 12.3): its name and
+/// those meanings.
+pub fn clash(word: &str, meanings: &[String]) -> Option<(String, Vec<String>)> {
+    STATE.with(|s| {
+        let s = s.borrow();
+        let mine: HashSet<&String> = meanings.iter().collect();
+        s.packages.iter().enumerate().filter(|&(i, _)| i != s.current).find_map(|(_, p)| {
+            let (_, theirs) = p.meanings.iter().find(|(w, _)| w == word)?;
+            let set: HashSet<&String> = theirs.iter().collect();
+            (set != mine).then(|| (p.name.clone(), theirs.clone()))
+        })
+    })
+}
+
 /// The lexicon a word is in.
 pub fn lexicon_of(word: &str) -> Option<usize> {
     let i = WORDS.binary_search_by(|(w, _)| w.as_bytes().cmp(word.as_bytes())).ok()?;
@@ -110,20 +207,12 @@ pub fn check(name: &str, pos: Pos) -> Option<CompileError> {
         let s = s.borrow();
         let empty = Words::new();
         let own = s.words().unwrap_or(&empty);
-        let word = |part: &str| {
-            let glossary = !s.single_file && own.glossary.contains(part);
-            match lexicon_of(part) {
-                Some(l) => l == 0 || s.single_file || own.used.get(l).copied().unwrap_or(false) || glossary,
-                None => glossary,
-            }
-        };
         let ok = |part: &str| {
             if !part.is_empty() && part.bytes().all(|c| c.is_ascii_digit()) {
                 return true;
             }
-            // a plain plural: a word and `s` (SPEC.md section 7.5)
-            let stem = part.strip_suffix('s').filter(|stem| stem.len() > 1);
-            word(part) || stem.is_some_and(word)
+            // a word, or a plain plural: a word and `s` (SPEC.md section 7.5)
+            own.is_word(part, s.single_file)
         };
         let part = name.split('_').find(|p| !ok(p))?;
         let stem = part.strip_suffix('s').filter(|stem| stem.len() > 1 && lexicon_of(part).is_none());

@@ -13,6 +13,7 @@
 use front.lexer;
 use front.words;
 use config;
+use meanings;
 use names.program;
 use helpers.files;
 
@@ -246,8 +247,8 @@ public function load_package
   fail found.stopped;
  end if
  let glossary: program.range =
-   read_glossary(edit now,
-   relative) otherwise fail;
+   read_glossary(edit now, relative,
+   found) otherwise fail;
  let index: u64 =
    add_folder(edit now, relative, found,
    glossary);
@@ -262,10 +263,14 @@ end function
 
 // Reads glossary.txt, if the package at
 // relative has one: where it is in
-// text, an empty run if none.
+// text, an empty run if none. Its lines
+// are checked, then its synonyms, then
+// its words against the glossaries of
+// the packages read before it.
 function read_glossary
   takes edit now: loader,
-  view relative: program.range
+  view relative: program.range,
+  view found: config.settings
   returns program.range
   fails config.stop
  let none_found: program.range =
@@ -284,6 +289,22 @@ function read_glossary
    config.stop.none_stop) then
   fail stopped;
  end if
+ if meanings.has_synonym(text: now.text,
+   run: glossary, found) then
+  fail config.stop.synonym;
+ end if
+ for place in 0 until now.folder_count
+   do
+  let other: folder =
+    now.folders at place otherwise
+   fail config.stop.bad_config;
+  end otherwise
+  if meanings.clashes(text: now.text,
+    run: glossary,
+    other: other.glossary) then
+   fail config.stop.word_clash;
+  end if
+ end for
  return glossary;
 end function
 

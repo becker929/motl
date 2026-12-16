@@ -1,0 +1,2 @@
+# A word defined as another word.
+commence: start
