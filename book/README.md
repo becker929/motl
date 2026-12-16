@@ -27,18 +27,22 @@ The code is in the stored form. It is 40 columns wide, with one space for each l
 3. [Values](03-values.md): numbers, operations written as calls, and what overflow does.
 4. [Functions and modes](04-functions.md): `view`, `edit` and `sink`.
 5. [Flow](05-flow.md): `if`, loops and `match`.
-6. Structs, arrays and choices.
-7. Nothing and failure: optionals, errors, handlers and `trap`.
-8. Slices and proofs: why an index must be proven.
-9. Memory: regions, structs that hold slices, and lists.
-10. Handles: files and other things closed exactly once.
-11. Packages, modules, tests and data files.
-12. Real time and threads.
-13. Recursion and the stack.
-14. From MotL to C.
+6. [Structs, arrays and choices](06-structs.md): values put together, and copied, never shared.
+7. [Nothing and failure](07-failure.md): optionals, errors, handlers and `trap`.
+8. [Slices and proofs](08-slices.md): views of arrays, and why an index must be proven.
+9. [Memory](09-memory.md): regions, lists, and structs that hold slices.
+10. [Handles](10-handles.md): files, tables and regions, each closed exactly once.
+11. [Packages](11-packages.md): modules, public names, tests, glossaries and data files.
+12. [Threads and real time](12-threads.md): `together`, queues, and functions that never wait.
+13. [Recursion and the stack](13-recursion.md): `recurses`, cycles, and the stack budget.
+14. [From MotL to C](14-c.md): reading the C the compiler writes.
 15. A tour of the compiler written in MotL.
 
-Appendices will cover the stored form, reading aloud, and the words of this book.
+Appendices:
+
+- A. [The stored form](a-stored-form.md): the one layout, and other views of it.
+- B. [Reading aloud](b-aloud.md): a word for each mark.
+- C. [The words of this book](c-words.md): its terms, and where each is explained.
 
 ## Checking the book
 
@@ -46,4 +50,6 @@ Appendices will cover the stored form, reading aloud, and the words of this book
 python3 -I tools/book.py
 ```
 
-It runs every program in the book. It compares each run with the output shown under it. It also checks that every piece of code is in the stored form.
+It runs every program in the book. It compares each run with the output shown under it. It also checks that every piece of code is in the stored form. Blocks of other kinds are checked too: packages, C excerpts, spoken forms and views. `tools/book.py` says how.
+
+A package is shown as its files. Each file's fence names its path, such as ```` ```motl src/main.motl ````. A package starts at its `motl.toml` block. A later block with the same path replaces that file, and the output under it shows the package as it then stands. ```` ```output test ```` shows its tests.
