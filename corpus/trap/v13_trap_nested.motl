@@ -1,0 +1,16 @@
+// expect: trap trap
+// A trap in a called function ends the
+// whole program, there and then.
+function check_room
+  takes view count: u64, view room: u64
+ if greater(count, room) then
+  trap(reason: "no room for the count");
+ end if
+ print(text: "fits\n");
+end function
+
+function main
+ check_room(count: 2, room: 4);
+ check_room(count: 8, room: 4);
+ print(text: "never\n");
+end function

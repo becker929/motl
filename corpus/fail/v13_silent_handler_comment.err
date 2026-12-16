@@ -1,0 +1,2 @@
+error: silent_handler at 10:3: This handler drops the write and returns as if nothing went wrong.
+  help: A dropped write must say so. End the program and say why, `trap(reason: "the list is full");`, or `fail` with an error the caller handles, or handle it.

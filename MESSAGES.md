@@ -53,7 +53,7 @@ When a built-in operation accepts several types (SPEC.md section 6), `${expected
 
 - a user function: `` `name takes view param: type, edit param: type returns type fails error` ``. Leave out ` takes ...` when it has no parameters, ` returns type` when it returns nothing, and ` fails error` when it can't fail: with none of them, `` `name` ``. Types are written as above.
 - runtime functions: as for user functions, from their signatures in SPEC.md section 9, like `` `file_read takes edit handle: file, edit buffer: slice of u8 returns u64 fails file_error` ``.
-- built-ins with fixed types: `` `and(bool, bool)`, which returns `bool` `` (and `or`), `` `not(bool)`, which returns `bool` ``, `` `print takes view text: string` ``, `` `print_i64 takes view value: i64` ``, `` `print_u64 takes view value: u64` ``, `` `print_bool takes view value: bool` ``, `` `print_f32 takes view value: f32` ``, `` `print_f64 takes view value: f64` ``, `` `print_bytes takes view bytes: slice of u8` ``, `` `exit takes view code: i64` ``, `` `expect takes view condition: bool` ``, `` `length takes view values: array returns u64` ``, `` `is_some takes view value: optional returns bool` ``, `` `swap_elements takes edit values: array, view first: u64, view second: u64` ``, `` `copy_bytes takes edit destination: slice of u8, view position: u64, view source: slice of u8 returns u64 fails format_error` ``, `` `bytes_of takes view text: string` ``, `` `fill takes view value` ``.
+- built-ins with fixed types: `` `and(bool, bool)`, which returns `bool` `` (and `or`), `` `not(bool)`, which returns `bool` ``, `` `print takes view text: string` ``, `` `print_i64 takes view value: i64` ``, `` `print_u64 takes view value: u64` ``, `` `print_bool takes view value: bool` ``, `` `print_f32 takes view value: f32` ``, `` `print_f64 takes view value: f64` ``, `` `print_bytes takes view bytes: slice of u8` ``, `` `exit takes view code: i64` ``, `` `expect takes view condition: bool` ``, `` `trap takes view reason: string` ``, `` `length takes view values: array returns u64` ``, `` `is_some takes view value: optional returns bool` ``, `` `swap_elements takes edit values: array, view first: u64, view second: u64` ``, `` `copy_bytes takes edit destination: slice of u8, view position: u64, view source: slice of u8 returns u64 fails format_error` ``, `` `bytes_of takes view text: string` ``, `` `fill takes view value` ``.
 - built-ins over several types, as a phrase:
   - `add subtract multiply`: `` `add(..., ...)`, where both are the same number type ``
   - `wrap_add wrap_subtract wrap_multiply divide_truncate divide_floor remainder modulo`: `` `divide_truncate(..., ...)`, where both are the same integer type ``
@@ -1728,7 +1728,7 @@ H: When nothing proves the target's index in range, a `set`'s handler is the ind
 [unhandled_error]
 # A failing call with no else clause.
 M: `${name}` can fail with ${type}, and this call doesn't handle it.
-H: Every error is handled where it happens: `${name}(...) otherwise ...`. The handler must leave: `return`, `fail`, `break`, `continue` or `exit`.
+H: Every error is handled where it happens: `${name}(...) otherwise ...`. The handler must leave: `return`, `fail`, `break`, `continue`, `exit` or `trap`.
 
 [bad_else.not_fallible]
 M: This value can't fail and isn't optional, so it has nothing for `otherwise` to handle.
@@ -1746,7 +1746,12 @@ H: When an optional is `none`, there is nothing more to know. To say why somethi
 
 [else_not_ending]
 M: This `otherwise` block can reach its end.
-H: The code after it runs only when nothing went wrong, so the block must leave: end it with `return`, `fail`, `break`, `continue` or `exit(code: ...)`.
+H: The code after it runs only when nothing went wrong, so the block must leave: end it with `return`, `fail`, `break`, `continue`, `exit(code: ...)` or `trap(reason: "...")`.
+
+[silent_handler]
+# A handler on a `set` whose block is only `return;` (SPEC.md section 8.3). At the `return`.
+M: This handler drops the write and returns as if nothing went wrong.
+H: A dropped write must say so. End the program and say why, `trap(reason: "the list is full");`, or `fail` with an error the caller handles, or handle it.
 ```
 
 ### Handles
@@ -1969,7 +1974,7 @@ H: Module files use the same rules as names: lowercase letters, digits and singl
 ```
 [unreachable_code]
 M: This statement can never run.
-H: The code before it always leaves, by `return`, `fail`, `break`, `continue` or `exit`. Delete it or move it above.
+H: The code before it always leaves, by `return`, `fail`, `break`, `continue`, `exit` or `trap`. Delete it or move it above.
 
 [break_outside]
 # ${kw} is break or continue.

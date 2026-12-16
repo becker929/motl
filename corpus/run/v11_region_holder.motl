@@ -56,7 +56,7 @@ function step takes edit now: holder
  end otherwise
  set now.counts at now.next to
    convert letter to u64 otherwise
-  return;
+  trap(reason: "no room for a count");
  end otherwise
  set now.next to add(now.next, 1);
 end function

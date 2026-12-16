@@ -1,0 +1,7 @@
+// expect: trap trap
+// trap ends the program at once, and
+// says why.
+function main
+ print(text: "before\n");
+ trap(reason: "the walk is full");
+end function

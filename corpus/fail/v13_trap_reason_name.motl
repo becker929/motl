@@ -1,0 +1,9 @@
+// expect: error type_mismatch 8:7
+// A reason is a string, written where
+// the trap is.
+constant reason: array of u8 =
+  bytes_of(text: "too many");
+
+function main
+ trap(reason);
+end function

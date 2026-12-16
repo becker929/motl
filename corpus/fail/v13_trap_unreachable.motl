@@ -1,0 +1,8 @@
+// expect: error unreachable_code 7:2
+// Nothing runs after a trap, so nothing
+// may follow it.
+function main
+ print(text: "before\n");
+ trap(reason: "stop here");
+ print(text: "after\n");
+end function

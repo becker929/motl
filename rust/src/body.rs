@@ -2095,6 +2095,7 @@ impl<'a> Fx<'a> {
             | Special::TableRelease
             | Special::TableCreate
             | Special::Print
+            | Special::Trap
             | Special::Len
             | Special::Fill
             | Special::BytesOf
@@ -2424,7 +2425,7 @@ impl<'a> Fx<'a> {
                 }
             }
             return match s {
-                Special::Print | Special::SwapElems => Type::Void,
+                Special::Print | Special::Trap | Special::SwapElems => Type::Void,
                 Special::IsSome => Type::Bool,
                 Special::Len => U64,
                 Special::Fill
@@ -2446,7 +2447,7 @@ impl<'a> Fx<'a> {
             self.bug(pos);
             return Type::Unknown;
         };
-        if !matches!(s, Special::Print | Special::BytesOf) {
+        if !matches!(s, Special::Print | Special::Trap | Special::BytesOf) {
             for (k, a) in args.iter().enumerate() {
                 if let ExprKind::Str(_) = a.expr.kind {
                     let expected = match (s, k) {
@@ -2463,6 +2464,7 @@ impl<'a> Fx<'a> {
                         Special::IsSome => Type::Bool,
                         Special::Len => U64,
                         Special::Print
+                        | Special::Trap
                         | Special::Fill
                         | Special::BytesOf
                         | Special::RegionTake
@@ -2512,6 +2514,17 @@ impl<'a> Fx<'a> {
                         let actual = self.show(&t);
                         self.report("type_mismatch.print_argument", arg.expr.pos, &[("actual", &actual)]);
                     }
+                }
+                Type::Void
+            }
+            Special::Trap => {
+                // a string, and nothing else (SPEC.md section 6)
+                self.no_modes(args, name);
+                if let ExprKind::Str(_) = arg.expr.kind {
+                    self.an.ty.insert(arg.expr.id, Type::Str);
+                } else {
+                    let t = self.expr(&arg.expr, NOT_A_NUMBER, Ex { slice_ok: true, ..Ex::default() });
+                    argument_error(self, "a string", &t);
                 }
                 Type::Void
             }
@@ -2846,6 +2859,12 @@ impl<'a> Fx<'a> {
                 self.flush()?;
                 if let Some(oc) = otherwise {
                     self.else_block(oc, binding)?;
+                    // a dropped write says so (SPEC.md section 8.3)
+                    if let [only] = oc.block.statements.as_slice() {
+                        if let StatementKind::Return { value: None, .. } = only.kind {
+                            return err("silent_handler", only.pos, &[]);
+                        }
+                    }
                 }
                 Ok(false)
             }
@@ -2886,8 +2905,7 @@ impl<'a> Fx<'a> {
                     self.else_block(oc, binding)?;
                     return Ok(false);
                 }
-                let is_exit = matches!(&call.kind, ExprKind::Call { callee, .. } if callee.root == "exit" && callee.parts.is_empty());
-                Ok(is_exit)
+                Ok(crate::builtins::is_leaving_call(call))
             }
             StatementKind::If { cond, then, otherwise } => {
                 let (ends, after) = self.if_statement(cond, then, otherwise)?;

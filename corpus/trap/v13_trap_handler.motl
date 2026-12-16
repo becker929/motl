@@ -1,0 +1,15 @@
+// expect: trap trap
+// A write with no room says so: the
+// handler on the set traps.
+function main
+ mutable values: array 4 of u64 =
+   fill(value: 0);
+ for place in 0 until 6 do
+  set values at place to place otherwise
+   trap(reason: "the values are full");
+  end otherwise
+  print_u64(value: place);
+  print(text: "\n");
+ end for
+ print_u64(value: values at 0);
+end function
