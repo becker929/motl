@@ -5,8 +5,12 @@ use lexer;
 use reader;
 use nodes;
 
-// How deep read_type calls itself:
-// 201 calls, below.
+// How deep read_type calls itself,
+// in calls: at most one for each
+// level of nesting the parser allows
+// (front's reader.most_level, 200),
+// and a level more. Measured on the
+// corpus/run/v13_nesting_* programs.
 constant type_depth: u64 = 201;
 
 // type = "array" [ INT ] "of" type
@@ -50,7 +54,7 @@ function type_head
   returns nodes.node_id
   fails reader.parse_error
  let found: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  if reader.is_name(found) then
   return named_type(
     edit now) otherwise fail;
@@ -80,7 +84,7 @@ function of_head
   returns nodes.node_id
   fails reader.parse_error
  let found: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  if reader.is_word(found,
    word: lexer.keyword.slice_word) then
   return word_then_of(edit now,
@@ -130,13 +134,13 @@ function array_head
    reader.begin(edit now,
    kind: nodes.node_kind.array_type);
  reader.advance(edit now);
- if reader.next_is(now,
+ if reader.next_is(edit now,
    word: lexer.keyword.of_word) then
   reader.advance(edit now);
   return sized;
  end if
  let size: lexer.token =
-   reader.peek(now);
+   reader.peek(edit now);
  if not_equal(size.kind,
    lexer.token_kind.integer) then
   fail reader.refuse(edit now,
@@ -168,7 +172,7 @@ function named_type
    kind: nodes.node_kind.named_type);
  reader.advance(edit now);
  if not(
-   reader.next_is_sign(now,
+   reader.next_is_sign(edit now,
    sign: lexer.mark.dot)) then
   return named;
  end if

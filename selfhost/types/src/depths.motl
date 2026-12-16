@@ -22,12 +22,12 @@ public function check_depth
   view found: nodes.node
   fails program.name_error
  let value: lexer.token =
-   program.token_of(check,
+   program.token_of(edit check,
    place: found.start);
  if equal(value.kind,
    lexer.token_kind.integer) then
   let depth: u64 =
-    places.value_of(check,
+    places.value_of(edit check,
     place: found.start);
   check_range(edit check,
     key: "bad_depth", depth,
@@ -68,10 +68,13 @@ function check_named
   view place: nodes.token_id
   fails program.name_error
  let whole: u64 =
-   program.whole_token(check, place);
+   program.whole_token(edit check,
+   place);
  let item: u64 =
-   named.own_item(check, name: whole);
- if not(is_constant(check, item)) then
+   named.own_item(edit check,
+   name: whole);
+ if not(
+   is_constant(edit check, item)) then
   errors.clear(edit check);
   errors.put_token(edit check,
     name: "text", place);
@@ -80,21 +83,22 @@ function check_named
     place) otherwise fail;
  end if
  let found: program.item =
-   program.item_at(check, place: item);
+   program.item_at(edit check,
+   place: item);
  let constant_node: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.node);
  check_integer(edit check, place,
    type: constant_node.first) otherwise fail;
  let written: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: constant_node.last);
  if not_equal(written.kind,
    nodes.node_kind.integer) then
   return;
  end if
  let depth: u64 =
-   places.value_of(check,
+   places.value_of(edit check,
    place: written.start);
  check_range(edit check,
    key: "bad_depth.constant", depth,
@@ -103,13 +107,14 @@ end function
 
 // Whether item place is a constant.
 function is_constant
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view item: u64 returns bool
  if equal(item, program.none_here) then
   return false;
  end if
  let found: program.item =
-   program.item_at(check, place: item);
+   program.item_at(edit check,
+   place: item);
  return equal(found.kind,
    nodes.node_kind.constant_item);
 end function
@@ -123,10 +128,11 @@ function check_integer
   view type: nodes.node_id
   fails program.name_error
  let found: nodes.node =
-   program.node_of(check, place: type);
+   program.node_of(edit check,
+   place: type);
  if equal(found.kind,
    nodes.node_kind.named_type) then
-  if typing.names_one(check,
+  if typing.names_one(edit check,
     owner: check.module,
     place: found.start,
     list: declared.integer_names) then

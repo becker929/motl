@@ -25,6 +25,7 @@ public choice gap
  statement_gap
  call_gap
  value_gap
+ room_gap
 end choice
 
 // The emitter: the path `#line` names,
@@ -62,7 +63,9 @@ public struct emitter
 end struct
 
 // Notes the first thing the emitter
-// can't write yet, at whole token at.
+// can't write yet, at whole token at;
+// or room_gap, at no token, when a
+// part of the C has no room left.
 public function miss
   takes edit out: emitter,
   view what: gap, view spot: u64
@@ -141,6 +144,8 @@ public function put
  let size: u64 = length(values: bytes);
  if greater(add(used(out, where), size),
    out.room) then
+  miss(edit out, what: gap.room_gap,
+    spot: 0);
   return;
  end if
  let count: u64 =
@@ -168,7 +173,10 @@ public function put_byte
    return;
   end otherwise
   grow(edit out, where, count: 1);
+  return;
  end if
+ miss(edit out, what: gap.room_gap,
+   spot: 0);
 end function
 
 // Adds the digits of value to part.
@@ -227,7 +235,7 @@ end function
 // Whether the scratch text from first,
 // count bytes, starts with word.
 public function scratch_starts
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view out: emitter, view first: u64,
   view count: u64,
   view word: slice of u8 returns bool
@@ -332,7 +340,7 @@ public function put_string
   edit out: emitter, view where: part,
   view place: u64 returns u64
  let run: program.range =
-   program.bytes_at(check, place);
+   program.bytes_at(edit check, place);
  put_byte(edit check, edit out, where,
    letter: '"');
  mutable count: u64 = 0;
@@ -526,7 +534,7 @@ end function
 
 // Prints part as it is.
 public function print_part
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view out: emitter, view where: part
  let first: u64 = base_of(out, where);
  print_bytes(
@@ -543,10 +551,10 @@ end function
 
 // The line of whole token place.
 public function line_of
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view place: u64 returns u64
  let found: lexer.token =
-   program.token_at(check, place);
+   program.token_at(edit check, place);
  return found.line;
 end function
 
@@ -559,7 +567,7 @@ public function put_string_bytes
   edit out: emitter, view where: part,
   view place: u64
  let run: program.range =
-   program.bytes_at(check, place);
+   program.bytes_at(edit check, place);
  set out.as_numbers to true;
  let before: u64 = used(out, where);
  mutable here: u64 = add(run.first, 1);
@@ -633,7 +641,7 @@ function put_module_file
     letter: '/');
  end if
  let here: program.module =
-   program.current(check);
+   program.current(edit check);
  for place in here.file.first until here.file.last
    do
   let letter: u8 =
@@ -668,7 +676,7 @@ public function put_string_inside
   edit out: emitter, view where: part,
   view place: u64
  let run: program.range =
-   program.bytes_at(check, place);
+   program.bytes_at(edit check, place);
  mutable here: u64 = add(run.first, 1);
  let last: u64 = subtract(run.last, 1);
  while less(here, last) do

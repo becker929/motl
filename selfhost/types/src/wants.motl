@@ -126,7 +126,7 @@ end function
 public function put_unit
   takes edit check: program.checker
  let unit: nodes.node =
-   named.item_node(check,
+   named.item_node(edit check,
    place: check.item);
  errors.put_token(edit check,
    name: "fn", place: unit.name);
@@ -138,7 +138,7 @@ function put_condition
   takes edit check: program.checker,
   view place: nodes.token_id
  let found: lexer.token =
-   program.token_of(check, place);
+   program.token_of(edit check, place);
  if equal(found.word,
    lexer.keyword.while_word) then
   errors.put_value(edit check,
@@ -160,26 +160,27 @@ public function put_source
   view last: nodes.token_id
  errors.begin_value(edit check, name);
  let start: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: first);
  let after: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: last);
  for place in start until add(after,
    1) do
   if greater(place, start) then
    let before: lexer.token =
-     program.token_at(check,
+     program.token_at(edit check,
      place: subtract(place, 1));
    let here: lexer.token =
-     program.token_at(check, place);
+     program.token_at(edit check,
+     place);
    if not(joined(before, here)) then
     errors.put_byte(edit check,
       letter: ' ');
    end if
   end if
   errors.put_run_bytes(edit check,
-    run: program.bytes_at(check,
+    run: program.bytes_at(edit check,
     place));
  end for
  errors.end_value(edit check);

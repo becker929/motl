@@ -18,8 +18,13 @@ use store;
 use values;
 
 // How deep a tree goes, in calls of
-// the functions below.
-constant tree_depth: u64 = 1_601;
+// the functions below: at most three
+// for each
+// level of nesting the parser allows
+// (front's reader.most_level, 200),
+// and a level more. Measured on the
+// corpus/run/v13_nesting_* programs.
+constant tree_depth: u64 = 603;
 
 // Where the graph lies in
 // check.node_types: for each item, its
@@ -46,7 +51,7 @@ public function check_cycles
   takes edit check: program.checker
   fails program.name_error
  set check.typed_count to 0;
- let found: graph = layout(check);
+ let found: graph = layout(edit check);
  if greater(found.end_place,
    length(
    values: check.node_types)) then
@@ -58,20 +63,21 @@ public function check_cycles
    do
   set check.module to module;
   let own: program.range =
-    program.own_items(check);
+    program.own_items(edit check);
   for place in own.first until own.last
     do
    let item: program.item =
-     program.item_at(check, place);
+     program.item_at(edit check, place);
    if equal(item.kind,
      nodes.node_kind.function_item) then
-    if not(has_depth(check, item)) then
+    if not(
+      has_depth(edit check, item)) then
      let item_node: nodes.node =
-       program.node_of(check,
+       program.node_of(edit check,
        place: item.node);
      first_unbounded(edit check, found,
-       caller: function_of(check, found,
-       item: place), item_node,
+       caller: function_of(edit check,
+       found, item: place), item_node,
        node: item.node) otherwise fail;
     end if
    end if
@@ -81,16 +87,16 @@ public function check_cycles
    do
   set check.module to module;
   let own: program.range =
-    program.own_items(check);
+    program.own_items(edit check);
   for place in own.first until own.last
     do
    let item: program.item =
-     program.item_at(check, place);
+     program.item_at(edit check, place);
    if equal(item.kind,
      nodes.node_kind.function_item) then
-    if has_depth(check, item) then
+    if has_depth(edit check, item) then
      let function_place: u64 =
-       function_of(check, found,
+       function_of(edit check, found,
        item: place);
      if not(
        in_cycle(edit check, found,
@@ -106,13 +112,13 @@ end function
 
 // Where each part of the graph lies.
 function layout
-  takes view check: program.checker
+  takes edit check: program.checker
   returns graph
  mutable functions: u64 = 0;
  for place in 0 until check.item_count
    do
   let item: program.item =
-    program.item_at(check, place);
+    program.item_at(edit check, place);
   if equal(item.kind,
     nodes.node_kind.function_item) then
    set functions to add(functions, 1);
@@ -135,7 +141,7 @@ function number_functions
  mutable count: u64 = 0;
  for place in 0 until found.items do
   let item: program.item =
-    program.item_at(check, place);
+    program.item_at(edit check, place);
   mutable value: u64 = store.none_here;
   if equal(item.kind,
     nodes.node_kind.function_item) then
@@ -160,7 +166,7 @@ end function
 // The value at place of
 // check.node_types.
 function got
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view place: u64 returns u64
  let value: u64 =
    check.node_types at place otherwise
@@ -172,13 +178,13 @@ end function
 // The number of the function item
 // place, or none_here.
 function function_of
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view found: graph, view item: u64
   returns u64
  if not(less(item, found.items)) then
   return store.none_here;
  end if
- return got(check, place: item);
+ return got(edit check, place: item);
 end function
 
 // Each function's calls of functions,
@@ -193,11 +199,11 @@ function fill_calls
    do
   set check.module to module;
   let own: program.range =
-    program.own_items(check);
+    program.own_items(edit check);
   for place in own.first until own.last
     do
    let item: program.item =
-     program.item_at(check, place);
+     program.item_at(edit check, place);
    if equal(item.kind,
      nodes.node_kind.function_item) then
     put(edit check,
@@ -224,16 +230,17 @@ function add_calls
   view next: u64 returns u64
   recurses tree_depth
  let found: nodes.node =
-   program.node_of(check, place: node);
+   program.node_of(edit check,
+   place: node);
  mutable after: u64 = next;
  if equal(found.kind,
    nodes.node_kind.call) then
   let callee: u64 =
-    called(check, found);
+    called(edit check, found);
   if not_equal(callee,
     store.none_here) then
    let function_place: u64 =
-     got(check, place: callee);
+     got(edit check, place: callee);
    if less(after,
      length(
      values: check.node_types)) then
@@ -250,7 +257,7 @@ function add_calls
   set after to add_calls(edit check,
     node: child, next: after);
   let here: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: child);
   set child to here.next;
  end while
@@ -261,51 +268,52 @@ end function
 // none_here: `name(...)` of this
 // module's, or `module.name(...)`.
 function called
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view found: nodes.node returns u64
- if is_made(check, found) then
+ if is_made(edit check, found) then
   return store.none_here;
  end if
  let callee: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  let root: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: callee.start);
  mutable item: u64 = store.none_here;
  if equal(callee.first,
    nodes.no_node) then
-  set item to
-    named.own_item(check, name: root);
+  set item to named.own_item(edit check,
+    name: root);
  else
   let part: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: callee.first);
   if not_equal(part.next,
     nodes.no_node) then
    return store.none_here;
   end if
   if not_equal(
-    values.local_type(check,
+    values.local_type(edit check,
     name: root), store.none_here) then
    return store.none_here;
   end if
   let target: u64 =
-    named.used_module(check,
+    named.used_module(edit check,
     name: root);
   if equal(target, store.none_here) then
    return store.none_here;
   end if
-  set item to named.item_named(check,
-    owner: target,
-    name: program.whole_token(check,
-    place: part.start));
+  set item to named.item_named(
+    edit check, owner: target,
+    name: program.whole_token(
+    edit check, place: part.start));
  end if
  if equal(item, store.none_here) then
   return store.none_here;
  end if
  let named_item: program.item =
-   program.item_at(check, place: item);
+   program.item_at(edit check,
+   place: item);
  if not_equal(named_item.kind,
    nodes.node_kind.function_item) then
   return store.none_here;
@@ -315,10 +323,10 @@ end function
 
 // Whether `make` comes before a call.
 function is_made
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view found: nodes.node returns bool
  let before: lexer.token =
-   program.token_of(check,
+   program.token_of(edit check,
    place: wrap_subtract(found.start,
    1));
  return and(
@@ -331,21 +339,21 @@ end function
 // Whether a function item says
 // `recurses`.
 function has_depth
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view item: program.item returns bool
  return not_equal(
-   depth_part(check, item),
+   depth_part(edit check, item),
    nodes.no_node);
 end function
 
 // The `recurses` part of a function
 // item, or no_node.
 function depth_part
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view item: program.item
   returns nodes.node_id
  let found: nodes.node =
-   named.node_of(check,
+   named.node_of(edit check,
    owner: item.module,
    place: item.node);
  mutable child: nodes.node_id =
@@ -353,7 +361,7 @@ function depth_part
  while not_equal(child,
    nodes.no_node) do
   let here: nodes.node =
-    named.node_of(check,
+    named.node_of(edit check,
     owner: item.module, place: child);
   if equal(here.kind,
     nodes.node_kind.depth_limit) then
@@ -377,15 +385,16 @@ function first_unbounded
   fails program.name_error
   recurses tree_depth
  let here: nodes.node =
-   program.node_of(check, place: node);
+   program.node_of(edit check,
+   place: node);
  if equal(here.kind,
    nodes.node_kind.call) then
   let callee: u64 =
-    called(check, found: here);
+    called(edit check, found: here);
   if not_equal(callee,
     store.none_here) then
    let callee_number: u64 =
-     got(check, place: callee);
+     got(edit check, place: callee);
    if reaches(edit check, found,
      start: callee_number,
      goal: caller) then
@@ -403,7 +412,7 @@ function first_unbounded
     caller, item_node,
     node: child) otherwise fail;
   let next: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: child);
   set child to next.next;
  end while
@@ -421,7 +430,7 @@ function report_cycle
   view callee: u64
   fails program.name_error
  let name: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: call.first);
  errors.clear(edit check);
  errors.put_token(edit check,
@@ -432,16 +441,16 @@ function report_cycle
     place: name.start) otherwise fail;
  end if
  let target: program.item =
-   program.item_at(check,
+   program.item_at(edit check,
    place: callee);
  let target_node: nodes.node =
-   named.node_of(check,
+   named.node_of(edit check,
    owner: target.module,
    place: target.node);
  errors.put_run(edit check,
    name: "callee",
-   run: program.bytes_at(check,
-   place: named.token_in(check,
+   run: program.bytes_at(edit check,
+   place: named.token_in(edit check,
    owner: target.module,
    place: target_node.name)));
  errors.stop_at(edit check,
@@ -456,11 +465,11 @@ function unneeded
   view item: program.item
   fails program.name_error
  let found: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: item.node);
  let part: nodes.node =
-   program.node_of(check,
-   place: depth_part(check, item));
+   program.node_of(edit check,
+   place: depth_part(edit check, item));
  errors.clear(edit check);
  errors.put_token(edit check,
    name: "fn", place: found.name);
@@ -480,16 +489,16 @@ function in_cycle
   view found: graph,
   view function_place: u64 returns bool
  let first: u64 =
-   got(check,
+   got(edit check,
    place: add(found.starts,
    function_place));
  let last: u64 =
-   got(check,
+   got(edit check,
    place: add(found.starts,
    add(function_place, 1)));
  for place in first until last do
   if reaches(edit check, found,
-    start: got(check, place),
+    start: got(edit check, place),
     goal: function_place) then
    return true;
   end if
@@ -505,7 +514,7 @@ function reaches
   view found: graph, view start: u64,
   view goal: u64 returns bool
  let calls_end: u64 =
-   got(check,
+   got(edit check,
    place: add(found.starts,
    found.functions));
  let marks: u64 = calls_end;
@@ -528,21 +537,23 @@ function reaches
  while greater(size, 0) do
   set size to subtract(size, 1);
   let here: u64 =
-    got(check, place: add(stack, size));
+    got(edit check,
+    place: add(stack, size));
   if equal(here, goal) then
    return true;
   end if
   let first: u64 =
-    got(check,
+    got(edit check,
     place: add(found.starts, here));
   let last: u64 =
-    got(check,
+    got(edit check,
     place: add(found.starts,
     add(here, 1)));
   for place in first until last do
-   let next: u64 = got(check, place);
+   let next: u64 =
+     got(edit check, place);
    if equal(
-     got(check,
+     got(edit check,
      place: add(marks, next)), 0) then
     put(edit check,
       place: add(marks, next),

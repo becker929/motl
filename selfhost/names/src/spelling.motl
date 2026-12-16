@@ -52,9 +52,9 @@ public function spell_module
   edit glossary: table of u64,
   view place: u64
  let owner: program.module =
-   program.module_at(check, place);
+   program.module_at(edit check, place);
  let next: program.module =
-   program.module_at(check,
+   program.module_at(edit check,
    place: add(place, 1));
  mutable last: u64 =
    length(values: check.tokens);
@@ -64,7 +64,7 @@ public function spell_module
  end if
  for token in owner.tokens until last do
   let found: lexer.token =
-    program.token_at(check,
+    program.token_at(edit check,
     place: token);
   if equal(found.kind,
     lexer.token_kind.name) then
@@ -83,10 +83,10 @@ function spell_token
   edit glossary: table of u64,
   view token: u64, view package: u64
  let run: program.range =
-   program.bytes_at(check,
+   program.bytes_at(edit check,
    place: token);
  let spelled: program.spelling =
-   spell(check, edit entries,
+   spell(edit check, edit entries,
    edit glossary, run, package);
  set check.spelled at token to
    spelled otherwise
@@ -97,7 +97,7 @@ end function
 // The spelling of the name at run, in
 // package.
 public function spell
-  takes view check: program.checker,
+  takes edit check: program.checker,
   edit entries: table of u8,
   edit glossary: table of u64,
   view run: program.range,
@@ -106,15 +106,15 @@ public function spell
  mutable start: u64 = run.first;
  while less(start, run.last) do
   let after: u64 =
-    part_end(check, start,
+    part_end(edit check, start,
     last: run.last);
   let part: program.range =
     make program.range(first: start,
     last: after);
   if not(
-    is_word(check, edit entries,
+    is_word(edit check, edit entries,
     edit glossary, part, package)) then
-   return wrong_part(check,
+   return wrong_part(edit check,
      edit entries, part);
   end if
   set start to add(after, 1);
@@ -127,7 +127,7 @@ end function
 // Where the part that starts at start
 // ends: at a `_` or at last.
 function part_end
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view start: u64, view last: u64
   returns u64
  mutable here: u64 = start;
@@ -147,15 +147,15 @@ end function
 // Whether part is a number, a word, or
 // a word with `s` after it.
 function is_word
-  takes view check: program.checker,
+  takes edit check: program.checker,
   edit entries: table of u8,
   edit glossary: table of u64,
   view part: program.range,
   view package: u64 returns bool
- if all_digits(check, part) then
+ if all_digits(edit check, part) then
   return true;
  end if
- if known(check, edit entries,
+ if known(edit check, edit entries,
    edit glossary, part, package) then
   return true;
  end if
@@ -164,10 +164,11 @@ function is_word
  if equal(stem.last, part.last) then
   return false;
  end if
- if not(is_plural(check, part)) then
+ if not(
+   is_plural(edit check, part)) then
   return false;
  end if
- return known(check, edit entries,
+ return known(edit check, edit entries,
    edit glossary, part: stem, package);
 end function
 
@@ -188,7 +189,7 @@ end function
 
 // Whether part ends with `s`.
 function is_plural
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view part: program.range returns bool
  let letter: u8 =
    check.text at subtract(part.last,
@@ -200,7 +201,7 @@ end function
 
 // Whether part is one or more digits.
 function all_digits
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view part: program.range returns bool
  if equal(part.first, part.last) then
   return false;
@@ -223,13 +224,13 @@ end function
 // or in its glossary. A single file
 // uses every lexicon.
 function known
-  takes view check: program.checker,
+  takes edit check: program.checker,
   edit entries: table of u8,
   edit glossary: table of u64,
   view part: program.range,
   view package: u64 returns bool
- if in_glossary(check, edit glossary,
-   part, package) then
+ if in_glossary(edit check,
+   edit glossary, part, package) then
   return true;
  end if
  let found: u8 =
@@ -256,7 +257,7 @@ end function
 // Whether part is a word of package's
 // glossary.
 function in_glossary
-  takes view check: program.checker,
+  takes edit check: program.checker,
   edit glossary: table of u64,
   view part: program.range,
   view package: u64 returns bool
@@ -275,7 +276,7 @@ end function
 // package doesn't use, it is one
 // letter repeated, or it is unknown.
 function wrong_part
-  takes view check: program.checker,
+  takes edit check: program.checker,
   edit entries: table of u8,
   view part: program.range
   returns program.spelling
@@ -285,15 +286,17 @@ function wrong_part
   let stem: program.range =
     stem_of(part);
   let plural: bool =
-    is_plural(check, part);
+    is_plural(edit check, part);
   if or(equal(stem.last, part.last),
     not(plural)) then
-   return not_in_lexicon(check, part);
+   return not_in_lexicon(edit check,
+     part);
   end if
   let stem_index: u8 =
     table_find(edit entries,
     key: check.text from stem.first until stem.last) otherwise
-   return not_in_lexicon(check, part);
+   return not_in_lexicon(edit check,
+     part);
   end otherwise
   return make program.spelling(
     wording: program.wording.in_lexicon,
@@ -308,12 +311,12 @@ end function
 // The spelling of a part in no lexicon:
 // one letter repeated, or unknown.
 function not_in_lexicon
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view part: program.range
   returns program.spelling
  mutable wording: program.wording =
    program.wording.unknown;
- if repeated(check, part) then
+ if repeated(edit check, part) then
   set wording to
     program.wording.repeated;
  end if
@@ -324,7 +327,7 @@ end function
 // Whether part is one lowercase letter
 // written two or more times.
 function repeated
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view part: program.range returns bool
  if less(
    subtract(part.last, part.first),
@@ -358,13 +361,14 @@ public function report_words
   takes edit check: program.checker,
   view place: nodes.token_id
  let whole: u64 =
-   program.whole_token(check, place);
+   program.whole_token(edit check,
+   place);
  let spelled: program.spelling =
    check.spelled at whole otherwise
   return;
  end otherwise
  let found: lexer.token =
-   program.token_at(check,
+   program.token_at(edit check,
    place: whole);
  report_spelling(edit check, spelled,
    line: found.line,
@@ -446,7 +450,7 @@ public function fill_glossary
  for package in 0 until count do
   let found: program.package =
     check.packages at package;
-  fill_lines(check, edit glossary,
+  fill_lines(edit check, edit glossary,
     package,
     lines: found.glossary) otherwise fail;
  end for
@@ -455,7 +459,7 @@ end function
 // The words that start the lines of a
 // glossary, at lines in text.
 function fill_lines
-  takes view check: program.checker,
+  takes edit check: program.checker,
   edit glossary: table of u64,
   view package: u64,
   view lines: program.range
@@ -463,16 +467,16 @@ function fill_lines
  mutable start: u64 = lines.first;
  while less(start, lines.last) do
   let after: u64 =
-    word_after(check, start,
+    word_after(edit check, start,
     last: lines.last);
   if greater(after, start) then
-   add_word(check, edit glossary,
+   add_word(edit check, edit glossary,
      package,
      word: make program.range(
      first: start,
      last: after)) otherwise fail;
   end if
-  set start to line_after(check,
+  set start to line_after(edit check,
     start: after, last: lines.last);
  end while
 end function
@@ -481,7 +485,7 @@ end function
 // ends: at the first letter that is no
 // lowercase letter or digit.
 function word_after
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view start: u64, view last: u64
   returns u64
  mutable here: u64 = start;
@@ -507,7 +511,7 @@ end function
 // Where the line after the one start
 // is on starts.
 function line_after
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view start: u64, view last: u64
   returns u64
  mutable here: u64 = start;
@@ -526,7 +530,7 @@ end function
 
 // Marks word as defined by package.
 function add_word
-  takes view check: program.checker,
+  takes edit check: program.checker,
   edit glossary: table of u64,
   view package: u64,
   view word: program.range

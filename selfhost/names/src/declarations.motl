@@ -15,7 +15,7 @@ public function check_declarations
   takes edit check: program.checker
   fails program.name_error
  let own: program.range =
-   program.own_items(check);
+   program.own_items(edit check);
  for place in own.first until own.last
    do
   check_item(edit check,
@@ -30,9 +30,9 @@ public function check_item
   view place: u64
   fails program.name_error
  let item: program.item =
-   program.item_at(check, place);
+   program.item_at(edit check, place);
  let found: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: item.node);
  if equal(item.kind,
    nodes.node_kind.struct_item) then
@@ -70,7 +70,7 @@ function check_choice
  while not_equal(variant,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: variant);
   check_variant(edit check,
     first: found.first,
@@ -83,7 +83,7 @@ function check_choice
  while not_equal(variant,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: variant);
   check_types(edit check,
     first: here.first) otherwise fail;
@@ -99,13 +99,13 @@ function check_variant
   view place: nodes.node_id
   fails program.name_error
  let found: nodes.node =
-   program.node_of(check, place);
+   program.node_of(edit check, place);
  spelling.report_words(edit check,
    place: found.name);
  errors.flush(
    edit check) otherwise fail;
  if not(
-   given_before(check, first,
+   given_before(edit check, first,
    place)) then
   return;
  end if
@@ -130,7 +130,7 @@ function check_fields
  while not_equal(field,
    nodes.no_node) do
   let found: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: field);
   check_field(edit check, first,
     place: field) otherwise fail;
@@ -146,13 +146,13 @@ function check_field
   view place: nodes.node_id
   fails program.name_error
  let found: nodes.node =
-   program.node_of(check, place);
+   program.node_of(edit check, place);
  spelling.report_words(edit check,
    place: found.name);
  errors.flush(
    edit check) otherwise fail;
  if not(
-   given_before(check, first,
+   given_before(edit check, first,
    place)) then
   return;
  end if
@@ -167,24 +167,24 @@ end function
 // Whether a node from first on, before
 // place, has place's name.
 function given_before
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view first: nodes.node_id,
   view place: nodes.node_id returns bool
  let found: nodes.node =
-   program.node_of(check, place);
+   program.node_of(edit check, place);
  let name: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: found.name);
  mutable other: nodes.node_id = first;
  while not_equal(other, place) do
   let before: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: other);
   let named: u64 =
-    program.whole_token(check,
+    program.whole_token(edit check,
     place: before.name);
-  if program.same_name(check, one: name,
-    other: named) then
+  if program.same_name(edit check,
+    one: name, other: named) then
    return true;
   end if
   set other to before.next;
@@ -202,7 +202,7 @@ function check_types
  while not_equal(field,
    nodes.no_node) do
   let found: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: field);
   _ =
     types.resolve(edit check,

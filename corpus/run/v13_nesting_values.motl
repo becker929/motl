@@ -1,0 +1,3068 @@
+// expect: exit 0
+// Values nested 200 levels deep, the
+// most SPEC.md section 4.3 allows:
+// calls, operations, literals,
+// conversions and bounds. One more
+// level is nesting_too_deep.
+struct layer_0
+ inner: layer_1
+end struct
+
+struct layer_1
+ inner: layer_2
+end struct
+
+struct layer_2
+ inner: layer_3
+end struct
+
+struct layer_3
+ inner: layer_4
+end struct
+
+struct layer_4
+ inner: layer_5
+end struct
+
+struct layer_5
+ inner: layer_6
+end struct
+
+struct layer_6
+ inner: layer_7
+end struct
+
+struct layer_7
+ inner: layer_8
+end struct
+
+struct layer_8
+ inner: layer_9
+end struct
+
+struct layer_9
+ inner: layer_10
+end struct
+
+struct layer_10
+ inner: layer_11
+end struct
+
+struct layer_11
+ inner: layer_12
+end struct
+
+struct layer_12
+ inner: layer_13
+end struct
+
+struct layer_13
+ inner: layer_14
+end struct
+
+struct layer_14
+ inner: layer_15
+end struct
+
+struct layer_15
+ inner: layer_16
+end struct
+
+struct layer_16
+ inner: layer_17
+end struct
+
+struct layer_17
+ inner: layer_18
+end struct
+
+struct layer_18
+ inner: layer_19
+end struct
+
+struct layer_19
+ inner: layer_20
+end struct
+
+struct layer_20
+ inner: layer_21
+end struct
+
+struct layer_21
+ inner: layer_22
+end struct
+
+struct layer_22
+ inner: layer_23
+end struct
+
+struct layer_23
+ inner: layer_24
+end struct
+
+struct layer_24
+ inner: layer_25
+end struct
+
+struct layer_25
+ inner: layer_26
+end struct
+
+struct layer_26
+ inner: layer_27
+end struct
+
+struct layer_27
+ inner: layer_28
+end struct
+
+struct layer_28
+ inner: layer_29
+end struct
+
+struct layer_29
+ inner: layer_30
+end struct
+
+struct layer_30
+ inner: layer_31
+end struct
+
+struct layer_31
+ inner: layer_32
+end struct
+
+struct layer_32
+ inner: layer_33
+end struct
+
+struct layer_33
+ inner: layer_34
+end struct
+
+struct layer_34
+ inner: layer_35
+end struct
+
+struct layer_35
+ inner: layer_36
+end struct
+
+struct layer_36
+ inner: layer_37
+end struct
+
+struct layer_37
+ inner: layer_38
+end struct
+
+struct layer_38
+ inner: layer_39
+end struct
+
+struct layer_39
+ inner: layer_40
+end struct
+
+struct layer_40
+ inner: layer_41
+end struct
+
+struct layer_41
+ inner: layer_42
+end struct
+
+struct layer_42
+ inner: layer_43
+end struct
+
+struct layer_43
+ inner: layer_44
+end struct
+
+struct layer_44
+ inner: layer_45
+end struct
+
+struct layer_45
+ inner: layer_46
+end struct
+
+struct layer_46
+ inner: layer_47
+end struct
+
+struct layer_47
+ inner: layer_48
+end struct
+
+struct layer_48
+ inner: layer_49
+end struct
+
+struct layer_49
+ inner: layer_50
+end struct
+
+struct layer_50
+ inner: layer_51
+end struct
+
+struct layer_51
+ inner: layer_52
+end struct
+
+struct layer_52
+ inner: layer_53
+end struct
+
+struct layer_53
+ inner: layer_54
+end struct
+
+struct layer_54
+ inner: layer_55
+end struct
+
+struct layer_55
+ inner: layer_56
+end struct
+
+struct layer_56
+ inner: layer_57
+end struct
+
+struct layer_57
+ inner: layer_58
+end struct
+
+struct layer_58
+ inner: layer_59
+end struct
+
+struct layer_59
+ inner: layer_60
+end struct
+
+struct layer_60
+ inner: layer_61
+end struct
+
+struct layer_61
+ inner: layer_62
+end struct
+
+struct layer_62
+ inner: layer_63
+end struct
+
+struct layer_63
+ inner: layer_64
+end struct
+
+struct layer_64
+ inner: layer_65
+end struct
+
+struct layer_65
+ inner: layer_66
+end struct
+
+struct layer_66
+ inner: layer_67
+end struct
+
+struct layer_67
+ inner: layer_68
+end struct
+
+struct layer_68
+ inner: layer_69
+end struct
+
+struct layer_69
+ inner: layer_70
+end struct
+
+struct layer_70
+ inner: layer_71
+end struct
+
+struct layer_71
+ inner: layer_72
+end struct
+
+struct layer_72
+ inner: layer_73
+end struct
+
+struct layer_73
+ inner: layer_74
+end struct
+
+struct layer_74
+ inner: layer_75
+end struct
+
+struct layer_75
+ inner: layer_76
+end struct
+
+struct layer_76
+ inner: layer_77
+end struct
+
+struct layer_77
+ inner: layer_78
+end struct
+
+struct layer_78
+ inner: layer_79
+end struct
+
+struct layer_79
+ inner: layer_80
+end struct
+
+struct layer_80
+ inner: layer_81
+end struct
+
+struct layer_81
+ inner: layer_82
+end struct
+
+struct layer_82
+ inner: layer_83
+end struct
+
+struct layer_83
+ inner: layer_84
+end struct
+
+struct layer_84
+ inner: layer_85
+end struct
+
+struct layer_85
+ inner: layer_86
+end struct
+
+struct layer_86
+ inner: layer_87
+end struct
+
+struct layer_87
+ inner: layer_88
+end struct
+
+struct layer_88
+ inner: layer_89
+end struct
+
+struct layer_89
+ inner: layer_90
+end struct
+
+struct layer_90
+ inner: layer_91
+end struct
+
+struct layer_91
+ inner: layer_92
+end struct
+
+struct layer_92
+ inner: layer_93
+end struct
+
+struct layer_93
+ inner: layer_94
+end struct
+
+struct layer_94
+ inner: layer_95
+end struct
+
+struct layer_95
+ inner: layer_96
+end struct
+
+struct layer_96
+ inner: layer_97
+end struct
+
+struct layer_97
+ inner: layer_98
+end struct
+
+struct layer_98
+ inner: layer_99
+end struct
+
+struct layer_99
+ inner: layer_100
+end struct
+
+struct layer_100
+ inner: layer_101
+end struct
+
+struct layer_101
+ inner: layer_102
+end struct
+
+struct layer_102
+ inner: layer_103
+end struct
+
+struct layer_103
+ inner: layer_104
+end struct
+
+struct layer_104
+ inner: layer_105
+end struct
+
+struct layer_105
+ inner: layer_106
+end struct
+
+struct layer_106
+ inner: layer_107
+end struct
+
+struct layer_107
+ inner: layer_108
+end struct
+
+struct layer_108
+ inner: layer_109
+end struct
+
+struct layer_109
+ inner: layer_110
+end struct
+
+struct layer_110
+ inner: layer_111
+end struct
+
+struct layer_111
+ inner: layer_112
+end struct
+
+struct layer_112
+ inner: layer_113
+end struct
+
+struct layer_113
+ inner: layer_114
+end struct
+
+struct layer_114
+ inner: layer_115
+end struct
+
+struct layer_115
+ inner: layer_116
+end struct
+
+struct layer_116
+ inner: layer_117
+end struct
+
+struct layer_117
+ inner: layer_118
+end struct
+
+struct layer_118
+ inner: layer_119
+end struct
+
+struct layer_119
+ inner: layer_120
+end struct
+
+struct layer_120
+ inner: layer_121
+end struct
+
+struct layer_121
+ inner: layer_122
+end struct
+
+struct layer_122
+ inner: layer_123
+end struct
+
+struct layer_123
+ inner: layer_124
+end struct
+
+struct layer_124
+ inner: layer_125
+end struct
+
+struct layer_125
+ inner: layer_126
+end struct
+
+struct layer_126
+ inner: layer_127
+end struct
+
+struct layer_127
+ inner: layer_128
+end struct
+
+struct layer_128
+ inner: layer_129
+end struct
+
+struct layer_129
+ inner: layer_130
+end struct
+
+struct layer_130
+ inner: layer_131
+end struct
+
+struct layer_131
+ inner: layer_132
+end struct
+
+struct layer_132
+ inner: layer_133
+end struct
+
+struct layer_133
+ inner: layer_134
+end struct
+
+struct layer_134
+ inner: layer_135
+end struct
+
+struct layer_135
+ inner: layer_136
+end struct
+
+struct layer_136
+ inner: layer_137
+end struct
+
+struct layer_137
+ inner: layer_138
+end struct
+
+struct layer_138
+ inner: layer_139
+end struct
+
+struct layer_139
+ inner: layer_140
+end struct
+
+struct layer_140
+ inner: layer_141
+end struct
+
+struct layer_141
+ inner: layer_142
+end struct
+
+struct layer_142
+ inner: layer_143
+end struct
+
+struct layer_143
+ inner: layer_144
+end struct
+
+struct layer_144
+ inner: layer_145
+end struct
+
+struct layer_145
+ inner: layer_146
+end struct
+
+struct layer_146
+ inner: layer_147
+end struct
+
+struct layer_147
+ inner: layer_148
+end struct
+
+struct layer_148
+ inner: layer_149
+end struct
+
+struct layer_149
+ inner: layer_150
+end struct
+
+struct layer_150
+ inner: layer_151
+end struct
+
+struct layer_151
+ inner: layer_152
+end struct
+
+struct layer_152
+ inner: layer_153
+end struct
+
+struct layer_153
+ inner: layer_154
+end struct
+
+struct layer_154
+ inner: layer_155
+end struct
+
+struct layer_155
+ inner: layer_156
+end struct
+
+struct layer_156
+ inner: layer_157
+end struct
+
+struct layer_157
+ inner: layer_158
+end struct
+
+struct layer_158
+ inner: layer_159
+end struct
+
+struct layer_159
+ inner: layer_160
+end struct
+
+struct layer_160
+ inner: layer_161
+end struct
+
+struct layer_161
+ inner: layer_162
+end struct
+
+struct layer_162
+ inner: layer_163
+end struct
+
+struct layer_163
+ inner: layer_164
+end struct
+
+struct layer_164
+ inner: layer_165
+end struct
+
+struct layer_165
+ inner: layer_166
+end struct
+
+struct layer_166
+ inner: layer_167
+end struct
+
+struct layer_167
+ inner: layer_168
+end struct
+
+struct layer_168
+ inner: layer_169
+end struct
+
+struct layer_169
+ inner: layer_170
+end struct
+
+struct layer_170
+ inner: layer_171
+end struct
+
+struct layer_171
+ inner: layer_172
+end struct
+
+struct layer_172
+ inner: layer_173
+end struct
+
+struct layer_173
+ inner: layer_174
+end struct
+
+struct layer_174
+ inner: layer_175
+end struct
+
+struct layer_175
+ inner: layer_176
+end struct
+
+struct layer_176
+ inner: layer_177
+end struct
+
+struct layer_177
+ inner: layer_178
+end struct
+
+struct layer_178
+ inner: layer_179
+end struct
+
+struct layer_179
+ inner: layer_180
+end struct
+
+struct layer_180
+ inner: layer_181
+end struct
+
+struct layer_181
+ inner: layer_182
+end struct
+
+struct layer_182
+ inner: layer_183
+end struct
+
+struct layer_183
+ inner: layer_184
+end struct
+
+struct layer_184
+ inner: layer_185
+end struct
+
+struct layer_185
+ inner: layer_186
+end struct
+
+struct layer_186
+ inner: layer_187
+end struct
+
+struct layer_187
+ inner: layer_188
+end struct
+
+struct layer_188
+ inner: layer_189
+end struct
+
+struct layer_189
+ inner: layer_190
+end struct
+
+struct layer_190
+ inner: layer_191
+end struct
+
+struct layer_191
+ inner: layer_192
+end struct
+
+struct layer_192
+ inner: layer_193
+end struct
+
+struct layer_193
+ inner: layer_194
+end struct
+
+struct layer_194
+ inner: layer_195
+end struct
+
+struct layer_195
+ inner: layer_196
+end struct
+
+struct layer_196
+ inner: layer_197
+end struct
+
+struct layer_197
+ inner: layer_198
+end struct
+
+struct layer_198
+ inner: i64
+end struct
+
+constant top: layer_0 =
+  make layer_0(
+  inner: make layer_1(
+  inner: make layer_2(
+  inner: make layer_3(
+  inner: make layer_4(
+  inner: make layer_5(
+  inner: make layer_6(
+  inner: make layer_7(
+  inner: make layer_8(
+  inner: make layer_9(
+  inner: make layer_10(
+  inner: make layer_11(
+  inner: make layer_12(
+  inner: make layer_13(
+  inner: make layer_14(
+  inner: make layer_15(
+  inner: make layer_16(
+  inner: make layer_17(
+  inner: make layer_18(
+  inner: make layer_19(
+  inner: make layer_20(
+  inner: make layer_21(
+  inner: make layer_22(
+  inner: make layer_23(
+  inner: make layer_24(
+  inner: make layer_25(
+  inner: make layer_26(
+  inner: make layer_27(
+  inner: make layer_28(
+  inner: make layer_29(
+  inner: make layer_30(
+  inner: make layer_31(
+  inner: make layer_32(
+  inner: make layer_33(
+  inner: make layer_34(
+  inner: make layer_35(
+  inner: make layer_36(
+  inner: make layer_37(
+  inner: make layer_38(
+  inner: make layer_39(
+  inner: make layer_40(
+  inner: make layer_41(
+  inner: make layer_42(
+  inner: make layer_43(
+  inner: make layer_44(
+  inner: make layer_45(
+  inner: make layer_46(
+  inner: make layer_47(
+  inner: make layer_48(
+  inner: make layer_49(
+  inner: make layer_50(
+  inner: make layer_51(
+  inner: make layer_52(
+  inner: make layer_53(
+  inner: make layer_54(
+  inner: make layer_55(
+  inner: make layer_56(
+  inner: make layer_57(
+  inner: make layer_58(
+  inner: make layer_59(
+  inner: make layer_60(
+  inner: make layer_61(
+  inner: make layer_62(
+  inner: make layer_63(
+  inner: make layer_64(
+  inner: make layer_65(
+  inner: make layer_66(
+  inner: make layer_67(
+  inner: make layer_68(
+  inner: make layer_69(
+  inner: make layer_70(
+  inner: make layer_71(
+  inner: make layer_72(
+  inner: make layer_73(
+  inner: make layer_74(
+  inner: make layer_75(
+  inner: make layer_76(
+  inner: make layer_77(
+  inner: make layer_78(
+  inner: make layer_79(
+  inner: make layer_80(
+  inner: make layer_81(
+  inner: make layer_82(
+  inner: make layer_83(
+  inner: make layer_84(
+  inner: make layer_85(
+  inner: make layer_86(
+  inner: make layer_87(
+  inner: make layer_88(
+  inner: make layer_89(
+  inner: make layer_90(
+  inner: make layer_91(
+  inner: make layer_92(
+  inner: make layer_93(
+  inner: make layer_94(
+  inner: make layer_95(
+  inner: make layer_96(
+  inner: make layer_97(
+  inner: make layer_98(
+  inner: make layer_99(
+  inner: make layer_100(
+  inner: make layer_101(
+  inner: make layer_102(
+  inner: make layer_103(
+  inner: make layer_104(
+  inner: make layer_105(
+  inner: make layer_106(
+  inner: make layer_107(
+  inner: make layer_108(
+  inner: make layer_109(
+  inner: make layer_110(
+  inner: make layer_111(
+  inner: make layer_112(
+  inner: make layer_113(
+  inner: make layer_114(
+  inner: make layer_115(
+  inner: make layer_116(
+  inner: make layer_117(
+  inner: make layer_118(
+  inner: make layer_119(
+  inner: make layer_120(
+  inner: make layer_121(
+  inner: make layer_122(
+  inner: make layer_123(
+  inner: make layer_124(
+  inner: make layer_125(
+  inner: make layer_126(
+  inner: make layer_127(
+  inner: make layer_128(
+  inner: make layer_129(
+  inner: make layer_130(
+  inner: make layer_131(
+  inner: make layer_132(
+  inner: make layer_133(
+  inner: make layer_134(
+  inner: make layer_135(
+  inner: make layer_136(
+  inner: make layer_137(
+  inner: make layer_138(
+  inner: make layer_139(
+  inner: make layer_140(
+  inner: make layer_141(
+  inner: make layer_142(
+  inner: make layer_143(
+  inner: make layer_144(
+  inner: make layer_145(
+  inner: make layer_146(
+  inner: make layer_147(
+  inner: make layer_148(
+  inner: make layer_149(
+  inner: make layer_150(
+  inner: make layer_151(
+  inner: make layer_152(
+  inner: make layer_153(
+  inner: make layer_154(
+  inner: make layer_155(
+  inner: make layer_156(
+  inner: make layer_157(
+  inner: make layer_158(
+  inner: make layer_159(
+  inner: make layer_160(
+  inner: make layer_161(
+  inner: make layer_162(
+  inner: make layer_163(
+  inner: make layer_164(
+  inner: make layer_165(
+  inner: make layer_166(
+  inner: make layer_167(
+  inner: make layer_168(
+  inner: make layer_169(
+  inner: make layer_170(
+  inner: make layer_171(
+  inner: make layer_172(
+  inner: make layer_173(
+  inner: make layer_174(
+  inner: make layer_175(
+  inner: make layer_176(
+  inner: make layer_177(
+  inner: make layer_178(
+  inner: make layer_179(
+  inner: make layer_180(
+  inner: make layer_181(
+  inner: make layer_182(
+  inner: make layer_183(
+  inner: make layer_184(
+  inner: make layer_185(
+  inner: make layer_186(
+  inner: make layer_187(
+  inner: make layer_188(
+  inner: make layer_189(
+  inner: make layer_190(
+  inner: make layer_191(
+  inner: make layer_192(
+  inner: make layer_193(
+  inner: make layer_194(
+  inner: make layer_195(
+  inner: make layer_196(
+  inner: make layer_197(
+  inner: make layer_198(
+  inner: 3)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))));
+
+function twice takes view value: i64
+  returns i64
+ return add(value, value);
+end function
+
+constant grid: array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of array 1 of i64 =
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  array(
+  8)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))));
+
+struct holder
+ inner: i64
+end struct
+
+choice sound
+ kick with pitch: i64
+ rest
+end choice
+
+function pitch_of takes view drum: sound
+  returns i64
+ match drum
+  when sound.kick as found then
+   return found.pitch;
+  when sound.rest then
+ end match
+ return 0;
+end function
+
+function first_one
+ print_i64(
+   value: top.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner.inner);
+ print(text: "\n");
+end function
+
+function first_two
+ print_f64(
+   value: add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   add(0.5,
+   0.5)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))));
+ print(text: "\n");
+end function
+
+function first_three
+ print_f64(
+   value: square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   square_root(
+   1.0)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))));
+ print(text: "\n");
+end function
+
+function first_six
+ print_bool(
+   value: and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   and(true,
+   true)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))));
+ print(text: "\n");
+end function
+
+function first_seven
+ print_bool(
+   value: or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   or(less(1, 2),
+   false))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))));
+ print(text: "\n");
+end function
+
+function second_one
+ print_i64(
+   value: add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   add(1,
+   1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))));
+ print(text: "\n");
+end function
+
+function second_two
+ print_i64(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: twice(
+   value: 0)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))));
+ print(text: "\n");
+end function
+
+function second_three
+ for index in 0 until minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   minimum(1,
+   1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+   do
+  print_u64(value: index);
+ end for
+end function
+
+function second_six
+ if not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   not(
+   false))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+   then
+  print(text: "condition\n");
+ end if
+end function
+
+function second_seven
+ print_i64(
+   value: grid at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0 at 0);
+ print(text: "\n");
+end function
+
+function third_one
+ print_i64(
+   value: absolute(
+   convert convert minimum(
+   negate(
+   twice(
+   value: add(1,
+   subtract(
+   pitch_of(
+   drum: make sound.kick(
+   pitch: absolute(
+   convert convert minimum(
+   negate(
+   twice(
+   value: add(1,
+   subtract(
+   pitch_of(
+   drum: make sound.kick(
+   pitch: absolute(
+   convert convert minimum(
+   negate(
+   twice(
+   value: add(1,
+   subtract(
+   pitch_of(
+   drum: make sound.kick(
+   pitch: absolute(
+   convert convert minimum(
+   negate(
+   twice(
+   value: add(1,
+   subtract(
+   pitch_of(
+   drum: make sound.kick(
+   pitch: absolute(
+   convert convert minimum(
+   negate(
+   twice(
+   value: add(1,
+   subtract(
+   pitch_of(
+   drum: make sound.kick(
+   pitch: absolute(
+   convert convert minimum(
+   negate(
+   twice(
+   value: add(1,
+   subtract(
+   pitch_of(
+   drum: make sound.kick(
+   pitch: absolute(
+   convert convert minimum(
+   negate(
+   twice(
+   value: add(1,
+   subtract(
+   pitch_of(
+   drum: make sound.kick(
+   pitch: absolute(
+   convert convert minimum(
+   negate(
+   twice(
+   value: add(1,
+   subtract(
+   pitch_of(
+   drum: make sound.kick(
+   pitch: absolute(
+   convert convert minimum(
+   negate(
+   twice(
+   value: add(1,
+   subtract(
+   pitch_of(
+   drum: make sound.kick(
+   pitch: absolute(
+   convert convert minimum(
+   negate(
+   twice(
+   value: add(1,
+   subtract(
+   pitch_of(
+   drum: make sound.kick(
+   pitch: absolute(
+   convert convert minimum(
+   negate(
+   twice(
+   value: add(1,
+   subtract(
+   pitch_of(
+   drum: make sound.kick(
+   pitch: absolute(
+   convert convert minimum(
+   negate(
+   twice(
+   value: add(1,
+   subtract(
+   pitch_of(
+   drum: make sound.kick(
+   pitch: absolute(
+   convert convert minimum(
+   negate(
+   twice(
+   value: add(1,
+   subtract(
+   pitch_of(
+   drum: make sound.kick(
+   pitch: absolute(
+   convert convert minimum(
+   negate(
+   twice(
+   value: add(1,
+   subtract(
+   pitch_of(
+   drum: make sound.kick(
+   pitch: absolute(
+   convert convert minimum(
+   negate(
+   twice(
+   value: add(1,
+   subtract(
+   pitch_of(
+   drum: make sound.kick(
+   pitch: absolute(
+   convert convert minimum(
+   negate(
+   twice(
+   value: add(1,
+   subtract(
+   pitch_of(
+   drum: make sound.kick(
+   pitch: absolute(
+   convert convert minimum(
+   negate(
+   twice(
+   value: add(1,
+   subtract(
+   pitch_of(
+   drum: make sound.kick(
+   pitch: absolute(
+   convert convert minimum(
+   negate(
+   twice(
+   value: add(1,
+   subtract(
+   pitch_of(
+   drum: make sound.kick(
+   pitch: absolute(
+   convert convert minimum(
+   negate(
+   twice(
+   value: add(1,
+   subtract(
+   pitch_of(
+   drum: make sound.kick(
+   pitch: absolute(
+   convert convert minimum(
+   negate(twice(value: add(1, 1))),
+   9) to i32 to i64))), 0)))),
+   9) to i32 to i64))), 0)))),
+   9) to i32 to i64))), 0)))),
+   9) to i32 to i64))), 0)))),
+   9) to i32 to i64))), 0)))),
+   9) to i32 to i64))), 0)))),
+   9) to i32 to i64))), 0)))),
+   9) to i32 to i64))), 0)))),
+   9) to i32 to i64))), 0)))),
+   9) to i32 to i64))), 0)))),
+   9) to i32 to i64))), 0)))),
+   9) to i32 to i64))), 0)))),
+   9) to i32 to i64))), 0)))),
+   9) to i32 to i64))), 0)))),
+   9) to i32 to i64))), 0)))),
+   9) to i32 to i64))), 0)))),
+   9) to i32 to i64))), 0)))),
+   9) to i32 to i64))), 0)))),
+   9) to i32 to i64))), 0)))),
+   9) to i32 to i64));
+ print(text: "\n");
+end function
+
+function main
+ first_one();
+ first_two();
+ first_three();
+ first_six();
+ first_seven();
+ second_one();
+ second_two();
+ second_three();
+ second_six();
+ second_seven();
+ third_one();
+end function

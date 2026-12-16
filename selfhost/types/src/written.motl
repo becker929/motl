@@ -10,8 +10,13 @@ use names.program;
 use names.typing;
 use store;
 
-// How deep a type's tree goes.
-constant type_depth: u64 = 2_048;
+// How deep a type's tree goes, in
+// calls: at most one for each
+// level of nesting the parser allows
+// (front's reader.most_level, 200),
+// and a level more. Measured on the
+// corpus/run/v13_nesting_* programs.
+constant type_depth: u64 = 201;
 
 // The type written at node of module
 // owner. An array written without its
@@ -23,7 +28,7 @@ public function full_type
   view node: nodes.node_id returns u64
   recurses type_depth
  let found: nodes.node =
-   named.node_of(check, owner,
+   named.node_of(edit check, owner,
    place: node);
  if equal(found.kind,
    nodes.node_kind.named_type) then
@@ -86,10 +91,10 @@ function array_full
   return store.unknown;
  end if
  let whole: u64 =
-   named.token_in(check, owner,
+   named.token_in(edit check, owner,
    place: found.name);
  let size: u64 =
-   number_at(check, place: whole);
+   number_at(edit check, place: whole);
  return store.array_of(edit check, size,
    element: inner);
 end function
@@ -98,10 +103,10 @@ end function
 // token place of the whole program: its
 // digits, with `_` between them.
 public function number_at
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view place: u64 returns u64
  let run: program.range =
-   program.bytes_at(check, place);
+   program.bytes_at(edit check, place);
  mutable value: u64 = 0;
  for index in run.first until run.last
    do
@@ -128,7 +133,7 @@ function named_full
   view owner: u64,
   view found: nodes.node returns u64
  let item: u64 =
-   typing.type_item(check, owner,
+   typing.type_item(edit check, owner,
    found);
  if not_equal(item,
    program.none_here) then
@@ -136,13 +141,14 @@ function named_full
     place: item);
  end if
  let whole: u64 =
-   named.token_in(check, owner,
+   named.token_in(edit check, owner,
    place: found.start);
  let run: program.range =
-   program.bytes_at(check,
+   program.bytes_at(edit check,
    place: whole);
  let plain: u64 =
-   store.built_in_named(check, run);
+   store.built_in_named(edit check,
+   run);
  if equal(plain, store.none_here) then
   return store.unknown;
  end if
@@ -155,7 +161,7 @@ public function item_full
   takes edit check: program.checker,
   view place: u64 returns u64
  let found: program.item =
-   program.item_at(check, place);
+   program.item_at(edit check, place);
  match found.kind
   when nodes.node_kind.struct_item then
    return store.item_type(edit check,
@@ -168,7 +174,7 @@ public function item_full
   else
  end match
  let base: u64 =
-   base_kind(check, found);
+   base_kind(edit check, found);
  return store.item_type(edit check,
    form: program.type_form.number_form,
    item: place, base);
@@ -177,18 +183,18 @@ end function
 // The kind of integer the number type
 // found is made on.
 function base_kind
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view found: program.item returns u64
  let item_node: nodes.node =
-   named.node_of(check,
+   named.node_of(edit check,
    owner: found.module,
    place: found.node);
  let whole: u64 =
-   named.token_in(check,
+   named.token_in(edit check,
    owner: found.module,
    place: item_node.close);
  let run: program.range =
-   program.bytes_at(check,
+   program.bytes_at(edit check,
    place: whole);
  let kind: u64 =
    words.find_word(
@@ -206,17 +212,17 @@ end function
 // variant's data's. no_node if it has
 // none.
 public function first_field
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64 returns program.range
  let found: program.type_entry =
-   store.entry_of(check, type);
+   store.entry_of(edit check, type);
  if equal(found.form,
    program.type_form.data) then
   let owner_choice: program.item =
-    program.item_at(check,
+    program.item_at(edit check,
     place: found.item);
   let variant: nodes.node =
-    named.node_of(check,
+    named.node_of(edit check,
     owner: owner_choice.module,
     place: truncate found.size to nodes.node_id);
   return make program.range(
@@ -235,10 +241,10 @@ public function first_field
   return no_fields;
  end if
  let item: program.item =
-   program.item_at(check,
+   program.item_at(edit check,
    place: found.item);
  let item_node: nodes.node =
-   named.item_node(check,
+   named.item_node(edit check,
    place: found.item);
  return make program.range(
    first: item.module,
@@ -256,20 +262,20 @@ public function field_type
   return store.u8_type;
  end if
  let start: program.range =
-   first_field(check, type);
+   first_field(edit check, type);
  let owner: u64 = start.first;
  mutable field: nodes.node_id =
    truncate start.last to nodes.node_id;
  while not_equal(field,
    nodes.no_node) do
   let found: nodes.node =
-    named.node_of(check, owner,
+    named.node_of(edit check, owner,
     place: field);
   let whole: u64 =
-    named.token_in(check, owner,
+    named.token_in(edit check, owner,
     place: found.name);
-  if program.same_name(check, one: name,
-    other: whole) then
+  if program.same_name(edit check,
+    one: name, other: whole) then
    return full_type(edit check, owner,
      node: found.last);
   end if
@@ -281,7 +287,7 @@ end function
 // Whether the token before place of
 // module owner is keyword word.
 public function after_word
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view owner: u64,
   view place: nodes.token_id,
   view word: lexer.keyword returns bool
@@ -289,7 +295,7 @@ public function after_word
   return false;
  end if
  let before: lexer.token =
-   named.token_of(check, owner,
+   named.token_of(edit check, owner,
    place: subtract(place, 1));
  if not_equal(before.kind,
    lexer.token_kind.keyword) then

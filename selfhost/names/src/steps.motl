@@ -34,8 +34,9 @@ public function check_pending
  for name in pending do
   set check.module to name.module;
   let spelled: program.spelling =
-    spelling.spell(check, edit entries,
-    edit glossary, run: name.run,
+    spelling.spell(edit check,
+    edit entries, edit glossary,
+    run: name.run,
     package: name.package);
   spelling.report_spelling(edit check,
     spelled, line: name.line,

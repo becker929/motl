@@ -1,0 +1,417 @@
+// expect: error nesting_too_deep 212:208
+// A handler one level deeper than
+// SPEC.md section 4.3 allows.
+choice parse_error
+ bad
+end choice
+
+function check returns u64 fails parse_error
+ fail parse_error.bad;
+end function
+
+function deep returns u64
+ return check() otherwise
+  return check() otherwise
+   return check() otherwise
+    return check() otherwise
+     return check() otherwise
+      return check() otherwise
+       return check() otherwise
+        return check() otherwise
+         return check() otherwise
+          return check() otherwise
+           return check() otherwise
+            return check() otherwise
+             return check() otherwise
+              return check() otherwise
+               return check() otherwise
+                return check() otherwise
+                 return check() otherwise
+                  return check() otherwise
+                   return check() otherwise
+                    return check() otherwise
+                     return check() otherwise
+                      return check() otherwise
+                       return check() otherwise
+                        return check() otherwise
+                         return check() otherwise
+                          return check() otherwise
+                           return check() otherwise
+                            return check() otherwise
+                             return check() otherwise
+                              return check() otherwise
+                               return check() otherwise
+                                return check() otherwise
+                                 return check() otherwise
+                                  return check() otherwise
+                                   return check() otherwise
+                                    return check() otherwise
+                                     return check() otherwise
+                                      return check() otherwise
+                                       return check() otherwise
+                                        return check() otherwise
+                                         return check() otherwise
+                                          return check() otherwise
+                                           return check() otherwise
+                                            return check() otherwise
+                                             return check() otherwise
+                                              return check() otherwise
+                                               return check() otherwise
+                                                return check() otherwise
+                                                 return check() otherwise
+                                                  return check() otherwise
+                                                   return check() otherwise
+                                                    return check() otherwise
+                                                     return check() otherwise
+                                                      return check() otherwise
+                                                       return check() otherwise
+                                                        return check() otherwise
+                                                         return check() otherwise
+                                                          return check() otherwise
+                                                           return check() otherwise
+                                                            return check() otherwise
+                                                             return check() otherwise
+                                                              return check() otherwise
+                                                               return check() otherwise
+                                                                return check() otherwise
+                                                                 return check() otherwise
+                                                                  return check() otherwise
+                                                                   return check() otherwise
+                                                                    return check() otherwise
+                                                                     return check() otherwise
+                                                                      return check() otherwise
+                                                                       return check() otherwise
+                                                                        return check() otherwise
+                                                                         return check() otherwise
+                                                                          return check() otherwise
+                                                                           return check() otherwise
+                                                                            return check() otherwise
+                                                                             return check() otherwise
+                                                                              return check() otherwise
+                                                                               return check() otherwise
+                                                                                return check() otherwise
+                                                                                 return check() otherwise
+                                                                                  return check() otherwise
+                                                                                   return check() otherwise
+                                                                                    return check() otherwise
+                                                                                     return check() otherwise
+                                                                                      return check() otherwise
+                                                                                       return check() otherwise
+                                                                                        return check() otherwise
+                                                                                         return check() otherwise
+                                                                                          return check() otherwise
+                                                                                           return check() otherwise
+                                                                                            return check() otherwise
+                                                                                             return check() otherwise
+                                                                                              return check() otherwise
+                                                                                               return check() otherwise
+                                                                                                return check() otherwise
+                                                                                                 return check() otherwise
+                                                                                                  return check() otherwise
+                                                                                                   return check() otherwise
+                                                                                                    return check() otherwise
+                                                                                                     return check() otherwise
+                                                                                                      return check() otherwise
+                                                                                                       return check() otherwise
+                                                                                                        return check() otherwise
+                                                                                                         return check() otherwise
+                                                                                                          return check() otherwise
+                                                                                                           return check() otherwise
+                                                                                                            return check() otherwise
+                                                                                                             return check() otherwise
+                                                                                                              return check() otherwise
+                                                                                                               return check() otherwise
+                                                                                                                return check() otherwise
+                                                                                                                 return check() otherwise
+                                                                                                                  return check() otherwise
+                                                                                                                   return check() otherwise
+                                                                                                                    return check() otherwise
+                                                                                                                     return check() otherwise
+                                                                                                                      return check() otherwise
+                                                                                                                       return check() otherwise
+                                                                                                                        return check() otherwise
+                                                                                                                         return check() otherwise
+                                                                                                                          return check() otherwise
+                                                                                                                           return check() otherwise
+                                                                                                                            return check() otherwise
+                                                                                                                             return check() otherwise
+                                                                                                                              return check() otherwise
+                                                                                                                               return check() otherwise
+                                                                                                                                return check() otherwise
+                                                                                                                                 return check() otherwise
+                                                                                                                                  return check() otherwise
+                                                                                                                                   return check() otherwise
+                                                                                                                                    return check() otherwise
+                                                                                                                                     return check() otherwise
+                                                                                                                                      return check() otherwise
+                                                                                                                                       return check() otherwise
+                                                                                                                                        return check() otherwise
+                                                                                                                                         return check() otherwise
+                                                                                                                                          return check() otherwise
+                                                                                                                                           return check() otherwise
+                                                                                                                                            return check() otherwise
+                                                                                                                                             return check() otherwise
+                                                                                                                                              return check() otherwise
+                                                                                                                                               return check() otherwise
+                                                                                                                                                return check() otherwise
+                                                                                                                                                 return check() otherwise
+                                                                                                                                                  return check() otherwise
+                                                                                                                                                   return check() otherwise
+                                                                                                                                                    return check() otherwise
+                                                                                                                                                     return check() otherwise
+                                                                                                                                                      return check() otherwise
+                                                                                                                                                       return check() otherwise
+                                                                                                                                                        return check() otherwise
+                                                                                                                                                         return check() otherwise
+                                                                                                                                                          return check() otherwise
+                                                                                                                                                           return check() otherwise
+                                                                                                                                                            return check() otherwise
+                                                                                                                                                             return check() otherwise
+                                                                                                                                                              return check() otherwise
+                                                                                                                                                               return check() otherwise
+                                                                                                                                                                return check() otherwise
+                                                                                                                                                                 return check() otherwise
+                                                                                                                                                                  return check() otherwise
+                                                                                                                                                                   return check() otherwise
+                                                                                                                                                                    return check() otherwise
+                                                                                                                                                                     return check() otherwise
+                                                                                                                                                                      return check() otherwise
+                                                                                                                                                                       return check() otherwise
+                                                                                                                                                                        return check() otherwise
+                                                                                                                                                                         return check() otherwise
+                                                                                                                                                                          return check() otherwise
+                                                                                                                                                                           return check() otherwise
+                                                                                                                                                                            return check() otherwise
+                                                                                                                                                                             return check() otherwise
+                                                                                                                                                                              return check() otherwise
+                                                                                                                                                                               return check() otherwise
+                                                                                                                                                                                return check() otherwise
+                                                                                                                                                                                 return check() otherwise
+                                                                                                                                                                                  return check() otherwise
+                                                                                                                                                                                   return check() otherwise
+                                                                                                                                                                                    return check() otherwise
+                                                                                                                                                                                     return check() otherwise
+                                                                                                                                                                                      return check() otherwise
+                                                                                                                                                                                       return check() otherwise
+                                                                                                                                                                                        return check() otherwise
+                                                                                                                                                                                         return check() otherwise
+                                                                                                                                                                                          return check() otherwise
+                                                                                                                                                                                           return check() otherwise
+                                                                                                                                                                                            return check() otherwise
+                                                                                                                                                                                             return check() otherwise
+                                                                                                                                                                                              return check() otherwise
+                                                                                                                                                                                               return check() otherwise
+                                                                                                                                                                                                return check() otherwise
+                                                                                                                                                                                                 return check() otherwise
+                                                                                                                                                                                                  return check() otherwise
+                                                                                                                                                                                                   return check() otherwise
+                                                                                                                                                                                                    return check() otherwise
+                                                                                                                                                                                                     return check() otherwise
+                                                                                                                                                                                                      return check() otherwise
+                                                                                                                                                                                                       return check() otherwise
+                                                                                                                                                                                                        return 5;
+                                                                                                                                                                                                       end otherwise
+                                                                                                                                                                                                      end otherwise
+                                                                                                                                                                                                     end otherwise
+                                                                                                                                                                                                    end otherwise
+                                                                                                                                                                                                   end otherwise
+                                                                                                                                                                                                  end otherwise
+                                                                                                                                                                                                 end otherwise
+                                                                                                                                                                                                end otherwise
+                                                                                                                                                                                               end otherwise
+                                                                                                                                                                                              end otherwise
+                                                                                                                                                                                             end otherwise
+                                                                                                                                                                                            end otherwise
+                                                                                                                                                                                           end otherwise
+                                                                                                                                                                                          end otherwise
+                                                                                                                                                                                         end otherwise
+                                                                                                                                                                                        end otherwise
+                                                                                                                                                                                       end otherwise
+                                                                                                                                                                                      end otherwise
+                                                                                                                                                                                     end otherwise
+                                                                                                                                                                                    end otherwise
+                                                                                                                                                                                   end otherwise
+                                                                                                                                                                                  end otherwise
+                                                                                                                                                                                 end otherwise
+                                                                                                                                                                                end otherwise
+                                                                                                                                                                               end otherwise
+                                                                                                                                                                              end otherwise
+                                                                                                                                                                             end otherwise
+                                                                                                                                                                            end otherwise
+                                                                                                                                                                           end otherwise
+                                                                                                                                                                          end otherwise
+                                                                                                                                                                         end otherwise
+                                                                                                                                                                        end otherwise
+                                                                                                                                                                       end otherwise
+                                                                                                                                                                      end otherwise
+                                                                                                                                                                     end otherwise
+                                                                                                                                                                    end otherwise
+                                                                                                                                                                   end otherwise
+                                                                                                                                                                  end otherwise
+                                                                                                                                                                 end otherwise
+                                                                                                                                                                end otherwise
+                                                                                                                                                               end otherwise
+                                                                                                                                                              end otherwise
+                                                                                                                                                             end otherwise
+                                                                                                                                                            end otherwise
+                                                                                                                                                           end otherwise
+                                                                                                                                                          end otherwise
+                                                                                                                                                         end otherwise
+                                                                                                                                                        end otherwise
+                                                                                                                                                       end otherwise
+                                                                                                                                                      end otherwise
+                                                                                                                                                     end otherwise
+                                                                                                                                                    end otherwise
+                                                                                                                                                   end otherwise
+                                                                                                                                                  end otherwise
+                                                                                                                                                 end otherwise
+                                                                                                                                                end otherwise
+                                                                                                                                               end otherwise
+                                                                                                                                              end otherwise
+                                                                                                                                             end otherwise
+                                                                                                                                            end otherwise
+                                                                                                                                           end otherwise
+                                                                                                                                          end otherwise
+                                                                                                                                         end otherwise
+                                                                                                                                        end otherwise
+                                                                                                                                       end otherwise
+                                                                                                                                      end otherwise
+                                                                                                                                     end otherwise
+                                                                                                                                    end otherwise
+                                                                                                                                   end otherwise
+                                                                                                                                  end otherwise
+                                                                                                                                 end otherwise
+                                                                                                                                end otherwise
+                                                                                                                               end otherwise
+                                                                                                                              end otherwise
+                                                                                                                             end otherwise
+                                                                                                                            end otherwise
+                                                                                                                           end otherwise
+                                                                                                                          end otherwise
+                                                                                                                         end otherwise
+                                                                                                                        end otherwise
+                                                                                                                       end otherwise
+                                                                                                                      end otherwise
+                                                                                                                     end otherwise
+                                                                                                                    end otherwise
+                                                                                                                   end otherwise
+                                                                                                                  end otherwise
+                                                                                                                 end otherwise
+                                                                                                                end otherwise
+                                                                                                               end otherwise
+                                                                                                              end otherwise
+                                                                                                             end otherwise
+                                                                                                            end otherwise
+                                                                                                           end otherwise
+                                                                                                          end otherwise
+                                                                                                         end otherwise
+                                                                                                        end otherwise
+                                                                                                       end otherwise
+                                                                                                      end otherwise
+                                                                                                     end otherwise
+                                                                                                    end otherwise
+                                                                                                   end otherwise
+                                                                                                  end otherwise
+                                                                                                 end otherwise
+                                                                                                end otherwise
+                                                                                               end otherwise
+                                                                                              end otherwise
+                                                                                             end otherwise
+                                                                                            end otherwise
+                                                                                           end otherwise
+                                                                                          end otherwise
+                                                                                         end otherwise
+                                                                                        end otherwise
+                                                                                       end otherwise
+                                                                                      end otherwise
+                                                                                     end otherwise
+                                                                                    end otherwise
+                                                                                   end otherwise
+                                                                                  end otherwise
+                                                                                 end otherwise
+                                                                                end otherwise
+                                                                               end otherwise
+                                                                              end otherwise
+                                                                             end otherwise
+                                                                            end otherwise
+                                                                           end otherwise
+                                                                          end otherwise
+                                                                         end otherwise
+                                                                        end otherwise
+                                                                       end otherwise
+                                                                      end otherwise
+                                                                     end otherwise
+                                                                    end otherwise
+                                                                   end otherwise
+                                                                  end otherwise
+                                                                 end otherwise
+                                                                end otherwise
+                                                               end otherwise
+                                                              end otherwise
+                                                             end otherwise
+                                                            end otherwise
+                                                           end otherwise
+                                                          end otherwise
+                                                         end otherwise
+                                                        end otherwise
+                                                       end otherwise
+                                                      end otherwise
+                                                     end otherwise
+                                                    end otherwise
+                                                   end otherwise
+                                                  end otherwise
+                                                 end otherwise
+                                                end otherwise
+                                               end otherwise
+                                              end otherwise
+                                             end otherwise
+                                            end otherwise
+                                           end otherwise
+                                          end otherwise
+                                         end otherwise
+                                        end otherwise
+                                       end otherwise
+                                      end otherwise
+                                     end otherwise
+                                    end otherwise
+                                   end otherwise
+                                  end otherwise
+                                 end otherwise
+                                end otherwise
+                               end otherwise
+                              end otherwise
+                             end otherwise
+                            end otherwise
+                           end otherwise
+                          end otherwise
+                         end otherwise
+                        end otherwise
+                       end otherwise
+                      end otherwise
+                     end otherwise
+                    end otherwise
+                   end otherwise
+                  end otherwise
+                 end otherwise
+                end otherwise
+               end otherwise
+              end otherwise
+             end otherwise
+            end otherwise
+           end otherwise
+          end otherwise
+         end otherwise
+        end otherwise
+       end otherwise
+      end otherwise
+     end otherwise
+    end otherwise
+   end otherwise
+  end otherwise
+ end otherwise
+end function
+
+function main
+ print_u64(value: deep());
+ print(text: "\n");
+end function

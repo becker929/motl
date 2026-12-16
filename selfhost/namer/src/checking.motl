@@ -118,6 +118,17 @@ public function check_modules
    count: multiply(room, 3)) otherwise
   exit(code: 2);
  end otherwise
+ // The emitter's operands for the
+ // arguments of calls (emit.operands,
+ // argument_list): four numbers each,
+ // and at most three for each token,
+ // its argument and a slice's pointer
+ // and length, or a result's place.
+ mutable arguments: slice of u64 =
+   region_take(edit memory,
+   count: multiply(room, 12)) otherwise
+  exit(code: 2);
+ end otherwise
  mutable c_out: slice of u8 =
    region_take(edit memory,
    count: c_room(
@@ -158,7 +169,8 @@ public function check_modules
    handled_path: program.none_here,
    index_handled: false, edit walk,
    walk_top: 0, edit slice_roots,
-   root_count: 0, edit c_out);
+   root_count: 0, edit c_out,
+   edit arguments, argument_top: 0);
  return run_checks(edit check, pending,
    ended);
 end function
@@ -202,7 +214,7 @@ function checks_after
    steps.check_pending(edit check,
    edit entries, edit glossary,
    pending)) then
-  errors.print_found(check);
+  errors.print_found(edit check);
   return 1;
  end if
  if not_equal(ended.stopped,
@@ -230,7 +242,7 @@ function checks_after
    edit entries, edit glossary,
    with_bodies: not(declarations));
  if not(clean) then
-  errors.print_found(check);
+  errors.print_found(edit check);
   return 1;
  end if
  if declarations then
@@ -253,7 +265,7 @@ function check_all
  if not(
    order.check_all(edit check,
    edit entries, edit glossary)) then
-  errors.print_found(check);
+  errors.print_found(edit check);
   return 1;
  end if
  shown_types.print_table(edit check);
@@ -273,7 +285,7 @@ function check_all_steps
  if not(
    order.check_all(edit check,
    edit entries, edit glossary)) then
-  errors.print_found(check);
+  errors.print_found(edit check);
   return 1;
  end if
  return 0;
@@ -290,7 +302,7 @@ function check_then_emit
  if not(
    order.check_all(edit check,
    edit entries, edit glossary)) then
-  errors.print_found(check);
+  errors.print_found(edit check);
   return 1;
  end if
  body_types.type_all(edit check);
@@ -313,13 +325,19 @@ end function
 
 // How much room the C text gets for a
 // program of size bytes: none unless
-// `--c` asks for it. Its four parts get
-// 16 bytes of C for each byte of MotL.
+// `--c` asks for it. Each of its five
+// parts gets 32 bytes of C for each
+// byte of MotL. C indents four spaces
+// a block, so values nested 200 deep
+// take about 25 (corpus/run,
+// v13_nesting_values). A part that
+// fills up stops the C (writing.miss).
 function c_room takes view size: u64
   returns u64
  if or(is_c_flag(),
    is_c_test_flag()) then
-  return multiply(add(size, 4_096), 80);
+  return multiply(add(size, 4_096),
+    160);
  end if
  return 4;
 end function

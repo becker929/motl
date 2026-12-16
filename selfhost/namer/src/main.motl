@@ -32,13 +32,13 @@ constant region_start: u64 = 4_194_304;
 
 function main
  let count: u64 = argument_count();
- let last: u64 = subtract(count, 1);
  if or(less(count, 1),
    greater(count, 2)) then
   print_error(
-    text: "usage: motlnames [--declarations | --types | --check] INPUT\n");
+    text: "usage: motlnames [--declarations | --types | --check | --c | --c-test] INPUT\n");
   exit(code: 2);
  end if
+ let last: u64 = subtract(count, 1);
  let size: u64 =
    argument_length(
    index: last) otherwise

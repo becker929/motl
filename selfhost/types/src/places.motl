@@ -28,9 +28,13 @@ public choice type_place
  conversion
 end choice
 
-// How deep a type's nodes go: as deep
-// as the parser lets them.
-constant type_depth: u64 = 256;
+// How deep a type's nodes go, in calls:
+// at most one for each
+// level of nesting the parser allows
+// (front's reader.most_level, 200),
+// and a level more. Measured on the
+// corpus/run/v13_nesting_* programs.
+constant type_depth: u64 = 201;
 
 // The type at node of the module being
 // checked, written at place. top says
@@ -46,7 +50,8 @@ public function check_type
   view owner: nodes.token_id
   recurses type_depth
  let found: nodes.node =
-   program.node_of(check, place: node);
+   program.node_of(edit check,
+   place: node);
  match found.kind
   when nodes.node_kind.named_type then
    check_named(edit check, node, place,
@@ -92,7 +97,8 @@ function check_size
   return;
  end if
  let size: u64 =
-   value_of(check, place: found.name);
+   value_of(edit check,
+   place: found.name);
  if and(greater(size, 0),
    less_or_equal(size,
    4_294_967_295)) then
@@ -114,7 +120,7 @@ function check_slice
   view found: nodes.node,
   view place: type_place, view top: bool
  if top then
-  if is_slice_place(check, found,
+  if is_slice_place(edit check, found,
     place) then
    return;
   end if
@@ -130,7 +136,7 @@ end function
 // field's, or `slice of u8` as a
 // result.
 function is_slice_place
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view found: nodes.node,
   view place: type_place returns bool
  match place
@@ -138,7 +144,7 @@ function is_slice_place
     type_place.field then
    return true;
   when type_place.result then
-   return is_bytes(check,
+   return is_bytes(edit check,
      node: found.last);
   else
  end match
@@ -148,10 +154,11 @@ end function
 // Whether the type at node is `u8`,
 // named without a module.
 function is_bytes
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view node: nodes.node_id returns bool
  let found: nodes.node =
-   program.node_of(check, place: node);
+   program.node_of(edit check,
+   place: node);
  if not_equal(found.kind,
    nodes.node_kind.named_type) then
   return false;
@@ -161,9 +168,9 @@ function is_bytes
   return false;
  end if
  let whole: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: found.start);
- return program.name_is(check,
+ return program.name_is(edit check,
    place: whole, word: "u8");
 end function
 
@@ -179,20 +186,23 @@ function check_named
  let type: program.value_type =
    typing.written(owner: check.module,
    node);
- if typing.is_handle(check, type) then
+ if typing.is_handle(edit check,
+   type) then
   check_handle(edit check, node, place,
     top, owner);
   return;
  end if
  if not(
-   views.is_holder(check, type)) then
+   views.is_holder(edit check,
+   type)) then
   return;
  end if
  if is_holder_place(place, top) then
   return;
  end if
  let found: nodes.node =
-   program.node_of(check, place: node);
+   program.node_of(edit check,
+   place: node);
  errors.clear(edit check);
  shown.put_plain(edit check,
    name: "type", type);
@@ -245,7 +255,8 @@ function check_handle
   return;
  end if
  let found: nodes.node =
-   program.node_of(check, place: node);
+   program.node_of(edit check,
+   place: node);
  let type: program.value_type =
    typing.written(owner: check.module,
    node);
@@ -313,14 +324,16 @@ end function
 // decimal, or `0x`, `0o` or `0b` and
 // its digits, with `_` between them.
 public function value_of
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view place: nodes.token_id returns u64
  let whole: u64 =
-   program.whole_token(check, place);
+   program.whole_token(edit check,
+   place);
  let run: program.range =
-   program.bytes_at(check,
+   program.bytes_at(edit check,
    place: whole);
- let base: u64 = base_of(check, run);
+ let base: u64 =
+   base_of(edit check, run);
  mutable first: u64 = run.first;
  if not_equal(base, 10) then
   set first to add(first, 2);
@@ -343,7 +356,7 @@ end function
 // The base the integer at run is
 // written in.
 function base_of
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view run: program.range returns u64
  let second: u8 =
    check.text at add(run.first,
@@ -374,9 +387,13 @@ function digit_of takes view letter: u8
    subtract(letter, 'a'), 10) to u64;
 end function
 
-// How deep a value's nodes go: as deep
-// as the parser lets them.
-constant value_depth: u64 = 2_048;
+// How deep a value's nodes go, in
+// calls: at most two for each
+// level of nesting the parser allows
+// (front's reader.most_level, 200),
+// and a level more. Measured on the
+// corpus/run/v13_nesting_* programs.
+constant value_depth: u64 = 402;
 
 // The values at node and under it, not
 // in a block: `bytes_of` of no text
@@ -386,7 +403,8 @@ public function check_values
   view node: nodes.node_id
   recurses value_depth
  let found: nodes.node =
-   program.node_of(check, place: node);
+   program.node_of(edit check,
+   place: node);
  if equal(found.kind,
    nodes.node_kind.block) then
   return;
@@ -398,7 +416,7 @@ public function check_values
    nodes.no_node) do
   check_values(edit check, node: child);
   let here: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: child);
   set child to here.next;
  end while
@@ -414,25 +432,25 @@ public function check_call
   return;
  end if
  let callee: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  if not(
-   is_named(check, path: callee,
+   is_named(edit check, path: callee,
    word: "bytes_of")) then
   return;
  end if
  let argument: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: callee.next);
  let value: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: argument.first);
  if not_equal(value.kind,
    nodes.node_kind.string) then
   return;
  end if
  if not(
-   is_empty_text(check,
+   is_empty_text(edit check,
    place: value.start)) then
   return;
  end if
@@ -447,13 +465,14 @@ end function
 // Whether the string at token place of
 // the module being checked is `""`.
 function is_empty_text
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view place: nodes.token_id
   returns bool
  let whole: u64 =
-   program.whole_token(check, place);
+   program.whole_token(edit check,
+   place);
  let run: program.range =
-   program.bytes_at(check,
+   program.bytes_at(edit check,
    place: whole);
  let size: u64 =
    subtract(run.last, run.first);
@@ -469,7 +488,7 @@ end function
 
 // Whether path is one name, word.
 public function is_named
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view path: nodes.node,
   view word: slice of u8 returns bool
  if not_equal(path.first,
@@ -477,8 +496,8 @@ public function is_named
   return false;
  end if
  let whole: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: path.start);
- return program.name_is(check,
+ return program.name_is(edit check,
    place: whole, word);
 end function

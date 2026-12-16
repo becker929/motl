@@ -38,7 +38,8 @@ public function resolve
   view node: nodes.node_id
   returns found_type recurses type_depth
  let found: nodes.node =
-   program.node_of(check, place: node);
+   program.node_of(edit check,
+   place: node);
  if equal(found.kind,
    nodes.node_kind.named_type) then
   return named_one(edit check, found);
@@ -62,9 +63,13 @@ public function resolve
  return found_type.maybe;
 end function
 
-// How deep a type's nodes go: as deep
-// as the parser lets them.
-public constant type_depth: u64 = 256;
+// How deep a type's nodes go, in calls:
+// at most one for each
+// level of nesting the parser allows
+// (front's reader.most_level, 200),
+// and a level more. Measured on the
+// corpus/run/v13_nesting_* programs.
+public constant type_depth: u64 = 201;
 
 // unknown_type for optional optional:
 // the inner type is shown.
@@ -72,7 +77,8 @@ function nested_optional
   takes edit check: program.checker,
   view inner: nodes.node_id
  let found: nodes.node =
-   program.node_of(check, place: inner);
+   program.node_of(edit check,
+   place: inner);
  errors.clear(edit check);
  errors.begin_value(edit check,
    name: "type");
@@ -94,7 +100,8 @@ function show
   view node: nodes.node_id
   recurses type_depth
  let found: nodes.node =
-   program.node_of(check, place: node);
+   program.node_of(edit check,
+   place: node);
  match found.kind
   when nodes.node_kind.named_type then
    show_name(edit check, found);
@@ -119,10 +126,10 @@ function show_array
  errors.put_bytes(edit check,
    bytes: "array ");
  let whole: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: found.name);
  let run: program.range =
-   program.bytes_at(check,
+   program.bytes_at(edit check,
    place: whole);
  for place in run.first until run.last
    do
@@ -144,10 +151,10 @@ function show_name
   takes edit check: program.checker,
   view found: nodes.node
  let start: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: found.start);
  let run: program.range =
-   program.bytes_at(check,
+   program.bytes_at(edit check,
    place: start);
  errors.put_run_bytes(edit check, run);
  if equal(found.name,
@@ -155,10 +162,11 @@ function show_name
   return;
  end if
  let name: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: found.name);
  let after: program.range =
-   program.bytes_at(check, place: name);
+   program.bytes_at(edit check,
+   place: name);
  errors.put_bytes(edit check,
    bytes: ".");
  errors.put_run_bytes(edit check,
@@ -178,16 +186,16 @@ function named_one
   return qualified(edit check, found);
  end if
  let whole: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: found.start);
  let run: program.range =
-   program.bytes_at(check,
+   program.bytes_at(edit check,
    place: whole);
- if built_in(check, run) then
+ if built_in(edit check, run) then
   return found_type.known;
  end if
  let item: u64 =
-   type_item(check, name: whole);
+   type_item(edit check, name: whole);
  if equal(item, program.none_here) then
   unknown_type(edit check, found, run);
   return found_type.unknown;
@@ -198,13 +206,13 @@ end function
 // Whether the name at run is a built-in
 // type: `str` is reserved, but no type.
 function built_in
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view run: program.range returns bool
- if program.text_is(check, run,
+ if program.text_is(edit check, run,
    word: "str") then
   return false;
  end if
- return items.listed(check, run,
+ return items.listed(edit check, run,
    list: language.type_names);
 end function
 
@@ -212,20 +220,20 @@ end function
 // the module named like token name, or
 // none_here.
 public function type_item
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view name: u64 returns u64
  let own: program.range =
-   program.own_items(check);
+   program.own_items(edit check);
  for place in own.first until own.last
    do
   let item: program.item =
-    program.item_at(check, place);
+    program.item_at(edit check, place);
   let whole: u64 =
-    program.whole_token(check,
+    program.whole_token(edit check,
     place: item.name);
   if and(is_type(item),
-    program.same_name(check, one: name,
-    other: whole)) then
+    program.same_name(edit check,
+    one: name, other: whole)) then
    return place;
   end if
  end for
@@ -260,10 +268,10 @@ function qualified
   view found: nodes.node
   returns found_type
  let module_name: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: found.start);
  let link: u64 =
-   named.use_named(check,
+   named.use_named(edit check,
    owner: check.module,
    name: module_name);
  if equal(link, program.none_here) then
@@ -277,13 +285,14 @@ function qualified
   return found_type.unknown;
  end if
  let used: program.link =
-   named.link_at(check, place: link);
+   named.link_at(edit check,
+   place: link);
  let name: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: found.name);
  let item: u64 =
-   used_type(check, target: used.target,
-   name);
+   used_type(edit check,
+   target: used.target, name);
  if equal(item, program.none_here) then
   errors.clear(edit check);
   shown.put_tokens(edit check,
@@ -296,7 +305,7 @@ function qualified
   return found_type.unknown;
  end if
  if not(
-   named.is_public(check,
+   named.is_public(edit check,
    place: item)) then
   errors.clear(edit check);
   errors.put_token(edit check,
@@ -315,17 +324,18 @@ end function
 // module target named like token name,
 // or none_here.
 function used_type
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view target: u64, view name: u64
   returns u64
  let item: u64 =
-   named.item_named(check,
+   named.item_named(edit check,
    owner: target, name);
  if equal(item, program.none_here) then
   return item;
  end if
  let found: program.item =
-   program.item_at(check, place: item);
+   program.item_at(edit check,
+   place: item);
  if is_type(item: found) then
   return item;
  end if
@@ -342,7 +352,7 @@ function unknown_type
  errors.clear(edit check);
  errors.put_run(edit check,
    name: "name", run);
- if items.listed(check, run,
+ if items.listed(edit check, run,
    list: foreign_names) then
   errors.report(edit check,
     key: "unknown_type.foreign",
@@ -413,17 +423,17 @@ function consider_items
   edit best: closest.closest,
   view run: program.range
  let own: program.range =
-   program.own_items(check);
+   program.own_items(edit check);
  for place in own.first until own.last
    do
   let item: program.item =
-    program.item_at(check, place);
+    program.item_at(edit check, place);
   if is_type(item) then
    let whole: u64 =
-     program.whole_token(check,
+     program.whole_token(edit check,
      place: item.name);
    let name: program.range =
-     program.bytes_at(check,
+     program.bytes_at(edit check,
      place: whole);
    closest.consider(edit check,
      edit best, run,

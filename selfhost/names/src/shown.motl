@@ -12,9 +12,13 @@ use named;
 use program;
 use typing;
 
-// How deep a type's nodes go: as deep
-// as the parser lets them.
-constant type_depth: u64 = 256;
+// How deep a type's nodes go, in calls:
+// at most one for each
+// level of nesting the parser allows
+// (front's reader.most_level, 200),
+// and a level more. Measured on the
+// corpus/run/v13_nesting_* programs.
+constant type_depth: u64 = 201;
 
 // Adds a value: the type, in backticks.
 public function put_quoted
@@ -91,7 +95,7 @@ function put_written
   view node: nodes.node_id
   recurses type_depth
  let found: nodes.node =
-   named.node_of(check, owner,
+   named.node_of(edit check, owner,
    place: node);
  match found.kind
   when nodes.node_kind.named_type then
@@ -119,10 +123,10 @@ function put_size
  errors.put_bytes(edit check,
    bytes: "array ");
  let whole: u64 =
-   named.token_in(check, owner,
+   named.token_in(edit check, owner,
    place: found.name);
  let run: program.range =
-   program.bytes_at(check,
+   program.bytes_at(edit check,
    place: whole);
  for place in run.first until run.last
    do
@@ -145,7 +149,7 @@ function put_named
   view owner: u64,
   view found: nodes.node
  let item: u64 =
-   typing.type_item(check, owner,
+   typing.type_item(edit check, owner,
    found);
  if not_equal(item,
    program.none_here) then
@@ -153,10 +157,10 @@ function put_named
   return;
  end if
  let whole: u64 =
-   named.token_in(check, owner,
+   named.token_in(edit check, owner,
    place: found.start);
  let run: program.range =
-   program.bytes_at(check,
+   program.bytes_at(edit check,
    place: whole);
  errors.put_run_bytes(edit check, run);
 end function
@@ -167,15 +171,15 @@ public function put_item
   takes edit check: program.checker,
   view place: u64
  let found: program.item =
-   program.item_at(check, place);
+   program.item_at(edit check, place);
  put_owner(edit check,
    owner: found.module);
  let whole: u64 =
-   named.token_in(check,
+   named.token_in(edit check,
    owner: found.module,
    place: found.name);
  let run: program.range =
-   program.bytes_at(check,
+   program.bytes_at(edit check,
    place: whole);
  errors.put_run_bytes(edit check, run);
 end function
@@ -186,21 +190,21 @@ function put_data
   takes edit check: program.checker,
   view type: program.value_type
  let owner_choice: u64 =
-   choice_of_variant(check, type);
+   choice_of_variant(edit check, type);
  put_item(edit check,
    place: owner_choice);
  errors.put_bytes(edit check,
    bytes: ".");
  let variant: nodes.node =
-   named.node_of(check,
+   named.node_of(edit check,
    owner: type.module,
    place: type.node);
  let whole: u64 =
-   named.token_in(check,
+   named.token_in(edit check,
    owner: type.module,
    place: variant.name);
  let run: program.range =
-   program.bytes_at(check,
+   program.bytes_at(edit check,
    place: whole);
  errors.put_run_bytes(edit check, run);
 end function
@@ -208,17 +212,17 @@ end function
 // The choice item whose variant is the
 // data of type.
 public function choice_of_variant
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: program.value_type
   returns u64
  let own: program.range =
-   named.items_of(check,
+   named.items_of(edit check,
    owner: type.module);
  for place in own.first until own.last
    do
   let found: program.item =
-    program.item_at(check, place);
-  if holds_variant(check, found,
+    program.item_at(edit check, place);
+  if holds_variant(edit check, found,
     variant: type.node) then
    return place;
   end if
@@ -229,7 +233,7 @@ end function
 // Whether item found is a choice with
 // the variant node given.
 function holds_variant
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view found: program.item,
   view variant: nodes.node_id
   returns bool
@@ -238,7 +242,7 @@ function holds_variant
   return false;
  end if
  let owner_choice: nodes.node =
-   named.node_of(check,
+   named.node_of(edit check,
    owner: found.module,
    place: found.node);
  mutable here: nodes.node_id =
@@ -248,7 +252,7 @@ function holds_variant
    return true;
   end if
   let next: nodes.node =
-    named.node_of(check,
+    named.node_of(edit check,
     owner: found.module, place: here);
   set here to next.next;
  end while
@@ -267,13 +271,14 @@ public function put_owner
   return;
  end if
  let link: u64 =
-   first_link(check, owner);
+   first_link(edit check, owner);
  if not_equal(link,
    program.none_here) then
   let found: program.link =
-    named.link_at(check, place: link);
+    named.link_at(edit check,
+    place: link);
   let run: program.range =
-    program.bytes_at(check,
+    program.bytes_at(edit check,
     place: found.name);
   errors.put_run_bytes(edit check, run);
   errors.put_bytes(edit check,
@@ -289,19 +294,20 @@ end function
 // checked that means owner, the first
 // by name, or none_here.
 function first_link
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view owner: u64 returns u64
  mutable best: u64 = program.none_here;
  for place in 0 until check.link_count
    do
   let found: program.link =
-    named.link_at(check, place);
+    named.link_at(edit check, place);
   let own_link: bool =
     equal(found.module, check.module);
   let to_owner: bool =
     equal(found.target, owner);
   let earlier: bool =
-    earlier_name(check, place, best);
+    earlier_name(edit check, place,
+    best);
   if and(own_link,
     and(to_owner, earlier)) then
    set best to place;
@@ -314,29 +320,31 @@ end function
 // before link best's, or there is no
 // best yet.
 function earlier_name
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view place: u64, view best: u64
   returns bool
  if equal(best, program.none_here) then
   return true;
  end if
  let one: program.link =
-   named.link_at(check, place);
+   named.link_at(edit check, place);
  let other: program.link =
-   named.link_at(check, place: best);
+   named.link_at(edit check,
+   place: best);
  let left: program.range =
-   program.bytes_at(check,
+   program.bytes_at(edit check,
    place: one.name);
  let right: program.range =
-   program.bytes_at(check,
+   program.bytes_at(edit check,
    place: other.name);
- return text_before(check, left, right);
+ return text_before(edit check, left,
+   right);
 end function
 
 // Whether the bytes of left come before
 // those of right.
 public function text_before
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view left: program.range,
   view right: program.range returns bool
  let one: u64 =
@@ -369,7 +377,7 @@ function put_last_part
   takes edit check: program.checker,
   view owner: u64
  let here: program.module =
-   program.module_at(check,
+   program.module_at(edit check,
    place: owner);
  mutable first: u64 = here.path.first;
  for place in here.path.first until here.path.last
@@ -398,12 +406,12 @@ public function put_names
  mutable here: nodes.node_id = first;
  while not_equal(here, nodes.no_node) do
   let found: nodes.node =
-    named.node_of(check, owner,
+    named.node_of(edit check, owner,
     place: here);
   put_between(edit check, here, first,
     next: found.next);
   let whole: u64 =
-    named.token_in(check, owner,
+    named.token_in(edit check, owner,
     place: found.name);
   put_quoted_run(edit check,
     place: whole);
@@ -438,7 +446,7 @@ function put_quoted_run
   takes edit check: program.checker,
   view place: u64
  let run: program.range =
-   program.bytes_at(check, place);
+   program.bytes_at(edit check, place);
  errors.put_bytes(edit check,
    bytes: "`");
  errors.put_run_bytes(edit check, run);
@@ -515,10 +523,10 @@ public function put_token_text
   view first: nodes.token_id,
   view last: nodes.token_id
  let start: u64 =
-   named.token_in(check, owner,
+   named.token_in(edit check, owner,
    place: first);
  let after: u64 =
-   named.token_in(check, owner,
+   named.token_in(edit check, owner,
    place: last);
  for place in start until add(after,
    1) do
@@ -526,7 +534,7 @@ public function put_token_text
    put_space(edit check, place);
   end if
   let run: program.range =
-    program.bytes_at(check, place);
+    program.bytes_at(edit check, place);
   errors.put_run_bytes(edit check, run);
  end for
 end function
@@ -537,9 +545,9 @@ function put_space
   takes edit check: program.checker,
   view place: u64
  let here: lexer.token =
-   program.token_at(check, place);
+   program.token_at(edit check, place);
  let before: lexer.token =
-   program.token_at(check,
+   program.token_at(edit check,
    place: subtract(place, 1));
  if or(is_dot(token: here),
    is_dot(token: before)) then
@@ -563,12 +571,12 @@ end function
 // The last token of the type at node of
 // module owner.
 public function type_end
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view owner: u64,
   view node: nodes.node_id
   returns nodes.token_id
  mutable found: nodes.node =
-   named.node_of(check, owner,
+   named.node_of(edit check, owner,
    place: node);
  while not_equal(found.kind,
    nodes.node_kind.named_type) do
@@ -576,7 +584,7 @@ public function type_end
     nodes.no_node) then
    return found.start;
   end if
-  set found to named.node_of(check,
+  set found to named.node_of(edit check,
     owner, place: found.last);
  end while
  if equal(found.name,
@@ -594,10 +602,10 @@ public function put_type_text
   view owner: u64,
   view node: nodes.node_id
  let found: nodes.node =
-   named.node_of(check, owner,
+   named.node_of(edit check, owner,
    place: node);
  let last: nodes.token_id =
-   type_end(check, owner, node);
+   type_end(edit check, owner, node);
  put_tokens(edit check, name, owner,
    first: found.start, last);
 end function

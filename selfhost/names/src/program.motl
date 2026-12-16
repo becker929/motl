@@ -344,20 +344,22 @@ public struct checker
  edit slice_roots: slice of u64
  root_count: u64
  edit c_out: slice of u8
+ edit arguments: slice of u64
+ argument_top: u64
 end struct
 
 // The module being checked.
 public function current
-  takes view check: checker
+  takes edit check: checker
   returns module
- return module_at(check,
+ return module_at(edit check,
    place: check.module);
 end function
 
 // Module place, or the first one past
 // the end.
 public function module_at
-  takes view check: checker,
+  takes edit check: checker,
   view place: u64 returns module
  let found: module =
    check.modules at place otherwise
@@ -373,9 +375,9 @@ end function
 // Where token place of the module being
 // checked is in the whole program.
 public function whole_token
-  takes view check: checker,
+  takes edit check: checker,
   view place: nodes.token_id returns u64
- let here: module = current(check);
+ let here: module = current(edit check);
  let offset: u64 = convert place to u64;
  return add(here.tokens, offset);
 end function
@@ -383,17 +385,18 @@ end function
 // Token place of the module being
 // checked: a file end past the end.
 public function token_of
-  takes view check: checker,
+  takes edit check: checker,
   view place: nodes.token_id
   returns lexer.token
  let whole: u64 =
-   whole_token(check, place);
- return token_at(check, place: whole);
+   whole_token(edit check, place);
+ return token_at(edit check,
+   place: whole);
 end function
 
 // Token place of the whole program.
 public function token_at
-  takes view check: checker,
+  takes edit check: checker,
   view place: u64 returns lexer.token
  let found: lexer.token =
    check.tokens at place otherwise
@@ -407,23 +410,26 @@ end function
 // Node place of the module being
 // checked.
 public function node_of
-  takes view check: checker,
+  takes edit check: checker,
   view place: nodes.node_id
   returns nodes.node
- let here: module = current(check);
- return node_in(check, owner: here,
-   place);
+ let here: module = current(edit check);
+ return node_in(edit check,
+   first: here.nodes, place);
 end function
 
-// Node place of module.
+// Node place of the module whose nodes
+// start at first. It takes the one
+// number, not the module: a module
+// passed by value is a copy on the
+// stack at every call.
 public function node_in
-  takes view check: checker,
-  view owner: module,
+  takes edit check: checker,
+  view first: u64,
   view place: nodes.node_id
   returns nodes.node
  let offset: u64 = convert place to u64;
- let whole: u64 =
-   add(owner.nodes, offset);
+ let whole: u64 = add(first, offset);
  let found: nodes.node =
    check.tree at whole otherwise
   return nodes.empty_node(
@@ -436,14 +442,14 @@ end function
 // Where the bytes of token place of
 // the whole program are in text.
 public function bytes_at
-  takes view check: checker,
+  takes edit check: checker,
   view place: u64 returns range
  let found: lexer.token =
-   token_at(check, place);
+   token_at(edit check, place);
  let index: u64 =
-   module_of(check, token: place);
+   module_of(edit check, token: place);
  let owner: module =
-   module_at(check, place: index);
+   module_at(edit check, place: index);
  let first: u64 =
    add(owner.text.first, found.first);
  let last: u64 =
@@ -454,14 +460,14 @@ end function
 // The module token place of the whole
 // program is in.
 public function module_of
-  takes view check: checker,
+  takes edit check: checker,
   view token: u64 returns u64
  mutable place: u64 =
    check.module_count;
  while greater(place, 0) do
   set place to subtract(place, 1);
   let here: module =
-    module_at(check, place);
+    module_at(edit check, place);
   if greater_or_equal(token,
     here.tokens) then
    return place;
@@ -473,7 +479,7 @@ end function
 // Whether two runs of text are the
 // same bytes.
 public function same_text
-  takes view check: checker,
+  takes edit check: checker,
   view one: range, view other: range
   returns bool
  let size: u64 =
@@ -504,20 +510,20 @@ end function
 // Whether tokens one and other of the
 // whole program are written the same.
 public function same_name
-  takes view check: checker,
+  takes edit check: checker,
   view one: u64, view other: u64
   returns bool
  let left: range =
-   bytes_at(check, place: one);
+   bytes_at(edit check, place: one);
  let right: range =
-   bytes_at(check, place: other);
- return same_text(check, one: left,
+   bytes_at(edit check, place: other);
+ return same_text(edit check, one: left,
    other: right);
 end function
 
 // Whether a run of text is word.
 public function text_is
-  takes view check: checker,
+  takes edit check: checker,
   view run: range,
   view word: slice of u8 returns bool
  let size: u64 = length(values: word);
@@ -541,24 +547,24 @@ end function
 // Whether token place of the whole
 // program is written as word.
 public function name_is
-  takes view check: checker,
+  takes edit check: checker,
   view place: u64,
   view word: slice of u8 returns bool
  let run: range =
-   bytes_at(check, place);
- return text_is(check, run, word);
+   bytes_at(edit check, place);
+ return text_is(edit check, run, word);
 end function
 
 // The items of the module being
 // checked: they are listed a module at
 // a time, so they are side by side.
 public function own_items
-  takes view check: checker
+  takes edit check: checker
   returns range
  mutable first: u64 = 0;
  while less(first, check.item_count) do
   let found: item =
-    item_at(check, place: first);
+    item_at(edit check, place: first);
   if equal(found.module,
     check.module) then
    break;
@@ -568,7 +574,7 @@ public function own_items
  mutable last: u64 = first;
  while less(last, check.item_count) do
   let found: item =
-    item_at(check, place: last);
+    item_at(edit check, place: last);
   if not_equal(found.module,
     check.module) then
    break;
@@ -581,7 +587,7 @@ end function
 // The item at place, or the first one
 // past the end.
 public function item_at
-  takes view check: checker,
+  takes edit check: checker,
   view place: u64 returns item
  let found: item =
    check.items at place otherwise

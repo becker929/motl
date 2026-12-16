@@ -1,5 +1,5 @@
 name = "motltree"
 kind = "program"
-stack_budget = 16777216
+stack_budget = 4194304
 lexicons = ["graph", "math", "parse"]
 uses = ["../front", "../helpers"]

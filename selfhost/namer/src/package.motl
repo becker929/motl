@@ -16,8 +16,14 @@ use config;
 use names.program;
 use helpers.files;
 
-// How deep packages use packages.
-constant package_depth: u64 = 33;
+// How deep packages use packages, in
+// calls: three for each package of a
+// chain (load_package, load_uses,
+// use_folder), and the loader holds at
+// most 32 folders (loader.folders), so
+// three for each of 33. It doesn't
+// follow the nesting of the source.
+constant package_depth: u64 = 99;
 
 // A package found: its folder from the
 // first one and its name, in paths;
@@ -575,7 +581,7 @@ function check_modules
   takes edit now: loader,
   view index: u64 fails config.stop
  let first: u64 =
-   first_file(now, index);
+   first_file(edit now, index);
  sort_files(edit now, first);
  for place in first until now.file_count
    do
@@ -595,7 +601,7 @@ end function
 // The first module file of package
 // index: they are the last ones listed.
 function first_file
-  takes view now: loader,
+  takes edit now: loader,
   view index: u64 returns u64
  mutable first: u64 = now.file_count;
  while greater(first, 0) do
@@ -621,8 +627,8 @@ function sort_files
  for place in first until now.file_count
    do
   mutable here: u64 = place;
-  while file_out_of_order(now, here,
-    first) do
+  while file_out_of_order(edit now,
+    here, first) do
    swap_elements(edit values: now.files,
      first: here,
      second: subtract(here, 1));
@@ -634,20 +640,20 @@ end function
 // Whether file here is after first and
 // comes before the one before it.
 function file_out_of_order
-  takes view now: loader,
+  takes edit now: loader,
   view here: u64, view first: u64
   returns bool
  if less_or_equal(here, first) then
   return false;
  end if
- return earlier(now, one: here,
+ return earlier(edit now, one: here,
    other: subtract(here, 1));
 end function
 
 // Whether file one's path comes before
 // file other's.
 function earlier
-  takes view now: loader, view one: u64,
+  takes edit now: loader, view one: u64,
   view other: u64 returns bool
  let left: module_file =
    now.files at one otherwise
@@ -816,12 +822,13 @@ function use_folder
   returns u64 fails config.stop
   recurses package_depth
  let found: u64 =
-   folder_at(now, relative);
+   folder_at(edit now, relative);
  if equal(found, words.missing) then
   return load_package(edit now,
     edit list, relative) otherwise fail;
  end if
- if is_loading(now, index: found) then
+ if is_loading(edit now,
+   index: found) then
   fail config.stop.bad_config;
  end if
  return found;
@@ -830,7 +837,7 @@ end function
 // The package found in folder relative,
 // or missing.
 function folder_at
-  takes view now: loader,
+  takes edit now: loader,
   view relative: program.range
   returns u64
  for place in 0 until now.folder_count
@@ -852,7 +859,7 @@ end function
 // loaded: it uses itself, through
 // others.
 function is_loading
-  takes view now: loader,
+  takes edit now: loader,
   view index: u64 returns bool
  for place in 0 until now.loading_count
    do
@@ -1026,7 +1033,7 @@ end function
 // start with the name of a package it
 // reaches through `uses`.
 public function check_clashes
-  takes view now: loader
+  takes edit now: loader
   fails config.stop
  for place in 0 until now.file_count do
   let found: module_file =
@@ -1034,7 +1041,7 @@ public function check_clashes
    return;
   end otherwise
   if equal(found.package, 0) then
-   check_clash(now,
+   check_clash(edit now,
      found) otherwise fail;
   end if
  end for
@@ -1043,7 +1050,7 @@ end function
 // The first part of found's path is no
 // other package's name.
 function check_clash
-  takes view now: loader,
+  takes edit now: loader,
   view found: module_file
   fails config.stop
  let after: u64 =

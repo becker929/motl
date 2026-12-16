@@ -20,13 +20,13 @@ public function check_units
   takes edit check: program.checker
   fails program.name_error
  let own: program.range =
-   program.own_items(check);
+   program.own_items(edit check);
  for place in own.first until own.last
    do
   let item: program.item =
-    program.item_at(check, place);
+    program.item_at(edit check, place);
   let found: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: item.node);
   check_unit(edit check,
     found) otherwise fail;
@@ -53,7 +53,8 @@ public function check_unit
    found.first;
  while not_equal(part, nodes.no_node) do
   let here: nodes.node =
-    program.node_of(check, place: part);
+    program.node_of(edit check,
+    place: part);
   check_part(edit check, unit: found,
     found: here) otherwise fail;
   body_types.header_part(edit check,
@@ -84,7 +85,7 @@ function check_part
    check_error_type(edit check,
      found) otherwise fail;
   when nodes.node_kind.depth_limit then
-   if results.is_realtime(check,
+   if results.is_realtime(edit check,
      unit) then
     errors.clear(edit check);
     errors.stop_at(edit check,
@@ -118,9 +119,9 @@ function check_parameter
    typing.written(owner: check.module,
    node: found.first);
  let handle: bool =
-   typing.is_handle(check, type);
+   typing.is_handle(edit check, type);
  let mode: lexer.token =
-   program.token_of(check,
+   program.token_of(edit check,
    place: wrap_subtract(found.name, 1));
  errors.clear(edit check);
  if equal(mode.word,
@@ -173,11 +174,11 @@ function check_error_type
  let type: program.value_type =
    typing.written(owner: check.module,
    node: found.first);
- if is_choice(check, type) then
+ if is_choice(edit check, type) then
   return;
  end if
  let written: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  errors.clear(edit check);
  shown.put_quoted(edit check,
@@ -190,11 +191,11 @@ end function
 // Whether type is a choice: one of the
 // program's, or a built-in one.
 public function is_choice
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: program.value_type
   returns bool
  let normal: program.value_type =
-   typing.normal(check, type);
+   typing.normal(edit check, type);
  if equal(normal.shape,
    program.shape.built_in) then
   return true;
@@ -204,7 +205,7 @@ public function is_choice
   return false;
  end if
  let item: program.item =
-   program.item_at(check,
+   program.item_at(edit check,
    place: convert normal.node to u64);
  return equal(item.kind,
    nodes.node_kind.choice_item);
@@ -219,7 +220,7 @@ public function check_main
  for place in 0 until check.module_count
    do
   set check.module to place;
-  if is_main_module(check) then
+  if is_main_module(edit check) then
    check_main_function(
      edit check) otherwise fail;
    return;
@@ -235,10 +236,10 @@ end function
 // Whether the module being checked is
 // named main.
 function is_main_module
-  takes view check: program.checker
+  takes edit check: program.checker
   returns bool
  let here: program.module =
-   program.current(check);
+   program.current(edit check);
  let index: u64 =
    words.find_word(list: "main",
    text: check.paths,
@@ -253,15 +254,15 @@ function check_main_function
   takes edit check: program.checker
   fails program.name_error
  let own: program.range =
-   program.own_items(check);
+   program.own_items(edit check);
  for place in own.first until own.last
    do
   let item: program.item =
-    program.item_at(check, place);
+    program.item_at(edit check, place);
   let found: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: item.node);
-  if is_main(check, found) then
+  if is_main(edit check, found) then
    check_header(edit check,
      found) otherwise fail;
    return;
@@ -274,18 +275,18 @@ function check_main_function
  errors.stop_at(edit check,
    key: "missing_main",
    place: last_token(
-   check)) otherwise fail;
+   edit check)) otherwise fail;
 end function
 
 // The last token of the module being
 // checked: where its text ends.
 function last_token
-  takes view check: program.checker
+  takes edit check: program.checker
   returns nodes.token_id
  let here: program.module =
-   program.current(check);
+   program.current(edit check);
  let after: program.module =
-   program.module_at(check,
+   program.module_at(edit check,
    place: add(check.module, 1));
  mutable last: u64 =
    length(values: check.tokens);
@@ -301,16 +302,16 @@ end function
 // Whether found is a function named
 // main.
 function is_main
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view found: nodes.node returns bool
  if not_equal(found.kind,
    nodes.node_kind.function_item) then
   return false;
  end if
  let whole: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: found.name);
- return program.name_is(check,
+ return program.name_is(edit check,
    place: whole, word: "main");
 end function
 
@@ -321,7 +322,7 @@ function check_header
   view found: nodes.node
   fails program.name_error
  let first: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  errors.clear(edit check);
  match first.kind

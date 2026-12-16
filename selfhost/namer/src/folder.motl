@@ -134,7 +134,8 @@ function load_all
    edit list, relative: root) otherwise
   return failure;
  end otherwise
- package.check_clashes(now) otherwise
+ package.check_clashes(
+   edit now) otherwise
   return failure;
  end otherwise
  _ =

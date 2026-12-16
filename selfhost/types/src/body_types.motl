@@ -25,11 +25,21 @@ use wants;
 use written;
 
 // How deep statements go, in calls of
-// the functions below.
-constant statement_depth: u64 = 1_001;
+// the functions below: at most seven
+// for each
+// level of nesting the parser allows
+// (front's reader.most_level, 200),
+// and a level more. Measured on the
+// corpus/run/v13_nesting_* programs.
+constant statement_depth: u64 = 1_407;
 
-// How deep a range's bounds go.
-constant bound_depth: u64 = 401;
+// How deep a range's bounds go, in
+// calls: at most one for each
+// level of nesting the parser allows
+// (front's reader.most_level, 200),
+// and a level more. Measured on the
+// corpus/run/v13_nesting_* programs.
+constant bound_depth: u64 = 201;
 
 // Finds the type of every value of
 // every module.
@@ -61,7 +71,7 @@ end function
 function type_module
   takes edit check: program.checker
  let own: program.range =
-   program.own_items(check);
+   program.own_items(edit check);
  for place in own.first until own.last
    do
   type_item(edit check, place);
@@ -73,7 +83,7 @@ function type_item
   takes edit check: program.checker,
   view place: u64
  let item: program.item =
-   program.item_at(check, place);
+   program.item_at(edit check, place);
  match item.kind
   when nodes.node_kind.constant_item
     then
@@ -91,9 +101,9 @@ function type_constant
   takes edit check: program.checker,
   view place: u64
  let found: nodes.node =
-   named_item(check, place);
+   named_item(edit check, place);
  let type_node: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  let type: u64 =
    values.constant_type(edit check,
@@ -106,11 +116,11 @@ end function
 
 // The node of item place.
 function named_item
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view place: u64 returns nodes.node
  let item: program.item =
-   program.item_at(check, place);
- return program.node_of(check,
+   program.item_at(edit check, place);
+ return program.node_of(edit check,
    place: item.node);
 end function
 
@@ -121,13 +131,13 @@ function type_unit
   view place: u64
  start_unit(edit check);
  let found: nodes.node =
-   named_item(check, place);
+   named_item(edit check, place);
  mutable child: nodes.node_id =
    found.first;
  while not_equal(child,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: child);
   if equal(here.kind,
     nodes.node_kind.block) then
@@ -178,8 +188,9 @@ public function header_part
      owner: check.module,
      node: found.first);
    values.add_local(edit check,
-     name: program.whole_token(check,
-     place: found.name), type);
+     name: program.whole_token(
+     edit check, place: found.name),
+     type);
   when nodes.node_kind.result_type then
    set check.result_type to written.full_type(
      edit check, owner: check.module,
@@ -209,7 +220,8 @@ public function check_body
    edit check) otherwise fail;
  handles.walk_body(edit check, unit,
    body: found) otherwise fail;
- let result: bool = has_result(check);
+ let result: bool =
+   has_result(edit check);
  if or(ends, not(result)) then
   return;
  end if
@@ -227,7 +239,7 @@ end function
 // Whether the function being checked
 // gives a value of a known type.
 function has_result
-  takes view check: program.checker
+  takes edit check: program.checker
   returns bool
  let type: u64 = check.result_type;
  return and(
@@ -244,14 +256,15 @@ function check_statements
   view first: nodes.node_id returns bool
   fails program.name_error
   recurses statement_depth
- let kept: u64 = proofs.mark(check);
+ let kept: u64 =
+   proofs.mark(edit check);
  mutable ends: bool = false;
  mutable statement: nodes.node_id =
    first;
  while not_equal(statement,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: statement);
   if ends then
    errors.clear(edit check);
@@ -279,7 +292,8 @@ function check_block
   recurses statement_depth
  let kept: u64 = check.typed_count;
  let found: nodes.node =
-   program.node_of(check, place: node);
+   program.node_of(edit check,
+   place: node);
  let ends: bool =
    check_statements(edit check,
    first: found.first) otherwise
@@ -406,13 +420,13 @@ function check_call_statement
    index_target: false,
    held: results.value_place.other) otherwise fail;
  let call: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  if not_equal(call.next,
    nodes.no_node) then
   return false;
  end if
- return values.is_call_of(check,
+ return values.is_call_of(edit check,
    owner: check.module, found: call,
    word: "exit");
 end function
@@ -430,7 +444,7 @@ function check_declaration
    owner: check.module,
    node: found.first);
  let type_node: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  let held: results.value_place =
    declared_place(edit check, found,
@@ -445,7 +459,7 @@ function check_declaration
    index_target: false,
    held) otherwise fail;
  let name: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: found.name);
  values.add_local(edit check, name,
    type);
@@ -464,14 +478,15 @@ function keep_facts
   view type: u64, view name: u64,
   view value: nodes.node_id
  let first: lexer.token =
-   program.token_of(check,
+   program.token_of(edit check,
    place: found.start);
  if equal(first.word,
    lexer.keyword.mutable_word) then
   return;
  end if
  let given: nodes.node =
-   program.node_of(check, place: value);
+   program.node_of(edit check,
+   place: value);
  if not_equal(given.next,
    nodes.no_node) then
   return;
@@ -510,20 +525,21 @@ function declared_place
   view value: nodes.node_id
   returns results.value_place
  let given: nodes.node =
-   program.node_of(check, place: value);
- if results.holds_slice(check,
+   program.node_of(edit check,
+   place: value);
+ if results.holds_slice(edit check,
    type) then
   let made: bool =
     and(
     equal(given.kind,
     nodes.node_kind.call),
     or(
-    written.after_word(check,
+    written.after_word(edit check,
     owner: check.module,
     place: given.start,
     word: lexer.keyword.make_word),
-    values.is_literal_call(check,
-    callee: program.node_of(check,
+    values.is_literal_call(edit check,
+    callee: program.node_of(edit check,
     place: given.first))));
   if not(made) then
    errors.clear(edit check);
@@ -537,14 +553,14 @@ function declared_place
   end if
  end if
  let first: lexer.token =
-   program.token_of(check,
+   program.token_of(edit check,
    place: found.start);
  let changing: bool =
    equal(first.word,
    lexer.keyword.mutable_word);
  let handle: bool =
    and(changing,
-   store.is_handle(check, type));
+   store.is_handle(edit check, type));
  if and(handle,
    not_equal(given.kind,
    nodes.node_kind.call)) then
@@ -558,7 +574,7 @@ function declared_place
   return results.value_place.handle_call;
  end if
  if not(
-   store.is_form(check, type,
+   store.is_form(edit check, type,
    form: program.type_form.slice_form))
    then
   return results.value_place.declared;
@@ -567,7 +583,7 @@ function declared_place
    lexer.keyword.mutable_word) then
   return results.value_place.viewed;
  end if
- if values.is_call_of(check,
+ if values.is_call_of(edit check,
    owner: check.module, found: given,
    word: "region_take") then
   return results.value_place.taken;
@@ -583,10 +599,10 @@ function check_setting
   fails program.name_error
   recurses statement_depth
  let target: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  let given: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: target.next);
  if not_equal(given.next,
    nodes.no_node) then
@@ -604,9 +620,10 @@ function check_setting
  set check.index_handled to false;
  results.check_target(edit check,
    node: found.first);
- if store.is_handle(check, type) then
+ if store.is_handle(edit check,
+   type) then
   let after: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: target.next);
   errors.clear(edit check);
   errors.put_token(edit check,
@@ -617,7 +634,7 @@ function check_setting
     1));
  end if
  let value: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: target.next);
  check_handled(edit check,
    value: target.next, expected: type,
@@ -672,11 +689,12 @@ function check_returned
   set why to wants.plain(
     kind: wants.want_kind.nothing);
  end if
- if store.is_form(check, type: expected,
+ if store.is_form(edit check,
+   type: expected,
    form: program.type_form.slice_form)
    then
   let value: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: found.first);
   if equal(value.next,
     nodes.no_node) then
@@ -712,7 +730,8 @@ function check_fixed_text
    store.slice_of(edit check,
    element: store.u8_type);
  let here: nodes.node =
-   program.node_of(check, place: node);
+   program.node_of(edit check,
+   place: node);
  let why: wants.want =
    wants.plain(
    kind: wants.want_kind.returned);
@@ -741,11 +760,11 @@ function check_fixed_text
     and(
     equal(here.kind,
     nodes.node_kind.call),
-    store.is_form(check, type,
+    store.is_form(edit check, type,
     form: program.type_form.slice_form));
   if not(
     or(call,
-    is_constant_path(check,
+    is_constant_path(edit check,
     found: here))) then
    errors.clear(edit check);
    errors.report(edit check,
@@ -753,7 +772,7 @@ function check_fixed_text
      place: here.start);
   else_if and(not(call),
     not(
-    store.array_passes(check, type,
+    store.array_passes(edit check, type,
     wanted: bytes))) then
    wants.mismatch(edit check,
      actual: type, declared: bytes, why,
@@ -767,52 +786,56 @@ end function
 // Whether a path names a constant, or a
 // field of one.
 function is_constant_path
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view found: nodes.node returns bool
  if not_equal(found.kind,
    nodes.node_kind.path) then
   return false;
  end if
  let root: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: found.start);
  if not_equal(
-   values.local_type(check, name: root),
-   store.none_here) then
+   values.local_type(edit check,
+   name: root), store.none_here) then
   return false;
  end if
  mutable item: u64 =
-   named.own_item(check, name: root);
+   named.own_item(edit check,
+   name: root);
  mutable part: nodes.node_id =
    found.first;
  if equal(item, store.none_here) then
   let target: u64 =
-    named.used_module(check,
+    named.used_module(edit check,
     name: root);
   if or(equal(target, store.none_here),
     equal(part, nodes.no_node)) then
    return false;
   end if
   let first: nodes.node =
-    program.node_of(check, place: part);
-  set item to named.item_named(check,
-    owner: target,
-    name: program.whole_token(check,
-    place: first.start));
+    program.node_of(edit check,
+    place: part);
+  set item to named.item_named(
+    edit check, owner: target,
+    name: program.whole_token(
+    edit check, place: first.start));
   set part to first.next;
  end if
  if equal(item, store.none_here) then
   return false;
  end if
  let root_item: program.item =
-   program.item_at(check, place: item);
+   program.item_at(edit check,
+   place: item);
  if not_equal(root_item.kind,
    nodes.node_kind.constant_item) then
   return false;
  end if
  while not_equal(part, nodes.no_node) do
   let here: nodes.node =
-    program.node_of(check, place: part);
+    program.node_of(edit check,
+    place: part);
   if not_equal(here.kind,
     nodes.node_kind.field_part) then
    return false;
@@ -861,14 +884,14 @@ end function
 // wanted as a slice, which a whole
 // array may be named as.
 function is_slice_wanted
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64, view why: wants.want
   returns bool
  if not_equal(why.kind,
    wants.want_kind.declaration) then
   return false;
  end if
- return store.is_form(check, type,
+ return store.is_form(edit check, type,
    form: program.type_form.slice_form);
 end function
 
@@ -886,9 +909,10 @@ function check_handler
   view role: results.value_role,
   view index_takes: bool
  let found: nodes.node =
-   program.node_of(check, place: value);
+   program.node_of(edit check,
+   place: value);
  let handler: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.next);
  if not_equal(
    values.failure_of(edit check,
@@ -901,17 +925,17 @@ function check_handler
  if equal(role,
    results.value_role.alone) then
   let callee: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: found.first);
   let literal: bool =
     and(
-    values.is_literal_call(check,
+    values.is_literal_call(edit check,
     callee),
     not_equal(type, store.unknown));
   let known: bool =
     or(
-    results.is_resolved(check, callee),
-    literal);
+    results.is_resolved(edit check,
+    callee), literal);
   if known then
    errors.clear(edit check);
    errors.report(edit check,
@@ -929,7 +953,7 @@ function check_handler
   end if
   return;
  end if
- if store.is_form(check, type,
+ if store.is_form(edit check, type,
    form: program.type_form.optional_form)
    then
   if used then
@@ -956,7 +980,7 @@ function check_no_failure
   takes edit check: program.checker,
   view value: nodes.node
  let handler: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: value.next);
  if equal(handler.name,
    nodes.no_token) then
@@ -985,19 +1009,20 @@ function handled_mismatch
    values.failure_of(edit check,
    node: value), store.none_here);
  let maybe: bool =
-   store.is_form(check, type,
+   store.is_form(edit check, type,
    form: program.type_form.optional_form);
  if and(and(not(fallible), maybe),
    not(index_takes)) then
   set given to
-    store.inner_of(check, type);
+    store.inner_of(edit check, type);
  end if
- if store.widens(check, type: given,
-   wanted: expected) then
+ if store.widens(edit check,
+   type: given, wanted: expected) then
   return;
  end if
  let found: nodes.node =
-   program.node_of(check, place: value);
+   program.node_of(edit check,
+   place: value);
  wants.mismatch(edit check,
    actual: given, declared: expected,
    why, spot: found.start);
@@ -1024,7 +1049,8 @@ function check_handled
   return;
  end if
  let found: nodes.node =
-   program.node_of(check, place: value);
+   program.node_of(edit check,
+   place: value);
  let handled: bool =
    not_equal(found.next, nodes.no_node);
  let value_handled: bool =
@@ -1062,7 +1088,7 @@ function check_handled
    check_handler(edit check, value,
      type, role, index_takes);
   end if
- else_if is_slice_wanted(check,
+ else_if is_slice_wanted(edit check,
    type: expected, why) then
   _ =
     values.slice_value(edit check,
@@ -1088,7 +1114,7 @@ function check_handled
   return;
  end if
  let handler: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.next);
  let kept: u64 = check.failure_type;
  set check.failure_type to values.failure_of(
@@ -1104,7 +1130,7 @@ function check_handled
   return;
  end if
  let block: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: handler.first);
  errors.clear(edit check);
  errors.stop_at(edit check,
@@ -1123,9 +1149,10 @@ function check_branch
  check_condition(edit check,
    found) otherwise fail;
  let condition: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
- let kept: u64 = proofs.mark(check);
+ let kept: u64 =
+   proofs.mark(edit check);
  add_condition(edit check,
    node: found.first, holds: true);
  let then_ends: bool =
@@ -1136,13 +1163,13 @@ function check_branch
  add_condition(edit check,
    node: found.first, holds: false);
  let block: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: condition.next);
  mutable rest_ends: bool = false;
  if not_equal(block.next,
    nodes.no_node) then
   let rest: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: block.next);
   if equal(rest.kind,
     nodes.node_kind.if_statement) then
@@ -1212,7 +1239,7 @@ function check_repeat
  check_condition(edit check,
    found) otherwise fail;
  let condition: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  check_loop_block(edit check,
    node: condition.next) otherwise fail;
@@ -1228,10 +1255,10 @@ function check_loop
   fails program.name_error
   recurses statement_depth
  let low: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  let next: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: low.next);
  mutable block: nodes.node_id =
    low.next;
@@ -1268,11 +1295,12 @@ function check_loop
    edit check) otherwise fail;
  let kept: u64 = check.typed_count;
  let name: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: found.name);
  values.add_local(edit check, name,
    type);
- let proven: u64 = proofs.mark(check);
+ let proven: u64 =
+   proofs.mark(edit check);
  if equal(next.kind,
    nodes.node_kind.for_until) then
   proofs.add_bound(edit check,
@@ -1298,8 +1326,8 @@ function check_together
   view found: nodes.node
   fails program.name_error
   recurses statement_depth
- if results.is_realtime(check,
-   unit: named.item_node(check,
+ if results.is_realtime(edit check,
+   unit: named.item_node(edit check,
    place: check.item)) then
   errors.clear(edit check);
   errors.report(edit check,
@@ -1309,14 +1337,14 @@ function check_together
  errors.flush(
    edit check) otherwise fail;
  let block: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  mutable statement: nodes.node_id =
    block.first;
  while not_equal(statement,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: statement);
   check_handled(edit check,
     value: here.first,
@@ -1350,33 +1378,33 @@ function together_reports
   view first: nodes.node_id,
   view found: nodes.node
  let call: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  if equal(call.kind,
    nodes.node_kind.call) then
   together_target(edit check, call);
   let callee: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: call.first);
   mutable argument: nodes.node_id =
     callee.next;
   while not_equal(argument,
     nodes.no_node) do
    let here: nodes.node =
-     program.node_of(check,
+     program.node_of(edit check,
      place: argument);
    let root: u64 =
-     values.argument_root(check,
+     values.argument_root(edit check,
      argument: here);
    if not_equal(root,
      store.none_here) then
-    if shared_before(check, first,
+    if shared_before(edit check, first,
       current: found, argument: here,
       root) then
      errors.clear(edit check);
      errors.put_run(edit check,
        name: "root",
-       run: program.bytes_at(check,
+       run: program.bytes_at(edit check,
        place: root));
      errors.report(edit check,
        key: "exclusive_access.together",
@@ -1395,33 +1423,35 @@ function together_target
   takes edit check: program.checker,
   view call: nodes.node
  let callee: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: call.first);
  if or(
-   written.after_word(check,
+   written.after_word(edit check,
    owner: check.module,
    place: call.start,
    word: lexer.keyword.make_word),
-   values.is_literal_call(check,
+   values.is_literal_call(edit check,
    callee)) then
   return;
  end if
  let negative: bool =
    not_equal(
-   values.negative_literal(check,
+   values.negative_literal(edit check,
    found: call), nodes.no_node);
  if and(not(negative),
    not(
-   results.is_resolved(check,
+   results.is_resolved(edit check,
    callee))) then
   return;
  end if
  let item: u64 =
-   results.called_item(check, callee);
+   results.called_item(edit check,
+   callee);
  if and(not(negative),
    not_equal(item,
    store.none_here)) then
-  if result_or_error(check, item) then
+  if result_or_error(edit check,
+    item) then
    errors.clear(edit check);
    calls.put_name(edit check, callee);
    errors.report(edit check,
@@ -1440,18 +1470,20 @@ end function
 // Whether the function item place gives
 // a result or fails.
 function result_or_error
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view item: u64 returns bool
  let owner: program.item =
-   program.item_at(check, place: item);
+   program.item_at(edit check,
+   place: item);
  let item_node: nodes.node =
-   named.item_node(check, place: item);
+   named.item_node(edit check,
+   place: item);
  mutable child: nodes.node_id =
    item_node.first;
  while not_equal(child,
    nodes.no_node) do
   let here: nodes.node =
-    named.node_of(check,
+    named.node_of(edit check,
     owner: owner.module, place: child);
   match here.kind
    when nodes.node_kind.result_type,
@@ -1469,53 +1501,55 @@ end function
 // the statement first on, has root too,
 // and the two clash.
 function shared_before
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view first: nodes.node_id,
   view current: nodes.node,
   view argument: nodes.node,
   view root: u64 returns bool
  let root_queue: bool =
-   is_queue_root(check, root);
+   is_queue_root(edit check, root);
  let mode: lexer.keyword =
-   calls.argument_mode(check, argument);
+   calls.argument_mode(edit check,
+   argument);
  let copied: bool =
-   values.is_copied(check, argument);
+   values.is_copied(edit check,
+   argument);
  mutable statement: nodes.node_id =
    first;
  while not_equal(statement,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: statement);
   if equal(here.first,
     current.first) then
    return false;
   end if
   let call: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: here.first);
   if equal(call.kind,
     nodes.node_kind.call) then
    let callee: nodes.node =
-     program.node_of(check,
+     program.node_of(edit check,
      place: call.first);
    mutable other: nodes.node_id =
      callee.next;
    while not_equal(other,
      nodes.no_node) do
     let earlier: nodes.node =
-      program.node_of(check,
+      program.node_of(edit check,
       place: other);
     let earlier_root: u64 =
-      values.argument_root(check,
+      values.argument_root(edit check,
       argument: earlier);
     if not_equal(earlier_root,
       store.none_here) then
-     if program.same_name(check,
+     if program.same_name(edit check,
        one: earlier_root,
        other: root) then
       let earlier_mode: lexer.keyword =
-        calls.argument_mode(check,
+        calls.argument_mode(edit check,
         argument: earlier);
       let changing: bool =
         or(
@@ -1533,7 +1567,7 @@ function shared_before
         and(root_queue, both_edit);
       let one_copied: bool =
         or(copied,
-        values.is_copied(check,
+        values.is_copied(edit check,
         argument: earlier));
       if and(changing,
         not(
@@ -1553,10 +1587,10 @@ end function
 // Whether the local root names is a
 // queue.
 function is_queue_root
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view root: u64 returns bool
- return store.is_form(check,
-   type: values.local_type(check,
+ return store.is_form(edit check,
+   type: values.local_type(edit check,
    name: root),
    form: program.type_form.queue_form);
 end function
@@ -1571,11 +1605,11 @@ function element_type
    values.value_of(edit check, node,
    expected: store.none_here);
  let element: u64 =
-   store.element_of(check, type);
+   store.element_of(edit check, type);
  if equal(element, store.none_here) then
   if not_equal(type, store.unknown) then
    let here: nodes.node =
-     program.node_of(check,
+     program.node_of(edit check,
      place: node);
    errors.clear(edit check);
    type_text.put_shown(edit check,
@@ -1597,15 +1631,15 @@ function check_range
   view low: nodes.node_id,
   view high: nodes.node_id
  let low_type: u64 =
-   kept_type(check, node: low);
+   kept_type(edit check, node: low);
  let high_type: u64 =
-   kept_type(check, node: high);
+   kept_type(edit check, node: high);
  if equal(low_type, store.unknown) then
   return;
  end if
  mutable spot: nodes.node_id = low;
  mutable actual: u64 = low_type;
- if store.is_integer(check,
+ if store.is_integer(edit check,
    type: low_type) then
   if equal(high_type,
     store.unknown) then
@@ -1618,7 +1652,8 @@ function check_range
   set actual to high_type;
  end if
  let here: nodes.node =
-   program.node_of(check, place: spot);
+   program.node_of(edit check,
+   place: spot);
  errors.clear(edit check);
  type_text.put_shown(edit check,
    name: "actual", type: actual);
@@ -1630,10 +1665,10 @@ end function
 // The type kept for the value at node,
 // or unknown.
 function kept_type
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view node: nodes.node_id returns u64
  let type: u64 =
-   values.noted(check, node);
+   values.noted(edit check, node);
  if equal(type, store.none_here) then
   return store.unknown;
  end if
@@ -1649,30 +1684,31 @@ function range_type
   view low: nodes.node_id,
   view high: nodes.node_id returns u64
  if not(
-   values.untyped(check,
+   values.untyped(edit check,
    node: low)) then
   let first: u64 =
     bound_pair(edit check, first: low,
     second: high);
-  return integer_or_unknown(check,
+  return integer_or_unknown(edit check,
     type: first);
  end if
  if not(
-   values.untyped(check,
+   values.untyped(edit check,
    node: high)) then
   _ =
     bound_pair(edit check, first: high,
     second: low);
   let first: u64 =
-    values.noted(check, node: low);
-  return integer_or_unknown(check,
+    values.noted(edit check, node: low);
+  return integer_or_unknown(edit check,
     type: first);
  end if
  mutable both: u64 = store.u64_type;
  let negative: bool =
-   has_negate(check, node: low);
+   has_negate(edit check, node: low);
  if or(negative,
-   has_negate(check, node: high)) then
+   has_negate(edit check,
+   node: high)) then
   set both to store.i64_type;
  end if
  let first: u64 =
@@ -1681,7 +1717,7 @@ function range_type
  _ =
    values.value_of(edit check,
    node: high, expected: both);
- return integer_or_unknown(check,
+ return integer_or_unknown(edit check,
    type: first);
 end function
 
@@ -1698,7 +1734,8 @@ function bound_pair
    node: first,
    expected: store.none_here);
  mutable hint: u64 = store.none_here;
- if store.is_integer(check, type) then
+ if store.is_integer(edit check,
+   type) then
   set hint to type;
  end if
  _ =
@@ -1710,9 +1747,10 @@ end function
 // type, if it is an integer; else
 // unknown.
 function integer_or_unknown
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64 returns u64
- if store.is_integer(check, type) then
+ if store.is_integer(edit check,
+   type) then
   return type;
  end if
  return store.unknown;
@@ -1721,27 +1759,29 @@ end function
 // Whether the value at node has a
 // `negate` in it, at any depth.
 function has_negate
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view node: nodes.node_id returns bool
   recurses bound_depth
  let found: nodes.node =
-   program.node_of(check, place: node);
+   program.node_of(edit check,
+   place: node);
  if not_equal(found.kind,
    nodes.node_kind.call) then
   return false;
  end if
  let callee: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  let root: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: callee.start);
  let run: program.range =
-   program.bytes_at(check, place: root);
+   program.bytes_at(edit check,
+   place: root);
  let plain: bool =
    equal(callee.first, nodes.no_node);
  if and(plain,
-   program.text_is(check, run,
+   program.text_is(edit check, run,
    word: "negate")) then
   return true;
  end if
@@ -1750,9 +1790,9 @@ function has_negate
  while not_equal(argument,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: argument);
-  if has_negate(check,
+  if has_negate(edit check,
     node: here.first) then
    return true;
   end if
@@ -1778,7 +1818,7 @@ function check_match
    role: results.value_role.plain,
    handled: false);
  let value: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  arms.check_match_value(edit check,
    value, type);
@@ -1790,7 +1830,8 @@ function check_match
    value.next;
  while not_equal(arm, nodes.no_node) do
   let here: nodes.node =
-    program.node_of(check, place: arm);
+    program.node_of(edit check,
+    place: arm);
   if not_equal(here.kind,
     nodes.node_kind.arm) then
    set has_rest to true;
@@ -1843,13 +1884,14 @@ function check_arm
  mutable child: nodes.node_id =
    found.first;
  mutable here: nodes.node =
-   program.node_of(check, place: child);
+   program.node_of(edit check,
+   place: child);
  while arms.is_value(found: here) do
   arm_value(edit check, node: child,
     type);
   set child to here.next;
-  set here to program.node_of(check,
-    place: child);
+  set here to program.node_of(
+    edit check, place: child);
  end while
  errors.flush(
    edit check) otherwise fail;
@@ -1868,7 +1910,7 @@ function check_arm
    data) otherwise fail;
  let kept: u64 = check.typed_count;
  values.add_local(edit check,
-   name: program.whole_token(check,
+   name: program.whole_token(edit check,
    place: here.start), type: data);
  let ends: bool =
    check_block(edit check,
@@ -1889,12 +1931,14 @@ function arm_value
   view type: u64
  mutable expected: u64 =
    store.none_here;
- if store.is_integer(check, type) then
+ if store.is_integer(edit check,
+   type) then
   set expected to store.void_type;
-  if whole_literal(check, node) then
+  if whole_literal(edit check,
+    node) then
    set expected to type;
   end if
- else_if store.is_form(check, type,
+ else_if store.is_form(edit check, type,
    form: program.type_form.choice_form)
    then
   set expected to type;
@@ -1909,21 +1953,22 @@ end function
 // Whether the value at node is a whole
 // number, or `negate` of one.
 function whole_literal
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view node: nodes.node_id returns bool
  let found: nodes.node =
-   program.node_of(check, place: node);
+   program.node_of(edit check,
+   place: node);
  mutable literal: nodes.node_id = node;
  if equal(found.kind,
    nodes.node_kind.call) then
   set literal to values.negative_literal(
-    check, found);
+    edit check, found);
  end if
  if equal(literal, nodes.no_node) then
   return false;
  end if
  let inner: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: literal);
  return equal(inner.kind,
    nodes.node_kind.integer);
@@ -1937,7 +1982,7 @@ function arm_data
   view value: nodes.node_id,
   view type: u64 returns u64
  let entry: program.type_entry =
-   store.entry_of(check, type);
+   store.entry_of(edit check, type);
  if not_equal(entry.form,
    program.type_form.choice_form) then
   return store.unknown;
@@ -1947,18 +1992,19 @@ function arm_data
   return store.unknown;
  end if
  let found: nodes.node =
-   program.node_of(check, place: value);
+   program.node_of(edit check,
+   place: value);
  if equal(found.last,
    nodes.no_node) then
   return store.unknown;
  end if
  let part: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.last);
  let variant: nodes.node_id =
-   values.variant_in(check,
+   values.variant_in(edit check,
    item: entry.item,
-   name: program.whole_token(check,
+   name: program.whole_token(edit check,
    place: part.start));
  if equal(variant, nodes.no_node) then
   return store.unknown;

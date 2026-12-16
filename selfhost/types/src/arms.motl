@@ -36,27 +36,29 @@ end struct
 // The key of the `when` value at node,
 // where the match's value is of type.
 public function key_of
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view node: nodes.node_id,
   view type: u64 returns key
  let found: nodes.node =
-   program.node_of(check, place: node);
+   program.node_of(edit check,
+   place: node);
  let empty: key =
    make key(kind: key_kind.unknown,
    value: 0, negative: false);
- if store.is_integer(check, type) then
+ if store.is_integer(edit check,
+   type) then
   mutable literal: nodes.node = found;
   mutable negative: bool = false;
   if equal(found.kind,
     nodes.node_kind.call) then
    let inner: nodes.node_id =
-     values.negative_literal(check,
+     values.negative_literal(edit check,
      found);
    if equal(inner, nodes.no_node) then
     return empty;
    end if
-   set literal to program.node_of(check,
-     place: inner);
+   set literal to program.node_of(
+     edit check, place: inner);
    set negative to true;
   end if
   if not_equal(literal.kind,
@@ -64,16 +66,16 @@ public function key_of
    return empty;
   end if
   let first: lexer.token =
-    program.token_of(check,
+    program.token_of(edit check,
     place: literal.start);
   mutable value: u64 = 0;
   if equal(first.kind,
     lexer.token_kind.character) then
-   set value to character_value(check,
-     place: literal.start);
+   set value to character_value(
+     edit check, place: literal.start);
   else
-   set value to places.value_of(check,
-     place: literal.start);
+   set value to places.value_of(
+     edit check, place: literal.start);
   end if
   return make key(kind: key_kind.whole,
     value,
@@ -81,7 +83,7 @@ public function key_of
     greater(value, 0)));
  end if
  if not(
-   store.is_form(check, type,
+   store.is_form(edit check, type,
    form: program.type_form.choice_form))
    then
   return empty;
@@ -90,12 +92,14 @@ public function key_of
    nodes.node_kind.path) then
   return empty;
  end if
- if not_equal(values.noted(check, node),
+ if not_equal(
+   values.noted(edit check, node),
    type) then
   return empty;
  end if
  let name: u64 =
-   variant_token(check, path: found);
+   variant_token(edit check,
+   path: found);
  if equal(name, store.none_here) then
   return empty;
  end if
@@ -109,14 +113,14 @@ end function
 // none_here if its root is a local or a
 // constant.
 function variant_token
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view path: nodes.node returns u64
  let root: u64 =
-   program.whole_token(check,
+   program.whole_token(edit check,
    place: path.start);
  if not_equal(
-   values.local_type(check, name: root),
-   store.none_here) then
+   values.local_type(edit check,
+   name: root), store.none_here) then
   return store.none_here;
  end if
  if equal(path.first,
@@ -124,11 +128,13 @@ function variant_token
   return store.none_here;
  end if
  let item: u64 =
-   named.own_item(check, name: root);
+   named.own_item(edit check,
+   name: root);
  if not_equal(item,
    store.none_here) then
   let owner: program.item =
-    program.item_at(check, place: item);
+    program.item_at(edit check,
+    place: item);
   if not_equal(owner.kind,
     nodes.node_kind.choice_item) then
    return store.none_here;
@@ -137,24 +143,25 @@ function variant_token
  mutable part: nodes.node_id =
    path.first;
  mutable last: nodes.node =
-   program.node_of(check, place: part);
+   program.node_of(edit check,
+   place: part);
  while not_equal(last.next,
    nodes.no_node) do
   set part to last.next;
-  set last to
-    program.node_of(check, place: part);
+  set last to program.node_of(
+    edit check, place: part);
  end while
  if not_equal(last.kind,
    nodes.node_kind.field_part) then
   return store.none_here;
  end if
- return program.whole_token(check,
+ return program.whole_token(edit check,
    place: last.start);
 end function
 
 // Whether two keys name the same value.
 public function same_key
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view one: key, view other: key
   returns bool
  if not_equal(one.kind, other.kind) then
@@ -167,7 +174,7 @@ public function same_key
      equal(one.negative,
      other.negative));
   when key_kind.variant then
-   return program.same_name(check,
+   return program.same_name(edit check,
      one: one.value,
      other: other.value);
   else
@@ -184,10 +191,11 @@ public function check_match_value
  if equal(type, store.unknown) then
   return;
  end if
- if store.is_integer(check, type) then
+ if store.is_integer(edit check,
+   type) then
   return;
  end if
- if store.is_form(check, type,
+ if store.is_form(edit check, type,
    form: program.type_form.choice_form)
    then
   return;
@@ -211,21 +219,22 @@ public function check_value
   return;
  end if
  let integer: bool =
-   store.is_integer(check, type);
+   store.is_integer(edit check, type);
  let of_choice: bool =
-   store.is_form(check, type,
+   store.is_form(edit check, type,
    form: program.type_form.choice_form);
  if not(or(integer, of_choice)) then
   return;
  end if
  let found: key =
-   key_of(check, node, type);
+   key_of(edit check, node, type);
  if not_equal(found.kind,
    key_kind.unknown) then
   return;
  end if
  let here: nodes.node =
-   program.node_of(check, place: node);
+   program.node_of(edit check,
+   place: node);
  errors.clear(edit check);
  type_text.put_shown(edit check,
    name: "expected", type);
@@ -250,30 +259,31 @@ public function check_twice
  while not_equal(value,
    nodes.no_node) do
   let here: nodes.node =
-    program.node_of(check,
+    program.node_of(edit check,
     place: value);
   if not(is_value(found: here)) then
    return;
   end if
   let one: key =
-    key_of(check, node: value, type);
+    key_of(edit check, node: value,
+    type);
   if not_equal(one.kind,
     key_kind.unknown) then
    let before: nodes.node_id =
-     earlier(check, first,
+     earlier(edit check, first,
      before_value: value, one, type);
    if not_equal(before,
      nodes.no_node) then
     let earlier_node: nodes.node =
-      program.node_of(check,
+      program.node_of(edit check,
       place: before);
     let at_line: lexer.token =
-      program.token_of(check,
+      program.token_of(edit check,
       place: earlier_node.start);
     errors.clear(edit check);
     wants.put_source(edit check,
       name: "value", first: here.start,
-      last: last_token(check,
+      last: last_token(edit check,
       found: here));
     errors.begin_value(edit check,
       name: "line");
@@ -308,7 +318,7 @@ end function
 // before_value,
 // whose key is one; or no_node.
 function earlier
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view first: nodes.node_id,
   view before_value: nodes.node_id,
   view one: key, view type: u64
@@ -316,7 +326,8 @@ function earlier
  mutable arm: nodes.node_id = first;
  while not_equal(arm, nodes.no_node) do
   let found: nodes.node =
-    program.node_of(check, place: arm);
+    program.node_of(edit check,
+    place: arm);
   if not_equal(found.kind,
     nodes.node_kind.arm) then
    return nodes.no_node;
@@ -329,14 +340,14 @@ function earlier
     return nodes.no_node;
    end if
    let here: nodes.node =
-     program.node_of(check,
+     program.node_of(edit check,
      place: value);
    if not(is_value(found: here)) then
     break;
    end if
-   if same_key(check, one,
-     other: key_of(check, node: value,
-     type)) then
+   if same_key(edit check, one,
+     other: key_of(edit check,
+     node: value, type)) then
     return value;
    end if
    set value to here.next;
@@ -349,7 +360,7 @@ end function
 // The last token of a `when` value: a
 // literal, `negate(...)` or a path.
 function last_token
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view found: nodes.node
   returns nodes.token_id
  if equal(found.kind,
@@ -365,7 +376,7 @@ function last_token
   while not_equal(part,
     nodes.no_node) do
    let here: nodes.node =
-     program.node_of(check,
+     program.node_of(edit check,
      place: part);
    set last to here.start;
    set part to here.next;
@@ -388,19 +399,19 @@ public function check_binding
   view data: u64
   fails program.name_error
  let first_value: nodes.node =
-   program.node_of(check,
+   program.node_of(edit check,
    place: found.first);
  let one_value: bool =
    not(
    is_value(
-   found: program.node_of(check,
+   found: program.node_of(edit check,
    place: first_value.next)));
  let choice_value: bool =
-   store.is_form(check, type,
+   store.is_form(edit check, type,
    form: program.type_form.choice_form);
  _ = data;
  if and(and(one_value, choice_value),
-   carries_data(check, type,
+   carries_data(edit check, type,
    value: found.first)) then
   return;
  end if
@@ -408,7 +419,7 @@ public function check_binding
  errors.put_token(edit check,
    name: "name", place: name.start);
  let of_choice: bool =
-   store.is_form(check, type,
+   store.is_form(edit check, type,
    form: program.type_form.choice_form);
  if not(of_choice) then
   type_text.put_shown(edit check,
@@ -429,7 +440,7 @@ public function check_binding
     place: name.start) otherwise fail;
  end if
  let one: key =
-   key_of(check, node: found.first,
+   key_of(edit check, node: found.first,
    type);
  errors.begin_value(edit check,
    name: "variant");
@@ -439,7 +450,7 @@ public function check_binding
   errors.put_byte(edit check,
     letter: '.');
   errors.put_run_bytes(edit check,
-    run: program.bytes_at(check,
+    run: program.bytes_at(edit check,
     place: one.value));
  end if
  errors.end_value(edit check);
@@ -460,14 +471,14 @@ public function check_last_arm
   view rest: nodes.node, view type: u64
   fails program.name_error
  if not(
-   store.is_form(check, type,
+   store.is_form(edit check, type,
    form: program.type_form.choice_form))
    then
   return;
  end if
  if not_equal(
-   first_missing(check, first, type),
-   store.none_here) then
+   first_missing(edit check, first,
+   type), store.none_here) then
   return;
  end if
  errors.clear(edit check);
@@ -489,20 +500,22 @@ public function check_all
   view type: u64,
   view close: nodes.token_id
   fails program.name_error
- if store.is_integer(check, type) then
+ if store.is_integer(edit check,
+   type) then
   errors.clear(edit check);
   errors.stop_at(edit check,
     key: "match_else.missing",
     place: close) otherwise fail;
  end if
  if not(
-   store.is_form(check, type,
+   store.is_form(edit check, type,
    form: program.type_form.choice_form))
    then
   return;
  end if
  let missing: u64 =
-   first_missing(check, first, type);
+   first_missing(edit check, first,
+   type);
  if equal(missing, store.none_here) then
   return;
  end if
@@ -523,14 +536,14 @@ end function
 // `when` from the arm first on names,
 // or none_here.
 function first_missing
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view first: nodes.node_id,
   view type: u64 returns u64
  let count: u64 =
-   variant_count(check, type);
+   variant_count(edit check, type);
  for place in 0 until count do
   if not(
-    is_named(check, first, type,
+    is_named(edit check, first, type,
     place)) then
    return place;
   end if
@@ -542,14 +555,15 @@ end function
 // on names variant place of the choice
 // type.
 function is_named
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view first: nodes.node_id,
   view type: u64, view place: u64
   returns bool
  mutable arm: nodes.node_id = first;
  while not_equal(arm, nodes.no_node) do
   let found: nodes.node =
-    program.node_of(check, place: arm);
+    program.node_of(edit check,
+    place: arm);
   if not_equal(found.kind,
     nodes.node_kind.arm) then
    return false;
@@ -559,17 +573,18 @@ function is_named
   while not_equal(value,
     nodes.no_node) do
    let here: nodes.node =
-     program.node_of(check,
+     program.node_of(edit check,
      place: value);
    if not(is_value(found: here)) then
     break;
    end if
    let one: key =
-     key_of(check, node: value, type);
+     key_of(edit check, node: value,
+     type);
    if equal(one.kind,
      key_kind.variant) then
-    if variant_is(check, type, place,
-      name: one.value) then
+    if variant_is(edit check, type,
+      place, name: one.value) then
      return true;
     end if
    end if
@@ -583,10 +598,10 @@ end function
 // How many variants the choice type
 // has.
 function variant_count
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64 returns u64
  let entry: program.type_entry =
-   store.entry_of(check, type);
+   store.entry_of(edit check, type);
  if equal(entry.item,
    store.none_here) then
   let count: u64 =
@@ -597,10 +612,10 @@ function variant_count
   return count;
  end if
  let owner: program.item =
-   program.item_at(check,
+   program.item_at(edit check,
    place: entry.item);
  let item_node: nodes.node =
-   named.item_node(check,
+   named.item_node(edit check,
    place: entry.item);
  mutable count: u64 = 0;
  mutable child: nodes.node_id =
@@ -608,7 +623,7 @@ function variant_count
  while not_equal(child,
    nodes.no_node) do
   let here: nodes.node =
-    named.node_of(check,
+    named.node_of(edit check,
     owner: owner.module, place: child);
   if equal(here.kind,
     nodes.node_kind.variant) then
@@ -625,11 +640,11 @@ end function
 // written, or in
 // language.variant_names.
 function variant_text
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64, view place: u64
   returns program.range
  let entry: program.type_entry =
-   store.entry_of(check, type);
+   store.entry_of(edit check, type);
  if equal(entry.item,
    store.none_here) then
   mutable first: u64 = 0;
@@ -653,10 +668,10 @@ function variant_text
     start));
  end if
  let owner: program.item =
-   program.item_at(check,
+   program.item_at(edit check,
    place: entry.item);
  let item_node: nodes.node =
-   named.item_node(check,
+   named.item_node(edit check,
    place: entry.item);
  mutable count: u64 = 0;
  mutable child: nodes.node_id =
@@ -664,13 +679,13 @@ function variant_text
  while not_equal(child,
    nodes.no_node) do
   let here: nodes.node =
-    named.node_of(check,
+    named.node_of(edit check,
     owner: owner.module, place: child);
   if equal(here.kind,
     nodes.node_kind.variant) then
    if equal(count, place) then
-    return program.bytes_at(check,
-      place: named.token_in(check,
+    return program.bytes_at(edit check,
+      place: named.token_in(edit check,
       owner: owner.module,
       place: here.name));
    end if
@@ -685,15 +700,17 @@ end function
 // Whether variant place of the choice
 // type is named like whole token name.
 function variant_is
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64, view place: u64,
   view name: u64 returns bool
  let run: program.range =
-   variant_text(check, type, place);
+   variant_text(edit check, type,
+   place);
  let written: program.range =
-   program.bytes_at(check, place: name);
+   program.bytes_at(edit check,
+   place: name);
  let entry: program.type_entry =
-   store.entry_of(check, type);
+   store.entry_of(edit check, type);
  if equal(entry.item,
    store.none_here) then
   return words.same_bytes(
@@ -716,9 +733,10 @@ function put_variant
   takes edit check: program.checker,
   view type: u64, view place: u64
  let run: program.range =
-   variant_text(check, type, place);
+   variant_text(edit check, type,
+   place);
  let entry: program.type_entry =
-   store.entry_of(check, type);
+   store.entry_of(edit check, type);
  errors.begin_value(edit check,
    name: "variant");
  if equal(entry.item,
@@ -734,12 +752,12 @@ end function
 // The byte a character literal at place
 // stands for.
 function character_value
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view place: nodes.token_id returns u64
  let run: program.range =
-   program.bytes_at(check,
-   place: program.whole_token(check,
-   place));
+   program.bytes_at(edit check,
+   place: program.whole_token(
+   edit check, place));
  let letter: u8 =
    check.text at add(run.first,
    1) otherwise
@@ -793,32 +811,33 @@ end function
 // names a variant of the choice type
 // that carries data.
 function carries_data
-  takes view check: program.checker,
+  takes edit check: program.checker,
   view type: u64,
   view value: nodes.node_id returns bool
  let one: key =
-   key_of(check, node: value, type);
+   key_of(edit check, node: value,
+   type);
  if not_equal(one.kind,
    key_kind.variant) then
   return false;
  end if
  let entry: program.type_entry =
-   store.entry_of(check, type);
+   store.entry_of(edit check, type);
  if equal(entry.item,
    store.none_here) then
   return false;
  end if
  let variant: nodes.node_id =
-   values.variant_in(check,
+   values.variant_in(edit check,
    item: entry.item, name: one.value);
  if equal(variant, nodes.no_node) then
   return false;
  end if
  let owner: program.item =
-   program.item_at(check,
+   program.item_at(edit check,
    place: entry.item);
  let found: nodes.node =
-   named.node_of(check,
+   named.node_of(edit check,
    owner: owner.module, place: variant);
  return not_equal(found.first,
    nodes.no_node);
