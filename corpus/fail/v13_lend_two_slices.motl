@@ -1,0 +1,30 @@
+// expect: error exclusive_access 28:12
+// Two slices of one field overlap, even
+// when their ranges don't: slices and
+// indexes are never told apart.
+struct room
+ edit out: slice of u8
+end struct
+
+function copy_over
+  takes edit target: slice of u8,
+  view source: slice of u8
+ let count: u64 =
+   minimum(length(values: target),
+   length(values: source));
+ for place in 0 until count do
+  set target at place to
+    source at place;
+ end for
+end function
+
+function main
+ mutable out: array 4 of u8 =
+   fill(value: 'a');
+ mutable now: room =
+   make room(edit out);
+ copy_over(
+   edit target: now.out from 0 until 2,
+   source: now.out from 2 until 4);
+ print_bytes(bytes: now.out);
+end function

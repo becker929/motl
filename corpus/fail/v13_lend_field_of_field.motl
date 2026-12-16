@@ -1,0 +1,29 @@
+// expect: error exclusive_access 27:4
+// A field and a field of it overlap:
+// shown.span holds shown.span.first.
+struct span
+ first: u64
+ last: u64
+end struct
+
+struct line
+ span: span
+ count: u64
+end struct
+
+function reset
+  takes edit target: u64,
+  edit whole: span
+ set target to whole.last;
+ set whole.first to 0;
+end function
+
+function main
+ mutable shown: line =
+   make line(
+   span: make span(first: 1, last: 2),
+   count: 0);
+ reset(edit target: shown.span.first,
+   edit whole: shown.span);
+ print_u64(value: shown.span.first);
+end function

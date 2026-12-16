@@ -1,0 +1,24 @@
+// expect: error not_assignable 22:21
+// A named slice still fixes its whole
+// root while it is visible, so no other
+// field of it may change then.
+struct pair
+ left: array 2 of u8
+ right: array 2 of u8
+end struct
+
+function clear
+  takes edit values: slice of u8
+ for place in 0 until length(values) do
+  set values at place to 0;
+ end for
+end function
+
+function main
+ mutable both: pair =
+   make pair(left: fill(value: 'a'),
+   right: fill(value: 'b'));
+ let shown: slice of u8 = both.left;
+ clear(edit values: both.right);
+ print_bytes(bytes: shown);
+end function

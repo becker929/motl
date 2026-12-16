@@ -150,6 +150,9 @@ pub struct Fx<'a> {
     item_names: HashMap<String, (&'static str, Pos)>,
     /// Void calls used as values.
     void_calls: std::collections::HashSet<ExprId>,
+    /// Arrays passed whole to a slice parameter: each is a slice of the
+    /// array, not a copy (SPEC.md sections 7.2 and 7.3).
+    sliced: std::collections::HashSet<ExprId>,
     /// The number the function's `recurses` gives, once checked.
     depth: Option<u64>,
 }
@@ -157,6 +160,21 @@ pub struct Fx<'a> {
 /// A plain place, not a slice of one: it may be passed whole as a slice.
 fn whole_array(e: &Expr) -> bool {
     matches!(&e.kind, ExprKind::Path(p) if !matches!(p.parts.last(), Some(PathPart::Slice { .. })))
+}
+
+/// Whether the places of two arguments with the same root overlap (SPEC.md
+/// section 7.2): step by step, while both have steps, each pair is the
+/// same field's name, or an index or a slice on both sides, which are
+/// never told apart. Places that part at two fields reach different
+/// memory. An argument that isn't a path overlaps everything.
+fn overlap(one: &Arg, other: &Arg) -> bool {
+    let (ExprKind::Path(a), ExprKind::Path(b)) = (&one.expr.kind, &other.expr.kind) else { return true };
+    a.parts.iter().zip(&b.parts).all(|pair| match pair {
+        (PathPart::Field { name: x, .. }, PathPart::Field { name: y, .. }) => x == y,
+        (PathPart::Index { .. } | PathPart::Slice { .. }, PathPart::Index { .. } | PathPart::Slice { .. }) => true,
+        (PathPart::Field { .. }, PathPart::Index { .. } | PathPart::Slice { .. })
+        | (PathPart::Index { .. } | PathPart::Slice { .. }, PathPart::Field { .. }) => true,
+    })
 }
 
 /// The first name of a named slice's value: the variable it views.
@@ -431,6 +449,7 @@ impl<'a> Fx<'a> {
             failing: Table::default(),
             item_names,
             void_calls: Default::default(),
+            sliced: Default::default(),
             depth: None,
         })
     }
@@ -2045,6 +2064,7 @@ impl<'a> Fx<'a> {
                 Mode::View if whole_array(&arg.expr) && pty.slice_elem().is_some() => {
                     // An array passed whole where a slice is expected
                     // (SPEC.md section 7.3).
+                    self.sliced.insert(arg.expr.id);
                     let ex = Ex { slice_ok: true, ..Ex::default() };
                     let t = self.expr(&arg.expr, Some(pty), ex);
                     if !t.widens_to(pty) && !array_of(&t, pty) {
@@ -2165,7 +2185,7 @@ impl<'a> Fx<'a> {
         let ExprKind::Path(p) = &arg.expr.kind else { return false };
         let parts = !p.parts.is_empty() && p.parts.iter().all(|part| !matches!(part, PathPart::Slice { .. }));
         let view = self.an.ty.get(arg.expr.id).is_none_or(|t| matches!(t, Type::Slice(_)) || self.holds_slice(t));
-        arg.mode == Mode::View && parts && !view
+        arg.mode == Mode::View && parts && !view && !self.sliced.contains(&arg.expr.id)
     }
 
     /// An argument with no mode that is a slice field of a struct that
@@ -2193,6 +2213,7 @@ impl<'a> Fx<'a> {
             let clash = roots.iter().take(j).any(|(arg_i, root_i)| {
                 root_i.as_ref() == Some(rj)
                     && (arg_i.mode != Mode::View || arg_j.mode != Mode::View)
+                    && overlap(arg_i, arg_j)
                     && !self.copied_part(arg_i)
                     && !self.copied_part(arg_j)
                     && !self.viewed_field(arg_i)
@@ -3116,7 +3137,7 @@ impl<'a> Fx<'a> {
         self.flush()?;
         let top = Ex { top: true, ..Ex::default() };
         // (root, mode, whether it is a queue) of every earlier call's arguments
-        let mut earlier: Vec<(String, Mode, bool, bool)> = Vec::new();
+        let mut earlier: Vec<(String, Mode, bool, bool, &Arg)> = Vec::new();
         for s in &calls.statements {
             // the parser makes every statement of the block a call
             let StatementKind::Call { call, .. } = &s.kind else {
@@ -3148,16 +3169,17 @@ impl<'a> Fx<'a> {
                 let queue = self.visible(&root).and_then(|i| self.locals.get(i)).is_some_and(|l| matches!(l.ty, Type::Queue(_)));
                 // a field copied before the threads start is no one's
                 let copied = self.copied_part(arg);
-                let clash = earlier.iter().any(|(r, mode, q, c)| {
+                let clash = earlier.iter().any(|(r, mode, q, c, other)| {
                     *r == root
                         && (*mode != Mode::View || arg.mode != Mode::View)
                         && !(*q && queue && *mode == Mode::Edit && arg.mode == Mode::Edit)
                         && !(*c || copied)
+                        && overlap(other, arg)
                 });
                 if clash {
                     self.report("exclusive_access.together", arg.pos, &[("root", &root)]);
                 }
-                mine.push((root, arg.mode, queue, copied));
+                mine.push((root, arg.mode, queue, copied, arg));
             }
             earlier.extend(mine);
             self.flush()?;

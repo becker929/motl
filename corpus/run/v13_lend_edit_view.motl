@@ -1,0 +1,60 @@
+// expect: exit 0
+// One field passed edit beside another
+// passed with no mode: an edit field
+// may be read while another changes,
+// and a field that isn't a slice may
+// change beside a slice field.
+struct room
+ text: slice of u8
+ edit out: slice of u8
+ edit seen: slice of u8
+ size: u64
+end struct
+
+function main
+ mutable out: array 8 of u8 =
+   fill(value: '.');
+ mutable seen: array 8 of u8 =
+   fill(value: 'x');
+ mutable now: room =
+   make room(text: "motl", edit out,
+   edit seen, size: 0);
+ copy_over(edit target: now.out,
+   source: now.seen);
+ print_bytes(bytes: now.out);
+ print(text: "\n");
+ add_length(edit size: now.size,
+   values: now.text);
+ add_length(edit size: now.size,
+   values: now.out);
+ print_u64(value: now.size);
+ print(text: "\n");
+ set now.seen at 0 to 'y' otherwise
+  trap(reason: "seen is empty");
+ end otherwise
+ copy_over(edit target: now.seen,
+   source: now.text);
+ print_bytes(bytes: now.seen);
+ print(text: "\n");
+end function
+
+// Copies source into the start of
+// target.
+function copy_over
+  takes edit target: slice of u8,
+  view source: slice of u8
+ let count: u64 =
+   minimum(length(values: target),
+   length(values: source));
+ for place in 0 until count do
+  set target at place to
+    source at place;
+ end for
+end function
+
+// Adds the length of values to size.
+function add_length
+  takes edit size: u64,
+  view values: slice of u8
+ set size to add(size, length(values));
+end function

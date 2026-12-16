@@ -999,7 +999,10 @@ impl<'p> Machine<'p> {
         let mut values = Vec::with_capacity(pending.len());
         let mut lent = Vec::with_capacity(pending.len());
         // Slices are read before any place is taken: a struct's view field
-        // may go beside `edit` of the struct (SPEC.md section 5.4).
+        // may go beside `edit` of the struct (SPEC.md section 5.4), and a
+        // field beside `edit` of another field (section 7.2). Places that
+        // don't overlap are taken and given back in any order with the
+        // same result: no two of them hold a part of one value.
         let mut read = Vec::with_capacity(pending.len());
         for arg in &pending {
             read.push(match arg {

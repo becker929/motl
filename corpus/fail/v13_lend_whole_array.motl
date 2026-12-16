@@ -1,0 +1,34 @@
+// expect: error exclusive_access 32:12
+// An array field passed whole to a
+// slice parameter is a slice of it, not
+// a copy: it can't go beside edit of
+// the same field.
+struct pair
+ left: array 4 of u8
+ right: array 4 of u8
+end struct
+
+function shift
+  takes edit target: slice of u8,
+  view source: slice of u8
+ for place in 1 until 4 do
+  let letter: u8 =
+    source at subtract(place,
+    1) otherwise
+   trap(reason: "source is short");
+  end otherwise
+  set target at place to
+    letter otherwise
+   trap(reason: "target is short");
+  end otherwise
+ end for
+end function
+
+function main
+ mutable both: pair =
+   make pair(left: array(1, 2, 3, 4),
+   right: fill(value: 0));
+ shift(edit target: both.left,
+   source: both.left);
+ print_bytes(bytes: both.right);
+end function

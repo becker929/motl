@@ -1,0 +1,21 @@
+// expect: error exclusive_access 19:4
+// Two elements of one field overlap:
+// their indexes may be equal.
+struct line
+ marks: array 4 of u64
+end struct
+
+function swap
+  takes edit one: u64, edit other: u64
+ let kept: u64 = one;
+ set one to other;
+ set other to kept;
+end function
+
+function main
+ mutable shown: line =
+   make line(marks: fill(value: 1));
+ swap(edit one: shown.marks at 0,
+   edit other: shown.marks at 1);
+ print_u64(value: shown.marks at 0);
+end function

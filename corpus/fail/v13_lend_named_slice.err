@@ -1,0 +1,2 @@
+error: not_assignable at 22:21: `both` can't change while `shown`, a slice of it named on line 21, is visible.
+  help: A named slice keeps what it held when it was named. Change `both` after the block that holds `shown` ends, or move the work with `shown` into a function.

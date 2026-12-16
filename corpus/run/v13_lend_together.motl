@@ -1,0 +1,58 @@
+// expect: exit 0
+// Different fields of one variable go
+// to different threads of a together
+// block, each changed by its own.
+struct pair
+ left: array 4 of u64
+ right: array 4 of u64
+ count: u64
+end struct
+
+// Sets every value to start, start + 1
+// and on.
+function count_up
+  takes edit values: slice of u64,
+  view start: u64
+ mutable next: u64 = start;
+ for place in 0 until length(values) do
+  set values at place to next;
+  set next to add(next, 1);
+ end for
+end function
+
+// Sets total to the sum of values.
+function sum
+  takes edit total: u64,
+  view values: slice of u64
+ mutable kept: u64 = 0;
+ for value in values do
+  set kept to add(kept, value);
+ end for
+ set total to kept;
+end function
+
+function main
+ mutable both: pair =
+   make pair(left: fill(value: 0),
+   right: fill(value: 0), count: 0);
+ let ones: array 3 of u64 =
+   fill(value: 1);
+ together
+  count_up(edit values: both.left,
+    start: 10);
+  count_up(edit values: both.right,
+    start: 20);
+  sum(edit total: both.count,
+    values: ones);
+ end together
+ for value in both.left do
+  print_u64(value);
+  print(text: " ");
+ end for
+ for value in both.right do
+  print_u64(value);
+  print(text: " ");
+ end for
+ print_u64(value: both.count);
+ print(text: "\n");
+end function
