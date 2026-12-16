@@ -1898,6 +1898,26 @@ H: Each line is `word: what it means`. A word is a lowercase letter followed by 
 M: `${word}` is already defined on line ${line}.
 H: Put every meaning of a word on adjacent lines, under its first.
 
+[synonym.word]
+# The definition of ${word} is one word, ${other}, which is a word of this package: in a lexicon it uses or its glossary, or a plural of one.
+M: `${word}` is defined as `${other}`, which is a word already.
+H: Use `${other}` in names instead of `${word}`, and take this line out. If `${word}` means something more, say what in a few words.
+
+[synonym.same]
+# The definition of ${word} is the same text as the definition of ${other} on line ${line} of this glossary.
+M: `${word}` means the same as `${other}`, on line ${line}: "${meaning}".
+H: Keep one of the two words, use it in names, and take the other's line out. If they differ, say how in their definitions.
+
+[synonym.lexicon]
+# The definition of ${word} is the same text as a definition of ${other} in lexicon/${lexicon}.txt, which this package uses.
+M: `${word}` means the same as `${other}` in the lexicon `${lexicon}`: "${meaning}".
+H: Use `${other}` in names instead of `${word}`, and take this line out. If they differ, say how in the definition.
+
+[word_clash]
+# ${word} is in the glossary of ${package} and of ${other}, a package of the same program checked before it, with other definitions. ${meaning} and ${other_meaning} are their definitions, joined by `; `. At the word's first entry in ${package}'s glossary.
+M: `${word}` means "${meaning}" in `${package}`, but "${other_meaning}" in `${other}`.
+H: A word has one meaning in a program. Give `${word}` the same definitions in both glossaries, rename it in one of the two packages, or move it to a file in `lexicon/` that both list in `lexicons`.
+
 [bad_config.uses]
 # The uses value doesn't have the shape of SPEC.md section 12.1.
 M: `uses` must be a list of folders in quotes.

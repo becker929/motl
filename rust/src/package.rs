@@ -266,6 +266,8 @@ pub fn glossary_text(bytes: &[u8]) -> Result<()> {
     }
     let text: String = source.chars.iter().collect();
     let mut defined: Vec<(String, u32)> = Vec::new();
+    // Each entry: its line, its word and its meaning.
+    let mut entries: Vec<(u32, &str, &str)> = Vec::new();
     for (n, line) in text.split('\n').enumerate() {
         let line_no = u32::try_from(n).map_or(u32::MAX, |n| n.saturating_add(1));
         if line.is_empty() || line.starts_with('#') {
@@ -280,6 +282,7 @@ pub fn glossary_text(bytes: &[u8]) -> Result<()> {
         if w > 31 || !starts_with_letter || meaning.is_none() {
             return Err(in_glossary(CompileError::new("bad_config.glossary_line", start, &[])));
         }
+        entries.push((line_no, word, meaning.unwrap_or("")));
         // another meaning of the word just defined
         if defined.last().is_some_and(|(d, _)| d == word) {
             continue;
@@ -290,6 +293,61 @@ pub fn glossary_text(bytes: &[u8]) -> Result<()> {
         }
         defined.push((word.to_string(), line_no));
         crate::words::add_glossary_word(word);
+    }
+    synonyms(&entries).map_err(in_glossary)?;
+    clashes(&entries).map_err(in_glossary)
+}
+
+/// The synonyms of a glossary (SPEC.md section 12.3), entry by entry: a
+/// meaning that is one word of the package, or the same text as another
+/// word's meaning, in the glossary or a lexicon the package uses.
+fn synonyms(entries: &[(u32, &str, &str)]) -> Result<()> {
+    // An entry for a plural of a word means what the word means: it is
+    // left out, both ways.
+    let plural = |word: &str| word.strip_suffix('s').filter(|stem| stem.len() > 1).is_some_and(crate::words::is_listed);
+    let entries: Vec<(u32, &str, &str)> = entries.iter().copied().filter(|&(_, word, _)| !plural(word)).collect();
+    for &(line, word, meaning) in &entries {
+        let col = u32::try_from(word.len()).map_or(u32::MAX, |w| w.saturating_add(3));
+        let pos = Pos { line, col };
+        let one_word = meaning.bytes().next().is_some_and(|b| b.is_ascii_lowercase())
+            && meaning.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
+        if one_word && crate::words::is_word(meaning) {
+            return Err(CompileError::new("synonym.word", pos, &[("word", word), ("other", meaning)]));
+        }
+        if let Some(&(other_line, other, _)) = entries.iter().find(|&&(_, w, m)| w != word && m == meaning) {
+            let other_line = other_line.to_string();
+            let vars = [("word", word), ("other", other), ("line", other_line.as_str()), ("meaning", meaning)];
+            return Err(CompileError::new("synonym.same", pos, &vars));
+        }
+        if let Some((other, lexicon)) = crate::words::lexicon_synonym(word, meaning) {
+            let vars = [("word", word), ("other", other), ("lexicon", lexicon), ("meaning", meaning)];
+            return Err(CompileError::new("synonym.lexicon", pos, &vars));
+        }
+    }
+    Ok(())
+}
+
+/// Each word of a glossary, in file order, against the glossaries of the
+/// packages checked before this one (SPEC.md section 12.3): `word_clash`
+/// where its meanings differ. Then its meanings are kept.
+fn clashes(entries: &[(u32, &str, &str)]) -> Result<()> {
+    let mut k = 0;
+    while let Some(&(line, word, _)) = entries.get(k) {
+        let meanings: Vec<String> =
+            entries.iter().skip(k).take_while(|&&(_, w, _)| w == word).map(|&(_, _, m)| m.to_string()).collect();
+        k += meanings.len();
+        if let Some((other, theirs)) = crate::words::clash(word, &meanings) {
+            let package = crate::words::package_name();
+            let vars = [
+                ("word", word),
+                ("package", package.as_str()),
+                ("other", other.as_str()),
+                ("meaning", &meanings.join("; ")),
+                ("other_meaning", &theirs.join("; ")),
+            ];
+            return Err(CompileError::new("word_clash", Pos { line, col: 1 }, &vars));
+        }
+        crate::words::add_glossary_meanings(word, meanings);
     }
     Ok(())
 }
@@ -454,6 +512,7 @@ impl Loader<'_> {
         }
         let building = first && self.building;
         let cfg = config(&dir, building, self.source).map_err(|e| Self::moved(rel, e))?;
+        crate::words::name_package(&cfg.name);
         glossary(&dir, self.source).map_err(|e| Self::moved(rel, e))?;
         if let Some(mut e) = crate::words::check(&cfg.name, cfg.name_pos) {
             e.path = Some("motl.toml".to_string());

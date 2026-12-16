@@ -2000,6 +2000,30 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "synonym.word",
+        message: r#"`${word}` is defined as `${other}`, which is a word already."#,
+        help: r#"Use `${other}` in names instead of `${word}`, and take this line out. If `${word}` means something more, say what in a few words."#,
+        names: false,
+    },
+    Template {
+        key: "synonym.same",
+        message: r#"`${word}` means the same as `${other}`, on line ${line}: "${meaning}"."#,
+        help: r#"Keep one of the two words, use it in names, and take the other's line out. If they differ, say how in their definitions."#,
+        names: false,
+    },
+    Template {
+        key: "synonym.lexicon",
+        message: r#"`${word}` means the same as `${other}` in the lexicon `${lexicon}`: "${meaning}"."#,
+        help: r#"Use `${other}` in names instead of `${word}`, and take this line out. If they differ, say how in the definition."#,
+        names: false,
+    },
+    Template {
+        key: "word_clash",
+        message: r#"`${word}` means "${meaning}" in `${package}`, but "${other_meaning}" in `${other}`."#,
+        help: r#"A word has one meaning in a program. Give `${word}` the same definitions in both glossaries, rename it in one of the two packages, or move it to a file in `lexicon/` that both list in `lexicons`."#,
+        names: false,
+    },
+    Template {
         key: "bad_config.uses",
         message: r#"`uses` must be a list of folders in quotes."#,
         help: r#"Name each package's folder from this one, like `uses = ["../front"]`. Each part of the path is a name or `..`, separated by `/`."#,
