@@ -1,0 +1,26 @@
+// expect: error exclusive_access 25:12
+// An array field is never a copied
+// part, so it can't go beside edit of
+// its root. A view of it is a pointer
+// in C, which would see the change.
+struct room
+ values: array 2 of i64
+ count: i64
+end struct
+
+// Changes now's values, then reads
+// before.
+function change_values
+  takes edit now: room,
+  view before: array 2 of i64
+ set now.values to fill(value: 5);
+ print_i64(value: before at 0);
+end function
+
+function main
+ mutable now: room =
+   make room(values: fill(value: 1),
+   count: 0);
+ change_values(edit now,
+   before: now.values);
+end function

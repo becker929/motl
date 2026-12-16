@@ -48,10 +48,12 @@ rust-check: rust
 # their synonym rule) and the tables built from them, the data files of the
 # compiler written in MotL (tools/selfhost_data.py), the grammar (LL(1),
 # and the same as SPEC.md's), the stored form of every program and document,
+# no call two deep in the compiler in MotL (tools/flatness.py --nested),
 # the reading-aloud test, the examples of The Mot Language Book
-# (tools/book.py), the language server (tools/lsp_check.py), and the
-# corpus two ways: compiled to C, and in the reference interpreter
-# (`motlc run`), which must agree.
+# (tools/book.py), the language server (tools/lsp_check.py), the stack
+# budgets of the compiler in MotL, each at most four times its need
+# (tools/stack_budgets.py), and the corpus two ways: compiled to C, and in
+# the reference interpreter (`motlc run`), which must agree.
 check-steps: rust-check
 	python3 -I tools/lexicon.py
 	python3 -I tools/test_lexicon.py
@@ -59,10 +61,12 @@ check-steps: rust-check
 	python3 -I tools/grammar.py
 	rust/target/release/motlc fmt --check corpus selfhost
 	rust/target/release/motlc fmt --check --markdown README.md SPEC.md targets/http_server/TUTORIAL.md
+	python3 -I tools/flatness.py --nested --check
 	python3 -I tools/read_aloud.py --check
 	python3 -I tools/book.py
 	python3 -I tools/lsp_check.py
 	python3 -I tools/test_build_cache.py
+	python3 -I tools/stack_budgets.py
 	python3 -I tools/run_corpus.py rust interp
 
 # motlfmt, the formatter written in MotL (selfhost/fmt), against motlc fmt:

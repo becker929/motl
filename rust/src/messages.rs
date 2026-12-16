@@ -2426,6 +2426,12 @@ pub const TEMPLATES: &[Template] = &[
         names: false,
     },
     Template {
+        key: "stack_budget.loose",
+        message: r#"The budget of ${budget} bytes is more than four times the ${need} bytes the deepest call path needs."#,
+        help: r#"Lower `stack_budget` in `motl.toml` to at most ${most}, so the budget still says how deep the program goes."#,
+        names: false,
+    },
+    Template {
         key: "internal_error",
         message: r#"The compiler found a bug in itself, at `${where}`."#,
         help: r#"This is a compiler bug, not a mistake in your program. Report it with the program that caused it."#,

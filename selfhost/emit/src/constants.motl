@@ -155,12 +155,13 @@ function put_variant
    place: found.first);
  writing.put(edit output, edit out,
    where, bytes: "UINT32_C(");
+ let name: u64 =
+   program.whole_token(source,
+   place: part.start);
  writing.put_number(edit output,
    edit out, where,
    value: operands.variant_place(source,
-   names, item,
-   name: program.whole_token(source,
-   place: part.start)));
+   names, item, name));
  writing.put(edit output, edit out,
    where, bytes: ")");
 end function

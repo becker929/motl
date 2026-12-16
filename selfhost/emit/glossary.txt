@@ -10,7 +10,7 @@ temps: the temporaries made in a function
 saved: kept to put back later
 escaped: written with a backslash in a string
 suffix: the end of a runtime call's name, naming its type
-pointer: a C address, for a value given by edit
+pointer: a C address, as for a value given by edit
 runtime: the C library MotL programs run with
 comparison: a test of two values, like less
 temp: a temporary, short for it in the C

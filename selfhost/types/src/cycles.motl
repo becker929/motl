@@ -457,12 +457,14 @@ function report_cycle
    named.node_of(source,
    owner: target.module,
    place: target.node);
+ let target_name: u64 =
+   named.token_in(source,
+   owner: target.module,
+   place: target_node.name);
  errors.put_run(source, edit error,
    name: "callee",
    run: program.bytes_at(source,
-   place: named.token_in(source,
-   owner: target.module,
-   place: target_node.name)));
+   place: target_name));
  errors.stop_at(source, edit error,
    key: "recursion.cycle",
    place: name.start) otherwise fail;

@@ -127,7 +127,7 @@ error: stack_budget at shapes: The deepest call path needs 17248 bytes of stack,
 
 So a MotL program can't run out of stack. Each thread of a `together` is checked the same way. This is one reason recursion needs a limit: without one, no budget could cover it.
 
-A budget should also be close to the need. A loose budget hides growth until it's too late.
+A budget should also be close to the need. A loose budget hides growth until it's too late. MotL holds its own code to this. `make check` fails any budget of the compiler in MotL over four times its need. The checker of the target programs does too.
 
 ## What you've seen
 

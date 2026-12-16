@@ -2,6 +2,7 @@
 // modules read, then the table of what
 // each name means or the first error,
 // as motlc names prints them.
+use front.nodes;
 use front.report;
 use helpers.words;
 use config;
@@ -110,13 +111,13 @@ public function check_modules
    list_create(edit memory);
  mutable use_waiting: list of u64 =
    list_create(edit memory);
- mutable use_nodes: list of u64 =
+ mutable use_nodes: list of nodes.node_id =
    list_create(edit memory);
  mutable cycle_seen: list of bool =
    list_create(edit memory);
  mutable cycle_waiting: list of u64 =
    list_create(edit memory);
- mutable cycle_nodes: list of u64 =
+ mutable cycle_nodes: list of nodes.node_id =
    list_create(edit memory);
  // The emitter's operands for the
  // arguments of calls (emit.operands,
@@ -147,6 +148,8 @@ public function check_modules
    list_create(edit memory);
  mutable task_text: list of u8 =
    list_create(edit memory);
+ let flag_wanted: bool =
+   or(is_check_flag(), is_c_flag());
  mutable source: program.source_part =
    make program.source_part(
    text: read.text, tokens: read.tokens,
@@ -157,8 +160,7 @@ public function check_modules
    module_count: read.module_count,
    single: read.single, data: read.data,
    data_text: read.data_text,
-   main_wanted: and(
-   or(is_check_flag(), is_c_flag()),
+   main_wanted: and(flag_wanted,
    runs(read)), module: 0);
  mutable names: program.name_part =
    make program.name_part(edit items,

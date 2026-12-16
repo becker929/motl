@@ -1301,8 +1301,9 @@ function callee_of
  let local: optional u64 =
    locals.visible(source, names,
    name: root);
- if and(one_part,
-   not(is_some(value: local))) then
+ let has_local: bool =
+   is_some(value: local);
+ if and(one_part, not(has_local)) then
   let target: u64 =
     named.used_module(source, names,
     name: root) otherwise

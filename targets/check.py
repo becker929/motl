@@ -8,6 +8,8 @@ wav_tools, render, effects, realtime, engine or song.
 PACKAGE_DIR is your MotL package for it (with motl.toml). The checker
 builds it with the driver, copies the fixtures into a fresh directory, runs
 the program there, and compares what it did with what the README asks for.
+A `stack_budget` more than four times the stack the program needs fails
+too: a budget near the need still says how deep the program goes.
 
 `all` checks each target that has a package of its name in WORKSPACE_DIR.
 Both forms use the Rust compiler unless --compiler names another, or `all`
@@ -819,6 +821,12 @@ def check_package(name, pkg, compilers):
             status = 1
             continue
         status |= check_one(name, r['exe'])
+        # a budget near the need (DECISIONS v0.13, "Loose stack budgets")
+        loose = motl.loose_budget(pkg, r['stack'])
+        if loose:
+            print(loose.rstrip('\n'))
+            print('FAIL: the stack budget is more than %d times what the program needs.' % motl.LOOSE)
+            status = 1
         sys.stdout.flush()
     return status
 

@@ -17,9 +17,11 @@ You'll meet most of MotL v0.2 on the way: handles, error unions, optionals, slic
 ```toml
 name = "http_server"
 kind = "program"
-stack_budget = 262144
+stack_budget = 65536
 lexicons = ["net", "parse", "time"]
 ```
+
+`stack_budget` is the stack your server may use, in bytes. The build adds up the deepest path of calls and fails if it needs more. Above 64 KiB, check targets fails too if the budget is more than four times what the server needs. The server needs about 32 KiB.
 
 `lexicons` lets your names use words beyond the core ones: `net` for words like `request`, `response` and `server`, `parse` for `parse`, and `time` for `deadline` in step 8. Every name in MotL is made of words from the files in `lexicon/`. If you need a word that isn't there, define it in a `glossary.txt` next to `motl.toml`, one `word: what it means` per line.
 

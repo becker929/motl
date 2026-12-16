@@ -2231,7 +2231,7 @@ H: Real-time code takes a fixed time for each block, and a trap on the audio thr
 
 ## 8. Driver errors
 
-The driver (SPEC.md section 15) prints the same two lines. `WHERE` is the emitted file's line for `emitted_c_rejected`, and the program path for `stack_budget`.
+The driver (SPEC.md section 15) prints the same two lines. `WHERE` is the emitted file's line for `emitted_c_rejected`, and the program path for `stack_budget`. `stack_budget.loose` is not the driver's: the project's own checks print it, with the path of `motl.toml`.
 
 ```
 [emitted_c_rejected]
@@ -2252,6 +2252,11 @@ H: This is a compiler bug: every function in a cycle says `recurses`, and its C 
 [stack_budget.dynamic]
 M: `${fn}` has a stack frame whose size isn't fixed.
 H: This is a compiler bug: MotL's C never has variable-sized frames. Report it.
+
+[stack_budget.loose]
+# Not from the driver: make check (tools/stack_budgets.py) and targets/check.py, at motl.toml. ${need} is the largest total; ${budget} the budget; ${most} four times the need. A budget of 65536 or less is never loose.
+M: The budget of ${budget} bytes is more than four times the ${need} bytes the deepest call path needs.
+H: Lower `stack_budget` in `motl.toml` to at most ${most}, so the budget still says how deep the program goes.
 ```
 
 ## 9. Compiler bugs

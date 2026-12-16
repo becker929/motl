@@ -400,15 +400,17 @@ function put_c_byte
  end if
  put_byte(edit output, edit out, where,
    letter: '\\');
+ let first: u8 =
+   bit_and(shift_right(letter, 6), 7);
  put_byte(edit output, edit out, where,
-   letter: add('0',
-   bit_and(shift_right(letter, 6), 7)));
+   letter: add('0', first));
+ let second: u8 =
+   bit_and(shift_right(letter, 3), 7);
  put_byte(edit output, edit out, where,
-   letter: add('0',
-   bit_and(shift_right(letter, 3), 7)));
+   letter: add('0', second));
+ let third: u8 = bit_and(letter, 7);
  put_byte(edit output, edit out, where,
-   letter: add('0',
-   bit_and(letter, 7)));
+   letter: add('0', third));
 end function
 
 // The escape whose letter is at place
@@ -493,29 +495,31 @@ function put_point
   return 1;
  end if
  if less(point, 2_048) then
+  let first: u64 =
+    bit_or(192, shift_right(point, 6));
   put_c_byte(edit output, edit out,
     where,
-    letter: truncate bit_or(192,
-    shift_right(point, 6)) to u8);
+    letter: truncate first to u8);
   put_tail(edit output, edit out, where,
     point, shift: 0);
   return 2;
  end if
  if less(point, 65_536) then
+  let first: u64 =
+    bit_or(224, shift_right(point, 12));
   put_c_byte(edit output, edit out,
     where,
-    letter: truncate bit_or(224,
-    shift_right(point, 12)) to u8);
+    letter: truncate first to u8);
   put_tail(edit output, edit out, where,
     point, shift: 6);
   put_tail(edit output, edit out, where,
     point, shift: 0);
   return 3;
  end if
+ let first: u64 =
+   bit_or(240, shift_right(point, 18));
  put_c_byte(edit output, edit out,
-   where,
-   letter: truncate bit_or(240,
-   shift_right(point, 18)) to u8);
+   where, letter: truncate first to u8);
  put_tail(edit output, edit out, where,
    point, shift: 12);
  put_tail(edit output, edit out, where,
@@ -531,11 +535,13 @@ function put_tail
   takes edit output: program.output_part,
   edit out: emitter, view where: part,
   view point: u64, view shift: u64
+ let bits: u64 =
+   bit_and(shift_right(point, shift),
+   63);
  put_c_byte(edit output, edit out,
    where,
    letter: truncate bit_or(128,
-   bit_and(shift_right(point, shift),
-   63)) to u8);
+   bits) to u8);
 end function
 
 // Prints part as it is.
@@ -647,9 +653,9 @@ end function
 function shrink
   takes edit output: program.output_part,
   view where: part, view count: u64
+ let size: u64 = used(output, where);
  cut_to(edit output, where,
-   size: subtract(used(output, where),
-   count));
+   size: subtract(size, count));
 end function
 
 // In a package, `/` unless the path

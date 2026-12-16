@@ -100,14 +100,15 @@ public function check_held
      edit types, edit error, node,
      found);
   end if
+  let taken: bool =
+    equal(held, value_place.taken);
+  let named_held: bool =
+    or(equal(held, value_place.viewed),
+    equal(held, value_place.declared));
   check_made(source, names, edit types,
     edit error, found,
-    top_held: or(
-    or(equal(held, value_place.viewed),
-    equal(held, value_place.declared)),
-    equal(held, value_place.taken)),
-    taken: equal(held,
-    value_place.taken));
+    top_held: or(named_held, taken),
+    taken);
   check_listed(source, edit error,
     found,
     in_list: equal(held,
@@ -359,11 +360,13 @@ function check_variant
    names, edit types, place: item));
  errors.put_byte(edit error,
    letter: '.');
+ let part_name: u64 =
+   program.whole_token(source,
+   place: part.start);
  errors.put_run_bytes(source,
    edit error,
    run: program.bytes_at(source,
-   place: program.whole_token(source,
-   place: part.start)));
+   place: part_name));
  errors.end_value(edit error);
  errors.begin_value(edit error,
    name: "fields");
@@ -380,12 +383,14 @@ function check_variant
      bytes: ", ");
   end if
   set first_field to false;
+  let field_name: u64 =
+    named.token_in(source,
+    owner: owner.module,
+    place: here.name);
   errors.put_run_bytes(source,
     edit error,
     run: program.bytes_at(source,
-    place: named.token_in(source,
-    owner: owner.module,
-    place: here.name)));
+    place: field_name));
   errors.put_bytes(edit error,
     bytes: ": ");
   type_text.put_type(source, names,
@@ -704,11 +709,11 @@ function check_call
   view found: nodes.node,
   view top: bool, view role: value_role,
   view handled: bool
- let alone: bool =
-   and(top,
+ let alone_role: bool =
    or(equal(role, value_role.alone),
    equal(role,
-   value_role.together_call)));
+   value_role.together_call));
+ let alone: bool = and(top, alone_role);
  let callee: nodes.node =
    program.node_of(source,
    place: found.first);
@@ -874,10 +879,10 @@ function check_realtime
   view names: program.name_part,
   edit error: program.error_part,
   view callee: nodes.node
- if not(
-   is_realtime(source,
-   unit: named.item_node(source, names,
-   place: names.item))) then
+ let unit: nodes.node =
+   named.item_node(source, names,
+   place: names.item);
+ if not(is_realtime(source, unit)) then
   return;
  end if
  let item: u64 =
@@ -920,12 +925,13 @@ function check_built_in_realtime
    run) then
   return;
  end if
- if or(
+ let regions: bool =
    or(
    starts_with(source, run,
    word: "region_"),
    starts_with(source, run,
-   word: "queue_")),
+   word: "queue_"));
+ if or(regions,
    starts_with(source, run,
    word: "list_")) then
   report_call(source, edit error,
@@ -1057,11 +1063,12 @@ public function is_resolved
     nodes.no_node) then
    return false;
   end if
+  let name: u64 =
+    program.whole_token(source,
+    place: part.start);
   return is_function(names,
     item: named.item_named(source,
-    names, owner: target,
-    name: program.whole_token(source,
-    place: part.start)));
+    names, owner: target, name));
  end if
  let item: u64 =
    named.own_item(source, names,

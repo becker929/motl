@@ -419,7 +419,7 @@ function calls_in
     subtract(
     list_length(
     items: output.use_nodes), 1);
-  let place: u64 =
+  let place: nodes.node_id =
     output.use_nodes at top otherwise
    trap(
      reason: "the nodes to visit have no top");
@@ -428,10 +428,9 @@ function calls_in
     edit items: output.use_nodes,
     length: top);
   if not_equal(place,
-    convert nodes.no_node to u64) then
+    nodes.no_node) then
    let here: nodes.node =
-     program.node_of(source,
-     place: truncate place to nodes.node_id);
+     program.node_of(source, place);
    push_node(edit output,
      node: here.next);
    push_node(edit output,
@@ -450,7 +449,7 @@ function push_node
   takes edit output: program.output_part,
   view node: nodes.node_id
  list_add(edit items: output.use_nodes,
-   value: convert node to u64) otherwise
+   value: node) otherwise
   trap(
     reason: "no memory for the nodes to visit");
  end otherwise
@@ -598,7 +597,8 @@ function put_prototype
 end function
 
 // A parameter: its C type, a pointer
-// for `edit` or a list, and its name.
+// for `edit`, a list or a view passed
+// by pointer, and its name.
 function put_parameter
   takes view source: program.source_part,
   view names: program.name_part,
@@ -630,6 +630,17 @@ function put_parameter
  let listed: bool =
    store.is_form(types, type,
    form: program.type_form.list_form);
+ // A list is always in place, and a
+ // view of a struct, an array, an
+ // optional or a choice with data too:
+ // fixed for `view` (SPEC.md section
+ // 14.2).
+ let view_pointer: bool =
+   and(not(changes),
+   c_types.view_pointer(source, names,
+   types, type));
+ let pointer: bool =
+   or(listed, view_pointer);
  if and(changes, is_slice) then
   c_types.put_slice_type(source, names,
     edit types, edit output, edit out,
@@ -637,9 +648,7 @@ function put_parameter
     element: store.element_of(types,
     type), changing: true, spot: name);
  else
-  // A list is always in place, fixed
-  // for `view` (SPEC.md section 14.2).
-  if and(listed, not(changes)) then
+  if and(pointer, not(changes)) then
    writing.put(edit output, edit out,
      where, bytes: "const ");
   end if
@@ -647,8 +656,9 @@ function put_parameter
     edit types, edit output, edit out,
     where, type, spot: name);
  end if
- if or(and(changes, not(is_slice)),
-   listed) then
+ let changed_place: bool =
+   and(changes, not(is_slice));
+ if or(changed_place, pointer) then
   writing.put(edit output, edit out,
     where, bytes: " *");
  else
@@ -765,10 +775,10 @@ function put_function
  bodies.put_block(edit source, names,
    edit types, edit output, edit out,
    found: body);
+ let ends_leaving: bool =
+   bodies.ends_in_leaving(source, body);
  if and(or(gives, header.has_failure),
-   not(
-   bodies.ends_in_leaving(source,
-   body))) then
+   not(ends_leaving)) then
   set out.line to writing.line_of(
     source,
     place: program.whole_token(source,
@@ -777,9 +787,9 @@ function put_function
   let ends: bool =
     bodies.block_ends(source,
     block: body);
-  if and(
-    and(header.has_failure, not(gives)),
-    not(ends)) then
+  let only_fails: bool =
+    and(header.has_failure, not(gives));
+  if and(only_fails, not(ends)) then
    bodies.put_text_line(source,
      edit output, edit out,
      text: "return 0;");

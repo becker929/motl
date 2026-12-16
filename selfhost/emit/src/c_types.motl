@@ -14,6 +14,7 @@ use front.nodes;
 use names.named;
 use names.program;
 use types.store;
+use types.values;
 use types.written;
 use naming;
 use writing;
@@ -433,6 +434,107 @@ public function is_own_struct
    program.none_here));
 end function
 
+// Whether a `view` parameter of type
+// is a pointer to `const` in C: a
+// struct, an array, an optional or a
+// choice with data (SPEC.md section
+// 14.2).
+public function view_pointer
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
+  view type: u64 returns bool
+ match store.form_of(types, type)
+  when program.type_form.struct_form,
+    program.type_form.array_form,
+    program.type_form.optional_form then
+   return true;
+  when program.type_form.choice_form
+    then
+   return has_data(source, names, types,
+     type);
+  else
+ end match
+ return false;
+end function
+
+// Whether the local declared at whole
+// token declared is a parameter reached
+// through a pointer in C: an `edit` one
+// that isn't a slice, a list, or a
+// `view` one passed by pointer.
+public function is_pointer
+  takes view source: program.source_part,
+  view names: program.name_part,
+  view types: program.type_part,
+  view declared: u64 returns bool
+ if equal(declared, 0) then
+  return false;
+ end if
+ let before: lexer.token =
+   program.token_at(source,
+   place: subtract(declared, 1));
+ let keyword: bool =
+   equal(before.kind,
+   lexer.token_kind.keyword);
+ if not(keyword) then
+  return false;
+ end if
+ let type: u64 =
+   values.local_or_unknown(source,
+   types, name: declared);
+ if equal(before.word,
+   lexer.keyword.view_word) then
+  if store.is_form(types, type,
+    form: program.type_form.list_form)
+    then
+   return true;
+  end if
+  return view_pointer(source, names,
+    types, type);
+ end if
+ if not_equal(before.word,
+   lexer.keyword.edit_word) then
+  return false;
+ end if
+ return not(
+   store.is_form(types, type,
+   form: program.type_form.slice_form));
+end function
+
+// Whether the local named at whole
+// token name is a `mutable` or an
+// `edit` or `sink` parameter, which a
+// call may change.
+public function is_changing
+  takes view source: program.source_part,
+  view types: program.type_part,
+  view name: u64 returns bool
+ let declared: u64 =
+   values.local_name(source, types,
+   name) otherwise
+  return false;
+ end otherwise
+ if equal(declared, 0) then
+  return false;
+ end if
+ let before: lexer.token =
+   program.token_at(source,
+   place: subtract(declared, 1));
+ if not_equal(before.kind,
+   lexer.token_kind.keyword) then
+  return false;
+ end if
+ match before.word
+  when lexer.keyword.mutable_word,
+    lexer.keyword.edit_word,
+    lexer.keyword.sink_word then
+   return true;
+  else
+ end match
+ return false;
+end function
+
 // Whether a choice has a variant with
 // data, which makes it a C struct.
 public function has_data
@@ -683,12 +785,14 @@ function define_struct
   end if
   writing.put(edit output, edit out,
     where, bytes: "v_");
+  let name: u64 =
+    named.token_in(source,
+    owner: start.first,
+    place: found.name);
   writing.put_run(source, edit output,
     edit out, where,
     run: program.bytes_at(source,
-    place: named.token_in(source,
-    owner: start.first,
-    place: found.name)));
+    place: name));
   writing.put(edit output, edit out,
     where, bytes: ";");
   set field to found.next;
@@ -703,11 +807,12 @@ public function is_edit_field
   takes view source: program.source_part,
   view owner: u64,
   view found: nodes.node returns bool
+ let name: u64 =
+   named.token_in(source, owner,
+   place: found.name);
  let first: lexer.token =
    program.token_at(source,
-   place: subtract(
-   named.token_in(source, owner,
-   place: found.name), 1));
+   place: subtract(name, 1));
  return and(
    equal(first.kind,
    lexer.token_kind.keyword),
@@ -978,12 +1083,14 @@ function define_choice
      where, type: data, spot);
    writing.put(edit output, edit out,
      where, bytes: " d_");
+   let name: u64 =
+     named.token_in(source,
+     owner: found.module,
+     place: here.name);
    writing.put_run(source, edit output,
      edit out, where,
      run: program.bytes_at(source,
-     place: named.token_in(source,
-     owner: found.module,
-     place: here.name)));
+     place: name));
    writing.put(edit output, edit out,
      where, bytes: ";");
   end if
@@ -1019,12 +1126,14 @@ function put_data_name
    item: found.item);
  writing.put(edit output, edit out,
    where, bytes: "_0");
+ let name: u64 =
+   named.token_in(source,
+   owner: owner.module,
+   place: variant.name);
  writing.put_run(source, edit output,
    edit out, where,
    run: program.bytes_at(source,
-   place: named.token_in(source,
-   owner: owner.module,
-   place: variant.name)));
+   place: name));
 end function
 
 // The C name of a struct or of a

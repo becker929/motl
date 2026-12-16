@@ -94,6 +94,8 @@ struct LocalE {
     /// A slice whose C struct has a non-const pointer (an edit slice
     /// parameter).
     mutable_slice: bool,
+    /// A `mutable` or an `edit` parameter: a call may change it.
+    changes: bool,
 }
 
 struct Em<'a> {
@@ -882,9 +884,10 @@ impl<'a> Em<'a> {
         let prefix = self.entry(&p.modules, info.module).map_or("", |md| md.c_prefix.as_str());
         let name = format!("{prefix}{}", info.name);
         let mut cargs = Vec::new();
+        let changed = changed_roots(args);
         for (k, (arg, (mode, _, pty))) in args.iter().zip(&info.params).enumerate() {
             let later = args.iter().skip(k + 1).any(|a| contains_call(&a.expr));
-            cargs.push(self.arg(arg, *mode, pty, later));
+            cargs.push(self.arg(arg, *mode, pty, later, &changed));
         }
         // the depth of the call in its cycle (SPEC.md section 14.2)
         if info.cycle.is_some() {
@@ -893,18 +896,63 @@ impl<'a> Em<'a> {
         self.finish_call(&name, cargs, &info.result, info.fails)
     }
 
-    fn arg(&mut self, arg: &Arg, mode: Mode, pty: &Type, later_call: bool) -> String {
+    /// An argument as the callee's parameter takes it. `changed` holds
+    /// the roots of the call's `edit` and `sink` arguments, or of the
+    /// whole `together` block's.
+    fn arg(&mut self, arg: &Arg, mode: Mode, pty: &Type, later_call: bool, changed: &[&str]) -> String {
         match (mode, pty) {
             // the list itself, in place (SPEC.md section 9.11)
             (_, Type::List(_)) => format!("&{}", self.expr(&arg.expr)),
             (Mode::View, Type::Slice(_)) => self.slice_arg(&arg.expr, false),
             (Mode::Edit, Type::Slice(_)) => self.slice_arg(&arg.expr, true),
             (Mode::Edit, _) => format!("&{}", self.expr(&arg.expr)),
+            (Mode::View, _) if self.by_pointer(pty) => self.view_arg(arg, pty, later_call, changed),
             (Mode::View | Mode::Sink, _) => {
                 let v = self.expr(&arg.expr);
                 self.snapshot(v, &arg.expr, later_call)
             }
         }
+    }
+
+    /// Whether a `view` parameter of type `t` is a pointer to `const`:
+    /// a struct, an array, an optional or a choice with data (SPEC.md
+    /// section 14.2).
+    fn by_pointer(&self, t: &Type) -> bool {
+        matches!(t, Type::Struct(_) | Type::Array(..) | Type::Optional(_)) || self.data_choice(t)
+    }
+
+    /// A `view` argument passed by pointer: the address of its place, or
+    /// of a copy where the place could change before the callee returns.
+    /// A path is copied when it is a part of a variable that another
+    /// argument may change (a copied part, SPEC.md section 7.2), or when
+    /// a later argument makes a call and its root is a `mutable` or an
+    /// `edit` parameter, which the call could change. Any other value
+    /// goes in a temporary.
+    fn view_arg(&mut self, arg: &Arg, pty: &Type, later_call: bool, changed: &[&str]) -> String {
+        let v = self.expr(&arg.expr);
+        let v = match &arg.expr.kind {
+            ExprKind::Path(p) => {
+                let shared = !p.parts.is_empty() && changed.contains(&p.root.as_str());
+                let changes = self.locals.get(&p.root).is_some_and(|l| l.changes);
+                if (later_call && changes) || shared {
+                    let c = self.cty(pty);
+                    self.temp(&c, &v)
+                } else {
+                    v
+                }
+            }
+            ExprKind::Int(_)
+            | ExprKind::Float
+            | ExprKind::Str(_)
+            | ExprKind::Bool(_)
+            | ExprKind::None
+            | ExprKind::Some(_)
+            | ExprKind::Convert { .. }
+            | ExprKind::Array(_)
+            | ExprKind::Call { .. }
+            | ExprKind::Struct { .. } => self.as_temp(pty, v),
+        };
+        format!("&{v}")
     }
 
     fn finish_call(&mut self, name: &str, mut cargs: Vec<String>, result: &Type, fails: Option<usize>) -> (String, Option<String>) {
@@ -1561,11 +1609,11 @@ impl<'a> Em<'a> {
                     Some((fail, t)) => {
                         let c = self.cty(&t);
                         self.line(&format!("{c} v_{name} = {fail};"));
-                        self.locals.insert(name.clone(), LocalE { ty: t, ptr: false, mutable_slice: false });
+                        self.locals.insert(name.clone(), LocalE { ty: t, ptr: false, mutable_slice: false, changes: false });
                     }
                     None => {
                         self.line(&format!("uint32_t v_{name} = motl_sub_u32({code}, UINT32_C(1));"));
-                        self.locals.insert(name.clone(), LocalE { ty: Type::Enum(0), ptr: false, mutable_slice: false });
+                        self.locals.insert(name.clone(), LocalE { ty: Type::Enum(0), ptr: false, mutable_slice: false, changes: false });
                     }
                 }
             }
@@ -1594,7 +1642,7 @@ impl<'a> Em<'a> {
                     let c = self.slice_cty(&e, false);
                     let value = self.slice_arg(init, false);
                     self.line(&format!("{c} v_{name} = {value};"));
-                    self.locals.insert(name.clone(), LocalE { ty: t, ptr: false, mutable_slice: false });
+                    self.locals.insert(name.clone(), LocalE { ty: t, ptr: false, mutable_slice: false, changes: false });
                     return;
                 }
                 // a slice from a region: its elements can change
@@ -1605,7 +1653,7 @@ impl<'a> Em<'a> {
                 };
                 let value = self.handled_value(s, init, otherwise.as_ref());
                 self.line(&format!("{c} v_{name} = {value};"));
-                self.locals.insert(name.clone(), LocalE { ty: t, ptr: false, mutable_slice });
+                self.locals.insert(name.clone(), LocalE { ty: t, ptr: false, mutable_slice, changes: *mutable });
             }
             StatementKind::Assign { target, value, otherwise, .. } => {
                 // The target first, then the value (SPEC.md section 8.3).
@@ -1657,7 +1705,7 @@ impl<'a> Em<'a> {
                 self.line(&format!("{c} v_{name} = {base}[{next}];"));
                 self.line(&format!("{next} = {next} + 1;"));
                 self.indent -= 1;
-                self.locals.insert(name.clone(), LocalE { ty: t, ptr: false, mutable_slice: false });
+                self.locals.insert(name.clone(), LocalE { ty: t, ptr: false, mutable_slice: false, changes: false });
                 self.block(body);
                 self.line = s.pos.line;
                 self.line("}");
@@ -1678,7 +1726,7 @@ impl<'a> Em<'a> {
                 let one = int_c(1, t.int().unwrap_or(IntK::I64));
                 self.line(&format!("{next} = motl_add_{}({next}, {one});", t.suffix()));
                 self.indent -= 1;
-                self.locals.insert(name.clone(), LocalE { ty: t, ptr: false, mutable_slice: false });
+                self.locals.insert(name.clone(), LocalE { ty: t, ptr: false, mutable_slice: false, changes: false });
                 self.block(body);
                 self.line = s.pos.line;
                 self.line("}");
@@ -1743,6 +1791,15 @@ impl<'a> Em<'a> {
         let p = self.p;
         let line = self.line;
         let mut entries = Vec::new();
+        // a copied part (SPEC.md section 8.7) is copied for any call's edit
+        let mut changed = Vec::new();
+        for s in &calls.statements {
+            if let StatementKind::Call { call, .. } = &s.kind {
+                if let ExprKind::Call { args, .. } = &call.kind {
+                    changed.extend(changed_roots(args));
+                }
+            }
+        }
         for s in &calls.statements {
             self.line = s.pos.line;
             let StatementKind::Call { call, .. } = &s.kind else {
@@ -1761,15 +1818,17 @@ impl<'a> Em<'a> {
             for (k, (arg, (mode, name, pty))) in args.iter().zip(&info.params).enumerate() {
                 let c = match (mode, pty) {
                     (Mode::Edit, Type::Slice(e)) => self.slice_cty(e, true),
-                    // a list goes in place, as to the function itself
+                    // a list, and a view the function takes by pointer, go
+                    // as to the function itself
                     (Mode::View, Type::List(_)) => format!("const {} *", self.cty(pty)),
+                    (Mode::View, _) if self.by_pointer(pty) => format!("const {} *", self.cty(pty)),
                     (Mode::Edit, _) => format!("{} *", self.cty(pty)),
                     (Mode::View | Mode::Sink, _) => self.cty(pty),
                 };
                 let sep = if c.ends_with('*') { "" } else { " " };
                 fields.push(format!("{c}{sep}v_{name};"));
                 let later = args.iter().skip(k + 1).any(|a| contains_call(&a.expr));
-                values.push(self.arg(arg, *mode, pty, later));
+                values.push(self.arg(arg, *mode, pty, later, &changed));
             }
             self.tasks += 1;
             let n = self.tasks;
@@ -1927,7 +1986,7 @@ impl<'a> Em<'a> {
         self.indent += 1;
         self.line(&format!("{c} v_{name} = {v}.d_{variant};"));
         self.indent -= 1;
-        self.locals.insert(name.clone(), LocalE { ty: t, ptr: false, mutable_slice: false });
+        self.locals.insert(name.clone(), LocalE { ty: t, ptr: false, mutable_slice: false, changes: false });
     }
 
     /// A block's statements at the current indentation, in braces.
@@ -1974,6 +2033,7 @@ impl<'a> Em<'a> {
             let c = match (mode, t) {
                 (Mode::Edit, Type::Slice(e)) => self.slice_cty(e, true),
                 (Mode::View, Type::List(_)) => format!("const {} *", self.cty(t)),
+                (Mode::View, _) if self.by_pointer(t) => format!("const {} *", self.cty(t)),
                 (Mode::Edit, _) => format!("{} *", self.cty(t)),
                 (Mode::View | Mode::Sink, _) => self.cty(t),
             };
@@ -2009,9 +2069,12 @@ impl<'a> Em<'a> {
         self.fail_of.clear();
         self.locals.clear();
         for (mode, name, t) in &info.params {
-            let ptr = (*mode == Mode::Edit && !matches!(t, Type::Slice(_))) || matches!(t, Type::List(_));
+            let ptr = (*mode == Mode::Edit && !matches!(t, Type::Slice(_)))
+                || matches!(t, Type::List(_))
+                || (*mode == Mode::View && self.by_pointer(t));
             let mutable_slice = *mode == Mode::Edit && matches!(t, Type::Slice(_));
-            self.locals.insert(name.clone(), LocalE { ty: t.clone(), ptr, mutable_slice });
+            let changes = *mode != Mode::View;
+            self.locals.insert(name.clone(), LocalE { ty: t.clone(), ptr, mutable_slice, changes });
         }
         self.fails = info.fails.is_some();
         self.fail_data = info.fails.map(Type::Enum).is_some_and(|t| self.data_choice(&t));
@@ -2199,6 +2262,14 @@ fn c_string_path(path: &str) -> String {
     }
     s.push('"');
     s
+}
+
+/// The roots of the `edit` and `sink` arguments of a call.
+fn changed_roots(args: &[Arg]) -> Vec<&str> {
+    args.iter()
+        .filter(|a| a.mode != Mode::View)
+        .filter_map(|a| if let ExprKind::Path(p) = &a.expr.kind { Some(p.root.as_str()) } else { None })
+        .collect()
 }
 
 fn contains_call(e: &Expr) -> bool {

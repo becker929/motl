@@ -11,6 +11,7 @@ use helpers.words;
 use names.language;
 use names.named;
 use names.program;
+use types.calls;
 use types.forms;
 use types.store;
 use types.values;
@@ -414,7 +415,9 @@ public function put_integer_in
  let wide: bool =
    or(equal(place, 3), equal(place, 2));
  if not(wide) then
-  if and(and(negative, equal(place, 1)),
+  let short_negative: bool =
+    and(negative, equal(place, 1));
+  if and(short_negative,
     equal(value, 32_768)) then
    writing.put(edit output, edit out,
      where, bytes: "(-32767 - 1)");
@@ -504,10 +507,11 @@ function is_negative_literal
    nodes.no_node) then
   return false;
  end if
+ let name: u64 =
+   program.whole_token(source,
+   place: callee.start);
  if not(
-   word_is(source,
-   place: program.whole_token(source,
-   place: callee.start),
+   word_is(source, place: name,
    word: "negate")) then
   return false;
  end if
@@ -667,8 +671,8 @@ public function place_of
    kind: program.operand_kind.local_operand,
    count: 0, place: spot,
    type: root_type);
- if naming.is_pointer(source, types,
-   declared) then
+ if c_types.is_pointer(source, names,
+   types, declared) then
   set now to make program.operand(
     kind: program.operand_kind.pointer_operand,
     count: 0, place: spot,
@@ -739,11 +743,12 @@ function index_of
    where: writing.part.body_part,
    bytes: ", ");
  if is_array then
+  let size: u64 =
+    store.size_of(types,
+    type: base.type);
   put_operand(source, types,
     edit output, edit out,
-    found: count_of(
-    count: store.size_of(types,
-    type: base.type)));
+    found: count_of(count: size));
  else
   put_operand(source, types,
     edit output, edit out, found: base);
@@ -924,11 +929,12 @@ function range_parts
    where: writing.part.body_part,
    bytes: ", ");
  if is_array then
+  let size: u64 =
+    store.size_of(types,
+    type: base.type);
   put_operand(source, types,
     edit output, edit out,
-    found: count_of(
-    count: store.size_of(types,
-    type: base.type)));
+    found: count_of(count: size));
  else
   put_operand(source, types,
     edit output, edit out, found: base);
@@ -998,14 +1004,16 @@ public function slice_argument
    type_at(source, types, node);
  let element: u64 =
    store.element_of(types, type);
+ let bare_path: bool =
+   and(
+   equal(found.kind,
+   nodes.node_kind.path),
+   equal(found.first, nodes.no_node));
  let whole: bool =
    and(
    store.is_form(types, type,
    form: program.type_form.slice_form),
-   and(
-   equal(found.kind,
-   nodes.node_kind.path),
-   equal(found.first, nodes.no_node)));
+   bare_path);
  if whole then
   let local: optional u64 =
     values.local_name(source, types,
@@ -1710,8 +1718,7 @@ function runtime_call
     entries);
   end_statement(edit output, edit out);
   set out.code to code.count;
-  set out.code_type to store.built_in_choice(
-    index: failing);
+  set out.code_type to failing;
   return value;
  end if
  if equal(result, store.void_type) then
@@ -1911,13 +1918,13 @@ function filled
    edit output, edit out,
    type: store.u64_type,
    value: count_of(count: 0), spot);
+ let size: u64 =
+   store.size_of(types, type);
  let limit: program.operand =
    temp_of(source, names, edit types,
    edit output, edit out,
    type: store.u64_type,
-   value: count_of(
-   count: store.size_of(types, type)),
-   spot);
+   value: count_of(count: size), spot);
  put_fixed_line(source, edit output,
    edit out, text: "while (1) {");
  set out.indent to add(out.indent, 1);
@@ -2040,12 +2047,13 @@ function is_zero
    let callee: nodes.node =
      program.node_of(source,
      place: found.first);
+   let name: u64 =
+     program.whole_token(source,
+     place: callee.start);
    let fills: bool =
      and(
      equal(callee.first, nodes.no_node),
-     word_is(source,
-     place: program.whole_token(source,
-     place: callee.start),
+     word_is(source, place: name,
      word: "fill"));
    if not(fills) then
     return false;
@@ -2271,27 +2279,30 @@ function printing
   end_call(edit output, edit out);
   return nothing();
  end if
- let simple: bool =
-   or(
+ let integer_print: bool =
    or(
    word_is(source, place: spot,
    word: "print_i64"),
    word_is(source, place: spot,
-   word: "print_u64")),
-   or(
+   word: "print_u64"));
+ let other_print: bool =
    or(
    word_is(source, place: spot,
    word: "print_bool"),
    word_is(source, place: spot,
-   word: "exit")),
-   or(
+   word: "exit"));
+ let float_print: bool =
    or(
    word_is(source, place: spot,
    word: "print_f32"),
    word_is(source, place: spot,
-   word: "print_f64")),
+   word: "print_f64"));
+ let sleeps: bool =
    word_is(source, place: spot,
-   word: "sleep_milliseconds"))));
+   word: "sleep_milliseconds");
+ let simple: bool =
+   or(or(integer_print, other_print),
+   or(float_print, sleeps));
  if not(simple) then
   fail writing.gap.call_gap;
  end if
@@ -2417,7 +2428,9 @@ function user_call
     found: here,
     later_call: has_call_after(source,
     first: here.next), mode,
-    parameter_type);
+    parameter_type,
+    changed: root_changed(source,
+    found: here, first: callee.next));
   set entries to with_value(edit output,
     edit out, entries, value, spot);
   set argument to here.next;
@@ -2542,8 +2555,11 @@ end function
 // An argument by its parameter's mode
 // and type: a slice as the struct the
 // function takes, by `edit` or as a
-// list the address of its place, else
-// its value.
+// list the address of its place, a
+// view passed by pointer the address
+// of its place or of a copy, else its
+// value. changed says that another
+// argument may change its root.
 function argument_of
   takes edit source: program.source_part,
   view names: program.name_part,
@@ -2552,7 +2568,8 @@ function argument_of
   edit out: writing.emitter,
   view found: nodes.node,
   view later_call: bool, view mode: u64,
-  view parameter_type: u64
+  view parameter_type: u64,
+  view changed: bool
   returns program.operand
   recurses value_depth
  if store.is_form(types,
@@ -2579,10 +2596,136 @@ function argument_of
     edit output, edit out, bytes: "&",
     found: value);
  end if
+ let view_pointer: bool =
+   and(equal(mode, 0),
+   c_types.view_pointer(source, names,
+   types, type: parameter_type));
+ if view_pointer then
+  let held: program.operand =
+    view_place(source, names,
+    edit types, edit output, edit out,
+    value, node: found.first,
+    later_call, changed,
+    type: parameter_type);
+  return text_before(source, types,
+    edit output, edit out, bytes: "&",
+    found: held);
+ end if
  return snapshot(source, names,
    edit types, edit output, edit out,
    value, node: found.first,
    later_call);
+end function
+
+// A view passed by pointer needs a
+// place that nothing changes before the
+// callee returns. A path is copied into
+// a temporary when changed says that
+// another argument may change its root
+// (a copied part, SPEC.md section 7.2),
+// or when a later argument makes a call
+// and its root is a `mutable` or an
+// `edit` parameter. Any other value
+// goes in a temporary, so it has an
+// address.
+function view_place
+  takes view source: program.source_part,
+  view names: program.name_part,
+  edit types: program.type_part,
+  edit output: program.output_part,
+  edit out: writing.emitter,
+  view value: program.operand,
+  view node: nodes.node_id,
+  view later_call: bool,
+  view changed: bool, view type: u64
+  returns program.operand
+ let found: nodes.node =
+   program.node_of(source, place: node);
+ let spot: u64 =
+   program.whole_token(source,
+   place: found.start);
+ if not_equal(found.kind,
+   nodes.node_kind.path) then
+  return as_temp(source, names,
+    edit types, edit output, edit out,
+    type, value, spot);
+ end if
+ let root_changes: bool =
+   and(later_call,
+   c_types.is_changing(source, types,
+   name: spot));
+ if or(root_changes, changed) then
+  return temp_of(source, names,
+    edit types, edit output, edit out,
+    type, value, spot);
+ end if
+ return value;
+end function
+
+// Whether the argument found is a part
+// of a variable, a path with parts,
+// whose root an `edit` or `sink`
+// argument from first on names.
+public function root_changed
+  takes view source: program.source_part,
+  view found: nodes.node,
+  view first: nodes.node_id returns bool
+ let value: nodes.node =
+   program.node_of(source,
+   place: found.first);
+ if not_equal(value.kind,
+   nodes.node_kind.path) then
+  return false;
+ end if
+ if equal(value.first,
+   nodes.no_node) then
+  return false;
+ end if
+ let root: u64 =
+   program.whole_token(source,
+   place: value.start);
+ mutable argument: nodes.node_id =
+   first;
+ while not_equal(argument,
+   nodes.no_node) do
+  let here: nodes.node =
+    program.node_of(source,
+    place: argument);
+  if changes_root(source, found: here,
+    root) then
+   return true;
+  end if
+  set argument to here.next;
+ end while
+ return false;
+end function
+
+// Whether the argument found is `edit`
+// or `sink`, and a path whose root has
+// the name of the whole token root.
+function changes_root
+  takes view source: program.source_part,
+  view found: nodes.node, view root: u64
+  returns bool
+ let mode: lexer.keyword =
+   calls.argument_mode(source,
+   argument: found);
+ if equal(mode,
+   lexer.keyword.view_word) then
+  return false;
+ end if
+ let value: nodes.node =
+   program.node_of(source,
+   place: found.first);
+ if not_equal(value.kind,
+   nodes.node_kind.path) then
+  return false;
+ end if
+ let other: u64 =
+   program.whole_token(source,
+   place: value.start);
+ return program.same_name(source,
+   one: root, other);
 end function
 
 // bytes, then the text of found, as a
@@ -3365,10 +3508,10 @@ function field_of
   returns program.operand
  let message: bool =
    equal(base.type, store.message_type);
- if and(not(message),
-   not(
+ let own: bool =
    c_types.is_own_struct(types,
-   type: base.type))) then
+   type: base.type);
+ if and(not(message), not(own)) then
   writing.miss(edit out,
     what: writing.gap.value_gap, spot);
   return nothing();
@@ -3884,14 +4027,17 @@ public function put_zero
   edit out: writing.emitter,
   view where: writing.part,
   view type: u64
+ let is_choice: bool =
+   store.is_form(types, type,
+   form: program.type_form.choice_form);
+ let with_data: bool =
+   c_types.has_data(source, names,
+   types, type);
+ let plain_choice: bool =
+   and(is_choice, not(with_data));
  let simple: bool =
    or(store.is_integer(types, type),
-   and(
-   store.is_form(types, type,
-   form: program.type_form.choice_form),
-   not(
-   c_types.has_data(source, names,
-   types, type))));
+   plain_choice);
  if simple then
   writing.put(edit output, edit out,
     where, bytes: "0");
@@ -5071,16 +5217,23 @@ function depth_argument
   edit out: writing.emitter,
   view item: u64 returns program.operand
  let first: u64 = text_start(output);
- let same: bool =
+ mutable same: bool =
    and(out.deep,
-   or(equal(item, out.current),
-   and(
-   naming.reaches(edit source, names,
-   edit output, caller: out.current,
-   callee_item: item),
-   naming.reaches(edit source, names,
-   edit output, caller: item,
-   callee_item: out.current))));
+   equal(item, out.current));
+ let other: bool =
+   and(out.deep, not(same));
+ if other then
+  let callee_reaches: bool =
+    naming.reaches(edit source, names,
+    edit output, caller: out.current,
+    callee_item: item);
+  if callee_reaches then
+   set same to naming.reaches(
+     edit source, names, edit output,
+     caller: item,
+     callee_item: out.current);
+  end if
+ end if
  if same then
   put_text(edit output, edit out,
     bytes: "t_0deep");
@@ -5408,7 +5561,7 @@ public function job_argument
   edit out: writing.emitter,
   view found: nodes.node,
   view header: function_header,
-  view place: u64
+  view place: u64, view changed: bool
   returns program.operand
  return argument_of(edit source, names,
    edit types, edit output, edit out,
@@ -5419,7 +5572,7 @@ public function job_argument
    place),
    parameter_type: type_of_parameter(
    source, names, edit types, header,
-   place));
+   place), changed);
 end function
 
 // The value of a whole number token of

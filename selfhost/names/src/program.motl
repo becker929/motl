@@ -614,10 +614,10 @@ public struct output_part
  edit together_calls: list of together_call
  edit item_uses: list of item_use
  edit use_waiting: list of u64
- edit use_nodes: list of u64
+ edit use_nodes: list of nodes.node_id
  edit cycle_seen: list of bool
  edit cycle_waiting: list of u64
- edit cycle_nodes: list of u64
+ edit cycle_nodes: list of nodes.node_id
 end struct
 
 // The first error: where it is

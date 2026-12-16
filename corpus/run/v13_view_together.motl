@@ -1,0 +1,74 @@
+// expect: exit 0
+// A copied part goes to one thread of
+// a together block while another
+// thread changes its root (SPEC.md
+// section 8.7). The reader waits until
+// the change is made, and still sees
+// what the part held when the block
+// began: a view in a job is a pointer
+// to a copy, not to the variable.
+struct pair
+ left: i64
+ right: i64
+end struct
+
+struct room
+ inner: pair
+ count: i64
+end struct
+
+// Changes now's inner pair, then says
+// so on the queue.
+function change_inner
+  takes edit now: room,
+  edit done: queue of u64
+ set now.inner to
+   make pair(left: 7, right: 8);
+ while true do
+  queue_send(edit messages: done,
+    message: 1) otherwise
+   continue;
+  end otherwise
+  return;
+ end while
+end function
+
+// Waits for the queue's message, then
+// prints before's numbers.
+function show_later
+  takes view before: pair,
+  edit done: queue of u64
+ while true do
+  let message: u64 =
+    queue_receive(
+    edit messages: done) otherwise
+   continue;
+  end otherwise
+  print_u64(value: message);
+  print(text: " ");
+  print_i64(value: before.left);
+  print(text: " ");
+  print_i64(value: before.right);
+  print(text: "\n");
+  return;
+ end while
+end function
+
+function main
+ mutable done: queue of u64 =
+   queue_create(capacity: 1) otherwise
+  exit(code: 1);
+ end otherwise
+ mutable now: room =
+   make room(
+   inner: make pair(left: 1, right: 2),
+   count: 0);
+ together
+  change_inner(edit now, edit done);
+  show_later(before: now.inner,
+    edit done);
+ end together
+ print_i64(value: now.inner.left);
+ print(text: "\n");
+ queue_release(sink messages: done);
+end function

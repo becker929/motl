@@ -146,43 +146,6 @@ public function put_suffix
    place: kind);
 end function
 
-// Whether the local declared at whole
-// token declared is an `edit`
-// parameter, or a list parameter,
-// reached through a pointer in C.
-public function is_pointer
-  takes view source: program.source_part,
-  view types: program.type_part,
-  view declared: u64 returns bool
- if equal(declared, 0) then
-  return false;
- end if
- let before: lexer.token =
-   program.token_at(source,
-   place: subtract(declared, 1));
- let keyword: bool =
-   equal(before.kind,
-   lexer.token_kind.keyword);
- if not(keyword) then
-  return false;
- end if
- let type: u64 =
-   values.local_or_unknown(source,
-   types, name: declared);
- if equal(before.word,
-   lexer.keyword.view_word) then
-  return store.is_form(types, type,
-    form: program.type_form.list_form);
- end if
- if not_equal(before.word,
-   lexer.keyword.edit_word) then
-  return false;
- end if
- return not(
-   store.is_form(types, type,
-   form: program.type_form.slice_form));
-end function
-
 // The function item a call names, if
 // it names one: not a built-in or a
 // `make`; perhaps a function of a
@@ -296,11 +259,13 @@ public function put_name
   writing.put(edit output, edit out,
     where, bytes: "__");
  end if
+ let name: u64 =
+   add(here.tokens,
+   convert found.name to u64);
  writing.put_run(source, edit output,
    edit out, where,
    run: program.bytes_at(source,
-   place: add(here.tokens,
-   convert found.name to u64)));
+   place: name));
 end function
 
 // One for true, zero for false.
@@ -401,10 +366,7 @@ public function reaches
    length: 0);
  add_waiting(edit output, item: caller);
  mutable found_it: bool = false;
- while and(
-   greater(
-   list_length(
-   items: output.cycle_waiting), 0),
+ while and(has_waiting(output),
    not(found_it)) do
   let top: u64 =
     subtract(
@@ -424,6 +386,16 @@ public function reaches
  end while
  set source.module to module;
  return found_it;
+end function
+
+// Whether an item waits to be visited.
+function has_waiting
+  takes view output: program.output_part
+  returns bool
+ let count: u64 =
+   list_length(
+   items: output.cycle_waiting);
+ return greater(count, 0);
 end function
 
 // Puts item on the items to visit.
@@ -467,7 +439,7 @@ function body_calls
     subtract(
     list_length(
     items: output.cycle_nodes), 1);
-  let place: u64 =
+  let place: nodes.node_id =
     output.cycle_nodes at top otherwise
    trap(
      reason: "the nodes to visit have no top");
@@ -476,10 +448,9 @@ function body_calls
     edit items: output.cycle_nodes,
     length: top);
   if not_equal(place,
-    convert nodes.no_node to u64) then
+    nodes.no_node) then
    let here: nodes.node =
-     program.node_of(source,
-     place: truncate place to nodes.node_id);
+     program.node_of(source, place);
    add_node(edit output,
      node: here.next);
    add_node(edit output,
@@ -503,7 +474,7 @@ function add_node
   view node: nodes.node_id
  list_add(
    edit items: output.cycle_nodes,
-   value: convert node to u64) otherwise
+   value: node) otherwise
   trap(
     reason: "no memory for the nodes to visit");
  end otherwise

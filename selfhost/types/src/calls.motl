@@ -270,11 +270,13 @@ public function put_callee_bytes
   takes view source: program.source_part,
   edit error: program.error_part,
   view callee: nodes.node
+ let root: u64 =
+   program.whole_token(source,
+   place: callee.start);
  errors.put_run_bytes(source,
    edit error,
    run: program.bytes_at(source,
-   place: program.whole_token(source,
-   place: callee.start)));
+   place: root));
  mutable part: nodes.node_id =
    callee.first;
  while not_equal(part, nodes.no_node) do
@@ -283,11 +285,13 @@ public function put_callee_bytes
     place: part);
   errors.put_byte(edit error,
     letter: '.');
+  let name: u64 =
+    program.whole_token(source,
+    place: here.start);
   errors.put_run_bytes(source,
     edit error,
     run: program.bytes_at(source,
-    place: program.whole_token(source,
-    place: here.start)));
+    place: name));
   set part to here.next;
  end while
 end function

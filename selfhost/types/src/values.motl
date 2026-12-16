@@ -340,11 +340,13 @@ function check_conversion
   return;
  end if
  errors.clear(edit error);
+ let keyword_token: u64 =
+   program.whole_token(source,
+   place: found.start);
  errors.put_run(source, edit error,
    name: "kw",
    run: program.bytes_at(source,
-   place: program.whole_token(source,
-   place: found.start)));
+   place: keyword_token));
  type_text.put_shown(source, names,
    types, edit error, name: "from",
    type: given);
@@ -412,9 +414,11 @@ function conversion_fits
    return or(or(narrower, to_whole),
      or(to_fraction, halved));
   when lexer.keyword.bitcast_word then
-   return and(
-     and(numbers,
-     not(and(given_float, to_float))),
+   let floats: bool =
+     and(given_float, to_float);
+   let same_kind: bool =
+     and(numbers, not(floats));
+   return and(same_kind,
      equal(given_bits, to_bits));
   else
  end match
@@ -485,6 +489,8 @@ function put_conversion_help
  let widened: bool =
    and(equal(given, store.f32_type),
    equal(target, store.f64_type));
+ let changes_bits: bool =
+   or(cutting, casting);
  if equal(given, target) then
   errors.put_bytes(edit error,
     bytes: "It is already ");
@@ -513,8 +519,7 @@ function put_conversion_help
    not_equal(given_bits, to_bits)) then
   errors.put_bytes(edit error,
     bytes: "Bit casts keep the bits, so both types must have the same width.");
- else_if or(
-   and(or(cutting, casting), choices),
+ else_if or(and(changes_bits, choices),
    and(cutting, widened)) then
   errors.put_bytes(edit error,
     bytes: "Use `convert`.");
@@ -692,11 +697,12 @@ function put_token_bytes
   takes view source: program.source_part,
   edit error: program.error_part,
   view place: nodes.token_id
+ let whole: u64 =
+   program.whole_token(source, place);
  errors.put_run_bytes(source,
    edit error,
    run: program.bytes_at(source,
-   place: program.whole_token(source,
-   place)));
+   place: whole));
 end function
 
 // literal_range for an integer literal
@@ -719,14 +725,17 @@ function integer_range
  mutable fits: bool = true;
  if negative then
   if signed then
-   set fits to less_or_equal(value,
-     shift_left(1, subtract(bits, 1)));
+   let edge: u64 =
+     shift_left(1, subtract(bits, 1));
+   set fits to
+     less_or_equal(value, edge);
   else
    set fits to equal(value, 0);
   end if
  else_if signed then
-  set fits to less(value,
-    shift_left(1, subtract(bits, 1)));
+  let edge: u64 =
+    shift_left(1, subtract(bits, 1));
+  set fits to less(value, edge);
  else_if less(bits, 64) then
   set fits to
     less(value, shift_left(1, bits));
@@ -745,22 +754,21 @@ function integer_range
  if signed then
   errors.put_byte(edit error,
     letter: '-');
+  let edge: u64 =
+    shift_left(1, subtract(bits, 1));
   errors.put_digits(edit error,
-    value: shift_left(1,
-    subtract(bits, 1)));
+    value: edge);
   errors.put_bytes(edit error,
     bytes: " to ");
   errors.put_digits(edit error,
-    value: subtract(
-    shift_left(1, subtract(bits, 1)),
-    1));
+    value: subtract(edge, 1));
  else
   errors.put_bytes(edit error,
     bytes: "0 to ");
   if less(bits, 64) then
+   let edge: u64 = shift_left(1, bits);
    errors.put_digits(edit error,
-     value: subtract(
-     shift_left(1, bits), 1));
+     value: subtract(edge, 1));
   else
    errors.put_bytes(edit error,
      bytes: "18446744073709551615");
@@ -2352,11 +2360,12 @@ function is_constant_variant
    name: root) otherwise
   return false;
  end otherwise
+ let name: u64 =
+   program.whole_token(source,
+   place: part.start);
  return is_made_item(names,
    item: named.item_named(source, names,
-   owner: target,
-   name: program.whole_token(source,
-   place: part.start)),
+   owner: target, name),
    choice_wanted: true);
 end function
 
@@ -2606,10 +2615,12 @@ function call_start
  let callee: nodes.node =
    program.node_of(source,
    place: found.first);
+ let name: u64 =
+   program.whole_token(source,
+   place: callee.start);
  return calls.call_entry(source,
    run: program.bytes_at(source,
-   place: program.whole_token(source,
-   place: callee.start)));
+   place: name));
 end function
 
 // Argument number place of who's call,
@@ -3221,12 +3232,15 @@ function other_fields
    nodes.node_kind.field_part)) then
   return false;
  end if
+ let one_name: u64 =
+   program.whole_token(source,
+   place: one.start);
+ let other_name: u64 =
+   program.whole_token(source,
+   place: other.start);
  return not(
    program.same_name(source,
-   one: program.whole_token(source,
-   place: one.start),
-   other: program.whole_token(source,
-   place: other.start)));
+   one: one_name, other: other_name));
 end function
 
 // The whole token of an argument's
@@ -3413,10 +3427,12 @@ function viewed_slice_field
  if equal(field, nodes.no_node) then
   return false;
  end if
+ let field_kind: program.value_type =
+   typing.field_type(source, type,
+   field);
  if not(
    typing.is_slice(source,
-   type: typing.field_type(source, type,
-   field))) then
+   type: field_kind)) then
   return false;
  end if
  let found: nodes.node =
@@ -3545,11 +3561,12 @@ function shared_call
    arguments_of(source, found);
  let start: u64 =
    call_start(source, found);
- if not(
+ let arity: u64 = forms.arity_of(entry);
+ let fits: bool =
    calls.built_in_count_fits(source,
    edit error, found, start,
-   wanted: forms.arity_of(entry),
-   given: count)) then
+   wanted: arity, given: count);
+ if not(fits) then
   arguments_untyped(source, names,
     edit types, edit proven, edit error,
     found, count, with_text: true);
@@ -3640,9 +3657,9 @@ function shared_call
     argument_type(source, types, found,
     place);
   let same: bool = equal(type, result);
-  if not(
-    or(same,
-    equal(type, store.unknown))) then
+  let unknown: bool =
+    equal(type, store.unknown);
+  if not(or(same, unknown)) then
    operands_mismatch(source, names,
      types, edit error, who, place,
      type, first: result);
@@ -3918,9 +3935,10 @@ function texts_mismatch
      program.none_here),
      not_equal(shared, store.unknown));
    let later: bool = greater(place, 0);
+   let type_known: bool =
+     or(known, not(first_too));
    let as_type: bool =
-     and(later,
-     or(known, not(first_too)));
+     and(later, type_known);
    if as_type then
     type_text.put_shown(source, names,
       types, edit error,
@@ -4320,11 +4338,13 @@ function special_call
    call_start(source, found);
  let given: u64 =
    arguments_of(source, found);
- if not(
+ let labels: u64 =
+   calls.label_count(start);
+ let fits: bool =
    calls.built_in_count_fits(source,
    edit error, found, start,
-   wanted: calls.label_count(start),
-   given)) then
+   wanted: labels, given);
+ if not(fits) then
   arguments_untyped(source, names,
     edit types, edit proven, edit error,
     found, count: given,
@@ -5814,12 +5834,14 @@ function fields_missing
    errors.clear(edit error);
    put_made(source, names, types,
      edit error, type);
+   let field_token: u64 =
+     named.token_in(source,
+     owner: fields.first,
+     place: here.name);
    errors.put_run(source, edit error,
      name: "field",
      run: program.bytes_at(source,
-     place: named.token_in(source,
-     owner: fields.first,
-     place: here.name)));
+     place: field_token));
    put_fields(source, edit error,
      fields);
    errors.report(source, edit error,

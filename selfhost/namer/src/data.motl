@@ -159,20 +159,22 @@ function is_call
    word: "bytes_of")) then
   return false;
  end if
- if not(
+ let open: bool =
    is_mark(source, place: add(place, 1),
-   sign: lexer.mark.open)) then
+   sign: lexer.mark.open);
+ if not(open) then
   return false;
  end if
- if not(
+ let file_name: bool =
    is_name(source, owner,
-   place: add(place, 2),
-   word: "file")) then
+   place: add(place, 2), word: "file");
+ if not(file_name) then
   return false;
  end if
- if not(
+ let colon: bool =
    is_mark(source, place: add(place, 3),
-   sign: lexer.mark.colon)) then
+   sign: lexer.mark.colon);
+ if not(colon) then
   return false;
  end if
  let path: lexer.token =
