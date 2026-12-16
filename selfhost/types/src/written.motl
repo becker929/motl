@@ -183,17 +183,21 @@ public function item_full
   else
  end match
  let base: u64 =
-   base_kind(source, found);
+   base_kind(source, found) otherwise
+  return store.unknown;
+ end otherwise
  return store.item_type(edit types,
    form: program.type_form.number_form,
    item: place, base);
 end function
 
 // The kind of integer the number type
-// found is made on.
+// found is made on, if its base is an
+// integer type (else number_base).
 function base_kind
   takes view source: program.source_part,
-  view found: program.item returns u64
+  view found: program.item
+  returns optional u64
  let item_node: nodes.node =
    named.node_of(source,
    owner: found.module,
@@ -211,9 +215,9 @@ function base_kind
    text: source.text, first: run.first,
    last: run.last);
  if equal(kind, words.missing) then
-  return program.none_here;
+  return none;
  end if
- return kind;
+ return some kind;
 end function
 
 // The module and first field node of

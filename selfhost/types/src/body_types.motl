@@ -145,7 +145,7 @@ function type_constant
    values.value_of(source, names,
    edit types, edit proven, edit error,
    node: type_node.next,
-   expected: type);
+   expected: some type);
  set types.constant_value to false;
 end function
 
@@ -425,7 +425,7 @@ function check_statement
    check_handled(source, names,
      edit types, edit proven,
      edit error, value: found.first,
-     expected: program.none_here,
+     expected: none,
      why: wants.plain(
      kind: wants.want_kind.nothing),
      role: results.value_role.discarded,
@@ -510,8 +510,7 @@ function check_call_statement
   recurses statement_depth
  check_handled(source, names,
    edit types, edit proven, edit error,
-   value: found.first,
-   expected: program.none_here,
+   value: found.first, expected: none,
    why: wants.plain(
    kind: wants.want_kind.nothing),
    role: results.value_role.alone,
@@ -554,7 +553,7 @@ function check_declaration
  check_handled(source, names,
    edit types, edit proven, edit error,
    value: type_node.next,
-   expected: type,
+   expected: some type,
    why: wants.at_token(
    kind: wants.want_kind.declaration,
    first: found.name),
@@ -795,7 +794,8 @@ function check_setting
    found: value);
  check_handled(source, names,
    edit types, edit proven, edit error,
-   value: target.next, expected: type,
+   value: target.next,
+   expected: some type,
    why: make wants.want(
    kind: wants.want_kind.assignment,
    first,
@@ -884,7 +884,8 @@ function check_returned
   errors.flush(error) otherwise fail;
   return;
  end if
- mutable expected: u64 = result;
+ mutable expected: optional u64 =
+   some result;
  mutable why: wants.want =
    wants.plain(
    kind: wants.want_kind.returned);
@@ -895,13 +896,14 @@ function check_returned
   errors.report(source, edit error,
     key: "type_mismatch.return_extra",
     place: found.start);
-  set expected to program.none_here;
+  set expected to none;
   set why to wants.plain(
     kind: wants.want_kind.nothing);
  end if
- if store.is_form(types, type: expected,
-   form: program.type_form.slice_form)
-   then
+ let slice_result: bool =
+   store.is_form(types, type: result,
+   form: program.type_form.slice_form);
+ if and(not(void), slice_result) then
   let value: nodes.node =
     program.node_of(source,
     place: found.first);
@@ -918,8 +920,10 @@ function check_returned
     key: "slice_position.result",
     place: program.value_start(source,
     found: value));
-  set expected to store.slice_of(
-    edit types, element: store.u8_type);
+  let text: u64 =
+    store.slice_of(edit types,
+    element: store.u8_type);
+  set expected to some text;
  end if
  check_handled(source, names,
    edit types, edit proven, edit error,
@@ -968,7 +972,7 @@ function check_fixed_text
  let type: u64 =
    values.value_of(source, names,
    edit types, edit proven, edit error,
-   node, expected: bytes);
+   node, expected: some bytes);
  results.check_held(source, names,
    edit types, edit error, node,
    role: results.value_role.plain,
@@ -1072,8 +1076,7 @@ function check_error_statement
     place: found.start);
   check_handled(source, names,
     edit types, edit proven, edit error,
-    value: found.first,
-    expected: program.none_here,
+    value: found.first, expected: none,
     why: wants.plain(
     kind: wants.want_kind.nothing),
     role: results.value_role.plain,
@@ -1084,7 +1087,7 @@ function check_error_statement
  check_handled(source, names,
    edit types, edit proven, edit error,
    value: found.first,
-   expected: types.fails_type,
+   expected: some types.fails_type,
    why: wants.plain(
    kind: wants.want_kind.error_value),
    role: results.value_role.plain,
@@ -1220,9 +1223,13 @@ function handled_mismatch
   edit types: program.type_part,
   edit error: program.error_part,
   view value: nodes.node_id,
-  view type: u64, view expected: u64,
+  view type: u64,
+  view expected: optional u64,
   view why: wants.want,
   view index_takes: bool
+ let wanted: u64 = expected otherwise
+  return;
+ end otherwise
  mutable given: u64 = type;
  let fallible: bool =
    not_equal(
@@ -1240,7 +1247,7 @@ function handled_mismatch
     store.inner_of(types, type);
  end if
  if store.widens(types, type: given,
-   wanted: expected) then
+   wanted) then
   return;
  end if
  let found: nodes.node =
@@ -1248,7 +1255,7 @@ function handled_mismatch
    place: value);
  wants.mismatch(source, names, types,
    edit error, actual: given,
-   declared: expected, why,
+   declared: wanted, why,
    spot: program.value_start(source,
    found));
 end function
@@ -1257,7 +1264,8 @@ end function
 // where expected is expected; then the
 // handler after it, with `failure` the
 // choice the value fails with. The
-// handler's block must end.
+// handler's block must end. A type is
+// expected unless why is nothing.
 function check_handled
   takes view source: program.source_part,
   view names: program.name_part,
@@ -1265,7 +1273,7 @@ function check_handled
   edit proven: program.proof_part,
   edit error: program.error_part,
   view value: nodes.node_id,
-  view expected: u64,
+  view expected: optional u64,
   view why: wants.want,
   view role: results.value_role,
   view index_target: bool,
@@ -1323,19 +1331,24 @@ function check_handled
      edit types, edit error, value,
      type, role, index_takes);
   end if
- else_if is_slice_wanted(types,
-   type: expected, why) then
-  _ =
-    values.slice_value(source, names,
-    edit types, edit proven, edit error,
-    node: value, declared: expected,
-    why);
  else
-  _ =
-    values.wanted_value(source, names,
-    edit types, edit proven, edit error,
-    node: value, declared: expected,
-    why);
+  let wanted: u64 = expected otherwise
+   trap(reason: "a want with no type");
+  end otherwise
+  if is_slice_wanted(types,
+    type: wanted, why) then
+   _ =
+     values.slice_value(source, names,
+     edit types, edit proven,
+     edit error, node: value,
+     declared: wanted, why);
+  else
+   _ =
+     values.wanted_value(source, names,
+     edit types, edit proven,
+     edit error, node: value,
+     declared: wanted, why);
+  end if
  end if
  results.check_held(source, names,
    edit types, edit error, node: value,
@@ -1629,8 +1642,7 @@ function check_together
     place: statement);
   check_handled(source, names,
     edit types, edit proven, edit error,
-    value: here.first,
-    expected: program.none_here,
+    value: here.first, expected: none,
     why: wants.plain(
     kind: wants.want_kind.nothing),
     role: results.value_role.together_call,
@@ -1970,7 +1982,7 @@ function element_type
  let type: u64 =
    values.value_of(source, names,
    edit types, edit proven, edit error,
-   node, expected: program.none_here);
+   node, expected: none);
  if not(
    store.has_elements(types, type)) then
   if not_equal(type, store.unknown) then
@@ -2093,11 +2105,11 @@ function range_type
  let first: u64 =
    values.value_of(source, names,
    edit types, edit proven, edit error,
-   node: low, expected: both);
+   node: low, expected: some both);
  _ =
    values.value_of(source, names,
    edit types, edit proven, edit error,
-   node: high, expected: both);
+   node: high, expected: some both);
  return integer_or_unknown(types,
    type: first);
 end function
@@ -2117,11 +2129,10 @@ function bound_pair
  let type: u64 =
    values.value_of(source, names,
    edit types, edit proven, edit error,
-   node: first,
-   expected: program.none_here);
- mutable hint: u64 = program.none_here;
+   node: first, expected: none);
+ mutable hint: optional u64 = none;
  if store.is_integer(types, type) then
-  set hint to type;
+  set hint to some type;
  end if
  _ =
    values.value_of(source, names,
@@ -2200,8 +2211,7 @@ function check_match
  let type: u64 =
    values.value_of(source, names,
    edit types, edit proven, edit error,
-   node: found.first,
-   expected: program.none_here);
+   node: found.first, expected: none);
  results.check_results(source, names,
    edit types, edit error,
    node: found.first,
@@ -2338,17 +2348,16 @@ function arm_value
   edit error: program.error_part,
   view node: nodes.node_id,
   view type: u64
- mutable expected: u64 =
-   program.none_here;
+ mutable expected: optional u64 = none;
  if store.is_integer(types, type) then
-  set expected to store.void_type;
+  set expected to some store.void_type;
   if whole_literal(source, node) then
-   set expected to type;
+   set expected to some type;
   end if
  else_if store.is_form(types, type,
    form: program.type_form.choice_form)
    then
-  set expected to type;
+  set expected to some type;
  end if
  let got: u64 =
    values.value_of(source, names,
