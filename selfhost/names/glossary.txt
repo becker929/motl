@@ -38,3 +38,6 @@ mentioned: named by a path or a type
 reached: found by following `use` lines
 lent: given to a struct by edit, so reached only through it
 lends: whether an argument passes its root by edit
+given: passed in, as an argument, or named before
+stop: end a run, as at an error
+discard: throw a value away, or a statement that does

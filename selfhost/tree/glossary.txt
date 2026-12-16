@@ -1,2 +1,1 @@
-comments: text after // that the compiler skips
 motltree: the tree printer, written in MotL

@@ -53,3 +53,6 @@ task: a function that runs one call of a together block on its own thread
 reserve: room kept back, as the stack's
 separator: the / between parts of a path
 testing: writing the C of the tests, as motlc test does
+given: passed in, as an argument, or named before
+stop: end a run, as at an error
+discard: throw a value away, or a statement that does

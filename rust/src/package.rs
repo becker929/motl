@@ -707,9 +707,50 @@ mod tests {
         assert_eq!(error("zorp:  two spaces\n"), Some(("bad_config".to_string(), 1)));
         assert_eq!(error("zorp:\n"), Some(("bad_config".to_string(), 1)));
         assert_eq!(error("value: a meaning of a lexicon word\n"), None);
-        assert_eq!(error("zorp: one\nzorp: two\n"), None);
-        assert_eq!(error("zorp: one\nquux: two\nzorp: three\n"), Some(("bad_config".to_string(), 3)));
+        assert_eq!(error("zorp: one meaning\nzorp: another\n"), None);
+        assert_eq!(error("zorp: one meaning\nquux: two\nzorp: three\n"), Some(("bad_config".to_string(), 3)));
         assert_eq!(error("zorp:\tone\n"), Some(("bad_whitespace".to_string(), 1)));
+    }
+
+    #[test]
+    fn glossary_synonyms() {
+        let error = |text: &str| {
+            crate::words::reset();
+            let kind = |m: &str| match () {
+                () if m.contains("which is a word already") => "synonym.word",
+                () if m.contains("in the lexicon") => "synonym.lexicon",
+                () => "synonym.same",
+            };
+            glossary_text(text.as_bytes()).err().map(|e| (kind(&e.message), e.pos.line, e.pos.col, e.code))
+        };
+        // a meaning that is one word of core, a plural of one, or of the glossary
+        assert_eq!(error("zorp: value\n"), Some(("synonym.word", 1, 7, "synonym".to_string())));
+        assert_eq!(error("zorps: values\n"), Some(("synonym.word", 1, 8, "synonym".to_string())));
+        assert_eq!(error("zorp: a made-up word\nquux: zorp\n"), Some(("synonym.word", 2, 7, "synonym".to_string())));
+        // one word that isn't a word of the package
+        assert_eq!(error("zorp: quux\n"), None);
+        // the same text as another word's meaning, here or in core
+        assert_eq!(error("zorp: a made-up word\nquux: a made-up word\n"), Some(("synonym.same", 1, 7, "synonym".to_string())));
+        assert_eq!(error("zorp: one thing in a collection\n"), Some(("synonym.lexicon", 1, 7, "synonym".to_string())));
+        // a plural of a listed word is left out, both ways
+        assert_eq!(error("zorp: a made-up word\nzorps: a made-up word\n"), None);
+        assert_eq!(error("values: what value means\n"), None);
+    }
+
+    #[test]
+    fn glossary_clash_with_an_earlier_package() {
+        crate::words::reset();
+        crate::words::name_package("first");
+        assert!(glossary_text(b"zorp: a made-up word\nzorp: and a second meaning\n").is_ok());
+        crate::words::begin_package();
+        crate::words::name_package("second");
+        assert!(glossary_text(b"zorp: and a second meaning\nzorp: a made-up word\n").is_ok(), "the same meanings");
+        crate::words::begin_package();
+        crate::words::name_package("third");
+        let e = glossary_text(b"quux: another made-up word\nzorp: a made-up word\n").expect_err("a clash");
+        assert_eq!((e.code.as_str(), e.pos.line), ("word_clash", 2));
+        assert!(e.message.contains("`first`") && e.message.contains("`third`"), "{}", e.message);
+        crate::words::reset();
     }
 
     #[test]

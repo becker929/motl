@@ -1,7 +1,10 @@
 # The compile lexicon: words of programs that read programs, such as
 # compilers, formatters and their tools (SPEC.md section 7.5). A package
 # lists "compile" in the lexicons of its motl.toml to use them. A word in
-# this file is in no other lexicon file.
+# this file is in no other lexicon file. The words given, stop and
+# discard are said for marks when a program is read aloud
+# (tools/read_aloud.py), so no lexicon has them: the packages that use
+# them define them in their glossaries, with these meanings each time.
 #
 # Format: one entry per line, `word: what it means`, sorted by word.
 # Blank lines and lines starting with # are ignored.
@@ -42,7 +45,6 @@ conversion: a change of a value to another type, by `convert` or `truncate`
 declaration: what names a new thing: a `let` or `mutable` statement, a parameter, an item, a field or a variant
 declared: named by a declaration
 default: what is taken when nothing else is given, like the arm a match takes or the type of a literal
-discard: throw a value away, or a statement that does
 dropped: left out of the stored form
 each: every one, one at a time
 earlier: coming before, in the order written
@@ -65,7 +67,6 @@ foreign: from another language
 form: a shape or layout, like what a type is made of: an array, a struct and so on
 fraction: a number with digits after its decimal point, like a float literal with no type yet
 fresh: newly made, not seen or used before
-given: passed in, as an argument, or named before
 glossary: a package's own words, in glossary.txt
 group: things that go together, like digits between underscores or the types an operation takes
 grouped: put in groups
@@ -151,7 +152,6 @@ spelled: written as these letters
 split: divided into parts
 statement: one step of a block, ended by a semicolon or `end`
 stem: a word or a file name without its ending
-stop: end a run, as at an error
 stopped: ended by a problem
 stored: kept, as in a table or as the stored form has it
 string: text between double quotes

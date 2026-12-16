@@ -72,3 +72,6 @@ underscore: the character _
 unicode: the standard that numbers every character
 unstart: take the mark that starts a line off a token
 vowel: the middle letter of a Hangul syllable
+given: passed in, as an argument, or named before
+stop: end a run, as at an error
+discard: throw a value away, or a statement that does

@@ -5182,7 +5182,9 @@ public function failure_of
 end function
 
 // The choice function item place fails
-// with, or none_here.
+// with, or none_here: also when its
+// `fails` type is no choice, as
+// rust/src/check.rs keeps it.
 function item_failure
   takes edit check: program.checker,
   view item: u64 returns u64
@@ -5201,9 +5203,16 @@ function item_failure
     owner: owner.module, place: child);
   if equal(here.kind,
     nodes.node_kind.error_type) then
-   return written.full_type(edit check,
+   let type: u64 =
+     written.full_type(edit check,
      owner: owner.module,
      node: here.first);
+   if store.is_form(edit check, type,
+     form: program.type_form.choice_form)
+     then
+    return type;
+   end if
+   return store.none_here;
   end if
   set child to here.next;
  end while

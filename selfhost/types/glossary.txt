@@ -59,3 +59,6 @@ give: hand a value over, as a handle given up by sink
 forget: stop keeping something
 chosen: picked from several
 was: how something stood before
+given: passed in, as an argument, or named before
+stop: end a run, as at an error
+discard: throw a value away, or a statement that does

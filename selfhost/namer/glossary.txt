@@ -26,3 +26,4 @@ parsing: reading tokens into a tree
 divider: a byte that splits a path into parts
 per: for each
 synonym: a word defined by another word, or with its definition
+stop: end a run, as at an error
