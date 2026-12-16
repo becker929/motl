@@ -33,6 +33,7 @@ import motlkit  # noqa: E402
 RESERVE = 16384           # SPEC.md 15.1: for the C library under the runtime
 SINGLE_FILE_BUDGET = 1048576
 LOOSE = 4                 # a budget at most four times the need (DECISIONS v0.13)
+LOOSE_FLOOR = 65536       # a budget this small is never loose: the tutorial's own
 OPT = {False: ['-O2'], True: ['-O0', '-g']}
 
 
@@ -267,12 +268,13 @@ def stack_need(c_path, su_path, rt_su, roots, audio_su=None):
 
 def loose_budget(target, need):
     """The error text when the budget of package target is more than LOOSE
-    times need, else ''. Not a rule of the language, since the need depends
+    times need, else ''. A budget of 64 KiB or less, the tutorial's, is
+    never loose, so a solution that needs little stack keeps it. Not a rule of the language, since the need depends
     on the C compiler: make check holds the compiler in MotL to it, and
     targets/check.py the target solutions (DECISIONS v0.13, "Loose stack
     budgets")."""
     budget = read_budget(target)
-    if budget <= LOOSE * need:
+    if budget <= LOOSE_FLOOR or budget <= LOOSE * need:
         return ''
     return messages.error('stack_budget.loose', 'stack_budget', os.path.join(target, 'motl.toml'), need=need,
                           budget=budget, most=LOOSE * need)
