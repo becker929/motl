@@ -16,7 +16,10 @@ use helpers.files;
 constant file_room: u64 = 16_777_216;
 
 // The most bytes all data files may
-// have together, here.
+// have together, here: one file's most
+// (SPEC.md section 12.5). The bytes go
+// to one slice that can't grow; past
+// it the read traps, it drops nothing.
 public constant text_room: u64 =
   16_777_216;
 
@@ -363,9 +366,8 @@ function is_listed
  for place in 0 until found.data_count
    do
   let folder_run: program.range =
-    found.data at place otherwise
-   return false;
-  end otherwise
+    config.entry_of(text: source.text,
+    value: found.data, place);
   let size: u64 =
     subtract(folder_run.last,
     folder_run.first);

@@ -163,12 +163,8 @@ function parse_file
    edit comments, edit points,
    edit work);
  let count: u64 = lexed.tokens;
- mutable tree: slice of nodes.node =
-   region_take(edit memory,
-   count: nodes.tree_size(
-   count)) otherwise
-  exit(code: 2);
- end otherwise
+ mutable tree: list of nodes.node =
+   list_create(edit memory);
  let stopped: problem.problem =
    parser.lexing_problem(text, tokens,
    count, edit points, edit work);
@@ -180,9 +176,11 @@ function parse_file
     tokens: tokens from 0 until count,
     found: parsed.problem, edit out);
  end if
+ let nodes_made: u64 =
+   list_length(items: tree);
  return check_file(edit memory, text,
    tokens: tokens from 0 until count,
-   tree, edit out);
+   tree: tree from 0 until nodes_made);
 end function
 
 // Checks the names of one file, the
@@ -191,10 +189,8 @@ function check_file
   takes edit memory: region,
   view text: slice of u8,
   view tokens: slice of lexer.token,
-  view tree: slice of nodes.node,
-  edit out: slice of u8 returns u64
- let count: u64 =
-   length(values: tokens);
+  view tree: slice of nodes.node
+  returns u64
  let whole: program.range =
    make program.range(first: 0,
    last: length(values: text));
@@ -211,15 +207,16 @@ function check_file
    nodes: 0, package: 0));
  let all_lexicons: array 8 of bool =
    fill(value: true);
- let used: array 32 of bool =
-   fill(value: false);
+ let no_uses: array 1 of program.package_use =
+   fill(
+   value: make program.package_use(
+   package: 0, used: 0));
  let package_made: program.package =
    make program.package(
    lexicons: all_lexicons, first: true,
    runs: true, budget: 1_048_576,
-   name: empty, glossary: empty, used,
-   folder: empty,
-   data: fill(value: empty),
+   name: empty, glossary: empty,
+   folder: empty, data: empty,
    data_count: 0);
  let packages: array 1 of program.package =
    fill(value: package_made);
@@ -233,6 +230,7 @@ function check_file
  let read: program.loaded =
    make program.loaded(text, tokens,
    tree, paths: "main", packages,
+   package_uses: no_uses from 0 until 0,
    modules, module_count: 1,
    single: true,
    data: none_read from 0 until 0,
@@ -243,8 +241,7 @@ function check_file
    run: empty, package: 0, module: 0,
    line: 0, column: 0));
  return checking.check_modules(
-   edit memory, read, room: count,
-   edit out,
+   edit memory, read,
    pending: none_pending from 0 until 0,
    ended: make checking.outcome(
    stopped: config.stop.none_stop,

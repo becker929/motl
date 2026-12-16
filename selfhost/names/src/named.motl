@@ -21,12 +21,13 @@ public function items_of
 end function
 
 // The first item of a module at or
-// after owner, or item_count.
+// after owner, or the item count.
 function first_item
   takes edit check: program.checker,
   view owner: u64 returns u64
  mutable low: u64 = 0;
- mutable high: u64 = check.item_count;
+ mutable high: u64 =
+   list_length(items: check.items);
  while less(low, high) do
   let half: u64 =
     divide_truncate(subtract(high, low),
@@ -115,8 +116,8 @@ public function use_named
   takes edit check: program.checker,
   view owner: u64, view name: u64
   returns u64
- for place in 0 until check.link_count
-   do
+ for place in 0 until list_length(
+   items: check.links) do
   let found: program.link =
     link_at(edit check, place);
   if and(equal(found.module, owner),

@@ -34,7 +34,7 @@ public function read_type
  let outer: nodes.node_id =
    type_head(edit now) otherwise fail;
  let read: nodes.node =
-   nodes.node_at(tree: now.tree,
+   reader.node_at(edit now,
    place: outer);
  if not_equal(read.kind,
    nodes.node_kind.named_type) then

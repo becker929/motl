@@ -141,13 +141,9 @@ function suggest_local
    place: whole);
  mutable best: closest.closest =
    closest.nothing_close();
- for index in 0 until check.reach_count
-   do
-  let local: u64 =
-    check.reach at index otherwise
-   trap(
-     reason: "the locals in reach have no such place");
-  end otherwise
+ for index in 0 until list_length(
+   items: check.reach) do
+  let local: u64 = check.reach at index;
   let found: program.local =
     locals.local_at(edit check,
     place: local);
@@ -298,7 +294,7 @@ function item_nodes
    tree_end(edit check);
  let more: bool =
    less(add(check.item, 1),
-   check.item_count);
+   list_length(items: check.items));
  if and(more,
    equal(next.module,
    check.module)) then

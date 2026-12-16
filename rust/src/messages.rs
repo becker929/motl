@@ -2068,7 +2068,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "bad_config.missing_key",
         message: r#"`motl.toml` is missing `${expected_key}`."#,
-        help: r#"The settings are `name`, `kind`, `stack_budget` and `lexicons`, in that order, each once."#,
+        help: r#"The settings are `name`, `kind`, `stack_budget`, `lexicons`, and, when needed, `uses` and `data`, in that order, each once."#,
         names: false,
     },
     Template {
@@ -2278,7 +2278,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         key: "missing_return",
         message: r#"`${fn}` can reach its end without returning ${type}."#,
-        help: r#"Every path through it must end in `return`. Add a `return` before this `}`."#,
+        help: r#"Every path through it must end in `return`. Add a `return` before `end function`."#,
         names: false,
     },
     Template {

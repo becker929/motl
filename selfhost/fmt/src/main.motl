@@ -402,12 +402,8 @@ function format_bytes
    edit comments, edit points,
    edit work);
  let count: u64 = lexed.tokens;
- let room: u64 = nodes.tree_size(count);
- mutable tree: slice of nodes.node =
-   region_take(edit memory,
-   count: room) otherwise
-  exit(code: 2);
- end otherwise
+ mutable tree: list of nodes.node =
+   list_create(edit memory);
  let stopped: problem.problem =
    parser.lexing_problem(text, tokens,
    count, edit points, edit work);

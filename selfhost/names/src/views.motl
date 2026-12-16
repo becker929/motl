@@ -69,13 +69,14 @@ function hold
  if equal(root, program.none_here) then
   return;
  end if
- set check.holders at check.holder_count to make program.slice_holder(
-   holder, root, lent) otherwise
+ let made: program.slice_holder =
+   make program.slice_holder(holder,
+   root, lent);
+ list_add(edit items: check.holders,
+   value: made) otherwise
   trap(
-    reason: "the slice holders are full");
+    reason: "no memory for the slice holders");
  end otherwise
- set check.holder_count to
-   add(check.holder_count, 1);
 end function
 
 // A struct that holds slices, made at
@@ -439,12 +440,10 @@ function holder_of
   takes edit check: program.checker,
   view root: u64, view lent: bool
   returns u64
- for place in 0 until check.holder_count
-   do
+ for place in 0 until list_length(
+   items: check.holders) do
   let found: program.slice_holder =
-    check.holders at place otherwise
-   return program.none_here;
-  end otherwise
+    check.holders at place;
   let in_reach: bool =
     is_in_reach(edit check,
     local: found.holder);
@@ -462,12 +461,9 @@ end function
 function is_in_reach
   takes edit check: program.checker,
   view local: u64 returns bool
- for place in 0 until check.reach_count
-   do
-  let found: u64 =
-    check.reach at place otherwise
-   return false;
-  end otherwise
+ for place in 0 until list_length(
+   items: check.reach) do
+  let found: u64 = check.reach at place;
   if equal(found, local) then
    return true;
   end if

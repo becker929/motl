@@ -90,10 +90,16 @@ def kept_by_hand():
     names = lexicon.names()
     if 'text: "%s"' % ' '.join(names) not in words or 'lexicon_count: u64 = %d;' % len(names) not in words:
         problems.append('selfhost/names/src/lexicon.motl: the lexicons are not %s' % ' '.join(names))
-    files = re.findall(r'constant lexicon_\d+: array of u8 =\s*bytes_of\(\s*file: "\.\./\.\./lexicon/([a-z]+)\.txt"', words)
-    if files != names:
-        problems.append('selfhost/names/src/lexicon.motl: lexicon_0 and the rest are not lexicon/ %s'
+    files = re.findall(r'constant ([a-z]+)_words: array of u8 =\s*bytes_of\(\s*file: "\.\./\.\./lexicon/([a-z]+)\.txt"', words)
+    if files != [(name, name) for name in names]:
+        problems.append('selfhost/names/src/lexicon.motl: core_words and the rest are not lexicon/ %s'
                         % ', '.join(names))
+    lexer = open(os.path.join(ROOT, 'rust/src/lexer.rs'), encoding='utf-8').read()
+    found = re.search(r'pub const KEYWORDS: &\[&str\] = &\[(.*?)\];', lexer, re.S)
+    keywords = re.findall(r'"([a-z_]+)"', found.group(1)) if found else []
+    path = 'selfhost/front/data/keywords.txt'
+    if open(os.path.join(ROOT, path), encoding='utf-8').read() != ''.join(k + '\n' for k in keywords):
+        problems.append('%s: the keywords are not rust/src/lexer.rs KEYWORDS, one a line' % path)
     return problems
 
 

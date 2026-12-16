@@ -128,7 +128,7 @@ function put_named
   takes edit check: program.checker,
   view found: program.type_entry
  if not_equal(found.item,
-   store.none_here) then
+   program.none_here) then
   shown.put_item(edit check,
     place: found.item);
   return;

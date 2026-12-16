@@ -43,3 +43,11 @@ stop: end a run, as at an error
 discard: throw a value away, or a statement that does
 template: a message text with ${name} holes in it
 task: a function that runs one call of a together block on its own thread
+owned: held by the caller, so it may be taken away
+operand: a value an operation works on
+temp: a temporary, short for it in the C
+pointer: a C address, for a value given by edit
+job: the arguments of one call in a together block
+core: the lexicon every package uses
+compile: turn source text into a program, as a compiler does
+math: the functions of numbers, like sine and square root

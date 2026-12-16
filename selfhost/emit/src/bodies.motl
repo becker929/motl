@@ -33,7 +33,8 @@ public function put_block
   edit out: writing.emitter,
   view found: nodes.node
   recurses block_depth
- let kept: u64 = check.typed_count;
+ let kept: u64 =
+   values.typed_now(edit check);
  set out.indent to add(out.indent, 1);
  mutable statement: nodes.node_id =
    found.first;
@@ -48,7 +49,7 @@ public function put_block
  end while
  set out.indent to
    subtract(out.indent, 1);
- set check.typed_count to kept;
+ values.typed_back_to(edit check, kept);
 end function
 
 // One statement, on its own line.
@@ -196,7 +197,7 @@ function put_declaration
     spot);
   return;
  end if
- mutable given: operands.operand =
+ mutable given: program.operand =
    operands.nothing();
  if and(is_slice, not(changing)) then
   set given to operands.slice_argument(
@@ -266,7 +267,7 @@ function put_setting
    is_handled_value(edit check,
    node: target.next,
    target: found.first)));
- mutable place: operands.operand =
+ mutable place: program.operand =
    operands.nothing();
  if on_target then
   set place to checked_place(edit check,
@@ -282,7 +283,7 @@ function put_setting
  if on_target then
   set handler to nodes.no_node;
  end if
- let given: operands.operand =
+ let given: program.operand =
    handled_value(edit check, edit out,
    node: target.next, handler);
  writing.begin_line(edit check,
@@ -309,12 +310,12 @@ function put_discard
  let value: nodes.node =
    program.node_of(edit check,
    place: found.first);
- let given: operands.operand =
+ let given: program.operand =
    handled_value(edit check, edit out,
    node: found.first,
    handler: value.next);
  if equal(given.kind,
-   operands.operand_kind.empty_operand)
+   program.operand_kind.empty_operand)
    then
   return;
  end if
@@ -341,7 +342,7 @@ function put_branches
  let condition: nodes.node =
    program.node_of(edit check,
    place: found.first);
- let truth: operands.operand =
+ let truth: program.operand =
    operands.put_value(edit check,
    edit out, node: found.first);
  writing.begin_line(edit check,
@@ -401,7 +402,7 @@ function put_repeat
  put_text_line(edit check, edit out,
    text: "while (1) {");
  set out.indent to add(out.indent, 1);
- let truth: operands.operand =
+ let truth: program.operand =
    operands.put_value(edit check,
    edit out, node: found.first);
  writing.begin_line(edit check,
@@ -448,7 +449,7 @@ function put_count_loop
  let type: u64 =
    operands.type_at(edit check,
    node: found.first);
- let low_value: operands.operand =
+ let low_value: program.operand =
    operands.snapshot(edit check,
    edit out,
    value: operands.put_value(edit check,
@@ -456,21 +457,21 @@ function put_count_loop
    node: found.first,
    later_call: operands.has_call(
    edit check, node: bound.first));
- let high_value: operands.operand =
+ let high_value: program.operand =
    operands.put_value(edit check,
    edit out, node: bound.first);
- let next: operands.operand =
+ let next: program.operand =
    operands.temp_of(edit check,
    edit out, type, value: low_value,
    spot);
- let limit: operands.operand =
+ let limit: program.operand =
    operands.temp_of(edit check,
    edit out, type, value: high_value,
    spot);
  put_text_line(edit check, edit out,
    text: "while (1) {");
  set out.indent to add(out.indent, 1);
- let more: operands.operand =
+ let more: program.operand =
    operands.begin_temp(edit check,
    edit out, type: store.bool_type,
    spot);
@@ -543,13 +544,14 @@ function put_count_loop
  writing.end_line(edit check, edit out);
  set out.indent to
    subtract(out.indent, 1);
- let kept: u64 = check.typed_count;
+ let kept: u64 =
+   values.typed_now(edit check);
  values.add_local(edit check, name,
    type);
  put_block(edit check, edit out,
    found: program.node_of(edit check,
    place: found.last));
- set check.typed_count to kept;
+ values.typed_back_to(edit check, kept);
  put_text_line(edit check, edit out,
    text: "}");
 end function
@@ -582,7 +584,7 @@ function put_leaving
     spot);
   return;
  end if
- mutable given: operands.operand =
+ mutable given: program.operand =
    operands.nothing();
  if store.is_form(edit check,
    type: out.result,
@@ -681,7 +683,7 @@ function put_each_loop
  let parts: operands.slice_parts =
    operands.parts_of(edit check,
    edit out, node: found.first);
- let base: operands.operand =
+ let base: program.operand =
    operands.begin_temp_pointer(
    edit check, edit out, element: type,
    spot);
@@ -689,11 +691,11 @@ function put_each_loop
    edit out, found: parts.pointer);
  operands.end_statement(edit check,
    edit out);
- let count: operands.operand =
+ let count: program.operand =
    operands.temp_of(edit check,
    edit out, type: store.u64_type,
    value: parts.count, spot);
- let next: operands.operand =
+ let next: program.operand =
    operands.temp_of(edit check,
    edit out, type: store.u64_type,
    value: operands.count_of(count: 0),
@@ -760,13 +762,14 @@ function put_each_loop
  writing.end_line(edit check, edit out);
  set out.indent to
    subtract(out.indent, 1);
- let kept: u64 = check.typed_count;
+ let kept: u64 =
+   values.typed_now(edit check);
  values.add_local(edit check, name,
    type);
  put_block(edit check, edit out,
    found: program.node_of(edit check,
    place: found.last));
- set check.typed_count to kept;
+ values.typed_back_to(edit check, kept);
  put_text_line(edit check, edit out,
    text: "}");
 end function
@@ -780,7 +783,7 @@ public function handled_value
   edit out: writing.emitter,
   view node: nodes.node_id,
   view handler: nodes.node_id
-  returns operands.operand
+  returns program.operand
   recurses block_depth
  if equal(handler, nodes.no_node) then
   return operands.put_value(edit check,
@@ -794,9 +797,19 @@ public function handled_value
    place: found.start);
  let type: u64 =
    operands.type_at(edit check, node);
+ // A call that fails has its handler,
+ // whatever it returns; else an
+ // optional's handler is for `none`.
+ let failing: bool =
+   and(
+   equal(found.kind,
+   nodes.node_kind.call),
+   operands.is_failing_call(edit check,
+   found));
  let maybe_none: bool =
+   and(not(failing),
    store.is_form(edit check, type,
-   form: program.type_form.optional_form);
+   form: program.type_form.optional_form));
  if and(
    ends_in_index(edit check, found),
    not(maybe_none)) then
@@ -804,7 +817,7 @@ public function handled_value
     edit out, found, handler, spot);
  end if
  if maybe_none then
-  let value: operands.operand =
+  let value: program.operand =
     operands.as_temp(edit check,
     edit out, type,
     value: operands.put_value(
@@ -833,7 +846,7 @@ public function handled_value
  end if
  set out.code to 0;
  set out.code_data to 0;
- let value: operands.operand =
+ let value: program.operand =
    operands.put_value(edit check,
    edit out, node);
  put_code_block(edit check, edit out,
@@ -866,7 +879,8 @@ function put_code_block
  let found: nodes.node =
    program.node_of(edit check,
    place: handler);
- let kept: u64 = check.typed_count;
+ let kept: u64 =
+   values.typed_now(edit check);
  if not_equal(found.name,
    nodes.no_token) then
   set out.indent to add(out.indent, 1);
@@ -908,7 +922,7 @@ function put_code_block
  put_block(edit check, edit out,
    found: program.node_of(edit check,
    place: found.first));
- set check.typed_count to kept;
+ values.typed_back_to(edit check, kept);
  put_text_line(edit check, edit out,
    text: "}");
 end function
@@ -1080,12 +1094,11 @@ function checked_place
   edit out: writing.emitter,
   view found: nodes.node,
   view handler: nodes.node_id,
-  view spot: u64
-  returns operands.operand
+  view spot: u64 returns program.operand
   recurses block_depth
  let indexed: nodes.node_id =
    last_index(edit check, found);
- let base: operands.operand =
+ let base: program.operand =
    operands.place_of(edit check,
    edit out, found,
    spot: program.whole_token(edit check,
@@ -1093,7 +1106,7 @@ function checked_place
  let last: nodes.node =
    program.node_of(edit check,
    place: indexed);
- let index: operands.operand =
+ let index: program.operand =
    operands.temp_of(edit check,
    edit out, type: store.u64_type,
    value: operands.put_value(edit check,
@@ -1148,7 +1161,7 @@ function checked_place
    edit out, found: index);
  operands.put_text(edit check, edit out,
    bytes: "]");
- let element: operands.operand =
+ let element: program.operand =
    operands.text_from(edit check, first,
    type: store.part_of(edit check,
    type: base.type));
@@ -1165,7 +1178,7 @@ function put_failure
   takes edit check: program.checker,
   edit out: writing.emitter,
   view found: nodes.node, view spot: u64
- let value: operands.operand =
+ let value: program.operand =
    operands.put_value(edit check,
    edit out, node: found.first);
  let failure_type: u64 =
@@ -1173,7 +1186,7 @@ function put_failure
    node: found.first);
  if c_types.has_data(edit check,
    type: failure_type) then
-  let held: operands.operand =
+  let held: program.operand =
     operands.as_temp(edit check,
     edit out, type: failure_type, value,
     spot);
@@ -1186,11 +1199,11 @@ function put_failure
     edit out, found: held);
   operands.end_statement(edit check,
     edit out);
-  let tagged: operands.operand =
+  let tagged: program.operand =
     operands.begin_temp_written(
     edit check, edit out,
     ctype: "uint32_t",
-    type: store.none_here);
+    type: program.none_here);
   writing.put(edit check, edit out,
     where: writing.part.body_part,
     bytes: "motl_add_u32(");
@@ -1212,11 +1225,11 @@ function put_failure
     edit out);
   return;
  end if
- let code: operands.operand =
+ let code: program.operand =
    operands.begin_temp_written(
    edit check, edit out,
    ctype: "uint32_t",
-   type: store.none_here);
+   type: program.none_here);
  writing.put(edit check, edit out,
    where: writing.part.body_part,
    bytes: "motl_add_u32(");
@@ -1358,7 +1371,7 @@ function put_match
    node: found.first);
  let with_data: bool =
    c_types.has_data(edit check, type);
- let value: operands.operand =
+ let value: program.operand =
    operands.as_temp(edit check,
    edit out, type,
    value: operands.put_value(edit check,
@@ -1375,7 +1388,7 @@ function put_match
  let is_choice: bool =
    store.is_form(edit check, type,
    form: program.type_form.choice_form);
- mutable tag: operands.operand = value;
+ mutable tag: program.operand = value;
  mutable tag_type: u64 = type;
  if with_data then
   set tag to operands.text_after(
@@ -1429,7 +1442,7 @@ function put_match
     put_text_line(edit check, edit out,
       text: "}");
    else
-    let holds: operands.operand =
+    let holds: program.operand =
       arm_test(edit check, edit out,
       found: here, value: tag,
       type: tag_type, matched: type,
@@ -1473,9 +1486,10 @@ function put_arm_block
   takes edit check: program.checker,
   edit out: writing.emitter,
   view found: nodes.node,
-  view value: operands.operand,
+  view value: program.operand,
   view spot: u64 recurses block_depth
- let kept: u64 = check.typed_count;
+ let kept: u64 =
+   values.typed_now(edit check);
  mutable child: nodes.node_id =
    found.first;
  while not_equal(child,
@@ -1494,7 +1508,7 @@ function put_arm_block
  put_block(edit check, edit out,
    found: program.node_of(edit check,
    place: found.last));
- set check.typed_count to kept;
+ values.typed_back_to(edit check, kept);
 end function
 
 // `T v_name = value.d_variant;`: the
@@ -1505,14 +1519,14 @@ function put_arm_binding
   edit out: writing.emitter,
   view arm: nodes.node,
   view binding: nodes.node,
-  view value: operands.operand,
+  view value: program.operand,
   view spot: u64
  let named_one: program.range =
    operands.named_variant(edit check,
    found: program.node_of(edit check,
    place: arm.first));
  if equal(named_one.first,
-   store.none_here) then
+   program.none_here) then
   writing.miss(edit out,
     what: writing.gap.statement_gap,
     spot);
@@ -1576,11 +1590,10 @@ function arm_test
   takes edit check: program.checker,
   edit out: writing.emitter,
   view found: nodes.node,
-  view value: operands.operand,
+  view value: program.operand,
   view type: u64, view matched: u64,
-  view spot: u64
-  returns operands.operand
- mutable holds: operands.operand =
+  view spot: u64 returns program.operand
+ mutable holds: program.operand =
    operands.nothing();
  mutable has_test: bool = false;
  mutable child: nodes.node_id =
@@ -1591,7 +1604,7 @@ function arm_test
     place: child);
   if not_equal(here.kind,
     nodes.node_kind.arm_name) then
-   let literal: operands.operand =
+   let literal: program.operand =
      operands.begin_temp(edit check,
      edit out, type, spot);
    operands.put_arm_value(edit check,
@@ -1599,7 +1612,7 @@ function arm_test
      type: matched);
    operands.end_statement(edit check,
      edit out);
-   let one: operands.operand =
+   let one: program.operand =
      operands.begin_temp(edit check,
      edit out, type: store.bool_type,
      spot);
@@ -1613,7 +1626,7 @@ function arm_test
    operands.end_statement(edit check,
      edit out);
    if has_test then
-    let both: operands.operand =
+    let both: program.operand =
       operands.begin_temp(edit check,
       edit out, type: store.bool_type,
       spot);
@@ -1653,11 +1666,9 @@ function put_together
  let block: nodes.node =
    program.node_of(edit check,
    place: found.first);
- mutable jobs: array 16 of u64 =
-   fill(value: 0);
- mutable held: array 16 of u64 =
-   fill(value: 0);
- mutable count: u64 = 0;
+ let first: u64 =
+   list_length(
+   items: check.together_calls);
  mutable statement: nodes.node_id =
    block.first;
  while not_equal(statement,
@@ -1675,7 +1686,7 @@ function put_together
   let item: u64 =
     naming.called_item(edit check,
     found: call);
-  if equal(item, store.none_here) then
+  if equal(item, program.none_here) then
    writing.miss(edit out,
      what: writing.gap.statement_gap,
      spot);
@@ -1686,22 +1697,22 @@ function put_together
     put_job(edit check, edit out, call,
     item, job, spot);
   set out.tasks to job;
-  set jobs at count to job otherwise
-   writing.miss(edit out,
-     what: writing.gap.statement_gap,
-     spot);
-   return;
+  let made: program.together_call =
+    make program.together_call(job,
+    temp);
+  list_add(
+    edit items: check.together_calls,
+    value: made) otherwise
+   trap(
+     reason: "no memory for the jobs");
   end otherwise
-  set held at count to temp otherwise
-   writing.miss(edit out,
-     what: writing.gap.statement_gap,
-     spot);
-   return;
-  end otherwise
-  set count to add(count, 1);
   set statement to here.next;
  end while
  set out.line to line;
+ let count: u64 =
+   subtract(
+   list_length(
+   items: check.together_calls), first);
  set out.temps to add(out.temps, 1);
  let entries: u64 = out.temps;
  let where: writing.part =
@@ -1718,14 +1729,19 @@ function put_together
    edit out, where, value: count);
  writing.put(edit check, edit out,
    where, bytes: "] = { ");
- for place in 0 until minimum(count,
-   16) do
+ for place in 0 until count do
   if greater(place, 0) then
    writing.put(edit check, edit out,
      where, bytes: ", ");
   end if
-  let job_number: u64 = jobs at place;
-  let temp_number: u64 = held at place;
+  let made: program.together_call =
+    check.together_calls at add(first,
+    place) otherwise
+   trap(
+     reason: "the jobs have no such place");
+  end otherwise
+  let job_number: u64 = made.job;
+  let temp_number: u64 = made.temp;
   writing.put(edit check, edit out,
     where, bytes: "{ t_0task");
   writing.put_number(edit check,
@@ -1759,6 +1775,9 @@ function put_together
  writing.put(edit check, edit out,
    where, bytes: "));");
  writing.end_line(edit check, edit out);
+ list_shorten(
+   edit items: check.together_calls,
+   length: first);
 end function
 
 // One call of a `together`: its job
@@ -1772,13 +1791,11 @@ function put_job
   view job: u64, view spot: u64
   returns u64
  let header: operands.function_header =
-   operands.header_of(edit check,
-   edit out, item, spot);
+   operands.header_of(edit check, item);
  let scratch_saved: u64 =
    writing.used(edit check,
    where: writing.part.scratch_part);
- for place in 0 until minimum(
-   header.count, 16) do
+ for place in 0 until header.count do
   put_job_field_type(edit check,
     edit out,
     where: writing.part.scratch_part,
@@ -1800,8 +1817,7 @@ function put_job
    first_parameter(edit check, item);
  mutable parameter: nodes.node_id =
    names_from;
- for place in 0 until minimum(
-   header.count, 16) do
+ for place in 0 until header.count do
   writing.put(edit check, edit out,
     where: types, bytes: " ");
   put_job_field_type(edit check,
@@ -1827,9 +1843,8 @@ function put_job
  let callee: nodes.node =
    program.node_of(edit check,
    place: call.first);
- mutable entries: array 16 of operands.operand =
-   fill(value: operands.nothing());
- mutable count: u64 = 0;
+ mutable entries: operands.argument_list =
+   operands.begin_arguments(edit check);
  mutable argument: nodes.node_id =
    callee.next;
  while not_equal(argument,
@@ -1837,17 +1852,16 @@ function put_job
   let here: nodes.node =
     program.node_of(edit check,
     place: argument);
-  let value: operands.operand =
+  let value: program.operand =
     operands.job_argument(edit check,
     edit out, found: here, header,
-    place: count);
-  set entries at count to
-    value otherwise
-   return 0;
-  end otherwise
-  set count to add(count, 1);
+    place: entries.count);
+  set entries to operands.with_value(
+    edit check, edit out, entries,
+    value, spot);
   set argument to here.next;
  end while
+ let count: u64 = entries.count;
  set out.temps to add(out.temps, 1);
  let temp: u64 = out.temps;
  let body: writing.part =
@@ -1868,14 +1882,15 @@ function put_job
   writing.put(edit check, edit out,
     where: body, bytes: "0");
  end if
- for place in 0 until minimum(count,
-   16) do
+ for place in 0 until count do
   if greater(place, 0) then
    writing.put(edit check, edit out,
      where: body, bytes: ", ");
   end if
   operands.put_operand(edit check,
-    edit out, found: entries at place);
+    edit out,
+    found: operands.argument_at(
+    edit check, entries, place));
  end for
  writing.put(edit check, edit out,
    where: body, bytes: " };");
@@ -1894,15 +1909,11 @@ function put_job_field_type
   view header: operands.function_header,
   view place: u64, view spot: u64
  let mode: u64 =
-   header.modes at place otherwise
-  trap(
-    reason: "the header has no such parameter");
- end otherwise
+   operands.mode_at(edit check, header,
+   place);
  let type: u64 =
-   header.types at place otherwise
-  trap(
-    reason: "the header has no such parameter");
- end otherwise
+   operands.type_of_parameter(
+   edit check, header, place);
  let is_slice: bool =
    store.is_form(edit check, type,
    form: program.type_form.slice_form);
@@ -2047,7 +2058,7 @@ function put_task
    where, bytes: " *t_0job = t_0p;\n");
  let deep: bool =
    not_equal(header.depth,
-   store.none_here);
+   program.none_here);
  if and(equal(header.count, 0),
    not(deep)) then
   writing.begin_line_in(edit check,

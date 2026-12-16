@@ -368,8 +368,7 @@ function name_value
    reader.next_is_sign(edit now,
    sign: lexer.mark.open);
  if and(opens,
-   only_names(tree: now.tree,
-   path)) then
+   only_names(edit now, path)) then
   return call_rest(edit now,
     callee: path) otherwise fail;
  end if
@@ -379,15 +378,17 @@ end function
 // Whether a path has no index or
 // slice.
 function only_names
-  takes view tree: slice of nodes.node,
+  takes edit now: reader.reader,
   view path: nodes.node_id returns bool
  let whole: nodes.node =
-   nodes.node_at(tree, place: path);
+   reader.node_at(edit now,
+   place: path);
  mutable part: nodes.node_id =
    whole.first;
  while not_equal(part, nodes.no_node) do
   let one: nodes.node =
-    nodes.node_at(tree, place: part);
+    reader.node_at(edit now,
+    place: part);
   if not_equal(one.kind,
     nodes.node_kind.field_part) then
    return false;
@@ -506,7 +507,7 @@ function field_of
   fails reader.parse_error
   recurses value_depth
  let whole: nodes.node =
-   nodes.node_at(tree: now.tree,
+   reader.node_at(edit now,
    place: path);
  let word: nodes.token_id =
    reader.take(edit now);
@@ -528,8 +529,8 @@ function field_of
  set moved.start to root;
  set moved.first to nodes.no_node;
  set moved.last to nodes.no_node;
- nodes.put_node(edit tree: now.tree,
-   place: path, changed: moved);
+ reader.put_node(edit now, place: path,
+   changed: moved);
  field_names(edit now,
    path) otherwise fail;
  let place_end: nodes.token_id =
@@ -556,7 +557,7 @@ function field_of
    whole.first;
  while not_equal(part, nodes.no_node) do
   let one: nodes.node =
-    nodes.node_at(tree: now.tree,
+    reader.node_at(edit now,
     place: part);
   reader.attach(edit now, parent: path,
     child: part);
@@ -651,7 +652,7 @@ public function call_rest
   fails reader.parse_error
   recurses value_depth
  let named: nodes.node =
-   nodes.node_at(tree: now.tree,
+   reader.node_at(edit now,
    place: callee);
  let call: nodes.node_id =
    reader.begin_at(edit now,
@@ -709,7 +710,7 @@ public function name_callee
   takes edit now: reader.reader,
   view call: nodes.node_id
  let called: nodes.node =
-   nodes.node_at(tree: now.tree,
+   reader.node_at(edit now,
    place: call);
  set now.problem.name to make problem.span(
    first: called.start,
@@ -868,20 +869,20 @@ function drop_label
   view call: nodes.node_id,
   view argument: nodes.node_id
  let given: nodes.node =
-   nodes.node_at(tree: now.tree,
+   reader.node_at(edit now,
    place: argument);
  if equal(given.name,
    nodes.no_token) then
   return;
  end if
  let called: nodes.node =
-   nodes.node_at(tree: now.tree,
+   reader.node_at(edit now,
    place: call);
  let callee: nodes.node =
-   nodes.node_at(tree: now.tree,
+   reader.node_at(edit now,
    place: called.first);
  let value: nodes.node =
-   nodes.node_at(tree: now.tree,
+   reader.node_at(edit now,
    place: given.last);
  let alone: bool =
    equal(callee.first, nodes.no_node);

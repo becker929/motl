@@ -162,12 +162,8 @@ function parse_file
    edit comments, edit points,
    edit work);
  let count: u64 = lexed.tokens;
- let room: u64 = nodes.tree_size(count);
- mutable tree: slice of nodes.node =
-   region_take(edit memory,
-   count: room) otherwise
-  exit(code: 2);
- end otherwise
+ mutable tree: list of nodes.node =
+   list_create(edit memory);
  let stopped: problem.problem =
    parser.lexing_problem(text, tokens,
    count, edit points, edit work);
@@ -179,12 +175,12 @@ function parse_file
     found: parsed.problem, edit out);
   return 1;
  end if
- mutable stack: slice of show.waiting =
-   region_take(edit memory,
-   count: room) otherwise
-  exit(code: 2);
- end otherwise
- show.show_tree(text, tokens, tree,
+ mutable stack: list of show.waiting =
+   list_create(edit memory);
+ let nodes_made: u64 =
+   list_length(items: tree);
+ show.show_tree(text, tokens,
+   tree: tree from 0 until nodes_made,
    edit stack);
  return 0;
 end function

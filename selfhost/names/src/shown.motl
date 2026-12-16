@@ -299,8 +299,8 @@ function first_link
   takes edit check: program.checker,
   view owner: u64 returns u64
  mutable best: u64 = program.none_here;
- for place in 0 until check.link_count
-   do
+ for place in 0 until list_length(
+   items: check.links) do
   let found: program.link =
     named.link_at(edit check, place);
   let own_link: bool =

@@ -54,13 +54,10 @@ function add_item
    module: check.module, node,
    kind: found.kind, name: found.name,
    visible);
- set check.items at check.item_count to
-   entry otherwise
-  trap(
-    reason: "the item table is full");
+ list_add(edit items: check.items,
+   value: entry) otherwise
+  trap(reason: "no memory for an item");
  end otherwise
- set check.item_count to
-   add(check.item_count, 1);
 end function
 
 // Step 4: the names of the items of the

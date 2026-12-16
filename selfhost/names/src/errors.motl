@@ -20,37 +20,28 @@ use texts;
 // Starts the values of the next error.
 public function clear
   takes edit check: program.checker
- set check.value_size to 0;
+ list_shorten(edit items: check.values,
+   length: 0);
 end function
 
 // Adds one byte to the values.
 public function put_byte
   takes edit check: program.checker,
   view letter: u8
- set check.values at check.value_size to
-   letter otherwise
+ list_add(edit items: check.values,
+   value: letter) otherwise
   trap(
-    reason: "the values of the error have no room");
+    reason: "no memory for the values of the error");
  end otherwise
- set check.value_size to
-   add(check.value_size, 1);
 end function
 
-// Adds bytes to the values: all of
-// them, or none if they don't fit.
+// Adds bytes to the values.
 public function put_bytes
   takes edit check: program.checker,
   view bytes: slice of u8
- let count: u64 =
-   copy_bytes(
-   edit destination: check.values,
-   position: check.value_size,
-   source: bytes) otherwise
-  trap(
-    reason: "the values of the error have no room");
- end otherwise
- set check.value_size to
-   add(check.value_size, count);
+ for letter in bytes do
+  put_byte(edit check, letter);
+ end for
 end function
 
 // Starts a value: its name and a space.
@@ -326,38 +317,30 @@ end function
 // Prints the error found, if any.
 public function print_found
   takes edit check: program.checker
+ let size: u64 =
+   list_length(items: check.out);
  print_error(
-   text: check.out from 0 until check.out_size);
+   text: check.out from 0 until size);
 end function
 
 // Adds one byte to the error's lines.
 function put_letter
   takes edit check: program.checker,
   view letter: u8
- set check.out at check.out_size to
-   letter otherwise
+ list_add(edit items: check.out,
+   value: letter) otherwise
   trap(
-    reason: "the lines of the error have no room");
+    reason: "no memory for the lines of the error");
  end otherwise
- set check.out_size to
-   add(check.out_size, 1);
 end function
 
-// Adds bytes to the error's lines: all
-// of them, or none if they don't fit.
+// Adds bytes to the error's lines.
 function put_out
   takes edit check: program.checker,
   view bytes: slice of u8
- let count: u64 =
-   copy_bytes(
-   edit destination: check.out,
-   position: check.out_size,
-   source: bytes) otherwise
-  trap(
-    reason: "the lines of the error have no room");
- end otherwise
- set check.out_size to
-   add(check.out_size, count);
+ for letter in bytes do
+  put_letter(edit check, letter);
+ end for
 end function
 
 // Adds the digits of value to the
@@ -379,7 +362,8 @@ end function
 function write_error
   takes edit check: program.checker,
   view in_settings: bool
- set check.out_size to 0;
+ list_shorten(edit items: check.out,
+   length: 0);
  let key: u64 = check.problem.key;
  let first: u64 =
    words.line_start(
@@ -528,7 +512,8 @@ function put_named
   view template: slice of u8,
   view name: u64, view close: u64
  mutable line: u64 = 0;
- while less(line, check.value_size) do
+ while less(line,
+   list_length(items: check.values)) do
   let ends: u64 =
     line_end(edit check, start: line);
   let space: u64 =
@@ -550,7 +535,8 @@ function line_end
   takes edit check: program.checker,
   view start: u64 returns u64
  mutable here: u64 = start;
- while less(here, check.value_size) do
+ while less(here,
+   list_length(items: check.values)) do
   let letter: u8 =
     check.values at here otherwise
    return here;

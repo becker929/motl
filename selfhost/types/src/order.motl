@@ -267,7 +267,8 @@ function take_error
  set check.problem to make program.error(
    key: program.none_here, rank: 0,
    line: 0, column: 0);
- set check.out_size to 0;
+ list_shorten(edit items: check.out,
+   length: 0);
  return found;
 end function
 

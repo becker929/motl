@@ -183,7 +183,7 @@ constant operator_letters: array of u8 =
 
 constant operator_keys: array of u8 =
   bytes_of(
-  text: "ascii_operator.plus ascii_operator.minus ascii_operator.star ascii_operator.slash ascii_operator.percent ascii_operator.less ascii_operator.greater ascii_operator.equal_equal ascii_operator.bang ascii_operator.ampersand ascii_operator.bar ascii_operator.bits ascii_operator.bits ascii_operator.hash ascii_operator.other ascii_operator.other ascii_operator.other ascii_operator.other ascii_operator.bracket ascii_operator.bracket ascii_operator.brace ascii_operator.brace ascii_operator.question ascii_operator.dot_dot");
+  file: "data/operator_keys.txt");
 
 // Where letter is in list, or missing.
 function find_letter
