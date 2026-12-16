@@ -419,7 +419,7 @@ function calls_in
     subtract(
     list_length(
     items: output.use_nodes), 1);
-  let place: u64 =
+  let place: nodes.node_id =
     output.use_nodes at top otherwise
    trap(
      reason: "the nodes to visit have no top");
@@ -428,10 +428,9 @@ function calls_in
     edit items: output.use_nodes,
     length: top);
   if not_equal(place,
-    convert nodes.no_node to u64) then
+    nodes.no_node) then
    let here: nodes.node =
-     program.node_of(source,
-     place: truncate place to nodes.node_id);
+     program.node_of(source, place);
    push_node(edit output,
      node: here.next);
    push_node(edit output,
@@ -450,7 +449,7 @@ function push_node
   takes edit output: program.output_part,
   view node: nodes.node_id
  list_add(edit items: output.use_nodes,
-   value: convert node to u64) otherwise
+   value: node) otherwise
   trap(
     reason: "no memory for the nodes to visit");
  end otherwise

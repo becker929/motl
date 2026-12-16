@@ -430,7 +430,7 @@ function body_calls
     subtract(
     list_length(
     items: output.cycle_nodes), 1);
-  let place: u64 =
+  let place: nodes.node_id =
     output.cycle_nodes at top otherwise
    trap(
      reason: "the nodes to visit have no top");
@@ -439,10 +439,9 @@ function body_calls
     edit items: output.cycle_nodes,
     length: top);
   if not_equal(place,
-    convert nodes.no_node to u64) then
+    nodes.no_node) then
    let here: nodes.node =
-     program.node_of(source,
-     place: truncate place to nodes.node_id);
+     program.node_of(source, place);
    add_node(edit output,
      node: here.next);
    add_node(edit output,
@@ -466,7 +465,7 @@ function add_node
   view node: nodes.node_id
  list_add(
    edit items: output.cycle_nodes,
-   value: convert node to u64) otherwise
+   value: node) otherwise
   trap(
     reason: "no memory for the nodes to visit");
  end otherwise

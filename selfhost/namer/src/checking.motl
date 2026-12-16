@@ -2,6 +2,7 @@
 // modules read, then the table of what
 // each name means or the first error,
 // as motlc names prints them.
+use front.nodes;
 use front.report;
 use helpers.words;
 use config;
@@ -110,13 +111,13 @@ public function check_modules
    list_create(edit memory);
  mutable use_waiting: list of u64 =
    list_create(edit memory);
- mutable use_nodes: list of u64 =
+ mutable use_nodes: list of nodes.node_id =
    list_create(edit memory);
  mutable cycle_seen: list of bool =
    list_create(edit memory);
  mutable cycle_waiting: list of u64 =
    list_create(edit memory);
- mutable cycle_nodes: list of u64 =
+ mutable cycle_nodes: list of nodes.node_id =
    list_create(edit memory);
  // The emitter's operands for the
  // arguments of calls (emit.operands,
