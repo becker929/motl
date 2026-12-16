@@ -470,7 +470,8 @@ public function check_call
    name: "text", value: "0");
  errors.report(edit check,
    key: "bad_array_size",
-   place: value.start);
+   place: program.value_start(
+   edit check, found: value));
 end function
 
 // Whether the string at token place of

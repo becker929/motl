@@ -420,6 +420,44 @@ public function fixed_key
    found)));
 end function
 
+// The part of path found written last:
+// its last part, or in a field of an
+// element, `closed of walk at place`,
+// its last index, as the fields after
+// it are written before `of`. No node
+// for no parts.
+function last_written
+  takes edit check: program.checker,
+  view found: nodes.node
+  returns nodes.node_id
+ mutable last: nodes.node_id =
+   nodes.no_node;
+ mutable part: nodes.node_id =
+   found.first;
+ while not_equal(part, nodes.no_node) do
+  let one: nodes.node =
+    program.node_of(edit check,
+    place: part);
+  let field: bool =
+    equal(one.kind,
+    nodes.node_kind.field_part);
+  let earlier: bool =
+    not(equal(last, nodes.no_node));
+  let written: nodes.node =
+    program.node_of(edit check,
+    place: last);
+  let indexed: bool =
+    and(earlier,
+    equal(written.kind,
+    nodes.node_kind.index_part));
+  if not(and(field, indexed)) then
+   set last to part;
+  end if
+  set part to one.next;
+ end while
+ return last;
+end function
+
 // The last token of a value.
 public function last_token
   takes edit check: program.checker,
@@ -432,13 +470,14 @@ public function last_token
     nodes.node_kind.some_value then
    return found.close;
   when nodes.node_kind.path then
-   if equal(found.last,
-     nodes.no_node) then
+   let last: nodes.node_id =
+     last_written(edit check, found);
+   if equal(last, nodes.no_node) then
     return found.start;
    end if
    let part: nodes.node =
      program.node_of(edit check,
-     place: found.last);
+     place: last);
    if equal(part.kind,
      nodes.node_kind.field_part) then
     return part.start;
@@ -698,7 +737,9 @@ function add_one_bound
    index_first: key.first,
    index_last: key.last,
    values_first: program.whole_token(
-   edit check, place: path.start),
+   edit check,
+   place: program.value_start(
+   edit check, found: path)),
    values_last: program.whole_token(
    edit check,
    place: last_token(edit check,

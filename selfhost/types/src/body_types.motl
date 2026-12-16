@@ -551,7 +551,8 @@ function declared_place
    errors.end_value(edit check);
    errors.report(edit check,
      key: "slice_position.holder_copy",
-     place: given.start);
+     place: program.value_start(
+     edit check, found: given));
   end if
  end if
  let first: lexer.token =
@@ -569,7 +570,8 @@ function declared_place
   errors.clear(edit check);
   errors.report(edit check,
     key: "handle_copy.source",
-    place: given.start);
+    place: program.value_start(
+    edit check, found: given));
   return results.value_place.owned;
  end if
  if handle then
@@ -638,12 +640,18 @@ function check_setting
  let value: nodes.node =
    program.node_of(edit check,
    place: target.next);
+ let first: nodes.token_id =
+   program.value_start(edit check,
+   found: target);
+ let after: nodes.token_id =
+   program.value_start(edit check,
+   found: value);
  check_handled(edit check,
    value: target.next, expected: type,
    why: make wants.want(
    kind: wants.want_kind.assignment,
-   first: target.start,
-   last: wrap_subtract(value.start, 2)),
+   first,
+   last: wrap_subtract(after, 2)),
    role: results.value_role.plain,
    index_target: target_takes,
    held: results.value_place.other) otherwise fail;
@@ -752,7 +760,8 @@ function check_returned
   errors.clear(edit check);
   errors.report(edit check,
     key: "slice_position.result",
-    place: value.start);
+    place: program.value_start(
+    edit check, found: value));
   set expected to store.slice_of(
     edit check, element: store.u8_type);
  end if
@@ -816,14 +825,16 @@ function check_fixed_text
    errors.clear(edit check);
    errors.report(edit check,
      key: "slice_position.result",
-     place: here.start);
+     place: program.value_start(
+     edit check, found: here));
   else_if and(not(call),
     not(
     store.array_passes(edit check, type,
     wanted: bytes))) then
    wants.mismatch(edit check,
      actual: type, declared: bytes, why,
-     spot: here.start);
+     spot: program.value_start(
+     edit check, found: here));
   end if
  end if
  errors.flush(
@@ -1072,7 +1083,9 @@ function handled_mismatch
    place: value);
  wants.mismatch(edit check,
    actual: given, declared: expected,
-   why, spot: found.start);
+   why,
+   spot: program.value_start(edit check,
+   found));
 end function
 
 // The value at node, if there is one,
@@ -1663,7 +1676,8 @@ function element_type
      name: "actual", type);
    errors.report(edit check,
      key: "type_mismatch.for_values",
-     place: here.start);
+     place: program.value_start(
+     edit check, found: here));
   end if
   return store.unknown;
  end if
@@ -1706,7 +1720,8 @@ function check_range
    name: "actual", type: actual);
  errors.report(edit check,
    key: "type_mismatch.for_range",
-   place: here.start);
+   place: program.value_start(
+   edit check, found: here));
 end function
 
 // The type kept for the value at node,

@@ -398,6 +398,8 @@ function only_names
 end function
 
 // place = IDENT { "." IDENT }
+//   ( "of" element | place_rest )
+// element = IDENT { "." IDENT }
 //   place_rest
 // place_rest = { "at" index }
 //   [ "from" expr "until" expr ]
@@ -411,23 +413,26 @@ public function read_path
  let path: nodes.node_id =
    reader.begin(edit now,
    kind: nodes.node_kind.path);
- _ =
+ let first: nodes.token_id =
    reader.expect_name(edit now,
    key: "syntax.value") otherwise fail;
- while true do
-  let more: nodes.node_id =
-    path_part(edit now,
-    names_only) otherwise fail;
-  if equal(more, nodes.no_node) then
-   break;
-  end if
-  reader.attach(edit now, parent: path,
-    child: more);
- end while
+ field_names(edit now,
+   path) otherwise fail;
+ if names_only then
+  return path;
+ end if
+ if reader.next_is(edit now,
+   word: lexer.keyword.of_word) then
+  field_of(edit now,
+    path) otherwise fail;
+  return path;
+ end if
+ index_parts(edit now, path,
+   first) otherwise fail;
  let sliced: bool =
    reader.next_is(edit now,
    word: lexer.keyword.from_word);
- if and(sliced, not(names_only)) then
+ if sliced then
   let bounds: nodes.node_id =
     slice_part(edit now) otherwise fail;
   reader.attach(edit now, parent: path,
@@ -436,16 +441,14 @@ public function read_path
  return path;
 end function
 
-// A `.` and a name, or `at` and an
-// index; no node if neither follows.
-function path_part
+// { "." IDENT }: each a field part of
+// path.
+function field_names
   takes edit now: reader.reader,
-  view names_only: bool
-  returns nodes.node_id
+  view path: nodes.node_id
   fails reader.parse_error
-  recurses value_depth
- if reader.next_is_sign(edit now,
-   sign: lexer.mark.dot) then
+ while reader.next_is_sign(edit now,
+   sign: lexer.mark.dot) do
   reader.advance(edit now);
   let part: nodes.node_id =
     reader.begin(edit now,
@@ -453,22 +456,112 @@ function path_part
   _ =
     reader.expect_name(edit now,
     key: "syntax.after_dot") otherwise fail;
-  return part;
+  reader.attach(edit now, parent: path,
+    child: part);
+ end while
+end function
+
+// { "at" index }: each an index part of
+// path. A `.` after an index is
+// field_of.after_index: a field of an
+// element goes before it, with `of`.
+// The place began at token first.
+function index_parts
+  takes edit now: reader.reader,
+  view path: nodes.node_id,
+  view first: nodes.token_id
+  fails reader.parse_error
+  recurses value_depth
+ while reader.next_is(edit now,
+   word: lexer.keyword.at_word) do
+  let part: nodes.node_id =
+    literal(edit now,
+    kind: nodes.node_kind.index_part);
+  let index: nodes.node_id =
+    read_index(edit now) otherwise fail;
+  reader.attach(edit now, parent: part,
+    child: index);
+  reader.attach(edit now, parent: path,
+    child: part);
+  if reader.next_is_sign(edit now,
+    sign: lexer.mark.dot) then
+   set now.problem.name to make problem.span(
+     first, last: now.next);
+   fail reader.refuse(edit now,
+     key: "field_of.after_index");
+  end if
+ end while
+end function
+
+// `FIELD of PLACE`, at the `of` after
+// FIELD's names (SPEC.md section 7.3).
+// The path becomes PLACE's, with
+// FIELD's
+// names after its last index, as motlc
+// keeps it: PLACE must end in `at` and
+// an index.
+function field_of
+  takes edit now: reader.reader,
+  view path: nodes.node_id
+  fails reader.parse_error
+  recurses value_depth
+ let whole: nodes.node =
+   nodes.node_at(tree: now.tree,
+   place: path);
+ let word: nodes.token_id =
+   reader.take(edit now);
+ let field: problem.span =
+   make problem.span(first: whole.start,
+   last: word);
+ if not(
+   reader.next_is_name(edit now)) then
+  fail reader.refuse(edit now,
+    key: "syntax.of_place");
  end if
- let indexed: bool =
-   reader.next_is(edit now,
-   word: lexer.keyword.at_word);
- if or(not(indexed), names_only) then
-  return nodes.no_node;
+ let named: nodes.node_id =
+   reader.begin_at(edit now,
+   kind: nodes.node_kind.field_part,
+   start: whole.start);
+ let root: nodes.token_id =
+   reader.take(edit now);
+ mutable moved: nodes.node = whole;
+ set moved.start to root;
+ set moved.first to nodes.no_node;
+ set moved.last to nodes.no_node;
+ nodes.put_node(edit tree: now.tree,
+   place: path, changed: moved);
+ field_names(edit now,
+   path) otherwise fail;
+ let place_end: nodes.token_id =
+   now.next;
+ index_parts(edit now, path,
+   first: root) otherwise fail;
+ if reader.next_is(edit now,
+   word: lexer.keyword.from_word) then
+  set now.problem.field to field;
+  fail reader.refuse(edit now,
+    key: "field_of.slice");
  end if
- let part: nodes.node_id =
-   literal(edit now,
-   kind: nodes.node_kind.index_part);
- let index: nodes.node_id =
-   read_index(edit now) otherwise fail;
- reader.attach(edit now, parent: part,
-   child: index);
- return part;
+ if equal(now.next, place_end) then
+  set now.problem.field to field;
+  set now.problem.name to make problem.span(
+    first: root, last: place_end);
+  fail reader.refuse_at(edit now,
+    found: word,
+    key: "field_of.not_element");
+ end if
+ reader.attach(edit now, parent: path,
+   child: named);
+ mutable part: nodes.node_id =
+   whole.first;
+ while not_equal(part, nodes.no_node) do
+  let one: nodes.node =
+    nodes.node_at(tree: now.tree,
+    place: part);
+  reader.attach(edit now, parent: path,
+    child: part);
+  set part to one.next;
+ end while
 end function
 
 // "from" expr "until" expr

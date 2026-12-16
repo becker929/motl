@@ -23,7 +23,7 @@ public constant no_span: span =
 
 // A problem. found is the token found,
 // if there is one; keyword, name, type,
-// label and opener are what the
+// field, label and opener are what the
 // message names. point is a character
 // it names, and first until last some
 // bytes of the file.
@@ -35,6 +35,7 @@ public struct problem
  keyword: nodes.token_id
  name: span
  type: span
+ field: span
  label: nodes.token_id
  opener: nodes.token_id
  point: u32
@@ -77,6 +78,7 @@ public function problem_at
    column, found: nodes.no_token,
    keyword: nodes.no_token,
    name: no_span, type: no_span,
+   field: no_span,
    label: nodes.no_token,
    opener: nodes.no_token, point: 0,
    first: 0, last: 0);

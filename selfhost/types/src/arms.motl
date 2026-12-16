@@ -205,7 +205,8 @@ public function check_match_value
    name: "actual", type);
  errors.report(edit check,
    key: "type_mismatch.match_value",
-   place: value.start);
+   place: program.value_start(
+   edit check, found: value));
 end function
 
 // type_mismatch.arm_value: the `when`
@@ -242,7 +243,8 @@ public function check_value
    name: "actual", type: got);
  errors.report(edit check,
    key: "type_mismatch.arm_value",
-   place: here.start);
+   place: program.value_start(
+   edit check, found: here));
 end function
 
 // duplicate_arm for the first `when`

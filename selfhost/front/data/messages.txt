@@ -120,6 +120,10 @@ syntax.after_name: Expected `(` after `${name}`, found ${found}.
 syntax.after_dot: Expected a name after `.`, found ${found}.
 syntax.index: Expected an index after `at`, found ${found}.
 syntax.slice_to: Expected `until` in the slice, found ${found}.
+syntax.of_place: Expected a place after `of`, found ${found}.
+field_of.not_element: `of` takes a field of one element, but `${name}` doesn't end in `at` and an index.
+field_of.slice: A slice has no fields: `of` takes a field of one element.
+field_of.after_index: A field of an element is written before it, with `of`, not after `${name}`.
 syntax.decl_name: Expected a name after `${kw}`, found ${found}.
 syntax.decl_colon: Expected `:` and a type after `${kw} ${name}`, found ${found}.
 syntax.decl_equals: Expected `=` and a starting value after `${kw} ${name}: ${type}`, found ${found}.

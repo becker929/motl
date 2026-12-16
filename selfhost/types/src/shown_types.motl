@@ -105,7 +105,8 @@ function put_place
   view found: nodes.node
  let first: lexer.token =
    program.token_of(edit check,
-   place: found.start);
+   place: program.value_start(
+   edit check, found));
  errors.clear(edit check);
  errors.put_digits(edit check,
    value: first.line);

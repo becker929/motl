@@ -45,7 +45,7 @@ SEED = 6
 SYNTAX_CODES = {
     'syntax_error', 'literal_overflow', 'nesting_too_deep', 'bad_whitespace', 'illegal_character',
     'ascii_operator', 'bad_number', 'bad_identifier', 'bad_string', 'bad_char', 'mode_missing',
-    'view_outside_header',
+    'view_outside_header', 'field_of',
 }
 
 TOKEN = re.compile(r'''//[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|[A-Za-z0-9_]+(?:\.[0-9][0-9_]*)?|\S''')

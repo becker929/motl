@@ -120,6 +120,10 @@ syntax.after_name: To call a function, put its arguments in parentheses: `${name
 syntax.after_dot: A dot is followed by a field, a choice variant or a module's item: `point.east`, `color.red`, `http.parse`.
 syntax.index: An index is a number, a name or a call: `items at 0`, `items at index`. To index by anything else, name it first with `let`.
 syntax.slice_to: A slice is written `items from low until high`, and stops before `high`.
+syntax.of_place: `of` takes a field of one element: `closed of walk at place` is the field `closed` of the element `walk at place`.
+field_of.not_element: A field of anything else is written after a dot: `${name}.${field}`.
+field_of.slice: Name one element with `at`: `${field} of values at index`.
+field_of.after_index: Write the field first: `place of points at 0` is the field `place` of the element `points at 0`.
 syntax.decl_name: Write `${kw} name: type = value;`, with a lowercase name like `count`.
 syntax.decl_colon: Every variable has a type: `${kw} ${name}: i64 = 0;`.
 syntax.decl_equals: Every variable starts with a value: `${kw} ${name}: ${type} = ...;`.
