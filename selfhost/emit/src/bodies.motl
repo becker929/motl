@@ -1700,7 +1700,7 @@ function put_together
  end while
  set out.line to line;
  set out.temps to add(out.temps, 1);
- let list: u64 = out.temps;
+ let entries: u64 = out.temps;
  let where: writing.part =
    writing.part.body_part;
  writing.begin_line(edit check,
@@ -1708,7 +1708,7 @@ function put_together
  writing.put(edit check, edit out,
    where, bytes: "motl_task t_0t");
  writing.put_number(edit check,
-   edit out, where, value: list);
+   edit out, where, value: entries);
  writing.put(edit check, edit out,
    where, bytes: "[");
  writing.put_number(edit check,
@@ -1743,7 +1743,7 @@ function put_together
  writing.put(edit check, edit out,
    where, bytes: "motl_together(t_0t");
  writing.put_number(edit check,
-   edit out, where, value: list);
+   edit out, where, value: entries);
  writing.put(edit check, edit out,
    where, bytes: ", UINT64_C(");
  writing.put_number(edit check,
@@ -1821,7 +1821,7 @@ function put_job
  let callee: nodes.node =
    program.node_of(edit check,
    place: call.first);
- mutable list: array 16 of operands.operand =
+ mutable entries: array 16 of operands.operand =
    fill(value: operands.nothing());
  mutable count: u64 = 0;
  mutable argument: nodes.node_id =
@@ -1835,7 +1835,8 @@ function put_job
     operands.job_argument(edit check,
     edit out, found: here, header,
     place: count);
-  set list at count to value otherwise
+  set entries at count to
+    value otherwise
    return 0;
   end otherwise
   set count to add(count, 1);
@@ -1868,7 +1869,7 @@ function put_job
      where: body, bytes: ", ");
   end if
   operands.put_operand(edit check,
-    edit out, found: list at place);
+    edit out, found: entries at place);
  end for
  writing.put(edit check, edit out,
    where: body, bytes: " };");

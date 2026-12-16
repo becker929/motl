@@ -324,7 +324,7 @@ function is_before_constant
   view found: program.error returns bool
  if not(
    has_code(key: mine.key,
-   list: "not_constant")) then
+   entries: "not_constant")) then
   return is_before(one: mine,
     other: found);
  end if
@@ -398,12 +398,12 @@ function is_before_late
   view found: program.error returns bool
  let late: bool =
    has_code(key: found.key,
-   list: late_codes);
+   entries: late_codes);
  if is_handler_use(mine, found) then
   return true;
  end if
  if has_code(key: mine.key,
-   list: walk_codes) then
+   entries: walk_codes) then
   return late;
  end if
  if not(late) then
@@ -412,7 +412,7 @@ function is_before_late
  end if
  return not(
    has_code(key: mine.key,
-   list: "missing_return"));
+   entries: "missing_return"));
 end function
 
 // Whether mine is bad_else at the use
@@ -428,7 +428,7 @@ function is_handler_use
    equal(mine.column, found.column));
  return and(same,
    has_code(key: mine.key,
-   list: "bad_else"));
+   entries: "bad_else"));
 end function
 
 // In step 5: whether the type error
@@ -441,7 +441,7 @@ function is_before_item_names
   view found: program.error returns bool
  if not(
    has_code(key: found.key,
-   list: "unknown_type")) then
+   entries: "unknown_type")) then
   return false;
  end if
  if is_mark_line(mine, found) then
@@ -461,7 +461,7 @@ function is_mark_line
   return false;
  end if
  return has_code(key: mine.key,
-   list: "mode_mismatch.field_edit");
+   entries: "mode_mismatch.field_edit");
 end function
 
 // Whether error one is at an earlier
@@ -486,7 +486,7 @@ end function
 // dot.
 function has_code
   takes view key: u64,
-  view list: slice of u8 returns bool
+  view entries: slice of u8 returns bool
  let first: u64 =
    words.line_start(
    lines: texts.messages, place: key);
@@ -494,7 +494,7 @@ function has_code
    words.key_end(lines: texts.messages,
    start: first);
  let whole: u64 =
-   words.find_word(list,
+   words.find_word(entries,
    text: texts.messages, first, last);
  if not_equal(whole, words.missing) then
   return true;
@@ -502,7 +502,7 @@ function has_code
  let code_last: u64 =
    code_end(first, last);
  let index: u64 =
-   words.find_word(list,
+   words.find_word(entries,
    text: texts.messages, first,
    last: code_last);
  return not_equal(index, words.missing);

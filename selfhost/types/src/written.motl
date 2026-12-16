@@ -198,7 +198,7 @@ function base_kind
    place: whole);
  let kind: u64 =
    words.find_word(
-   list: store.integer_names,
+   entries: store.integer_names,
    text: check.text, first: run.first,
    last: run.last);
  if equal(kind, words.missing) then

@@ -82,7 +82,7 @@ function built_in
    place: whole);
  let index: u64 =
    words.find_word(
-   list: language.choice_names,
+   entries: language.choice_names,
    text: check.text, first: run.first,
    last: run.last);
  if equal(index, words.missing) then
@@ -338,7 +338,7 @@ public function is_handle
  return names_one(edit check,
    owner: type.module,
    place: found.start,
-   list: language.handle_names);
+   entries: language.handle_names);
 end function
 
 // Whether token place of module owner
@@ -347,7 +347,7 @@ public function names_one
   takes edit check: program.checker,
   view owner: u64,
   view place: nodes.token_id,
-  view list: slice of u8 returns bool
+  view entries: slice of u8 returns bool
  let whole: u64 =
    named.token_in(edit check, owner,
    place);
@@ -355,7 +355,7 @@ public function names_one
    program.bytes_at(edit check,
    place: whole);
  let index: u64 =
-   words.find_word(list,
+   words.find_word(entries,
    text: check.text, first: run.first,
    last: run.last);
  return not_equal(index, words.missing);

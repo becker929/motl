@@ -407,7 +407,7 @@ function flag_is
   return false;
  end otherwise
  return equal(
-   words.find_word(list: word,
+   words.find_word(entries: word,
    text: flag, first: 0, last: size),
    0);
 end function

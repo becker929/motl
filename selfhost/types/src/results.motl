@@ -819,7 +819,7 @@ function check_realtime
    place: program.whole_token(
    edit check, place: callee.start));
  if listed(edit check,
-   list: built_ins.realtime_names,
+   entries: built_ins.realtime_names,
    run) then
   return;
  end if
@@ -831,7 +831,7 @@ function check_realtime
   report_call(edit check, callee,
     key: "not_realtime.memory");
  else_if listed(edit check,
-   list: built_ins.device_names,
+   entries: built_ins.device_names,
    run) then
   report_call(edit check, callee,
     key: "not_realtime.device");
@@ -867,10 +867,10 @@ end function
 // list.
 function listed
   takes edit check: program.checker,
-  view list: slice of u8,
+  view entries: slice of u8,
   view run: program.range returns bool
  return not_equal(
-   words.find_word(list,
+   words.find_word(entries,
    text: check.text, first: run.first,
    last: run.last), words.missing);
 end function
@@ -1068,7 +1068,7 @@ function built_in_void
   else
  end match
  return not_equal(
-   forms.index_in(list: void_names,
+   forms.index_in(entries: void_names,
    start: entry), words.missing);
 end function
 

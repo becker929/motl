@@ -214,7 +214,7 @@ function built_in
   return false;
  end if
  return items.listed(edit check, run,
-   list: language.type_names);
+   entries: language.type_names);
 end function
 
 // The struct, choice or number type of
@@ -354,7 +354,7 @@ function unknown_type
  errors.put_run(edit check,
    name: "name", run);
  if items.listed(edit check, run,
-   list: foreign_names) then
+   entries: foreign_names) then
   errors.report(edit check,
     key: "unknown_type.foreign",
     place: found.start);
@@ -390,7 +390,8 @@ function closest_type
  while less(start, size) do
   let after: u64 =
     words.word_end(
-    list: language.type_names, start);
+    entries: language.type_names,
+    start);
   let other: closest.candidate =
     make closest.candidate(
     source: closest.source.type_names,
@@ -412,7 +413,7 @@ function is_string
   takes view start: u64, view after: u64
   returns bool
  return words.same_bytes(
-   list: language.type_names, start,
+   entries: language.type_names, start,
    after, text: "str", first: 0,
    last: 3);
 end function

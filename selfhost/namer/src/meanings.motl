@@ -346,7 +346,7 @@ function is_other_same_in
  let after: u64 =
    words.line_end(lines, start);
  if not(
-   words.same_bytes(list: lines,
+   words.same_bytes(entries: lines,
    start: meaning, after, text,
    first: one.meaning.first,
    last: one.meaning.last)) then
@@ -354,8 +354,8 @@ function is_other_same_in
  end if
  let word_end: u64 =
    words.key_end(lines, start);
- if words.same_bytes(list: lines, start,
-   after: word_end, text,
+ if words.same_bytes(entries: lines,
+   start, after: word_end, text,
    first: one.word.first,
    last: one.word.last) then
   return false;

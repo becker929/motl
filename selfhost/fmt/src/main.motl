@@ -160,8 +160,9 @@ function read_options
   let name: span =
     argument_at(starts, index);
   let flag: u64 =
-    words.find_word(list: flags, text,
-    first: name.first, last: name.last);
+    words.find_word(entries: flags,
+    text, first: name.first,
+    last: name.last);
   if equal(flag, 0) then
    set options.check to true;
   else_if equal(flag, 2) then

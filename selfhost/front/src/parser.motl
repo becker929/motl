@@ -203,7 +203,7 @@ function starts_item
   return false;
  end if
  return lexer.word_in(word: found.word,
-   list: item_words);
+   entries: item_words);
 end function
 
 constant item_words: array of u8 =
@@ -238,7 +238,7 @@ function public_item
   end if
  end if
  if lexer.word_in(word,
-   list: "function realtime") then
+   entries: "function realtime") then
   return function_item(edit now,
     start) otherwise fail;
  end if
@@ -308,12 +308,12 @@ function no_item
     key: "syntax.program");
  end if
  if reader.spelled(edit now, place,
-   list: old_words) then
+   entries: old_words) then
   return reader.refuse(edit now,
     key: "syntax.old_keyword");
  end if
  if reader.spelled(edit now, place,
-   list: foreign_words) then
+   entries: foreign_words) then
   return reader.refuse(edit now,
     key: "syntax.program_foreign");
  end if

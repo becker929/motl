@@ -159,7 +159,7 @@ function check_base
  if typing.names_one(edit check,
    owner: check.module,
    place: found.close,
-   list: integer_names) then
+   entries: integer_names) then
   return;
  end if
  errors.clear(edit check);

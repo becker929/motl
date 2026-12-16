@@ -227,7 +227,7 @@ function built_in_choice
    program.bytes_at(edit check,
    place: name);
  return words.find_word(
-   list: language.choice_names,
+   entries: language.choice_names,
    text: check.text, first: run.first,
    last: run.last);
 end function
@@ -549,7 +549,7 @@ function built_in_unknown
    name: "variant", place: part.start);
  shown.put_words(edit check,
    name: "variants",
-   list: language.variant_names,
+   entries: language.variant_names,
    first: span.first, last: span.last);
  errors.report(edit check,
    key: "unknown_variant",
@@ -591,15 +591,15 @@ function has_word
    do
   let start: u64 =
     words.word_start(
-    list: language.variant_names,
+    entries: language.variant_names,
     place);
   let after: u64 =
     words.word_end(
-    list: language.variant_names,
+    entries: language.variant_names,
     start);
   if words.same_bytes(
-    list: language.variant_names, start,
-    after, text: check.text,
+    entries: language.variant_names,
+    start, after, text: check.text,
     first: run.first,
     last: run.last) then
    return true;
@@ -787,7 +787,7 @@ function message_has
    place: whole);
  let index: u64 =
    words.find_word(
-   list: language.message_fields,
+   entries: language.message_fields,
    text: check.text, first: run.first,
    last: run.last);
  return not_equal(index, words.missing);
@@ -805,7 +805,7 @@ function message_unknown
    name: "field", place);
  shown.put_words(edit check,
    name: "fields",
-   list: language.message_fields,
+   entries: language.message_fields,
    first: 0, last: 3);
  errors.report(edit check,
    key: "unknown_field", place);
@@ -1426,7 +1426,7 @@ function built_in_type
    place: name);
  let index: u64 =
    words.find_word(
-   list: language.type_names,
+   entries: language.type_names,
    text: check.text, first: run.first,
    last: run.last);
  return not_equal(index, words.missing);
@@ -2002,7 +2002,7 @@ function built_in_fails
    start);
  let owner_choice: u64 =
    words.find_word(
-   list: language.choice_names,
+   entries: language.choice_names,
    text: language.failing_lines,
    first: start, last: after);
  return make program.value_type(

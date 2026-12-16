@@ -74,9 +74,9 @@ end function
 
 // Keeps value at place of list.
 function put
-  takes edit list: slice of u64,
+  takes edit entries: slice of u64,
   view place: u64, view value: u64
- set list at place to value otherwise
+ set entries at place to value otherwise
   trap(reason: "the list has no room");
  end otherwise
 end function
@@ -84,10 +84,10 @@ end function
 // The value at place of list, or
 // none_here.
 function got
-  takes view list: slice of u64,
+  takes view entries: slice of u64,
   view place: u64 returns u64
  let value: u64 =
-   list at place otherwise
+   entries at place otherwise
   return store.none_here;
  end otherwise
  return value;
@@ -112,19 +112,19 @@ function add_proof
     length(values: check.proofs)) then
    return;
   end if
-  put(edit list: check.proofs,
+  put(edit entries: check.proofs,
     place: at_place,
     value: index_first);
-  put(edit list: check.proofs,
+  put(edit entries: check.proofs,
     place: add(at_place, 1),
     value: index_last);
-  put(edit list: check.proofs,
+  put(edit entries: check.proofs,
     place: add(at_place, 2),
     value: values_first);
-  put(edit list: check.proofs,
+  put(edit entries: check.proofs,
     place: add(at_place, 3),
     value: values_last);
-  put(edit list: check.proofs,
+  put(edit entries: check.proofs,
     place: add(at_place, 4),
     value: bound_number);
   set check.proof_count to
@@ -138,23 +138,23 @@ function add_proof
    length(values: check.kept)) then
   return;
  end if
- put(edit list: check.kept,
+ put(edit entries: check.kept,
    place: at_place,
    value: add(multiply(owner, 4),
    kind_number(kind)));
- put(edit list: check.kept,
+ put(edit entries: check.kept,
    place: add(at_place, 1),
    value: index_first);
- put(edit list: check.kept,
+ put(edit entries: check.kept,
    place: add(at_place, 2),
    value: index_last);
- put(edit list: check.kept,
+ put(edit entries: check.kept,
    place: add(at_place, 3),
    value: values_first);
- put(edit list: check.kept,
+ put(edit entries: check.kept,
    place: add(at_place, 4),
    value: values_last);
- put(edit list: check.kept,
+ put(edit entries: check.kept,
    place: add(at_place, 5),
    value: bound_number);
  set check.kept_count to
@@ -194,13 +194,13 @@ function copy_kept
   let at_place: u64 =
     multiply(entry, kept_size);
   if equal(
-    got(list: check.kept,
+    got(entries: check.kept,
     place: at_place), tag) then
    mutable first: u64 =
-     got(list: check.kept,
+     got(entries: check.kept,
      place: add(at_place, 1));
    mutable last: u64 =
-     got(list: check.kept,
+     got(entries: check.kept,
      place: add(at_place, 2));
    if equal(kind, kept_kind.bound) then
     set first to index_first;
@@ -211,11 +211,14 @@ function copy_kept
      kind: target_kind,
      index_first: first,
      index_last: last,
-     values_first: got(list: check.kept,
+     values_first: got(
+     entries: check.kept,
      place: add(at_place, 3)),
-     values_last: got(list: check.kept,
+     values_last: got(
+     entries: check.kept,
      place: add(at_place, 4)),
-     bound_number: got(list: check.kept,
+     bound_number: got(
+     entries: check.kept,
      place: add(at_place, 5)));
   end if
  end for
@@ -233,7 +236,7 @@ function keeps
  for entry in 0 until check.kept_count
    do
   if equal(
-    got(list: check.kept,
+    got(entries: check.kept,
     place: multiply(entry, kept_size)),
     tag) then
    return true;
@@ -252,7 +255,7 @@ public function local_named
  while greater(count, 0) do
   set count to subtract(count, 1);
   let other: u64 =
-    got(list: check.local_types,
+    got(entries: check.local_types,
     place: multiply(count, 2));
   if program.same_name(edit check,
     one: name, other) then
@@ -724,7 +727,7 @@ function add_one_bound
  let here: program.module =
    program.current(edit check);
  let type: u64 =
-   got(list: check.node_types,
+   got(entries: check.node_types,
    place: add(here.nodes,
    convert value to u64));
  if store.is_form(edit check, type,
@@ -1026,22 +1029,25 @@ public function is_proven
   if same_tokens(edit check,
     one_first: key.first,
     one_last: key.last,
-    other_first: got(list: check.proofs,
+    other_first: got(
+    entries: check.proofs,
     place: at_place),
-    other_last: got(list: check.proofs,
+    other_last: got(
+    entries: check.proofs,
     place: add(at_place, 1))) then
    if same_tokens(edit check,
      one_first: values_first,
      one_last: values_last,
      other_first: got(
-     list: check.proofs,
+     entries: check.proofs,
      place: add(at_place, 2)),
-     other_last: got(list: check.proofs,
+     other_last: got(
+     entries: check.proofs,
      place: add(at_place, 3))) then
     return true;
    end if
    let bound_number: u64 =
-     got(list: check.proofs,
+     got(entries: check.proofs,
      place: add(at_place, 4));
    if and(
      not_equal(bound_number,

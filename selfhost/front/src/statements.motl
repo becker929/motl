@@ -95,11 +95,11 @@ function block_ends
   when stops.branch_end then
    return lexer.word_in(
      word: found.word,
-     list: "else else_if");
+     entries: "else else_if");
   when stops.arm_end then
    return lexer.word_in(
      word: found.word,
-     list: "when else");
+     entries: "when else");
  end match
 end function
 
@@ -128,7 +128,7 @@ function check_inside
   return;
  end if
  if lexer.word_in(word: found.word,
-   list: item_words) then
+   entries: item_words) then
   fail reader.refuse(edit now,
     key: "syntax.block_item");
  end if
@@ -213,7 +213,7 @@ function statement_inside
  let starts: bool =
    and(keyword,
    lexer.word_in(word: found.word,
-   list: statement_words));
+   entries: statement_words));
  if not(or(starts, discard)) then
   fail reader.refuse(edit now,
     key: "syntax.statement");
@@ -242,7 +242,7 @@ function word_statement
   fails reader.parse_error
   recurses statement_depth
  if lexer.word_in(word,
-   list: "let mutable") then
+   entries: "let mutable") then
   return declaration(edit now,
     depth) otherwise fail;
  end if
@@ -257,7 +257,7 @@ function word_statement
     depth) otherwise fail;
  end if
  if lexer.word_in(word,
-   list: "while for") then
+   entries: "while for") then
   return loop_statement(edit now,
     depth) otherwise fail;
  end if
@@ -785,18 +785,20 @@ function foreign_statement
  end if
  if reader.spelled(edit now,
    place: name,
-   list: constant_words) then
+   entries: constant_words) then
   fail reader.refuse(edit now,
     key: "syntax.foreign_const");
  end if
  if reader.spelled(edit now,
-   place: name, list: type_words) then
+   place: name,
+   entries: type_words) then
   fail reader.refuse(edit now,
     key: "syntax.foreign_type");
  end if
  if reader.spelled(edit now,
    place: name,
-   list: language.built_in_names) then
+   entries: language.built_in_names)
+   then
   fail reader.refuse_at(edit now,
     found: add(name, 1),
     key: "syntax.after_builtin");
@@ -811,23 +813,25 @@ function foreign_word
   fails reader.parse_error
  let name: nodes.token_id = now.next;
  if reader.spelled(edit now,
-   place: name, list: old_words) then
+   place: name, entries: old_words) then
   fail reader.refuse(edit now,
     key: "syntax.old_keyword");
  end if
  if reader.spelled(edit now,
-   place: name, list: loop_words) then
+   place: name,
+   entries: loop_words) then
   fail reader.refuse(edit now,
     key: "syntax.foreign_loop");
  end if
  if reader.spelled(edit now,
-   place: name, list: switch_words) then
+   place: name,
+   entries: switch_words) then
   fail reader.refuse(edit now,
     key: "syntax.foreign_switch");
  end if
  if reader.spelled(edit now,
    place: name,
-   list: else_if_words) then
+   entries: else_if_words) then
   fail reader.refuse(edit now,
     key: "syntax.foreign_elif");
  end if

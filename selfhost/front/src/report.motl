@@ -56,7 +56,7 @@ public function print_code
  let last: u64 = code_end(first);
  let code: slice of u8 =
    messages.messages from first until last;
- if words.same_bytes(list: code,
+ if words.same_bytes(entries: code,
    start: 0,
    after: length(values: code),
    text: "syntax", first: 0,
@@ -99,7 +99,7 @@ function put_code
  let last: u64 = code_end(first);
  let code: slice of u8 =
    messages.messages from first until last;
- if words.same_bytes(list: code,
+ if words.same_bytes(entries: code,
    start: 0,
    after: length(values: code),
    text: "syntax", first: 0,
@@ -154,7 +154,8 @@ function is_named takes view key: u64
    lines: messages.messages,
    start: first);
  let place: u64 =
-   words.find_word(list: messages.named,
+   words.find_word(
+   entries: messages.named,
    text: messages.messages, first,
    last);
  return not_equal(place, words.missing);
@@ -199,7 +200,8 @@ function put_template
    let close: u64 =
      name_end(template, place);
    let name: u64 =
-     words.find_word(list: value_names,
+     words.find_word(
+     entries: value_names,
      text: template,
      first: add(place, 2), last: close);
    put_value(text, tokens, found,
@@ -366,14 +368,14 @@ function put_new_word
    token_of(tokens,
    place: found.name.first);
  let place: u64 =
-   words.find_word(list: old_words,
+   words.find_word(entries: old_words,
    text, first: token.first,
    last: token.last);
  let first: u64 =
-   words.word_start(list: new_words,
+   words.word_start(entries: new_words,
    place);
  let last: u64 =
-   words.word_end(list: new_words,
+   words.word_end(entries: new_words,
    start: first);
  put(edit out, edit size,
    bytes: new_words from first until last);

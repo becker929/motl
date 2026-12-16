@@ -246,15 +246,16 @@ public function reserved_of
   view run: program.range
   returns reserved_kind
  if listed(edit check, run,
-   list: language.type_names) then
+   entries: language.type_names) then
   return reserved_kind.type_name;
  end if
  if listed(edit check, run,
-   list: language.future_names) then
+   entries: language.future_names) then
   return reserved_kind.future_name;
  end if
  if listed(edit check, run,
-   list: language.built_in_names) then
+   entries: language.built_in_names)
+   then
   return reserved_kind.built_in_name;
  end if
  return reserved_kind.none_reserved;
@@ -288,9 +289,9 @@ end function
 public function listed
   takes edit check: program.checker,
   view run: program.range,
-  view list: slice of u8 returns bool
+  view entries: slice of u8 returns bool
  let index: u64 =
-   words.find_word(list,
+   words.find_word(entries,
    text: check.text, first: run.first,
    last: run.last);
  return not_equal(index, words.missing);

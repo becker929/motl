@@ -241,7 +241,7 @@ function is_main_module
  let here: program.module =
    program.current(edit check);
  let index: u64 =
-   words.find_word(list: "main",
+   words.find_word(entries: "main",
    text: check.paths,
    first: here.path.first,
    last: here.path.last);

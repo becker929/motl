@@ -1132,15 +1132,15 @@ function is_variant
    count) do
   let start: u64 =
     words.word_start(
-    list: language.variant_names,
+    entries: language.variant_names,
     place);
   let after: u64 =
     words.word_end(
-    list: language.variant_names,
+    entries: language.variant_names,
     start);
   if words.same_bytes(
-    list: language.variant_names, start,
-    after, text: check.text,
+    entries: language.variant_names,
+    start, after, text: check.text,
     first: run.first,
     last: run.last) then
    return true;
@@ -1189,7 +1189,7 @@ function root_type
    place: root);
  let owner_choice: u64 =
    words.find_word(
-   list: language.choice_names,
+   entries: language.choice_names,
    text: check.text, first: run.first,
    last: run.last);
  if equal(owner_choice,
@@ -1875,7 +1875,7 @@ public function is_literal_call
   end if
   return not_equal(
     words.find_word(
-    list: language.type_names,
+    entries: language.type_names,
     text: check.text, first: run.first,
     last: run.last), words.missing);
  end if
@@ -2123,7 +2123,7 @@ function is_constant_variant
     place: root);
   return not_equal(
     words.find_word(
-    list: language.choice_names,
+    entries: language.choice_names,
     text: check.text, first: run.first,
     last: run.last), words.missing);
  end if
@@ -3976,7 +3976,8 @@ function special_call
   view entry: u64, view expected: u64
   returns u64 recurses value_depth
  let index: u64 =
-   forms.index_in(list: special_names,
+   forms.index_in(
+   entries: special_names,
    start: entry);
  let start: u64 =
    call_start(edit check, found);
@@ -5465,7 +5466,7 @@ function built_in_failure
    start);
  let owner_choice: u64 =
    words.find_word(
-   list: language.choice_names,
+   entries: language.choice_names,
    text: language.failing_lines,
    first: start, last: after);
  return store.built_in_choice(
