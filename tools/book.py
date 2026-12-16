@@ -20,6 +20,10 @@ it names. An ```output block right after a file block runs the package as
 it stands (`motlc run PACKAGE`), and ```output test runs its tests
 (`motlc run --test PACKAGE`). Every .motl file must be in the stored form.
 
+Each ```c block right after a program is part of the C that the compiler
+writes for it (`motlc main.motl -o main.c`): its lines must appear in that
+C, together and in order.
+
 Exit status 0 only if every example passes.
 """
 import os
@@ -63,6 +67,18 @@ def run(program):
                        'run', path]
         return shown(subprocess.run(command, capture_output=True, text=True,
                                     timeout=120))
+
+
+def emitted(program):
+    """The C the compiler writes for a one-file program named main.motl."""
+    with tempfile.TemporaryDirectory() as scratch:
+        with open(os.path.join(scratch, 'main.motl'), 'w') as f:
+            f.write(program)
+        done = subprocess.run([MOTLC, 'main.motl', '-o', 'main.c'], cwd=scratch,
+                              capture_output=True, text=True)
+        if done.returncode != 0:
+            return done.stdout + done.stderr
+        return open(os.path.join(scratch, 'main.c')).read()
 
 
 def write_package(files, folder):
@@ -125,6 +141,13 @@ def check(path):
             continue
         if kind != 'motl' or not re.search(r'^function main$', body, re.M):
             continue
+        following = index + 1
+        while following < len(found) and found[following][0] == 'c':
+            if found[following][2] not in emitted(body):
+                problems.append('%s:%d: the C block is not part of the C the program compiles to'
+                                % (name, found[following][3]))
+            following += 1
+        after = found[following] if following < len(found) else None
         got = run(body)
         if after is None or after[0] != 'output':
             if got.startswith('error:') or '\ntrap:' in '\n' + got:
